@@ -1,5 +1,7 @@
 <script lang="ts">
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import Redo2 from '@lucide/svelte/icons/redo-2';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ImageIcon from '@lucide/svelte/icons/image';
   import LinkIcon from '@lucide/svelte/icons/link';
@@ -24,7 +26,10 @@
     more: Snippet;
     onpreview: (row: Row, value: string) => void;
     onchange: (row: Row, value: string, token?: string) => void;
-    onsavevar: (row: Row, name: string, css: string) => void;
+    canUndo: boolean;
+    canRedo: boolean;
+    onundo: () => void;
+    onredo: () => void;
     ontext: (value: string) => void;
     onask: (text: string) => void;
     onclose: () => void;
@@ -33,7 +38,7 @@
     onlift: (bottom: number) => void;
   };
 
-  let { pick, palette, editing, more, onpreview, onchange, onsavevar, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
+  let { pick, palette, editing, more, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
 
   const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
     [Tile.Text]: TypeIcon,
@@ -64,6 +69,7 @@
   let height = $state(0);
   let lifted = $state(0);
   let draft = $state('');
+  let sheetEl = $state<HTMLElement | null>(null);
   let question = $state('');
 
   const key = $derived(sourceText(pick.source));
@@ -106,11 +112,24 @@
   });
 
   $effect(() => {
-    const end = () => (peeking = false);
+    const end = () => {
+      peeking = false;
+      sheetEl?.querySelectorAll('[data-using]').forEach((el) => el.removeAttribute('data-using'));
+    };
     PEEK_END.forEach((name) => window.addEventListener(name, end, true));
 
     return () => PEEK_END.forEach((name) => window.removeEventListener(name, end, true));
   });
+
+  const USING = '.square, input[type="range"], .chips, .num';
+  const usingOf = (e: Event) => {
+    const touched = (e.target as HTMLElement).closest(USING);
+    if (!touched) {
+      return;
+    }
+    touched.setAttribute('data-using', '');
+    peeking = true;
+  };
 
   const grab = (e: PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -172,6 +191,7 @@
     class:pulling={from !== null}
     class:peeking
     style:transform={pull > 0 ? `translate3d(0, ${pull}px, 0)` : undefined}
+    bind:this={sheetEl}
     bind:clientHeight={height}
     role="dialog"
     aria-label={`${nameOf(kind)} options`}
@@ -179,7 +199,11 @@
     data-detent={detent}
     data-peeking={peeking ? '' : undefined}
   >
-    <div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}><span class="grip"></span></div>
+    <div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
+      <button type="button" class="history" aria-label="Undo" data-testid="phone-undo" disabled={!canUndo} onpointerdown={(e) => e.stopPropagation()} onclick={onundo}><Undo2 size={20} /></button>
+      <span class="grip"></span>
+      <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
+    </div>
 
     <div class="body">
       <div class="title-row">
@@ -208,16 +232,16 @@
           {/each}
         </div>
       {:else}
-        <div class="control" role="presentation" data-testid="phone-control" onpointerdown={() => (peeking = true)} ontouchstart={() => (peeking = true)}>
+        <div class="control" role="presentation" data-testid="phone-control" onpointerdown={(e) => usingOf(e)} ontouchstart={(e) => usingOf(e)}>
           {#if open === Tile.Colour}
             <div class="picker">
-              <ColorPicker value={colourNow} {palette} onchange={(p) => (onpreview(colourRow, p.css), onchange(colourRow, p.css, p.token))} onpreview={(css) => onpreview(colourRow, css)} onsave={(name, css) => onsavevar(colourRow, name, css)} />
+              <ColorPicker value={colourNow} {palette} onchange={(p) => (onpreview(colourRow, p.css), onchange(colourRow, p.css, p.token))} onpreview={(css) => onpreview(colourRow, css)} />
             </div>
           {:else}
             {#each rowsOf(open) as row (row.name)}
               {#if row.control === Control.Number}
                 <div class="num" data-row={row.name}>
-                  <label class="num-label">{row.name.replace('-all', '').replace('-', ' ')}</label>
+                  <span class="num-label">{row.name.replace('-all', '').replace('-', ' ')}</span>
                   <Field name={row.name} px={numberOf(row)} unit={row.unit} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
                   <input
                     class="range"
@@ -274,6 +298,9 @@
     box-shadow: 0 -30px 80px rgb(0 0 0 / 0.5);
     color: var(--ui-text);
     font-size: 16px;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     animation: rise 280ms cubic-bezier(0.16, 1, 0.3, 1);
     transition: opacity 160ms ease-out;
     will-change: transform;
@@ -288,20 +315,56 @@
   }
 
   .sheet.peeking {
-    opacity: 0.12;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .sheet.peeking .head,
+  .sheet.peeking .title-row,
+  .sheet.peeking .ask,
+  .sheet.peeking .more,
+  .sheet.peeking .tiles,
+  .sheet.peeking .control :global(*:not([data-using]):not(:has([data-using])):not([data-using] *)) {
+    visibility: hidden;
+  }
+
+  .sheet.peeking :global([data-using]) {
+    padding: 8px;
+    border-radius: 22px;
+    background: var(--ui-bg);
+    box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
   }
 
   .head {
+    display: flex;
     flex: none;
-    padding: 10px 20px 0;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 12px 0;
     touch-action: none;
+  }
+
+  .history {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+  }
+
+  .history:disabled {
+    visibility: hidden;
   }
 
   .grip {
     display: block;
     width: 38px;
     height: 5px;
-    margin: 0 auto 6px;
+    margin: 0;
     padding: 0;
     border-radius: 3px;
     background: var(--ui-line-strong);
@@ -332,6 +395,12 @@
     font-weight: 500;
     letter-spacing: -0.045em;
     line-height: 1;
+  }
+
+  .name,
+  .ask input {
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .name {
@@ -440,6 +509,23 @@
     height: 28px;
   }
 
+  .picker :global(.save) {
+    display: none;
+  }
+
+  .picker :global(.swatches) {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .picker :global(.swatches .chip) {
+    flex: none;
+    width: 36px;
+    height: 36px;
+  }
+
   .picker :global(input[type='text']) {
     min-height: 44px;
     font-size: 16px;
@@ -476,7 +562,24 @@
     width: 100%;
     height: 44px;
     margin: 0;
-    accent-color: var(--phone-pick);
+    background: transparent;
+    appearance: none;
+  }
+
+  .range::-webkit-slider-runnable-track {
+    height: 12px;
+    border-radius: 6px;
+    background: var(--ui-line-strong);
+  }
+
+  .range::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4);
+    appearance: none;
   }
 
   .chips {

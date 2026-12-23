@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator } from '@playwright/test';
 import { openPhone } from './phone-kit.mts';
@@ -47,6 +47,10 @@ const title = inPage().locator('#title');
 const titleBox = async () => (await title.boundingBox())!;
 const clear = (sel: string) => page.locator(`[data-testid="${sel}"]`);
 
+const HERO = '<img id="hero" alt="" width="240" height="120" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27240%27 height=%27120%27%3E%3Crect width=%27240%27 height=%27120%27 fill=%27%23ff5100%27/%3E%3C/svg%3E" />';
+writeFileSync(PAGE_FILE, written().replace('<ArrowRight size={32} />', `${HERO}\n    <ArrowRight size={32} />`));
+await inPage().locator('#hero').waitFor({ timeout: WRITE_MS });
+await page.waitForTimeout(1500);
 await tapEdit();
 async function tapEdit() {
   await page.locator('[data-testid="phone-mode"]').tap();
@@ -86,12 +90,13 @@ assert.ok(!/(^|\s)color:/.test(was), 'the title has no colour of its own yet');
 await press(squareBox.x + squareBox.width * 0.8, squareBox.y + squareBox.height * 0.3);
 await slide(squareBox.x + squareBox.width * 0.5, squareBox.y + squareBox.height * 0.6);
 await page.waitForFunction(() => document.querySelector('[data-testid="phone-element"]')?.hasAttribute('data-peeking'));
-assert.ok(Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) < 0.5 || (await page.waitForTimeout(300), Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) < 0.5), 'the sheet fades while the colour is dragged');
+assert.equal(await clear('phone-tab-pages').count() ? await clear('phone-tab-pages').isVisible() : false, false, 'the floating bar is gone while a sheet is open');
+assert.equal(await sheet.locator('.title-row').evaluate((el) => getComputedStyle(el).visibility), 'hidden', 'only the control in use stays while it is dragged');
 await shot('3-peek');
 await lift();
 await page.waitForFunction(() => !document.querySelector('[data-testid="phone-element"]')?.hasAttribute('data-peeking'));
 await waitFor(() => /(^|\s)color:/.test(titleRule()), 'the colour in the source');
-assert.ok(Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) > 0.9 || (await page.waitForTimeout(300), Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) > 0.9), 'the sheet is back after release');
+assert.equal(await sheet.locator('.title-row').evaluate((el) => getComputedStyle(el).visibility), 'visible', 'the sheet is back after release');
 const coloured = titleRule();
 
 await clear('phone-back').tap();
@@ -115,25 +120,76 @@ await text.blur();
 await waitFor(() => written().includes('Ship it today'), 'the new text in the source');
 assert.ok(!written().includes('Plan your launch in an afternoon'), 'the old text is gone from the source');
 
-await clear('phone-tab-more').tap();
-await page.locator('[data-testid="phone-sheet"]').waitFor();
-await page.waitForTimeout(400);
-const undo = page.locator('[aria-label="undo"]');
 for (const [done, step] of [[() => written().includes('Ship it today'), 'text'], [() => /font-size:\s*\d+px/.test(titleRule()) && !/font-size:\s*48px/.test(titleRule()), 'size'], [() => titleRule() === coloured, 'colour']] as const) {
   assert.ok(done(), `before undoing the ${step}`);
-  await undo.tap();
+  await page.waitForFunction(() => !(document.querySelector('[data-testid="phone-undo"]') as HTMLButtonElement | null)?.disabled);
+  await clear('phone-undo').tap();
   await page.waitForTimeout(1500);
 }
 await waitFor(() => titleRule() === was, 'undo of all three');
 assert.ok(written().includes('Plan your launch in an afternoon'), 'undo brought the text back');
-await page.locator('[data-testid="sheet-scrim"]').tap({ position: { x: 20, y: 60 } });
-await page.waitForTimeout(500);
+await page.waitForFunction(() => !(document.querySelector('[data-testid="phone-redo"]') as HTMLButtonElement | null)?.disabled);
 await shot('5-after-undo');
 
 await page.goBack();
 await page.waitForTimeout(500);
 assert.equal(await sheet.count(), 0, 'the back gesture closes the element sheet');
 assert.equal(await page.locator('[data-testid="phone-mode"]').getAttribute('aria-checked'), 'true', 'back leaves edit mode as it is');
+
+const TILES_OF: [string, string, string[]][] = [['#cta', 'button', ['colour', 'text', 'size', 'space', 'corners']], ['#hero', 'image', ['image', 'size', 'corners']], ['#pricing', 'section', ['colour', 'size', 'space', 'corners']]];
+for (const [selector, name, tiles] of TILES_OF) {
+  await inPage().locator(selector).scrollIntoViewIfNeeded();
+  const spot = centre((await inPage().locator(selector).boundingBox())!);
+  await touchTap(spot.x, spot.y - (name === 'section' ? 0 : 0));
+  await still(sheet);
+  await page.waitForTimeout(600);
+  const shown = await sheet.locator('.tile').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!.replace('phone-tile-', '')));
+  assert.deepEqual(shown, tiles, `a ${name} shows what matters for it`);
+  await shot(`10-${name}`);
+  await page.goBack();
+  await page.waitForTimeout(400);
+}
+await inPage().locator('html').evaluate('window.scrollTo(0, 0)');
+await inPage().locator('html').evaluate('window.scrollTo(0, 420)');
+await page.waitForTimeout(500);
+const docs = inPage().locator('#docs');
+const lower = centre((await docs.boundingBox())!);
+await touchTap(lower.x, lower.y);
+await still(sheet);
+await page.waitForTimeout(800);
+await shot('6-scrolled-into-view');
+const aboveSheet = (await sheetBox()).y;
+const docsBox = (await docs.boundingBox())!;
+assert.ok(docsBox.y + docsBox.height <= aboveSheet, `the selected element sits above the sheet: ends ${docsBox.y + docsBox.height}, sheet starts ${aboveSheet}`);
+assert.equal(await clear('phone-text').inputValue(), 'Read docs', 'the sheet follows the new selection');
+
+const grip = centre((await clear('phone-element-grip').boundingBox())!);
+await press(grip.x, grip.y);
+await slide(grip.x, grip.y - 260);
+await lift();
+await page.waitForFunction(() => document.querySelector('[data-testid="phone-element"]')?.getAttribute('data-detent') === 'tall');
+await still(sheet);
+await clear('phone-more-list').waitFor();
+await shot('7-tall');
+assert.ok((await sheetBox()).height > screen.height * 0.7, 'the tall sheet covers most of the screen');
+const gripTall = centre((await clear('phone-element-grip').boundingBox())!);
+await press(gripTall.x, gripTall.y);
+await slide(gripTall.x, gripTall.y + 260);
+await lift();
+await page.waitForFunction(() => document.querySelector('[data-testid="phone-element"]')?.getAttribute('data-detent') === 'low');
+
+const second = centre((await docs.boundingBox())!);
+await touchTap(second.x, second.y);
+await clear('phone-done').waitFor();
+await still(clear('phone-done-bar'));
+await shot('8-writing');
+const bar = (await clear('phone-done-bar').boundingBox())!;
+assert.ok(bar.y + bar.height <= screen.height + 1 && bar.height >= TARGET_PX, 'the done bar is on screen');
+await page.keyboard.type('Docs for you');
+await clear('phone-done').tap();
+await waitFor(() => written().includes('Docs for you'), 'the typed text in the source');
+await clear('phone-element').waitFor();
+await shot('9-done');
 
 assert.deepEqual(errors, [], 'no page errors');
 await panel.close();
