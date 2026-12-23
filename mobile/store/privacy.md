@@ -67,7 +67,7 @@ Likely outcome: 16+ or higher because of unrestricted web access and AI chat. Do
 | Other user content, Photos or videos | Were missing. Added in PR #4446 |
 | Required-reason APIs: UserDefaults CA92.1, FileTimestamp C617.1, SystemBootTime 35F9.1, DiskSpace E174.1 | Present. Reasons are the usual ones for Expo and React Native. Not checked against the compiled binary |
 | `NSPrivacyTracking` and tracking domains | Not set, so tracking is false |
-| `ITSAppUsesNonExemptEncryption` | false. Owner decides, see the encryption section below |
+| `ITSAppUsesNonExemptEncryption` | Not set. App Store Connect asks; the owner answers: standard algorithms besides Apple's |
 
 ## Encryption and the export answer (for the owner)
 
