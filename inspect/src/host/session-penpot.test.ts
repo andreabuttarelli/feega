@@ -9,9 +9,8 @@ import { SettingKey } from '../settings';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { accessKeysPath } from './penpot/access-keys';
-import { KeySource } from './penpot/credentials';
 import { FigmaStep, type FigmaView } from './figma-view';
-import { EnvConsent, PenpotStep, type PenpotView } from './penpot/penpot-view';
+import { EnvConsent, KeySource, PenpotStep, type PenpotView } from './penpot/penpot-view';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
 

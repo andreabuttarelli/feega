@@ -1,5 +1,10 @@
 import type { DiffRow, Skipped } from '@feega/live-edit/import-kinds';
-import type { KeySource } from './credentials';
+
+export enum KeySource {
+  Typed = 'typed',
+  Env = 'env',
+  Local = 'local'
+}
 
 export enum PenpotStep {
   Key = 'key',

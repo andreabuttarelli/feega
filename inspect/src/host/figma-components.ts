@@ -30,11 +30,12 @@ export type ImportedComponents = { file: FigmaFile; variables: VariableNames; im
 
 export type ImageRef = { ref: string; layer: string };
 
-export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; imagesUnreadable?: boolean; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
+export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
 
 export const figmaSource = ({ file, variables, images, imagesUnreadable }: ImportedComponents): DesignSource => ({
   images,
   imageRefs: imageNodesOf(file),
+  fonts: [],
   imagesUnreadable,
   read: (urls) => ({ design: readFigmaFile(file, variables, urls), screens: figmaScreens(file, variables, urls) })
 });

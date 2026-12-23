@@ -14,9 +14,11 @@ It works with `design.penpot.app` and with a Penpot you host yourself. Feega rea
 1. In Feega, open the **Tokens** tab and click **Import from Penpot**.
 2. Add an access token. In Penpot open **Your account**, then **Integrations**, create a personal access token and paste it. Change the address if your Penpot is not `design.penpot.app`. Click **Continue**.
 3. Open the file in Penpot, copy its address and paste it. Click **Read tokens**.
-4. Click **Import tokens**.
-5. Review the table. Every row that changes something is selected.
+4. Click **Import the file**. The review is the one Figma uses: the tokens, and with the Figma components setting on, the components and the screens of the file.
+5. Review it. Every row that changes something is selected. Each screen can become a page, a board or be skipped.
 6. Click **Apply**.
+
+A screen is a top-level board of 320 by 480 or more that is not a component. Boards that share a name, like `Home desktop` and `Home phone`, become one responsive page.
 
 Everything is written as a single change. **Undo** or the **Changes** list reverts all of it at once.
 

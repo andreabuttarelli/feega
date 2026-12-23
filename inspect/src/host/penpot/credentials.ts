@@ -1,12 +1,7 @@
 import type { AccessKeys } from './access-keys';
 import { penpotInstanceOf, penpotLinkOf } from './client';
 import { Standing, standingOf, type TrustedHosts } from './hosts';
-
-export enum KeySource {
-  Typed = 'typed',
-  Env = 'env',
-  Local = 'local'
-}
+import { KeySource } from './penpot-view';
 
 export enum Outcome {
   Read = 'read',

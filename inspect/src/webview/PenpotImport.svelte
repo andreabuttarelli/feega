@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { KeySource } from '../host/penpot/credentials';
-  import { EnvConsent, PenpotStep, type PenpotView } from '../host/penpot/penpot-view';
+  import { EnvConsent, KeySource, PenpotStep, type PenpotView } from '../host/penpot/penpot-view';
   import { DesignTool } from '../host/design-tool';
   import TokenImport from './TokenImport.svelte';
 
@@ -72,7 +71,7 @@
     <button type="button" class="link" data-testid="penpot-visit" onclick={() => onopen(instance)}>Open Penpot</button>
   {:else if step === PenpotStep.Choose}
     <p class="lead">What do you want from this file?</p>
-    <button type="button" class="primary" data-testid="penpot-tokens" disabled={loading} onclick={() => choose(ontokens)}>Import tokens</button>
+    <button type="button" class="primary" data-testid="penpot-tokens" disabled={loading} onclick={() => choose(ontokens)}>Import the file</button>
     {#if view?.boards?.length}
       <p class="muted">Or put a board in code, right after the element selected in the page.</p>
       <select aria-label="Penpot board" data-testid="penpot-board" bind:value={boardId}>

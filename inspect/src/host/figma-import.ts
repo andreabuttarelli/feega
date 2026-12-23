@@ -163,7 +163,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     if (!rows.length && !drafts.length) {
       return;
     }
-    const fonts = rows.filter(({ kind }) => kind === Kind.Font).map(({ figma }) => figma);
+    const fonts = [...rows.filter(({ kind }) => kind === Kind.Font).map(({ figma }) => figma), ...(offer?.source.fonts ?? [])];
     const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts, fonts, tool);
     if (!out.ok) {
       await shown(diffView(out.reason));

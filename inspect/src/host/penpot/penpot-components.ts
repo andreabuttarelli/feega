@@ -201,4 +201,17 @@ export function penpotScreens(file: unknown): ScreenSource[] {
   });
 }
 
-export const penpotSource = (file: unknown): DesignSource => ({ images: {}, imageRefs: [], read: () => ({ design: penpotDesignFile(file), screens: penpotScreens(file) }) });
+const FONT_FAMILY_KEY = 'fontFamily';
+
+function familiesOf(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap(familiesOf);
+  }
+  if (!isObject(value)) {
+    return [];
+  }
+
+  return Object.entries(value).flatMap(([key, each]) => (key === FONT_FAMILY_KEY && typeof each === 'string' && each ? [each] : familiesOf(each)));
+}
+
+export const penpotSource = (file: unknown): DesignSource => ({ images: {}, imageRefs: [], fonts: [...new Set(familiesOf(objectOf(file).data))], read: () => ({ design: penpotDesignFile(file), screens: penpotScreens(file) }) });

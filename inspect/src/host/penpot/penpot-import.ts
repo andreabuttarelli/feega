@@ -3,11 +3,11 @@ import type { ImportToken } from '@feega/live-edit/import-kinds';
 import type { DesignSource } from '../figma-components';
 import { penpotSource } from './penpot-components';
 import { PenpotError, PenpotFailure, penpotFile, penpotInstanceOf, penpotLinkOf, type PenpotLink } from './client';
-import { KeySource, Outcome, Release, type ChosenKey, type PenpotCredentials, type TypedKey } from './credentials';
+import { Outcome, Release, type ChosenKey, type PenpotCredentials, type TypedKey } from './credentials';
 import { DEFAULT_INSTANCE } from './hosts';
 import { penpotScene, type PenpotScene } from '../penpot-paste/penpot-scene';
 import { boardEntryOf, boardsOf } from './file-outline';
-import { EnvConsent, PenpotStep, type BoardChoice, type PenpotView } from './penpot-view';
+import { EnvConsent, KeySource, PenpotStep, type BoardChoice, type PenpotView } from './penpot-view';
 
 const BAD_LINK_TEXT = 'That is not a Penpot file link. Open the file in Penpot and copy the address.';
 const NO_SELECTION_TEXT = 'Select an element in the page first. The board goes right after it.';

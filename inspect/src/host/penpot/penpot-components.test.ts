@@ -4,7 +4,7 @@ import { Framework } from '@feega/figma-components/import-plan';
 import { planDesign } from '@feega/figma-components/import-plan';
 import { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode } from '@feega/figma-components/page-plan';
-import { penpotDesignFile, penpotScreens } from './penpot-components';
+import { penpotDesignFile, penpotScreens, penpotSource } from './penpot-components';
 
 const ROOT = '00000000-0000-0000-0000-000000000000';
 const PAGE = 'page-1';
@@ -140,5 +140,9 @@ describe('Penpot boards as screens', () => {
 
     expect(plan.pages.map((page) => page.route)).toEqual(['home']);
     expect(plan.files.find((file) => file.path === 'src/routes/home/+page.svelte')!.content).toContain('Welcome');
+  });
+
+  it('names the fonts the file draws with, once', () => {
+    expect(penpotSource(SCREENS_FILE).fonts).toEqual(['Inter']);
   });
 });

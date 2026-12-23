@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AccessKeys } from './access-keys';
-import { KeySource, Outcome, Release, penpotCredentials } from './credentials';
+import { Outcome, Release, penpotCredentials } from './credentials';
+import { KeySource } from './penpot-view';
 import { memoryTrustedHosts } from './hosts';
 
 const INSTANCE = 'https://penpot.acme.test';
