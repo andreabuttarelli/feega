@@ -13,7 +13,7 @@ import { AlertKind } from '../spend/owner-alert';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
-import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import type { SavedStore } from './autosave';
@@ -35,6 +35,7 @@ export type SharePort = {
   start: (request: { orgId: string; hostId: string; projectName: string; projectId: string }, nowMs: number) => Promise<SharedSession>;
   touch: (sid: string, nowMs: number) => Promise<void>;
   close: (sid: string, nowMs: number) => Promise<void>;
+  closed?: (sid: string) => Promise<boolean>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 
@@ -82,6 +83,7 @@ export enum Refusal {
   CloudFull = 'cloud_full',
   NoCommit = 'no_commit',
   UnsavedChanges = 'unsaved_changes',
+  TooManyStarts = 'too_many_starts',
   EnvUnreadable = 'env_unreadable'
 }
 
@@ -254,7 +256,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
   try {
     if (row) {
-      await deps.provider.remove(name).catch(() => undefined);
+      await deps.provider.remove(name);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
@@ -323,8 +325,39 @@ async function pause(deps: Deps, row: SandboxRow): Promise<{ projectId: string; 
   return { projectId: row.projectId, stopped: await stopSandbox(deps, row, StopCause.Swap) };
 }
 
+const SERVING_STATES: SandboxState[] = [SandboxState.Running, SandboxState.Warning];
+
+async function reshare(deps: Deps, row: SandboxRow, input: OpenInput): Promise<Opened> {
+  const dead = row.shareSessionId as string;
+  const share = await sharedFor(deps, input);
+
+  await deps.store.patch(row.id, SERVING_STATES, { shareSessionId: share.sid });
+  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null)], env: await envOf(deps, share, hostedOf(input)), detached: true });
+  await deps.shares.close(dead, deps.nowMs()).catch(() => undefined);
+
+  return opened(Outcome.Running, { ...row, shareSessionId: share.sid }, share.sid);
+}
+
+async function relayClosed(deps: Deps, row: SandboxRow | null): Promise<boolean> {
+  if (!row?.shareSessionId || !SERVING_STATES.includes(row.state)) {
+    return false;
+  }
+
+  return (await deps.shares.closed?.(row.shareSessionId)) === true;
+}
+
+async function startedTooOften(deps: Deps, row: SandboxRow): Promise<boolean> {
+  const sessions = await deps.store.sessionsSince(row.orgId, deps.nowMs() - START_WINDOW_MS);
+
+  return sessions.filter((session) => session.projectId === row.projectId).length >= MAX_STARTS;
+}
+
 async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   const row = await deps.store.byProject(input.project.id);
+  if (row && (await relayClosed(deps, row))) {
+    return reshare(deps, row, input);
+  }
+
   const live = await deps.shares.fresh(input.project.id, deps.nowMs());
   if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
     return { outcome: Outcome.Joined, sid: live, state: null };
@@ -334,6 +367,10 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   }
   if (row && isLive(row.state)) {
     return opened(Outcome.Busy, row);
+  }
+
+  if (row?.state === SandboxState.Failed && (await startedTooOften(deps, row))) {
+    return refused(Refusal.TooManyStarts);
   }
 
   const pass = await passOf(deps, input);

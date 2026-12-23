@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { Action, Phase, SLOW_PHASE_MS, bootOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
+import { AUTO_RETRIES, Step, RETRY_WAIT_MS, nextStepOf, opensOnArrival, startsByItself } from './sandbox-open';
+
+const MEMBER = { warnInMs: null, member: true } as const;
+const SECOND = 1000;
+
+describe('the first render of the sandbox page', () => {
+  it.each([null, 'stopped', 'failed', 'deleted', 'running', 'warning'])('shows the opening screen, never paused, while the status of a %s machine is not known', (state) => {
+    const view = viewOf({ ...MEMBER, state, settled: false });
+
+    expect(view.phase).toBe(Phase.Opening);
+    expect(bootOf(view, 0)).toEqual({ phase: view.message, problem: null });
+  });
+
+  it('shows the opening screen from the server-rendered HTML: nothing known yet', () => {
+    expect(viewOf({ ...MEMBER, state: null, settled: false }).phase).toBe(Phase.Opening);
+  });
+
+  it('shows paused only when the machine is paused and the page has settled', () => {
+    expect(viewOf({ ...MEMBER, state: 'stopped', settled: true }).phase).toBe(Phase.Asleep);
+  });
+});
+
+describe('the phases a person sees from arrival to the editor', () => {
+  const phases = (steps: ViewInput[]) => steps.map((step) => viewOf(step).phase);
+
+  it('goes opening, opening, ready without paused in between', () => {
+    const sequence = phases([
+      { ...MEMBER, state: null, settled: false },
+      { ...MEMBER, state: 'stopped', settled: false },
+      { ...MEMBER, state: 'stopped', settled: false, opening: true },
+      { ...MEMBER, state: 'installing', settled: true },
+      { ...MEMBER, state: 'running', settled: true }
+    ]);
+
+    expect(sequence).toEqual([Phase.Opening, Phase.Opening, Phase.Opening, Phase.Opening, Phase.Ready]);
+    expect(sequence).not.toContain(Phase.Asleep);
+  });
+});
+
+describe('which machines open by themselves', () => {
+  it.each([null, 'stopped', 'failed', 'deleted'])('starts a %s machine for a member as soon as the page opens', (state) => {
+    expect(startsByItself({ state, member: true })).toBe(true);
+  });
+
+  it.each(['creating', 'installing', 'starting', 'running', 'warning'])('does not start a %s machine', (state) => {
+    expect(startsByItself({ state, member: true })).toBe(false);
+  });
+
+  it('leaves a machine alone for someone who is not a member', () => {
+    expect(startsByItself({ state: 'stopped', member: false })).toBe(false);
+  });
+});
+
+describe('which machines are checked on arrival', () => {
+  it.each(['running', 'warning'])('checks a %s machine for a member, so a share session the relay closed is replaced before the editor opens', (state) => {
+    expect(opensOnArrival({ state, member: true })).toBe(true);
+    expect(opensOnArrival({ state, member: false })).toBe(false);
+  });
+
+  it('leaves a machine that is already starting alone', () => {
+    expect(opensOnArrival({ state: 'installing', member: true })).toBe(false);
+  });
+});
+
+describe('trying again by itself after a failed start', () => {
+  const failed = viewOf({ ...MEMBER, state: 'failed', settled: true });
+
+  it('waits a moment and tries again, up to two more times', () => {
+    expect(nextStepOf({ view: failed, member: true, retries: 0 })).toEqual({ step: Step.Retry, waitMs: RETRY_WAIT_MS });
+    expect(nextStepOf({ view: failed, member: true, retries: AUTO_RETRIES - 1 })).toEqual({ step: Step.Retry, waitMs: RETRY_WAIT_MS });
+  });
+
+  it('shows the error with the retry button after the last try', () => {
+    expect(nextStepOf({ view: failed, member: true, retries: AUTO_RETRIES })).toEqual({ step: Step.Show, waitMs: 0 });
+    expect(failed.action).toBe(Action.Retry);
+  });
+
+  it('says it is trying again while it waits', () => {
+    const view = viewOf({ ...MEMBER, state: 'failed', settled: true, tryingAgain: true });
+
+    expect(view.phase).toBe(Phase.Opening);
+    expect(view.message).toBe('trying again');
+  });
+
+  it.each(['needs_plan', 'not_allowed', 'killed', 'cap_daily', 'cap_monthly', 'email_unconfirmed', 'no_commit', 'env_unreadable', 'unsaved_changes', 'too_many_starts', 'limit_concurrent'])('never tries again after the refusal %s', (why) => {
+    const refusal = problemOf({ status: 200, body: { outcome: 'refused', why, detail: 'TOKEN' } }, 'p1', 'shop')!;
+
+    expect(refusal.phase).toBe(Phase.Blocked);
+    expect(nextStepOf({ view: refusal, member: true, retries: 0 })).toEqual({ step: Step.Show, waitMs: 0 });
+  });
+
+  it('tries again after a server error, which a retry can fix', () => {
+    const broken = problemOf({ status: 500, body: {} }, 'p1')!;
+
+    expect(nextStepOf({ view: broken, member: true, retries: 0 }).step).toBe(Step.Retry);
+  });
+
+  it('never tries again for someone who is not a member', () => {
+    expect(nextStepOf({ view: failed, member: false, retries: 0 }).step).toBe(Step.Show);
+  });
+});
+
+describe('a phase that takes too long', () => {
+  const slow = (state: string, phaseMs: number) => viewOf({ ...MEMBER, state, settled: true, phaseMs });
+
+  it('keeps saying what it does within the limit', () => {
+    expect(slow('installing', SLOW_PHASE_MS).phase).toBe(Phase.Opening);
+  });
+
+  it.each([
+    ['creating', 'creating the sandbox'],
+    ['installing', 'fetching the repository'],
+    ['starting', 'installing and starting']
+  ])('says in plain words what is slow in %s, and offers a retry', (state, doing) => {
+    const view = slow(state, SLOW_PHASE_MS + SECOND);
+
+    expect(view).toMatchObject({ phase: Phase.Slow, action: Action.Retry });
+    expect(view.message).toContain(doing);
+    expect(view.message).toContain('longer than usual');
+  });
+
+  it('shows the slow phase with a retry button on the opening screen', () => {
+    const boot = bootOf(slow('installing', SLOW_PHASE_MS + SECOND), 0);
+
+    expect(boot?.problem).toMatchObject({ title: 'Taking longer than usual', action: { label: 'Retry' } });
+  });
+
+  it('says the app start is slow too', () => {
+    const view = viewOf({ ...MEMBER, state: 'running', settled: true, phaseMs: SLOW_PHASE_MS * 2, app: { state: 'starting', reason: null } });
+
+    expect(view.phase).toBe(Phase.Slow);
+    expect(view.message).toContain('starting the app');
+  });
+});

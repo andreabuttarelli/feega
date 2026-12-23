@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
+import { ADAPTER_DIR, BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -325,6 +325,20 @@ describe('the host install', () => {
     expect(job).toBeLessThan(script.indexOf('curl -fsSL'));
     expect(script.indexOf('wait $HOST_JOB')).toBeGreaterThan(script.indexOf('tar xzf'));
     expect(script.indexOf('wait $HOST_JOB')).toBeLessThan(script.indexOf(`echo ${Stage.Starting}`));
+  });
+});
+
+describe('upgrading the host of a machine that wakes', () => {
+  it('installs a pinned version from the registry', () => {
+    expect(hostUpgradeScript('feega@0.9.1')).toContain('feega@0.9.1');
+  });
+
+  it('accepts a tarball that sits on the machine image, and installs it from there', () => {
+    expect(hostUpgradeScript('/vercel/feega-host-0.9.1-b.tgz')).toContain('/vercel/feega-host-0.9.1-b.tgz');
+  });
+
+  it('refuses a package name that is not plain', () => {
+    expect(() => hostUpgradeScript('feega@1; rm -rf /')).toThrow('not plain');
   });
 });
 
