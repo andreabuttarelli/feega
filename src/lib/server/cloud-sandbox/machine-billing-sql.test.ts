@@ -26,7 +26,8 @@ const charging = (ledger: LedgerDb): Charging => ({
       orgId: r.org_id,
       provider: MachineProvider.Vercel,
       startedAtMs: new Date(r.started_at).getTime(),
-      chargedMinutes: r.charged_minutes
+      chargedMinutes: r.charged_minutes,
+      endedAtMs: null
     })),
   markCharged: async (id, minutes) => void (await ledger.db.query(`update public.cloud_sandboxes set charged_minutes = greatest(charged_minutes, $2) where id = $1`, [id, minutes])),
   reserve: async (requestId) => {

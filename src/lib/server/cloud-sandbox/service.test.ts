@@ -370,6 +370,16 @@ describe('opening a stopped sandbox', () => {
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
   });
 
+  it('a reopened machine is charged from its first minute again, not after the minutes the last session paid', async () => {
+    const { deps, db } = await asleep();
+    const stopped = db.tables.cloud_sandboxes[0];
+    stopped.charged_minutes = 40;
+
+    await openSandbox(deps, input());
+
+    expect(db.tables.cloud_sandboxes[0].charged_minutes).toBe(0);
+  });
+
   it('removes what is left, then creates fresh from the base snapshot: nothing is resumed', async () => {
     const { deps, provider } = await asleep();
     deps.baseSnapshotId = 'snap_base';

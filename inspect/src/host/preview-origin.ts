@@ -2,11 +2,12 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname } from 'node:path';
 
-export const PREVIEW_ORIGIN_FIRST = 5500;
+export const PREVIEW_ORIGIN_FIRST = 24_100;
 export const PREVIEW_ORIGIN_COUNT = 500;
 const LOOPBACK = '127.0.0.1';
 const RESTART_RETRIES = 5;
 const RESTART_WAIT_MS = 120;
+const OWN_SERVER_RETRIES = 50;
 
 type Ports = Record<string, number>;
 
@@ -51,7 +52,8 @@ export function originPorts({ book, free, log, first = PREVIEW_ORIGIN_FIRST, cou
   let queue: Promise<unknown> = Promise.resolve();
 
   async function remembered(port: number): Promise<boolean> {
-    for (let attempt = 0; attempt <= retries; attempt++) {
+    const patience = lent.has(port) ? Math.max(retries, OWN_SERVER_RETRIES) : retries;
+    for (let attempt = 0; attempt <= patience; attempt++) {
       if (await free(port)) {
         return true;
       }
@@ -73,7 +75,8 @@ export function originPorts({ book, free, log, first = PREVIEW_ORIGIN_FIRST, cou
 
   async function claim(key: string): Promise<number | null> {
     const ports = await book.read();
-    const mine = ports[key];
+    const saved = ports[key];
+    const mine = saved !== undefined && saved >= first && saved < first + count ? saved : undefined;
     if (mine !== undefined && (await remembered(mine))) {
       lent.add(mine);
 

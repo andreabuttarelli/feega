@@ -26,3 +26,33 @@ describe('a skipped job does not skip the release', () => {
     expect(jobs.get(name)).toMatch(/^    if: \$\{\{ !cancelled\(\) && /m);
   });
 });
+
+const DESKTOP = readFileSync(new URL('../.github/workflows/desktop-release.yml', import.meta.url), 'utf8');
+const VERIFY_SCRIPT = readFileSync(new URL('./verify-release.sh', import.meta.url), 'utf8');
+const JOB_TIMEOUT_SECONDS = Number(jobs.get('verify')?.match(/timeout-minutes: (\d+)/)?.[1]) * 60;
+const POLL_BUDGET_SECONDS = Number(VERIFY_SCRIPT.match(/^BUDGET_SECONDS=(\d+)/m)?.[1]);
+const checkMode = VERIFY_SCRIPT.split('summary "### Release')[1];
+
+describe('no release job waits on a workflow that waits on it', () => {
+  it('the desktop waits on extension jobs, not on the whole run', () => {
+    const wait = DESKTOP.split('Wait for the extension gates')[1].split('Publish the draft')[0];
+
+    expect(wait).not.toMatch(/--json status/);
+    expect(wait).toMatch(/npm openvsx marketplace release/);
+    expect(wait).not.toMatch(/\bverify\b/);
+  });
+
+  it('the extension verify does not poll the desktop feed', () => {
+    expect(checkMode).not.toMatch(/mac_feed/);
+    expect(jobs.get('verify')).not.toMatch(/desktop/);
+  });
+
+  it('the desktop feed is checked after the desktop publishes, and only warns', () => {
+    expect(DESKTOP.indexOf('Publish the draft')).toBeLessThan(DESKTOP.indexOf('verify-release.sh "${GITHUB_REF_NAME#*-v}" desktop-feed'));
+    expect(VERIFY_SCRIPT).toMatch(/desktop-feed[\s\S]*?exit 0/);
+  });
+
+  it('the polling budget fits inside the verify job timeout', () => {
+    expect(POLL_BUDGET_SECONDS).toBeLessThan(JOB_TIMEOUT_SECONDS);
+  });
+});

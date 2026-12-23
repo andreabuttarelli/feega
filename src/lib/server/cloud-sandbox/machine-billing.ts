@@ -1,9 +1,9 @@
-import { MachineProvider, MachineSize, millicreditsPerMinute, wholeMinutes } from '$lib/machine-rates';
+import { MachineProvider, MachineSize, MINUTE_MS, millicreditsPerMinute, wholeMinutes } from '$lib/machine-rates';
 
-export type RunningMachine = { id: string; orgId: string; provider: MachineProvider; startedAtMs: number; chargedMinutes: number };
+export type RunningMachine = { id: string; orgId: string; provider: MachineProvider; startedAtMs: number; chargedMinutes: number; endedAtMs: number | null };
 
 export type Charging = {
-  running: () => Promise<RunningMachine[]>;
+  running: (nowMs: number) => Promise<RunningMachine[]>;
   markCharged: (id: string, minutes: number) => Promise<void>;
   reserve: (requestId: string, orgId: string) => Promise<boolean>;
   settle: (requestId: string, millicredits: number) => Promise<void>;
@@ -33,15 +33,20 @@ export function warningOf(left: number, total: number): Warning | null {
   return WARNING_SHARES.find(({ share }) => left <= total * share)?.warning ?? null;
 }
 
-const requestOf = (id: string, minute: number) => `machine:${id}:${minute}`;
+const MS_PER_SECOND = 1000;
+
+const requestOf = (machine: RunningMachine, minute: number) => `machine:${machine.id}:${Math.floor(machine.startedAtMs / MS_PER_SECOND)}:${minute}`;
+
+export const billedMinutes = ({ startedAtMs, endedAtMs }: RunningMachine, nowMs: number): number =>
+  endedAtMs === null ? wholeMinutes(startedAtMs, nowMs) : Math.max(1, Math.ceil((Math.min(endedAtMs, nowMs) - startedAtMs) / MINUTE_MS));
 
 async function chargeOne(charging: Charging, machine: RunningMachine, nowMs: number): Promise<{ minutes: number; empty: boolean }> {
-  const owed = Math.min(wholeMinutes(machine.startedAtMs, nowMs) - machine.chargedMinutes, MAX_MINUTES_PER_TICK);
+  const owed = Math.min(billedMinutes(machine, nowMs) - machine.chargedMinutes, MAX_MINUTES_PER_TICK);
   const price = millicreditsPerMinute(machine.provider, MachineSize.TwoCpuFourGb);
   let paid = machine.chargedMinutes;
 
   for (let minute = machine.chargedMinutes; minute < machine.chargedMinutes + owed; minute += 1) {
-    const requestId = requestOf(machine.id, minute);
+    const requestId = requestOf(machine, minute);
     if (!(await charging.reserve(requestId, machine.orgId))) {
       return { minutes: paid - machine.chargedMinutes, empty: true };
     }
@@ -57,7 +62,7 @@ async function chargeOne(charging: Charging, machine: RunningMachine, nowMs: num
 export async function chargeMachines(charging: Charging, nowMs: number): Promise<Charged> {
   const out: Charged = { minutes: 0, exhausted: [] };
 
-  for (const machine of await charging.running()) {
+  for (const machine of await charging.running(nowMs)) {
     if (out.exhausted.includes(machine.orgId)) {
       continue;
     }

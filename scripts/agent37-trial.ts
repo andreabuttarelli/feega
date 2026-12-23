@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { trialClient } from './agent37-trial-client';
 
-const API = 'https://api.agent37.com/v1';
 const MACHINE = 'https://sandbox.agent37.app/v1';
 const KEY = process.env.AGENT37_API_KEY ?? '';
 const REGION = process.env.AGENT37_REGION ?? 'eu';
@@ -14,6 +14,7 @@ const WRITE_CHUNK_BYTES = 60_000;
 const PREFIX = 'feega-trial-';
 const IDLE_SECONDS = 300;
 const POLL_MS = 5_000;
+const MINUTE_SECONDS = 60;
 const POLL_TRIES = 60;
 
 enum Verdict {
@@ -25,9 +26,9 @@ enum Verdict {
 type Instance = { id: string; status: string; name: string | null; resources: { disk: number }; network: unknown };
 
 const results: { name: string; verdict: Verdict; detail: string }[] = [];
-const created: string[] = [];
-const templates: string[] = [];
 const startedAt = Date.now();
+const client = trialClient({ key: KEY, fetchFn: fetch, nowMs: Date.now, startedAtMs: startedAt, limitMs: RUN_LIMIT_MS, prefix: PREFIX });
+const { api, guard } = client;
 
 const record = (name: string, verdict: Verdict, detail = '') => {
   results.push({ name, verdict, detail });
@@ -35,19 +36,6 @@ const record = (name: string, verdict: Verdict, detail = '') => {
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const guard = () => {
-  if (Date.now() - startedAt > RUN_LIMIT_MS) {
-    throw new Error(`run limit of ${RUN_LIMIT_MS / 60_000} minutes reached`);
-  }
-};
-
-async function api<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: T }> {
-  guard();
-  const reply = await fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
-
-  return { status: reply.status, body: (await reply.json().catch(() => null)) as T };
-}
 
 async function exec(id: string, command: string, background = false): Promise<{ code: number; out: string; err: string }> {
   guard();
@@ -74,7 +62,7 @@ async function make(name: string, extra: Record<string, unknown> = {}): Promise<
   if (status !== 201 && status !== 200) {
     throw new Error(`create ${name} answered ${status}: ${JSON.stringify(body)}`);
   }
-  created.push(body.id);
+  client.track(body.id);
 
   return body;
 }
@@ -85,20 +73,6 @@ async function balance(): Promise<number> {
   const { body } = await api<{ balance_usd: number }>('GET', '/billing');
 
   return body.balance_usd;
-}
-
-async function cleanup(): Promise<void> {
-  for (const id of created) {
-    const { status } = await api('DELETE', `/instances/${id}`);
-    console.log(`cleanup instance ${id}: ${status}`);
-  }
-  for (const name of templates) {
-    const { status } = await api('DELETE', `/templates/${name}`);
-    console.log(`cleanup template ${name}: ${status}`);
-  }
-  const { body } = await api<{ data: Instance[] }>('GET', '/instances');
-  const left = body.data.filter((one) => one.name?.startsWith(PREFIX));
-  console.log(left.length ? `LEFT OVER, delete by hand: ${left.map((one) => one.id).join(', ')}` : 'nothing left over');
 }
 
 async function checkIsolation(a: Instance, b: Instance): Promise<void> {
@@ -178,14 +152,17 @@ async function checkLifecycle(a: Instance): Promise<void> {
   record('stop then start keeps files and drops processes', stop.status < 300 && down && start.status < 300 && up && marker.startsWith('kept') ? Verdict.Pass : Verdict.Fail, `stop ${stop.status} start ${start.status} after: ${marker}`);
 
   const events = await api<{ events: { type: string; at: number }[] }>('GET', `/instances/${a.id}/events`);
-  record('events list started and stopped', events.body?.events?.some((one) => one.type === 'instance.stopped') ? Verdict.Pass : Verdict.Fail, JSON.stringify(events.body?.events ?? events.body).slice(0, 200));
+  const listed = events.body?.events ?? [];
+  const stopListed = listed.some((one) => one.type === 'instance.stopped');
+  const restartedInsideMinute = listed.filter((one) => one.type === 'instance.started').length === 1 && Date.now() / 1000 - (listed[0]?.at ?? 0) < MINUTE_SECONDS * 2;
+  record('events list the start; a stop and restart inside one billed minute leave no stop event', listed.some((one) => one.type === 'instance.started') && (stopListed || restartedInsideMinute) ? Verdict.Pass : Verdict.Fail, JSON.stringify(listed).slice(0, 200));
 
   const metrics = await api<{ series: { cpu_cores: unknown[] } }>('GET', `/instances/${a.id}/metrics?hours=1`);
   record('metrics endpoint answers with a CPU series', metrics.status === 200 ? Verdict.Pass : Verdict.Fail, `status ${metrics.status}, ${metrics.body?.series?.cpu_cores?.length ?? 0} points`);
 
   const snap = await api<{ name: string }>('POST', `/instances/${a.id}/snapshot`, { name: `${PREFIX}base-${Date.now() % 100000}`, description: 'feega trial', mode: 'filesystem' });
   if (snap.status < 300) {
-    templates.push(snap.body.name);
+    client.trackTemplate(snap.body.name);
     await sleep(20_000);
     const child = await make('from-snapshot', { template: snap.body.name });
     const kept = (await exec(child.id, 'cat ~/marker')).out.trim();
@@ -222,7 +199,7 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  process.on('SIGINT', () => cleanup().finally(() => process.exit(130)));
+  process.on('SIGINT', () => client.cleanup().finally(() => process.exit(130)));
 
   try {
     const a = await make('a');
@@ -240,7 +217,8 @@ async function main(): Promise<void> {
   } catch (error) {
     record('the run itself', Verdict.Fail, error instanceof Error ? error.message : String(error));
   } finally {
-    await cleanup();
+    const left = await client.cleanup();
+    console.log(left.length ? `LEFT OVER, delete by hand: ${left.join(', ')}` : 'nothing left over');
     const end = await balance();
     console.log(`\nwallet at the end $${end.toFixed(4)}, spent $${(start - end).toFixed(4)} (compute settles within two hours: read GET /v1/usage later)`);
     const failed = results.filter((one) => one.verdict === Verdict.Fail);
