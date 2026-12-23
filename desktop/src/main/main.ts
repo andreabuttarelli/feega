@@ -56,6 +56,7 @@ import { bundledDir } from './cli-process';
 import { httpAccountProjects } from './account-projects';
 import { OpenStep, requestStep } from './open-plan';
 import { homeRows, type AccountProject } from './home-projects';
+import { withLocalPictures } from './local-pictures';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
@@ -153,7 +154,7 @@ app.whenReady().then(() => {
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
     recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
-    home: homeRows({ recents: recentsWithRepo(), projects: accountProjects, now: Date.now() }),
+    home: withLocalPictures(homeRows({ recents: recentsWithRepo(), projects: accountProjects, now: Date.now() })),
     preferences: settings.get().preferences,
     update: updates.info(),
     node,

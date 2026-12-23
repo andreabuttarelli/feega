@@ -26,16 +26,21 @@ export function cropOf(width: number, height: number, kind: PictureKind): Crop {
 
 export function signatureOf(pixels: Uint8ClampedArray): string {
   const levels: number[] = [];
-  for (let row = 0; row < GRID_ROWS; row++) {
-    for (let column = 0; column < GRID_COLUMNS; column++) {
-      const x = Math.floor(((column + 0.5) * PICTURE_WIDTH) / GRID_COLUMNS);
-      const y = Math.floor(((row + 0.5) * PICTURE_HEIGHT) / GRID_ROWS);
-      const at = (y * PICTURE_WIDTH + x) * CHANNELS;
-      levels.push((pixels[at] + pixels[at + 1] + pixels[at + 2]) / 3 >> LEVEL_SHIFT);
-    }
+  for (let at = 0; at < pixels.length; at += CHANNELS) {
+    levels.push(((pixels[at] + pixels[at + 1] + pixels[at + 2]) / 3) >> LEVEL_SHIFT);
   }
 
   return levels.join('');
+}
+
+function tinyPixels(canvas: HTMLCanvasElement): Uint8ClampedArray | null {
+  const tiny = document.createElement('canvas');
+  tiny.width = GRID_COLUMNS;
+  tiny.height = GRID_ROWS;
+  const context = tiny.getContext('2d');
+  context?.drawImage(canvas, 0, 0, GRID_COLUMNS, GRID_ROWS);
+
+  return context ? context.getImageData(0, 0, GRID_COLUMNS, GRID_ROWS).data : null;
 }
 
 const load = (url: string) =>
@@ -68,7 +73,8 @@ export async function encodePicture(dataUrl: string, kind: PictureKind): Promise
   }
 
   context.drawImage(image, sx, sy, sw, sh, 0, 0, PICTURE_WIDTH, PICTURE_HEIGHT);
-  const hash = signatureOf(context.getImageData(0, 0, PICTURE_WIDTH, PICTURE_HEIGHT).data);
+  const pixels = tinyPixels(canvas);
+  const hash = pixels ? signatureOf(pixels) : '';
 
   for (const mime of [WEBP, JPEG]) {
     for (const quality of QUALITIES) {

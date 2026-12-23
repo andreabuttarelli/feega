@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropOf, signatureOf, PICTURE_WIDTH, PICTURE_HEIGHT } from './picture-encode';
+import { cropOf, signatureOf } from './picture-encode';
 
 describe('cropOf', () => {
   it('takes the top of a tall page at 16:10', () => {
@@ -20,7 +20,7 @@ describe('cropOf', () => {
 });
 
 describe('signatureOf', () => {
-  const flat = (value: number) => new Uint8ClampedArray(PICTURE_WIDTH * PICTURE_HEIGHT * 4).fill(value);
+  const flat = (value: number) => new Uint8ClampedArray(16 * 10 * 4).fill(value);
 
   it('is the same for a picture that barely changed', () => {
     const a = flat(100);
