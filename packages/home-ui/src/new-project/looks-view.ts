@@ -1,6 +1,7 @@
 import { el, pill } from '../dom';
 import { Wait, allReady, chosenLook, type Column, type State } from './machine';
-import { SLOTS, Source, type Look } from './model';
+import { Device, SLOTS, Source, type Look } from './model';
+import { avatarSvg, toneOf } from './avatar';
 import { sampleOf, swatches } from './sample';
 
 export type LooksHandlers = {
@@ -10,9 +11,11 @@ export type LooksHandlers = {
   back: () => void;
   change: (slot: number, words: string) => void;
   openChange: (slot: number | null) => void;
+  open: (slot: number | null) => void;
+  use: (slot: number) => void;
 };
 
-export type LooksView = { changing: number | null };
+export type LooksView = { changing: number | null; opened: number | null };
 
 const SOURCE_TITLE: Record<Source, string> = { [Source.NewLook]: 'pick a look', [Source.Figma]: 'your design system', [Source.Penpot]: 'your design system' };
 const SOURCE_NAME: Record<Source, string> = { [Source.NewLook]: '', [Source.Figma]: 'Figma', [Source.Penpot]: 'Penpot' };
@@ -32,7 +35,7 @@ const working = (column: Extract<Column, { wait: Wait.Working }>) =>
     'div',
     { class: 'np-frame busy' },
     el('div', { class: 'np-skeleton' }, el('i'), el('i'), el('i'), el('b')),
-    el('div', { class: 'np-agent' }, el('span', { class: 'np-avatar', text: column.initial }), el('span', { class: 'np-agent-name', text: column.agent }), el('span', { class: 'np-agent-doing', text: column.doing }))
+    el('div', { class: 'np-agent' }, el('span', { class: 'np-avatar', html: avatarSvg(toneOf(column.role)) }), el('span', { class: 'np-agent-name', text: column.role }), el('span', { class: 'np-agent-doing', text: column.doing }))
   );
 
 const WAITING_TEXT = 'Waiting for an agent';
@@ -70,7 +73,7 @@ const readyColumn = (state: State, view: LooksView, slot: number, look: Look, on
   const picked = state.picked === slot;
   const column = el(
     'div',
-    { class: `np-col${picked ? ' picked' : ''}`, on: () => on.pick(slot) },
+    { class: `np-col${picked ? ' picked' : ''}`, on: () => on.open(slot) },
     el('div', { class: 'np-frame' }, sampleOf(look)),
     meta(look, picked),
     ...(view.changing === slot ? [changeBox(slot, on)] : [el('button', { class: 'np-link-action', text: 'Change with words', on: () => on.openChange(slot) })])
@@ -90,6 +93,32 @@ const column = (state: State, view: LooksView, slot: number, on: LooksHandlers) 
   const busy = entry?.wait === Wait.Working ? entry : undefined;
 
   return el('div', { class: 'np-col waiting' }, busy ? working(busy) : el('div', { class: 'np-frame busy' }, el('div', { class: 'np-skeleton' }, el('i'), el('i'), el('i'), el('b'))), waitingMeta(busy));
+};
+
+const OPEN_HINT = 'Desktop and phone';
+
+const opened = (state: State, slot: number, on: LooksHandlers) => {
+  const entry = state.columns[slot];
+  if (entry?.wait !== Wait.Ready) {
+    return null;
+  }
+  const { look } = entry;
+
+  return el(
+    'div',
+    { class: 'np-screen open' },
+    el(
+      'div',
+      { class: 'np-open-head' },
+      el('div', { class: 'np-open-title' }, el('span', { class: 'np-name', text: look.name }), el('span', { class: 'np-mood', text: look.mood })),
+      swatches(look),
+      el('span', { class: 'np-open-hint', text: OPEN_HINT }),
+      el('span', { class: 'grow' }),
+      pill('Back', 'outline', () => on.open(null)),
+      pill('Use this look', 'np-cta', () => on.use(slot))
+    ),
+    el('div', { class: 'np-open-stage' }, el('div', { class: 'np-desktop' }, sampleOf(look, Device.Desktop)), el('div', { class: 'np-phone' }, sampleOf(look, Device.Phone)))
+  );
 };
 
 const list = (title: string, lines: string[], kind: string) => el('div', { class: `np-list ${kind}` }, el('div', { class: 'np-list-title', text: title }), ...lines.map((line) => el('div', { class: 'np-list-line', text: line })));
@@ -154,6 +183,7 @@ const bar = (state: State, on: LooksHandlers) => {
 };
 
 export const looksView = (state: State, view: LooksView, on: LooksHandlers) =>
+  (view.opened === null ? null : opened(state, view.opened, on)) ??
   el(
     'div',
     { class: 'np-screen looks' },

@@ -5,7 +5,7 @@ import { buildView } from './build-view';
 import { defaultsFor, followRequest } from './defaults';
 import { Moment, Wait, chosenLook, reduce, start, type Action, type State } from './machine';
 import { looksView, type LooksView } from './looks-view';
-import { Source, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
+import { FREE_SLOTS, SLOTS, Source, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
 
 export type FlowDeps = {
   documents: string;
@@ -26,7 +26,7 @@ const FLOW_KEY = 'new-project-flow';
 export function createFlow(deps: FlowDeps): Flow {
   let state = start(defaultsFor('', deps.documents));
   let agents: DetectedAgent[] | null = null;
-  let looks: LooksView = { changing: null };
+  let looks: LooksView = { changing: null, opened: null };
   let link = '';
   let root: HTMLElement | null = null;
   let run = 0;
@@ -47,19 +47,19 @@ export function createFlow(deps: FlowDeps): Flow {
     if (token !== run) {
       return;
     }
-    const column = event.kind === 'ready' ? { wait: Wait.Ready as const, look: event.look } : { wait: Wait.Working as const, agent: event.agent.name, initial: event.agent.initial, doing: event.agent.doing, step: event.agent.step, steps: event.agent.steps };
+    const column = event.kind === 'ready' ? { wait: Wait.Ready as const, look: event.look } : { wait: Wait.Working as const, role: event.agent.role, doing: event.agent.doing, step: event.agent.step, steps: event.agent.steps };
     apply({ kind: 'column', slot: event.slot, column });
   };
 
-  const makeLooks = async () => {
+  const makeLooks = async (slots: number[]) => {
     run += 1;
-    await deps.maker.make(state.request, state.round, onMaker(run));
+    await deps.maker.make(state.request, state.round, slots, onMaker(run));
   };
 
   const readImport = async () => {
     run += 1;
     const token = run;
-    apply({ kind: 'column', slot: 0, column: { wait: Wait.Working, agent: 'Mira', initial: 'M', doing: `Reading your ${state.source === Source.Figma ? 'Figma' : 'Penpot'} file`, step: 1, steps: 2 } });
+    apply({ kind: 'column', slot: 0, column: { wait: Wait.Working, role: 'Read', doing: `Reading your ${state.source === Source.Figma ? 'Figma' : 'Penpot'} file`, step: 1, steps: 2 } });
     const imported = await deps.importer.read(state.source as Source.Figma | Source.Penpot, link, state.request);
     if (token === run) {
       apply({ kind: 'imported', imported });
@@ -70,9 +70,9 @@ export function createFlow(deps: FlowDeps): Flow {
     if (!state.request.trim()) {
       return;
     }
-    looks = { changing: null };
+    looks = { changing: null, opened: null };
     apply({ kind: 'submit' });
-    void (state.source === Source.NewLook ? makeLooks() : readImport());
+    void (state.source === Source.NewLook ? makeLooks(SLOTS) : readImport());
   };
 
   const choose = async () => {
@@ -120,8 +120,8 @@ export function createFlow(deps: FlowDeps): Flow {
     pick: (slot: number) => apply({ kind: 'pick', slot }),
     more: () => {
       apply({ kind: 'more' });
-      looks = { changing: null };
-      void makeLooks();
+      looks = { changing: null, opened: null };
+      void makeLooks(FREE_SLOTS);
     },
     choose: () => void choose(),
     back: () => {
@@ -129,15 +129,24 @@ export function createFlow(deps: FlowDeps): Flow {
       apply({ kind: 'back' });
     },
     openChange: (slot: number | null) => {
-      looks = { changing: slot };
+      looks = { ...looks, changing: slot };
       paint();
+    },
+    open: (slot: number | null) => {
+      looks = { ...looks, opened: slot };
+      paint();
+    },
+    use: (slot: number) => {
+      looks = { changing: null, opened: null };
+      apply({ kind: 'pick', slot });
+      void choose();
     },
     change: (slot: number, words: string) => {
       const column = state.columns[slot];
       if (column?.wait !== Wait.Ready) {
         return;
       }
-      looks = { changing: null };
+      looks = { ...looks, changing: null };
       void deps.maker.change(column.look, words, slot, onMaker(run));
     }
   };
