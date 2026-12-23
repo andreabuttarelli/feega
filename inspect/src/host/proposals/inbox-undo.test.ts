@@ -36,6 +36,27 @@ async function project() {
 }
 
 
+describe('discarding', () => {
+  it('says so when the proposal is gone', async () => {
+    const { inbox } = await project();
+
+    const out = await inbox.discard('nope');
+
+    expect(out.ok === false && out.reason).toMatch(/gone/i);
+  });
+
+  it('refuses with the reason when the variant cannot be thrown away, and the proposal stays ready', async () => {
+    const { root, variant } = await project();
+    const failing = proposalInbox(() => root, { has: async () => true, apply: async () => ({ ok: true }), discard: async () => Promise.reject(new Error('Disk is read only')) });
+
+    const out = await failing.discard('p1');
+
+    expect(out).toEqual({ ok: false, reason: 'Disk is read only' });
+    expect((await failing.ready()).map((p) => p.id)).toEqual(['p1']);
+    expect((await listVariants(root)).some((m) => m.id === variant)).toBe(true);
+  });
+});
+
 describe('undoing a decision', () => {
   it('undo of a yes puts the files back and the proposal returns ready', async () => {
     const { root, inbox, variant } = await project();

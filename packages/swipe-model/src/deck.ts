@@ -172,7 +172,7 @@ export class Deck {
     this.cards = this.cards.filter((held) => held.id !== card.id);
 
     if (decision === Decision.Later) {
-      this.cards.push(card);
+      this.cards.length > 0 && this.cards.push(card);
       this.history.push({ card, decision, work: DONE });
 
       return;

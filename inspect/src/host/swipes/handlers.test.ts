@@ -9,10 +9,22 @@ const view = (over: Partial<RunView> = {}) => ({ id: 'r1', status: RunStatus.Rev
 
 describe('the run handler', () => {
   it('a yes approves the run and says ok when it landed', async () => {
-    const runs = { view: vi.fn(() => view({ status: RunStatus.Review })), approve: vi.fn(async () => undefined), reject: vi.fn(async () => undefined) };
+    const runs = { view: vi.fn(() => undefined), approve: vi.fn(async () => undefined), reject: vi.fn(async () => undefined) };
 
     expect(await runHandler(runs).yes('r1')).toEqual({ ok: true });
     expect(runs.approve).toHaveBeenCalledWith('r1');
+  });
+
+  it('a yes that leaves the run waiting for review says it was not applied', async () => {
+    const runs = { view: () => view({ status: RunStatus.Review }), approve: async () => undefined, reject: async () => undefined };
+
+    expect((await runHandler(runs).yes('r1')).ok).toBe(false);
+  });
+
+  it('a no that leaves the run in place says it could not be dismissed', async () => {
+    const runs = { view: () => view({ status: RunStatus.Applying }), approve: async () => undefined, reject: async () => undefined };
+
+    expect((await runHandler(runs).no('r1')).ok).toBe(false);
   });
 
   it('a yes that ends in a conflict says so', async () => {

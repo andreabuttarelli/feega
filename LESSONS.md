@@ -2577,3 +2577,6 @@ Move: a job waits only for the specific jobs it needs, never for a whole run; a 
 
 ## The sandbox page shows paused, or an old failure, before it knows anything
 **Signal:** every project open flashes "Paused", and a failure from days ago greets a new visit. **Cause:** the page drew from its empty first status, which reads as a stopped machine, and started only stopped machines. **Move:** nothing but the opening screen is drawn until the first status and the first open have settled; failed and deleted machines start on arrival; a failed start tries again by itself twice, never after a refusal, and the server refuses a fourth start of one project inside 15 minutes (`sandbox-view.test.ts`, `service.test.ts`).
+
+## A swiped card comes back after leaving the app
+Signal: the last swipe on the phone returns to the deck after locking the phone, opening the notification centre or the app switcher. Cause: the 4 s undo hold was cancelled on any app state other than active, including iOS inactive. Move: leaving the app sends the held decision at once, undo is given up. A decision the computer could not receive stays in `Pending` on the phone and is redelivered once the card is listed again. Held by `mobile/src/swipes/port.test.ts`.

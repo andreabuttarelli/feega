@@ -4,7 +4,7 @@ import { sendMessage } from './send-message';
 import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, Unreachable, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -41,6 +41,8 @@ const RUNS_WAIT_MS = 4000;
 const RUN_WAIT_MS = 30_000;
 const PRIVATE = 'private';
 const PRIVATE_REASON = 'That file is private. Feega does not show keys or settings files.';
+
+const refusalOf = (reason: string): Error => (reason === NO_ANSWER ? new Unreachable(reason) : new Error(reason));
 
 class PrivateFile extends Error {
   constructor() {
@@ -471,6 +473,10 @@ export class HostTransport implements Transport {
   }
 
   async decide(proposalId: string, verdict: Verdict, say?: string): Promise<void> {
+    if (this.lost) {
+      throw new Unreachable(LINK_LOST);
+    }
+
     const known = this.cards.get(proposalId);
     if (!known && (verdict === Verdict.Tweak || verdict === Verdict.Another)) {
       throw new Error(NOT_IN_DECK);
@@ -485,13 +491,13 @@ export class HostTransport implements Transport {
       return this.discardRun(card.id);
     }
 
-    const accepting = verdict === Verdict.Accept && card.kind === CardKind.Proposal;
-    const settled: Promise<Wire> | null = accepting ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
+    const settling = (verdict === Verdict.Accept || verdict === Verdict.Discard) && card.kind === CardKind.Proposal;
+    const settled: Promise<Wire> | null = settling ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
     messagesFor(card, verdict, say).forEach((message) => this.link.send(message));
 
     const answer = await settled;
     if (answer?.refused) {
-      throw new Error(answer.refused);
+      throw refusalOf(answer.refused);
     }
   }
 
@@ -527,7 +533,7 @@ export class HostTransport implements Transport {
       () => NO_ANSWER
     ).then((reason) => {
       if (reason) {
-        throw new Error(reason);
+        throw refusalOf(reason);
       }
     });
   }
