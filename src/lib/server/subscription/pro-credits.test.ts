@@ -1,42 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { PRO_CREDITS_PER_EDITOR, grantProCredits, proGrantOf } from './pro-credits';
+import { PRO_TRY_CREDITS, PRO_TRY_HOURS } from '$lib/pro-credits';
+import { grantProCredits, grantProTry, proGrantOf } from './pro-credits';
 
 const NOW = Date.UTC(2026, 11, 22);
 const DAY = 86_400_000;
 
-describe('the credits Pro includes', () => {
-  it('gives 300 credits for each editor, keyed by the invoice', () => {
-    const grant = proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 4, nowMs: NOW, subscriptionEndsAt: new Date(NOW + 20 * DAY) })!;
+describe('Pro includes no monthly credits', () => {
+  it('grants nothing for any number of editors', async () => {
+    const grants: unknown[] = [];
 
-    expect(PRO_CREDITS_PER_EDITOR).toBe(300);
-    expect(grant).toMatchObject({ credits: 1200, key: 'pro:in_1', periodKey: `pro:o:${new Date(NOW + 20 * DAY).getTime()}` });
-    expect(grant.periodEnd.getTime()).toBe(NOW + 20 * DAY);
+    expect(proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 4, nowMs: NOW, subscriptionEndsAt: new Date(NOW + 20 * DAY) })).toBeNull();
+    expect(await grantProCredits(async (...args) => (grants.push(args), true), { orgId: 'o', invoiceId: 'in_1', editors: 4, nowMs: NOW, subscriptionEndsAt: null })).toBe(false);
+    expect(grants).toHaveLength(0);
+  });
+});
+
+describe('the hours Pro gives to try Cloud', () => {
+  it('are five hours of machine, once per team, under the key pro-try:<org>', async () => {
+    const calls: { fn: string; args: Record<string, unknown> }[] = [];
+    const db = { rpc: async (fn: string, args: Record<string, unknown>) => (calls.push({ fn, args }), { data: 'saved', error: null }) };
+
+    await grantProTry(db, 'org-1', NOW);
+
+    expect(PRO_TRY_HOURS).toBe(5);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].fn).toBe('grant_store_trial_credits');
+    expect(calls[0].args).toMatchObject({ _org_id: 'org-1', _credits: PRO_TRY_CREDITS, _transaction_id: 'pro-try:org-1' });
   });
 
-  it('gives nothing to a team without editors', () => {
-    expect(proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 0, nowMs: NOW, subscriptionEndsAt: null })).toBeNull();
-  });
+  it('says false when the team already had them', async () => {
+    const db = { rpc: async () => ({ data: 'trial_used', error: null }) };
 
-  it('falls back to the calendar month of the invoice when the subscription end is unknown', () => {
-    expect(proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 1, nowMs: NOW, subscriptionEndsAt: null })!.periodKey).toBe('pro:o:2026-12');
-  });
-
-  it('caps the credits at a month when the subscription runs for a year', () => {
-    const grant = proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 1, nowMs: NOW, subscriptionEndsAt: new Date(NOW + 300 * DAY) })!;
-
-    expect(grant.periodEnd.getTime() - NOW).toBeLessThanOrEqual(31 * DAY);
-  });
-
-  it('grants through the monthly ledger so a doubled invoice grants once', async () => {
-    const keys: string[] = [];
-    const grant = async (_org: string, _credits: number, key: string) => {
-      const fresh = !keys.includes(key);
-      keys.push(key);
-
-      return fresh;
-    };
-
-    expect(await grantProCredits(grant, { orgId: 'o', invoiceId: 'in_1', editors: 2, nowMs: NOW, subscriptionEndsAt: null })).toBe(true);
-    expect(await grantProCredits(grant, { orgId: 'o', invoiceId: 'in_1', editors: 2, nowMs: NOW, subscriptionEndsAt: null })).toBe(false);
+    expect(await grantProTry(db, 'org-1', NOW)).toBe(false);
   });
 });

@@ -3,7 +3,9 @@ import { json } from '@sveltejs/kit';
 import { can, OrgAction } from '$lib/org-roles';
 import { openOrg, type Signed } from '$lib/server/cli-auth';
 import { Http, orgRoleOf, reject } from '$lib/server/cloud/access';
-import { allowanceOf, planOf } from '$lib/server/cloud/plan';
+import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf } from '$lib/server/cloud/plan';
+import { env } from '$env/dynamic/private';
+import { grantProTry } from '$lib/server/subscription/pro-credits';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
 import { trialModeOf, trialStateOf } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
@@ -97,6 +99,9 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
   }
 
   const { state } = await planOf(supabase, project.orgId);
+  if (state === PlanState.TeamPaid && creditsSwitchOf(env) === CreditsSwitch.On) {
+    await grantProTry(supabase, project.orgId, deps.nowMs());
+  }
   const facts = await githubFactsOf(call.hub, project.repo);
   const saved = await deps.saved?.get(project.id);
   const opened = await openSandbox(deps, {
@@ -107,7 +112,7 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     resumeSha: saved?.lastSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
-    allowance: allowanceOf(state, trialModeOf(await trialStateOf(supabase as unknown as LedgerRpc, project.orgId)))
+    allowance: allowanceOf(state, trialModeOf(await trialStateOf(supabase as unknown as LedgerRpc, project.orgId)), creditsSwitchOf(env))
   });
 
   return json(await withNames(supabase, opened));

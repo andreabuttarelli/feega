@@ -5,7 +5,7 @@ vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ o
 
 import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
 import { TrialMode } from '$lib/server/cloud/plan';
-import { TRIAL_CREDITS } from '$lib/server/subscription/store-credits';
+import { PRO_TRY_CREDITS as TRIAL_CREDITS } from '$lib/pro-credits';
 import { trialModeOf, trialStateOf, trialViewOf } from './trial-state';
 
 const rpcReturning = (row: unknown) => ({ rpc: async () => ({ data: row, error: null }) });
@@ -34,6 +34,6 @@ describe('the trial of a team', () => {
   });
 
   it('keeps the offer visible before the trial starts', () => {
-    expect(trialViewOf({ creditsLeft: 0, endsAt: null, paid: false })).toMatchObject({ hours: 15, hoursLeft: 0, active: false });
+    expect(trialViewOf({ creditsLeft: 0, endsAt: null, paid: false })).toMatchObject({ hours: 5, hoursLeft: 0, active: false });
   });
 });

@@ -11,7 +11,6 @@
   import { formatAmount, formatDay, formatTime } from './billing-format';
   import { SeatsCase, seatsCaseOf } from '$lib/seats-line';
   import { Zone, clockOf } from '$lib/credits-clock';
-  import { PRO_CREDITS_PER_EDITOR } from '$lib/pro-credits';
   const ACCESS_TEXT: Record<Exclude<Access, Access.Full>, string> = {
     [Access.ReadAndExport]: 'app.settings.billing.cpAccessEnded',
     [Access.ReadOnly]: 'app.settings.billing.cpAccessSeats'
@@ -39,7 +38,7 @@
   const day = (iso: string | null) => formatDay(iso) ?? '';
   const seats = $derived(seatsCaseOf({ paid: seatsPaid, editors }));
   const SEATS_KEY: Record<SeatsCase, string> = { [SeatsCase.Free]: 'cpCloudFree', [SeatsCase.AllUsed]: 'cpSeatsAll', [SeatsCase.SomeFree]: 'cpSeatsSome', [SeatsCase.Short]: 'cpSeatsShort' };
-  const seatsText = $derived($_(`app.settings.billing.${SEATS_KEY[seats.kind]}`, { values: { ...seats, price: cloudPrice, credits: PRO_CREDITS_PER_EDITOR } }));
+  const seatsText = $derived($_(`app.settings.billing.${SEATS_KEY[seats.kind]}`, { values: { ...seats, price: cloudPrice } }));
   const plan = $derived(credits.plan);
   const current = $derived(plan?.plan ?? null);
   const planCredits = $derived(current ? creditsOf(current, currency) : 0);

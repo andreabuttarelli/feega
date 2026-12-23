@@ -40,7 +40,7 @@ describe('GET /api/v1/billing/credit-plan', () => {
   });
 
   it('lets a team with no plan buy', async () => {
-    expect(await call()).toEqual({ orgId: 'org-1', canBuy: true, managedOn: null, costs: { machineHourCredits: 20, smallEditCredits: 2.5, trialCredits: 300, planCredits: { 'app.feega.mobile.credits.s.monthly': 1300, 'app.feega.mobile.credits.m.monthly': 3250, 'app.feega.mobile.credits.l.monthly': 6500 } }, trial: { hours: 15, hoursLeft: 0, active: false, endsAt: null } });
+    expect(await call()).toEqual({ orgId: 'org-1', canBuy: true, managedOn: null, costs: { machineHourCredits: 20, smallEditCredits: 2.5, trialCredits: 100, planCredits: { 'app.feega.mobile.credits.s.monthly': 1300, 'app.feega.mobile.credits.m.monthly': 3250, 'app.feega.mobile.credits.l.monthly': 6500 } }, trial: { hours: 5, hoursLeft: 0, active: false, endsAt: null } });
   });
 
   it('says a web plan is managed on the web', async () => {
@@ -58,6 +58,6 @@ describe('GET /api/v1/billing/credit-plan', () => {
   it('says the trial in hours of cloud machine while it lasts', async () => {
     mocks.trial = { credits_left: 190, ends_at: '2027-01-01T00:00:00Z', paid: false };
 
-    expect((await call()).trial).toEqual({ hours: 15, hoursLeft: 9, active: true, endsAt: '2027-01-01T00:00:00Z' });
+    expect((await call()).trial).toEqual({ hours: 5, hoursLeft: 9, active: true, endsAt: '2027-01-01T00:00:00Z' });
   });
 });

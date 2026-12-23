@@ -7,6 +7,7 @@ import { cloudSeatsOf } from '$lib/server/subscription/synced-subscription';
 import { allCloudPriceIds } from '$lib/server/cloud-price-env';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
+import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
 import { freeWindowOpen } from './free-window';
 import { Visibility } from './sessions';
 
@@ -73,7 +74,17 @@ const OF_PAID_PLAN: ReadonlySet<PlanState> = new Set([PlanState.TeamPaid, PlanSt
 
 const ALLOWANCE_OF_TRIAL: Partial<Record<TrialMode, Allowance>> = { [TrialMode.On]: TRIAL_SANDBOX, [TrialMode.Paid]: PAID_SANDBOX };
 
-export function allowanceOf(state: PlanState, trial: TrialMode): Allowance {
+export enum CreditsSwitch {
+  On = 'on',
+  Off = 'off'
+}
+
+export const creditsSwitchOf = (variables: Record<string, string | undefined>): CreditsSwitch => (aiOffered(variables) ? CreditsSwitch.On : CreditsSwitch.Off);
+
+export function allowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch = CreditsSwitch.Off): Allowance {
+  if (credits === CreditsSwitch.On && trial === TrialMode.Off && state !== PlanState.Bypass) {
+    return FREE_SANDBOX;
+  }
   if (OF_PAID_PLAN.has(state)) {
     return SANDBOX_ALLOWANCE[state];
   }
