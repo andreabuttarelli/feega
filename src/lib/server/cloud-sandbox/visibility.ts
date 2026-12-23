@@ -9,7 +9,7 @@ export enum WipPlace {
   PrivateCopy = 'private-copy'
 }
 
-export const PUBLIC_WIP = WipPlace.GithubRef;
+export const PUBLIC_WIP = WipPlace.PrivateCopy;
 
 export const WIP_PLACE: Record<Visibility, WipPlace> = {
   [Visibility.Private]: WipPlace.GithubRef,

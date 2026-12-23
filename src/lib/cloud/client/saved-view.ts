@@ -7,9 +7,10 @@ export enum BarAction {
   Download = 'download'
 }
 
-export type SavedView = ({ kind: 'saved'; text: string; href: string | null } | { kind: 'bar'; text: string; button: { label: string; action: BarAction } | null; extra: { label: string; action: BarAction } | null }) & { notes?: string[] };
+export type SavedView = ({ kind: 'saved'; text: string; href: string | null; title: string | null } | { kind: 'bar'; text: string; button: { label: string; action: BarAction } | null; extra: { label: string; action: BarAction } | null }) & { notes?: string[] };
 
 const FAILURES_BEFORE_BAR = 3;
+const PRIVATE_TITLE = 'Saved with Feega. This repo is public, so it goes to GitHub only when you say so.';
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
@@ -105,5 +106,12 @@ function lineOf(summary: SavedSummary | null, { nowMs, member }: { nowMs: number
     return { kind: 'bar', text, button: member ? { label: bar.label, action: bar.action } : null, extra: member && summary.hasCopy ? { label: 'Download the copy', action: BarAction.Download } : null };
   }
 
-  return summary.savedAtMs ? { kind: 'saved', text: `Saved to GitHub, ${agoOf(nowMs, summary.savedAtMs)}`, href: summary.linkUrl } : null;
+  if (!summary.savedAtMs) {
+    return null;
+  }
+  if (summary.privateOnly) {
+    return { kind: 'saved', text: `Saved with Feega, ${agoOf(nowMs, summary.savedAtMs)}`, href: null, title: PRIVATE_TITLE };
+  }
+
+  return { kind: 'saved', text: `Saved to GitHub, ${agoOf(nowMs, summary.savedAtMs)}`, href: summary.linkUrl, title: null };
 }

@@ -28,6 +28,7 @@ import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
+import { WipPlace } from './visibility';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
 
@@ -800,6 +801,7 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     copyUntilMs: copyIsNewest(saved) ? null : (saved.copy?.expiresAtMs ?? null),
     hasCopy: Boolean(saved.copy),
     notes: (saved.clashes ?? []).map(sentenceOf),
+    privateOnly: saved.wip === WipPlace.PrivateCopy,
     owner: row.repo.split('/')[0],
     allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
