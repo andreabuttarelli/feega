@@ -15,7 +15,10 @@ describe('what taints a run', () => {
     [tool('other', 'mcp__github__get_issue_comments'), TaintSource.GitHub],
     [tool('execute', 'gh', 'gh issue view 12'), TaintSource.GitHub],
     [tool('other', 'read webhook payload'), TaintSource.Webhook],
-    [tool('other', 'mcp__firecrawl__scrape'), TaintSource.Scrape]
+    [tool('other', 'mcp__firecrawl__scrape'), TaintSource.Scrape],
+    [tool('other', 'mcp__feega__feega_penpot_board'), TaintSource.Design],
+    [tool('other', 'feega_penpot_tokens'), TaintSource.Design],
+    [tool('other', 'mcp__feega__feega_penpot'), TaintSource.Design]
   ])('%j is %s', (facts, source) => {
     expect(taintOf(facts)).toBe(source);
   });

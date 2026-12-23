@@ -87,6 +87,20 @@ describe('figmaHost', () => {
     expect(last(views).note).toBe('Variables need Figma Enterprise, imported styles.');
   });
 
+  it('shows tokens only, and applies them as before, when components are off', async () => {
+    const { host, views, applied } = setup();
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    expect(last(views).components).toBeUndefined();
+
+    await host.apply(['--color-accent|']);
+
+    expect(applied).toHaveLength(1);
+    expect(last(views).applied).toMatchObject({ count: 1, arrived: [] });
+    expect(last(views).applied?.pages).toBeUndefined();
+    expect(last(views).applied?.boards).toBeUndefined();
+  });
+
   it('writes only the selected rows of the diff it computed', async () => {
     const { host, applied, views } = setup();
     await host.diff('https://www.figma.com/design/AbC123xyz/x');

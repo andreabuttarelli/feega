@@ -18,9 +18,9 @@
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpot?: Snippet };
+  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
 
-  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpot }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
 
   const POLL_MS = 3000;
   const SWATCHES_SHOWN = 12;
@@ -86,6 +86,11 @@
     onconnect();
   }
 
+  function pickSource(option: ImportSource) {
+    source = option;
+    onsource?.(option);
+  }
+
   function read() {
     loading = true;
     ondiff(file);
@@ -125,7 +130,7 @@
         <div class="choice" data-testid="import-source">
           <div class="sources">
             {#each sources as option (option)}
-              <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => (source = option)}>
+              <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => pickSource(option)}>
                 {#if option === ImportSource.Figma}<FigmaMark size={72} />{:else}<PenpotMark size={72} />{/if}
                 <span class="label">{SOURCE_LABEL[option]}</span>
                 <span class="muted">{SOURCE_HINT[option]}</span>
@@ -133,8 +138,8 @@
             {/each}
           </div>
         </div>
-      {:else if source === ImportSource.Penpot}
-        {@render penpot?.()}
+      {:else if source === ImportSource.Penpot && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied}
+        {@render penpotFlow?.()}
       {:else if view === null}
         <p class="muted">Checking your Feega account</p>
       {:else if view.step === FigmaStep.SignedOut}
@@ -182,7 +187,7 @@
           <div class="table" data-testid="figma-diff">
             <div class="row head">
               <input type="checkbox" aria-label="Select all" data-testid="figma-all" checked={allChosen} disabled={!selectable.length} onchange={toggleAll} />
-              <span>Token</span><span>Figma</span><span>Code</span><span class="action">Action</span>
+              <span>Token</span><span>{SOURCE_LABEL[source ?? ImportSource.Figma]}</span><span>Code</span><span class="action">Action</span>
             </div>
             {#each groups as group (group.title)}
               <h4 data-testid="figma-group">{group.title} <span>{group.rows.length}</span></h4>

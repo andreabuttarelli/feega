@@ -5,7 +5,7 @@ import { PageKind, literalOf, type PageDoc, type PageNode } from './page-tree';
 import { readFrame } from './read';
 import { GENERIC_NAME, ITEM_TAG, LIST_TAG, PAGE_LANDMARKS, boxTagOf, levelsOf, looksLikeHeading, textTagOf } from './semantics';
 import { slug } from './safe';
-import type { Screen } from './screens';
+import type { Screen, WidthClass } from './screens';
 import { NodeKind, type BoxNode, type Decl, type DesignNode, type TextNode } from './tree';
 
 enum Flow {
@@ -190,4 +190,13 @@ export function readScreen(file: FigmaFile, screen: Screen, variables: VariableN
   const merged = mergeFrames(screen.name, trees);
 
   return { name: screen.name, slug: screen.slug, root: merged.root, classes: merged.classes, warnings: [...warnings, ...merged.warnings] };
+}
+
+export type DrawnFrame = { widthClass: WidthClass; root: BoxNode };
+
+export function docOfBoxes(name: string, slug: string, frames: DrawnFrame[], warnings: string[]): PageDoc {
+  const trees = frames.map(({ widthClass, root }) => ({ widthClass, root: pageRoot(root, { headings: [], generic: [] }) }));
+  const merged = mergeFrames(name, trees);
+
+  return { name, slug, root: merged.root, classes: merged.classes, warnings: [...warnings, ...merged.warnings] };
 }

@@ -1,0 +1,454 @@
+{
+ "name": "Design System",
+ "data": {
+  "pages": [
+   "df544233-c706-8180-8008-c15ea3e1ea8a"
+  ],
+  "pagesIndex": {
+   "df544233-c706-8180-8008-c15ea3e1ea8a": {
+    "id": "df544233-c706-8180-8008-c15ea3e1ea8a",
+    "name": "NDZN \u00b7 Foundations, Components, Examples",
+    "objects": {
+     "94fc6210-d1e9-804c-8008-c1682f4ed665": {
+      "id": "94fc6210-d1e9-804c-8008-c1682f4ed665",
+      "name": "Instance / Checkbox",
+      "type": "frame",
+      "x": 1688,
+      "y": 2456,
+      "width": 20,
+      "height": 20,
+      "rotation": 0,
+      "selrect": {
+       "x": 1688,
+       "y": 2456,
+       "width": 20,
+       "height": 20,
+       "x1": 1688,
+       "y1": 2456,
+       "x2": 1708,
+       "y2": 2476
+      },
+      "points": [
+       {
+        "x": 1688,
+        "y": 2456
+       },
+       {
+        "x": 1708,
+        "y": 2456
+       },
+       {
+        "x": 1708,
+        "y": 2476
+       },
+       {
+        "x": 1688,
+        "y": 2476
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "frameId": "00000000-0000-0000-0000-000000000000",
+      "flipX": null,
+      "flipY": null,
+      "hideFillOnExport": false,
+      "hideInViewer": true,
+      "touched": [
+       "name-group"
+      ],
+      "fixedScroll": false,
+      "r2": 8,
+      "componentRoot": true,
+      "shapeRef": "94fc6210-d1e9-804c-8008-c1675efc58cf",
+      "proportionLock": false,
+      "r3": 8,
+      "constraintsV": "top",
+      "constraintsH": "left",
+      "r1": 8,
+      "appliedTokens": {
+       "fill": "color.accent",
+       "r1": "radius.control",
+       "r2": "radius.control",
+       "r4": "radius.control",
+       "r3": "radius.control",
+       "strokeColor": "color.accent",
+       "strokeWidth": "border.default",
+       "height": "size.checkbox"
+      },
+      "componentId": "94fc6210-d1e9-804c-8008-c1675f14d562",
+      "strokes": [
+       {
+        "strokeStyle": "solid",
+        "strokeAlignment": "inner",
+        "strokeWidth": 1,
+        "strokeColor": "#ec6a3d",
+        "strokeOpacity": 1
+       }
+      ],
+      "proportion": 1,
+      "r4": 8,
+      "fills": [
+       {
+        "fillColor": "#ec6a3d",
+        "fillOpacity": 1
+       }
+      ],
+      "componentFile": "df544233-c706-8180-8008-c15ea3e1ea89",
+      "shapes": [
+       "94fc6210-d1e9-804c-8008-c1682f4ed666"
+      ]
+     },
+     "94fc6210-d1e9-804c-8008-c1682f4ed666": {
+      "id": "94fc6210-d1e9-804c-8008-c1682f4ed666",
+      "name": "NDZN / Icon",
+      "type": "frame",
+      "x": 1691,
+      "y": 2459,
+      "width": 14,
+      "height": 14,
+      "rotation": 0,
+      "selrect": {
+       "x": 1691,
+       "y": 2459,
+       "width": 14,
+       "height": 14,
+       "x1": 1691,
+       "y1": 2459,
+       "x2": 1705,
+       "y2": 2473
+      },
+      "points": [
+       {
+        "x": 1691,
+        "y": 2459
+       },
+       {
+        "x": 1705,
+        "y": 2459
+       },
+       {
+        "x": 1705,
+        "y": 2473
+       },
+       {
+        "x": 1691,
+        "y": 2473
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "94fc6210-d1e9-804c-8008-c1682f4ed665",
+      "frameId": "94fc6210-d1e9-804c-8008-c1682f4ed665",
+      "flipX": null,
+      "flipY": null,
+      "hideFillOnExport": false,
+      "hideInViewer": true,
+      "fixedScroll": false,
+      "r2": 0,
+      "shapeRef": "94fc6210-d1e9-804c-8008-c1675f0e6696",
+      "proportionLock": false,
+      "r3": 0,
+      "constraintsV": "top",
+      "constraintsH": "left",
+      "r1": 0,
+      "componentId": "94fc6210-d1e9-804c-8008-c1675e8323dc",
+      "strokes": [],
+      "proportion": 1,
+      "r4": 0,
+      "fills": [],
+      "componentFile": "df544233-c706-8180-8008-c15ea3e1ea89",
+      "shapes": [
+       "94fc6210-d1e9-804c-8008-c1682f4ed667"
+      ]
+     },
+     "94fc6210-d1e9-804c-8008-c1682f4ed667": {
+      "id": "94fc6210-d1e9-804c-8008-c1682f4ed667",
+      "name": "Phosphor / Check",
+      "type": "group",
+      "x": 1691,
+      "y": 2459,
+      "width": 20,
+      "height": 20,
+      "rotation": 0,
+      "selrect": {
+       "x": 1691,
+       "y": 2459,
+       "width": 20,
+       "height": 20,
+       "x1": 1691,
+       "y1": 2459,
+       "x2": 1711,
+       "y2": 2479
+      },
+      "points": [
+       {
+        "x": 1691,
+        "y": 2459
+       },
+       {
+        "x": 1711,
+        "y": 2459
+       },
+       {
+        "x": 1711,
+        "y": 2479
+       },
+       {
+        "x": 1691,
+        "y": 2479
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "94fc6210-d1e9-804c-8008-c1682f4ed666",
+      "frameId": "94fc6210-d1e9-804c-8008-c1682f4ed666",
+      "flipX": false,
+      "flipY": false,
+      "svgAttrs": {
+       "width": "20",
+       "height": "20"
+      },
+      "shapeRef": "94fc6210-d1e9-804c-8008-c1675f0e6697",
+      "proportionLock": false,
+      "constraintsV": "top",
+      "constraintsH": "left",
+      "svgDefs": {},
+      "strokes": [],
+      "proportion": 1,
+      "fills": [],
+      "shapes": [
+       "94fc6210-d1e9-804c-8008-c1682f4ed668",
+       "94fc6210-d1e9-804c-8008-c1682f4ed669"
+      ]
+     },
+     "94fc6210-d1e9-804c-8008-c1682f4ed668": {
+      "id": "94fc6210-d1e9-804c-8008-c1682f4ed668",
+      "name": "base-background",
+      "type": "rect",
+      "x": 1691,
+      "y": 2459,
+      "width": 20,
+      "height": 20,
+      "rotation": 0,
+      "selrect": {
+       "x": 1691,
+       "y": 2459,
+       "width": 20,
+       "height": 20,
+       "x1": 1691,
+       "y1": 2459,
+       "x2": 1711,
+       "y2": 2479
+      },
+      "points": [
+       {
+        "x": 1691,
+        "y": 2459
+       },
+       {
+        "x": 1711,
+        "y": 2459
+       },
+       {
+        "x": 1711,
+        "y": 2479
+       },
+       {
+        "x": 1691,
+        "y": 2479
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "94fc6210-d1e9-804c-8008-c1682f4ed667",
+      "frameId": "94fc6210-d1e9-804c-8008-c1682f4ed666",
+      "flipX": null,
+      "flipY": null,
+      "svgAttrs": {
+       "fill": "none",
+       "id": "base-background"
+      },
+      "r2": 0,
+      "shapeRef": "94fc6210-d1e9-804c-8008-c1675f0e6698",
+      "proportionLock": false,
+      "r3": 0,
+      "r1": 0,
+      "hidden": true,
+      "svgViewbox": {
+       "x": 0,
+       "y": 0,
+       "width": 256,
+       "height": 256,
+       "x1": 0,
+       "y1": 0,
+       "x2": 256,
+       "y2": 256
+      },
+      "svgDefs": {},
+      "strokes": [],
+      "proportion": 1,
+      "r4": 0,
+      "fills": []
+     },
+     "94fc6210-d1e9-804c-8008-c1682f4ed669": {
+      "id": "94fc6210-d1e9-804c-8008-c1682f4ed669",
+      "name": "svg-path",
+      "type": "path",
+      "x": null,
+      "y": null,
+      "width": null,
+      "height": null,
+      "rotation": 0,
+      "selrect": {
+       "x": 1693.1850925683975,
+       "y": 2463.6866549551487,
+       "width": 16.254814863204956,
+       "height": 11.877366155385971,
+       "x1": 1693.1850925683975,
+       "y1": 2463.6866549551487,
+       "x2": 1709.4399074316025,
+       "y2": 2475.5640211105347
+      },
+      "points": [
+       {
+        "x": 1693.1850925683975,
+        "y": 2463.6866549551487
+       },
+       {
+        "x": 1709.4399074316025,
+        "y": 2463.6866549551487
+       },
+       {
+        "x": 1709.4399074316025,
+        "y": 2475.5640211105347
+       },
+       {
+        "x": 1693.1850925683975,
+        "y": 2475.5640211105347
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "94fc6210-d1e9-804c-8008-c1682f4ed667",
+      "frameId": "94fc6210-d1e9-804c-8008-c1682f4ed666",
+      "flipX": null,
+      "flipY": null,
+      "content": "M1709.1630859375,2465.288330078125L1699.1630859375,2475.288330078125C1698.9873046875,2475.46484375,1698.74853515625,2475.56396484375,1698.4990234375,2475.56396484375C1698.25,2475.56396484375,1698.01123046875,2475.46484375,1697.8349609375,2475.288330078125L1693.4599609375,2470.913330078125C1693.09326171875,2470.546630859375,1693.09326171875,2469.951904296875,1693.4599609375,2469.585205078125C1693.8271484375,2469.218505859375,1694.42138671875,2469.218505859375,1694.7880859375,2469.585205078125L1698.5,2473.296875L1707.8369140625,2463.961669921875C1708.20361328125,2463.594970703125,1708.7978515625,2463.594970703125,1709.1650390625,2463.961669921875C1709.53173828125,2464.328369140625,1709.53173828125,2464.923095703125,1709.1650390625,2465.289794921875Z",
+      "svgAttrs": {},
+      "shapeRef": "94fc6210-d1e9-804c-8008-c1675f0e6699",
+      "proportionLock": false,
+      "svgTransform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "svgViewbox": {
+       "x": 27.96918487548828,
+       "y": 59.98918342590332,
+       "width": 208.06163024902344,
+       "height": 152.03028678894043,
+       "x1": 27.96918487548828,
+       "y1": 59.98918342590332,
+       "x2": 236.03081512451172,
+       "y2": 212.01947021484375
+      },
+      "appliedTokens": {
+       "fill": "color.primary-foreground"
+      },
+      "svgDefs": {},
+      "strokes": [],
+      "proportion": 1,
+      "fills": [
+       {
+        "fillColor": "#ffffff",
+        "fillOpacity": 1
+       }
+      ]
+     },
+     "00000000-0000-0000-0000-000000000000": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "type": "frame",
+      "name": "Root Frame",
+      "shapes": [
+       "94fc6210-d1e9-804c-8008-c1682f4ed665"
+      ]
+     }
+    }
+   }
+  }
+ }
+}

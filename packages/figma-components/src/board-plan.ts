@@ -1,12 +1,10 @@
 import { renderPage } from './emit-page';
 import { Framework, indent, type Resolve } from './emit-shared';
-import type { FigmaFile, VariableNames } from './figma-file';
-import type { ImageUrls } from './images';
 import { importPathOf, Routing } from './page-files';
-import { readScreen } from './page-read';
+import type { FrameSource, ScreenSource } from './page-plan';
 import { PageKind, type PageDoc } from './page-tree';
 import { pascal } from './safe';
-import { WidthClass, screensOf, type Screen } from './screens';
+import { WidthClass } from './screens';
 import type { ProjectToken } from './tokens';
 import type { Decl, DesignComponent } from './tree';
 
@@ -17,9 +15,7 @@ export type BoardComponent = { name: string; export: string; variants: { name: s
 export type BoardPlan = { frames: BoardFrame[]; warnings: string[] };
 
 export type BoardInput = {
-  file: FigmaFile;
-  variables: VariableNames;
-  images: ImageUrls;
+  sources: ScreenSource[];
   tokens: ProjectToken[];
   framework: Framework;
   componentDir: string;
@@ -39,11 +35,10 @@ function fixedRoot(doc: PageDoc, w: number, h: number): PageDoc {
   return { ...doc, root: { ...doc.root, decls, media: {} } };
 }
 
-function frameOf(screen: Screen, frame: Screen['frames'][number], input: BoardInput): { frame: BoardFrame; warnings: string[] } {
-  const doc = readScreen(input.file, { ...screen, frames: [frame] }, input.variables, input.images);
-  const box = frame.node.absoluteBoundingBox!;
-  const w = Math.round(box.width);
-  const h = Math.round(box.height);
+function frameOf(screen: ScreenSource, frame: FrameSource, input: BoardInput): { frame: BoardFrame; warnings: string[] } {
+  const doc = frame.doc();
+  const w = Math.round(frame.width);
+  const h = Math.round(frame.height);
   const fixed = fixedRoot(doc, w, h);
   const prefix = `${screen.slug}-frame`;
   const rendered = renderPage(fixed, input.framework, input.resolve, input.tokens, prefix);
@@ -78,7 +73,7 @@ function svelteFrame(markup: string[], css: string, imports: string[]): string {
 }
 
 export function planBoard(input: BoardInput): BoardPlan {
-  const results = screensOf(input.file)
+  const results = input.sources
     .filter((screen) => input.screens.includes(screen.id))
     .flatMap((screen) => screen.frames.map((frame) => frameOf(screen, frame, input)));
 

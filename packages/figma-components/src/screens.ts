@@ -21,7 +21,7 @@ const EDGE_SEPARATORS = /^[\s/|\-–—·_:]+|[\s/|\-–—·_:]+$/g;
 const INNER_SPACES = /\s{2,}/g;
 const CONTAINERS = new Set(['CANVAS', 'SECTION']);
 
-const widthClassOf = (width: number): WidthClass => WIDTH_CLASSES.find(([min]) => width >= min)![1];
+export const widthClassOf = (width: number): WidthClass => WIDTH_CLASSES.find(([min]) => width >= min)![1];
 
 export function screenName(name: string): string {
   const stripped = name.replace(DEVICE_WORDS, ' ').replace(EMPTY_BRACKETS, ' ').replace(INNER_SPACES, ' ').replace(EDGE_SEPARATORS, '');
@@ -33,7 +33,11 @@ function topFrames(node: FigmaNode): FigmaNode[] {
   return (node.children ?? []).flatMap((child) => (CONTAINERS.has(child.type) ? topFrames(child) : [child]));
 }
 
-const looksLikeScreen = (node: FigmaNode) => node.type === 'FRAME' && node.visible !== false && (node.absoluteBoundingBox?.width ?? 0) >= MIN_WIDTH && (node.absoluteBoundingBox?.height ?? 0) >= MIN_HEIGHT;
+export const isScreenSize = (width: number, height: number) => width >= MIN_WIDTH && height >= MIN_HEIGHT;
+
+export const byWidthClass = (a: WidthClass, b: WidthClass) => CLASS_ORDER.indexOf(a) - CLASS_ORDER.indexOf(b);
+
+const looksLikeScreen = (node: FigmaNode) => node.type === 'FRAME' && node.visible !== false && isScreenSize(node.absoluteBoundingBox?.width ?? 0, node.absoluteBoundingBox?.height ?? 0);
 
 function freeId(base: string, groups: Map<string, Screen>): string {
   const used = new Set([...groups.values()].map((screen) => screen.id));
@@ -63,5 +67,5 @@ export function screensOf(file: FigmaFile): Screen[] {
     screen.frames.push({ node, width, widthClass });
   }
 
-  return [...groups.values()].map((screen) => ({ ...screen, frames: [...screen.frames].sort((a, b) => CLASS_ORDER.indexOf(a.widthClass) - CLASS_ORDER.indexOf(b.widthClass)) }));
+  return [...groups.values()].map((screen) => ({ ...screen, frames: [...screen.frames].sort((a, b) => byWidthClass(a.widthClass, b.widthClass)) }));
 }

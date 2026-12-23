@@ -30,6 +30,7 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_worktree: { actionClass: ActionClass.Run, says: 'wants to open a worktree of another project', doing: 'Opening another copy of the project' },
   feega_delegate: { actionClass: ActionClass.Run, says: 'wants to start a background agent', doing: 'Starting a background agent' },
   feega_app_tools: { actionClass: ActionClass.Network, says: 'wants to use a connected app', doing: 'Using a connected app' },
+  feega_penpot: { actionClass: ActionClass.Network, says: 'wants to read a Penpot file', doing: 'Reading the Penpot file' },
   feega_variant: { actionClass: ActionClass.Edit, says: 'wants to change a design variant', doing: 'Working on a variant' },
   feega_view: { actionClass: ActionClass.Edit, says: 'wants to change a data view', doing: 'Making the table' },
   feega_props: { actionClass: ActionClass.Edit, says: 'wants to change the props of a component', doing: 'Changing the component' },

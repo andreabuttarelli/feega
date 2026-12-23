@@ -16,7 +16,7 @@ import type { Measured, TextMeasure } from './fixtures-layout';
 import { Framework, planImport } from './import-plan';
 import { planBoard } from './board-plan';
 import { Routing } from './page-files';
-import { ScreenMode } from './page-plan';
+import { ScreenMode, figmaScreens } from './page-plan';
 import { WidthClass, screensOf } from './screens';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -245,7 +245,7 @@ describe('Figma screens become pages that render like the design', () => {
     it(`board frames in ${framework}: the frame renders like the design at its own size`, async () => {
       const dir = mkdtempSync(join(SCRATCH, 'run-'));
       const emitted = plan(framework, framework === Framework.React ? Routing.NextApp : Routing.SvelteKit, 'x');
-      const board = planBoard({ file, variables: {}, images: SCREEN_IMAGES, tokens: [], framework, componentDir: framework === Framework.React ? 'src/components/figma' : 'src/lib/components/figma', boardDir: '.feega/boards/home', resolve: (id) => emitted.refs[id], screens: ['screen-home'] });
+      const board = planBoard({ sources: figmaScreens(file, {}, SCREEN_IMAGES), tokens: [], framework, componentDir: framework === Framework.React ? 'src/components/figma' : 'src/lib/components/figma', boardDir: '.feega/boards/home', resolve: (id) => emitted.refs[id], screens: ['screen-home'] });
       const frames = board.frames.map((frame, at) => ({ ...frame, path: `.feega/boards/home/frame-${at}.${frame.ext}` }));
       const everything = [...emitted.files.filter((one) => !one.path.startsWith('x/')), ...frames.map((frame) => ({ path: frame.path, content: frame.content }))];
       for (const [at, frame] of frames.entries()) {
