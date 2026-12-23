@@ -75,7 +75,7 @@ import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
 import { PhoneGate } from '../../inspect/src/host/share/phone-gate';
 import { fileStorage, openBook, phoneBookPath } from '../../inspect/src/host/phone/device-book';
-import { Pairing } from '../../inspect/src/host/phone/pairing';
+import { linkPorts, Pairing } from '../../inspect/src/host/phone/pairing';
 import { Challenges } from '../../inspect/src/host/phone/proof';
 import { PHONE_QR_SWITCH, phoneQrOn } from '../../packages/share-protocol/src/phone-link';
 import { terminalCode } from './host/terminal-code';
@@ -288,7 +288,7 @@ function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => st
   return phonePort({
     register: () => phoneHost(deps),
     keys: () => files.key(),
-    gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(), challenges: new Challenges() }),
+    gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges() }),
     access: async (id, remote) => (await callerTokenOf(process.env, store).then((bearer) => (bearer ? api.access(bearer, id, { remote }) : false))),
     link: ({ config, privateKey, publicKey, phones }) =>
       keepLinked({
@@ -333,7 +333,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
     signIn: () => runSignIn({ say, openBrowser: openUrl, store, signal: abort.signal, mode: SignInMode.Device, appUrl: web }),
     say,
     phoneQr: phoneQrOn(process.env[PHONE_QR_SWITCH]),
-    phones: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(), challenges: new Challenges() }),
+    phones: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges() }),
     showCode: (link) => say(terminalCode(link)),
     sleep: pause,
     service: { install: (job) => installService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job), uninstall: (job) => uninstallService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job) },

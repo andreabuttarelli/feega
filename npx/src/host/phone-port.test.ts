@@ -7,6 +7,7 @@ import { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import { parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
 import { phonePort, type PhonePortDeps } from './phone-port';
 import { LinkEnd } from './link';
+import { hostKeyPrint } from './key-print';
 import type { HostConfig } from './files';
 
 const CONFIG: HostConfig = { id: 'abcdefghij', name: 'Mac', web: 'https://oh.feega.app', relay: 'wss://relay.test/host', roots: ['/p'], caps: { agents: true, terminal: false } };
@@ -42,7 +43,7 @@ describe('the phone button in the editor', () => {
     await port.show();
 
     expect(first.state).toBe(PhoneState.Ready);
-    expect(parsePhoneLink(first.link!)).toMatchObject({ hostId: CONFIG.id, hostKey: KEYS.publicKey });
+    expect(parsePhoneLink(first.link!)).toMatchObject({ hostId: CONFIG.id, keyPrint: hostKeyPrint(KEYS.publicKey) });
     expect(calls.link).toBe(1);
   });
 

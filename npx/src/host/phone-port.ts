@@ -2,6 +2,7 @@ import { PhoneState, type PhonePort, type PhoneView } from '../../../inspect/src
 import type { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import { phoneLinkOf } from '../../../packages/share-protocol/src/phone-link';
 import type { HostConfig } from './files';
+import { hostKeyPrint } from './key-print';
 import type { LinkEnd } from './link';
 
 export type PhonePortDeps = {
@@ -44,7 +45,7 @@ export function phonePort(deps: PhonePortDeps): PhonePort {
 
     const { gate, publicKey } = await start(config);
 
-    return { state: PhoneState.Ready, link: phoneLinkOf(config.web, { hostId: config.id, hostKey: publicKey, token: gate.open() }), phones: phonesOf(gate) };
+    return { state: PhoneState.Ready, link: phoneLinkOf(config.web, { hostId: config.id, keyPrint: hostKeyPrint(publicKey), token: gate.open() }), phones: phonesOf(gate) };
   };
 
   const list = async (): Promise<PhoneView> => ({ state: PhoneState.Ready, phones: running ? phonesOf(running.gate) : [] });

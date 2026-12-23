@@ -4,6 +4,7 @@ import { phoneLinkOf, PHONE_LINK_TTL_MS } from '../../../packages/share-protocol
 import { newSid } from '../../../packages/share-protocol/src/sid';
 import type { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import { HostCommand } from '../args';
+import { hostKeyPrint } from './key-print';
 import { Reply, type HostApi } from './api';
 import type { HostConfig, HostFiles } from './files';
 import { LinkEnd } from './link';
@@ -162,7 +163,7 @@ export async function phoneHost(deps: PhoneHostDeps): Promise<HostConfig | null>
 
 function offerCodes(deps: HostCommandDeps, gate: PhoneGate, config: HostConfig, publicKey: string): () => void {
   const abort = new AbortController();
-  const show = () => deps.showCode(phoneLinkOf(config.web, { hostId: config.id, hostKey: publicKey, token: gate.open() }));
+  const show = () => deps.showCode(phoneLinkOf(config.web, { hostId: config.id, keyPrint: hostKeyPrint(publicKey), token: gate.open() }));
   gate.onEnrolled((device) => {
     deps.say(`feega pair: ${device.name} connected. It reconnects by itself while this stays running.`);
     abort.abort();

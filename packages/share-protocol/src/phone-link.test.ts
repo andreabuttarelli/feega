@@ -1,14 +1,16 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { hostKeyPair } from './host-proof';
-import { parsePhoneLink, phoneLinkOf, phoneQrOn } from './phone-link';
+import { keyPrintOf, parsePhoneLink, phoneLinkOf, phoneQrOn } from './phone-link';
 
 const WEB = 'https://oh.feega.app';
-const TOKEN = 'a'.repeat(32);
+const TOKEN = 'a1'.repeat(12);
+const sha256 = (data: Uint8Array) => new Uint8Array(createHash('sha256').update(data).digest());
 
 async function link() {
   const { publicKey } = await hostKeyPair();
 
-  return { hostId: 'abcdefghij', hostKey: publicKey, token: TOKEN };
+  return { hostId: 'abcdefghij', keyPrint: keyPrintOf(publicKey, sha256), token: TOKEN };
 }
 
 describe('the phone link', () => {
@@ -23,10 +25,22 @@ describe('the phone link', () => {
     expect(made.split('#')[0]).not.toContain(TOKEN);
   });
 
+  it('is short enough for a QR code with large squares', async () => {
+    expect(phoneLinkOf(WEB, await link()).length).toBeLessThanOrEqual(90);
+  });
+
   it('reads back what it made', async () => {
     const made = await link();
 
     expect(parsePhoneLink(phoneLinkOf(WEB, made))).toEqual({ ...made, origin: WEB });
+  });
+
+  it('names the key by a print that another key does not share', async () => {
+    const one = await hostKeyPair();
+    const other = await hostKeyPair();
+
+    expect(keyPrintOf(one.publicKey, sha256)).toBe(keyPrintOf(one.publicKey, sha256));
+    expect(keyPrintOf(one.publicKey, sha256)).not.toBe(keyPrintOf(other.publicKey, sha256));
   });
 
   it('refuses a link without a secret, or with a secret in the query', async () => {
@@ -45,12 +59,12 @@ describe('the phone link', () => {
     expect(parsePhoneLink(phoneLinkOf('http://127.0.0.1:5173', made))).not.toBeNull();
   });
 
-  it('refuses a short token, a bad host id and a bad key', async () => {
+  it('refuses a short token, a bad host id and a bad print', async () => {
     const made = await link();
 
     expect(parsePhoneLink(phoneLinkOf(WEB, { ...made, token: 'short' }))).toBeNull();
     expect(parsePhoneLink(phoneLinkOf(WEB, { ...made, hostId: 'NOT-A-SID' }))).toBeNull();
-    expect(parsePhoneLink(phoneLinkOf(WEB, { ...made, hostKey: 'AAAA' }))).toBeNull();
+    expect(parsePhoneLink(phoneLinkOf(WEB, { ...made, keyPrint: 'AAAA' }))).toBeNull();
   });
 
   it('is off unless the switch is exactly 1', () => {
