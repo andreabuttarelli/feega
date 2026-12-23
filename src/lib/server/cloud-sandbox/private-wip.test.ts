@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { QUIET_MS, TICK_MS, autosaveTick, memorySaved, type TickContext } from './autosave';
 import { copyIsNewest, memoryCopies } from './copy';
 import { GithubRefusal, GithubRefused } from './save-out';
 import { gitGithub, type GitHub } from './testing/git-github';
 import { realBox, type RealBox } from './testing/real-box';
-import { PUBLIC_WIP, Visibility, WIP_PLACE, WipPlace, wipPlaceOf } from './visibility';
+import { Visibility, WIP_PLACE, WipPlace, wipPlaceOf } from './visibility';
 
 const T0 = Date.UTC(2026, 11, 23, 18, 0, 0);
 const PROJECT = { id: 'p1', orgId: 'org-1', repo: 'acme/site', name: 'Site' };
@@ -42,8 +42,8 @@ function world(visible: () => Visibility, table: Record<Visibility, WipPlace>) {
 }
 
 describe('where work in progress goes, by what GitHub says about the repository', () => {
-  it('is the private copy for a public repository only when that row of the table says so', () => {
-    expect(wipPlaceOf(Visibility.Public)).toBe(PUBLIC_WIP);
+  it('is the private copy for a public repository, and the autosave ref for a private one', () => {
+    expect(wipPlaceOf(Visibility.Public)).toBe(WipPlace.PrivateCopy);
     expect(wipPlaceOf(Visibility.Private)).toBe(WipPlace.GithubRef);
   });
 
@@ -68,6 +68,7 @@ describe('a public repository whose work stays in the private copy', () => {
     expect(copies.held.has(row.copy!.path)).toBe(true);
     expect(hub.head()).toBe(base);
     expect(copyIsNewest(row)).toBe(true);
+    expect(row.wip).toBe(WipPlace.PrivateCopy);
   });
 
   it('keeps only the newest copy', async () => {
@@ -94,10 +95,8 @@ describe('a public repository whose work stays in the private copy', () => {
     await saveAfterQuiet(T0 + TICK_MS);
 
     const bytes = copies.held.get((await store.get(PROJECT.id))!.copy!.path)!;
-    const text = execFileSync('tar', ['tzf', '-'], { input: Buffer.from(bytes) }).toString();
-    expect(text).toContain('board.json');
-    expect(text).not.toContain('notes.md');
-    expect(text).not.toContain('.env');
+    const files = (JSON.parse(gunzipSync(Buffer.from(bytes)).toString()) as { files: { path: string }[] }).files.map((file) => file.path);
+    expect(files).toEqual([BOARD]);
   });
 
   it('stops writing refs the moment the repository turns public', async () => {
@@ -131,15 +130,15 @@ describe('a public repository whose work stays in the private copy', () => {
 });
 
 describe('with the table as it ships', () => {
-  it('still saves a public repository to its autosave ref', async () => {
-    const { hub, box, store, copies, tick, saveAfterQuiet } = world(() => Visibility.Public, WIP_PLACE);
+  it('saves a private repository to its autosave ref, and says so', async () => {
+    const { hub, box, store, copies, tick, saveAfterQuiet } = world(() => Visibility.Private, WIP_PLACE);
     await autosaveTick(tick(T0));
 
     box.write(BOARD, 'board\n');
     await saveAfterQuiet(T0 + TICK_MS);
 
     const row = (await store.get(PROJECT.id))!;
-    expect(PUBLIC_WIP).toBe(WipPlace.GithubRef);
+    expect(row.wip).toBe(WipPlace.GithubRef);
     expect(hub.paths(row.lastSha!)).toContain(BOARD);
     expect(copies.held.size).toBe(0);
   });

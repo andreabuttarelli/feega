@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -23,11 +23,12 @@ import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
 import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
-import { copyIsNewest, type CopyStore } from './copy';
+import { copyIsNewest, kindOfCopy, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
+import { WipPlace } from './visibility';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
 
@@ -67,7 +68,7 @@ export type Deps = {
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
-type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; oldSha: string | null } | null };
+type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; kind: CopyKind; oldSha: string | null } | null };
 
 export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
@@ -218,7 +219,7 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
 
   const archiveOf = async (sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
   const archive = await archiveOf(fetchShaOf(input) as string);
-  const restore = input.restore ? { link: input.restore.link, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(input.restore.oldSha) } : null } : null;
+  const restore = input.restore ? { link: input.restore.link, kind: input.restore.kind, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(input.restore.oldSha) } : null } : null;
 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive, restore })], env, detached: true });
   await watchSettling(deps, name, env);
@@ -276,7 +277,7 @@ async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: N
   const link = await (deps.copies as CopyStore).link(copy.path);
   await deps.saved?.put(input.project.id, { ...saved, baseSha: head, autosave: { ...saved.autosave, savedTree: null, seenTree: null } });
 
-  return { ...input, sha: head, resumeSha: null, restore: { link, oldSha: head === saved.baseSha ? null : saved.baseSha } };
+  return { ...input, sha: head, resumeSha: null, restore: { link, kind: kindOfCopy(copy.path), oldSha: head === saved.baseSha ? null : saved.baseSha } };
 }
 
 async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
@@ -800,6 +801,7 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     copyUntilMs: copyIsNewest(saved) ? null : (saved.copy?.expiresAtMs ?? null),
     hasCopy: Boolean(saved.copy),
     notes: (saved.clashes ?? []).map(sentenceOf),
+    privateOnly: saved.wip === WipPlace.PrivateCopy,
     owner: row.repo.split('/')[0],
     allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };

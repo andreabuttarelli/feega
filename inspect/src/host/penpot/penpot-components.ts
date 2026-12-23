@@ -149,9 +149,12 @@ function variantsOf(file: unknown, group: Group, axes: PropDef[], warnings: stri
   return variants.sort((a, b) => Number(JSON.stringify(b.values) === defaults) - Number(JSON.stringify(a.values) === defaults));
 }
 
+export const MAX_COMPONENTS = 80;
+
 export function penpotDesignFile(file: unknown): DesignFile {
-  const skipped: string[] = [];
-  const components = groupsOf(file).flatMap((group): DesignComponent[] => {
+  const groups = groupsOf(file);
+  const skipped: string[] = groups.length > MAX_COMPONENTS ? [`Large file: the first ${MAX_COMPONENTS} of ${groups.length} components are read. Import again from a smaller file for the rest.`] : [];
+  const components = groups.slice(0, MAX_COMPONENTS).flatMap((group): DesignComponent[] => {
     const warnings: string[] = [];
     const axes = axesOf(group);
     const variants = variantsOf(file, group, axes, warnings);

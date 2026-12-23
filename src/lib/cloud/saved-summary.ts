@@ -8,6 +8,7 @@ export type SavedSummary = {
   hasCopy: boolean;
   allowUrl: string | null;
   owner?: string | null;
+  privateOnly?: boolean;
   notes?: string[];
 };
 

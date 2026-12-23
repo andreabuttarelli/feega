@@ -27,6 +27,8 @@ enum Shape {
   Skipped = 'skipped'
 }
 
+const CONTAINERS = new Set(['frame', 'group']);
+
 const SHAPES: Record<string, Shape> = {
   frame: Shape.Box,
   group: Shape.Box,
@@ -79,6 +81,7 @@ const TRACKS: Record<string, (value: number) => string> = {
 };
 
 const FLOWING = new Set([Layout.Flex, Layout.Grid]);
+const SPACE_EM = 0.28;
 const BOX = ['x', 'y', 'width', 'height'];
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -312,10 +315,12 @@ function weightOf(value: unknown): number {
   return step > 0 ? Math.min(HEAVIEST_WEIGHT, Math.max(LIGHTEST_WEIGHT, step)) : REGULAR_WEIGHT;
 }
 
-function typeOf(shape: Json): Decl[] {
+const textLeavesOf = (shape: Json): Json[] => leavesOf(shape.content).filter((leaf) => typeof leaf.text === 'string');
+
+function typeOf(shape: Json, run?: Json): Decl[] {
   const paragraph = paragraphsOf(shape.content)[0] ?? {};
-  const first = leavesOf(shape.content).find((leaf) => typeof leaf.text === 'string') ?? {};
-  const decls: Decl[] = WIDTH_HUGS.has(textOf(shape.growType)) ? [['white-space', 'nowrap']] : [];
+  const first = run ?? textLeavesOf(shape)[0] ?? {};
+  const decls: Decl[] = !run && WIDTH_HUGS.has(textOf(shape.growType)) ? [['white-space', 'nowrap']] : [];
   const colour = solidOf(first.fills);
   if (colour) {
     decls.push(['color', colour]);
@@ -363,10 +368,22 @@ type Walk = { objects: Json; leftOut: number; scope: string };
 
 const nameOf = (shape: Json, walk: Walk): string => `${textOf(shape.name) || UNNAMED} ${walk.scope}`.trim();
 
+function landedBox(shape: Json): Json {
+  const corners = listOf(shape.points).map(objectOf);
+  if (!numberOf(shape.rotation) || !CONTAINERS.has(textOf(shape.type)) || corners.length === 0) {
+    return shape;
+  }
+
+  const [xs, ys] = [corners.map((corner) => numberOf(corner.x)), corners.map((corner) => numberOf(corner.y))];
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+
+  return { ...shape, x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y, rotation: 0 };
+}
+
 function boxed(shape: Json): Json {
   const bounds = objectOf(shape.selrect);
 
-  return { ...shape, ...Object.fromEntries(BOX.map((side) => [side, shape[side] ?? bounds[side]])) };
+  return landedBox({ ...shape, ...Object.fromEntries(BOX.map((side) => [side, shape[side] ?? bounds[side]])) });
 }
 
 function vectorOf(shape: Json, layout: Layout, origin: Origin, walk: Walk): DesignNode | null {
@@ -400,7 +417,22 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
   }
   if (kind === Shape.Text) {
     const decls: Decl[] = [...placementOf(shape, layout, origin), ['margin', '0'], ...sizeOf(shape, layout, parent), ...typeOf(shape), ...opacityOf(shape)];
-    return [{ kind: NodeKind.Text, name: nameOf(shape, walk), decls, text: textBodyOf(shape) }];
+    const runs = textLeavesOf(shape);
+    const styles = new Set(runs.map((run) => JSON.stringify(typeOf(shape, run))));
+    if (paragraphsOf(shape.content).length > 1 || styles.size < 2) {
+      return [{ kind: NodeKind.Text, name: nameOf(shape, walk), decls, text: textBodyOf(shape) }];
+    }
+
+    const lineDecls: Decl[] = [...placementOf(shape, layout, origin), ['display', 'flex'], ['align-items', 'baseline'], ['margin', '0'], ...sizeOf(shape, layout, parent), ...opacityOf(shape)];
+    const parts = runs.map((run, at): DesignNode => {
+      const text = textOf(run.text);
+      const [before, after] = [text.length - text.trimStart().length, text.length - text.trimEnd().length].map((spaces) => spaces * SPACE_EM * numberOf(run.fontSize));
+      const gaps: Decl[] = [...(before ? [['padding-left', px(before)] as Decl] : []), ...(after ? [['padding-right', px(after)] as Decl] : [])];
+
+      return { kind: NodeKind.Text, name: `${nameOf(shape, walk)} run ${at + 1}`.trim(), decls: [['margin', '0'], ['white-space', 'pre'], ...gaps, ...typeOf(shape, run)], text: text.trim() };
+    });
+
+    return [{ kind: NodeKind.Box, name: nameOf(shape, walk), decls: lineDecls, children: parts }];
   }
 
   const own = LAYOUTS[textOf(shape.layout)] ?? Layout.Free;
