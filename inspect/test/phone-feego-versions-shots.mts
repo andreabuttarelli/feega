@@ -18,7 +18,7 @@ const INPUT_FONT_PX = 16;
 
 let fakeArgs = [FAKE];
 
-const { panel, page, shot, inPage, errors, screen, engine, key } = await openPhone({
+const { panel, page, shot, inPage, errors, screen, engine, key, root } = await openPhone({
   env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
   open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: fakeArgs }, deps)
 });
@@ -59,21 +59,34 @@ const ask = async (text: string) => {
 };
 
 
+import { createVariant, writeOverride } from '../../packages/source-map/src/variants-store.ts';
+import { ProposalState } from '../src/host/proposals/proposal.ts';
+import { saveProposal } from '../src/host/proposals/proposal-store.ts';
+
+const PAGE = 'src/routes/+page.svelte';
+const pageText = (heading: string) => `<h1>${heading}</h1>\n<p>Briefs, timelines and assets.</p>\n<a href="/pricing" class="cta">Start free</a>\n`;
+
+const makeVersion = async (n: number, line: string, heading: string) => {
+  const made = await createVariant(root, { name: `designer v${n}`, routes: ['/'] });
+  await writeOverride(root, made.id, PAGE, pageText(heading));
+  await saveProposal(root, { id: `ver${n}`, agent: 'designer', project: 'site', route: '/', line, variant: made.id, signal: { kind: 'chat-edit', fingerprint: made.id }, state: ProposalState.Ready, at: `2026-12-23T10:0${n}:00Z` });
+};
+
 await page.evaluate(`window.postMessage({ kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Feego', role: 'Asks', provider: 'opencode', instructions: 'Help.' }] }, '*')`);
 await page.waitForTimeout(800);
-await tap(page.locator('[data-testid="phone-feego"]'));
-await opened();
-await ready();
+await makeVersion(1, 'Edited +page.svelte', 'Bigger and round');
+await makeVersion(2, 'Edited +page.svelte', 'Full width');
 
-const allow = page.locator('[data-testid="ai-option"]', { hasText: 'allow' });
-for (const turn of [1, 2]) {
-  await ask('write src/routes/+page.svelte');
-  await allow.last().waitFor({ timeout: TURN_MS });
-  await tap(allow.last());
-  await page.waitForTimeout(1500);
-  await ready();
-}
-await page.waitForTimeout(3000);
-await shot('v1-after-two-turns');
-console.log('versions', await page.locator('[data-testid="phone-version"]').count());
+const peek = page.locator('[data-testid="phone-versions-peek"]');
+await peek.waitFor({ timeout: TURN_MS });
+assert.ok((await peek.innerText()).includes('Two new versions are ready'), 'the pill says two versions are ready');
+await shot('v1-peek');
+
+await tap(page.locator('[data-testid="phone-versions-see"]'));
+await opened();
+await page.locator('[data-testid="phone-version"]').first().waitFor({ timeout: SHEET_WAIT_MS });
+assert.equal(await page.locator('[data-testid="phone-version"]').count(), 2, 'two cards');
+await page.waitForTimeout(4000);
+await shot('v2-cards');
+console.log('pictures', await page.locator('[data-testid="phone-version"] img').count());
 await panel.close();
