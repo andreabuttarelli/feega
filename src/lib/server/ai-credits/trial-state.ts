@@ -1,5 +1,5 @@
 import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
-import { TRIAL_CREDITS } from '$lib/server/subscription/store-credits';
+import { PRO_TRY_CREDITS } from '$lib/pro-credits';
 import { TrialMode } from '$lib/server/cloud/plan';
 import { called, type LedgerRpc } from './ledger';
 
@@ -25,7 +25,7 @@ export function trialModeOf(state: TrialState): TrialMode {
 export type TrialView = { hours: number; hoursLeft: number; active: boolean; endsAt: string | null };
 
 export const trialViewOf = (state: TrialState): TrialView => ({
-  hours: TRIAL_CREDITS / MACHINE_HOUR_CREDITS,
+  hours: PRO_TRY_CREDITS / MACHINE_HOUR_CREDITS,
   hoursLeft: Math.floor(state.creditsLeft / MACHINE_HOUR_CREDITS),
   active: trialModeOf(state) === TrialMode.On,
   endsAt: state.endsAt

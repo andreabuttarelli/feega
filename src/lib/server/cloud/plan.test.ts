@@ -291,3 +291,25 @@ describe('machine allowance by what the team pays', async () => {
   });
 });
 
+describe('with credits on, no balance means no machine', async () => {
+  const { allowanceOf, PlanState, TrialMode, CreditsSwitch } = await import('./plan');
+
+  it('a Pro seat with no credits is sent to the plans', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off, CreditsSwitch.On).onCloudPlan).toBe(false);
+  });
+
+  it('a Pro seat with credits or trial credits opens as before', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Paid, CreditsSwitch.On).onCloudPlan).toBe(true);
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.On, CreditsSwitch.On).onCloudPlan).toBe(true);
+  });
+
+  it('keeps the owner teams outside the rule', () => {
+    expect(allowanceOf(PlanState.Bypass, TrialMode.Off, CreditsSwitch.On).onCloudPlan).toBe(true);
+  });
+
+  it('changes nothing while credits are off', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off, CreditsSwitch.Off).onCloudPlan).toBe(true);
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off).onCloudPlan).toBe(true);
+  });
+});
+

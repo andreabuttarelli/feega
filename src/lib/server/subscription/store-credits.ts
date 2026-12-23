@@ -10,8 +10,6 @@ const SANDBOX_ENVIRONMENT = 'SANDBOX';
 const SANDBOX_PREFIX = 'sandbox:';
 const SANDBOX_PLAN = 'app.feega.mobile.credits.s.monthly';
 
-export const TRIAL_CREDITS = 300;
-
 export const STORE_PLAN_CREDITS: Readonly<Record<string, number>> = {
   'app.feega.mobile.credits.s.monthly': 1300,
   'app.feega.mobile.credits.m.monthly': 3250,
@@ -35,7 +33,6 @@ export enum GrantResult {
 }
 
 export type StoreCreditsPort = {
-  grantTrial: (grant: { orgId: string; credits: number; transactionId: string; periodEnd: Date }) => Promise<GrantResult>;
   grant: (grant: { orgId: string; credits: number; transactionId: string; periodEnd: Date; purchasedAt: Date }) => Promise<GrantResult>;
   revoke: (transactionId: string) => Promise<number>;
   sandboxCredits: (orgId: string, since: Date) => Promise<number>;
@@ -111,7 +108,9 @@ async function granted(port: StoreCreditsPort, event: Event): Promise<StoreOutco
   }
 
   if (event.period_type === TRIAL_PERIOD) {
-    return OUTCOME_OF_GRANT[await port.grantTrial({ orgId, credits: Math.min(TRIAL_CREDITS, credits), transactionId: event.transaction_id, periodEnd })];
+    console.warn(JSON.stringify({ event: 'store_trial_ignored', type: event.type, orgId }));
+
+    return StoreOutcome.Ignored;
   }
 
   return OUTCOME_OF_GRANT[await port.grant({ orgId, credits, transactionId: event.transaction_id, periodEnd, purchasedAt: new Date(event.purchased_at_ms ?? Date.now()) })];

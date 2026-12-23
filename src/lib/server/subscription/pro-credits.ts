@@ -1,4 +1,4 @@
-import { PRO_CREDITS_PER_EDITOR } from '$lib/pro-credits';
+import { PRO_CREDITS_PER_EDITOR, PRO_TRY_CREDITS, proTryKey } from '$lib/pro-credits';
 
 export { PRO_CREDITS_PER_EDITOR };
 
@@ -16,7 +16,7 @@ const periodKeyOf = ({ orgId, nowMs, subscriptionEndsAt }: Input): string =>
   `${PRO_KEY_PREFIX}${orgId}:${subscriptionEndsAt ? subscriptionEndsAt.getTime() : new Date(nowMs).toISOString().slice(0, MONTH_CHARS)}`;
 
 export function proGrantOf(input: Input): ProGrant | null {
-  if (input.editors <= 0) {
+  if (input.editors <= 0 || PRO_CREDITS_PER_EDITOR <= 0) {
     return null;
   }
 
@@ -47,7 +47,7 @@ function monthsInto(periodEnd: Date, nowMs: number): number {
 }
 
 export function monthOfYearGrantOf({ orgId, editors, periodEnd, nowMs }: YearInput): ProGrant | null {
-  if (editors <= 0 || nowMs >= periodEnd.getTime()) {
+  if (editors <= 0 || PRO_CREDITS_PER_EDITOR <= 0 || nowMs >= periodEnd.getTime()) {
     return null;
   }
 
@@ -64,4 +64,18 @@ export async function grantYearMonth(grant: MonthlyGrant, input: YearInput): Pro
   const proGrant = monthOfYearGrantOf(input);
 
   return proGrant ? grant(input.orgId, proGrant.credits, proGrant.key, proGrant.periodEnd, proGrant.periodKey) : false;
+}
+
+const PRO_TRY_VALID_MS = 365 * 24 * 60 * 60 * 1000;
+const SAVED = 'saved';
+
+type TryRpc = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
+
+export async function grantProTry(db: TryRpc, orgId: string, nowMs: number): Promise<boolean> {
+  const { data, error } = await db.rpc('grant_store_trial_credits', { _org_id: orgId, _credits: PRO_TRY_CREDITS, _transaction_id: proTryKey(orgId), _period_end: new Date(nowMs + PRO_TRY_VALID_MS).toISOString() });
+  if (error) {
+    throw new Error(`pro try hours ungrantable for ${orgId}: ${error.message}`);
+  }
+
+  return data === SAVED;
 }

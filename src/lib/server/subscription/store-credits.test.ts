@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { applyStoreEvent, GrantResult, STORE_PLAN_CREDITS, StoreOutcome, TRIAL_CREDITS, type StoreCreditsPort } from './store-credits';
+import { describe, expect, it, vi } from 'vitest';
+import { applyStoreEvent, GrantResult, STORE_PLAN_CREDITS, StoreOutcome, type StoreCreditsPort } from './store-credits';
 
 const ORG = '0b1f6a52-7c1e-4b0e-9d58-3b0a8d9c1e11';
 const FAR = 9_999_999_999_999;
@@ -7,24 +7,8 @@ const FAR = 9_999_999_999_999;
 function ports(revoked = 0, sandboxSpent = 0) {
   const seen = new Set<string>();
   const grants: { orgId: string; credits: number; transactionId: string }[] = [];
-  const trials: { orgId: string; credits: number; transactionId: string }[] = [];
-  const trialOrgs = new Set<string>();
   const revokes: string[] = [];
   const port: StoreCreditsPort = {
-    grantTrial: async (grant) => {
-      if (seen.has(grant.transactionId)) {
-        return GrantResult.AlreadySaved;
-      }
-      if (trialOrgs.has(grant.orgId)) {
-        return GrantResult.TrialUsed;
-      }
-
-      seen.add(grant.transactionId);
-      trialOrgs.add(grant.orgId);
-      trials.push(grant);
-
-      return GrantResult.Saved;
-    },
     grant: async (grant) => {
       if (seen.has(grant.transactionId)) {
         return GrantResult.AlreadySaved;
@@ -43,7 +27,7 @@ function ports(revoked = 0, sandboxSpent = 0) {
     }
   };
 
-  return { port, grants, trials, revokes };
+  return { port, grants, revokes };
 }
 
 const event = (over: Record<string, unknown>) => ({ event: { type: 'RENEWAL', app_user_id: ORG, store: 'APP_STORE', product_id: 'app.feega.mobile.credits.m.monthly', transaction_id: 'tx-1', expiration_at_ms: FAR, ...over } });
@@ -105,57 +89,25 @@ describe('applyStoreEvent', () => {
     expect(grants).toHaveLength(0);
   });
 
-  describe('the seven day trial', () => {
+  describe('the free trial grants nothing', () => {
     const trial = (over: Record<string, unknown> = {}) => event({ type: 'INITIAL_PURCHASE', period_type: 'TRIAL', transaction_id: 'trial-1', ...over });
 
-    it('hands out the trial credits, not the credits of the plan', async () => {
-      const { port, grants, trials } = ports();
+    it('a trial event is ignored and logged, never granted', async () => {
+      const { port, grants } = ports();
+      const logged = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-      expect(await applyStoreEvent(port, trial({ product_id: 'app.feega.mobile.credits.l.monthly' }))).toBe(StoreOutcome.Granted);
-      expect(trials).toMatchObject([{ orgId: ORG, credits: TRIAL_CREDITS }]);
+      expect(await applyStoreEvent(port, trial())).toBe(StoreOutcome.Ignored);
       expect(grants).toHaveLength(0);
-    });
-
-    it('never hands out more than the plan itself', async () => {
-      expect(TRIAL_CREDITS).toBeLessThan(Math.min(...Object.values(STORE_PLAN_CREDITS)));
-    });
-
-    it('a trial event delivered twice, or restored, grants once', async () => {
-      const { port, trials } = ports();
-
-      expect(await applyStoreEvent(port, trial())).toBe(StoreOutcome.Granted);
-      expect(await applyStoreEvent(port, trial())).toBe(StoreOutcome.Duplicate);
-      expect(trials).toHaveLength(1);
-    });
-
-    it('a team gets one trial, even with another Apple account', async () => {
-      const { port, trials } = ports();
-
-      await applyStoreEvent(port, trial());
-
-      expect(await applyStoreEvent(port, trial({ transaction_id: 'trial-other-apple-id' }))).toBe(StoreOutcome.TrialUsed);
-      expect(trials).toHaveLength(1);
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('store_trial_ignored'));
+      logged.mockRestore();
     });
 
     it('the first paid renewal grants the full credits of the plan, once', async () => {
       const { port, grants } = ports();
-      await applyStoreEvent(port, trial());
 
       expect(await applyStoreEvent(port, event({ type: 'RENEWAL', period_type: 'NORMAL', transaction_id: 'paid-1' }))).toBe(StoreOutcome.Granted);
       expect(await applyStoreEvent(port, event({ type: 'RENEWAL', period_type: 'NORMAL', transaction_id: 'paid-1' }))).toBe(StoreOutcome.Duplicate);
       expect(grants).toMatchObject([{ credits: STORE_PLAN_CREDITS['app.feega.mobile.credits.m.monthly'] }]);
-    });
-
-    it('a trial cancelled, a billing failure at its end and a product change grant nothing more', async () => {
-      const { port, grants, trials } = ports();
-      await applyStoreEvent(port, trial());
-
-      await applyStoreEvent(port, event({ type: 'CANCELLATION', cancel_reason: 'UNSUBSCRIBE', period_type: 'TRIAL' }));
-      await applyStoreEvent(port, event({ type: 'BILLING_ISSUE', period_type: 'TRIAL' }));
-      await applyStoreEvent(port, event({ type: 'PRODUCT_CHANGE', period_type: 'TRIAL', new_product_id: 'app.feega.mobile.credits.l.monthly' }));
-
-      expect(trials).toHaveLength(1);
-      expect(grants).toHaveLength(0);
     });
 
     it('a refunded trial takes its credits back', async () => {
@@ -166,12 +118,11 @@ describe('applyStoreEvent', () => {
     });
 
     it('an introductory price that is not a free trial gets the full credits', async () => {
-      const { port, grants, trials } = ports();
+      const { port, grants } = ports();
 
       await applyStoreEvent(port, event({ type: 'INITIAL_PURCHASE', period_type: 'INTRO' }));
 
       expect(grants).toHaveLength(1);
-      expect(trials).toHaveLength(0);
     });
   });
 
@@ -180,11 +131,10 @@ describe('applyStoreEvent', () => {
     const allowed = new Set([ORG]);
 
     it('grants nothing to an org that is not listed', async () => {
-      const { port, grants, trials } = ports();
+      const { port, grants } = ports();
 
       expect(await applyStoreEvent(port, sandbox(), new Set())).toBe(StoreOutcome.Ignored);
       expect(grants).toHaveLength(0);
-      expect(trials).toHaveLength(0);
     });
 
     it('grants a listed org at most one Small plan, under its own transaction id', async () => {

@@ -33,7 +33,7 @@ Under 100 credits, the AI panel shows a low-balance notice with a button to your
 
 A cloud machine uses the same balance as the AI panel. While it runs it uses 20 credits an hour, charged by the minute. A machine that sleeps uses nothing. When the balance reaches zero, Feega commits your work in the project and stops the machine. You can keep working on your own computer for free.
 
-Pro includes 300 credits per editor each month. They are added when the subscription renews and do not carry over to the next month.
+Pro does not include credits. Credits come only from a credit plan or a pack you buy.
 
 ## How requests are sent and limited
 

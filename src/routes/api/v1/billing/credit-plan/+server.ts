@@ -8,7 +8,8 @@ import { AddOnKind } from '$lib/credit-plans';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
 import { trialStateOf, trialViewOf } from '$lib/server/ai-credits/trial-state';
 import { mayBill } from '$lib/server/org-billing';
-import { STORE_PLAN_CREDITS, TRIAL_CREDITS } from '$lib/server/subscription/store-credits';
+import { PRO_TRY_CREDITS } from '$lib/pro-credits';
+import { STORE_PLAN_CREDITS } from '$lib/server/subscription/store-credits';
 import { MACHINE_HOUR_CREDITS, SMALL_EDIT_CREDITS_ABOUT } from '$lib/machine-rates';
 import type { RequestHandler } from './$types';
 
@@ -44,5 +45,5 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const [web, store, canBuy, trial] = await Promise.all([addOnStore(db).ofOrg(orgId, AddOnKind.AiCredits), storePlanActive(db, orgId), mayBill(db, orgId, user.id), trialStateOf(db as unknown as LedgerRpc, orgId)]);
   const managedOn = web ? ManagedOn.Web : store ? ManagedOn.Store : null;
 
-  return json({ data: { orgId, canBuy, managedOn, costs: { machineHourCredits: MACHINE_HOUR_CREDITS, smallEditCredits: SMALL_EDIT_CREDITS_ABOUT, trialCredits: TRIAL_CREDITS, planCredits: STORE_PLAN_CREDITS }, trial: trialViewOf(trial) } });
+  return json({ data: { orgId, canBuy, managedOn, costs: { machineHourCredits: MACHINE_HOUR_CREDITS, smallEditCredits: SMALL_EDIT_CREDITS_ABOUT, trialCredits: PRO_TRY_CREDITS, planCredits: STORE_PLAN_CREDITS }, trial: trialViewOf(trial) } });
 };
