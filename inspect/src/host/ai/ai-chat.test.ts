@@ -519,6 +519,22 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
+  it('keeps the exact bytes of a picture from the phone, for the agent and on disk', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0x10, 0x80]);
+    const picture = { mimeType: 'image/png', data: bytes.toString('base64') };
+    const t = setup({ flags: ['images', `log=${log}`] });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('seen', null, [picture]);
+    await done(t, 1);
+
+    const [prompt] = JSON.parse(readFileSync(log, 'utf8').trim());
+    expect(Buffer.from(prompt.data, 'base64').equals(bytes)).toBe(true);
+    expect(readFileSync(join(t.imagesDir, t.imageFiles()[0]!)).equals(bytes)).toBe(true);
+    t.chat.close();
+  });
+
   it('shows the thumbnails again after Feega is reopened', async () => {
     const first = setup({ flags: ['images'] });
     await first.chat.start(AcpId.OpenCode);
