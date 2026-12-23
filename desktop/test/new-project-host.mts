@@ -11,8 +11,8 @@ import sharp from 'sharp';
 import { _electron, type ElectronApplication, type Page } from 'playwright';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const DESKTOP = here('..');
-const electronPath: string = createRequire(import.meta.url)('electron');
+const DESKTOP = process.env.DESKTOP_APP ?? here('..');
+const electronPath: string = process.env.ELECTRON_BIN ?? createRequire(import.meta.url)('electron');
 const SHOTS = process.env.SHOTS_DIR ?? join(tmpdir(), 'new-project-host-shots');
 const CASE = process.env.CASE ?? 'full';
 const NPM_CACHE = process.env.NPM_CACHE ?? join(tmpdir(), 'new-project-host-npm-cache');
