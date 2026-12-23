@@ -13,11 +13,15 @@ const MICROS_PER_DOLLAR = 1_000_000;
 const PERCENT = 100;
 const LEVELS = [50, 80, 100];
 
+const DEFAULT_PAID_ALERT_USD = 50;
+
 const microsOf = (value: string | undefined): number => {
   const dollars = Number(value);
 
   return Number.isFinite(dollars) && dollars > 0 ? Math.round(dollars * MICROS_PER_DOLLAR) : 0;
 };
+
+export const paidAlertMicrosOf = (env: Env): number => microsOf(env.SPEND_PAID_DAILY_ALERT_USD) || DEFAULT_PAID_ALERT_USD * MICROS_PER_DOLLAR;
 
 export const globalCapsOf = (env: Env): GlobalCaps => ({ dailyMicros: microsOf(env.SPEND_DAILY_CAP_USD), monthlyMicros: microsOf(env.SPEND_MONTHLY_CAP_USD) });
 

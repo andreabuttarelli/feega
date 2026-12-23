@@ -178,7 +178,7 @@ describe('opening a sandbox', () => {
 
   it('is refused with Cloud full when the global cap is reached, with no provider call', async () => {
     const { deps, provider } = setup();
-    deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full }) };
+    deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full, paidDayMicros: 0 }) };
 
     expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.CloudFull });
     expect(provider.calls).toEqual([]);

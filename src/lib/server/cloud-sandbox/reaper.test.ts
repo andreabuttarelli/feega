@@ -171,7 +171,7 @@ describe('the reaper', () => {
   it('stops every running sandbox once the global cap is reached', async () => {
     const world = setup();
     const name = await running(world);
-    world.deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full }) };
+    world.deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full, paidDayMicros: 0 }) };
 
     const tally = await reap(world.deps);
 

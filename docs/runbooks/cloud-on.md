@@ -14,9 +14,9 @@ State at the start: the credit and saved-work migrations are applied in producti
 | B2 | A paid credit plan did not open machines. | A paid credit plan gives the paid allowance with no Pro seat; roles are unchanged. Pro keeps its own. |
 | B3 | Fresh accounts refused. | A paid plan or Pro passes the 24 h age check. Free use keeps it. The confirmed email check stays for everyone. |
 | B4 | No alert. | One mail per kind per day to `OWNER_ALERT_EMAIL` (nothing if unset): a team cap, the global cap at 50, 80 and 100 percent, an hour above a quarter of the daily cap. |
-| B5 | No total ceiling. | `SPEND_DAILY_CAP_USD` and `SPEND_MONTHLY_CAP_USD` cap machines and AI together, in dollars. Unset or zero means nothing starts. Checked before a machine opens and before an AI request reserves credits; the reaper saves and stops running machines at the cap. Opens answer "Cloud is full for today." The reading is cached 60 seconds, so the overshoot is at most a minute of spend. AI spend counts one credit as one cent. |
+| B5 | No total ceiling. | `SPEND_DAILY_CAP_USD` and `SPEND_MONTHLY_CAP_USD` cap machines and AI together, in dollars. Unset or zero means nothing starts. Checked before a machine opens and before an AI request reserves credits; the reaper saves and stops running machines at the cap. Opens answer "Cloud is full for today." The reading is cached 60 seconds, so the overshoot is at most a minute of spend. AI spend counts one credit as one cent. The caps count only what we give away (free trial credits, sandbox grants, teams without purchased credits). Spend of a team with a live purchased grant (Stripe or store, not listed in `CREDITS_SANDBOX_ORG_IDS`) is not counted: its limit is its prepaid balance. That spend is only watched: one mail a day when it passes `SPEND_PAID_DAILY_ALERT_USD` (default 50), nothing is stopped. If the paying teams cannot be read, everything counts against the caps. |
 
-New names, all Production on Vercel: `CREDITS_SANDBOX_ORG_IDS` (comma list of team ids; the App Review demo team and the founder's test team), `SPEND_DAILY_CAP_USD`, `SPEND_MONTHLY_CAP_USD`, `OWNER_ALERT_EMAIL`. The mail goes through `RESEND_API_KEY`.
+New names, all Production on Vercel: `SPEND_PAID_DAILY_ALERT_USD` (optional), `CREDITS_SANDBOX_ORG_IDS` (comma list of team ids; the App Review demo team and the founder's test team), `SPEND_DAILY_CAP_USD`, `SPEND_MONTHLY_CAP_USD`, `OWNER_ALERT_EMAIL`. The mail goes through `RESEND_API_KEY`.
 
 Still open: the account of an App Review reviewer must be 24 h old unless the team is paid or on a store trial grant; use the aged demo account. Sections 3 and 5 below describe the state before these fixes where they say "today"; the table above wins.
 
@@ -336,3 +336,13 @@ Catalogue read on 2026-12-23 (`/v1/models`, no auth) against `model-prices.ts`, 
 Risk to check on the first chat: the zero data retention filter with only Anthropic as provider fails the request if the gateway does not count Anthropic as ZDR for this account. Then the chat shows the gateway error; drop `zeroDataRetention` in `upstream.ts` or enable ZDR on the Vercel team, and say which.
 
 Proof: `machine-claude.test.ts` (opt in: `FEEGA_REAL_CLAUDE=<path of the claude binary in the adapter install>`) runs the real Claude Code against a fake gateway through our proxy: the file is edited, every request carries the Bearer token, a gateway model id and the pinned provider, credits are reserved and settled. No real gateway call was made; streaming usage with cache fields from the real gateway is read as Anthropic's format and is first seen in the first-day test.
+
+## A team with no credits, and the free window
+
+With `FEEGA_AI_ENABLED` on and no credits: a Feega AI chat gets 402 "Out of Feega credits" with the buy link and the plans; a machine does not open (`Denial.NeedsPlan`, shown as an Upgrade button to billing). No machine is free in any state: free, solo and unpaid teams all carry `onCloudPlan: false`.
+
+`FREE_CLOUD_UNTIL` unset means 2027-02-11 (`free-window.ts`). Today it gives every team the free team state: unlimited editors and seats, share links, team sharing and client previews, paid features on. It gives no machine and no AI. To close it, set `FREE_CLOUD_UNTIL` to an empty value (or a past date) on Vercel and redeploy: teams then fall back to one free editor, or unpaid when they have several; Pro subscriptions are read from the subscription, not from this date, so they do not change.
+
+Hole to know: a team with a Pro seat and no credits does open a machine (the seat gives the paid allowance), which then runs the one hour credits-out grace before it saves and stops, and can be opened again. Required purchased credits or a trial for opening would close it; not done, as Pro was not to change.
+
+Pro's included credits: none exist in code. If they are added, they should count against the caps like any gift, since they are not a top-up a customer chose to buy.

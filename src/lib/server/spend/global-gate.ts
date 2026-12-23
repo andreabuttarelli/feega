@@ -2,16 +2,17 @@ import { runningCost } from '../cloud-sandbox/cost';
 import { DAY_WINDOW_MS, HOUR_MS, MONTH_WINDOW_MS } from '../cloud-sandbox/limits';
 import { Standing, standingOf, type GlobalCaps, type GlobalSpend } from './global-cap';
 
-export type MachineSpend = { startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+export type MachineSpend = { orgId: string; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
 
-export type AiSpend = { atMs: number; micros: number };
+export type AiSpend = { orgId: string; atMs: number; micros: number };
 
 export type SpendSources = {
   machines: (sinceMs: number) => Promise<MachineSpend[]>;
   ai: (sinceMs: number) => Promise<AiSpend[] | null>;
+  paidOrgs: () => Promise<ReadonlySet<string> | null>;
 };
 
-export type SpendReading = { caps: GlobalCaps; spend: GlobalSpend; standing: Standing };
+export type SpendReading = { caps: GlobalCaps; spend: GlobalSpend; standing: Standing; paidDayMicros: number };
 
 export type SpendGate = { read: () => Promise<SpendReading> };
 
@@ -25,19 +26,26 @@ const within = <T extends { at: number }>(items: T[], windowMs: number, nowMs: n
 
 const sum = (items: { micros: number }[]) => items.reduce((total, item) => total + item.micros, 0);
 
-async function measure(sources: SpendSources, nowMs: number): Promise<GlobalSpend> {
+type Measured = { given: GlobalSpend; paidDayMicros: number };
+
+async function measure(sources: SpendSources, nowMs: number): Promise<Measured> {
   const since = nowMs - MONTH_WINDOW_MS;
-  const [machines, ai] = await Promise.all([sources.machines(since), sources.ai(since)]);
+  const [machines, ai, paying] = await Promise.all([sources.machines(since), sources.ai(since), sources.paidOrgs()]);
   const priced = [
-    ...machines.map((session) => ({ at: session.startedAtMs, micros: machineCost(session, nowMs) })),
-    ...(ai ?? []).map((item) => ({ at: item.atMs, micros: item.micros }))
+    ...machines.map((session) => ({ org: session.orgId, at: session.startedAtMs, micros: machineCost(session, nowMs) })),
+    ...(ai ?? []).map((item) => ({ org: item.orgId, at: item.atMs, micros: item.micros }))
   ];
+  const paid = priced.filter((item) => paying?.has(item.org));
+  const given = priced.filter((item) => !paying?.has(item.org));
   const unreadable = ai === null ? UNREADABLE : 0;
 
   return {
-    hourMicros: sum(within(priced, HOUR_MS, nowMs)) + unreadable,
-    dayMicros: sum(within(priced, DAY_WINDOW_MS, nowMs)) + unreadable,
-    monthMicros: sum(priced) + unreadable
+    given: {
+      hourMicros: sum(within(given, HOUR_MS, nowMs)) + unreadable,
+      dayMicros: sum(within(given, DAY_WINDOW_MS, nowMs)) + unreadable,
+      monthMicros: sum(given) + unreadable
+    },
+    paidDayMicros: sum(within(paid, DAY_WINDOW_MS, nowMs))
   };
 }
 
@@ -51,8 +59,8 @@ export function spendGate({ caps, sources, nowMs, cacheMs }: Input): SpendGate {
         return cached.reading;
       }
 
-      const spend = await measure(sources, now);
-      const reading = { caps, spend, standing: standingOf(caps, spend) };
+      const { given: spend, paidDayMicros } = await measure(sources, now);
+      const reading = { caps, spend, standing: standingOf(caps, spend), paidDayMicros };
       cached = { at: now, reading };
 
       return reading;

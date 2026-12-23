@@ -1,5 +1,5 @@
 import { env } from '$env/dynamic/private';
-import { aiDebitsSince } from '$lib/server/ai-credits/ledger-db';
+import { aiDebitsSince, payingOrgs } from '$lib/server/ai-credits/ledger-db';
 import { sandboxStore } from '$lib/server/cloud-sandbox/ledger-db';
 import { sandboxDb } from '$lib/server/cloud-sandbox/service-db';
 import { sendEmail } from '$lib/server/email';
@@ -16,7 +16,7 @@ export function globalGate(): SpendGate {
     caps: globalCapsOf(env),
     nowMs: Date.now,
     cacheMs: CACHE_MS,
-    sources: { machines: (sinceMs) => sandboxStore(sandboxDb()).allSessionsSince(sinceMs), ai: aiDebitsSince }
+    sources: { machines: (sinceMs) => sandboxStore(sandboxDb()).allSessionsSince(sinceMs), ai: aiDebitsSince, paidOrgs: () => payingOrgs(env.CREDITS_SANDBOX_ORG_IDS) }
   });
 
   return shared;

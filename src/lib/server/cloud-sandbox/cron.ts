@@ -9,6 +9,7 @@ import { sandboxDb } from './service-db';
 import { sandboxDeps } from './deps';
 import { NotReady } from './ledger-db';
 import { globalGate, ownerAlertPort } from '../spend/global-gate-db';
+import { paidAlertMicrosOf } from '../spend/global-cap';
 import { AlertKind, alertOwner, spendAlerts } from '../spend/owner-alert';
 import { autosaveAll } from './autosave-all';
 import { reap, stopAll } from './reaper';
@@ -45,7 +46,8 @@ async function watchSpend(deps: Deps, capped: number): Promise<void> {
   const port = ownerAlertPort();
 
   try {
-    await spendAlerts(port, await globalGate().read(), deps.nowMs());
+    const reading = await globalGate().read();
+    await spendAlerts(port, { ...reading, paid: { dayMicros: reading.paidDayMicros, alertMicros: paidAlertMicrosOf(env) } }, deps.nowMs());
     capped > 0 && (await alertOwner(port, AlertKind.TeamCap, `${capped} running machine(s) stopped at a team or global cap.`, deps.nowMs()));
   } catch (error) {
     console.error('[spend] alerts failed', error);

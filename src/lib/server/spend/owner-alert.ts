@@ -6,7 +6,8 @@ export enum AlertKind {
   Global80 = 'alert_global_80',
   Global100 = 'alert_global_100',
   Unusual = 'alert_unusual',
-  AiUpstreamOut = 'alert_ai_upstream_out'
+  AiUpstreamOut = 'alert_ai_upstream_out',
+  PaidSpend = 'alert_paid_spend'
 }
 
 export type OwnerMail = { to: string; subject: string; text: string; html: string };
@@ -29,7 +30,8 @@ const SUBJECT_OF: Record<AlertKind, string> = {
   [AlertKind.Global80]: 'Cloud spend at 80% of the cap',
   [AlertKind.Global100]: 'Cloud is full: spend at the cap',
   [AlertKind.Unusual]: 'Unusual Cloud spend in the last hour',
-  [AlertKind.AiUpstreamOut]: 'The AI gateway refused a request: credits or budget are out'
+  [AlertKind.AiUpstreamOut]: 'The AI gateway refused a request: credits or budget are out',
+  [AlertKind.PaidSpend]: 'Customers spent a lot of purchased credits today'
 };
 
 export async function alertOwner(port: AlertPort, kind: AlertKind, text: string, nowMs: number): Promise<void> {
@@ -43,7 +45,9 @@ export async function alertOwner(port: AlertPort, kind: AlertKind, text: string,
 
 const dollars = (micros: number): string => (micros / 1_000_000).toFixed(2);
 
-export async function spendAlerts(port: AlertPort, { caps, spend }: { caps: GlobalCaps; spend: GlobalSpend }, nowMs: number): Promise<void> {
+export type PaidSpend = { dayMicros: number; alertMicros: number };
+
+export async function spendAlerts(port: AlertPort, { caps, spend, paid }: { caps: GlobalCaps; spend: GlobalSpend; paid?: PaidSpend }, nowMs: number): Promise<void> {
   const text = `Spend now: hour ${dollars(spend.hourMicros)}, day ${dollars(spend.dayMicros)}, month ${dollars(spend.monthMicros)} dollars. Caps: day ${dollars(caps.dailyMicros)}, month ${dollars(caps.monthlyMicros)}.`;
 
   for (const level of levelsReached(caps, spend)) {
@@ -52,5 +56,9 @@ export async function spendAlerts(port: AlertPort, { caps, spend }: { caps: Glob
 
   if (caps.dailyMicros > 0 && spend.hourMicros >= caps.dailyMicros * UNUSUAL_HOUR_SHARE) {
     await alertOwner(port, AlertKind.Unusual, text, nowMs);
+  }
+
+  if (paid && paid.dayMicros >= paid.alertMicros) {
+    await alertOwner(port, AlertKind.PaidSpend, `Spend covered by purchased credits in the last day: ${dollars(paid.dayMicros)} dollars. Nothing was stopped.`, nowMs);
   }
 }
