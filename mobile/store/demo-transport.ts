@@ -1,5 +1,5 @@
 import { FixtureTransport } from '../src/transport/fixture';
-import { CardKind, ItemKind, ProposalState, ToolState, UpgradePhase, type ChatSetup, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
+import { CardKind, ItemKind, ProposalState, ToolState, UpgradePhase, type ChatSetup, type Pictures, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -7,19 +7,19 @@ const NOW = Date.now();
 
 const origin = (): string => globalThis.location?.origin ?? '';
 
-const pageOf = (file: string): string => {
-  const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#000"><img src="${origin()}/pages/${file}" style="display:block;width:100%">`;
+const pageOf = (file: string, crop = '', zoom = 'width:100%'): string => {
+  const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#000"><div style="overflow:hidden;${crop}"><img src="${origin()}/pages/${file}" style="display:block;${zoom}"></div>`;
 
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 };
 
 const AGENTS_PHONE = { before: pageOf('agents-phone-before.png'), after: pageOf('agents-phone-after.png') };
 const FEATURES_PHONE = { before: pageOf('features-phone-before.png'), after: pageOf('features-phone-after.png') };
-const AGENTS_DESKTOP = pageOf('agents-desktop-after.png');
+const AGENTS_DESKTOP = pageOf('agents-desktop-after.png', 'aspect-ratio:1280/800', 'width:160%;margin-left:-30%');
 const SKETCH_URI = `${origin()}/pages/sketch.png`;
 
 const THREADS: Thread[] = [
-  { id: 'mac|hero', agent: 'Claude Code', title: 'Say it in one line', last: 'Editing Hero.svelte', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
+  { id: 'mac|hero', agent: 'Claude Code', title: 'Say it in one line', last: 'Editing the hero', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
   { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Two proposals are waiting for you.', updatedAt: NOW - 4 * MINUTE_MS, running: true, project: 'shop' },
   { id: 'mac|sketch', agent: 'Claude Code', title: 'Match the sketch', last: 'Done. Take a look at the page.', updatedAt: NOW - 24 * MINUTE_MS, running: false, project: 'feega-site' },
   { id: 'mac|contrast', agent: 'Gemini', title: 'Contrast pass', last: 'Fixed 9 low contrast labels.', updatedAt: NOW - 3 * HOUR_MS, running: false, project: 'shop' },
@@ -27,6 +27,7 @@ const THREADS: Thread[] = [
   { id: 'mac|footer', agent: 'Codex', title: 'Tidy the footer links', last: 'Merged the two link lists into one.', updatedAt: NOW - 8 * HOUR_MS, running: false, project: 'journal' },
   { id: 'mac|grid', agent: 'Designer', title: 'Check the page grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - 20 * HOUR_MS, running: false, project: 'feega-site' },
   { id: 'mac|dark', agent: 'Claude Code', title: 'Add a dark theme', last: 'Colours are variables now.', updatedAt: NOW - 26 * HOUR_MS, running: false, project: 'studio-pages' },
+  { id: 'mac|rewrite', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Editing the hero', updatedAt: NOW - 40 * HOUR_MS, running: true, project: 'feega-site' },
   { id: 'mac|forms', agent: 'Gemini', title: 'Label every form field', last: 'Seven fields had no label.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'notes-app' }
 ];
 
@@ -49,7 +50,7 @@ const HISTORY: Record<string, Item[]> = {
       kind: ItemKind.Tool,
       tool: {
         id: 'h1',
-        title: 'Edit Hero.svelte',
+        title: 'Edit the hero',
         state: ToolState.Done,
         kind: 'edit',
         diffs: [
@@ -64,15 +65,21 @@ const HISTORY: Record<string, Item[]> = {
     { kind: ItemKind.Agent, text: 'Three files changed. Take a look.' },
     { kind: ItemKind.Preview, preview: PREVIEW }
   ],
+  'mac|rewrite': [
+    { kind: ItemKind.User, text: 'Rewrite the hero so it says a team lives in every project.' },
+    { kind: ItemKind.Agent, text: 'On it. Starting with the headline and the line under it.' },
+    { kind: ItemKind.Tool, tool: { id: 'w1', title: 'Edit the hero', state: ToolState.Running, kind: 'edit', diffs: [], command: null, parent: null } },
+    { kind: ItemKind.Preview, preview: PREVIEW }
+  ],
   'mac|sketch': [
     { kind: ItemKind.User, text: 'Make the agents page look like this sketch.', images: [{ uri: SKETCH_URI }] },
     { kind: ItemKind.Agent, text: 'Got it. One big line, a short note under it, then the install command.' },
-    done('s1', 'Edit Hero.svelte'),
-    done('s2', 'Edit hero.css'),
+    done('s1', 'Edit the hero'),
+    done('s2', 'Edit the styles'),
     { kind: ItemKind.Agent, text: 'Done. Take a look at the page.' },
     { kind: ItemKind.Preview, preview: PREVIEW },
     { kind: ItemKind.User, text: 'Nice. Can the command box sit a bit lower?' },
-    done('s3', 'Edit hero.css'),
+    done('s3', 'Edit the styles'),
     { kind: ItemKind.Agent, text: 'Moved it down by 24 pixels. Nothing else changed.' }
   ]
 };
@@ -97,6 +104,8 @@ const proposalOf = (id: string, title: string, summary: string, route: string, p
   project
 });
 
+const comparing = (): boolean => new URLSearchParams(globalThis.location?.search ?? '').get('view') === 'compare';
+
 const PROPOSALS: Proposal[] = [
   proposalOf('p1', 'Say there is a team in the first line', 'A team in every project, in one line.', '/agents', AGENTS_PHONE, 'Claude Code', 'feega-site'),
   proposalOf('p2', 'Name what Feega does besides editing', 'The headline now says what the page covers.', '/features', FEATURES_PHONE, 'Codex', 'feega-site'),
@@ -115,7 +124,11 @@ export class DemoTransport extends FixtureTransport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    return PROPOSALS;
+    return comparing() ? PROPOSALS.map((each) => ({ ...each, afterUrl: '' })) : PROPOSALS;
+  }
+
+  async pictures(_proposalId: string): Promise<Pictures> {
+    return { before: { uri: `${origin()}/pages/agents-phone-before.png` }, after: { uri: `${origin()}/pages/agents-phone-after.png` } };
   }
 
   subagents(onChange: (rows: Subagent[]) => void): Unsubscribe {

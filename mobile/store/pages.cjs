@@ -27,6 +27,16 @@ const dropClaim = () => {
   }
 };
 
+const dropCommand = () => {
+  const same = (node) => /^\$? ?npx feega$/.test((node.textContent ?? '').replace(/\s+/g, ' ').trim());
+  const boxes = [...document.querySelectorAll('div, button, code, pre, span')].filter(same);
+  for (const node of boxes) {
+    if (!boxes.includes(node.parentElement)) {
+      node.style.display = 'none';
+    }
+  }
+};
+
 const rewriteTitle = (before) => {
   const title = document.querySelector('h1');
   if (title) {
@@ -47,6 +57,7 @@ async function capture(out) {
       await page.waitForTimeout(SETTLE_MS);
       await page.evaluate(dropAskButton);
       await page.evaluate(dropClaim);
+      await page.evaluate(dropCommand);
       await page.screenshot({ path: path.join(out, `${name}-${size}-after.png`) });
 
       await page.evaluate(rewriteTitle, before);
