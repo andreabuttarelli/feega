@@ -1,6 +1,6 @@
 import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
 import { PRO_TRY_CREDITS } from '$lib/pro-credits';
-import { TrialMode } from '$lib/server/cloud/plan';
+import { CreditsSwitch, TrialMode } from '$lib/server/cloud/plan';
 import { called, type LedgerRpc } from './ledger';
 
 export type TrialState = { creditsLeft: number; endsAt: string | null; paid: boolean };
@@ -20,6 +20,18 @@ export function trialModeOf(state: TrialState): TrialMode {
   }
 
   return state.creditsLeft > 0 ? TrialMode.On : TrialMode.Off;
+}
+
+export async function trialModeFor(db: LedgerRpc, orgId: string, credits: CreditsSwitch): Promise<TrialMode> {
+  try {
+    return trialModeOf(await trialStateOf(db, orgId));
+  } catch (error) {
+    if (credits === CreditsSwitch.On) {
+      throw error;
+    }
+
+    return TrialMode.Off;
+  }
 }
 
 export type TrialView = { hours: number; hoursLeft: number; active: boolean; endsAt: string | null };
