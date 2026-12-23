@@ -2330,7 +2330,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
 
     route = start.route;
-    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(app === null ? project : join(project, app)), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(app === null ? project : join(project, app)), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
@@ -2512,6 +2512,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return picked;
   }
 
+  let serverStarts = 0;
   const restarts = new RestartWatch();
 
   function showStop(stop: DevStop | null) {
@@ -2531,6 +2532,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function adopt(started: Running, current: () => boolean) {
+    serverStarts += 1;
     pageVariantsNow.stop();
     externalsFront.stop();
     running = started;

@@ -6,6 +6,7 @@ PUBLISHER="andreabuttarelli"
 EXTENSION="feega"
 POLL_SECONDS=15
 POLL_ROUNDS=60
+BUDGET_SECONDS=1200
 LANDING_URL="https://www.feega.app/download"
 MAC_FEED="https://github.com/${GITHUB_REPOSITORY}/releases/download/desktop-latest/latest-mac.json"
 MARKETPLACE_QUERY='{"filters":[{"criteria":[{"filterType":7,"value":"'"$PUBLISHER.$EXTENSION"'"}]}],"flags":914}'
@@ -16,6 +17,7 @@ poll() {
   local label="$1"
   shift
   for _ in $(seq 1 "$POLL_ROUNDS"); do
+    [ "$SECONDS" -lt "$BUDGET_SECONDS" ] || break
     if "$@" > /dev/null 2>&1; then
       summary "- live: $label"
       return 0
@@ -23,7 +25,7 @@ poll() {
     sleep "$POLL_SECONDS"
   done
   summary "- NOT YET: $label"
-  echo "::warning::$label not live after $((POLL_SECONDS * POLL_ROUNDS))s"
+  echo "::warning::$label not live yet"
   return 1
 }
 
@@ -96,11 +98,16 @@ if [ "$mode" = "wait-npm" ]; then
   exit $?
 fi
 
+if [ "$mode" = "desktop-feed" ]; then
+  summary "### Desktop $VERSION: where it is live"
+  poll "latest-mac.json" mac_feed
+  exit 0
+fi
+
 summary "### Release $VERSION: where it is live"
 poll "npm latest is $VERSION" npm_latest
 poll "Open VSX" open_vsx
 poll "Visual Studio Marketplace" marketplace
-poll "latest-mac.json" mac_feed
 poll "feega.app/download shows $VERSION" landing
 if npx_answers; then
   summary "- live: npx feega@$VERSION answers 200 in an empty folder"

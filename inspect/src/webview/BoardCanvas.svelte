@@ -53,9 +53,9 @@
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
 
-  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState };
+  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number };
 
-  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app }: Props = $props();
+  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0 }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
   const APP_BACK_STEADY_MS = 2500;
@@ -647,6 +647,7 @@
   stale={views.stale}
   onshot={(key, picture) => viewOf(key) && rememberPicture(board.id, viewOf(key)!, picture)}
   reload={views.reload}
+  {generation}
   editing={views.using}
   pinned={views.using ? [views.using] : []}
   onclose={() => (boards.selected = [])}

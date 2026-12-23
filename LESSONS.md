@@ -2549,3 +2549,25 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 
 ## A worktree's render tests fail with "Could not resolve react/jsx-runtime"
 **Signal:** `packages/figma-components` render and preview tests fail in a fresh worktree whose `node_modules` links to the main checkout. **Cause:** React is only a devDependency of that package and the main `node_modules` does not hold it. **Move:** install `react` and `react-dom` outside the repo and link them into `packages/figma-components/node_modules`; the tests build under `.render` and `.render-preview` in the package so resolution finds them.
+
+## A reopened preview shows last session's page
+**Signal:** after the preview got a stable address, a page we rewrite (bridge, stamped sources) can come back from the browser cache as a 304 on the old copy. **Cause:** the proxy passed the app's etag, last-modified and cache headers through on HTML whose body it changes, so a profile that now outlives the session revalidated and kept the old rewrite. **Move:** rewritten pages are `no-store` with no validators, and page loads drop conditional headers (`dev-proxy-cache.test.ts`). Scripts and styles keep their own caching.
+
+## A preview restarted while opening stays dead behind the same address
+**Signal:** with a stable preview address, frames of a project reopened while its server restarts never reach `data-ready` and clicks select nothing; the iframe `src` did not change. **Cause:** a frame reloads only when its `src` changes, and a restart on the same address changes nothing, so the frame stays bound to the dead proxy; the old proxy can also still hold the port when the new one claims it. **Move:** the stable range is 24100 to 24599, below the ephemeral ports and off Live Server's 5500; a remembered address outside it is ignored. Every server start bumps a generation that is part of every frame's key (pages, boards, components, single preview), and a restart waits for its own port to free before taking another. Tests: `canvas-shell-generation`, `board-canvas-generation`, `app-frame-generation`, `preview-origin-restart`.
+
+## An Agent37 stop event is missing, late or dated in the future
+**Signal:** a session books zero cost forever, or a quick stop and start leaves no `instance.stopped`; a stop event carries a time after the stop request. **Cause:** Agent37 events follow the billed minute: an interval rounds up to whole minutes from its start, a stop and a restart inside one minute leave one open interval, and a sleep undone by a wake before the minute ends disappears. **Move:** never wait for the closing event. `sessions()` closes the open interval of a stopped or sleeping instance at the billed minute after `slept_at`, or after the moment we first saw it stopped. `agent37-billing.test.ts` holds the recorded shapes.
+
+## A reopened machine is free for its first minutes
+**Signal:** a project reopened after a long session is charged nothing until the old minute count is passed. **Cause:** the charge id was `machine:<id>:<minute>`, the settle is idempotent, and `charged_minutes` was not reset when the row started a new session. **Move:** the id carries the second the session started, a reopen resets `charged_minutes`, and a stopped row is charged up to its stop (the last partial minute rounded up, as the provider bills it) for a day after it stops.
+
+## The agent user can read the Agent37 wallet token
+**Signal:** `env` inside any Agent37 machine lists `AGENT37_MANAGED_TOKEN`, with the proxy URLs for LLM, search and tools that bill our wallet. **Cause:** the platform injects it into every process, including the one the agent and the user's code run as. **Move:** create the instance with `env: { AGENT37_MANAGED_TOKEN: '' }`; the blank survives a stop and a start. The key of the account is not inside, and neither is anything in `/proc/1`.
+
+## Bootstrap fails on Agent37 at `corepack enable`
+**Signal:** a machine from `agent37-base` has no `/vercel`, no `sudo`, and `exec` runs as `node`. **Cause:** the Vercel image gives its user sudo and a writable `/vercel`; Agent37's does not. **Move:** build the base template with `exec` and `"user": "root"`: `mkdir -p /vercel && chown -R node:node /vercel`, `corepack enable`, then the host and adapter installs as `node`. Boot scripts then run as `node` without root.
+
+## Two release workflows wait on each other until the job times out
+Signal: a release run's `verify` job is cancelled at its timeout and the desktop draft never publishes, because the desktop waited for the whole extension run (which includes `verify`) while `verify` polled the desktop feed.
+Move: a job waits only for the specific jobs it needs, never for a whole run; a check of another workflow's output runs at the end of the workflow that produces it, warning only. `verify-release.sh` has one polling budget below the job timeout. Held by `scripts/release-skips.test.ts`.

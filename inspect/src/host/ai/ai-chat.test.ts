@@ -870,6 +870,20 @@ describe('the AI chats', () => {
     expect(second.rows()).toHaveLength(1);
   });
 
+  it('keeps a message nobody answered yet after Feega is quit and reopened', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    void first.chat.send('slow 30000', null);
+    await eventually(() => first.events().some((e) => e.kind === AgentEventKind.Text));
+    first.chat.close();
+
+    const second = setup({ saved: first.saved() });
+    second.chat.list();
+
+    const kinds = second.snapshot()?.items.map((i) => i.kind);
+    expect(kinds).toContain(ItemKind.User);
+  });
+
   it('restores the context usage after Feega is reopened', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);

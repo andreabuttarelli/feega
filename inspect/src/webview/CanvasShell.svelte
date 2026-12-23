@@ -73,6 +73,7 @@
     frameLabels?: 'always' | 'hover';
     onstatus?: (key: string, status: MountStatus) => void;
     reload?: Record<string, number>;
+    generation?: number;
     warm?: string | null;
     snapshots?: Record<string, Snapshot>;
     unrendered?: string[];
@@ -104,7 +105,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { flash = null, page = null, onglide = () => undefined, frames, bounds, startBounds, label, testid, moves = () => false, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, page = null, onglide = () => undefined, frames, bounds, startBounds, label, testid, moves = () => false, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, generation = 0, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -155,7 +156,7 @@
   const liveShown = (frame: F) => live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame);
   const revalidating = (frame: F) => refreshing.includes(frame.key) && !liveShown(frame);
   const cannotRender = (key: string) => failed.includes(key) || unrendered.includes(key);
-  const naturalOf = (key: string, src: string | null) => `${reload[key] ?? 0}|${retries[key] ?? 0}|${src}`;
+  const naturalOf = (key: string, src: string | null) => `${generation}|${reload[key] ?? 0}|${retries[key] ?? 0}|${src}`;
   const homeOf = (frame: F) => (homes[frame.key]?.natural === naturalOf(frame.key, srcOf(frame)) ? homes[frame.key] : null);
   const drawnOf = (frame: F) => homeOf(frame)?.drawn ?? naturalOf(frame.key, srcOf(frame));
   const srcAttrOf = (frame: F) => homeOf(frame)?.src ?? srcOf(frame);
@@ -524,7 +525,7 @@
       return;
     }
 
-    const drawn = homes[from]?.drawn ?? `${reload[from] ?? 0}|${retries[from] ?? 0}|${el.getAttribute('src')}`;
+    const drawn = homes[from]?.drawn ?? `${generation}|${reload[from] ?? 0}|${retries[from] ?? 0}|${el.getAttribute('src')}`;
     frameEls[frame.key] = el;
     delete frameEls[from];
     homes[frame.key] = { src: el.getAttribute('src')!, drawn, natural: naturalOf(frame.key, to) };
