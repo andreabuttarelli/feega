@@ -64,3 +64,5 @@ export function intakeOf(sources: Source[], wanted: string[], needed: string[]):
 }
 
 export const tickedOf = (found: Pasted[], typed: Record<string, string>): Var[] => keysToSave(typed, found);
+
+export const saveLabel = (count: number): string => `Save ${count} ${count === 1 ? 'key' : 'keys'} and start the site`;

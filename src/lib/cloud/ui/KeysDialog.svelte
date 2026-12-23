@@ -3,8 +3,8 @@
   import { apiCall } from '$lib/api/client';
   import { Alert, type KeysAlert } from '$lib/cloud/client/keys-alert';
   import { agentPrompt } from '$lib/cloud-env/agent-prompt';
-  import { dragCarriesFiles, pastedSources, sourcesOf } from '$lib/cloud-env/browser-intake';
-  import { REFUSAL_TEXT, intakeOf, tickedOf, type Source } from '$lib/cloud-env/intake';
+  import { dragCarriesFiles, labelOf, pastedSources, sourcesOf } from '$lib/cloud-env/browser-intake';
+  import { REFUSAL_TEXT, intakeOf, saveLabel, tickedOf, type Source } from '$lib/cloud-env/intake';
   import { Kind, hintOf, kindOf, type Pasted } from '$lib/cloud-env/keys';
 
   type Props = {
@@ -26,6 +26,7 @@
   const KIND_LABEL: Record<Kind, string> = { [Kind.Public]: 'Public, safe to share', [Kind.Test]: 'Test key, safe to share', [Kind.Secret]: 'Secret' };
 
   let found = $state<Pasted[] | null>(null);
+  let readLabel = $state('');
   let missing = $state<string[]>([]);
   let refusal = $state<string | null>(null);
   let typed = $state<Record<string, string>>({});
@@ -46,6 +47,8 @@
   const folded = $derived(oneByOne ? others : []);
   const entries = $derived(tickedOf(found ?? [], typed));
   const prompt = $derived(agentPrompt(projectName));
+  const hasSecret = $derived((found ?? []).some((row) => row.kind === Kind.Secret));
+  const readyCount = $derived(entries.length);
   const paste = $derived(mac ? 'Cmd V' : 'Ctrl V');
   const busy = $derived(saving || starting);
 
@@ -63,6 +66,9 @@
     refusal = null;
     found = result.found;
     missing = result.missing;
+    readLabel = labelOf(sources);
+    dragging = false;
+    dragDepth = 0;
   }
 
   async function takeFiles(files: FileList | File[] | null | undefined) {
@@ -197,17 +203,33 @@
         <p class="hint">This closes by itself when the page works.</p>
       </div>
     {:else if !askTeam}
-      <div class="drop" class:over={dragging} data-testid="keys-drop">
-        <p class="big">{dragging ? 'Let go to read it' : 'Drop your .env file here'}</p>
-        <button type="button" class="fd-pill primary" onclick={() => picker?.click()} data-testid="keys-choose">Choose the file</button>
-        {#if mac}<p class="small">Can't see it? Press Cmd Shift . to show hidden files.</p>{/if}
-        <p class="small">Or paste its text with {paste} anywhere here.</p>
-        <input bind:this={picker} type="file" multiple hidden onchange={chosen} data-testid="keys-file" />
-      </div>
+      {#if agentOpen}
+        <section class="agent" aria-label="Prompt for your agent" data-testid="keys-prompt">
+          <p class="small">Paste this in Claude Code, Codex or Cursor on your computer. It never reads the file.</p>
+          <blockquote>{prompt}</blockquote>
+          <div class="agent-actions">
+            <button type="button" class="fd-pill primary" onclick={copy} data-testid="keys-copy">{copied ? 'Copied' : 'Copy the prompt'}</button>
+            <button type="button" class="link" onclick={() => (agentOpen = false)} data-testid="keys-back">Back</button>
+          </div>
+        </section>
+      {:else if found}
+        <div class="read" data-testid="keys-read">
+          <span>Read {readLabel}, {found.length} {found.length === 1 ? 'key' : 'keys'}.</span>
+          <button type="button" class="link" onclick={() => picker?.click()} data-testid="keys-choose">Choose another file</button>
+        </div>
+      {:else}
+        <div class="drop" class:over={dragging} data-testid="keys-drop">
+          <p class="big">{dragging ? 'Let go to read it' : 'Drop your .env file here'}</p>
+          <button type="button" class="fd-pill primary" onclick={() => picker?.click()} data-testid="keys-choose">Choose the file</button>
+          {#if mac}<p class="small">Can't see it? Press Cmd Shift . to show hidden files.</p>{/if}
+          <p class="small">Or paste its text with {paste} anywhere here.</p>
+        </div>
+      {/if}
+      <input bind:this={picker} type="file" multiple hidden onchange={chosen} data-testid="keys-file" />
 
       {#if refusal}<p class="warn" role="alert" data-testid="keys-refusal">{refusal}</p>{/if}
 
-      {#if found}
+      {#if found && !agentOpen}
         <section aria-label="Keys found">
           <h3>Found in your file</h3>
           <ul class="found" data-testid="keys-found">
@@ -220,21 +242,21 @@
                   <span class="mask">••••••••</span>
                   <span class={row.kind === Kind.Secret ? 'warn' : 'safe'}>{KIND_LABEL[row.kind]}</span>
                 </label>
-                {#if row.kind === Kind.Secret}<span class="warn small">{SECRET_WARNING}</span>{/if}
               </li>
             {/each}
           </ul>
+          {#if hasSecret}<p class="warn secret-note" data-testid="keys-secret-note">Secret keys are off. {SECRET_WARNING}</p>{/if}
         </section>
       {/if}
 
-      {#if fields.length}
+      {#if fields.length && !agentOpen}
         <section aria-label="Keys to type">
           <h3>{found ? 'Still missing' : 'Add them one by one'}</h3>
           {@render fieldList(fields)}
         </section>
       {/if}
 
-      {#if folded.length}
+      {#if folded.length && !agentOpen}
         <details class="other">
           <summary>Other keys, not needed to start</summary>
           {@render fieldList(folded)}
@@ -243,23 +265,19 @@
 
       {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 
-      <div class="ways">
-        {#if !oneByOne}<button type="button" class="link" onclick={() => (oneByOne = true)} data-testid="keys-one">Add them one by one</button>{/if}
-        <button type="button" class="link" onclick={onask} data-testid="keys-ask">{asked ? 'Link copied' : 'Ask a teammate'}</button>
-        <button type="button" class="link" onclick={() => (agentOpen = !agentOpen)} aria-expanded={agentOpen} data-testid="keys-agent">Ask your agent</button>
-      </div>
-
-      {#if agentOpen}
-        <section class="agent" aria-label="Prompt for your agent" data-testid="keys-prompt">
-          <p class="small">Paste this in Claude Code, Codex or Cursor on your computer. It never reads the file.</p>
-          <blockquote>{prompt}</blockquote>
-          <button type="button" class="fd-pill" onclick={copy} data-testid="keys-copy">{copied ? 'Copied' : 'Copy the prompt'}</button>
-        </section>
+      {#if !agentOpen}
+        <div class="ways">
+          {#if !oneByOne}<button type="button" class="link" onclick={() => (oneByOne = true)} data-testid="keys-one">Add them one by one</button>{/if}
+          <button type="button" class="link" onclick={onask} data-testid="keys-ask">{asked ? 'Link copied' : 'Ask a teammate'}</button>
+          <button type="button" class="link" onclick={() => (agentOpen = true)} data-testid="keys-agent">Ask your agent</button>
+        </div>
       {/if}
 
-      <div class="actions">
-        <button type="submit" class="fd-pill primary" disabled={!entries.length || busy} data-testid="keys-save">{saving ? 'Saving' : 'Save and start the site'}</button>
-      </div>
+      {#if readyCount > 0 && !agentOpen}
+        <div class="actions">
+          <button type="submit" class="fd-pill primary" disabled={busy} data-testid="keys-save">{saving ? 'Saving' : saveLabel(readyCount)}</button>
+        </div>
+      {/if}
     {/if}
   </form>
 </div>
@@ -460,6 +478,28 @@
     font-size: 14px;
     text-decoration: underline;
     cursor: pointer;
+  }
+
+  .read {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.05);
+    font-size: 14px;
+  }
+
+  .agent-actions {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .secret-note {
+    margin-top: 8px;
   }
 
   .agent {
