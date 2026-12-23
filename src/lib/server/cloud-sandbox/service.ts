@@ -18,6 +18,7 @@ import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { memorySaved, type SavedStore } from './autosave';
 import { sentenceOf } from './clash';
+import { settleWatcher } from './settle-watcher';
 import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
 import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
@@ -215,6 +216,11 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
   const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive })], env, detached: true });
+  await watchSettling(deps, name, env);
+}
+
+async function watchSettling(deps: Deps, name: string, env: Record<string, string>): Promise<void> {
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', settleWatcher()], env }).catch(() => undefined);
 }
 
 export enum Switched {
@@ -312,7 +318,9 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
   await deliverCredential(deps, moved ?? claimed);
   await upgradeHost(deps, name);
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
+  const env = await envOf(deps, share, hostedOf(input));
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env, detached: true });
+  await watchSettling(deps, name, env);
 
   return true;
 }
