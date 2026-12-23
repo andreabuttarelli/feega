@@ -1569,7 +1569,6 @@
   margin: 0 auto 0 0;
 }
 
-.c-second.shape-dashboard .s-table,
 .c-second.shape-dashboard .s-stat:nth-child(n + 2) {
   display: none;
 }

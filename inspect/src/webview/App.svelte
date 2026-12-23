@@ -1237,10 +1237,11 @@ import { canvasSurface } from './canvas-surface';
   let settingsSlug = $state<string | null>(null);
   let windowW = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
   let winArea = $state<Rect>({ x: 0, y: 0, w: 0, h: 0 });
-  const wins = chatWindows({ tohost: (message) => toHost(message), chats: () => ai.chats, area: () => winArea, avoid: () => rightPx, changed: () => savePrefs() });
+  const wins = chatWindows({ tohost: (message) => toHost(message), chats: () => ai.chats, listed: () => ai.listed, area: () => winArea, avoid: () => rightPx, changed: () => savePrefs() });
   $effect(() => {
     roster.defs;
     wins.progress;
+    ai.listed;
     untrack(() => wins.sync(roster.defs));
   });
   $effect(() => {
@@ -3601,6 +3602,7 @@ import { canvasSurface } from './canvas-surface';
 
   let chatAsk = $state<string | null>(null);
   let followChat = $state(false);
+  let askedAtStart = '';
 
   $effect(() => {
     const started = ai.chat;
@@ -3608,16 +3610,20 @@ import { canvasSurface } from './canvas-surface';
       followChat = false;
       untrack(() => {
         const def = chatDef();
-        def && wins.openChat(def, started);
+        if (!def) {
+          return;
+        }
+        wins.openChat(def, started);
+        const ask = askedAtStart;
+        ask && toChat((store) => aiSaid(ask, null, store));
       });
     }
   });
 
   $effect(() => {
     if (chatAsk !== null && prefsHeard && roster.defs.length > 0) {
-      const ask = chatAsk;
+      askedAtStart = chatAsk;
       chatAsk = null;
-      untrack(() => toChat((store) => ask && aiSaid(ask, null, store)));
       followChat = true;
       toHost({ kind: ToHost.ChatReady });
     }

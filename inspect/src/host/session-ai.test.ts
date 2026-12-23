@@ -132,6 +132,38 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('does not greet a person whose project started from a request, even after a reload', async () => {
+    const { send, dir, events, sent, session } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    const before = sent.length;
+    await send({ kind: ToHost.Ready });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const greeted = sent.slice(before).flatMap((m) => (m.kind === ToView.Welcome ? [m.welcome.phase] : []));
+    expect(greeted.filter((phase) => phase === 'new')).toEqual([]);
+    await session.stop();
+  });
+
+  it('reopens the first request chat instead of starting an empty one when the window asks', async () => {
+    const { send, dir, events, sent, session } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    const before = sent.length;
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const lists = sent.slice(before).flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+    expect(lists.at(-1)?.length ?? 1).toBe(1);
+    await session.stop();
+  });
+
   it('opens the agent, streams a reply and returns to ready', async () => {
     const { send, events, states, session } = setup();
 
