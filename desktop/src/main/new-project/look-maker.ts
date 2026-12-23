@@ -1,0 +1,73 @@
+import { CLEAN_SLOT, FailReason, type AgentCard, type Look, type LookMaker, type LookRequest, type MakerEvent } from '../../../../packages/home-ui/src/new-project/model';
+import { differ } from '../../../../packages/home-ui/src/new-project/slots';
+import { AgentFailure, type AgentTurn } from './agent-turn';
+import { lookFrom } from './look-schema';
+import { changePrompt, makePrompt } from './look-prompts';
+
+export type MakerDeps = { turn: AgentTurn; clean: (request: LookRequest) => Look };
+
+type Emit = (event: MakerEvent) => void;
+
+const ROLES: Record<number, string> = { 0: 'Clean', 1: 'Colour', 2: 'Type' };
+
+const DOING_MAKE = 'Drawing a look';
+
+const DOING_CHANGE = 'Changing the look';
+
+const SINGLE_STEP = 1;
+
+const cardOf = (slot: number, doing: string): AgentCard => ({ role: ROLES[slot] ?? ROLES[CLEAN_SLOT], doing, step: SINGLE_STEP, steps: SINGLE_STEP });
+
+const reasonOf = (error: unknown) => (error instanceof AgentFailure ? error.reason : FailReason.AgentGone);
+
+export const lookMaker = ({ turn, clean }: MakerDeps): LookMaker => {
+  const ask = async (prompt: string, slot: number, round: number, signal: AbortSignal): Promise<{ look: Look } | { reason: FailReason }> => {
+    try {
+      const result = lookFrom(await turn(prompt, signal), slot, round);
+
+      return result.ok ? { look: result.look } : { reason: FailReason.Unreadable };
+    } catch (error) {
+      return { reason: reasonOf(error) };
+    }
+  };
+
+  const settle = (slot: number, outcome: { look: Look } | { reason: FailReason }, request: LookRequest, emit: Emit, taken: Look[]) => {
+    if ('look' in outcome && (slot === CLEAN_SLOT || differ([...taken, outcome.look]))) {
+      taken.push(outcome.look);
+      emit({ kind: 'ready', slot, look: outcome.look });
+
+      return;
+    }
+    const reason = 'reason' in outcome ? outcome.reason : FailReason.Unreadable;
+    if (slot === CLEAN_SLOT && reason !== FailReason.Cancelled) {
+      emit({ kind: 'ready', slot, look: clean(request) });
+
+      return;
+    }
+    emit({ kind: 'failed', slot, reason });
+  };
+
+  return {
+    make: async (request, round, slots, emit, signal) => {
+      const taken: Look[] = [];
+
+      await Promise.all(
+        slots.map(async (slot) => {
+          emit({ kind: 'working', slot, agent: cardOf(slot, DOING_MAKE) });
+          settle(slot, await ask(makePrompt(request, slot, round), slot, round, signal), request, emit, taken);
+        })
+      );
+    },
+    change: async (look, words, slot, emit, signal) => {
+      emit({ kind: 'working', slot, agent: cardOf(slot, DOING_CHANGE) });
+      const outcome = await ask(changePrompt(look, words), slot, 0, signal);
+
+      if ('look' in outcome) {
+        emit({ kind: 'ready', slot, look: outcome.look });
+
+        return;
+      }
+      emit({ kind: 'failed', slot, reason: outcome.reason });
+    }
+  };
+};
