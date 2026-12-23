@@ -45,7 +45,7 @@ describe('cleaning against the real ports', () => {
 
   it('emails the creator once when an unclaimed copy passes 14 days', async () => {
     const copy = { path: 'c1', expiresAtMs: NOW - 2 * DAY };
-    const { cleaning, sent } = world({ ...emptySaved('org-1', 'b', NOW), copy });
+    const { cleaning, sent } = world({ ...emptySaved('org-1', 'b', NOW), lastSha: 'c0de0001', copy });
     await cleanSaved(cleaning);
     await cleanSaved(cleaning);
 

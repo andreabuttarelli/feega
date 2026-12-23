@@ -7,7 +7,7 @@ import type { Run } from '../collect';
 
 const MACHINE_ROOT = '/vercel';
 const BASELINE_FILE = '.feega-baseline';
-const MAC_STAT = 'stat() { command stat -f %z "$3"; }';
+const MAC_STAT = 'stat() { command stat -f %z "$3"; }\nbase64() { if [ -n "$2" ]; then command base64 -i "$2"; else command base64; fi | tr -d "\\n"; }';
 const MINUTE_MS = 60_000;
 const MAX_OUTPUT_BYTES = 100_000_000;
 const START_MS = Date.UTC(2026, 0, 1);
