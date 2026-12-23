@@ -1198,6 +1198,94 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
   });
 
+  describe('when GitHub moved on since the machine was stopped', () => {
+    const MOVED = 'fff999';
+    const archive = (issued: unknown[]): Deps['archive'] => ({ url: 'https://oh.feega.app/api/v1/cloud/sandbox/tarball', issue: async (ask) => (issued.push(ask), 'tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx') });
+    const report = (over: Record<string, unknown> = {}) => ({ exitCode: 0, stdout: `feega-update:${JSON.stringify({ clashes: [], installDirs: [], written: [], removed: [], ...over })}\n`, stderr: '' });
+    const scripts = (calls: { op: string; args?: unknown }[]) => calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+
+    it('keeps the disk and brings only the changed files in, fetching the old and the new commit', async () => {
+      const { deps, provider, store, name } = await stopped(ProviderKind.Agent37);
+      const issued: unknown[] = [];
+      deps.archive = archive(issued);
+      provider.answer('update-old.tgz', report());
+
+      const opened = await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(ops(provider.calls)).not.toContain('create');
+      expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect(issued).toEqual(expect.arrayContaining([{ orgId: ORG, repo: 'acme/shop', sha: 'abc123' }, { orgId: ORG, repo: 'acme/shop', sha: MOVED }]));
+      expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
+    });
+
+    it('starts the host only after the files are in', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      provider.answer('update-old.tgz', report());
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      const run = scripts(provider.calls);
+      expect(run.findIndex((script) => script.includes('update-old.tgz'))).toBeLessThan(run.findIndex((script) => script.includes('nohup node')));
+    });
+
+    it('tells the person what kept both versions, and keeps the unsaved work notes it had', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.saved = await savedWith({ baseSha: 'abc123', lastSha: null });
+      provider.answer('update-old.tgz', report({ clashes: [{ path: 'src/a.ts', copy: 'src/a.from-github.ts', what: 'both-changed' }] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      const saved = (await deps.saved.get(PROJECT))!;
+      expect(saved.clashes).toEqual([{ path: 'src/a.ts', copy: 'src/a.from-github.ts', what: 'both-changed' }]);
+      expect(saved.baseSha).toBe(MOVED);
+    });
+
+    it('opens on the old version and says so when the new one cannot be fetched', async () => {
+      const { deps, provider, store, name } = await stopped(ProviderKind.Agent37);
+      deps.saved = await savedWith({ baseSha: 'abc123', lastSha: null });
+      provider.answer('update-old.tgz', { exitCode: 3, stdout: '', stderr: '' });
+
+      const opened = await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+      expect((await deps.saved.get(PROJECT))!.clashes).toEqual([{ path: '', copy: null, what: 'behind' }]);
+    });
+
+    it('installs again, in place, only when a lockfile or a package.json changed', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      provider.answer('update-old.tgz', report({ installDirs: ['apps/web'] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      const host = scripts(provider.calls).find((script) => script.includes('nohup node'))!;
+      expect(host).toContain('/vercel/app/apps/web');
+      expect(host.indexOf('install')).toBeLessThan(host.indexOf('nohup node'));
+    });
+
+    it('does not install when only source files changed', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      provider.answer('update-old.tgz', report({ written: ['src/a.ts'] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(scripts(provider.calls).find((script) => script.includes('nohup node'))).not.toContain('npm install');
+    });
+
+    it('rebuilds instead when a computer carried work that the disk does not have', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.env = { ...deps.env, CARRY_ON: '1' };
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
+    });
+  });
+
   describe('with a host package that is a tarball of the template image', () => {
     const TARBALL = '/vercel/feega-host-0.9.1-c.tgz';
 
@@ -1240,15 +1328,6 @@ describe('reopening a stopped machine that kept its disk', () => {
     const { deps, provider } = await stopped(ProviderKind.Vercel);
 
     await openSandbox(deps, input());
-
-    expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
-    expect(ops(provider.calls)).not.toContain('start');
-  });
-
-  it('removes and creates again when the repository has a newer commit, so the new work is brought in', async () => {
-    const { deps, provider } = await stopped(ProviderKind.Agent37);
-
-    await openSandbox(deps, input({ sha: 'fff999' }));
 
     expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
     expect(ops(provider.calls)).not.toContain('start');
