@@ -74,7 +74,6 @@ export const BRING_LEAD = 'Some connections move work into your code instead of 
 export type Import = { readonly name: string; readonly logo: LogoId; readonly how: string; readonly doc: string };
 
 export const BRING_IN: readonly Import[] = [
-  { name: 'Figma Sites', logo: 'Figma', how: 'npx feega import copies the live site into an Astro project.', doc: '/getting-started/migrate-from-figma-sites/' },
   { name: 'Figma layers', logo: 'Figma', how: 'Copy layers in Figma, paste them on your page as code.', doc: '/editing/paste-from-figma/' },
   { name: 'Figma tokens', logo: 'Figma', how: 'Import colours, text styles and shadows, review the diff, write one change.', doc: '/tokens/import-from-figma/' },
   { name: 'Lovable', logo: 'Lovable', how: 'Sync the project to GitHub, clone it and edit it visually.', doc: '/getting-started/move-from-lovable/' }
