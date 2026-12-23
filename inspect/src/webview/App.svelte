@@ -978,6 +978,7 @@ import { canvasSurface } from './canvas-surface';
 
   let firstTurn = $state(false);
   let fromRequest = $state(false);
+  $effect(() => document.documentElement.toggleAttribute('data-new-project', fromRequest));
 
   $effect(() => {
     siteChecks.quiet = firstTurn || working > 0;

@@ -1152,6 +1152,10 @@
     margin-left: 6px;
   }
 
+  :global([data-new-project]) .agent-role {
+    display: none;
+  }
+
   .agent-role {
     max-width: 120px;
     margin-left: 6px;

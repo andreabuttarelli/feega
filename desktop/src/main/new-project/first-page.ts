@@ -2,7 +2,7 @@ import { STACKS, type Stack } from '../../../../cli/lib/scaffold/stacks';
 import type { Look, LookRequest } from '../../../../packages/home-ui/src/new-project/model';
 import { styleSheetOf, tokenList } from './design-files';
 
-const CLOSING = 'The person who reads your final message does not code. Write it in the same language as the request, in plain words: what you made, what is still missing, and one next step. Never mention tests, tokens, files, tools or reviewers.';
+const CLOSING = 'The person who reads your final message does not code. Write it in the same language as the request, in plain words: what you made, what is still missing, and one next step. Fix small problems such as tap targets that are too small before you finish, without asking. Never mention tests, tokens, files, paths, screenshots, tools or reviewers.';
 
 const DEVICES = 'It must work on a desktop window and on a phone width.';
 
