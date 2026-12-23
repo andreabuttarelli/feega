@@ -1,4 +1,4 @@
-import type { Change } from './save-out';
+export type Change = { path: string; deleted: true } | { path: string; mode: string; base64: string };
 
 export enum HeldReason {
   EnvFile = 'env-file',
@@ -39,8 +39,8 @@ function reasonOf(change: Change): HeldReason | null {
   return SECRET_CONTENT.some((pattern) => pattern.test(text)) ? HeldReason.Content : null;
 }
 
-export function holdBack(changes: Change[]): { sent: Change[]; held: Held[] } {
-  const sent: Change[] = [];
+export function holdBack<C extends Change>(changes: C[]): { sent: C[]; held: Held[] } {
+  const sent: C[] = [];
   const held: Held[] = [];
 
   for (const change of changes) {

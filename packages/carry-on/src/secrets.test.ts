@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { holdBack, HeldReason } from './secrets';
-import type { Change } from './save-out';
+import { holdBack, HeldReason, type Change } from './secrets';
 
 const file = (path: string, text: string): Change => ({ path, mode: '100644', base64: Buffer.from(text).toString('base64') });
 

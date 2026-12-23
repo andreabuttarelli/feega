@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isMissingTable } from '$lib/server/db/missing-table';
 import type { Autosave, SavedStore, SavedWork } from './autosave';
 import type { Clash } from './clash';
-import type { Held } from './secrets';
+import type { Held } from '../../../../packages/carry-on/src/secrets';
 import type { WipPlace } from './visibility';
 
 const TABLE = 'cloud_saved_work';

@@ -1,5 +1,5 @@
 import { APP_DIR, CREDENTIAL_FILE } from './bootstrap';
-import { findPrunes } from './project-paths';
+import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
 const WATCHER_FILE = '/vercel/.feega-settle.sh';
 const WATCHER_PID = '/vercel/.feega-settle.pid';

@@ -4,8 +4,8 @@ import type { Clash } from './clash';
 import { copyOut, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { AUTOSAVE_REF_PREFIX, GithubRefused, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
-import { pathspecExcludes } from './project-paths';
-import { holdBack, type Held } from './secrets';
+import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
+import { holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
 import { Visibility, WipPlace, wipPlaceOf } from './visibility';
 
 export const QUIET_MS = 60_000;
