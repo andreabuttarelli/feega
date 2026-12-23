@@ -8,10 +8,14 @@ vi.mock('$lib/server/cli-auth', () => ({
 
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { carryRefOf } from '../../../../packages/carry-on/src/ref';
+import { gunzipSync } from 'node:zlib';
+import { CloudAction } from '../cloud/plan';
+import { memoryCopies } from '../cloud-sandbox/copy';
 import { gitGithub, type GitHub } from '../cloud-sandbox/testing/git-github';
 import { Visibility } from '../cloud-sandbox/visibility';
 import type { Installation } from '../cloud-sandbox/write-access';
 import { MESSAGE_OF, snapshotHandler, type CarryServer } from './handlers';
+import { carryCopyPath } from './copy';
 import { CarryRefusal } from './save';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -25,8 +29,9 @@ const hubs: GitHub[] = [];
 
 afterEach(() => hubs.splice(0).forEach((hub) => hub.discard()));
 
-function world(options: { role?: string; enabled?: boolean; visibility?: Visibility; installations?: Installation[]; connected?: boolean } = {}) {
-  const { role = 'developer', enabled = true, visibility = Visibility.Private, installations = [WRITING], connected = true } = options;
+function world(options: { role?: string; enabled?: boolean; visibility?: Visibility; installations?: Installation[]; connected?: boolean; allowed?: (action: CloudAction) => boolean } = {}) {
+  const { role = 'developer', enabled = true, visibility = Visibility.Private, installations = [WRITING], connected = true, allowed = () => true } = options;
+  const copies = memoryCopies();
   const hub = gitHub();
   const base = hub.push({ 'index.html': 'old\n' });
   mocks.db = fakeDb({
@@ -39,6 +44,8 @@ function world(options: { role?: string; enabled?: boolean; visibility?: Visibil
   const server: CarryServer = {
     enabled,
     hubFor: async () => (connected ? { gh: { ...hub, visibility: async () => visibility }, port: { installations: async () => installations, repos: async () => [] } } : null),
+    copies,
+    allowed: async (_opened, action) => allowed(action),
     installUrl: async () => FIX_URL
   };
   const body = (extra: Record<string, unknown> = {}) => ({ project: PROJECT, place: PLACE, base, files: [{ path: 'a.txt', mode: '100644', base64: Buffer.from('work\n').toString('base64') }], ...extra });
@@ -48,7 +55,7 @@ function world(options: { role?: string; enabled?: boolean; visibility?: Visibil
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
 
-  return { hub, base, body, send };
+  return { hub, base, body, send, copies };
 }
 
 function gitHub(): GitHub {
@@ -99,12 +106,10 @@ describe('the route that receives a snapshot', () => {
     nothingWritten(hub);
   });
 
-  it('refuses a project that is not the team\'s, a project with no repository, and a team without GitHub', async () => {
+  it('refuses a project that is not the team\'s, and a project with no repository', async () => {
     expect((await world().send(world().body({ project: '55555555-5555-4555-8555-555555555555' }))).status).toBe(404);
     const noRepo = world();
     expect(await noRepo.send(noRepo.body({ project: NO_REPO }))).toMatchObject({ status: 409, body: { error: 'no_repo' } });
-    const unconnected = world({ connected: false });
-    expect(await unconnected.send(unconnected.body())).toMatchObject({ status: 409, body: { error: 'github_not_connected' } });
   });
 
   it.each([
@@ -128,11 +133,54 @@ describe('the route that receives a snapshot', () => {
     nothingWritten(hub);
   });
 
-  it('keeps the work off a public repository', async () => {
-    const { hub, send, body } = world({ visibility: Visibility.Public });
+  it('keeps the work of a public repository in the private copy, changes only, one per person and place', async () => {
+    const { hub, send, body, copies, base } = world({ visibility: Visibility.Public });
 
-    expect(await send(body())).toMatchObject({ status: 409, body: { error: CarryRefusal.PublicRepo, message: MESSAGE_OF[CarryRefusal.PublicRepo] } });
-    nothingWritten(hub);
+    const { status, body: answer } = await send(body({ files: [{ path: 'a.txt', mode: '100644', base64: Buffer.from('work\n').toString('base64') }, { path: 'gone.txt', deleted: true }] }));
+    const path = carryCopyPath({ orgId: ORG, projectId: PROJECT, ref: answer.ref as string })!;
+
+    expect(status).toBe(200);
+    expect(answer).toMatchObject({ ok: true, place: 'private-copy' });
+    expect(JSON.parse(gunzipSync(copies.held.get(path)!).toString())).toEqual({ base, files: [{ path: 'a.txt', mode: '100644', base64: Buffer.from('work\n').toString('base64') }], deleted: ['gone.txt'] });
+    expect([...copies.held.keys()]).toEqual([path]);
+    expect(() => hub.head(answer.ref as string)).toThrow();
+  });
+
+  it('replaces the copy of the same person and place on the next snapshot', async () => {
+    const { send, body, copies } = world({ visibility: Visibility.Public });
+    await send(body());
+    await send(body({ files: [{ path: 'b.txt', mode: '100644', base64: 'aGk=' }] }));
+
+    expect(copies.held.size).toBe(1);
+    expect(gunzipSync([...copies.held.values()][0]).toString()).toContain('b.txt');
+  });
+
+  it('keeps the work in the private copy when the visibility cannot be read, or the team has no GitHub', async () => {
+    for (const options of [{ visibility: Visibility.Unknown }, { connected: false }]) {
+      const { send, body, copies } = world(options);
+
+      expect(await send(body())).toMatchObject({ status: 200, body: { place: 'private-copy' } });
+      expect(copies.held.size).toBe(1);
+    }
+  });
+
+  it('holds a secret out of the private copy too', async () => {
+    const { send, body, copies } = world({ visibility: Visibility.Public });
+
+    const { body: answer } = await send(body({ files: [{ path: '.env', mode: '100644', base64: Buffer.from('A=1\n').toString('base64') }] }));
+
+    expect(answer.held).toEqual([{ path: '.env', reason: 'env-file' }]);
+    expect(gunzipSync([...copies.held.values()][0]).toString()).not.toContain('.env');
+  });
+
+  it('asks the plan once per place, so the private copy can be limited to Pro on its own', async () => {
+    const onlyGithub = (action: CloudAction) => action === CloudAction.CarryGithubRef;
+    const publicRepo = world({ visibility: Visibility.Public, allowed: onlyGithub });
+    const privateRepo = world({ visibility: Visibility.Private, allowed: onlyGithub });
+
+    expect(await publicRepo.send(publicRepo.body())).toMatchObject({ status: 402, body: { error: 'plan_required', message: expect.stringContaining('Pro plan') } });
+    expect(publicRepo.copies.held.size).toBe(0);
+    expect((await privateRepo.send(privateRepo.body())).status).toBe(200);
   });
 
   it('never puts a secret on GitHub, even from a computer that sent one', async () => {

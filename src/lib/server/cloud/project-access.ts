@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { can, OrgAction } from '$lib/org-roles';
+import { can, OrgAction, type OrgRole } from '$lib/org-roles';
 import { openOrg, type Signed } from '$lib/server/cli-auth';
 import { asBearer } from '$lib/server/projects/handlers';
 import { isProjectId } from '$lib/server/projects/validate';
@@ -7,7 +7,7 @@ import { Http, orgRoleOf, reject } from './access';
 
 export type TeamProject = { id: string; orgId: string; name: string; repo: string | null; branch: string | null };
 
-export type OpenedProject = { supabase: SupabaseClient; user: Signed; project: TeamProject; canEdit: boolean };
+export type OpenedProject = { supabase: SupabaseClient; user: Signed; project: TeamProject; canEdit: boolean; role: OrgRole };
 
 type Row = { id: string; org_id: string; name: string; repo: string | null; branch: string | null };
 
@@ -33,5 +33,5 @@ export async function openProject(sessionToken: string, id: unknown, action: Org
     return reject('view_only', Http.Forbidden);
   }
 
-  return { supabase, user, canEdit: can(role, OrgAction.Edit), project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo, branch: row.branch } };
+  return { supabase, user, role, canEdit: can(role, OrgAction.Edit), project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo, branch: row.branch } };
 }

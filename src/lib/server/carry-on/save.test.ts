@@ -86,17 +86,6 @@ describe('saving a snapshot a computer sent', () => {
     expect(hub.paths(REF)).not.toContain('.env');
   });
 
-  it('refuses a public repository, and a repository whose visibility it cannot read', async () => {
-    const { gh, hub, bodyOf, repo } = await world();
-    repo.write('a.txt', 'work\n');
-    const body = await bodyOf();
-
-    for (const visibility of [Visibility.Public, Visibility.Unknown]) {
-      expect(await saveCarry({ ...gh, visibility: async () => visibility }, { repo: REPO, ref: REF, body })).toEqual({ ok: false, refusal: CarryRefusal.PublicRepo });
-    }
-    expect(() => hub.head(REF)).toThrow();
-  });
-
   it('says the base is unknown when GitHub does not have the commit the work starts from', async () => {
     const { gh, bodyOf, repo } = await world();
     repo.write('a.txt', 'work\n');

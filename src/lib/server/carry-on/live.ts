@@ -1,19 +1,30 @@
 import { env } from '$env/dynamic/private';
 import { carryOnEnabled } from '../../../../packages/carry-on/src/flag';
+import { allows, planOf } from '../cloud/plan';
+import { supabaseCopies } from '../cloud-sandbox/copy';
 import { githubWrite } from '../cloud-sandbox/github-write';
+import { sandboxDb } from '../cloud-sandbox/service-db';
 import { teamInstallationUrl } from '../github-account/team-live';
 import { hubForOrg } from '../site-edit/live-hub';
-import type { CarryServer } from './handlers';
+import type { CarryHub, CarryServer } from './handlers';
 
-export const liveCarry = (): CarryServer => ({
-  enabled: carryOnEnabled(env),
-  hubFor: async (orgId) => {
-    const hub = await hubForOrg(orgId);
-    if (!hub) {
-      return null;
-    }
+async function hubFor(orgId: string): Promise<CarryHub | null> {
+  const hub = await hubForOrg(orgId);
+  if (!hub) {
+    return null;
+  }
 
-    return { gh: githubWrite({ token: hub.token }), port: { installations: hub.writeInstallations, repos: hub.installationRepos } };
-  },
-  installUrl: teamInstallationUrl
-});
+  return { gh: githubWrite({ token: hub.token }), port: { installations: hub.writeInstallations, repos: hub.installationRepos } };
+}
+
+export function liveCarry(): CarryServer {
+  const enabled = carryOnEnabled(env);
+
+  return {
+    enabled,
+    hubFor,
+    copies: enabled ? supabaseCopies(sandboxDb()) : null,
+    allowed: async ({ supabase, project, role }, action) => allows(await planOf(supabase, project.orgId), action, role),
+    installUrl: teamInstallationUrl
+  };
+}
