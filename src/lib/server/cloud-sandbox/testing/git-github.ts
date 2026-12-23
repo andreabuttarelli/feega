@@ -67,6 +67,16 @@ export function gitGithub(): GitHub {
     },
     commit: async (_repo, made) => text(['commit-tree', made.tree, '-p', made.parent, '-m', made.message]),
     moveRef: async (_repo, ref, sha) => void git(['update-ref', ref, sha]),
+    matchingRefs: async (_repo, prefix) =>
+      text(['for-each-ref', '--format=%(refname) %(objectname)', `${prefix}*`])
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => ({ ref: line.split(' ')[0], sha: line.split(' ')[1] })),
+    commitInfo: async (_repo, sha) => {
+      const [seconds, parent] = text(['log', '-1', '--format=%ct %P', sha]).split(' ');
+
+      return { atMs: Number(seconds) * 1000, parent: parent || null };
+    },
     defaultBranch: async () => TRUNK,
     createRef: refused,
     updateRef: refused,

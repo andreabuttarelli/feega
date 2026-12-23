@@ -59,7 +59,7 @@ describe('a machine stopped, removed and reopened', () => {
     expect(hub.head(saved.ref)).toBe(saved.lastSha);
     expect(hub.head()).toBe(base);
 
-    const point = await startPointOf({ gh: hub, store, project: { id: PROJECT.id, repo: PROJECT.repo }, saved, headSha: base });
+    const point = await startPointOf({ gh: hub, store, project: PROJECT, saved, headSha: base, person: null, nowMs: T0 });
     expect(point).toMatchObject({ sha: base, resumeSha: saved.lastSha, clashes: [] });
 
     const reopened = machine();

@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import { parseCarryRef } from '../../../../packages/carry-on/src/ref';
+import { carryCopyPath } from '../../../../packages/carry-on/src/copy-path';
 import { holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
 import type { SnapshotBody } from '../../../../packages/carry-on/src/wire';
 import { COPY_MAX_BYTES, Write, type CopyStore, type Delta } from '../cloud-sandbox/copy';
@@ -9,15 +9,6 @@ import { CarryRefusal } from './save';
 export type CarryCopyAsk = { orgId: string; projectId: string; ref: string; body: SnapshotBody };
 
 export type CarryCopyResult = { ok: true; path: string; bytes: number; held: Held[] } | { ok: false; refusal: CarryRefusal };
-
-const SUFFIX = '.json.gz';
-const ID_SEPARATOR = '-';
-
-export function carryCopyPath({ orgId, projectId, ref }: Pick<CarryCopyAsk, 'orgId' | 'projectId' | 'ref'>): string | null {
-  const parsed = parseCarryRef(ref);
-
-  return parsed ? `${orgId}/${projectId}/carry${ID_SEPARATOR}${parsed.person}${ID_SEPARATOR}${parsed.place}${SUFFIX}` : null;
-}
 
 function deltaOf(base: string, changes: Change[]): Delta {
   return {
