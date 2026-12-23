@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLUMN_GAP, ROW_GAP, ROW_HEAD } from './canvas-layout';
-import { CHAIN_GAP, FLOW_COLUMN_GAP, FLOW_ROW_HEAD, columnsOfPages, layoutFlows, shownDevices, toggleDevice } from './flow-layout';
+import { CHAIN_GAP, FLOW_COLUMN_GAP, FLOW_ROW_HEAD, columnsOfPages, layoutFlows, leadFirst, shownDevices, toggleDevice } from './flow-layout';
 import { COMPACT_HEIGHT } from './canvas-layout';
 import { NodeKind, type TreeNode } from './flow-tree';
 import { Size, SIZES } from './sizes';
@@ -203,5 +203,31 @@ describe('layoutFlows with branch chains', () => {
 
   it('keeps the head above a page just tall enough for its label, so the label sits on the card', () => {
     expect(FLOW_ROW_HEAD).toBeLessThan(ROW_HEAD);
+  });
+});
+
+describe('leadFirst', () => {
+  const row = (devices: Record<string, Size[]>) => layoutFlows(pages('/', '/about'), [['/', '/about']], devices, {}).frames.filter((f) => !f.variant);
+  const order = (frames: { route: string; size: Size; x: number; y: number }[], route: string) => frames.filter((f) => f.route === route).sort((a, b) => a.x - b.x).map((f) => f.size);
+
+  it('puts the phone frame at the left of each page, the desktop after it', () => {
+    const frames = leadFirst(row({ '/': [Size.Phone], '/about': [Size.Phone] }), Size.Phone);
+
+    expect(order(frames, '/')).toEqual([Size.Phone, Size.Desktop]);
+    expect(order(frames, '/about')).toEqual([Size.Phone, Size.Desktop]);
+  });
+
+  it('keeps the same left edge and the same room between frames', () => {
+    const before = row({ '/': [Size.Phone] }).filter((f) => f.route === '/');
+    const after = leadFirst(row({ '/': [Size.Phone] }), Size.Phone).filter((f) => f.route === '/').sort((a, b) => a.x - b.x);
+
+    expect(after[0].x).toBe(Math.min(...before.map((f) => f.x)));
+    expect(after[1].x).toBe(after[0].x + after[0].width + COLUMN_GAP);
+  });
+
+  it('leaves a desktop-led layout as it is', () => {
+    const frames = row({ '/': [Size.Phone] });
+
+    expect(leadFirst(frames, Size.Desktop)).toBe(frames);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AppShell, Opens, nativeNotice, opensOf, shellOf } from './app-shell';
+import { AppShell, Opens, Writes, nativeNotice, opensOf, shellOf, writesOf } from './app-shell';
 
 const manifest = (dependencies: Record<string, string>) => JSON.stringify({ dependencies });
 
@@ -29,6 +29,16 @@ describe('opensOf', () => {
 
   it('opens every other project full', () => {
     expect([AppShell.None, AppShell.Tauri, AppShell.Electron].map(opensOf)).toEqual([Opens.Full, Opens.Full, Opens.Full]);
+  });
+});
+
+describe('writesOf', () => {
+  it('writes a Capacitor edit to the base, since the phone is the app', () => {
+    expect(writesOf(AppShell.Capacitor)).toBe(Writes.Base);
+  });
+
+  it('follows the frame in every other project', () => {
+    expect([AppShell.None, AppShell.Tauri, AppShell.Electron].map(writesOf)).toEqual([Writes.Frame, Writes.Frame, Writes.Frame]);
   });
 });
 

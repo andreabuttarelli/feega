@@ -59,6 +59,7 @@
   import { stillThere, themeBadge, writtenTheme } from './theme-pick';
   import { DEFAULT_BREAKPOINTS, rangeOf, type Breakpoints, type Range } from '@feega/live-edit/breakpoints';
   import type { Scales } from '@feega/live-edit/theme-scales';
+  import { ALL_SIZES } from '@feega/live-edit/breakpoints';
   import { FOLLOW, badgeText, frameTarget, reachItems, resetAsks, textMarker, writeTarget } from './responsive';
   import { badgeOf } from './states';
   import Interactions from './Interactions.svelte';
@@ -381,7 +382,7 @@ import { canvasSurface } from './canvas-surface';
   import Breadcrumb from './Breadcrumb.svelte';
   import { pillPlace } from './pill-place';
   import { SettingKey, type ReportFacts, type Settings } from '../settings';
-  import { AppShell, Opens, nativeNotice, opensOf } from '../app-shell';
+  import { AppShell, Opens, Writes, nativeNotice, opensOf, writesOf } from '../app-shell';
   import { Group, ROWS, type Hint, type Row } from './controls';
   import { hintBoxes } from './hint-boxes';
   import { DropKind, dropOf, DROP_MESSAGES, type Drop } from './reorder';
@@ -553,6 +554,7 @@ import { canvasSurface } from './canvas-surface';
   let themes = $state<Theme[]>([DEFAULT_THEME_ENTRY]);
   let themeName = $state(DEFAULT_THEME);
   const writtenThemeName = $derived(writtenTheme(themeName));
+  const homeReach = (of: AppShell) => (writesOf(of) === Writes.Base ? ALL_SIZES : FOLLOW);
   let reach = $state(FOLLOW);
   let server = $state(ServerState.Detecting);
   let restarting = $state(false);
@@ -3219,6 +3221,7 @@ import { canvasSurface } from './canvas-surface';
       settings = m.values;
       chatDetail.level = detailOf(m.values[SettingKey.ChatDetail]);
       facts = m.facts;
+      shell === m.shell || (reach = homeReach(m.shell));
       shell = m.shell;
       const preset = (m.values[SettingKey.DefaultSize] === 'full' ? opensOf(m.shell) : m.values[SettingKey.DefaultSize]) as Size;
       if (!savedPrefs && PRESETS.includes(preset)) {
@@ -4871,7 +4874,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function pickedInCanvas(pick: Pick | null, card: string | null) {
-    card && card !== pickedCard && (reach = FOLLOW);
+    card && card !== pickedCard && (reach = homeReach(shell));
     pickedCard = card ?? pickedCard;
     setSingle(pick);
   }
