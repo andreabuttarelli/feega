@@ -29,6 +29,7 @@ import { sandboxLeased } from './lease';
 import { sandboxChooser, startAppOf } from './sandbox-apps';
 import { ProjectChoice } from '../../inspect/src/host/platform';
 import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
+import { markingPrint } from './open-marks';
 import { sandboxOpen } from './sandbox-open';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
@@ -220,7 +221,7 @@ async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | No
 const KEEP_RUNNING = -1;
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
 
-const say = (line: string) => console.log(line);
+const say = markingPrint({ print: (line: string) => console.log(line), file: process.env.FEEGA_MARKS_FILE });
 
 const prompts = () => ({ terminal: process.stdin.isTTY ? Terminal.Tty : Terminal.None, say, ask: askLine });
 
