@@ -2561,3 +2561,7 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 
 ## Bootstrap fails on Agent37 at `corepack enable`
 **Signal:** a machine from `agent37-base` has no `/vercel`, no `sudo`, and `exec` runs as `node`. **Cause:** the Vercel image gives its user sudo and a writable `/vercel`; Agent37's does not. **Move:** build the base template with `exec` and `"user": "root"`: `mkdir -p /vercel && chown -R node:node /vercel`, `corepack enable`, then the host and adapter installs as `node`. Boot scripts then run as `node` without root.
+
+## Two release workflows wait on each other until the job times out
+Signal: a release run's `verify` job is cancelled at its timeout and the desktop draft never publishes, because the desktop waited for the whole extension run (which includes `verify`) while `verify` polled the desktop feed.
+Move: a job waits only for the specific jobs it needs, never for a whole run; a check of another workflow's output runs at the end of the workflow that produces it, warning only. `verify-release.sh` has one polling budget below the job timeout. Held by `scripts/release-skips.test.ts`.
