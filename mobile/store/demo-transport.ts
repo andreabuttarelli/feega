@@ -1,69 +1,108 @@
 import { FixtureTransport } from '../src/transport/fixture';
-import { Look, pageUrl } from '../src/transport/fixture-pages';
-import { CardKind, ItemKind, ProposalState, ToolState, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
+import { CardKind, ItemKind, ProposalState, ToolState, UpgradePhase, type ChatSetup, type Item, type Proposal, type Subagent, type Thread, type Unsubscribe } from '../src/transport/types';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const NOW = Date.now();
 
-const SKETCH = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200"><defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9e3d6"/><stop offset="1" stop-color="#cfc7b6"/></linearGradient></defs><rect width="900" height="1200" fill="url(#p)"/><g fill="none" stroke="#1d2433" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><rect x="110" y="150" width="680" height="900" rx="26"/><path d="M170 340h480"/><path d="M170 400h400"/><rect x="170" y="520" width="260" height="90" rx="45"/><path d="M170 760h560"/><path d="M170 860h560"/><path d="M170 960h380"/></g><rect x="176" y="526" width="248" height="78" rx="39" fill="#e8420a" opacity=".85"/><text x="228" y="580" font-family="Marker Felt, Comic Sans MS, sans-serif" font-size="44" fill="#fff">install</text><text x="170" y="250" font-family="Marker Felt, Comic Sans MS, sans-serif" font-size="56" fill="#1d2433">say it in one line</text></svg>`;
+const origin = (): string => globalThis.location?.origin ?? '';
 
-const SKETCH_URI = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(SKETCH)}`;
+const pageOf = (file: string): string => {
+  const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#000"><img src="${origin()}/pages/${file}" style="display:block;width:100%">`;
+
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+};
+
+const AGENTS_PHONE = { before: pageOf('agents-phone-before.png'), after: pageOf('agents-phone-after.png') };
+const FEATURES_PHONE = { before: pageOf('features-phone-before.png'), after: pageOf('features-phone-after.png') };
+const AGENTS_DESKTOP = pageOf('agents-desktop-after.png');
+const SKETCH_URI = `${origin()}/pages/sketch.png`;
 
 const THREADS: Thread[] = [
-  { id: 'mac|hero', agent: 'Claude Code', title: 'Rewrite the hero', last: 'Two files changed. Take a look.', updatedAt: NOW - 2 * MINUTE_MS, running: false, project: 'feega-site' },
-  { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Two proposals are waiting for you.', updatedAt: NOW - 9 * MINUTE_MS, running: false, project: 'shop' },
+  { id: 'mac|hero', agent: 'Claude Code', title: 'Say it in one line', last: 'Editing Hero.svelte', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
+  { id: 'mac|checkout', agent: 'Codex', title: 'Checkout in one step', last: 'Two proposals are waiting for you.', updatedAt: NOW - 4 * MINUTE_MS, running: true, project: 'shop' },
   { id: 'mac|sketch', agent: 'Claude Code', title: 'Match the sketch', last: 'Done. Take a look at the page.', updatedAt: NOW - 24 * MINUTE_MS, running: false, project: 'feega-site' },
   { id: 'mac|contrast', agent: 'Gemini', title: 'Contrast pass', last: 'Fixed 9 low contrast labels.', updatedAt: NOW - 3 * HOUR_MS, running: false, project: 'shop' },
-  { id: 'mac|seo', agent: 'Claude Code', title: 'Add titles to every page', last: 'Eleven pages have a title now.', updatedAt: NOW - 8 * HOUR_MS, running: false, project: 'atlas-docs' },
-  { id: 'mac|footer', agent: 'Codex', title: 'Tidy the footer links', last: 'Merged the two link lists into one.', updatedAt: NOW - 20 * HOUR_MS, running: false, project: 'journal' },
-  { id: 'mac|grid', agent: 'Designer', title: 'Check the page grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - 5 * HOUR_MS, running: false, project: 'feega-site' }
+  { id: 'mac|seo', agent: 'Claude Code', title: 'Add titles to every page', last: 'Eleven pages have a title now.', updatedAt: NOW - 5 * HOUR_MS, running: false, project: 'atlas-docs' },
+  { id: 'mac|footer', agent: 'Codex', title: 'Tidy the footer links', last: 'Merged the two link lists into one.', updatedAt: NOW - 8 * HOUR_MS, running: false, project: 'journal' },
+  { id: 'mac|grid', agent: 'Designer', title: 'Check the page grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - 20 * HOUR_MS, running: false, project: 'feega-site' },
+  { id: 'mac|dark', agent: 'Claude Code', title: 'Add a dark theme', last: 'Colours are variables now.', updatedAt: NOW - 26 * HOUR_MS, running: false, project: 'studio-pages' },
+  { id: 'mac|forms', agent: 'Gemini', title: 'Label every form field', last: 'Seven fields had no label.', updatedAt: NOW - 30 * HOUR_MS, running: false, project: 'notes-app' }
 ];
 
-const CSS_BEFORE = '.hero h1 {\n  font-size: 40px;\n}';
-const CSS_AFTER = '.hero h1 {\n  font-size: 56px;\n  letter-spacing: -0.04em;\n}';
-const COPY_BEFORE = '<h1>Design tools for teams</h1>\n<a href="/start">Learn more</a>';
-const COPY_AFTER = '<h1>Design in your codebase</h1>\n<a href="/install">Install the extension</a>';
+const COPY_BEFORE = '<section class="hero">\n  <h1>one agent for every project</h1>\n  <p>Every project starts with one agent.</p>\n  <p class="note">It reads your code.</p>\n  <code>npx feega</code>\n</section>';
+const COPY_AFTER = '<section class="hero">\n  <h1>a team in every project</h1>\n  <p>Every project starts with four agents.</p>\n  <p class="note">Each one knows its teammates.</p>\n  <code>npx feega</code>\n</section>';
+const CSS_BEFORE = '.hero h1 {\n  font-size: 40px;\n  line-height: 1.2;\n}\n\n.hero p {\n  margin: 0 0 8px;\n  color: #999;\n}';
+const CSS_AFTER = '.hero h1 {\n  font-size: 56px;\n  line-height: 1;\n  letter-spacing: -0.04em;\n}\n\n.hero p {\n  margin: 0 0 16px;\n  color: #bbb;\n}';
+const NAV_BEFORE = '<nav>\n  <a href="/start">Learn more</a>\n  <a href="/docs">Docs</a>\n</nav>';
+const NAV_AFTER = '<nav>\n  <a href="/install">Install</a>\n  <a href="/docs">Docs</a>\n</nav>';
 
-const HERO_PREVIEW = { id: 'pv-hero', title: 'Home', route: '/', url: pageUrl(Look.HeroAfter) };
+const PREVIEW = { id: 'pv-agents', title: 'Agents', route: '/agents', url: AGENTS_DESKTOP };
+
+const done = (id: string, title: string) => ({ kind: ItemKind.Tool as const, tool: { id, title, state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } });
 
 const HISTORY: Record<string, Item[]> = {
   'mac|hero': [
-    { kind: ItemKind.User, text: 'The hero says nothing. Say what it does.' },
-    { kind: ItemKind.Agent, text: 'I changed the headline and pointed the button at the install.' },
-    { kind: ItemKind.Tool, tool: { id: 'h1', title: 'Edit Hero.tsx', state: ToolState.Done, kind: 'edit', diffs: [{ path: 'src/components/Hero.tsx', before: COPY_BEFORE, after: COPY_AFTER }, { path: 'src/styles/hero.css', before: CSS_BEFORE, after: CSS_AFTER }], command: null, parent: null } },
-    { kind: ItemKind.Agent, text: 'Two files changed. Take a look.' },
-    { kind: ItemKind.Preview, preview: HERO_PREVIEW }
+    { kind: ItemKind.User, text: 'The agents page says nothing about the team. Say it in one line.' },
+    { kind: ItemKind.Agent, text: 'I changed the headline, the line under it and the button.' },
+    {
+      kind: ItemKind.Tool,
+      tool: {
+        id: 'h1',
+        title: 'Edit Hero.svelte',
+        state: ToolState.Done,
+        kind: 'edit',
+        diffs: [
+          { path: 'src/routes/agents/Hero.svelte', before: COPY_BEFORE, after: COPY_AFTER },
+          { path: 'src/routes/agents/hero.css', before: CSS_BEFORE, after: CSS_AFTER },
+          { path: 'src/lib/Nav.svelte', before: NAV_BEFORE, after: NAV_AFTER }
+        ],
+        command: null,
+        parent: null
+      }
+    },
+    { kind: ItemKind.Agent, text: 'Three files changed. Take a look.' },
+    { kind: ItemKind.Preview, preview: PREVIEW }
   ],
   'mac|sketch': [
-    { kind: ItemKind.User, text: 'Make the home page look like this sketch.', images: [{ uri: SKETCH_URI }] },
-    { kind: ItemKind.Agent, text: 'Got it. One line on top, then a single install button.' },
-    { kind: ItemKind.Tool, tool: { id: 's1', title: 'Edit Hero.tsx', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
+    { kind: ItemKind.User, text: 'Make the agents page look like this sketch.', images: [{ uri: SKETCH_URI }] },
+    { kind: ItemKind.Agent, text: 'Got it. One big line, a short note under it, then the install command.' },
+    done('s1', 'Edit Hero.svelte'),
+    done('s2', 'Edit hero.css'),
     { kind: ItemKind.Agent, text: 'Done. Take a look at the page.' },
-    { kind: ItemKind.Preview, preview: HERO_PREVIEW }
+    { kind: ItemKind.Preview, preview: PREVIEW },
+    { kind: ItemKind.User, text: 'Nice. Can the command box sit a bit lower?' },
+    done('s3', 'Edit hero.css'),
+    { kind: ItemKind.Agent, text: 'Moved it down by 24 pixels. Nothing else changed.' }
   ]
 };
 
+const proposalOf = (id: string, title: string, summary: string, route: string, pages: { before: string; after: string }, agent: string, project: string): Proposal => ({
+  id,
+  kind: CardKind.Proposal,
+  chat: null,
+  files: 3,
+  added: 18,
+  removed: 11,
+  agent,
+  title,
+  route,
+  summary,
+  paths: ['src/routes/agents/Hero.svelte', 'src/routes/agents/hero.css', 'src/lib/Nav.svelte'],
+  pr: null,
+  note: null,
+  state: ProposalState.Ready,
+  beforeUrl: pages.before,
+  afterUrl: pages.after,
+  project
+});
+
 const PROPOSALS: Proposal[] = [
-  {
-    id: 'p-hero',
-    kind: CardKind.Proposal,
-    chat: null,
-    files: 2,
-    added: 9,
-    removed: 6,
-    agent: 'Claude Code',
-    title: 'Say what it does in the first line',
-    route: '/',
-    summary: 'Swaps the generic headline for "Design in your codebase" and points the button at the install.',
-    paths: ['src/components/Hero.tsx', 'src/routes/index.tsx'],
-    pr: null,
-    note: null,
-    state: ProposalState.Ready,
-    beforeUrl: pageUrl(Look.HeroBefore),
-    afterUrl: pageUrl(Look.HeroAfter),
-    project: 'feega-site'
-  }
+  proposalOf('p1', 'Say there is a team in the first line', 'A team in every project, in one line.', '/agents', AGENTS_PHONE, 'Claude Code', 'feega-site'),
+  proposalOf('p2', 'Name what Feega does besides editing', 'The headline now says what the page covers.', '/features', FEATURES_PHONE, 'Codex', 'feega-site'),
+  proposalOf('p3', 'Shorter title on the agents page', 'Cuts the title to one line on phones.', '/docs', AGENTS_PHONE, 'Gemini', 'shop'),
+  proposalOf('p4', 'Lead the features page with the team', 'Moves the team line above the list.', '/blog', FEATURES_PHONE, 'Claude Code', 'atlas-docs'),
+  proposalOf('p5', 'One line on top of the agents page', 'Removes the second paragraph.', '/community', AGENTS_PHONE, 'Designer', 'journal')
 ];
 
 export class DemoTransport extends FixtureTransport {
@@ -75,13 +114,17 @@ export class DemoTransport extends FixtureTransport {
     return HISTORY[threadId] ?? [];
   }
 
+  async proposals(): Promise<Proposal[]> {
+    return PROPOSALS;
+  }
+
   subagents(onChange: (rows: Subagent[]) => void): Unsubscribe {
     onChange([]);
 
     return () => undefined;
   }
 
-  async proposals(): Promise<Proposal[]> {
-    return PROPOSALS;
+  setup(threadId: string, onChange: (setup: Partial<ChatSetup>) => void): Unsubscribe {
+    return super.setup(threadId, (setup) => onChange({ ...setup, upgrade: { phase: UpgradePhase.Done } }));
   }
 }
