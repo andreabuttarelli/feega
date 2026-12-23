@@ -25,6 +25,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
+import { newPage } from '../src/host/new-page.ts';
+import { reader } from '@feega/live-edit/live-ask';
 import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
@@ -190,7 +192,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const engine = options.phone?.engine === 'webkit' ? webkit : chromium;
   const browser = await engine.launch({ headless: process.env.HEADED !== '1', args: engine === chromium ? process.env.CHROME_ARGS?.split(' ').filter(Boolean) : undefined });
-  const screen = options.phone ? { viewport: { width: options.phone.width, height: options.phone.height }, hasTouch: options.phone.engine === 'webkit' } : { viewport: { width: 1440, height: 900 } };
+  const screen = options.phone ? { viewport: { width: options.phone.width, height: options.phone.height }, hasTouch: true } : { viewport: { width: 1440, height: 900 } };
   const page = await (await browser.newContext({ ...screen, deviceScaleFactor: Number(process.env.DSF ?? (options.phone && engine === chromium ? 1 : 2)), ...(process.env.VIDEO_DIR && options.phone ? { recordVideo: { dir: process.env.VIDEO_DIR, size: { width: options.phone.width, height: options.phone.height } } } : {}) })).newPage();
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
@@ -563,6 +565,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await appShown();
       await variantsShown();
       await proposalsShown();
+    }
+    if (m.kind === ToHost.NewPage) {
+      const made = await newPage(reader(appRoot), { route: m.route as string, item: m.item as string | null, catalog: null, pro: (() => Promise.reject(new Error('no library'))) as never });
+      const out = made.ok ? await edits.page(made.route, made.changes) : made;
+      await history();
+      await appShown();
+      out.ok && made.ok ? await reply({ kind: ToView.PageCreated, route: made.route }) : await reply({ kind: ToView.Edited, ok: false, reason: 'Page not created' } as never);
     }
     if (m.kind === ToHost.PageVariantShare) {
       await variants.share(m.id as string, m.shared as boolean);

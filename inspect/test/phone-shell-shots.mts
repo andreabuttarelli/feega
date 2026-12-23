@@ -11,6 +11,8 @@ const top = await box('phone-top');
 const nav = await box('phone-nav');
 const frame = await box('app-frame');
 assert.equal(Math.round(frame.width), screen.width, 'the page is as wide as the phone');
+const inner = await inPage().locator('html').evaluate('(() => [document.documentElement.clientWidth, window.innerWidth, document.documentElement.scrollWidth])()');
+assert.equal((inner as number[])[1], screen.width, 'the page viewport is as wide as the phone');
 assert.ok(frame.y >= top.y + top.height - 1, 'the page starts under the top bar');
 assert.ok(nav.y + nav.height <= screen.height, 'the bar sits inside the screen');
 assert.equal(await page.locator('[data-testid="right-bar"]').count(), 0, 'the right bar is not loaded');
@@ -39,13 +41,24 @@ assert.ok(await page.locator('[data-testid="selection"], .outline.picked').count
 await shot('2-edit-selected');
 await tap(page.locator('[data-testid="phone-mode"]'));
 
+const SNAP = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844"><rect width="390" height="844" fill="#e8e2d6"/><rect x="30" y="120" width="330" height="60" fill="#2a5cff"/></svg>')}`;
+await page.evaluate(`window.postMessage({ kind: 'flows-cache', entries: [{ key: '/::phone', target: 'x', files: [], snap: { url: '${SNAP}', height: 844, capped: false, target: 'x' } }] }, '*')`);
 await tap(page.locator('[data-testid="phone-name"]'));
 await page.locator('[data-testid="phone-project"]').waitFor();
+await page.locator('[data-testid="project-item"] img').first().waitFor();
 await shot('3-your-project');
 assert.ok((await page.locator('[data-testid="project-item"]').count()) > 0, 'pages are listed');
 await page.goBack();
 await page.waitForTimeout(500);
 assert.equal(await page.locator('[data-testid="phone-project"]').count(), 0, 'the back gesture closes the top sheet');
+
+await tap(page.locator('[data-testid="phone-name"]'));
+await tap(page.locator('[data-testid="project-new"]'));
+await page.locator('[data-testid="project-new-name"]').fill('pricing2');
+await shot('3b-new-page');
+await tap(page.locator('[data-testid="project-new-make"]'));
+await page.locator('[data-testid="phone-name"]', { hasText: 'pricing2' }).waitFor();
+assert.equal(await page.locator('[data-testid="phone-project"]').count(), 0, 'making a page closes the sheet');
 
 await tap(page.locator('[data-testid="phone-tab-more"]'));
 await page.locator('[data-testid="phone-sheet"]').waitFor();

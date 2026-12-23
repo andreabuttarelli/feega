@@ -21,6 +21,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
+  import { scrollFor } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, flowItems, pageItems } from './phone-project';
   import Undo2 from '@lucide/svelte/icons/undo-2';
@@ -170,6 +171,7 @@
   import { Life } from './glance';
   import PhoneFrame from './PhoneFrame.svelte';
   import PhoneProject from './PhoneProject.svelte';
+  import PhoneElement from './PhoneElement.svelte';
   import CloseButton from './CloseButton.svelte';
   import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
   import NoticesStack from './Notices.svelte';
@@ -322,7 +324,7 @@ import { canvasSurface } from './canvas-surface';
   import { adoptViews, viewImage, views } from './board-view.svelte';
   import { boardContextOf } from './board-context';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
-  import { addToBoard, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
+  import { addToBoard, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
   import { parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
@@ -657,6 +659,52 @@ import { canvasSurface } from './canvas-surface';
     picked = pick;
     tab = pick ? Tab.Properties : tab;
     selection = pick ? only(refOf(pick.source, pick.instanceIndex)) : NONE;
+    if (phone && pick && mode === Mode.Design) {
+      sheets = openSheet(sheets, SheetKind.Element);
+      return;
+    }
+    if (sheets.includes(SheetKind.Element)) {
+      sheets = withoutElement();
+    }
+  }
+
+  function reveal(bottom: number) {
+    if (!picked || !liveFrame) {
+      return;
+    }
+    const frameTop = liveFrame.getBoundingClientRect().top;
+    const dy = scrollFor({ top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom });
+    if (dy) {
+      bridge.scroll(0, dy / fit.scale);
+    }
+  }
+
+  function writeText(value: string) {
+    if (!picked) {
+      return;
+    }
+    beginText();
+    bridge.previewText(picked.source, value);
+    textPending = sourceText(picked.source);
+    toHost({ kind: ToHost.Edit, ask: { ...handoff(picked), at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, instance: picked.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
+  }
+
+  const finishText = () => liveFrame?.blur();
+
+  function askFromSheet(text: string) {
+    void askAgentAboutSelection(text);
+    PHONE_TAB[NavTab.Feego]();
+  }
+
+  let panY: number | null = null;
+  const panStart = (e: TouchEvent) => (panY = e.touches[0]?.clientY ?? null);
+  function panMove(e: TouchEvent) {
+    const y = e.touches[0]?.clientY;
+    if (panY === null || y === undefined) {
+      return;
+    }
+    bridge.scroll(0, (panY - y) / fit.scale);
+    panY = y;
   }
 
   async function applySelection(next: Selection) {
@@ -755,6 +803,25 @@ import { canvasSurface } from './canvas-surface';
   const sheetsOpen = (kind: SheetKind) => (sheets = openSheet(sheets, kind));
 
   $effect(() => backGesture.sync(sheets.length));
+  const withoutElement = () => sheets.filter((kind) => kind !== SheetKind.Element);
+  let hadElement = false;
+  $effect(() => {
+    const has = sheets.includes(SheetKind.Element);
+    if (hadElement && !has) {
+      untrack(() => setSingle(null));
+    }
+    if (has && !picked) {
+      sheets = withoutElement();
+    }
+    hadElement = has;
+  });
+  let elementPx = $state(0);
+  const pickedKey = $derived(picked ? sourceText(picked.source) : null);
+  $effect(() => {
+    if (phone && pickedKey && elementPx) {
+      untrack(() => reveal(windowH - elementPx));
+    }
+  });
   let phoneStarted = false;
   $effect(() => {
     if (phone && !phoneStarted) {
@@ -3670,7 +3737,8 @@ import { canvasSurface } from './canvas-surface';
     toChat(() => undefined);
   }
 
-  const phonePages = $derived(pageItems(listedPages.filter((row) => row.route !== NOT_FOUND_PATH)));
+  const phoneSnap = (route: string) => (flowsCacheStamp, (sessionSnaps.get(`${route}::${Size.Phone}`) ?? sessionSnaps.get(`${route}::${Size.Desktop}`))?.url ?? null);
+  const phonePages = $derived(pageItems(listedPages.filter((row) => row.route !== NOT_FOUND_PATH), phoneSnap));
   const phoneBoards = $derived(boardItems(boards.list, boards.open));
   const phoneFlows = $derived(flowItems(flows.state.flows.map((entry) => entry.flow)));
   const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved }));
@@ -3681,13 +3749,26 @@ import { canvasSurface } from './canvas-surface';
     [NavTab.Flows]: (slug) => (pickSwitch(SwitchMode.Flows), (landing = { kind: FocusKind.Flow, slug }))
   };
 
+  const createPage = (route: string, item: string | null) =>
+    request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) });
+
+  async function phoneNew(tab: NavTab, name: string) {
+    if (tab === NavTab.Boards) {
+      const id = await newBoard();
+      id && phoneOpen(NavTab.Boards, id);
+      return;
+    }
+    await createPage(name, null);
+    sheets = [];
+  }
+
   function phoneOpen(tab: NavTab, id: string) {
     PHONE_OPEN[tab as NavTab.Pages](id);
     sheets = [];
   }
 
   const PHONE_TAB: Record<NavTab, () => void> = {
-    [NavTab.Pages]: () => ((projectTab = NavTab.Pages), sheetsOpen(SheetKind.Project)),
+    [NavTab.Pages]: () => ((projectTab = NavTab.Pages), askFlowsCache(), sheetsOpen(SheetKind.Project)),
     [NavTab.Boards]: () => ((projectTab = NavTab.Boards), sheetsOpen(SheetKind.Project)),
     [NavTab.Flows]: () => ((projectTab = NavTab.Flows), sheetsOpen(SheetKind.Project)),
     [NavTab.Feego]: () => ((sheets = []), openAgents()),
@@ -4137,6 +4218,10 @@ import { canvasSurface } from './canvas-surface';
     }
     if (!hit) {
       showToast(clickMiss(serverInfo?.framework ?? null));
+    }
+    if (phone && hit && picked && !several && hit.ownText && sourceText(hit.source) === sourceText(picked.source)) {
+      onDouble(e);
+      return;
     }
     setSingle(hit);
   }
@@ -5440,6 +5525,10 @@ import { canvasSurface } from './canvas-surface';
 <StillThere />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
+{#snippet phoneMore()}
+  {#if picked}<Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />{/if}
+{/snippet}
+
 {#snippet changesTab()}
   <div class="changes-tab" data-testid="changes-tab">
     <div class="changes-branch"><BranchMenu bind:open={changesPanel} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} />{#if editView && editView.choice === EditDestination.Worktree}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}</div>
@@ -5548,7 +5637,7 @@ import { canvasSurface } from './canvas-surface';
     <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
       {#snippet pages()}
       <ProjectMenu workspace={workspaceView} onpick={(app) => ((url = ''), toHost({ kind: ToHost.PickApp, app, route }))} />
-      <PagesList onimport={openFigma} onwarm={(route) => (warmRoute = route)} pagesNav={nav.pages} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) })} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
+      <PagesList onimport={openFigma} onwarm={(route) => (warmRoute = route)} pagesNav={nav.pages} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={createPage} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
       <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}
       {#snippet layersTree()}
@@ -5582,11 +5671,14 @@ import { canvasSurface } from './canvas-surface';
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && sheetOn === SheetKind.Project}
       <PhoneFrame title="your project" label="Your project" testid="phone-project" full onclose={sheetsClose}>
-        <PhoneProject tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} />
+        <PhoneProject tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} onnew={phoneNew} />
       </PhoneFrame>
     {/if}
     {#if phone && sheetOn === SheetKind.More}
       <PhoneSheet {route} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
+    {/if}
+    {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
+      <PhoneElement pick={picked} {palette} {editing} more={phoneMore} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#snippet structureMenu()}
@@ -5632,7 +5724,7 @@ import { canvasSurface } from './canvas-surface';
         {#if cms && bridged}
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} followed={cmsHover} ontrack={(source) => ((cmsHover = null), bridge.track(CMS_HOVER_SLOT, source))} />
         {:else if mode === Mode.Design && bridged && !editing}
-          <div class="overlay" role="presentation" onpointerdown={(e) => ((canvasPointerAt = Date.now()), pressOverlay(e))} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragstart={(e) => e.preventDefault()} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
+          <div class="overlay" role="presentation" onpointerdown={(e) => ((canvasPointerAt = Date.now()), pressOverlay(e))} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragstart={(e) => e.preventDefault()} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus} ontouchstart={panStart} ontouchmove={panMove}>
             {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}>{#if hoverTranslation}<div class="tags"><TranslationBadge name={hoverTranslation.key} /></div>{/if}</div>{/if}
             {#if addSpot}
               <div class="drop-line box" data-testid="add-outline" style={`left:${addSpot.outline.x * fit.scale - 1}px;top:${addSpot.outline.y * fit.scale - 1}px;width:${Math.max(2, addSpot.outline.w * fit.scale)}px;height:${Math.max(2, addSpot.outline.h * fit.scale)}px`}></div>
@@ -6028,7 +6120,7 @@ import { canvasSurface } from './canvas-surface';
   <PhoneTop name={pageNameOf(shownRoute)} line={phoneSaved} {mode} onleave={leave} onname={() => PHONE_TAB[NavTab.Pages]()} onmode={setMode}>
     {#snippet share()}{@render shareBlock(ShareLook.Round)}{/snippet}
   </PhoneTop>
-  <PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages} onpick={(tab) => PHONE_TAB[tab]()} />
+  {#if sheetOn !== SheetKind.Element}<PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
 {/if}
 
 <AgentImportAsk aside={barPx} lift={loneMore ? 0 : STRIP_CLEARANCE_PX} found={agentImport.found} asked={agentImport.asked} blocked={fromRequest || welcome.phase !== WelcomePhase.Closed || followable.length > 0 || reopened || boardUp || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
@@ -7786,12 +7878,16 @@ import { canvasSurface } from './canvas-surface';
     border-radius: 22px 22px 0 0;
   }
 
+  main.phone .overlay {
+    touch-action: pan-y;
+  }
+
   main.phone .picked {
     outline-color: var(--phone-pick);
   }
 
   main.phone .picked .label {
-    background: var(--phone-pick);
+    display: none;
   }
 
   .grow {
