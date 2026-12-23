@@ -107,7 +107,7 @@
 
   .head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
   }
 
