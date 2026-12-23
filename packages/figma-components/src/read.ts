@@ -123,12 +123,16 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
   return box(node, parent, context, placed, shownBy);
 }
 
-function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | undefined, context: Context): VectorNode | null {
-  const paths = (node.fillGeometry ?? []).flatMap(({ path, windingRule }) => {
+const pathsOf = (geometry: FigmaNode['fillGeometry']) =>
+  (geometry ?? []).flatMap(({ path, windingRule }) => {
     const d = pathData(path);
 
     return d ? [{ d, evenOdd: windingRule === 'EVENODD' }] : [];
   });
+
+function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | undefined, context: Context): VectorNode | null {
+  const filled = pathsOf(node.fillGeometry);
+  const paths = filled.length ? filled : pathsOf(node.strokeGeometry);
   if (paths.length === 0) {
     context.warnings.push(`"${node.name}" is a vector without readable geometry, request the file with geometry=paths`);
 
@@ -136,7 +140,8 @@ function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | u
   }
   const box = node.absoluteBoundingBox;
   const size = (value: number | undefined) => (value && Number.isFinite(value) ? Math.round(value * 100) / 100 : DEFAULT_ICON_SIZE);
-  const fill = hexColour(vectorFill(node) ?? '') ?? CURRENT_COLOUR;
+  const paint = filled.length ? node : { ...node, fills: node.strokes };
+  const fill = hexColour(vectorFill(paint) ?? '') ?? CURRENT_COLOUR;
 
   return { kind: NodeKind.Vector, name: node.name, shownBy, decls: placed, width: size(box?.width), height: size(box?.height), fill, paths };
 }
