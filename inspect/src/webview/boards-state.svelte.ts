@@ -1,3 +1,4 @@
+import type { Shown } from './board-area-shown';
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
 import { centreOf, shelved, type Shelved } from './board-shelf';
 import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
@@ -22,7 +23,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, exporting: null as string | null, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null, unsaved: false });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, exporting: null as string | null, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null, shown: null as Shown, unsaved: false });
 
 let send: Send = () => undefined;
 let counter = 0;

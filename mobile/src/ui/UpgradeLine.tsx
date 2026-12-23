@@ -36,9 +36,9 @@ export function UpgradeLine({ thread, setup }: Props) {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', minHeight: TAP, marginHorizontal: space.s2, paddingLeft: space.s3, borderRadius: radius.group, backgroundColor: color.onlineRing },
-  text: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.sub, paddingVertical: space.s2 },
+  line: { flexDirection: 'row', alignItems: 'center', minHeight: TAP, marginHorizontal: space.gutter, paddingLeft: space.s3, borderRadius: radius.lg, backgroundColor: color.accentSoft },
+  text: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.body, paddingVertical: space.s2 },
   tap: { minHeight: TAP, minWidth: TAP, paddingHorizontal: space.s3, alignItems: 'center', justifyContent: 'center' },
-  action: { color: color.text, fontFamily: face.strong, fontSize: font.sub },
-  dismiss: { color: color.text2, fontFamily: face.body, fontSize: font.md }
+  action: { color: color.text, fontFamily: face.strong, fontSize: font.body },
+  dismiss: { color: color.text2, fontFamily: face.body, fontSize: font.label }
 });

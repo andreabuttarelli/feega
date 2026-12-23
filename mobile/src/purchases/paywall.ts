@@ -1,4 +1,4 @@
-import { ManagedOn, type CreditPlan } from './credit-plan';
+import { ManagedOn, PlanFetch, type CreditPlan } from './credit-plan';
 import { PurchaseMode } from './mode';
 
 export enum PaywallView {
@@ -8,30 +8,36 @@ export enum PaywallView {
   ManagedOnWeb = 'managed-on-web',
   ManagedInStore = 'managed-in-store',
   OwnerOnly = 'owner-only',
-  Hidden = 'hidden'
+  Hidden = 'hidden',
+  NotOpen = 'not-open',
+  Unreachable = 'unreachable'
 }
 
-type Inputs = { plan: CreditPlan | null; mode: PurchaseMode; offered: number | null; signedIn: boolean };
+type Inputs = { plan: CreditPlan | null; mode: PurchaseMode; offered: number | null; signedIn: boolean; gaveUp: boolean; planProblem: PlanFetch.Missing | PlanFetch.Failed | null };
 
-function guestViewOf(mode: PurchaseMode, offered: number | null): PaywallView {
+const PROBLEM_VIEW = { [PlanFetch.Missing]: PaywallView.NotOpen, [PlanFetch.Failed]: PaywallView.Unreachable } as const;
+
+const waiting = (gaveUp: boolean): PaywallView => (gaveUp ? PaywallView.Hidden : PaywallView.Loading);
+
+function guestViewOf(mode: PurchaseMode, offered: number | null, gaveUp: boolean): PaywallView {
   if (mode === PurchaseMode.Unavailable) {
     return PaywallView.Hidden;
   }
 
   if (offered === null) {
-    return PaywallView.Loading;
+    return waiting(gaveUp);
   }
 
   return offered ? PaywallView.SignInToBuy : PaywallView.Hidden;
 }
 
-export function paywallViewOf({ plan, mode, offered, signedIn }: Inputs): PaywallView {
+export function paywallViewOf({ plan, mode, offered, signedIn, gaveUp, planProblem }: Inputs): PaywallView {
   if (!signedIn) {
-    return guestViewOf(mode, offered);
+    return guestViewOf(mode, offered, gaveUp);
   }
 
   if (!plan) {
-    return PaywallView.Loading;
+    return planProblem ? PROBLEM_VIEW[planProblem] : waiting(gaveUp);
   }
 
   if (plan.managedOn === ManagedOn.Web) {
@@ -43,7 +49,7 @@ export function paywallViewOf({ plan, mode, offered, signedIn }: Inputs): Paywal
   }
 
   if (offered === null) {
-    return PaywallView.Loading;
+    return waiting(gaveUp);
   }
 
   if (!offered) {

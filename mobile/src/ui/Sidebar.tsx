@@ -4,12 +4,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { Reach } from '../account';
 import { dash } from '../dashboard';
-import { face } from '../theme';
+import { face, font } from '../theme';
 import { ChatList } from './ChatList';
 import { Mark } from './Mark';
 import { ProjectSwitch, SwitchLook } from './ProjectSwitch';
 
-export const SIDEBAR_WIDTH = dash.sideWidth;
+export const SIDEBAR_WIDTH = 320;
 
 const NAV: { label: string; path: string; Icon: LucideIcon }[] = [
   { label: 'chats', path: '/', Icon: MessageSquare },
@@ -60,7 +60,7 @@ export function Sidebar() {
 }
 
 const styles = StyleSheet.create({
-  side: { width: dash.sideWidth, backgroundColor: dash.app },
+  side: { width: SIDEBAR_WIDTH, backgroundColor: dash.app },
   brand: { flexDirection: 'row', alignItems: 'center', gap: dash.gap, height: dash.rowHeight, marginTop: dash.brandMargin, marginHorizontal: dash.brandMargin, marginBottom: dash.gap, paddingLeft: dash.brandPadLeft },
   wordmark: { color: dash.ink, fontFamily: face.body, fontSize: dash.wordmarkSize, letterSpacing: dash.wordmarkTracking },
   team: { marginHorizontal: dash.navPadX, marginBottom: dash.brandMargin },
@@ -74,5 +74,5 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   account: { flexDirection: 'row', alignItems: 'center', gap: dash.gap, height: dash.rowHeight, marginVertical: dash.brandMargin, marginHorizontal: dash.navPadX, paddingLeft: dash.facePadLeft, paddingRight: dash.rowPadX, borderRadius: dash.rowRadius },
   face: { width: dash.faceSize, height: dash.faceSize, borderRadius: dash.faceSize / 2, backgroundColor: dash.accent, alignItems: 'center', justifyContent: 'center' },
-  initial: { color: '#000', fontFamily: face.strong, fontSize: 12 }
+  initial: { color: dash.accentInk, fontFamily: face.strong, fontSize: font.small }
 });

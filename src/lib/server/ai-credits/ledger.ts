@@ -5,6 +5,7 @@ export type LedgerRpc = { rpc: (name: string, args: Record<string, unknown>) => 
 export enum Reserve {
   Ok = 'ok',
   Insufficient = 'insufficient',
+  TrialOnly = 'trial_only',
   OrgMinute = 'org_minute',
   OrgDay = 'org_day',
   UserMinute = 'user_minute',

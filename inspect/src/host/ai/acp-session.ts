@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type SessionNotification, type ToolCall, type ToolCallContent, type ToolCallUpdate } from '@agentclientprotocol/sdk';
-import type { SessionConfigOption } from '@agentclientprotocol/sdk';
+import type { McpServer, SessionConfigOption } from '@agentclientprotocol/sdk';
 import { CAUTIOUS, Mode, type Caution } from '../governance/policy-table';
 import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
 import { ActionClass, classOf } from '../governance/action-class';
@@ -104,13 +104,17 @@ const modelsOf = (models: SessionModels | null | undefined): ConfigView | null =
 
 const pairs = (values: Record<string, string>) => Object.entries(values).map(([name, value]) => ({ name, value }));
 
-const mcpOf = (servers: McpServerSpec[], takes: { http?: boolean; sse?: boolean }) =>
-  servers.flatMap((server) => {
+const mcpOf = (servers: McpServerSpec[], takes: { http?: boolean; sse?: boolean }): McpServer[] =>
+  servers.flatMap((server): McpServer[] => {
     if (!('type' in server)) {
       return [{ ...server, env: pairs(server.env) }];
     }
+    if (!takes[server.type]) {
+      return [];
+    }
+    const { name, url, headers } = server;
 
-    return takes[server.type] ? [{ ...server, headers: pairs(server.headers) }] : [];
+    return [server.type === 'http' ? { type: 'http', name, url, headers: pairs(headers) } : { type: 'sse', name, url, headers: pairs(headers) }];
   });
 
 const OUTPUT_TAIL_CHARS = 2000;

@@ -1,12 +1,15 @@
+import { insideFrame } from './aim.mjs';
+
 const ONBOARDING_MS = 10_000;
 const SIGN_IN_WAIT_MS = { darwin: 8000 };
 
 const SKIP_RETRY_MS = 100;
+const SKIP_CLICK_MS = 2000;
 
 export async function skipOnboarding(page) {
   const skip = page.getByTestId('welcome-skip');
   while ((await skip.count()) > 0) {
-    await skip.click();
+    await skip.click({ timeout: SKIP_CLICK_MS }).catch(() => undefined);
     await page.waitForTimeout(SKIP_RETRY_MS);
   }
 }
@@ -39,30 +42,17 @@ export async function openDesign(page) {
   }
 }
 
+export async function openLayers(page) {
+  if (await page.getByTestId('layers').isVisible()) {
+    return;
+  }
+  await page.getByTestId('left-toggle').click();
+  await page.getByTestId('layers').waitFor();
+}
+
 const PAGE_FRAME = '[data-testid=pages-canvas] [data-key$="::desktop"] iframe:not([src*="feega-not-found"])';
 
-const POINTER_ACTIONS = ['click', 'dblclick', 'hover'];
-
-const throughHitLayer = (target) =>
-  new Proxy(target, {
-    get(owner, key) {
-      const value = owner[key];
-      if (POINTER_ACTIONS.includes(key)) {
-        return (options = {}) => value.call(owner, { force: true, ...options });
-      }
-      if (typeof value !== 'function') {
-        return value;
-      }
-
-      return (...args) => {
-        const result = value.apply(owner, args);
-
-        return result && typeof result === 'object' && 'locator' in result ? throughHitLayer(result) : result;
-      };
-    }
-  });
-
-export const pageFrame = (page) => throughHitLayer(page.frameLocator(PAGE_FRAME));
+export const pageFrame = (page) => insideFrame(page, page.locator(PAGE_FRAME));
 
 const PATH_ATTEMPT_MS = 5000;
 const PATH_ATTEMPTS = 6;

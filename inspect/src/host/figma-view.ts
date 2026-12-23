@@ -1,4 +1,4 @@
-import type { DiffRow, Skipped } from '@feega/live-edit/import-kinds';
+import type { DiffRow, Kind, Skipped } from '@feega/live-edit/import-kinds';
 
 export enum FigmaStep {
   SignedOut = 'signed-out',
@@ -16,7 +16,7 @@ export type FigmaView = {
   rows?: DiffRow[];
   note?: string;
   error?: string;
-  applied?: { count: number; skipped: Skipped[] };
+  applied?: { count: number; kinds: Kind[]; skipped: Skipped[] };
 };
 
 export const keyOf = (row: { name: string; mode?: string }) => `${row.name}|${row.mode ?? ''}`;

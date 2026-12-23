@@ -48,6 +48,8 @@ export type ShareClientOptions = {
   relayUrl: string;
   hostToken: string;
   ticket?: () => Promise<string | null>;
+  ticketLifetimeMs?: number;
+  ticketSlackMs?: number;
   editorUrl: string;
   appUrl?: string;
   projectRoot?: string;
@@ -118,8 +120,18 @@ const kindOf = (text: string): unknown => {
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+enum Refusal {
+  TryLongToken,
+  Final
+}
+
+const TICKET_REFUSED = Symbol('ticket refused');
+const TICKET_LIFETIME_MS = 60_000;
+const TICKET_SLACK_MS = 5000;
+const TICKET_REFUSALS = new Set([401, 403]);
+
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS, attach: attachOptions } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS, attach: attachOptions } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
@@ -575,6 +587,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   async function run() {
     let delay = BACKOFF_FIRST_MS;
     while (!stopped) {
+      const wasOnTickets = !longTokenOnly;
       const code = await connectOnce();
       peers?.closeAll('relay lost');
       dropStreams();
@@ -584,13 +597,29 @@ export function shareClient(options: ShareClientOptions): ShareClient {
         onEnded?.(ended ?? Ended.Closed);
         return;
       }
+      if (wasOnTickets && longTokenOnly) {
+        continue;
+      }
       await sleep(delay);
       delay = Math.min(delay * BACKOFF_FACTOR, BACKOFF_MAX_MS);
     }
   }
 
+  let longTokenOnly = false;
+
   async function connectOnce(): Promise<number | null> {
-    const token = (await ticket?.().catch(() => null)) ?? hostToken;
+    const issued = longTokenOnly ? null : ((await ticket?.().catch(() => null)) ?? null);
+    const started = Date.now();
+    const first = await connectWith(issued ?? hostToken, issued === null ? Refusal.Final : Refusal.TryLongToken);
+    const code = first === TICKET_REFUSED ? await connectWith(hostToken, Refusal.Final) : first;
+    if (issued !== null && first !== TICKET_REFUSED && Math.abs(Date.now() - started - ticketLifetimeMs) <= ticketSlackMs) {
+      longTokenOnly = true;
+    }
+
+    return code === TICKET_REFUSED ? null : code;
+  }
+
+  function connectWith(token: string, onRefused: Refusal): Promise<number | null | typeof TICKET_REFUSED> {
     return new Promise((resolve) => {
       const socket = new WebSocket(relayUrl, { headers: { authorization: `Bearer ${token}` } });
       relay = socket;
@@ -600,6 +629,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
         frame && onFrame(relayLane, frame);
       });
       socket.on('unexpected-response', (_request, response) => {
+        if (onRefused === Refusal.TryLongToken && TICKET_REFUSALS.has(response.statusCode ?? 0)) {
+          resolve(TICKET_REFUSED);
+          return;
+        }
         failed(new Error(`the relay refused the connection (${response.statusCode})`));
         stopped = true;
         resolve(null);

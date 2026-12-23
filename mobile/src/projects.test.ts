@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Home, LIST_TIMEOUT_MS, NOT_SIGNED_IN, agoOf, homeOf, listProjects, noteOf, projectOfHost } from './projects';
+import { EmptyAction, Home, LIST_TIMEOUT_MS, NOT_SIGNED_IN, agoOf, emptyActionOf, homeOf, listProjects, noteOf, projectOfHost } from './projects';
 
 describe('projectOfHost', () => {
   const rows = [
@@ -106,5 +106,12 @@ describe('noteOf', () => {
   it('tells no network from a failed load', () => {
     expect(noteOf(new Error('projects: 500'), false)).toBe('No network.');
     expect(noteOf(new Error('projects: 500'), true)).toBe('Could not load projects.');
+  });
+});
+
+describe('emptyActionOf', () => {
+  it('offers sign in, not a retry, when signed out', () => {
+    expect(emptyActionOf(NOT_SIGNED_IN)).toBe(EmptyAction.SignIn);
+    expect(emptyActionOf('No network.')).toBe(EmptyAction.Retry);
   });
 });

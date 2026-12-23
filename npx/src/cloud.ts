@@ -1,6 +1,7 @@
 import { liveAccount, type AccountStore } from '../../inspect/src/host/account';
 import { cloudApi } from '../../inspect/src/host/cloud-api';
 import { RELAY_URL } from '../../inspect/src/host/share/share-host';
+import { CREDENTIAL_VAR, machineAccountStore } from '../../inspect/src/host/machine-credential';
 import { bearerOf } from './mcp/auth';
 
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
@@ -11,6 +12,6 @@ export const callerTokenOf = async (env: NodeJS.ProcessEnv, store: AccountStore)
 
 export const cloudApiOf = (env: NodeJS.ProcessEnv, store: AccountStore) => cloudApi({ base: env[WEB_URL_VAR], token: () => callerTokenOf(env, store) });
 
-export const accountStoreOf = (env: NodeJS.ProcessEnv) => liveAccount(env);
+export const accountStoreOf = (env: NodeJS.ProcessEnv) => (env[CREDENTIAL_VAR] ? machineAccountStore(env) : liveAccount(env));
 
 export const relayUrlOf = (env: NodeJS.ProcessEnv) => env[RELAY_URL_VAR] ?? RELAY_URL;

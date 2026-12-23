@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOST_APPS, appClues } from './app-clues';
 import { setupBrief } from './brief';
-import { Goal, StepId, foundLine, goalsFor, stepsFor, unfinishedLine, type Facts } from './welcome';
+import { Goal, StepId, foundLine, goalsFor, stepsFor, surpriseFor, unfinishedLine, type Facts } from './welcome';
 
 const facts = (change: Partial<Facts> = {}): Facts => ({ framework: 'SvelteKit', pages: ['/', '/pricing', '/about'], components: [{ name: 'Button', file: 'src/Button.svelte' }], colours: ['--brand #ff5100'], fonts: ['Inter'], dataFiles: [], running: true, ...change });
 
@@ -19,6 +19,21 @@ describe('the first question', () => {
 
   it('still offers the editor and a map when the routes live in code Feega does not list', () => {
     expect(goalsFor(facts({ pages: [] }))).toEqual(expect.arrayContaining([Goal.Interface, Goal.Paths]));
+  });
+});
+
+describe('surprise me', () => {
+  const chosen = (change: Partial<Facts>) => surpriseFor(facts(change)).steps.map(({ id }) => id);
+
+  it('always starts with the board and adds the one thing that fits best', () => {
+    expect(chosen({ pages: ['/', '/a', '/b'], dataFiles: ['data/a.csv'] })).toEqual([StepId.Board, StepId.Flows]);
+    expect(chosen({ pages: ['/'], dataFiles: ['data/a.csv'] })).toEqual([StepId.Board, StepId.Data]);
+    expect(chosen({ pages: ['/'] })).toEqual([StepId.Board, StepId.Flows]);
+    expect(chosen({ pages: [], components: [], running: false })).toEqual([StepId.Board]);
+  });
+
+  it('says why in one sentence', () => {
+    expect(surpriseFor(facts({ dataFiles: ['data/products.json'], pages: ['/'] })).why).toBe("I'll make a board of posts in your style, then a table, because I found data/products.json.");
   });
 });
 

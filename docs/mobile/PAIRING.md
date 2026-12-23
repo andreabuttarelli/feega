@@ -6,7 +6,7 @@ A paired phone can run agents on a computer. This is how the pairing is built an
 
 1. The computer keeps an Ed25519 host key and a host id in `~/.config/feega/phone-pairing.json` (mode 600, `FEEGA_PHONE_BOOK` overrides the path). It also keeps the paired phones (name, public key, last use) and a stable port.
 2. `/phone-pairing` opens a one-time token (120 s, closes after 5 wrong guesses) and shows a QR with address, port, token, the host public key and host id.
-3. The phone opens `ws://host:port/phone?enroll=1`, runs the sealed handshake (`mobile/src/seal`, X25519 + XChaCha20-Poly1305, host signature checked against the key from the QR), and inside the encrypted channel sends the token, its name and its public key. The private key (one per computer) stays in `expo-secure-store`.
+3. The phone opens `ws://host:port/phone?enroll=1`, runs the sealed handshake (`mobile/src/seal`, protocol 2: X25519 + ChaCha20-Poly1305, done by CryptoKit through `mobile/modules/feega-seal`, host signature checked against the key from the QR), and inside the encrypted channel sends the token, its name and its public key. The private key (one per computer) stays in `expo-secure-store`.
 4. Later connections open `/phone?device=<id>`, seal the same way, and the computer sends a fresh 32-byte challenge. The phone signs `feega-phone-v1 / hostId / deviceId / challenge`. A challenge works once, for 30 s, for that device.
 5. Only after that is the socket joined to the editor, with its own standing: two tables (`phone-standing.ts`) list the message kinds a phone may send and receive. Everything else is refused and logged. The `editor` set exists and is not granted.
 
@@ -44,7 +44,7 @@ Messages carry a `cid`: the host forwards a `cid` once, whichever socket it arri
 
 ## What the relay can see
 
-Everything between the phone and the host after the hello is sealed (X25519 and XChaCha20-Poly1305, host signature checked against the key the server gave the phone over TLS): the grant, the chats, the answers. The relay sees who connects, when, sizes and timing, and the unsealed `e2ee` hello. It cannot read or alter a chat, and a replayed frame is dropped by the counter.
+Everything between the phone and the host after the hello is sealed (X25519 and ChaCha20-Poly1305, protocol 2, host signature checked against the key the server gave the phone over TLS): the grant, the chats, the answers. The relay sees who connects, when, sizes and timing, and the unsealed `e2ee` hello. It cannot read or alter a chat, and a replayed frame is dropped by the counter.
 
 ## Threats
 

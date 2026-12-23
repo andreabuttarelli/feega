@@ -289,6 +289,12 @@ rosso quando la suite gira in parallelo (la gara con il timer la perde la promes
 lunga (secondi) dove la promessa deve risolversi, attesa corta solo nel test della promessa che non
 si risolve mai.
 
+### Headless dpr 2 halves a scaled iframe, and a height report sent before its row resolved is lost
+**Signal:** in a Playwright run with `deviceScaleFactor: 2` the page inside a frame lays out at half the frame's width and fills only its top left quarter, white elsewhere; at dpr 1 it is normal, and the desktop app on a real dpr 2 screen is too. **Move:** check the harness, not the editor: compare the iframe's `innerWidth` with the element's `offsetWidth` (720 against 1440 is the emulation) and run shots at dpr 1. Separately, the bridge sends a height only when it changes, so a report that reached `grew` before its row resolved stayed lost: `withReport` (`page-view.ts`) keeps it by route, and a frame asks for its height once after load (`feega:height-ask`). Guards: `a height report that arrives before its route is known`, `answers a height ask`.
+
+### A page frame that grew once never shrinks, and a new bridge file is not served
+**Signal:** Desktop and Phone frames far taller than the page, black below the footer; the editor's height reports repeat the frame's own height. **Cause:** `scrollHeight` is never below the iframe's `innerHeight`, so a tall frame measures itself. **Move:** in that case `heightMeter` walks the layout (`content-bottom.js`) for the real bottom; the parent never shows less than the device and ignores a report from another route (`path`). A new file imported by the bridge goes in `inspect/src/host/bridge-files.json` and needs `node inspect/build.mjs`, or the dev server answers 500 for the module and no height ever arrives. Guard: `page-height.test.ts`.
+
 ### Una pagina alta quanto il viewport non smette mai di crescere in un frame a tutta altezza
 Segnale: in focus il frame Desktop si allunga a ogni report di altezza e mostra solo l'header;
 in un browser normale la pagina è stabile. Una sezione `min-h-[100svh]` segue l'iframe, e
@@ -2502,3 +2508,41 @@ compare la pagina col testid dell'editor.
 
 ## An App Store upgrade arrives as a renewal, not as PRODUCT_CHANGE
 **Signal:** a store upgrade gave both plans in full. **Cause:** RevenueCat sends PRODUCT_CHANGE as information only. The effective change is a RENEWAL with the new product, dated before the old period ends. **Move:** an early renewal reuses the open store period and grants the difference (`grant_store_credits`). A downgrade arrives as a renewal at period end, in full.
+
+## The whole editor stays on screen and answers nothing, with no error
+
+**Signal:** clicks arrive (`clicks-unanswered` in `diagnostics.log`), nothing changes, one `editor-error` may come before. **Cause:** a `$derived` that keeps throwing. Svelte recomputes it in `is_dirty`, outside every `svelte:boundary`, and each flush stops there. An effect that throws once does no harm. **Move:** find the value from `editor-error` and guard it. `inspect/effect-isolation.mjs` keeps the rest alive; if the build stops with "Svelte changed", read `is_dirty` and `flush_queued_effects` in the new version before touching it.
+
+### A box drawn over the single view lags behind the scroll, but its numbers say it is right
+
+**Signal:** the selection sits on its element at rest and chases it during a fast scroll; `getBoundingClientRect` never shows it. **Cause:** the page scrolls on the compositor and the box waits for a message to the editor. Hiding or swapping it when a scroll starts always comes a frame late. **Move:** give the element `use:inPage` (`inspect/src/webview/in-page.ts`): the page draws a copy of it (`packages/source-map/src/page-marks.js`) with CSS anchor positioning, which follows page scroll, inner scrollers and sticky with no script, and the editor keeps the invisible original for the pointer. Its styles need `<svelte:options css="injected" />` to reach the page. After a scroll the anchored box reads stale until the next frame, so never correct its place in the frame of a scroll. Measure lag from screencast pixels, never from the DOM.
+
+## A file with no importer is not dead until you know who unplugged it
+
+**Signal:** a component or module nothing imports, found by an import graph. **Cause:** it may have been unplugged by accident in a larger change. **Move:** before deleting it, find the commit that removed its last importer (`git log -S<name> --oneline`) and read it. Delete only when that commit meant to retire it; otherwise reconnect it.
+## The host scans the whole project every minute at rest
+**Signal:** the host (`cli.cjs`) stays above 100% CPU with nobody touching the app. **Cause:** the 60 s signals scan listed routes and loaded every flow picture each round, about 2,900 existsSync, 1,800 stat and 580 readFile calls per minute. **Move:** count fs calls per minute at rest with a `--require` wrapper on fs and child_process (by caller) before guessing; a periodic scan keys its expensive part on git HEAD plus status and skips when nothing changed.
+
+## An e2e click in the preview selects a container, or lands beside the element
+**Signal:** the right bar shows only layout rows after `h1.click()`, on some OS cells and not others, and retries never recover. **Cause:** when Chromium gives the preview iframe its own process, Playwright adds the element's unscaled page box to the frame's origin and ignores the CSS scale. At 0.48 the click falls in empty space, and `force: true` hides it. The editor was right. **Move:** click and measure through `pageFrame` / `insideFrame` (`npx/test/aim.mjs`): it finds the real screen point, pans to it, and fails naming what is under the point. Never `force: true` or a raw `frameLocator` box in the preview.
+
+## Single view shows a picture of the page and nothing answers
+**Signal:** after a pan or zoom, Single shows the page but clicks do nothing, there is no iframe, and the canvas keeps the `moving` class. **Cause:** two `$state` views compared by identity. Svelte skips the proxy for a value read from a prop whose default is `null`, so `settledView = view` made a new proxy and `view !== settledView` stayed true. **Move:** values replaced whole and compared by identity are `$state.raw`.
+
+## An edit of the page is refused or loses its place although the element is picked
+**Signal:** typing in a chip or list item ends in "no position of the item given" and the old text comes back. Plain headings work. **Cause:** page messages name an element as `file:line:col` text, and the code compared it with a `Source` object, so the pick never matched. svelte-check said so, in a file nobody touched after. **Move:** compare with `sourceText(pick.source)`. Read the type errors of `App.svelte` before calling them noise.
+## inspect has type errors, so check:touched counts them against a baseline
+**Signal:** `npm run check:touched` reports errors in a file you did not break, or agents merge past it. **Cause:** inspect's svelte-check has about 200 old errors, so "no error in a touched file" can never hold. **Move:** `scripts/type-baseline.json` holds the error count per file; a touched file fails only when its count goes above that number. When you fix errors, lower the count in the baseline in the same commit. A timeout reads "TIMED OUT, not checked" and exits 2; a real failure exits 1.
+
+## A message is sent and nothing happens, with no error shown
+**Signal:** a button posts a `ToHost` or `ToView` message and the host or app does nothing; the console shows `handlers[kind] is not a function`. **Cause:** the handler maps are typed `{ [K in ToHost]: ... }`, but inspect's type errors sit in a baseline, so a missing row compiles in practice. `content-schedule` and `content-draft` had none from 2026-12-08 to 2026-12-22. **Move:** `inspect/src/message-handlers.test.ts` checks every enum member has a row; add the row, never a name to the list of exceptions.
+
+## A skipped job skips every job after it, and the run still says success
+Signal: a release run ends green in two minutes with e2e, marketplace, npm and release "skipped". A job without its own `if` gets `success()`, which is false when any ancestor was skipped, even through a job that passed.
+Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.result == 'success'`, held by `scripts/release-skips.test.ts`. A gate that waits for another run checks that the publishing job succeeded, not that the run did.
+
+## A preview app's login or database is lost on restart, or an old one comes back
+**Signal:** an app behind a `localStorage` or IndexedDB login asks again after every restart, or shows its own "Reload to update" card that reload never clears (`VersionError`). **Cause:** storage belongs to the origin, and the proxy took a random port each start: a new port is a new, empty origin, and a reused port hands one project another's database. **Move:** `preview-origin.ts` keeps one port per project path (`.feega-preview-origins.json` next to the account files), reserved so no other project gets it; a port taken by another program falls back for that run, with a log line, and the remembered one stays. Never clear storage to fix this: it deletes the person's own work.
+
+## An RFC 8032 signature test fails on iOS with two equal-looking 64-byte values
+**Signal:** the Ed25519 vector test passes through noble and fails through CryptoKit on the simulator: `("64 bytes") is not equal to ("64 bytes")`. **Cause:** CryptoKit signs Ed25519 with randomness, so its signature for the RFC 8032 message is valid but never the RFC bytes; noble and WebCrypto are deterministic. **Move:** compare signatures only where the signer is deterministic (host WebCrypto); through the port, check that the RFC public key verifies what `sign` makes and that it verifies the RFC signature. `mobile/src/seal/vector-suite.ts` does both.

@@ -30,7 +30,7 @@ function apiStub(over: Partial<ShareApi> = {}) {
     closeSession: async (id) => (calls.closed.push(id), { snapshotUploadUrl: 'https://storage.test/upload?sig=1' }),
     setMember: async (id, userId, role) => (calls.members.push([id, userId, role]), {}),
     removeMember: async (id, userId) => (calls.removed.push([id, userId]), {}),
-    heartbeat: async (id) => (calls.beats.push(id), {}),
+    heartbeat: async (id) => (calls.beats.push(id), { ok: true }),
     profileName: async () => 'Grace',
     ...over
   };
@@ -122,7 +122,7 @@ describe('shareHost', () => {
 
   it('connects with a short ticket from the server, keeping the long token for older servers', async () => {
     const { url, tokens } = await relay(true);
-    const { api } = apiStub({ hostTicket: async (id) => ({ ticket: `ticket-for-${id}` }) });
+    const { api } = apiStub({ hostTicket: async (id) => ({ ticket: `ticket-for-${id}`, expiresIn: 60 }) });
     const host = shareHost({ api, relayUrl: url, send: fetch });
 
     await host.start({ dir: '/a', editorUrl: 'http://127.0.0.1:1/' });

@@ -13,6 +13,8 @@ const PROJECT = z.string().optional().describe('Project folder of the Feega edit
 
 type Spot = Partial<AgentPoint>;
 
+export type Tell = (spot: Spot) => void;
+
 type Given = Record<string, unknown>;
 
 type AutoSpot = { before: (input: Given) => Spot; after?: (input: Given, reply: Given) => Spot };
@@ -39,7 +41,7 @@ const AUTO: Record<string, AutoSpot> = {
   feega_variant_write: { before: (input) => ({ file: String(input.file), label: 'writing a variant' }) },
   feega_flow_save: { before: (input) => ({ place: Place.Flows, route: flowOf(input).start, label: mapping(input) }), after: (input, reply) => ({ place: Place.Flows, id: named(reply.slug), route: flowOf(input).start, label: mapping(input) }) },
   feega_board_create: { before: () => ({ label: 'starting a board' }), after: (_, reply) => ({ place: Place.Board, id: (reply.board as { id?: string } | undefined)?.id, label: 'starting a board' }) },
-  feega_board_start: { before: () => ({ label: 'laying out the board' }), after: (_, reply) => ({ place: Place.Board, id: (reply.board as { id?: string } | undefined)?.id, label: 'laying out the board' }) },
+  feega_board_start: { before: () => ({ label: 'laying out the board' }) },
   feega_board_item_add: onBoard((input) => `adding ${named(input.name) ?? named(input.kind) ?? 'an item'}`),
   feega_board_view_add: onBoard(() => 'adding an app view'),
   feega_board_component_add: onBoard((input) => `adding ${named(input.export) ?? 'a component'}`),
@@ -86,7 +88,7 @@ export function autoPoint(tools: Record<string, Tool>, show: Show, chat?: string
     ...tool,
     run: async (input: Given) => {
       await Promise.race([tell(before(input), input), soon()]);
-      const reply = await tool.run(input);
+      const reply = await tool.run(input, (spot: Spot) => void tell(spot, input));
       after && void tell(after(input, (reply ?? {}) as Given), input);
 
       return reply;

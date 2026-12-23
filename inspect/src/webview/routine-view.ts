@@ -11,7 +11,8 @@ export const OUTCOME_TEXT: Record<Outcome, string> = {
   [Outcome.Failed]: 'Failed',
   [Outcome.OverRuns]: 'Stopped: daily run cap',
   [Outcome.OverTokens]: 'Stopped: daily token budget',
-  [Outcome.AgentOff]: 'Skipped: agent is off'
+  [Outcome.AgentOff]: 'Skipped: agent is off',
+  [Outcome.Asked]: 'Asked you first'
 };
 
 const NO_NEXT = 'No schedule';

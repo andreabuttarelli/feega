@@ -1,3 +1,4 @@
+import { insideFrame } from '../../npx/test/aim.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -81,7 +82,7 @@ try {
   const box = (await tile.boundingBox())!;
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(2500);
-  const h1 = await tile.locator('iframe').first().contentFrame()!.locator('h1').first().boundingBox();
+  const h1 = await insideFrame(page, tile.locator('iframe').first()).locator('h1').first().boundingBox();
   check(!!h1, 'heading found inside the phone view');
   await page.mouse.click(h1!.x + 8, h1!.y + h1!.height / 2);
   await page.waitForTimeout(1500);

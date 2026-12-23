@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { hostKeyPair } from './host-proof';
-import { Side, clientStart, clientFinish, hostAccept, isSealed, type Channel } from './seal';
+import { Side, clientStart, clientFinish, hostAccept, isSealed, type Channel, type SealedChannel } from './seal';
 
 const HOST = 'abcdefghij';
 const SECRET_TEXT = 'rename the hero to SECRET-MARKER-42';
 
-async function pair(): Promise<{ client: Channel; host: Channel; identity: Awaited<ReturnType<typeof hostKeyPair>> }> {
+async function pair(): Promise<{ client: Channel; host: SealedChannel; identity: Awaited<ReturnType<typeof hostKeyPair>> }> {
   const identity = await hostKeyPair();
   const start = clientStart();
   const accepted = await hostAccept(identity, HOST, start.hello);
@@ -23,7 +23,7 @@ describe('end to end encryption between a client and a host', () => {
     const history = 'x'.repeat(400_000);
 
     expect(host.openText(client.sealText(history))).toBe(history);
-    expect(client.openText(host.sealText(history))).toBe(history);
+    expect(client.openText(host.sealText(history)!)).toBe(history);
   });
 
   it('carries text both ways and shows nothing readable on the wire', async () => {
@@ -34,7 +34,7 @@ describe('end to end encryption between a client and a host', () => {
     expect(isSealed(wire)).toBe(true);
     expect(wire).not.toContain('SECRET');
     expect(host.openText(wire)).toBe(SECRET_TEXT);
-    expect(client.openText(host.sealText('ok, done'))).toBe('ok, done');
+    expect(client.openText(host.sealText('ok, done')!)).toBe('ok, done');
   });
 
   it('seals the same text differently each time', async () => {

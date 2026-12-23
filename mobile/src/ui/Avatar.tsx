@@ -1,4 +1,5 @@
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+import { HIDDEN_FROM_READERS } from './hidden';
 import { FACES, arcPath, decalTransform, inkOn, lookOf, type Feature } from './agent-face';
 
 const VIEW = 40;
@@ -32,9 +33,9 @@ export function Avatar({ name, size = 28 }: Props) {
   const ink = inkOn(look.fill);
 
   return (
-    <Svg width={size} height={size} viewBox={`0 0 ${VIEW} ${VIEW}`} accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox={`0 0 ${VIEW} ${VIEW}`} {...HIDDEN_FROM_READERS}>
       <Circle cx={BALL_RADIUS} cy={BALL_RADIUS} r={BALL_RADIUS} fill={look.fill} />
-      <G rotation={face.roll} origin="20, 20">
+      <G transform={`rotate(${face.roll} ${BALL_RADIUS} ${BALL_RADIUS})`}>
         {face.features.map((feature, at) => drawn(feature, face.yaw, ink, at))}
       </G>
     </Svg>

@@ -1,0 +1,23 @@
+{
+  "id": "feega.post-shader",
+  "name": "Post shader",
+  "version": "1.0.0",
+  "permissions": [
+    "selection",
+    "edit.attributes"
+  ],
+  "contributions": {
+    "rightBar": [
+      {
+        "id": "shader",
+        "title": "Shader",
+        "when": [
+          "owned"
+        ]
+      }
+    ]
+  },
+  "owns": [
+    "attribute:data-feega-shader"
+  ]
+}

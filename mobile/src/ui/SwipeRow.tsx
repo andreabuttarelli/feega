@@ -63,6 +63,6 @@ const styles = StyleSheet.create({
   action: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s1, minWidth: 44 },
   rename: { backgroundColor: color.tile },
   remove: { backgroundColor: color.primary },
-  label: { color: color.text, fontFamily: face.strong, fontSize: font.sm },
+  label: { color: color.text, fontFamily: face.strong, fontSize: font.small },
   removeLabel: { color: color.primaryInk }
 });

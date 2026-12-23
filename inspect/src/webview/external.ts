@@ -58,7 +58,7 @@ export function externalOf(surface: Surface, { toHost, open, copy }: ExternalPor
       if (entry?.text) {
         copy(entry.text);
       }
-      toHost({ kind: ToHost.Support, item, by: OpensIn.Webview });
+      toHost({ kind: ToHost.Support, item, opensIn: OpensIn.Webview });
     }
   };
 }

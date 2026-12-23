@@ -27,9 +27,11 @@ const SETTINGS = join(mkdtempSync(join(tmpdir(), 'feega-e2e-')), 'settings.json'
 writeFileSync(SETTINGS, JSON.stringify({ 'feegaInspect.autoReplayFlows': false }));
 const ONBOARDING_MS = 3000;
 const COLOUR = '#0078d4';
+const PICK_WAIT_MS = 30_000;
 const DESIGN_LOCK_MS = 3000;
 const DESIGN_CLICK_MS = 5000;
 const DESIGN_FRAMES_MS = 20_000;
+const WRITE_WAIT_MS = 15_000;
 const UNDO_WAIT_MS = 15_000;
 const UNDO_POLL_MS = 250;
 
@@ -112,22 +114,20 @@ try {
   await shot(page, '1-open');
 
   await page.locator('[data-testid=pages-canvas] iframe[data-ready="true"]').first().waitFor({ timeout: READY_MS });
-  await frame.locator('h1').first().click();
   const field = page.locator('[data-row="text-fill-0"] input[aria-label="Fill hex"]');
-  await field.waitFor().catch(async (error) => {
-    await shot(page, '2-field-missing');
-    const rows = await page.locator('[data-row]').evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
-    throw new Error(`${error.message.split('\n')[0]}; rows: ${rows.join(',')}`);
-  });
+  await frame.locator('h1').first().click();
+  await field.waitFor({ timeout: PICK_WAIT_MS });
   await shot(page, '2-selected');
   assert.deepEqual(changedFiles(), [], 'the app starts clean');
 
   await field.fill(COLOUR);
   await field.press('Enter');
-  await page.waitForTimeout(1500);
+  for (let waited = 0; waited < WRITE_WAIT_MS && !changedFiles().length; waited += UNDO_POLL_MS) {
+    await page.waitForTimeout(UNDO_POLL_MS);
+  }
   await shot(page, '3-edited');
   const changed = changedFiles();
-  assert.ok(changed.length > 0, 'a file changes');
+  assert.ok(changed.length > 0, `a file changes; the field shows ${await field.inputValue()}, the heading is ${await frame.locator('h1').first().evaluate((h1) => getComputedStyle(h1).color)}`);
   restore = () => execFileSync('git', ['-C', APP, 'checkout', '--', ...changed]);
   const added = changed.flatMap(diffOf).filter((line) => line.startsWith('+') && !line.startsWith('+++'));
   const written = added.find((line) => /0078d4/i.test(line));

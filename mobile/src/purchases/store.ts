@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
-import Purchases, { PURCHASES_ERROR_CODE, type PurchasesPackage } from 'react-native-purchases';
+import Purchases, { INTRO_ELIGIBILITY_STATUS, PURCHASES_ERROR_CODE, type PurchasesPackage } from 'react-native-purchases';
 import { PURCHASE_KEYS, PurchaseMode, purchaseModeOf, type PurchaseSetup } from './mode';
 
 export const CREDITS_ENTITLEMENT = 'credits';
@@ -54,6 +54,17 @@ export async function packagesOnOffer(): Promise<PurchasesPackage[]> {
   const offerings = await Purchases.getOfferings();
 
   return offerings.all[CREDITS_OFFERING]?.availablePackages ?? [];
+}
+
+export async function trialEligible(packages: PurchasesPackage[]): Promise<ReadonlySet<string>> {
+  const ids = packages.filter((item) => item.product.introPrice).map((item) => item.product.identifier);
+  if (Platform.OS === 'android' || !ids.length) {
+    return new Set(ids);
+  }
+
+  const found = await Purchases.checkTrialOrIntroductoryPriceEligibility(ids);
+
+  return new Set(ids.filter((id) => found[id]?.status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE));
 }
 
 const hasCredits = (info: { entitlements: { active: Record<string, unknown> } }): boolean => CREDITS_ENTITLEMENT in info.entitlements.active;

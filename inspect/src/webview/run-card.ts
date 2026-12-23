@@ -23,7 +23,8 @@ const LINE_OF: Record<RunStatus, (run: RunView) => string> = {
   [RunStatus.Review]: (run) => [run.summary || 'Ready for review.', run.note].filter(Boolean).join(' '),
   [RunStatus.Applying]: () => 'Being applied.',
   [RunStatus.Conflict]: (run) => run.note ?? `Conflicts in ${run.conflicts.join(', ')}.`,
-  [RunStatus.Failed]: (run) => run.note ?? 'Could not be applied.'
+  [RunStatus.Failed]: (run) => run.note ?? 'Could not be applied.',
+  [RunStatus.Interrupted]: (run) => run.note ?? 'Stopped before it finished.'
 };
 
 export const runLine = (run: RunView): string => LINE_OF[run.status](run);

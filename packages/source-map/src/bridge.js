@@ -7,7 +7,8 @@ import { missingPieces } from './missing-fonts.js';
 import { trackRects } from './track.js';
 import { treeMemo } from './tree-memo.js';
 import { INPUT, INPUT_EVENT, INPUT_ON, SCROLL_KEY, ScrollPhase, pageInput } from './page-input.js';
-import { PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
+import { HEIGHT_ASK, PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
+import { MARK, pageMarks } from './page-marks.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
@@ -143,15 +144,16 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const recorder = nested ? { start: () => undefined, stop: () => undefined } : recorderOf(win, (message) => toParent(message));
   const motion = nested ? {} : motionBridge(win, (message) => (stampSources(doc), toParent(message)));
   const heldFrames = restable(win);
-  const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }));
+  const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }), () => marks.refresh());
+  const marks = pageMarks(win, tracker.find);
 
   let tiedReady = false;
   let tiedTimer = null;
-  const input = pageInput(win, { send: toParent, onscroll: glueOverlays });
+  const input = pageInput(win, { send: toParent, onscroll: heardScroll });
 
   let gliding = false;
 
-  function glueOverlays(phase) {
+  function heardScroll(phase) {
     gliding = phase === ScrollPhase.Start;
     if (gliding) {
       tracker.hold();
@@ -193,8 +195,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
 
   function arrived(id, result) {
     if (result.ok) {
-      toParent({ type: READY, path: result.path, restored: false, lang: doc.documentElement.lang });
-      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() });
+      toParent({ type: READY, path: result.path, restored: false, marks: true, lang: doc.documentElement.lang });
+      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight(), path: win.location.pathname });
     }
     toParent({ type: NAVIGATED, id, ...result });
   }
@@ -327,6 +329,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       siteErrors && linkStatuses(request.paths, { fetchFn: siteErrors.quietFetch, concurrency: request.concurrency }).then((results) => answer({ type: LINKS_CHECKED, results }));
     },
     [HEAD]: () => reply({ type: HEAD_RESULT, head: headOf(doc) }),
+    [HEIGHT_ASK]: () => reply({ type: PAGE_HEIGHT, documentHeight: pageHeight(), path: win.location.pathname }),
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
     [REST]: (request) => {
@@ -384,7 +387,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       fillLogin(win, request.account, (result) => answer({ type: LOGGED_IN, id: request.id, ...result }));
     },
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
-    [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index, request.outline),
+    [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
+    [MARK]: (request) => marks.draw(request),
     [INPUT]: (request) => {
       input.turn(request.on === true);
       request.on && reply({ type: INPUT_ON });
@@ -453,19 +457,19 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     reportRoutes(win);
     refreshLinks();
   }
-  toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, lang: doc.documentElement.lang });
+  toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, marks: true, lang: doc.documentElement.lang });
   if (!nested) {
     let reported = 0;
     let polls = 0;
     const timer = win.setInterval(() => {
       const documentHeight = pageHeight();
-      documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight });
+      documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight, path: win.location.pathname });
       reported = documentHeight;
       ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
     }, HEIGHT_POLL_MS);
   }
   if (!nested) {
-    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() }));
+    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight(), path: win.location.pathname }));
   }
 }
 

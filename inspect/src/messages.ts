@@ -27,7 +27,7 @@ import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
 import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
-import type { Flow, FlowImage, LoadedFlow, Note, PictureStore, Viewport } from './host/flow-record';
+import type { Flow, FlowImage, LoadedFlow, PictureStore, Viewport } from './host/flow-record';
 import type { FlowLayout } from './host/flow-layout-file';
 import type { CachedSnap } from './host/flows-cache';
 import type { ViewEntry } from './host/board-views-cache';
@@ -37,6 +37,7 @@ import type { ExternalSync } from './host/external-pages';
 import type { StartCause } from './host/start-cause';
 import type { VariantsView } from './host/page-variants';
 import type { Proposal as ProposalRecord } from './host/proposals/proposal';
+import type { CardKind, DeckCard, Settled } from '../../packages/swipe-model/src';
 import type { ProposalOverview } from './host/proposals/overview';
 import type { PictureSide } from './host/proposals/pictures';
 import type { RoutineRow } from './host/routines/rows';
@@ -132,6 +133,7 @@ import type { FramerMotion, MotionField } from '@feega/live-edit/framer-motion';
 import type { VariantAxis } from '@feega/live-edit/variant-axes';
 import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { PhoneFileReply } from './host/phone/phone-file';
+import type { AppShell } from './app-shell';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
 export enum IconSource {
@@ -532,7 +534,6 @@ export enum ToHost {
   BoardViewsSave = 'board-views-save',
   Externals = 'externals',
   ExternalOffersList = 'external-offers-list',
-  NotesSave = 'notes-save',
   LayoutSave = 'layout-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
@@ -607,6 +608,11 @@ export enum ToHost {
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
   ProposalPictures = 'proposal-pictures',
+  SwipesList = 'swipes-list',
+  SwipesRun = 'swipes-run',
+  SwipesRevert = 'swipes-revert',
+  SwipesChange = 'swipes-change',
+  SwipesHush = 'swipes-hush',
   PhoneFile = 'phone-file',
   PhoneShow = 'phone-show',
   RoutinesList = 'routines-list',
@@ -916,7 +922,7 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
-export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string };
+export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string; edits?: Record<string, number> };
 
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 
@@ -1103,6 +1109,9 @@ export enum ToView {
   PageVariants = 'page-variants',
   Proposals = 'proposals',
   ProposalPicture = 'proposal-picture',
+  Swipes = 'swipes',
+  SwipesOutcome = 'swipes-outcome',
+  SwipesChange = 'swipes-change-view',
   PhoneFileData = 'phone-file-data',
   Routines = 'routines',
   Git = 'git',
@@ -1305,7 +1314,7 @@ export type HostMessage =
   | { kind: ToHost.WelcomeFinish }
   | { kind: ToHost.WelcomeClose }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
-  | { kind: ToHost.Support; item: SupportItem; by?: OpensIn }
+  | { kind: ToHost.Support; item: SupportItem; opensIn?: OpensIn }
   | { kind: ToHost.SkillHintDismiss }
   | { kind: ToHost.SkillHintNever }
   | { kind: ToHost.ImageChoose }
@@ -1336,7 +1345,6 @@ export type HostMessage =
   | { kind: ToHost.BoardViewsSave; entry: ViewEntry }
   | { kind: ToHost.Externals; urls: string[] }
   | { kind: ToHost.ExternalOffersList }
-  | { kind: ToHost.NotesSave; notes: Note[] }
   | { kind: ToHost.LayoutSave; layout: FlowLayout }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
@@ -1411,6 +1419,11 @@ export type HostMessage =
   | { kind: ToHost.ProposalAccept; id: string }
   | { kind: ToHost.ProposalDiscard; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
+  | { kind: ToHost.SwipesList }
+  | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
+  | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }
+  | { kind: ToHost.SwipesChange; card: DeckCard }
+  | { kind: ToHost.SwipesHush; agent?: string; cardKind?: CardKind }
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
@@ -1546,7 +1559,7 @@ export type ViewMessage =
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
-  | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
+  | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }
   | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Session; view: SessionView }
@@ -1584,7 +1597,7 @@ export type ViewMessage =
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
-  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
+  | { kind: ToView.Flows; flows: LoadedFlow[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
@@ -1641,6 +1654,9 @@ export type ViewMessage =
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
   | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
+  | { kind: ToView.Swipes; cards: DeckCard[] }
+  | { kind: ToView.SwipesOutcome; rid: string; ok: boolean; reason?: string }
+  | { kind: ToView.SwipesChange; card: DeckCard }
   | ({ kind: ToView.PhoneFileData } & PhoneFileReply)
   | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
@@ -1791,6 +1807,7 @@ export const TEXT_SLASH = 'feega:text:slash';
 export const TEXT_REMOVE = 'feega:text:remove';
 export const TRACK = 'feega:track';
 export const TRACKED = 'feega:tracked';
+export const MARK = 'feega:mark';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const FREEZE = 'feega:freeze';
@@ -1801,6 +1818,7 @@ export const NAVIGATED = 'feega:navigated';
 export const PREFETCH = 'feega:prefetch';
 export const PAINTED = 'feega:painted';
 export const PAGE_HEIGHT = 'feega:height';
+export const HEIGHT_ASK = 'feega:height-ask';
 export const THEME = 'feega:theme';
 export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';

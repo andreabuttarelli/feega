@@ -162,6 +162,25 @@ describe('Hub', () => {
     expect((await hub.proposals()).length).toBe(3);
   });
 
+  it('fails the proposals when every host fails, so the caller keeps the cards it has', async () => {
+    const hub = new Hub([{ id: 'gone', label: 'Old', transport: failing }]);
+
+    await expect(hub.proposals()).rejects.toThrow();
+  });
+
+  it('keeps the cards of a host that went away, marked as waiting for it, while the others work', async () => {
+    let up = true;
+    const flaky: Transport = { ...fake([], [proposal('p1', 'shop')]).transport, proposals: async () => (up ? [proposal('p1', 'shop')] : Promise.reject(new Error('off'))) };
+    const hub = new Hub([...sources, { id: 'flaky', label: 'Old Mac', transport: flaky }]);
+    expect((await hub.proposals()).some((row) => row.away)).toBe(false);
+
+    up = false;
+    const rows = await new Hub([...sources, { id: 'flaky', label: 'Old Mac', transport: flaky }], undefined, hub.cards).proposals();
+
+    expect(rows.filter((row) => row.away === 'Old Mac').map((row) => row.id)).toEqual(['flaky|p1']);
+    expect(rows.length).toBe(4);
+  });
+
   it('sends a message, opens a chat and decides on the host that owns it', async () => {
     const hub = new Hub(sources);
     await hub.send('cloud|c1', 'hi');

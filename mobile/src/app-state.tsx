@@ -9,7 +9,6 @@ import { persisted } from './persisted';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { EmptyTransport } from './transport/empty';
-import { FixtureTransport } from './transport/fixture';
 import { apartLabels } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
 import { sameHost } from './transport/same-computer';
@@ -23,11 +22,12 @@ import { Keeper, LinkState, Recovery, recoveryOf } from './transport/reconnect';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transport/relay';
 import { openSocket } from './transport/socket-link';
 import type { Where } from './transport/phone-auth';
-import type { Transport } from './transport/types';
+import type { Proposal, Transport } from './transport/types';
 
-import { API_BASE, SUPABASE } from './config';
+import { API_BASE } from './config';
 
 export { API_BASE };
+const PASSWORD_RECOVERY = 'PASSWORD_RECOVERY';
 const ONBOARDED_KEY = 'feega.onboarded';
 const CONNECTIONS_KEY = 'feega.connections';
 
@@ -49,7 +49,8 @@ type AppState = {
   phase: Phase;
   onboarded: boolean;
   session: Session | null;
-  demo: boolean;
+  recovering: boolean;
+  recovered: () => void;
   account: AccountReach | null;
   transport: Transport;
   connected: boolean;
@@ -61,15 +62,14 @@ type AppState = {
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
   use: (connection: Connection) => Promise<void>;
+  reconnect: () => void;
   pairWith: (offer: PairingOffer) => Promise<void>;
   drop: (id: string) => Promise<void>;
-  tryDemo: () => void;
   signOut: () => Promise<void>;
 };
 
 const Ctx = createContext<AppState | null>(null);
 
-const demoTransport = new FixtureTransport();
 const emptyTransport = new EmptyTransport();
 const chunked = chunkedStorage(persisted);
 const DEFAULT_DEVICE_NAME = 'iPhone';
@@ -111,7 +111,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState(Phase.Loading);
   const [onboarded, setOnboarded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
-  const [demo, setDemo] = useState(!SUPABASE.configured);
+  const [recovering, setRecovering] = useState(false);
   const [links, setLinks] = useState<Linked[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountReach | null>(null);
@@ -119,6 +119,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Record<string, Status>>({});
   const dropped = useRef(new Set<string>());
   const keeping = useRef(new Set<string>());
+  const lastCards = useRef(new Map<string, Proposal[]>());
   const kept = useRef(new Map<string, Promise<Kept>>());
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
@@ -275,7 +276,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const use = useCallback(
     async (connection: Connection) => {
-      setDemo(false);
       const id = idOf(connection);
       const lan = isTemporary(connection) ? null : await keptFor(id);
       const host = await connect(connection, ports(), lan?.outbox ?? null);
@@ -314,7 +314,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setOnboarded((await persisted.get(ONBOARDED_KEY)) === '1');
       const saved: Connection[] = JSON.parse((await persisted.get(CONNECTIONS_KEY)) ?? '[]');
       const computers = saved.filter(isLan);
-      computers.length && setDemo(false);
       await Promise.all(computers.map((connection) => hold(connection)));
       computers.forEach((connection) => (mark(idOf(connection), LinkState.Reconnecting, ''), keep(connection)));
       const stored = await supabase.auth.getSession();
@@ -322,8 +321,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setPhase(Phase.Ready);
     })();
 
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    const foreground = Foreground.addEventListener('change', (next) => next === 'active' && [...pendingSleep.values()].forEach((wake) => wake()));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      event === PASSWORD_RECOVERY && setRecovering(true);
+      setSession(next);
+    });
+    const foreground = Foreground.addEventListener('change', (next) => {
+      const active = next === 'active';
+      linksNow.current.forEach((link) => link.host?.watching(active));
+      active && [...pendingSleep.values()].forEach((wake) => wake());
+    });
 
     return () => {
       data.subscription.unsubscribe();
@@ -396,16 +402,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     session || leaveRemote();
   }, [session]);
 
-  const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source)) : null), [links]);
+  const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source), undefined, lastCards.current) : null), [links]);
 
   const value = useMemo<AppState>(
     () => ({
       phase,
       onboarded,
       session,
-      demo,
+      recovering,
+      recovered: () => setRecovering(false),
       account,
-      transport: hub ?? (demo ? demoTransport : emptyTransport),
+      transport: hub ?? emptyTransport,
       connected: hub !== null,
       openChat,
       setOpenChat,
@@ -423,11 +430,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setOnboarded(true);
       },
       use,
+      reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
       pairWith,
       drop,
-      tryDemo: () => setDemo(true),
       signOut: async () => {
-        setDemo(false);
         const staying = linksNow.current.filter((link) => isLan(link.connection));
         leaveRemote();
         setProject(null);
@@ -435,7 +441,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, demo, account, openChat, hub, links, status, project, api, use, pairWith, drop, leaveRemote]
+    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, pairWith, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

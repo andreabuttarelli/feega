@@ -1,5 +1,5 @@
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, watch, writeFileSync, writeSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { CLOUD_BASE } from './cloud-api';
 import { feegaHome } from './feega-home';
 
@@ -17,7 +17,9 @@ const SECONDS_PER_HOUR = 3600;
 const MS_PER_SECOND = 1000;
 const RENEW_MARGIN_S = 60;
 const REFRESH_PATH = '/api/v1/cli/refresh';
-const WATCH_INTERVAL_MS = 200;
+const SAFETY_POLL_MS = 5000;
+const SETTLING_POLL_MS = 200;
+const SETTLING_MS = 3000;
 const HTTP_SERVER_ERROR = 500;
 const WEB_URL_VAR = 'FEEGA_WEB_URL';
 const LOCK_WAIT_MS = 25;
@@ -328,7 +330,7 @@ export const fileAccountStore = (path: string = cliSessionPath()): AccountStore 
     listeners.add(onChange);
     if (!watching) {
       let seen = fingerprint(path);
-      const timer = setInterval(() => {
+      const check = () => {
         const now = fingerprint(path);
         if (now === seen) {
           return;
@@ -336,9 +338,27 @@ export const fileAccountStore = (path: string = cliSessionPath()): AccountStore 
 
         seen = now;
         notify();
-      }, WATCH_INTERVAL_MS);
+      };
+      const timer = setInterval(check, SAFETY_POLL_MS);
       timer.unref();
-      watching = { close: () => clearInterval(timer) };
+      const settling = setInterval(check, SETTLING_POLL_MS);
+      settling.unref();
+      const settled = setTimeout(() => clearInterval(settling), SETTLING_MS);
+      settled.unref();
+      const file = basename(path);
+      const folder = (() => {
+        try {
+          mkdirSync(dirname(path), { recursive: true });
+          const handle = watch(dirname(path), { persistent: false }, (_event, name) => (name === null || String(name) === file) && check());
+          handle.on('error', () => undefined);
+
+          return handle;
+        } catch {
+          return null;
+        }
+      })();
+      check();
+      watching = { close: () => (clearInterval(timer), clearInterval(settling), clearTimeout(settled), folder?.close()) };
     }
 
     return () => {

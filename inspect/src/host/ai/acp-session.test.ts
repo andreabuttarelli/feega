@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession } from './agent-session';
+import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession, type McpServerSpec } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ActionClass } from '../governance/action-class';
 import { Mode, allMode } from '../governance/policy-table';
@@ -24,7 +24,7 @@ const eventually = async (check: () => boolean) => {
 
 const SHOT_SERVER = { name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: '/work/app' } };
 
-const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = [], fork: string | null = null) => {
+const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp: McpServerSpec[] = [SHOT_SERVER], directories: string[] = [], fork: string | null = null) => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-'));
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};

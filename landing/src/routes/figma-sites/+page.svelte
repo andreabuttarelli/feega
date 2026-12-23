@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { FIGMA_SITES_COMPARE, FIGMA_SITES_CTA, FIGMA_SITES_DEV, FIGMA_SITES_FAQ, FIGMA_SITES_FINE, FIGMA_SITES_HERO, FIGMA_SITES_HOME_HINT, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS, IMPORT_COMMAND } from '$lib/site/figma-sites';
+  import { FIGMA_SITES_COMPARE, FIGMA_SITES_CTA, FIGMA_SITES_FAQ, FIGMA_SITES_FINE, FIGMA_SITES_HERO, FIGMA_SITES_KEPT, FIGMA_SITES_META, FIGMA_SITES_STEPS } from '$lib/site/figma-sites';
   import { onMount } from 'svelte';
   import { detectOs, downloadFor, Os } from '$lib/site/desktop-download';
   import InstallMenu from '$lib/site/InstallMenu.svelte';
   import { faqJsonLd } from '$lib/site/structured-data';
   import ToolShell from '$lib/site/tools/ToolShell.svelte';
-  import CommandField from '$lib/site/CommandField.svelte';
   import Faq from '$lib/site/alternatives/Faq.svelte';
   import PixelField from '$lib/site/home/PixelField.svelte';
   import Pixel from '$lib/site/alternatives/Pixel.svelte';
@@ -38,9 +37,6 @@
     <p class="lead">{FIGMA_SITES_HERO.lead}</p>
     <div class="cta"><InstallMenu {download} place="figma_sites_hero" /></div>
     <p class="fine">{FIGMA_SITES_FINE}</p>
-    <p class="dev">{FIGMA_SITES_DEV}</p>
-    <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
-    <p class="fine">{FIGMA_SITES_HOME_HINT}</p>
   </section>
 
   <div class="compare">
@@ -80,8 +76,6 @@
     <h2>{FIGMA_SITES_CTA.heading}</h2>
     <p class="lead">{FIGMA_SITES_CTA.text}</p>
     <div class="cta"><InstallMenu {download} place="figma_sites" /></div>
-    <p class="dev">{FIGMA_SITES_DEV}</p>
-    <div class="command"><CommandField command={IMPORT_COMMAND} /></div>
   </section>
 </ToolShell>
 
@@ -126,19 +120,6 @@
     display: flex;
     justify-content: center;
     margin: 28px 0 0;
-  }
-
-  .command {
-    width: 100%;
-    max-width: 300px;
-    margin-top: 10px;
-    font-size: 14px;
-  }
-
-  .dev {
-    margin: 36px 0 0;
-    font-size: 14px;
-    color: rgb(255 255 255 / 0.55);
   }
 
   .compare {

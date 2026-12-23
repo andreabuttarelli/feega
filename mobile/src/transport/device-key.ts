@@ -1,5 +1,5 @@
-import { ed25519 } from '@noble/curves/ed25519.js';
 import { b64url, fromB64url } from '../seal/seal';
+import { sealCrypto } from '../seal/seal-crypto';
 
 export type SecretStore = {
   get: (key: string) => Promise<string | null>;
@@ -15,8 +15,8 @@ const encoder = new TextEncoder();
 const slot = (hostId: string) => `${KEY_PREFIX}${hostId}`;
 
 const keyOf = (secret: Uint8Array): DeviceKey => ({
-  publicKey: b64url(ed25519.getPublicKey(secret)),
-  sign: (text) => b64url(ed25519.sign(encoder.encode(text), secret))
+  publicKey: b64url(sealCrypto.ed25519Public(secret)),
+  sign: (text) => b64url(sealCrypto.ed25519Sign(secret, encoder.encode(text)))
 });
 
 export async function loadDeviceKey(store: SecretStore, hostId: string): Promise<DeviceKey> {
@@ -25,10 +25,10 @@ export async function loadDeviceKey(store: SecretStore, hostId: string): Promise
     return keyOf(kept);
   }
 
-  const { secretKey } = ed25519.keygen();
-  await store.set(slot(hostId), b64url(secretKey));
+  const secret = sealCrypto.ed25519Secret();
+  await store.set(slot(hostId), b64url(secret));
 
-  return keyOf(secretKey);
+  return keyOf(secret);
 }
 
 export const forgetDeviceKey = (store: SecretStore, hostId: string): Promise<void> => store.remove(slot(hostId));

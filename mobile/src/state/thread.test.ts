@@ -79,6 +79,13 @@ describe('permissions in a thread', () => {
     expect(items).toEqual([{ kind: ItemKind.Error, text: 'No login' }, { kind: ItemKind.Note, text: 'Compacted' }]);
   });
 
+  it('an unsent message is a row of its own, and trying again removes it', () => {
+    let items: Item[] = [{ kind: ItemKind.User, text: 'hi' }];
+    items = applyEvent(items, { kind: EventKind.Unsent, text: "Can't reach your computer." });
+    expect(items.at(-1)).toEqual({ kind: ItemKind.Error, text: "Can't reach your computer.", unsent: true });
+    expect(applyEvent(items, { kind: EventKind.Retried })).toEqual([{ kind: ItemKind.User, text: 'hi' }]);
+  });
+
   it('leaves the items alone for working and queue events', () => {
     const items: Item[] = [{ kind: ItemKind.User, text: 'x' }];
     expect(applyEvent(items, { kind: EventKind.Working, working: true })).toBe(items);

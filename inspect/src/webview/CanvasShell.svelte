@@ -15,7 +15,7 @@
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
   import { needsRetake, sharpScaleOf, type Shot } from './board-sharp';
   import { LOCATE_IN_VIEW } from './swarm-replay';
-  import { BRIDGE_READY, FREEZE, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW } from '../messages';
+  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
@@ -26,12 +26,17 @@
   import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, revealView, stepView, WORKABLE_ZOOM, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
   import { escapeHeldByLayer } from './escape-layer';
   import { Crossing, ScrollPhase, Wheel, isCrossing, isScrollKey, replayOn, type PageInput } from './page-input';
+  import AgentFlash, { type CanvasFlash } from './AgentFlash.svelte';
+  import type { DrawingPage } from './in-page';
+  import { showsAny } from './place-cameras';
   import { onDestroy, onMount, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
 
   type Props = {
-    flash?: { key: string; id: string; rect: { x: number; y: number; w: number; h: number } } | null;
+    flash?: CanvasFlash | null;
+    page?: DrawingPage | null;
+    onglide?: (gliding: boolean) => void;
     frames: F[];
     bounds: Bounds;
     startBounds?: Bounds;
@@ -52,6 +57,7 @@
     snug?: boolean;
     liveCap?: number;
     rests?: ((key: string) => boolean) | null;
+    moves?: (key: string) => boolean;
     maxLoading?: number;
     freezing?: Freezing;
     pinned?: string[];
@@ -93,12 +99,12 @@
     onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
     onshot?: (key: string, picture: string) => void;
     ondrawn?: (all: boolean) => void;
-    onheight?: (key: string, height: number) => void;
+    onheight?: (key: string, height: number, path?: string) => void;
     onpress?: (frame: F, event: PointerEvent) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, page = null, onglide = () => undefined, frames, bounds, startBounds, label, testid, moves = () => false, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -112,7 +118,7 @@
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
-  let view = $state<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
+  let view = $state.raw<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
   let touched = $state(untrack(() => startView) !== null);
   let fitted = false;
   let failed = $state<string[]>([]);
@@ -122,7 +128,7 @@
   let panning = $state(false);
   let shots = $state<Record<string, string>>({});
   let retiring = $state<string[]>([]);
-  let settledView = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
+  let settledView = $state.raw<CanvasView>({ scale: 1, x: 0, y: 0 });
   let budget = $state(BUDGET.wave);
   let lastSample = $state<Sample | null>(null);
   const cap = $derived(adaptive ? budget : liveCap);
@@ -254,6 +260,16 @@
     before = null;
     touched = back.touched;
     glideTo(back.view);
+  }
+
+  export function returnTo(kept: CanvasView | null) {
+    if (unmeasured() || !kept || !showsAny(bounds, kept, viewport)) {
+      fitStart();
+      return;
+    }
+    before = null;
+    touched = true;
+    view = kept;
   }
 
   export function fitStart() {
@@ -422,7 +438,7 @@
     if (touched && moving) {
       return;
     }
-    const next = liveSet(mayBeLive(frames.filter((f) => srcOf(f) !== null), liveOnly, trusted), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined, (key) => unanswered.includes(key));
+    const next = liveSet(mayBeLive(frames.filter((f) => srcOf(f) !== null), liveOnly, trusted), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined && !moves(key), (key) => unanswered.includes(key));
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }
@@ -606,6 +622,7 @@
   function hear(key: string, input: PageInput) {
     if (input.kind === ScrollPhase.Start || input.kind === ScrollPhase.End) {
       scrolling = input.kind === ScrollPhase.Start;
+      onglide(scrolling);
       return;
     }
     const el = frameEls[key];
@@ -728,7 +745,7 @@
       return;
     }
     const key = keyOfWindow(frameEls, event.source);
-    key !== null && onheight(key, event.data.documentHeight);
+    key !== null && onheight(key, event.data.documentHeight, event.data.path);
   }
 
   function onpainted(event: MessageEvent) {
@@ -736,7 +753,7 @@
       return;
     }
     const key = keyOfWindow(frameEls, event.source);
-    key !== null && event.data.documentHeight > 0 && onheight(key, event.data.documentHeight);
+    key !== null && event.data.documentHeight > 0 && onheight(key, event.data.documentHeight, event.data.path);
     if (key === null || !event.data.geometry) {
       key !== null && reveal(key);
       return;
@@ -770,6 +787,7 @@
     setTimeout(() => painted[key] === undefined && reveal(key), trusted(key) ? PAINT_FALLBACK_MS : 0);
     setTimeout(() => freeze(key), FREEZE_DELAY_MS);
     setTimeout(() => void shoot(key), FIRST_SHOT_DELAY_MS);
+    setTimeout(() => tell(key, HEIGHT_ASK), FIRST_SHOT_DELAY_MS);
   }
 
   function register(node: HTMLIFrameElement, key: string) {
@@ -980,7 +998,7 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key drawnOf(frame)}<iframe {...canvasFrame} use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} aria-label={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key || takesInput(frame.key)} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? (backdrops[frame.key] ?? PAGE_BACKING) : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        {#if flash?.key === frame.key}{#key flash.id}<div class="agent-flash" data-testid="agent-flash" style={`left:${flash.rect.x}px;top:${flash.rect.y}px;width:${flash.rect.w}px;height:${flash.rect.h}px`}></div>{/key}{/if}
+        {#if flash?.key === frame.key}{#key flash.id}<AgentFlash rect={flash.rect} selector={flash.selector} {page} />{/key}{/if}
         {#if !snug && still === null}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
         <button type="button" class="hit" class:passthrough={(panMode && liveShown(frame)) || editing === frame.key || takesInput(frame.key)} disabled={!hit.enabled} aria-label={hit.label} aria-description={hit.description} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
@@ -1006,31 +1024,6 @@
 </div>
 
 <style>
-  .agent-flash {
-    position: absolute;
-    z-index: 3;
-    pointer-events: none;
-    border-radius: var(--ui-radius-sm);
-    box-shadow:
-      0 0 0 2px #ff5100,
-      0 0 0 6px rgb(255 81 0 / 0.22);
-    animation: agent-flash 1.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
-  @keyframes agent-flash {
-    0% {
-      opacity: 0;
-      transform: scale(1.04);
-    }
-    18% {
-      opacity: 1;
-      transform: none;
-    }
-    100% {
-      opacity: 0;
-    }
-  }
-
   .canvas {
     --skeleton: color-mix(in srgb, var(--ui-text) 7%, transparent);
     position: absolute;

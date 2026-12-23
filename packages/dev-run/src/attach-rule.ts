@@ -23,11 +23,12 @@ export const ATTACH_RULE: Record<Framework, Row> = {
   [Framework.Gatsby]: ALLOWED,
   [Framework.Angular]: ALLOWED,
   [Framework.Cra]: ALLOWED,
+  [Framework.Expo]: LAUNCHER_ONLY,
   [Framework.Vite]: ALLOWED,
   [Framework.Generic]: ALLOWED
 };
 
-export const NO_ATTACH_MESSAGE = 'Astro/Nuxt: Feega must start the dev server to link elements to your source files. Stop your running server or let Feega start its own.';
+export const NO_ATTACH_MESSAGE = 'Astro, Nuxt and Expo: Feega must start the dev server to link elements to your source files. Stop your running server or let Feega start its own.';
 
 const REASON_TEXT: Record<AttachReason, string> = {
   [AttachReason.SourceLinkNeedsLauncher]: NO_ATTACH_MESSAGE

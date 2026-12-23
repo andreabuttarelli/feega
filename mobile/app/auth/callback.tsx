@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { linkOf } from '../../src/auth/callback-link';
 import { finish } from '../../src/auth/finish';
-import { color, face, space } from '../../src/theme';
+import { color, space, type } from '../../src/theme';
 import { Button, ButtonLook } from '../../src/ui/Button';
 
 export default function AuthCallback() {
@@ -23,13 +23,13 @@ export default function AuthCallback() {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.text}>{problem ?? 'signing you in…'}</Text>
-      {problem ? <Button label="Back to sign in" look={ButtonLook.Quiet} onPress={() => router.replace('/')} /> : null}
+      <Text style={styles.text}>{problem ?? 'Signing you in…'}</Text>
+      {problem ? <Button label="Back to sign in" look={ButtonLook.Secondary} onPress={() => router.replace('/')} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel, alignItems: 'center', justifyContent: 'center', gap: space.s4, padding: space.s6 },
-  text: { color: color.text, fontFamily: face.strong, fontSize: 15 }
+  screen: { flex: 1, backgroundColor: color.panel, alignItems: 'stretch', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.gutter },
+  text: type.label
 });

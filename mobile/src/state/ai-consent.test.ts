@@ -3,17 +3,14 @@ import { consentCopy, consentNeeded, granting, parseGranted, withdrawing } from 
 
 describe('consentNeeded', () => {
   it('asks before the first message to an agent', () => {
-    expect(consentNeeded({ provider: 'claude', granted: [], demo: false })).toBe(true);
+    expect(consentNeeded({ provider: 'claude', granted: [] })).toBe(true);
   });
 
   it('asks once per agent', () => {
-    expect(consentNeeded({ provider: 'claude', granted: ['claude'], demo: false })).toBe(false);
-    expect(consentNeeded({ provider: 'codex', granted: ['claude'], demo: false })).toBe(true);
+    expect(consentNeeded({ provider: 'claude', granted: ['claude'] })).toBe(false);
+    expect(consentNeeded({ provider: 'codex', granted: ['claude'] })).toBe(true);
   });
 
-  it('does not ask in the demo, where nothing is sent', () => {
-    expect(consentNeeded({ provider: 'claude', granted: [], demo: true })).toBe(false);
-  });
 });
 
 describe('consentCopy', () => {

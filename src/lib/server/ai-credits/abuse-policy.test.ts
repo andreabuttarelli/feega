@@ -24,11 +24,33 @@ describe('whether Feega models are offered at all', () => {
   });
 });
 
+describe('offering the models through the gateway', () => {
+  it.each([{ AI_GATEWAY_API_KEY: 'gw-key' }, { VERCEL: '1' }, { VERCEL_OIDC_TOKEN: 'oidc' }])('is on with the switch and %o, no Anthropic key needed', (auth) => {
+    expect(aiOffered({ [SWITCH_VAR]: '1', ...auth })).toBe(true);
+  });
+
+  it('is off with those but without the switch', () => {
+    expect(aiOffered({ AI_GATEWAY_API_KEY: 'gw-key', VERCEL: '1' })).toBe(false);
+  });
+});
+
 describe('the limits', () => {
   it('give a team more room than one person, and a day more than a minute', () => {
     expect(LIMITS.orgMinute).toBeGreaterThan(LIMITS.userMinute);
     expect(LIMITS.orgDay).toBeGreaterThan(LIMITS.userDay);
     expect(LIMITS.userDay).toBeGreaterThan(LIMITS.userMinute);
     expect(MAX_OUTPUT_TOKENS).toBeGreaterThan(0);
+  });
+});
+
+describe('models of other makers', () => {
+  const on = { FEEGA_AI_ENABLED: '1', AI_GATEWAY_API_KEY: 'k' };
+
+  it('are off unless FEEGA_AI_MODELS is all', async () => {
+    const { modelsOffered } = await import('./abuse-policy');
+
+    expect(modelsOffered(on)).toBe(false);
+    expect(modelsOffered({ ...on, FEEGA_AI_MODELS: 'all' })).toBe(true);
+    expect(modelsOffered({ FEEGA_AI_MODELS: 'all' })).toBe(false);
   });
 });

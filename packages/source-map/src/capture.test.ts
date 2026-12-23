@@ -277,7 +277,17 @@ describe('the bridge answering a capture', () => {
     const { up } = bridged(render);
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    expect(up).toContainEqual({ type: 'feega:painted', documentHeight: expect.any(Number), geometry: expect.objectContaining({ dpr: 1, scrollY: 0, scheme: 'light' }) });
+    expect(up).toContainEqual({ type: 'feega:painted', documentHeight: expect.any(Number), path: '/', geometry: expect.objectContaining({ dpr: 1, scrollY: 0, scheme: 'light' }) });
+  });
+
+  it('answers a height ask with the document height and the route', () => {
+    const { render } = renderer();
+    const { up, send } = bridged(render);
+    up.length = 0;
+
+    send({ type: 'feega:height-ask' });
+
+    expect(up).toContainEqual({ type: 'feega:height', documentHeight: expect.any(Number), path: '/' });
   });
 
   it('tells the parent the document height as it changes, even in a frame that never paints', async () => {
@@ -295,7 +305,7 @@ describe('the bridge answering a capture', () => {
     vi.advanceTimersByTime(1000);
     vi.useRealTimers();
 
-    expect(up.filter((m) => m.type === 'feega:height')).toEqual([{ type: 'feega:height', documentHeight: 900 }, { type: 'feega:height', documentHeight: 5400 }]);
+    expect(up.filter((m) => m.type === 'feega:height')).toEqual([{ type: 'feega:height', documentHeight: 900, path: '/' }, { type: 'feega:height', documentHeight: 5400, path: '/' }]);
   });
 
   it('replies with the picture and the id it was asked for', async () => {

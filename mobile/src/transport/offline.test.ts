@@ -78,4 +78,10 @@ describe('what the phone shows when the computer cannot be reached', () => {
     expect((await offline.history('t1')).length).toBeLessThanOrEqual(60);
     expect((await offline.history('t1')).at(-1)).toEqual(item('i79'));
   });
+
+  it('does not say there are no proposals when it simply cannot reach the computer', async () => {
+    const offline = new OfflineTransport(await Snapshots.open({ load: async () => null, save: async () => undefined }), null);
+
+    await expect(offline.proposals()).rejects.toThrow("Can't reach your computer.");
+  });
 });

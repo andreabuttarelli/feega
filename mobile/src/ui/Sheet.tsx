@@ -2,7 +2,7 @@ import { ChevronLeft, X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { color, face, font, radius, space } from '../theme';
+import { TAP, color, radius, space, type } from '../theme';
 
 export enum SheetSize {
   Short = 'short',
@@ -24,11 +24,11 @@ export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children
           <View style={styles.grabber} />
           <View style={styles.head}>
             {onBack && (
-              <Pressable style={styles.close} onPress={onBack} accessibilityRole="button" accessibilityLabel="Back">
+              <Pressable style={[styles.close, styles.back]} onPress={onBack} accessibilityRole="button" accessibilityLabel="Back">
                 <ChevronLeft size={20} color={color.text2} />
               </Pressable>
             )}
-            <Text style={styles.title} numberOfLines={1}>{title}</Text>
+            <Text style={styles.title} numberOfLines={2}>{title.toLowerCase()}</Text>
             <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
               <X size={18} color={color.text2} />
             </Pressable>
@@ -42,13 +42,16 @@ export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children
   );
 }
 
+const GRABBER_W = 36;
+
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.scrim },
-  sheet: { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, backgroundColor: color.dialog },
-  grabber: { alignSelf: 'center', width: 36, height: 4, marginTop: space.s2, borderRadius: radius.full, backgroundColor: color.lineStrong },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.s4, paddingRight: space.s2 },
-  title: { flex: 1, color: color.text, fontFamily: face.strong, fontSize: font.body, paddingVertical: space.s3 },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  body: { gap: space.s3, paddingHorizontal: space.s4, paddingTop: space.s1 }
+  sheet: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, backgroundColor: color.dialog },
+  grabber: { alignSelf: 'center', width: GRABBER_W, height: space.s1, marginTop: space.s2, borderRadius: radius.full, backgroundColor: color.lineStrong },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.gutter, paddingRight: space.s2 },
+  title: { ...type.title, flex: 1, paddingVertical: space.s3 },
+  close: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
+  back: { marginLeft: -space.s3 },
+  body: { paddingHorizontal: space.gutter, paddingBottom: space.s4 }
 });

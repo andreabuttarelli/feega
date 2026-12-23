@@ -7,7 +7,7 @@ import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
 import { jumpShown, nextFollowing } from '../state/follow';
 import { foldSteps } from '../state/fold-steps';
-import { whereOf } from '../state/runs';
+import { Place, whereOf } from '../state/runs';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
 import { useDraft } from '../state/draft-store';
 import { afterQueue, injected, type Pending } from '../state/pending';
@@ -22,7 +22,7 @@ import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import type { Choice } from '../state/new-chat';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
-import { color, font, radius, space } from '../theme';
+import { color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
 import { consentNeeded } from '../state/ai-consent';
 import { AgentsSheet } from './AgentsSheet';
@@ -56,6 +56,25 @@ import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
 
+enum AboveLine {
+  None,
+  Work,
+  Place,
+  Upgrade
+}
+
+const aboveLineOf = ({ working, inWorktree, saved }: { working: boolean; inWorktree: boolean; saved: boolean }): AboveLine => {
+  if (working) {
+    return AboveLine.Work;
+  }
+
+  if (!saved) {
+    return AboveLine.None;
+  }
+
+  return inWorktree ? AboveLine.Place : AboveLine.Upgrade;
+};
+
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
@@ -69,7 +88,6 @@ type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (stat
 
 export function ThreadView({ id, onThread, onStatus }: Props) {
   const transport = useTransport();
-  const { demo } = useApp();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -145,8 +163,9 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         return;
       }
 
-      event.kind === EventKind.Refused && event.of === 'ai-send' && takeBack.current();
-      setItems((current) => applyEvent(current, event));
+      const unsent = event.kind === EventKind.Refused && event.of === 'ai-send';
+      unsent && takeBack.current();
+      setItems((current) => applyEvent(current, unsent ? { kind: EventKind.Unsent, text: event.text } : event));
     });
   }, [transport, id, epoch]);
 
@@ -210,6 +229,16 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       detail,
       lastKey: String(items.length - 1),
       answer,
+      again: () => {
+        const text = draftNow.current.trim();
+        if (!text) {
+          return;
+        }
+
+        setItems((current) => applyEvent(current, { kind: EventKind.Retried }));
+        setDraft('');
+        void send(text);
+      },
       retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)),
       openChat: (chat: string) => router.push(`/thread/${chat}`),
       steps: folded.steps,
@@ -222,6 +251,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   const work = useWork(threads, id);
   const where = whereOf(id, work.runs);
+  const aboveLine = aboveLineOf({ working: work.items.length > 0, inWorktree: where.place === Place.Worktree, saved: id !== NEW_CHAT });
 
   const act = useWorkActions();
 
@@ -256,7 +286,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
 
   const send = async (text: string) => {
-    if (consentNeeded({ provider: chatProvider, granted: consent.granted, demo })) {
+    if (consentNeeded({ provider: chatProvider, granted: consent.granted })) {
       setConsenting(text);
 
       return;
@@ -301,7 +331,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown }));
     transport.send(id, text, { ...attach, pictures }).catch((error) => {
       setPending((current) => current.filter((one) => one.text !== text));
-      setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) }));
+      setItems((current) => applyEvent(current, { kind: EventKind.Unsent, text: String(error.message ?? error) }));
       takeBack.current();
     });
   };
@@ -323,7 +353,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
           data={rows}
           keyExtractor={(row) => row.key}
           contentContainerStyle={styles.list}
-          ItemSeparatorComponent={() => <View style={{ height: space.s3 }} />}
+          ItemSeparatorComponent={() => <View style={{ height: space.s4 }} />}
           renderItem={({ item: row }) => (
             <View style={styles.entry}>
               <ItemRow item={row.item} rowKey={row.key} />
@@ -353,9 +383,13 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       </RowContext.Provider>
       {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
-      {id !== NEW_CHAT && <UpgradeLine thread={id} setup={setup} />}
-      <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
-      {id !== NEW_CHAT && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
+      {aboveLine === AboveLine.Work && (
+        <View style={styles.gutter}>
+          <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
+        </View>
+      )}
+      {aboveLine === AboveLine.Place && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
+      {aboveLine === AboveLine.Upgrade && <UpgradeLine thread={id} setup={setup} />}
       <Composer
         value={draft}
         onChange={setDraft}
@@ -413,8 +447,9 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
   listBox: { flex: 1 },
-  list: { padding: space.s4 },
+  list: { paddingHorizontal: space.gutter, paddingVertical: space.s4 },
+  gutter: { paddingHorizontal: space.gutter },
   entry: { gap: space.s2 },
-  jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile, borderWidth: 1, borderColor: color.lineStrong },
-  working: { paddingTop: space.s3, color: color.text3, fontSize: font.md },
+  jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile },
+  working: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.label },
 });

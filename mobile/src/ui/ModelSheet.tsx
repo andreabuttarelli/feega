@@ -72,14 +72,14 @@ export function ModelSheet({ thread, setup, agentName, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s2, paddingLeft: space.s3, borderRadius: radius.group, backgroundColor: color.onlineRing },
-  lineText: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.sub, paddingVertical: space.s3 },
+  line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s2, paddingLeft: space.s3, borderRadius: radius.lg, backgroundColor: color.accentSoft },
+  lineText: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.body, paddingVertical: space.s3 },
   action: { minHeight: TAP, minWidth: TAP, paddingHorizontal: space.s3, alignItems: 'center', justifyContent: 'center' },
-  actionText: { color: color.online, fontFamily: face.strong, fontSize: font.sub },
-  dismiss: { color: color.text3, fontFamily: face.body, fontSize: font.md },
-  segments: { flexDirection: 'row', padding: 3, borderRadius: radius.lg, backgroundColor: color.panel },
-  segment: { flex: 1, height: TAP, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },
+  actionText: { color: color.text, fontFamily: face.strong, fontSize: font.body },
+  dismiss: { color: color.text2, fontFamily: face.body, fontSize: font.label },
+  segments: { flexDirection: 'row', padding: space.s1, borderRadius: radius.lg, backgroundColor: color.panel },
+  segment: { flex: 1, height: TAP, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   active: { backgroundColor: color.tile },
-  segmentText: { color: color.text2, fontSize: font.md },
-  activeText: { color: color.text, fontWeight: '600' }
+  segmentText: { color: color.text2, fontFamily: face.body, fontSize: font.label },
+  activeText: { color: color.text, fontFamily: face.strong }
 });

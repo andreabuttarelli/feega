@@ -1,35 +1,58 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { color, face, font, radius, space } from '../theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { TAP, color, face, radius, space, type } from '../theme';
 
 export enum ButtonLook {
   Primary = 'primary',
-  Quiet = 'quiet',
-  Link = 'link'
+  Light = 'light',
+  Secondary = 'secondary',
+  Plain = 'plain',
+  Danger = 'danger'
 }
 
 type Look = { box: object; text: object };
 
-const LABEL = { fontFamily: face.strong, fontSize: font.body };
-
 const LOOKS: Record<ButtonLook, Look> = {
-  [ButtonLook.Primary]: { box: { height: 44, backgroundColor: color.primary }, text: { ...LABEL, color: color.primaryInk } },
-  [ButtonLook.Quiet]: { box: { height: 44, backgroundColor: color.tile }, text: { ...LABEL, color: color.text } },
-  [ButtonLook.Link]: { box: { height: 32 }, text: { ...LABEL, fontFamily: face.body, fontSize: font.md, color: color.text2 } }
+  [ButtonLook.Primary]: { box: { backgroundColor: color.primary }, text: { color: color.primaryInk } },
+  [ButtonLook.Light]: { box: { backgroundColor: color.paper }, text: { color: color.paperInk } },
+  [ButtonLook.Secondary]: { box: { backgroundColor: color.tile }, text: { color: color.text } },
+  [ButtonLook.Plain]: { box: { paddingHorizontal: space.s3 }, text: { color: color.text2 } },
+  [ButtonLook.Danger]: { box: { backgroundColor: color.tile }, text: { color: color.statusInk } }
 };
 
-type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode };
+export enum ButtonSize {
+  Regular = 'regular',
+  Large = 'large'
+}
 
-export function Button({ label, onPress, look = ButtonLook.Primary, disabled = false, icon }: Props) {
+const LARGE_HEIGHT = 56;
+
+type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode; size?: ButtonSize };
+
+export function Button({ label, onPress, look = ButtonLook.Primary, disabled = false, icon, size = ButtonSize.Regular }: Props) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.base, LOOKS[look].box, disabled && styles.disabled]}>
-      {icon}
-      <Text style={LOOKS[look].text as never}>{label}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.base, size === ButtonSize.Large && styles.large, LOOKS[look].box, pressed && styles.pressed, disabled && styles.disabled]}
+    >
+      {icon ? <View style={styles.icon}>{icon}</View> : null}
+      <Text style={[styles.label, LOOKS[look].text, disabled && styles.disabledText]}>{label}</Text>
     </Pressable>
   );
 }
 
+const ICON_BOX = 20;
+const PRESSED_OPACITY = 0.7;
+
 const styles = StyleSheet.create({
-  base: { borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4, flexDirection: 'row', gap: space.s2 },
-  disabled: { opacity: 0.4 }
+  base: { minHeight: TAP + space.s1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
+  large: { minHeight: LARGE_HEIGHT },
+  icon: { position: 'absolute', left: space.s4, width: ICON_BOX, alignItems: 'center' },
+  label: { ...type.body, fontFamily: face.strong },
+  pressed: { opacity: PRESSED_OPACITY },
+  disabled: { backgroundColor: color.tile },
+  disabledText: { color: color.text3 }
 });

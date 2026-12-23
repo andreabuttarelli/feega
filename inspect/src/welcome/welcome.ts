@@ -27,6 +27,7 @@ export enum Phase {
 
 export enum Stage {
   Goals = 'goals',
+  Origin = 'origin',
   Consent = 'consent'
 }
 
@@ -42,9 +43,9 @@ export type AllMade = Partial<Record<StepId, Made[]>>;
 
 export type Missing = Partial<Record<StepId, number>>;
 
-export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: AllMade; error?: string };
+export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: AllMade; askOrigin: boolean; error?: string };
 
-export const FRESH: Welcome = { phase: Phase.New, scanned: false, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {} };
+export const FRESH: Welcome = { phase: Phase.New, scanned: false, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {}, askOrigin: false };
 
 type GoalSpec = { label: string; detail: string; place: Place; step: StepId | null; fits: (facts: Facts) => boolean; tryLabel: string; tryText: string };
 
@@ -74,16 +75,16 @@ export const GOALS: Record<Goal, GoalSpec> = {
     tryText: 'Click a screen on the map and ask me what a new visitor would find hard there.'
   },
   [Goal.Boards]: {
-    label: 'Free design and marketing',
-    detail: 'A board with your colours, fonts and components',
+    label: 'Design freely',
+    detail: 'Moving posts in your colours, on a free board',
     place: Place.Board,
     step: StepId.Board,
     fits: () => true,
     tryLabel: 'Open the board',
-    tryText: 'Click the announcement on the board and ask me for another version next to it.'
+    tryText: 'Double click the title of a post and write your own. Click its picture to change colours and speed on the right.'
   },
   [Goal.Data]: {
-    label: 'Work with data and tables',
+    label: 'Work with data',
     detail: 'See the data of the project, or bring in a CSV',
     place: Place.Data,
     step: StepId.Data,
@@ -114,7 +115,7 @@ export const STEPS: Record<StepId, StepSpec> = {
     label: (facts) => (flowsIn(facts) === 1 ? 'Map the main path in Flows' : `Map ${flowsIn(facts)} main paths in Flows`),
     missing: (count) => (count === 1 ? '1 flow is missing' : `${count} flows are missing`)
   },
-  [StepId.Board]: { folder: '.feega/boards/', count: ONE, label: () => 'Make a board with your colours, fonts and components', missing: () => 'The board is missing' },
+  [StepId.Board]: { folder: '.feega/boards/', count: ONE, label: () => 'Make a board of posts with your colours, font and components', missing: () => 'The board is missing' },
   [StepId.Data]: {
     folder: '.feega/views/',
     count: ({ dataFiles }) => (dataFiles.length ? 1 : 0),
@@ -137,6 +138,28 @@ export function stepsFor(goals: Goal[], facts: Facts, wish: string): Step[] {
 
     return [{ id: step, label: label(facts, wish.trim()), folder, count: count(facts) }];
   });
+}
+
+export const SURPRISE = 'surprise';
+
+export type Surprise = { steps: Step[]; goals: Goal[]; why: string };
+
+const MANY_PAGES = 3;
+
+type Reason = { goal: Goal; fits: (facts: Facts) => boolean; why: (facts: Facts) => string };
+
+const ALSO: Reason[] = [
+  { goal: Goal.Paths, fits: (facts) => GOALS[Goal.Paths].fits(facts) && facts.pages.length >= MANY_PAGES, why: ({ pages }) => `a map of the main paths, because the app has ${pages.length} pages` },
+  { goal: Goal.Data, fits: ({ dataFiles }) => dataFiles.length > 0, why: ({ dataFiles }) => `a table, because I found ${dataFiles[0]}` },
+  { goal: Goal.Paths, fits: GOALS[Goal.Paths].fits, why: () => 'a map of the main path' }
+];
+
+export function surpriseFor(facts: Facts): Surprise {
+  const also = ALSO.find(({ fits }) => fits(facts));
+  const goals = [Goal.Boards, ...(also ? [also.goal] : [])];
+  const steps = goals.flatMap((goal) => stepsFor([goal], facts, ''));
+
+  return { goals, steps, why: `I'll make a board of posts in your style${also ? `, then ${also.why(facts)}` : ''}.` };
 }
 
 const counted = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`;

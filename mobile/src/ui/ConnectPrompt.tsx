@@ -1,28 +1,22 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { NoChatsAction, noChats } from '../state/no-chats';
-import { color, face, space } from '../theme';
-import { Button, ButtonLook } from './Button';
+import { EmptyState } from './kit/States';
 
-const ACTION: Record<NoChatsAction, { label: string; route: '/thread/new' | '/connect' }> = {
-  [NoChatsAction.StartChat]: { label: 'Start a chat', route: '/thread/new' },
-  [NoChatsAction.ConnectComputer]: { label: 'Connect a computer', route: '/connect' }
+const LABEL: Record<NoChatsAction, string> = {
+  [NoChatsAction.StartChat]: 'Start a chat',
+  [NoChatsAction.ConnectComputer]: 'Get started',
+  [NoChatsAction.TryAgain]: 'Try again'
 };
 
 export function ConnectPrompt() {
-  const { connected } = useApp();
-  const { note, action } = noChats(connected);
+  const { connected, linked, reconnect } = useApp();
+  const { title, note, action } = noChats({ connected, online: linked.some((link) => link.online) });
+  const RUN: Record<NoChatsAction, () => void> = {
+    [NoChatsAction.StartChat]: () => router.push('/thread/new'),
+    [NoChatsAction.ConnectComputer]: () => router.push('/connect'),
+    [NoChatsAction.TryAgain]: reconnect
+  };
 
-  return (
-    <View style={styles.box}>
-      <Text style={styles.note}>{note}</Text>
-      <Button label={ACTION[action].label} look={ButtonLook.Primary} onPress={() => router.push(ACTION[action].route)} />
-    </View>
-  );
+  return <EmptyState title={title} note={note} action={{ label: LABEL[action], onPress: RUN[action] }} />;
 }
-
-const styles = StyleSheet.create({
-  box: { gap: space.s4, padding: space.s6, alignItems: 'stretch' },
-  note: { color: color.text2, fontFamily: face.body, fontSize: 15, lineHeight: 22, textAlign: 'center' }
-});

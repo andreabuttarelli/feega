@@ -33,13 +33,15 @@ Under 100 credits, the AI panel shows a low-balance notice with a button to your
 
 A cloud machine uses the same balance as the AI panel. While it runs it uses 20 credits an hour, charged by the minute. A machine that sleeps uses nothing. When the balance reaches zero, Feega commits your work in the project and stops the machine. You can keep working on your own computer for free.
 
-Pro includes 300 credits per editor each month. They are added when the subscription renews and do not carry over to the next month.
+Pro does not include credits. Credits come only from a credit plan or a pack you buy.
 
 ## How requests are sent and limited
 
 The editor starts a small relay on 127.0.0.1 for each chat. The agent talks to the relay with a random secret that lives only for that chat. Your account token is added by the relay on each request and never reaches the agent, its logs or its files.
 
 Credits are only spent from purchased plans and packs, never from free grants. Every workspace and every person has per-minute and per-day request limits, only listed models are sold, and the answer length is capped. A request you cancel is charged for what the model had already produced.
+
+Models marked ZDR are not stored by the provider. The others may keep data for a limited time under their own terms. None may train on it.
 
 If Feega is switched off on the server, it does not appear in the provider menu.
 

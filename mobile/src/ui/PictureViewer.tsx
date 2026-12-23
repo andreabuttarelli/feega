@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SentImage } from '../transport/types';
-import { color, face, font, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { usePicture } from './use-picture';
 
 const MAX_ZOOM = 5;
@@ -60,10 +60,10 @@ export function PictureViewer({ chat, images, start, onClose }: Props) {
     <Modal animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <View style={[styles.root, { paddingTop: top, paddingBottom: bottom }]}>
         <View style={styles.head}>
-          <Text style={styles.count} accessibilityLabel={`Picture ${at + 1} of ${images.length}`}>{images.length > 1 ? `${at + 1} of ${images.length}` : ''}</Text>
           <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close picture">
             <X size={22} color={color.text} />
           </Pressable>
+          <Text style={styles.count} accessibilityLabel={`Picture ${at + 1} of ${images.length}`}>{images.length > 1 ? `${at + 1} of ${images.length}` : ''}</Text>
         </View>
         <FlatList
           data={images}
@@ -81,11 +81,13 @@ export function PictureViewer({ chat, images, start, onClose }: Props) {
   );
 }
 
+const CLOSE_GLYPH_INSET = 11;
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000000' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingLeft: space.s4, paddingRight: space.s2 },
-  count: { color: color.text2, fontFamily: face.body, fontSize: font.md },
+  root: { flex: 1, backgroundColor: color.black },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingLeft: space.gutter - CLOSE_GLYPH_INSET, paddingRight: space.gutter },
+  count: { color: color.text2, fontFamily: face.body, fontSize: font.label },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   page: { alignItems: 'center', justifyContent: 'center' },
-  reason: { padding: space.s6, color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: 22, textAlign: 'center' }
+  reason: { padding: space.s6, color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b, textAlign: 'center' }
 });

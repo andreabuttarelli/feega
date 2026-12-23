@@ -1,6 +1,7 @@
 import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
+import { loadFlows } from './flow-files';
 import { browserTargets, externalShot } from './external-shot';
 import { bundledLauncher } from './bundled-launcher';
 import { replayVia } from './flow-agent';
@@ -74,7 +75,8 @@ import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening
 import { treesHost } from './parallel/trees-host';
 import { previews } from './parallel/previews';
 import { portAllocator } from './parallel/ports';
-import { PageBridge } from './dev-proxy';
+import { bindable, fileOrigins, originPorts } from './preview-origin';
+import { PageBridge, useOriginPorts } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
@@ -91,7 +93,12 @@ import { runnerOf } from './git-runner';
 import { scan } from './signals/scan';
 import { chatProposals } from './proposals/chat-route';
 import { overviewOf } from './proposals/overview';
-import { projectFacts } from './signals/signal-facts';
+import { fileBook } from './ask-first/book';
+import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
+import { swipesSession } from './swipes/session';
+import { sourceStamp } from './source-stamp';
+import { versioned } from './versioned';
+import { factsMemo, projectFacts } from './signals/signal-facts';
 import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record-sources';
 import { routineHost } from './routines/host';
 import { rowOf } from './routines/rows';
@@ -161,6 +168,7 @@ import { Layout, type Workspace } from './workspace-model';
 import { forget, remember, type Memo } from './orphans';
 import { ProjectChoice, Stored, type Platform } from './platform';
 import { stylingOf } from './styling';
+import { shellOf } from '../app-shell';
 import { textStyleOf } from './text-style';
 import { breakpointsOf } from './breakpoints';
 import { scalesOf } from './scales';
@@ -171,7 +179,7 @@ import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
 import { acpAgents, AcpId } from './ai/acp-agents';
-import { allows, Reach } from '../agents/agent-state';
+import { allows, Reach as AgentReach } from '../agents/agent-state';
 import { codexListed } from './ai/listed-models';
 import { aiUsage } from './ai/ai-usage';
 import { viewBlock } from './ai/view-block';
@@ -280,6 +288,7 @@ import { profileHost } from './onboarding-profile';
 import { welcomeHost, type SavedWelcome } from './welcome-host';
 import { Phase as WelcomePhase } from '../welcome/welcome';
 import { projectClues } from './welcome-clues';
+import { knownOf } from './welcome-known';
 import { inventoryOf } from './welcome-inventory';
 import { teamOf, usesAgents } from './team-choice';
 import { dataFacts } from './data/data-agent-host';
@@ -357,6 +366,7 @@ const COMPILE_TIMEOUT_MS = 5000;
 const WARM_COMPILE_TIMEOUT_MS = 60_000;
 const TREE_SERVER_DOWN = 'The dev server of this worktree did not start.';
 const PREVIEW_PORT_FIRST = 5400;
+const PREVIEW_ORIGINS_FILE = '.feega-preview-origins.json';
 const PREVIEW_PORT_COUNT = 100;
 const WATCHER_SEES_WRITE_MS = 400;
 
@@ -435,6 +445,7 @@ enum SignedVia {
 const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.NoPackage]: UsageKind.NoProject,
   [StartCause.NoScript]: UsageKind.FrameworkUnsupported,
+  [StartCause.MissingPackages]: UsageKind.DevServerFailed,
   [StartCause.InstallFailed]: UsageKind.DevServerFailed,
   [StartCause.InstallCancelled]: UsageKind.DevServerFailed,
   [StartCause.InstallSkipped]: UsageKind.DevServerFailed,
@@ -580,6 +591,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const served = new Map<string, Promise<Running | null>>();
   const refusals = new Map<string, string>();
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
+  platform.backupHome && useOriginPorts(originPorts({ book: fileOrigins(join(platform.backupHome, PREVIEW_ORIGINS_FILE)), free: bindable, log: (line) => platform.log(line) }));
   const previewPorts = portAllocator({ first: PREVIEW_PORT_FIRST, count: PREVIEW_PORT_COUNT, free: async (port) => !(await listening(port)) });
   const treePreviews = previews({
     ports: previewPorts,
@@ -715,7 +727,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     view: () => (viewNow ? viewBlock(viewNow) : null),
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm, smoke: smokeTest, published: npmVersions, bundledCli: npmBundledCli, updates: () => platform.settings()[SettingKey.AutoUpdateAgents] !== false }),
-    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting }))), platform.send(message)),
+    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
     images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
@@ -799,10 +811,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return refused;
   };
 
-  const post = (said: ViewMessage) => {
+  const post = async (said: ViewMessage): Promise<void> => {
     const message = named(said);
     lastServer = message.kind === ToView.Server ? message : lastServer;
-    return platform.send(message);
+    await platform.send(message);
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const awake = systemKeeper({
@@ -833,7 +845,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
   const captureOf = machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale);
   const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks);
-  void binding.ready().then((installed) => installed && binding.transcribe(new Int16Array(WARM_UP_SAMPLES)));
+  void binding.ready().then((installed) => (installed ? binding.transcribe(new Int16Array(WARM_UP_SAMPLES)) : undefined));
   const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: captureOf, transcribe, stream, post });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
@@ -859,6 +871,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let welcomePhase: WelcomePhase | null = null;
   usage?.begin();
 
+  const shellAt = async (dir: string) => shellOf(await readFile(join(dir, 'package.json'), 'utf8').catch(() => ''), await readdir(dir).catch(() => []));
+
   async function postSettings() {
     const framework = running?.plan.framework ?? 'unknown';
     const styling = await stylingOf(root, stylingChoice());
@@ -867,7 +881,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       usage?.track(UsageKind.ProjectDetected, { styling: styling === Styling.Tailwind ? 'tailwind' : 'plain_css' });
     }
     awake.poke();
-    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling } });
+    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling }, shell: await shellAt(join(root, running?.plan.appDir ?? '')) });
   }
 
   async function postSession() {
@@ -1195,7 +1209,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const sessionStart = new Date().toISOString();
   const toldDecisions = new Set<string>();
-  const chatProposalsNow = chatProposals({ root: () => root, route: () => route, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
+  const chatProposalsNow = chatProposals({ root: () => root, route: () => route ?? HOME_ROUTE, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
   const proposalAccepted = async (id: string) => {
     const out = await proposalsNow.accept(id);
     if (out.ok) {
@@ -1229,6 +1243,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await recordAnalytics(root, (await routesNow()).map((r) => r.route), run, Date.now());
   };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
+  const signalsMemo = factsMemo();
+  let projectVersion = () => 0;
   let signalsScanning = false;
   const signalsScanned = () => {
     if (signalsScanning) {
@@ -1237,7 +1253,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     signalsScanning = true;
     void analyticsRead()
       .catch(() => undefined)
-      .then(() => scan(root, (baseline) => projectFacts({ root, routes: async () => (await routesNow()).map((r) => r.route), git: runnerOf('git'), now: Date.now }, baseline), routinesNow.signals))
+      .then(() => scan(root, (baseline) => projectFacts({ root, routes: async () => (await routesNow()).map((r) => r.route), git: runnerOf('git'), now: Date.now, memo: signalsMemo, version: () => projectVersion() }, baseline), routinesNow.signals))
       .catch(() => undefined)
       .finally(() => (signalsScanning = false));
   };
@@ -1250,6 +1266,76 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     awakeBy(TurnSource.Routines, routines.map(({ id, running }) => ({ id, running, waiting: false })));
 
     return post({ kind: ToView.Routines, routines, problems: await routinesNow.problems(), note });
+  };
+  const outgoing = outboxOf({
+    root: () => root,
+    deliver: gmailDelivery(async (tool, args) => (platform.teams?.apps ? platform.teams.apps.runTool(tool, args) : { successful: false, error: 'Gmail is not connected' })),
+    now: Date.now,
+    newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
+  });
+  void outgoing.recover().catch(() => undefined);
+  const swipesNow = swipesSession({
+    root: () => root,
+    now: Date.now,
+    proposals: {
+      ready: () => proposalsNow.ready(),
+      shapes: async (ready) => (await overviewOf(root, ready, [])).shape,
+      accept: async (id) => {
+        const out = await proposalsNow.accept(id);
+        await showApp();
+        await pageVariantsShown();
+        await proposalsShown();
+
+        return out;
+      },
+      discard: async (id) => {
+        await proposalsNow.discard(id);
+        await showApp();
+        await pageVariantsShown();
+        await proposalsShown();
+      },
+      undo: async (id) => {
+        const out = await proposalsNow.undo(id);
+        await showApp();
+        await pageVariantsShown();
+        await proposalsShown();
+
+        return out;
+      }
+    },
+    runs: { list: () => runsNow?.list() ?? [], approve: async (id) => void (await runsNow?.approve(id)), reject: async (id) => void (await runsNow?.reject(id)) },
+    offers: { pending: async () => (await fileBook(() => root).load()).pending, heard: (agent, text) => asks.heard(agent, text) },
+    routines: async () => (await routinesNow.list()).map((view) => rowOf(view)),
+    flowFindings: async () => (await loadFlows(root, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding, box: flow.steps[finding.step]?.box ?? null }))),
+    outgoing,
+    task: async (agent, text) => {
+      const defs = await withTeam(root, firstProvider(), team);
+      const def = defs.find((each) => each.slug === agent || each.name === agent) ?? defs[0];
+      if (!def) {
+        throw new Error('No agent is set up to take this.');
+      }
+      await ai.task(def.slug, text, [], undefined);
+    },
+    openChat: (card) => post({ kind: ToView.SwipesChange, card })
+  });
+  const swipesShown = async () => post({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
+    const out = await work();
+    post({ kind: ToView.SwipesOutcome, rid, ok: out.ok, ...(out.ok ? {} : { reason: out.reason }) });
+    await swipesShown();
+  };
+  const outboxPrepared = async (ask: { chat: string; app: string; title: string; to: string; subject: string; body: string }) => {
+    if (ask.app !== OutboxApp.Gmail) {
+      return { outcome: 'refused' as const, note: 'Only Gmail messages can be prepared for now.' };
+    }
+    try {
+      await outgoing.prepare({ app: OutboxApp.Gmail, title: ask.title, to: ask.to, subject: ask.subject, body: ask.body, agent: (await ai.nameOf(ask.chat)) ?? 'agent' });
+    } catch (error) {
+      return { outcome: 'refused' as const, note: (error as Error).message };
+    }
+    void swipesShown();
+
+    return { outcome: 'prepared' as const, note: 'Ready for the user to approve in Swipe. It is not sent.' };
   };
   const routineRan = async (id: string) => {
     const run = await routinesNow.runNow(id);
@@ -1323,14 +1409,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.Routes, routes });
     }
   });
-  const routesNow = async () => runtime.overlay(await listRoutes(appRootNow()));
+  const routesListed = versioned<Awaited<ReturnType<typeof listRoutes>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
+  const routesNow = async () => runtime.overlay(await routesListed(() => listRoutes(appRootNow())));
   const usersOfFile = async (file: string) => {
     const appDir = running?.plan.appDir ?? '';
     return (await usages.usersOf(posix.join(appDir, file))).map((site) => posix.relative(appDir, site.file));
   };
-  const componentsNow = () => listComponents(appRootNow(), usersOfFile);
+  const componentsListed = versioned<Awaited<ReturnType<typeof listComponents>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
+  const componentsNow = () => componentsListed(() => listComponents(appRootNow(), usersOfFile));
   let componentScans = 0;
   const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => void runtime.touched(files).catch(() => undefined) });
+  projectVersion = live.version;
 
   async function routesShown(): Promise<void> {
     const at = root;
@@ -1349,14 +1438,26 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     void runtime.run(routes).catch(() => undefined);
   }
 
+  const componentsScanned = versioned<Awaited<ReturnType<typeof scanComponents>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
+  const examplesHeld = new WeakMap<object, Map<string, ReturnType<Awaited<ReturnType<typeof scanComponents>>['examplesOf']>>>();
+  const examplesCached = (scan: Awaited<ReturnType<typeof scanComponents>>, row: Parameters<Awaited<ReturnType<typeof scanComponents>>['examplesOf']>[0]) => {
+    const held = examplesHeld.get(scan) ?? new Map();
+    examplesHeld.set(scan, held);
+    const key = `${row.file}\0${row.name}`;
+    held.has(key) || held.set(key, scan.examplesOf(row));
+
+    return held.get(key)!;
+  };
+
   async function componentsShown() {
     const mine = ++componentScans;
-    const { rows, examplesOf } = await scanComponents(appRootNow(), usersOfFile);
+    const scan = await componentsScanned(() => scanComponents(appRootNow(), usersOfFile));
+    const { rows } = scan;
     live.componentsSent(rows);
     live.watch();
     await post({ kind: ToView.Components, components: rows });
     for (const row of rows) {
-      const examples = await examplesOf(row);
+      const examples = await examplesCached(scan, row);
       if (mine !== componentScans) {
         return;
       }
@@ -1618,8 +1719,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
-  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin) });
-  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
+  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin), rootOf: appRootNow });
+  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0, rootOf: appRootNow });
   const externalsShown = async (urls: string[]) => {
     const synced = await externalsNow.sync(urls);
     const fronted = externalsFront.active();
@@ -1759,6 +1860,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) },
     inventory: () => inventoryOf(root),
     clues: () => projectClues(root, workspace),
+    known: async () => knownOf({ root, figmaTokens: platform.stored<boolean>(Stored.FigmaTokens) }),
     dataFiles: async () => (await dataFacts(root).candidates()).filter(({ format }) => format !== 'markdown').map(({ path }) => path),
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
     talked: () => ai.talked(),
@@ -1901,6 +2003,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       memory: { write: agentMemory.write, list: agentMemory.list, search: chatsOnDisk.search },
       notify: { send: agentNotify },
+      outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
       delegate: { start: ai.delegate },
       apps: platform.teams?.apps,
@@ -2039,6 +2142,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const { written, skipped } = await edits.tokensImport(rows, tool);
       await edited(written, null);
       await showDesign();
+      written.ok && (await platform.store(Stored.FigmaTokens, true));
 
       return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
     }
@@ -2190,7 +2294,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await browserSession.attach();
     await postSettings();
     const at = root;
-    void routesNow().then((routes) => root === at && runtime.run(routes)).catch(() => undefined);
+    void routesNow().then((routes) => (root === at ? runtime.run(routes) : undefined)).catch(() => undefined);
   }
 
   function rebind(history: History) {
@@ -2732,7 +2836,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.WelcomeFinish]: () => void welcome.finish(),
     [ToHost.WelcomeClose]: () => void welcome.close(),
     [ToHost.OnboardingStep]: (m) => (usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
-    [ToHost.Support]: (m) => supportAct(m.item, m.by),
+    [ToHost.Support]: (m) => supportAct(m.item, m.opensIn),
     [ToHost.SkillHintDismiss]: dismissSkillHint,
     [ToHost.SkillHintNever]: neverSkillHint,
     [ToHost.ImageChoose]: imageChosen,
@@ -2795,7 +2899,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.BoardViewsSave]: (m) => flowsNow.saveView(m.entry),
     [ToHost.Externals]: (m) => externalsShown(m.urls),
     [ToHost.ExternalOffersList]: externalOffersShown,
-    [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
     [ToHost.LayoutSave]: (m) => flowsNow.saveLayout(m.layout),
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
@@ -2819,6 +2922,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ContentUndo]: (m) => contentNow().handle(m),
     [ToHost.ContentApprove]: (m) => contentNow().handle(m),
     [ToHost.ContentReject]: (m) => contentNow().handle(m),
+    [ToHost.ContentSchedule]: (m) => contentNow().handle(m),
+    [ToHost.ContentDraft]: (m) => contentNow().handle(m),
     [ToHost.ContentPolicy]: (m) => contentNow().handle(m),
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),
@@ -2893,6 +2998,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
+    [ToHost.SwipesList]: () => swipesShown(),
+    [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
+    [ToHost.SwipesRevert]: (m) => swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
+    [ToHost.SwipesChange]: (m) => swipesNow.change(m.card),
+    [ToHost.SwipesHush]: async (m) => {
+      await swipesNow.hush({ agent: m.agent, kind: m.cardKind });
+      await swipesShown();
+    },
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
       const file = await showable(root, m.path);
@@ -2969,9 +3082,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiQueueRemove]: (m) => ai.removeQueued(m.id, m.chat),
     [ToHost.DictateProbe]: () => void voice.probe(),
     [ToHost.VoiceAccept]: () => void voiceSetupNow.accept(),
-    [ToHost.DictateStart]: () => void voiceSetupNow.ready().then((ready) => ready && voice.start()),
+    [ToHost.DictateStart]: () => void voiceSetupNow.ready().then((ready) => (ready ? voice.start() : undefined)),
     [ToHost.DictateStop]: voice.stop,
-    [ToHost.TalkStart]: () => void voiceSetupNow.ready().then((ready) => ready && talk.start()),
+    [ToHost.TalkStart]: () => void voiceSetupNow.ready().then((ready) => (ready ? talk.start() : undefined)),
     [ToHost.TalkStop]: (m) => talk.stop(m.events),
     [ToHost.TalkCancel]: talk.cancel,
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat)),
@@ -3060,7 +3173,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return installed;
     }
 
-    return (await withTeam(root, firstProvider(), team)).some((each) => each.slug === slug && each.provider === agent && allows(each, Reach.StartsAlone));
+    return (await withTeam(root, firstProvider(), team)).some((each) => each.slug === slug && each.provider === agent && allows(each, AgentReach.StartsAlone));
   };
 
   let phoneTurn: Promise<unknown> = Promise.resolve();

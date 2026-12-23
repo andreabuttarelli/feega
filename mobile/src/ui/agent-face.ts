@@ -21,7 +21,7 @@ export const FACES: Record<string, FaceSpec> = {
 };
 
 const FACE_NAMES = Object.keys(FACES);
-const FILLS = [color.primary, color.online];
+const FILLS = [color.primary, color.agentBlue];
 const FNV_OFFSET = 2166136261;
 const FNV_PRIME = 16777619;
 const BALL_RADIUS = 20;

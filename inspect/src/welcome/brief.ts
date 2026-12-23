@@ -14,7 +14,7 @@ const HOW: Record<StepId, How> = {
   [StepId.Flows]: ({ count }) =>
     `Flows: save ${count === 1 ? '1 flow' : `${count} flows`} with feega_flow_save, one main path each, 2 to 4 steps. Read the page files first and use only labels that are written in them. Save each one as soon as it is ready.`,
   [StepId.Board]: () =>
-    'Board: call feega_boards start once, with the title "Start here". Feega lays the board out, you only choose what goes in: up to 8 colours of the project with short names, its font, up to 3 components that look good on their own with real props, and the words and colours of one announcement in the voice of this project. No made-up numbers, quotes or customers. Add and change nothing else on the board.',
+    'Board: call feega_boards start once, with the title "Start here". Feega lays the board out, you only choose what goes in: the name of the product and its square mark if there is an .svg one, whether the app looks dark or light, its one brand colour, three or four post titles of 3 to 5 words taken from its real copy with the same upper and lower case, up to 8 colours with short names, its font, and the one component that looks best on its own, with real props. No claims, numbers or names that are not in the app. Add and change nothing else on the board.',
   [StepId.Data]: (_, { dataFiles }) =>
     dataFiles.length
       ? `Data: call feega_view create once, with id "data" and this view: ${JSON.stringify(viewOf(dataFiles))}`

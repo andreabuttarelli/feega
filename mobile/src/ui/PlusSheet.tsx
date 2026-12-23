@@ -3,14 +3,14 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { openedPage } from '../state/open-page';
 import { Source, type PhotoRows } from '../state/photos';
-import { Chip, nameOfItem, routeOf, type Context } from '../state/context';
+import { Chip, itemsNote, nameOfItem, routeOf, type Context } from '../state/context';
 import { useTransport } from '../transport/context';
 import type { BoardItemRef, BoardRef } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
 import { ImportSheet } from './ImportSheet';
 import { ListStates } from './ListStates';
 import { Sheet, SheetSize } from './Sheet';
-import { SheetGroup, SheetNote, SheetRow } from './SheetRow';
+import { SheetGroup, SheetRow } from './SheetRow';
 import { useLoad } from './use-load';
 
 enum Screen {
@@ -59,7 +59,7 @@ function Boards({ onOpen }: { onOpen: (board: BoardRef) => void }) {
       {boards.data.length > 0 && (
         <SheetGroup>
           {boards.data.map((board) => (
-            <SheetRow key={board.id} lead={<LayoutGrid size={ICON} color={color.text2} />} title={board.title} note={`${board.items.length} items`} chevron onPress={() => onOpen(board)} />
+            <SheetRow key={board.id} lead={<LayoutGrid size={ICON} color={color.text2} />} title={board.title} note={itemsNote(board.items.length)} chevron onPress={() => onOpen(board)} />
           ))}
         </SheetGroup>
       )}
@@ -121,9 +121,7 @@ export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenC
                 selected={chips.some((chip) => chip.kind === Chip.Page)}
                 onPress={() => pickAndClose({ kind: Chip.Page, title: page.title, route: routeOf(page.url) })}
               />
-            ) : (
-              <SheetNote text="Open a page in the Page tab to add it as context." />
-            )}
+            ) : null}
             <SheetRow lead={<FileText size={ICON} color={color.text2} />} title="Files from the project" chevron onPress={() => setScreen(Screen.Files)} />
             <SheetRow lead={<LayoutGrid size={ICON} color={color.text2} />} title="A board or board item" chevron onPress={() => setScreen(Screen.Boards)} />
           </SheetGroup>
@@ -142,5 +140,5 @@ export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenC
 const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: space.s2, height: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.card },
   field: { flex: 1, height: 44, color: color.text, fontFamily: face.body, fontSize: font.body },
-  cap: { color: color.text3, fontFamily: face.strong, fontSize: font.sm, paddingTop: space.s2 }
+  cap: { color: color.text3, fontFamily: face.strong, fontSize: font.small, paddingTop: space.s2 }
 });

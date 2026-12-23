@@ -1,7 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { color, face, font, radius, space } from '../theme';
+import { color, space, type } from '../theme';
 
 export const TAP = 44;
 
@@ -15,7 +15,7 @@ export function SheetRow({ title, note, lead, selected = false, chevron = false,
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
         {note ? <Text style={styles.note} numberOfLines={2}>{note}</Text> : null}
       </View>
-      {selected ? <Check size={18} color={color.online} /> : null}
+      {selected ? <Check size={18} color={color.text} /> : null}
       {chevron ? <ChevronRight size={16} color={color.text3} /> : null}
     </Pressable>
   );
@@ -29,14 +29,16 @@ export function SheetLabel({ text }: { text: string }) {
   return <Text style={styles.label}>{text}</Text>;
 }
 
+const ROW_HEIGHT = TAP + space.s2;
+
 const styles = StyleSheet.create({
-  group: { gap: space.s2 },
-  empty: { color: color.text3, fontFamily: face.body, fontSize: font.sm, lineHeight: 21, textAlign: 'center', paddingVertical: space.s6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + 8, paddingHorizontal: space.s3, borderRadius: radius.group, backgroundColor: color.tile },
-  pressed: { backgroundColor: color.lineStrong },
+  group: { gap: 0 },
+  empty: { ...type.small, color: color.text3, paddingVertical: space.s4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: ROW_HEIGHT },
+  pressed: { opacity: 0.6 },
   disabled: { opacity: 0.5 },
-  text: { flex: 1, paddingVertical: space.s2, gap: 2 },
-  title: { color: color.text, fontFamily: face.body, fontSize: font.body },
-  note: { color: color.text3, fontFamily: face.body, fontSize: font.md, lineHeight: 18 },
-  label: { color: color.text3, fontFamily: face.strong, fontSize: font.sm, textTransform: 'uppercase', letterSpacing: 0.6, paddingTop: space.s2 }
+  text: { flex: 1, paddingVertical: space.s3, gap: space.s1 },
+  title: type.body,
+  note: { ...type.small, color: color.text3 },
+  label: { ...type.small, color: color.text3, paddingTop: space.s6, paddingBottom: space.s2 }
 });

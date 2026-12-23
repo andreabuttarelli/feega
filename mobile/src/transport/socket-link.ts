@@ -1,3 +1,4 @@
+import { Refusal, SEALED_OVERHEAD_BYTES, SEALED_PREFIX } from '../seal/seal';
 import { sealedSocket, type SealableSocket } from '../seal/sealed-socket';
 import type { HostLink } from './host';
 import { OwnerRefused, claimOwner } from './owner-claim';
@@ -8,16 +9,15 @@ type Wire = { kind: string; [key: string]: any };
 type Event = { data?: string };
 
 export const CONNECT_TIMEOUT_MS = 4000;
-export const HEARTBEAT_MS = 8000;
+export const HEARTBEAT_MS = 5000;
 const MISSED_BEATS = 3;
+export const SILENT_DROP_MS = HEARTBEAT_MS * MISSED_BEATS;
+export const CHECK_MS = 3000;
 const UNREACHABLE = 'Could not reach the computer.';
-const HOST_CHANGED = 'host-changed';
 const RELAY_MESSAGE_BYTES = 1024 * 1024;
-const SEALED_OVERHEAD_BYTES = 48;
-const SEALED_PREFIX_CHARS = 3;
 const BASE64_RATIO = 3 / 4;
-export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX_CHARS) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
-const STOPS_THE_SEARCH = new Set(['unknown-device', 'removed', 'bad-proof', 'bad-token', 'bad-key']);
+export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX.length) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
+const STOPS_THE_SEARCH = new Set(['unknown-device', 'removed', 'bad-proof', 'bad-token', 'bad-key', Refusal.HostTooOld]);
 
 export async function openSocket(target: SocketTarget): Promise<HostLink> {
   let failure: Error = new Error(UNREACHABLE);
@@ -55,6 +55,30 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       clearTimeout(timeout);
     };
 
+    const startBeat = () => {
+      beat && clearInterval(beat);
+      beat = setInterval(() => (Date.now() - lastHeard >= SILENT_DROP_MS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+    };
+
+    const watching = (on: boolean) => {
+      if (shut || !opened) {
+        return;
+      }
+
+      if (!on) {
+        beat && clearInterval(beat);
+        beat = null;
+
+        return;
+      }
+
+      let answered = false;
+      const hear = listen(() => (answered = true));
+      startBeat();
+      write({ kind: 'phone-ping' });
+      setTimeout(() => (hear(), !answered && !shut && drop()), CHECK_MS);
+    };
+
     const onClose = () => {
       if (shut) {
         return;
@@ -62,7 +86,8 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
 
       shut = true;
       stop();
-      opened ? closers.forEach((handle) => handle()) : reject(sealed?.refused?.() ? new PairingLost(HOST_CHANGED) : new Error(UNREACHABLE));
+      const refusal = sealed?.refusal?.();
+      opened ? closers.forEach((handle) => handle()) : reject(refusal ? new PairingLost(refusal) : new Error(UNREACHABLE));
     };
 
     const drop = () => {
@@ -86,6 +111,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       send: write,
       listen,
       close: drop,
+      watching,
       acks: target.phone !== undefined || target.owner !== undefined,
       ...(target.owner && target.seal && { limit: SEALED_PLAIN_LIMIT }),
       closed: (handle) => {
@@ -113,7 +139,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
           await claimOwner(target.owner.grant, { say: write, listen });
           stop();
           opened = true;
-          beat = setInterval(() => (Date.now() - lastHeard > HEARTBEAT_MS * MISSED_BEATS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+          startBeat();
           resolve(link());
         } catch (error) {
           shut = true;
@@ -137,7 +163,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
         stop();
         opened = true;
         target.phone.done(authed, url);
-        beat = setInterval(() => (Date.now() - lastHeard > HEARTBEAT_MS * MISSED_BEATS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+        startBeat();
         resolve(link());
       } catch (error) {
         shut = true;

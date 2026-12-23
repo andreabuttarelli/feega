@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ChangeRow, Source } from '../messages';
   import { ReviewState, VerdictKind } from '../messages';
-  import { diffStat, type FileDiff } from '../host/change-diff';
+  import { diffStat } from '../host/change-diff';
+  import type { FileDiff } from '../messages';
   import Code from '@lucide/svelte/icons/code';
   import FileText from '@lucide/svelte/icons/file-text';
   import Sparkles from '@lucide/svelte/icons/sparkles';

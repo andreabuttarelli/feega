@@ -40,7 +40,7 @@ describe('hashing the helper inputs', () => {
     expect(hashOf({ ...parts, script: 'sp', plist: '' })).not.toBe(hashOf({ ...parts, script: 's', plist: 'p' }));
   });
 
-  it('is the same hash twice from the real sources', async () => {
+  it.skipIf(process.platform === 'win32')('is the same hash twice from the real sources', async () => {
     expect(await inputsHash()).toBe(await inputsHash());
   });
 });

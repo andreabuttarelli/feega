@@ -2,7 +2,7 @@ import { ChevronRight, FilePen } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import type { Diff } from '../transport/types';
-import { color, font, radius, space } from '../theme';
+import { color, face, font, radius, space } from '../theme';
 import { DiffView } from './DiffView';
 import { Sheet, SheetSize } from './Sheet';
 
@@ -30,6 +30,6 @@ export function ChangesChip({ diffs }: { diffs: Diff[] }) {
 }
 
 const styles = StyleSheet.create({
-  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
-  label: { color: color.text2, fontSize: font.md }
+  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
+  label: { color: color.text2, fontFamily: face.body, fontSize: font.label }
 });

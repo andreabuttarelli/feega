@@ -176,9 +176,9 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     teamUrl: teamPageUrl(base),
     gatewayUrl: `${base}${GATEWAY_PATH}`,
     credits: async (): Promise<AiCredits> => {
-      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt } = await call<AiCredits>(Verb.Get, '/me/credits');
+      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt, edits } = await call<AiCredits>(Verb.Get, '/me/credits');
 
-      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }) };
+      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }), ...(edits && { edits }) };
     },
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
@@ -202,6 +202,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     teams: async () => (await call<{ orgs: Team[] }>(Verb.Get, '/orgs')).orgs,
     chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
+    hostTicket: (id: string) => call<{ ticket: string; expiresIn: number }>(Verb.Post, `/sessions/${id}/ticket`),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
     removeMember: (id: string, userId: string) => call<unknown>(Verb.Delete, `/sessions/${id}/members/${userId}`),
     heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),

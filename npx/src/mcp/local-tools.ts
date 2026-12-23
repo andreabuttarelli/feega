@@ -24,6 +24,7 @@ import { worktreeTools } from './worktree-tools';
 import { delegateTools } from './delegate-tools';
 import { memoryTools } from './memory-tools';
 import { notifyTools } from './notify-tools';
+import { outboxTools } from './outbox-tools';
 import { deployTools } from './deploy-tools';
 import { variantTools } from './variant-tools';
 import { proposalTools } from './proposal-tools';
@@ -172,6 +173,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...delegateTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...notifyTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
+    ...outboxTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...editTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...propTools((path, project, body) => answer(path, wantOf({ project }), body)),

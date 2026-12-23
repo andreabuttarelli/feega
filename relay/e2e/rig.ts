@@ -93,6 +93,10 @@ const AUDIENCES: Record<Claims['role'], Audience> = { host: Audience.Host, edito
 
 export const token = (sid: string, role: Claims['role'], sub = 'user-1', name = 'Ada', aud = AUDIENCES[role]) => signToken({ sid, role, sub, org: 'org-1', exp: nowS() + HOUR_S, name, aud }, SECRET);
 
+export const TICKET_TTL_S = 2;
+
+export const hostTicket = (sid: string) => signToken({ sid, role: 'host', sub: 'host-1', org: 'org-1', exp: nowS() + TICKET_TTL_S, sx: nowS() + HOUR_S, name: 'Host', aud: Audience.Host }, SECRET);
+
 export const ticket = (sid: string, role: Claims['role']) => token(sid, role, 'user-1', 'Ada', Audience.Auth);
 
 export type Reply = { status: number; headers: IncomingMessage['headers']; body: string };

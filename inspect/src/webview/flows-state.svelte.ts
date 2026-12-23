@@ -1,5 +1,5 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import { MASK, PictureStore, Reveal, insertedFlow, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
+import { MASK, PictureStore, Reveal, insertedFlow, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type ReplayReport, type Viewport } from '../host/flow-record';
 import { BranchKind, branchPlan, branchesOf, parentOf, replayBranch, replayFamily, unreachable, type Outcome } from './flow-branch';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
@@ -8,7 +8,7 @@ import { Fault, resultsOf, stepKey, type Failure, type Results } from './flow-st
 import { isLoginPath } from '../login-page';
 import { touchedFlows } from './flow-stale';
 import type { TestAccount } from '../host/test-account';
-import { mergeList, mergeRecord } from './three-way';
+import { mergeRecord } from './three-way';
 
 export enum RecordPhase {
   Idle = 'idle',
@@ -22,7 +22,6 @@ export type FlowsDeps = {
   usable: (png: string) => Promise<boolean>;
   record: (on: boolean) => void;
   save: (flow: Flow, images: FlowImage[], store?: PictureStore) => void;
-  saveNotes: (notes: Note[]) => void;
   saveLayout: (layout: FlowLayout) => void;
   driver: (viewport: Viewport) => ReplayDriver & { close: () => void };
   pageDriver: () => ReplayDriver;
@@ -58,8 +57,8 @@ function mergeLayout(local: FlowLayout, seen: FlowLayout, incoming: FlowLayout):
 }
 
 export function flowsState(deps: FlowsDeps) {
-  const seen = { notes: [] as Note[], layout: emptyFlowLayout() };
-  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], layout: emptyFlowLayout(), results: {} as Results, stale: [] as string[], replaying: null as string | null, account: null as TestAccount | null });
+  const seen = { layout: emptyFlowLayout() };
+  const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], layout: emptyFlowLayout(), results: {} as Results, stale: [] as string[], replaying: null as string | null, account: null as TestAccount | null });
 
   async function capture(index: number) {
     const png = await deps.shot();
@@ -290,21 +289,15 @@ export function flowsState(deps: FlowsDeps) {
 
       return true;
     },
-    show(flows: LoadedFlow[], notes: Note[], layout: FlowLayout = emptyFlowLayout(), account: TestAccount | null = null) {
+    show(flows: LoadedFlow[], layout: FlowLayout = emptyFlowLayout(), account: TestAccount | null = null) {
       state.flows = flows;
-      state.notes = mergeList($state.snapshot(state.notes), seen.notes, notes, (one) => one.id);
       state.layout = mergeLayout($state.snapshot(state.layout), seen.layout, layout);
-      seen.notes = notes;
       seen.layout = layout;
       state.account = account;
     },
     setLayout(layout: FlowLayout) {
       state.layout = layout;
       deps.saveLayout(layout);
-    },
-    setNotes(notes: Note[]) {
-      state.notes = notes;
-      deps.saveNotes(notes);
     },
     replay,
     retake,

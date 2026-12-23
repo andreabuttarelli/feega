@@ -84,4 +84,24 @@ describe('work that waits for the hand', () => {
 
     expect(heard).toEqual([true, false]);
   });
+
+  it('goes on with the work that waits when a watcher fails', () => {
+    vi.useFakeTimers();
+    const failed = vi.fn();
+    const calm = calmWatch({ now: () => 0, failed });
+    const work = vi.fn();
+    calm.watch((moving) => {
+      if (!moving) {
+        throw new Error('the canvas is gone');
+      }
+    });
+
+    calm.moved();
+    calm.run(work);
+    vi.advanceTimersByTime(CALM_MS + 50);
+
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(failed).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
 });

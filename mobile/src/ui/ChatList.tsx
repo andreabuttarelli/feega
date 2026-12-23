@@ -1,6 +1,6 @@
-import { Download, Search, X } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Download } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ageOf } from '../age';
 import { useApp } from '../app-state';
 import { Step, back, begin, chosen, deleting, type Flow } from '../state/chat-actions';
@@ -9,13 +9,13 @@ import { relativeTo } from '../state/project-path';
 import { isUnread } from '../state/seen';
 import { ChatStatus, LABEL, statusOf } from '../state/status';
 import { whoOf } from '../state/who';
-import { color, face, font, radius, space } from '../theme';
+import { TAP, color, face, radius, space, type } from '../theme';
 import { useTransport } from '../transport/context';
 import type { Thread } from '../transport/types';
 import { Avatar } from './Avatar';
-import { BackgroundLine } from './BackgroundLine';
 import { ChatMenuSheet, DeleteSheet, RenameSheet } from './ChatSheets';
 import { ConnectPrompt } from './ConnectPrompt';
+import { SearchField } from './kit/Inputs';
 import { ImportSheet } from './ImportSheet';
 import { StatusBanner } from './StatusBanner';
 import { SwipeRow } from './SwipeRow';
@@ -23,16 +23,16 @@ import { useRoster } from './use-crew';
 import { useSeen } from './use-seen';
 import { useWork, useWorkActions } from './use-work';
 
-const SEARCH_MAX_SCALE = 1.2;
 const LIST_POLL_MS = 4000;
 const SETTLE_MS = 500;
-const TAP = 44;
+const AVATAR = 40;
+const TOOLS_H = TAP + space.s1 + space.s3;
 
 const message = (error: unknown): string => String((error as Error)?.message ?? error);
 
-type Props = { selected: string | null; onPick: (id: string) => void };
+type Props = { selected: string | null; onPick: (id: string) => void; header?: ReactNode };
 
-export function ChatList({ selected, onPick }: Props) {
+export function ChatList({ selected, onPick, header }: Props) {
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
@@ -45,6 +45,10 @@ export function ChatList({ selected, onPick }: Props) {
   const seen = useSeen(all);
   const work = useWork(all, null);
   const act = useWorkActions();
+
+  const list = useRef<FlatList<Thread>>(null);
+  const [viewport, setViewport] = useState(0);
+  const tucked = useRef(false);
 
   const read = useCallback(() => transport.listThreads().then(setAll, () => undefined), [transport]);
 
@@ -92,14 +96,8 @@ export function ChatList({ selected, onPick }: Props) {
 
   const search = (
     <View style={styles.tools}>
-      <View style={styles.search}>
-        <Search size={16} color={color.text3} />
-        <TextInput style={styles.field} maxFontSizeMultiplier={SEARCH_MAX_SCALE} value={query} onChangeText={setQuery} placeholder="Search chats" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} returnKeyType="search" accessibilityLabel="Search chats" />
-        {query !== '' && (
-          <Pressable style={styles.clear} onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search">
-            <X size={16} color={color.text2} />
-          </Pressable>
-        )}
+      <View style={styles.fill}>
+        <SearchField value={query} onChange={setQuery} placeholder="Search chats" />
       </View>
       <Pressable style={styles.import} onPress={() => setImporting(true)} accessibilityRole="button" accessibilityLabel="Import conversation">
         <Download size={20} color={color.text} />
@@ -110,14 +108,18 @@ export function ChatList({ selected, onPick }: Props) {
   return (
     <>
       <FlatList
+        ref={list}
+        onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
+        onContentSizeChange={() => !tucked.current && viewport > 0 && ((tucked.current = true), list.current?.scrollToOffset({ offset: TOOLS_H, animated: false }))}
         data={rows}
         keyExtractor={(thread) => thread.id}
         keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.list, { minHeight: viewport + TOOLS_H }]}
         ListHeaderComponent={
           <>
-            <StatusBanner />
             {search}
-            <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
+            {header ? <View style={styles.scope}>{header}</View> : null}
+            <StatusBanner />
           </>
         }
         ListEmptyComponent={
@@ -127,7 +129,6 @@ export function ChatList({ selected, onPick }: Props) {
             <ConnectPrompt />
           )
         }
-        ItemSeparatorComponent={() => <View style={styles.sep} />}
         renderItem={({ item }) => {
           const who = whoOf(item, roster);
           const status = statusOf({ running: item.running, waiting: item.waiting ?? false });
@@ -142,11 +143,11 @@ export function ChatList({ selected, onPick }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={`${item.title}${unread ? ', unread' : ''}`}
               >
-                <Avatar name={who.seed} size={40} />
+                <Avatar name={who.seed} size={AVATAR} />
                 <View style={styles.body}>
                   <View style={styles.top}>
+                    <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
                     {unread && <View style={styles.dot} accessibilityLabel="Unread" />}
-                    <Text style={[styles.title, unread && styles.unreadTitle]} numberOfLines={1}>{item.title}</Text>
                     <Text style={styles.time}>{ageOf(item.updatedAt, Date.now())}</Text>
                   </View>
                   <Text style={status === ChatStatus.Idle ? styles.last : styles.running} numberOfLines={1}>{status === ChatStatus.Idle ? '' : `${LABEL[status]}. `}{relativeTo(item.cwd, item.last)}</Text>
@@ -166,22 +167,20 @@ export function ChatList({ selected, onPick }: Props) {
 }
 
 const styles = StyleSheet.create({
-  tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingHorizontal: space.s4, paddingBottom: space.s2 },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, paddingLeft: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
-  field: { flex: 1, minHeight: TAP, color: color.text, fontFamily: face.body, fontSize: font.body },
-  clear: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
-  import: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.input },
-  none: { color: color.text3, fontFamily: face.body, fontSize: font.sub, textAlign: 'center', padding: space.s6 },
+  list: { paddingHorizontal: space.gutter, paddingBottom: space.s8 },
+  scope: { paddingBottom: space.s1 },
+  fill: { flex: 1 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingBottom: space.s3 },
+  import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.input },
+  none: { ...type.body, color: color.text3, textAlign: 'center', padding: space.s6 },
   selected: { backgroundColor: color.card },
-  row: { flexDirection: 'row', gap: space.s3, padding: space.s4, minHeight: 72, backgroundColor: color.panel },
-  body: { flex: 1, gap: 2 },
+  row: { flexDirection: 'row', gap: space.s3, paddingVertical: space.s3, minHeight: TAP + space.s8, backgroundColor: color.panel },
+  body: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.online },
-  title: { color: color.text, fontFamily: face.strong, fontSize: 15, flex: 1 },
-  unreadTitle: { color: color.text },
-  time: { color: color.text3, fontFamily: face.body, fontSize: 12 },
-  last: { color: color.text2, fontFamily: face.body, fontSize: 14 },
-  running: { color: color.statusInk, fontFamily: face.body, fontSize: 14 },
-  meta: { color: color.text3, fontFamily: face.mono, fontSize: 11 },
-  sep: { height: 1, backgroundColor: color.divider, marginLeft: 68 }
+  dot: { marginLeft: space.s2, width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.accent },
+  title: { ...type.body, fontFamily: face.strong, flex: 1 },
+  time: { ...type.small, color: color.text3 },
+  last: { ...type.body, color: color.text2 },
+  running: { ...type.body, color: color.statusInk },
+  meta: { ...type.small, color: color.text3 }
 });

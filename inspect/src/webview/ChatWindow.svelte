@@ -18,7 +18,7 @@
   import RailTip from './RailTip.svelte';
   import { Edge, Side, moveBy, resizeRect, shiftOf, snapAt, type Rect } from './window-geometry';
 
-  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting'>;
+  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
   type Props = Shared & { win: ChatWindow; def: AgentDef | null; store: ChatState; rect: Rect; area: Rect; z: number; front: boolean; onfocus: () => void; onminimise: () => void; onexpand: () => void; onclose: () => void; onmove: (dx: number, dy: number) => void; onresize: (edge: Edge, dx: number, dy: number) => void; onwidth: (px: number) => void; ondock: (side: Side.Left | Side.Right) => void; onfloat: (at: { x: number; y: number }) => void; onsnap: (side: Side) => void; settings: boolean; onsettings: (open: boolean) => void; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: CloudAgent | null; onundo?: (id: string) => void };
 
   const DETACH_PX = 6;

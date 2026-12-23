@@ -1,6 +1,11 @@
 process.env.FEEGA_NO_AUTO_SETUP = '1';
+import { insideFrame } from '../../npx/test/aim.mjs';
+import { shellOf } from '../src/app-shell.ts';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
+import { loadFlows } from '../src/host/flow-files.ts';
+import { outbox as outboxOf } from '../src/host/swipes/outbox.ts';
+import { swipesSession } from '../src/host/swipes/session.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
 import { watchUnder } from '../src/host/variants-watch.ts';
 import { projectLive } from '../src/host/project-live.ts';
@@ -14,7 +19,7 @@ import { externalPages } from '../src/host/external-pages.ts';
 import { externalFront } from '../src/host/external-front.ts';
 import type { Attached } from '../src/attachments.ts';
 import { placeFiles } from '../src/host/ai/attachment-files.ts';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -157,7 +162,7 @@ const WEB = 'https://www.feega.app';
 const shownFiles = new Set<string>();
 
 export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsCloud, aiOverride?: AiOverride, options: PanelOptions = {}) {
-  const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
+  const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: (text: string) => void (process.env.PROBE && process.stdout.write(text)), installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
   if ('refused' in running) {
     throw new Error(running.refused);
   }
@@ -182,7 +187,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   }).listen(PANEL_PORT);
 
   const browser = await chromium.launch({ headless: process.env.HEADED !== '1', args: process.env.CHROME_ARGS?.split(' ').filter(Boolean) });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.DSF ?? 2) });
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
     page.on('pageerror', (e) => console.log('pageerror', e.stack?.slice(0, 600)));
@@ -251,7 +256,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     shown: async (routes) => void reply({ kind: ToView.Routes, routes })
   });
   const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback]));
-  const settingsShown = () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
+  const settingsShown = async () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling }, shell: shellOf(await readFile(join(appRoot, 'package.json'), 'utf8').catch(() => ''), await readdir(appRoot).catch(() => [])) });
   let closed = false;
   void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, { info: undefined, output: '', exit: null, upstream: running.upstream, attached: false }).forEach(reply) });
   const picks = new Map<number, (p: Pick | null) => void>();
@@ -268,6 +273,29 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     return reply({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(appRoot, proposals, await proposalsNow.decided()) });
   };
   const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
+  const swipeTasks: string[] = [];
+  const swipeRuns: never[] = [];
+  const swipeOffers: never[] = [];
+  const swipeOutbox = outboxOf({ root: () => appRoot, deliver: async () => ({ ok: true }), now: Date.now, newId: () => Math.random().toString(36).slice(2, 10) });
+  const swipesNow = swipesSession({
+    root: () => appRoot,
+    now: Date.now,
+    proposals: { ready: () => proposalsNow.ready(), shapes: async (ready) => (await overviewOf(appRoot, ready, [])).shape, accept: (id) => proposalsNow.accept(id), discard: (id) => proposalsNow.discard(id), undo: (id) => proposalsNow.undo(id) },
+    runs: { list: () => swipeRuns, approve: async () => undefined, reject: async () => undefined },
+    offers: { pending: async () => swipeOffers, heard: async () => ({ kind: 'none' }) as never },
+    routines: async () => [],
+    flowFindings: async () => (await loadFlows(appRoot, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding, box: flow.steps[finding.step]?.box ?? null }))),
+    outgoing: swipeOutbox,
+    task: async (agent, text) => void swipeTasks.push(`${agent}: ${text}`),
+    openChat: () => undefined
+  });
+  const swipesShown = async () => reply({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
+    const out = await work();
+    await proposalsShown();
+    reply({ kind: ToView.SwipesOutcome, rid, ok: out.ok, ...(out.ok ? {} : { reason: out.reason }) });
+    await swipesShown();
+  };
   const filesWatching = projectLive({ appRoot: () => appRoot, routes: async () => pageRoutes.overlay(await listRoutes(appRoot)), components: async () => [], post: (m) => void reply(m) });
   filesWatching.watch();
   const externals = externalPages({ bridgeDir: () => launcher });
@@ -502,6 +530,19 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.RoutinesList) {
       reply({ kind: ToView.Routines, routines: (await routines.list()).map(rowOf) });
+    }
+    if (m.kind === ToHost.SwipesList) {
+      await swipesShown();
+    }
+    if (m.kind === ToHost.SwipesRun) {
+      await swipesDecided(m.rid as string, () => swipesNow.run(m.card as never, m.decision as never));
+    }
+    if (m.kind === ToHost.SwipesRevert) {
+      await swipesDecided(m.rid as string, () => swipesNow.revert(m.card as never, m.decision as never));
+    }
+    if (m.kind === ToHost.SwipesHush) {
+      await swipesNow.hush({ agent: m.agent as string | undefined, kind: m.cardKind as never });
+      await swipesShown();
     }
     if (m.kind === ToHost.ProposalsList) {
       await proposalsShown();
@@ -962,7 +1003,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   });
 
   await page.goto(`http://${process.env.PANEL_HOST ?? '127.0.0.1'}:${PANEL_PORT}/${visitor ? '?content' : ''}`);
-  const frame = page.frameLocator('[data-testid=app-frame]');
+  const frame = insideFrame(page, page.locator('[data-testid=app-frame]'));
   if (options.startupSwitch) {
     await page.locator(`[data-testid=${options.startupSwitch}-mode]`).click();
   } else {
@@ -974,7 +1015,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   async function pickAt(selector: string): Promise<Pick | null> {
     const paged = (await page.locator(CANVAS_FRAME).count()) > 0;
-    const live = paged ? page.frameLocator(CANVAS_FRAME) : frame;
+    const live = paged ? insideFrame(page, page.locator(CANVAS_FRAME)) : frame;
     const target = await live.locator(selector).first().boundingBox();
     const frameBox = await page.locator(paged ? CANVAS_FRAME : '[data-testid=app-frame]').boundingBox();
     const scale = paged ? frameBox!.width / ((await page.locator(CANVAS_FRAME).evaluate((el: HTMLIFrameElement) => el.clientWidth)) || frameBox!.width) : 1;
@@ -1006,7 +1047,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
+  return { swipeTasks, swipeRuns, swipeOffers, swipeOutbox, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

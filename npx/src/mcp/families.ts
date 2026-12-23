@@ -143,7 +143,7 @@ export const FAMILIES: Family[] = [
     actions: {
       list: { tool: 'feega_board_list', hint: 'every board with its items: id, kind, position, size, author, content' },
       read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
-      start: { tool: 'feega_board_start', hint: 'the first board of a project, laid out by Feega from what you choose; needs title, colours, font, card and components' },
+      start: { tool: 'feega_board_start', hint: 'the first board of a project, laid out by Feega from what you choose; needs title, name, mood, accent, posts, colours, font and components' },
       create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
       add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the source in the framework of the project, see feega_board_list, sized by its width and height), or file for an image; optional x, y, w, h, author, nextTo (ids of items to sit beside: lands to their right). A saved frame answers with measured facts (small, cut or low contrast text): fix them and save again' },
       add_view: { tool: 'feega_board_view_add', hint: 'an app view: the running app in a state; needs board and route; optional device (phone, tablet, laptop, desktop), scroll (pixels, or {text} to scroll to the element with that text), steps ({kind, name} clicked or typed in order), name, nextTo (ids to sit beside). The answer lists steps held back because they submit a form or delete' },
@@ -249,6 +249,13 @@ export const FAMILIES: Family[] = [
       forget: { tool: 'feega_memory_forget', hint: 'remove a note you saved; needs match' },
       list: { tool: 'feega_memory_list', hint: 'the notes of a scope as they are in the file now' },
       search: { tool: 'feega_memory_search', hint: 'search past chats of the project, archived ones included; each hit has the transcript file and line to read; needs query' }
+    }
+  },
+  {
+    name: 'feega_outbox',
+    summary: 'Write an email for the user to approve in Swipe. Nothing is sent: it waits as a card and goes out only when the user says yes. Only inside a Feega agent chat.',
+    actions: {
+      prepare: { tool: 'feega_outbox_prepare', hint: 'needs title (plain words for the card, no tool names, paths or ids), to, subject and body; refused with the reason when the title is not plain or the address is wrong' }
     }
   },
   {

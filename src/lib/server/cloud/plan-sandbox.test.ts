@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ ofOrg: async () => null }) }));
 
-import { PlanState, SANDBOX_ALLOWANCE } from './plan';
+import { allowanceOf, PlanState, SANDBOX_ALLOWANCE, TrialMode } from './plan';
 
 describe('the sandbox allowance of each plan', () => {
   it('names an allowance for every plan state', () => {
@@ -28,5 +28,24 @@ describe('the sandbox allowance of each plan', () => {
     expect(paid.dailyHoursPerUser).toBeGreaterThan(free.dailyHoursPerUser);
     expect(paid.concurrentPerUser).toBeGreaterThan(free.concurrentPerUser);
     expect(paid.concurrentPerOrg).toBeGreaterThan(free.concurrentPerOrg);
+  });
+
+  describe('during the store trial', () => {
+    it('opens one machine at a time for the whole team, with the account age wait kept', () => {
+      const trial = allowanceOf(PlanState.SoloFree, TrialMode.On);
+
+      expect(trial).toMatchObject({ concurrentPerUser: 1, concurrentPerOrg: 1, onCloudPlan: true, skipsAccountAge: false });
+    });
+
+    it('changes nothing outside the trial', () => {
+      for (const state of Object.values(PlanState)) {
+        expect(allowanceOf(state, TrialMode.Off)).toEqual(SANDBOX_ALLOWANCE[state]);
+      }
+    });
+
+    it('never lowers a paid Cloud plan', () => {
+      expect(allowanceOf(PlanState.TeamPaid, TrialMode.On)).toEqual(SANDBOX_ALLOWANCE[PlanState.TeamPaid]);
+      expect(allowanceOf(PlanState.Bypass, TrialMode.On)).toEqual(SANDBOX_ALLOWANCE[PlanState.Bypass]);
+    });
   });
 });

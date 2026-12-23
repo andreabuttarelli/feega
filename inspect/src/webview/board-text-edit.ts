@@ -1,4 +1,5 @@
-import type { Pick, Source } from '../messages';
+import type { Pick } from '../messages';
+import { sourceText } from './page-bridge';
 
 export type TextSession = { frame: string | null };
 
@@ -11,8 +12,6 @@ export const textSessionIn = (frame: string | null): TextSession => ({ frame });
 
 export const textFateOf = (session: TextSession | null, frameNow: string | null): TextFate => (session === null || session.frame === frameNow ? TextFate.Write : TextFate.Moved);
 
-const sameSource = (a: Source, b: Source): boolean => a.file === b.file && a.line === b.line && a.col === b.col;
-
-export const pickOfText = (pick: Pick | null, source: Source): Pick | null => (pick && sameSource(pick.source, source) ? pick : null);
+export const pickOfText = (pick: Pick | null, source: string): Pick | null => (pick && sourceText(pick.source) === source ? pick : null);
 
 export const TEXT_MOVED_NOTICE = 'Not saved: the selection moved to another view while you typed';

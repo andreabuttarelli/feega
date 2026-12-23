@@ -64,7 +64,14 @@ function timeout(): { expired: Promise<never>; stop: () => void } {
 
 export const NOT_SIGNED_IN = 'Sign in to see your projects.';
 
-export const noteOf = (error: Error, online: boolean): string => {
+export enum EmptyAction {
+  Retry = 'retry',
+  SignIn = 'sign-in'
+}
+
+export const emptyActionOf = (note: string): EmptyAction => (note === NOT_SIGNED_IN ? EmptyAction.SignIn : EmptyAction.Retry);
+
+export const noteOf =(error: Error, online: boolean): string => {
   if (error.message === NOT_SIGNED_IN) {
     return NOT_SIGNED_IN;
   }

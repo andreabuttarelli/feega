@@ -129,7 +129,7 @@ describe('frames take the height of their captured page', () => {
   it('uses the captured height up to the cap and falls back to the device height', () => {
     expect(frames.filter((f) => f.route === '/').map((f) => f.height)).toEqual([2700, 3072, 2532]);
     expect(frames.find((f) => f.key === '/about::desktop')!.height).toBe(900);
-    expect(frames.find((f) => f.key === '/about::phone')!.height).toBe(700);
+    expect(frames.find((f) => f.key === '/about::phone')!.height).toBe(844);
   });
 
   it('sizes a row to its tallest frame and pushes the next row below it', () => {
@@ -199,6 +199,14 @@ describe('layoutCanvas packs pages into a wrapping grid', () => {
     expect(heights[Size.Desktop]).toBe(HEIGHT_CAP_FACTOR * SIZES[Size.Desktop].height!);
     expect(heights[Size.Phone]).toBe(HEIGHT_CAP_FACTOR * SIZES[Size.Phone].height!);
     expect(heights[Size.Tablet]).toBe(2000);
+  });
+
+  it('never shows a page shorter than its device', () => {
+    const { frames } = layoutCanvas(many(1), CANVAS_COLUMNS, { '/p0::desktop': 500, '/p0::phone': 300 }, WIDE);
+    const heights = Object.fromEntries(frames.map((f) => [f.size, f.height]));
+
+    expect(heights[Size.Desktop]).toBe(SIZES[Size.Desktop].height);
+    expect(heights[Size.Phone]).toBe(SIZES[Size.Phone].height);
   });
 
   it('keeps the real page height on the frame', () => {

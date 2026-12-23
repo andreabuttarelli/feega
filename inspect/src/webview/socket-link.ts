@@ -38,6 +38,16 @@ export function reconnectingLink<Out, In>({ connect, after, onState, receipts }:
     one.sent = true;
   }
 
+  function tell(handle: (message: In) => void, message: In) {
+    try {
+      handle(message);
+    } catch (error) {
+      setTimeout(() => {
+        throw error;
+      });
+    }
+  }
+
   function hear(text: string) {
     const message = JSON.parse(text) as In;
     const answered = receipts?.answered(message) ?? null;
@@ -45,7 +55,7 @@ export function reconnectingLink<Out, In>({ connect, after, onState, receipts }:
       kept = kept.filter(({ id }) => id !== answered);
       return;
     }
-    handlers.forEach((handle) => handle(message));
+    handlers.forEach((handle) => tell(handle, message));
   }
 
   function watch(current: SocketLike) {

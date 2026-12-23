@@ -2,7 +2,7 @@ import { Brain, ChevronDown, ChevronRight, Circle, CircleCheck, CircleDot } from
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ItemKind } from '../../transport/types';
-import { color, font, radius, space } from '../../theme';
+import { color, face, font, leading, radius, space } from '../../theme';
 import type { RowProps } from './env';
 
 export function ThoughtRow({ item }: RowProps<ItemKind.Thought>) {
@@ -22,7 +22,7 @@ export function ThoughtRow({ item }: RowProps<ItemKind.Thought>) {
 }
 
 const STATUS_ICON: Record<string, () => React.ReactNode> = {
-  completed: () => <CircleCheck size={15} color={color.done} />,
+  completed: () => <CircleCheck size={15} color={color.text2} />,
   in_progress: () => <CircleDot size={15} color={color.primary} />
 };
 
@@ -41,12 +41,12 @@ export function PlanRow({ item }: RowProps<ItemKind.Plan>) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.s2, paddingHorizontal: space.s3, paddingBottom: space.s2, borderRadius: radius.md, backgroundColor: color.input },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
-  label: { flex: 1, color: color.text3, fontSize: font.md },
-  thought: { color: color.text2, fontSize: font.md, lineHeight: 20, fontStyle: 'italic' },
-  cardTitle: { paddingTop: space.s3, color: color.text3, fontSize: font.sm },
+  card: { gap: space.s2, paddingHorizontal: space.s3, paddingBottom: space.s2, borderRadius: radius.sm, backgroundColor: color.input },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44 },
+  label: { flex: 1, color: color.text3, fontFamily: face.body, fontSize: font.label },
+  thought: { color: color.text2, fontFamily: face.body, fontSize: font.label, lineHeight: leading.b, fontStyle: 'italic' },
+  cardTitle: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.small },
   entry: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s2, minHeight: 28 },
-  entryText: { flex: 1, color: color.text, fontSize: font.md, lineHeight: 20 },
+  entryText: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.label, lineHeight: leading.b },
   done: { color: color.text3, textDecorationLine: 'line-through' }
 });

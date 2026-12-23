@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
-const MIGRATIONS = ['20261220120000_feega_ai_credits.sql', '20261222145000_feega_ai_credit_holds.sql', '20261223120000_feega_monthly_credits.sql', '20261224100000_credits_by_period.sql', '20261224110000_store_credits_by_period.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
+const MIGRATIONS = ['20261220120000_feega_ai_credits.sql', '20261222145000_feega_ai_credit_holds.sql', '20261223120000_feega_monthly_credits.sql', '20261224100000_credits_by_period.sql', '20261224110000_store_credits_by_period.sql', '20261225100000_store_trial_credits.sql', '20261225110000_trial_credits_machine_only.sql', '20261226100000_credits_new_product_only.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
 
 export const ORG = '11111111-1111-4111-8111-111111111111';
 
@@ -35,6 +35,7 @@ export type LedgerDb = {
   grantMonth: (credits: number, key: string, endsIn?: string) => Promise<boolean>;
   grantPeriod: (owed: number, key: string, periodKey: string, endsIn?: string) => Promise<boolean>;
   grantStore: (credits: number, transaction: string, endsIn: string, purchasedAgo: string) => Promise<boolean>;
+  grantTrial: (credits: number, transaction: string, endsIn: string) => Promise<string>;
   revoke: (key: string) => Promise<number>;
   reserve: (requestId: string, credits: number, model?: string) => Promise<string>;
   settle: (requestId: string, millicredits: number) => Promise<number>;
@@ -65,6 +66,7 @@ export async function openLedgerDb(): Promise<LedgerDb> {
     grantMonth: async (credits, key, endsIn = '20 days') => (await one<{ granted: boolean }>(db, 'select public.grant_monthly_credits($1, $2, $3, now() + $4::interval) as granted', [ORG, credits, key, endsIn])).granted,
     grantPeriod: async (owed, key, periodKey, endsIn = '20 days') => (await one<{ granted: boolean }>(db, 'select public.grant_monthly_credits($1, $2, $3, now() + $4::interval, $5) as granted', [ORG, owed, key, endsIn, periodKey])).granted,
     grantStore: async (credits, transaction, endsIn, purchasedAgo) => (await one<{ granted: boolean }>(db, 'select public.grant_store_credits($1, $2, $3, now() + $4::interval, now() - $5::interval) as granted', [ORG, credits, transaction, endsIn, purchasedAgo])).granted,
+    grantTrial: async (credits, transaction, endsIn) => (await one<{ outcome: string }>(db, 'select public.grant_store_trial_credits($1, $2, $3, now() + $4::interval) as outcome', [ORG, credits, transaction, endsIn])).outcome,
     revoke: async (key) => (await one<{ taken: number }>(db, 'select public.revoke_monthly_credits($1, 1, 1) as taken', [key])).taken,
     reserve: async (requestId, credits, model = 'machine') => (await one<{ outcome: string }>(db, 'select * from public.reserve_ai_credits($1, null, $2, $3, $4, $5, $6, $7, $8)', [ORG, requestId, model, credits, ...NO_LIMITS])).outcome,
     settle: async (requestId, millicredits) => (await one<{ taken: number }>(db, 'select public.settle_ai_credits($1, $2) as taken', [requestId, millicredits])).taken,

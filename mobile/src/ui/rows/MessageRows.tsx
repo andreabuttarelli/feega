@@ -3,7 +3,7 @@ import { SentKind, sentOf } from '../../state/sent';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ItemKind, type PermissionOption, type SentImage } from '../../transport/types';
-import { color, font, radius, space } from '../../theme';
+import { color, face, font, leading, radius, space } from '../../theme';
 import { DiffBlock } from '../DiffBlock';
 import { Artifacts } from '../Artifacts';
 import { Markdown } from '../Markdown';
@@ -83,16 +83,17 @@ export function NoteRow({ item }: RowProps<ItemKind.Note>) {
 }
 
 export function ErrorRow({ item, rowKey }: RowProps<ItemKind.Error>) {
-  const { lastKey, retry } = useRow();
+  const { lastKey, retry, again } = useRow();
+  const action = item.unsent ? { label: 'Try again', run: again } : { label: 'Retry', run: retry };
 
   return (
     <View style={styles.error} accessibilityRole="alert">
-      <CircleAlert size={14} color={color.orange} />
+      <CircleAlert size={14} color={color.statusInk} />
       <Text style={styles.errorText}>{item.text}</Text>
       {rowKey === lastKey && (
-        <Pressable style={styles.retry} onPress={retry} accessibilityRole="button" accessibilityLabel="Retry">
+        <Pressable style={styles.retry} onPress={action.run} accessibilityRole="button" accessibilityLabel={action.label}>
           <RotateCcw size={14} color={color.text} />
-          <Text style={styles.retryText}>Retry</Text>
+          <Text style={styles.retryText}>{action.label}</Text>
         </Pressable>
       )}
     </View>
@@ -140,30 +141,30 @@ export function PermissionRow({ item }: RowProps<ItemKind.Permission>) {
 
 const styles = StyleSheet.create({
   agent: { gap: space.s2 },
-  user: { alignSelf: 'flex-end', maxWidth: '90%', paddingVertical: space.s2, paddingHorizontal: space.s3, borderRadius: radius.md, backgroundColor: color.input },
-  sentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
-  sentChip: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 200, paddingVertical: 3, paddingHorizontal: space.s2, borderRadius: radius.full, backgroundColor: color.tile },
-  sentChipText: { color: color.text2, fontSize: font.xs },
-  sentImages: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
-  sentImage: { width: SENT_TILE, height: SENT_TILE, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: radius.group, backgroundColor: color.inputHover },
+  user: { alignSelf: 'flex-end', maxWidth: '88%', paddingVertical: space.s3, paddingHorizontal: space.s4, borderRadius: radius.lg, backgroundColor: color.input },
+  sentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2, marginBottom: space.s2 },
+  sentChip: { flexDirection: 'row', alignItems: 'center', gap: space.s1, maxWidth: 200, paddingVertical: space.s1, paddingHorizontal: space.s2, borderRadius: radius.full, backgroundColor: color.tile },
+  sentChipText: { color: color.text2, fontFamily: face.body, fontSize: font.small },
+  sentImages: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2, marginBottom: space.s2 },
+  sentImage: { width: SENT_TILE, height: SENT_TILE, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: radius.lg, backgroundColor: color.inputHover },
   sentPicture: { width: SENT_TILE, height: SENT_TILE },
-  sentReason: { padding: space.s2, color: color.text3, fontSize: font.xs, textAlign: 'center' },
-  userText: { color: color.text, fontSize: font.body, lineHeight: 24 },
-  note: { color: color.text3, fontSize: font.md, textAlign: 'center' },
-  preview: { gap: 6, padding: space.s2, borderRadius: radius.md, borderWidth: 1, borderColor: color.divider, backgroundColor: color.input },
-  route: { color: color.text3, fontSize: font.xs },
-  permission: { gap: space.s2, padding: space.s3, borderRadius: radius.group, borderWidth: 1, borderColor: color.primary, backgroundColor: color.statusBg },
-  askHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  askLabel: { color: color.statusInk, fontSize: font.sm },
-  askTitle: { color: color.text, fontSize: font.body, lineHeight: 22 },
+  sentReason: { padding: space.s2, color: color.text3, fontFamily: face.body, fontSize: font.small, textAlign: 'center' },
+  userText: { color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: leading.t },
+  note: { color: color.text3, fontFamily: face.body, fontSize: font.label, textAlign: 'center' },
+  preview: { gap: space.s2 },
+  route: { color: color.text3, fontFamily: face.body, fontSize: font.small },
+  permission: { gap: space.s2, padding: space.s3, borderRadius: radius.lg, backgroundColor: color.card },
+  askHead: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  askLabel: { color: color.statusInk, fontFamily: face.body, fontSize: font.small },
+  askTitle: { color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
   askButtons: { gap: space.s2 },
-  ask: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
+  ask: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },
   reject: { backgroundColor: color.tile },
-  rejectText: { color: color.text, fontSize: font.body, fontWeight: '600' },
+  rejectText: { color: color.text, fontSize: font.body, fontFamily: face.strong },
   allow: { backgroundColor: color.primary },
-  allowText: { color: color.primaryInk, fontSize: font.body, fontWeight: '600' },
-  error: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  errorText: { flex: 1, minWidth: '60%', color: color.orange, fontSize: font.md },
-  retry: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.tile },
-  retryText: { color: color.text, fontSize: font.md, fontWeight: '600' }
+  allowText: { color: color.primaryInk, fontSize: font.body, fontFamily: face.strong },
+  error: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s2 },
+  errorText: { flex: 1, minWidth: '60%', color: color.statusInk, fontFamily: face.body, fontSize: font.label },
+  retry: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.tile },
+  retryText: { color: color.text, fontSize: font.label, fontFamily: face.strong }
 });

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SUGGESTIONS, emptyLine } from '../state/empty-chat';
-import { color, face, font, radius, space } from '../theme';
+import { color, radius, space, type } from '../theme';
 import { Avatar } from './Avatar';
 import { TAP } from './SheetRow';
 
@@ -25,9 +25,9 @@ export function EmptyChat({ name, seed, onSuggest }: Props) {
 }
 
 const styles = StyleSheet.create({
-  box: { alignItems: 'center', gap: space.s4, paddingVertical: space.s8, paddingHorizontal: space.s4 },
-  line: { color: color.text2, fontFamily: face.body, fontSize: font.body, textAlign: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.s2 },
+  box: { alignItems: 'flex-start', gap: space.s4, paddingVertical: space.s8 },
+  line: { ...type.title, color: color.text },
+  chips: { gap: space.s2, alignItems: 'flex-start' },
   chip: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.tile },
-  chipText: { color: color.text, fontFamily: face.body, fontSize: font.sub }
+  chipText: type.body
 });

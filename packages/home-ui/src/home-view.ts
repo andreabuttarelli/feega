@@ -4,12 +4,11 @@ import { agoAt } from '../../desktop-ui/src/ago';
 import { frameworkIconPath } from '../../desktop-ui/src/framework-logo';
 import { LOGO_PATHS, type Logo } from '../../desktop-ui/src/logos';
 import { el, pill, run, type View } from './dom';
-import { IMPORT_URL_HINT, importUrlOf } from '../../../cli/lib/figma-sites/import-url';
 import { FolderEntry, HomeAction, type HomeHost, type HomeModel, type HomeRow, type NewProjectAsk } from './host';
 import { mark } from './mark';
 import { PIXELS, pixelSvg } from './pixel';
 
-export type HomeNav = { newProject: () => void; migrate: () => void; home: () => void };
+export type HomeNav = { newProject: () => void; home: () => void };
 
 export enum HeadActions {
   Shown = 'shown',
@@ -18,9 +17,9 @@ export enum HeadActions {
 
 export type HomeOptions = { kicker: string; lead: string | null; folder: FolderEntry; actions?: HeadActions };
 
-export type Draft = { stack: Stack; template: Template; name: string; parent: string; url: string };
+export type Draft = { stack: Stack; template: Template; name: string; parent: string };
 
-export const emptyDraft = (): Draft => ({ stack: Stack.ReactVite, template: Template.Landing, name: '', parent: '', url: '' });
+export const emptyDraft = (): Draft => ({ stack: Stack.ReactVite, template: Template.Landing, name: '', parent: '' });
 
 const STAGGER_MS = 50;
 const PUSH_NOTE = 'Push to GitHub to open in browser';
@@ -89,9 +88,6 @@ const newProjectCard = (nav: HomeNav, alone: boolean) =>
     el('div', {}, el('div', { class: 'name', text: 'new project' }), el('div', { class: 'hint', text: 'pick a framework and a template. feega sets it up and opens the editor.' }))
   );
 
-const migrateChip = (nav: HomeNav) =>
-  el('button', { class: 'chip migrate', on: nav.migrate, html: `${logoSvg('Figma')}<span>Figma Sites user? Export your site to your computer →</span>` });
-
 const typedField = (placeholder: string, field: string) => {
   const input = el('input', { class: 'text-input' }) as HTMLInputElement;
   input.placeholder = placeholder;
@@ -155,7 +151,6 @@ export const dashboardView = (model: HomeModel, host: HomeHost, nav: HomeNav, op
       'div',
       { class: 'dash' },
       el('div', { class: 'dash-head' }, el('div', {}, ...heading(options, 'projects'), ...lead), ...(actions.length ? [el('div', { class: 'actions' }, ...actions)] : [])),
-      el('div', { class: 'chip-row' }, migrateChip(nav)),
       el('div', { class: 'grid' }, el('div', { class: 'starts' }, newProjectCard(nav, alone), entry.openCard(host, alone)), ...model.rows.map(homeCard(host)))
     );
   }
@@ -212,49 +207,6 @@ export const newProjectView = (model: HomeModel, host: HomeHost, nav: HomeNav, o
       { class: 'dash' },
       el('div', { class: 'dash-head' }, el('div', {}, ...heading(options, 'new project')), pill('cancel', 'outline', nav.home)),
       el('div', { class: 'panel form' }, field('framework', frameworks), field('template', templates, el('div', { class: 'desc', text: templateHint(draft.template) })), field('name', name), field('folder', folder), el('div', { class: 'actions' }, pill('create project', 'primary', create)))
-    );
-  },
-  patch: () => undefined
-});
-
-const MARK_SIZE = 40;
-const MIGRATE_LEAD = 'Paste the address of your published site. Feega copies it into a project on your computer.';
-const MIGRATE_PLACEHOLDER = 'https://yoursite.figma.site';
-
-export const migrateView = (model: HomeModel, host: HomeHost, nav: HomeNav, options: HomeOptions, draft: Draft, rerender: () => void): View => ({
-  key: 'migrate',
-  build: () => {
-    draft.parent = draft.parent || model.documents;
-    const url = typedField(MIGRATE_PLACEHOLDER, 'url');
-    url.value = draft.url;
-    url.addEventListener('input', () => (draft.url = url.value));
-    const hint = el('div', { class: 'desc', text: '' });
-    const start = () => {
-      const address = importUrlOf(url.value);
-      if (!address) {
-        hint.textContent = IMPORT_URL_HINT;
-        url.focus();
-        return;
-      }
-      void host.migrate({ url: address, parent: draft.parent });
-    };
-    url.addEventListener('keydown', (event) => event.key === 'Enter' && start());
-    const folder = ENTRY[options.folder].parent(host, draft, rerender);
-
-    return el(
-      'div',
-      { class: 'dash' },
-      el(
-        'div',
-        { class: 'migrate-page' },
-        el('span', { class: 'migrate-logo', html: mark(MARK_SIZE) }),
-        el('h1', { class: 'display migrate-title', text: 'Move your Figma Sites project' }),
-        el('p', { class: 'lead', text: MIGRATE_LEAD }),
-        url,
-        hint,
-        el('div', { class: 'folder-row' }, el('span', { class: 'folder-label', text: 'Save to' }), folder),
-        el('div', { class: 'actions' }, pill('Import', 'primary', start), pill('Cancel', 'ghost', nav.home))
-      )
     );
   },
   patch: () => undefined

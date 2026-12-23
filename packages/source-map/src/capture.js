@@ -1,5 +1,6 @@
-import { SOURCE_ATTR } from './runtime.js';
+import { MARK_ATTR, SOURCE_ATTR } from './runtime.js';
 import { geometryOf } from './paint-signal.js';
+import { withSharpPosts } from './post-shader.js';
 
 export const CAPTURE = 'feega:capture';
 export const CAPTURED = 'feega:captured';
@@ -21,7 +22,7 @@ const backdropOf = (win) => {
 };
 
 const NOT_CLONEABLE = new Set(['VITE-ERROR-OVERLAY']);
-const cloneable = (node) => !NOT_CLONEABLE.has(node.nodeName);
+const cloneable = (node) => !NOT_CLONEABLE.has(node.nodeName) && node.hasAttribute?.(MARK_ATTR) !== true;
 
 const tabOptions = (win, request) => ({
   filter: cloneable,
@@ -82,7 +83,7 @@ export async function captureTab(win, request, render) {
   rebuildLayout(win);
   const element = selected(doc, request);
   const options = element ? { filter: cloneable, style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win, request);
-  const url = await withLoadedMedia(doc, () => render(element ?? doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options }));
+  const url = await withSharpPosts(doc, options.scale ?? NATURAL_SCALE, () => withLoadedMedia(doc, () => render(element ?? doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options })));
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;
 }
 
@@ -140,7 +141,7 @@ export async function captureFull(win, request, render) {
   const document = doc.documentElement.scrollHeight;
   const height = Math.min(document, request.maxHeight);
   const options = { filter: cloneable, width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
-  const url = request.bare ? '' : await withLoadedMedia(doc, () => render(doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options }));
+  const url = request.bare ? '' : await withSharpPosts(doc, request.scale ?? NATURAL_SCALE, () => withLoadedMedia(doc, () => render(doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options })));
 
   return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
 }

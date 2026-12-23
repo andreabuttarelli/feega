@@ -60,3 +60,18 @@ describe('a page the preview must always be able to reach', () => {
     expect(html).toContain(SCRIPT);
   });
 });
+
+describe('a page with a noscript notice', () => {
+  const PAGE = '<html><head></head><body><noscript>You need to enable JavaScript to run this app.</noscript><div id="root"></div></body></html>';
+
+  it('never reaches the frame', async () => {
+    const { html } = await pageThrough(PAGE);
+
+    expect(html).not.toContain('enable JavaScript');
+    expect(html).toContain('<div id="root"></div>');
+  });
+
+  it('is dropped by withBridge too', () => {
+    expect(withBridge(PAGE)).not.toContain('<noscript');
+  });
+});

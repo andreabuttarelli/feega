@@ -1,7 +1,7 @@
 import type { PhoneOutcome, PushEvent } from '../../../packages/share-protocol/src/push';
 import type { TeamApi } from './content/team-mode';
 import type { FigmaApi } from './figma-import';
-import type { AppsApi } from './apps-host';
+import type { AppToolsApi, AppsApi } from './apps-host';
 import type { GithubApi } from './github-account';
 import type { ProfileApi } from './onboarding-profile';
 import type { InviteApi } from './invite/invite-api';
@@ -21,7 +21,7 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   invite?: InviteApi;
   siteEdit?: TeamApi;
   figma?: FigmaApi;
-  apps?: AppsApi;
+  apps?: AppsApi & AppToolsApi;
   pageShares?: PageShareApi;
   pushPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
 };

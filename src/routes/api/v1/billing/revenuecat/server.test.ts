@@ -17,6 +17,7 @@ vi.mock('$lib/server/subscription/store-credits-db', () => ({
 
       return 'saved';
     },
+    sandboxCredits: async () => 0,
     revoke: async () => 0
   })
 }));
@@ -58,5 +59,17 @@ describe('POST /api/v1/billing/revenuecat', () => {
 
   it('answers 400 to a body that is not a RevenueCat event', async () => {
     expect((await call({ nope: 1 }, `Bearer ${SECRET}`)).status).toBe(400);
+  });
+
+  it('grants a sandbox purchase only to an org named in CREDITS_SANDBOX_ORG_IDS', async () => {
+    const sandbox = { event: { ...purchase.event, environment: 'SANDBOX' } };
+    await call(sandbox, `Bearer ${SECRET}`);
+    expect(grants).toHaveLength(0);
+
+    env.CREDITS_SANDBOX_ORG_IDS = ` ${ORG} `;
+    await call(sandbox, `Bearer ${SECRET}`);
+    env.CREDITS_SANDBOX_ORG_IDS = undefined;
+
+    expect(grants).toHaveLength(1);
   });
 });

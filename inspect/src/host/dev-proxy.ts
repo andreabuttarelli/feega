@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
+import { createServer, request as httpRequest, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
@@ -14,6 +14,7 @@ import { OPEN_EXTERNAL } from '../messages';
 import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
 import { rejectsRequest } from './local-guard';
+import type { OriginPorts } from './preview-origin';
 import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
@@ -27,6 +28,7 @@ const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
 const DROPPED = ['content-length', 'content-encoding', 'transfer-encoding', 'content-security-policy', 'content-security-policy-report-only', 'x-frame-options'];
 const HTTPS_PORT = 443;
 const HTTP_PORT = 80;
+const NOSCRIPT = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 const POLICY_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi;
 
 export type LoginListener = (path: string) => void;
@@ -47,7 +49,22 @@ export enum ProxyRole {
   External = 'external'
 }
 
-export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies };
+export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string };
+
+let originPorts: OriginPorts | null = null;
+
+export const useOriginPorts = (ports: OriginPorts | null) => void (originPorts = ports);
+
+async function listenOn(server: Server, wanted: number | null): Promise<void> {
+  const open = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      server.once('error', () => resolve(false));
+      server.listen(port, HOST, () => (server.removeAllListeners('error'), resolve(true)));
+    });
+  if (wanted === null || !(await open(wanted))) {
+    await open(0);
+  }
+}
 
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
 const BROWSER_PAGE_PATH = '/__feega/browser-sign-in';
@@ -77,7 +94,7 @@ const PLACEMENTS: { find: RegExp; place: (found: string) => string }[] = [
 ];
 
 export function withBridge(html: string): string {
-  const page = html.replace(POLICY_META, '');
+  const page = html.replace(POLICY_META, '').replace(NOSCRIPT, '');
   const placement = PLACEMENTS.find(({ find }) => find.test(page));
 
   return placement ? page.replace(placement.find, placement.place) : `${SCRIPT}${page}`;
@@ -587,7 +604,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     reply.on('end', async () => {
       const policy = remote ? reply.headers['content-security-policy'] : undefined;
       const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...feegaHeaders(FeegaServer.Proxy) };
-      const page = Buffer.concat(chunks).toString('utf8');
+      const page = Buffer.concat(chunks).toString('utf8').replace(NOSCRIPT, '');
       const stamped = linksInPreview(pageInProxy(await stamp(page).catch(() => page), externals), origins);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });
@@ -698,7 +715,7 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
     socket.on('error', () => upstream.destroy());
   });
 
-  await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
+  await listenOn(server, options.stable && originPorts ? await originPorts.portFor(options.stable) : null);
   const { port } = server.address() as { port: number };
   origins.preview = `http://${HOST}:${port}`;
   return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => ((gate.closed = true), server.closeAllConnections(), server.close()) };

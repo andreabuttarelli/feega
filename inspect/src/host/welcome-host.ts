@@ -1,6 +1,7 @@
 import { Onboarding } from '../messages';
 import type { AppClue } from '../welcome/app-clues';
 import { TALK_BRIEF, setupBrief } from '../welcome/brief';
+import { originDue, type Known } from '../welcome/origin';
 import { FRESH, GOALS, Phase, StepId, type Component, type Facts, type Goal, type Made, type Missing, type Step, type Welcome } from '../welcome/welcome';
 import type { OnboardingStore } from './onboarding';
 
@@ -8,7 +9,7 @@ export type Inventory = { flows: Made[]; boards: Made[]; views: Made[] };
 
 export type SavedWelcome = Pick<Welcome, 'phase' | 'goals' | 'steps' | 'wish' | 'facts'> & { before: Inventory };
 
-export type SetupAsk = { goals: Goal[]; steps: Step[]; facts: Facts; wish: string };
+export type SetupAsk = { goals: Goal[]; steps: Step[]; facts: Facts; wish: string; why?: string };
 
 export type WelcomeDeps = {
   onboarding: OnboardingStore;
@@ -16,6 +17,7 @@ export type WelcomeDeps = {
   inventory: () => Promise<Inventory>;
   clues: () => Promise<AppClue[]>;
   dataFiles: () => Promise<string[]>;
+  known: () => Promise<Omit<Known, 'asked'>>;
   components: () => Promise<Component[]>;
   drawn: () => Promise<unknown>;
   talked: () => boolean;
@@ -29,7 +31,8 @@ const EMPTY: Inventory = { flows: [], boards: [], views: [] };
 
 const CLOSED: Welcome = { ...FRESH, phase: Phase.Closed };
 
-const STARTED = 'On it. You can keep working while I do this.';
+const KEEP_WORKING = 'You can keep working while I do this.';
+const STARTED = `On it. ${KEEP_WORKING}`;
 const NOTHING_TO_WRITE = 'Nothing to set up for that. Your turn.';
 const LATER_ASKED = 'Later';
 const LATER_REPLY = 'Okay. Nothing was written. Ask me when you want it.';
@@ -53,6 +56,8 @@ export function outcomeOf(steps: Step[], before: Inventory, now: Inventory): Out
     { missing: {}, made: {} }
   );
 }
+
+const SURPRISE_ASKED = 'Surprise me';
 
 const typedOf = ({ goals, wish }: SetupAsk): string => [...goals.map((goal) => GOALS[goal].label), ...(wish.trim() ? [wish.trim()] : [])].join('. ');
 
@@ -94,8 +99,8 @@ export function welcomeHost(deps: WelcomeDeps) {
     }
     await show(FRESH);
     await deps.drawn();
-    const [apps, dataFiles, components] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => [])]);
-    current.phase === Phase.New && (await show({ ...FRESH, scanned: true, apps, dataFiles, components }));
+    const [apps, dataFiles, components, known] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => []), deps.known().catch(() => ({ figmaTokens: false, team: false }))]);
+    current.phase === Phase.New && (await show({ ...FRESH, scanned: true, apps, dataFiles, components, askOrigin: originDue({ ...known, asked: false }) }));
   }
 
   async function run(ask: SetupAsk, before: Inventory): Promise<void> {
@@ -126,7 +131,7 @@ export function welcomeHost(deps: WelcomeDeps) {
       await show({ ...FRESH, apps: current.apps, goals: ask.goals, phase: Phase.Ready });
       return;
     }
-    await deps.exchange(typedOf(ask), STARTED);
+    await (ask.why ? deps.exchange(SURPRISE_ASKED, `${ask.why} ${KEEP_WORKING}`) : deps.exchange(typedOf(ask), STARTED));
     await run(ask, await deps.inventory());
   }
 

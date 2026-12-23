@@ -54,12 +54,12 @@ export function ChatBar({ thread, info, target, setup, onPickAgent, onSwitchAgen
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: space.s1, paddingHorizontal: space.s2 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TAP, paddingHorizontal: space.s2, borderRadius: radius.full, flexShrink: 1 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: space.s1 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, paddingRight: space.s2, borderRadius: radius.full, flexShrink: 1 },
   agent: { flexShrink: 1, minWidth: TAP },
   model: { flexShrink: 0, justifyContent: 'center' },
   fill: { flex: 1 },
   fixed: { flexShrink: 0, minWidth: TAP, justifyContent: 'center' },
   whole: { flexShrink: 0 },
-  text: { color: color.text2, fontFamily: face.body, fontSize: font.md, flexShrink: 1 }
+  text: { color: color.text2, fontFamily: face.body, fontSize: font.label, flexShrink: 1 }
 });

@@ -65,7 +65,7 @@ const WEIGHTS: [RegExp, number][] = [
 ];
 const REGULAR = 400;
 
-const round = (n: number) => Math.round(n * DIGITS) / DIGITS;
+const round = (n: number) => Math.round(numberOf(n) * DIGITS) / DIGITS;
 const px = (n: number) => `${round(n)}px`;
 const keyOf = (g: Guid) => `${g.sessionID}:${g.localID}`;
 const channel = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * BYTE);
@@ -223,8 +223,9 @@ function typeOf(n: FigmaNode): Decl[] {
   if (colour) {
     decls.push(['color', colour]);
   }
-  if (n.fontName) {
-    decls.push(['font-family', `"${n.fontName.family}", ${FONT_FALLBACK}`]);
+  const family = fontFamilyOf(n.fontName?.family);
+  if (family) {
+    decls.push(['font-family', `"${family}", ${FONT_FALLBACK}`]);
   }
   if (n.fontSize) {
     decls.push(['font-size', px(n.fontSize)]);

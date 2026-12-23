@@ -4,9 +4,10 @@ import { SettingKey } from '../settings';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { automated, EditKind, editorOf, fileFirstEdit, installIdOf, installOf, UsageKind, nodeUsageEnabled, usageSession, type Identity, type UsageEvent, type UsageHost } from './usage';
+import { automated, Device, Editor, EditKind, editorOf, fileFirstEdit, installIdOf, installOf, UsageKind, nodeUsageEnabled, usageSession, type Identity, type UsageEvent, type UsageHost } from './usage';
+import { RepoHost, Visibility, type ProjectMeta } from './project-meta';
 
-const identity: Identity = { installId: '3f1c9a52-5b0e-4c1d-9a54-0d2f6f1e7a10', version: '0.2.9', editor: 'vscode', os: 'darwin', arch: 'arm64', device: 'desktop' };
+const identity: Identity = { installId: '3f1c9a52-5b0e-4c1d-9a54-0d2f6f1e7a10', version: '0.2.9', editor: Editor.VsCode, os: 'darwin', arch: 'arm64', device: Device.Desktop };
 
 function setup(enabled = () => true, extra: Partial<UsageHost> = {}) {
   const sent: UsageEvent[][] = [];
@@ -536,10 +537,10 @@ describe('internal installs', () => {
 
 describe('usageSession device and project metadata', () => {
   const dims = { node_major: 22, cpu_bucket: '5-8', ram_bucket: '<=16', host_version: '1.92.0' };
-  const meta = {
+  const meta: ProjectMeta = {
     dims: { package_manager: 'pnpm', monorepo: false, typescript: true, size_bucket: '<200', component_bucket: '<50' },
-    repo: { host: 'github', visibility: 'private', name: 'feega/app', hash: 'a'.repeat(64) }
-  } as const;
+    repo: { host: RepoHost.Github, visibility: Visibility.Private, name: 'feega/app', hash: 'a'.repeat(64) }
+  };
 
   it('puts the device id on every event', async () => {
     const t = setup(() => true, { identity: () => ({ ...identity, deviceId: 'b'.repeat(32) }) });

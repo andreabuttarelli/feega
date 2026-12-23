@@ -11,19 +11,39 @@ No model runs for this. The greeting comes from files on your computer, and you 
 
 ## Pick what you want to do
 
-You can pick more than one, or write to Feego in your own words.
+Six tiles, two by two, each with an icon, a name and one line.
+
+**Surprise me** starts at once. Feego makes a board of posts in your style, then the one other thing that fits your project most: a map when there are many pages, a table when there are data files. It says why in one sentence.
+
+Or pick one or more of the others, or write to Feego in your own words. The numbers 1 to 6 on the keyboard pick them too.
 
 | Choice | Where it takes you |
 | --- | --- |
 | Change the UI | Editor. Click an element and edit it. |
 | Check the UX | Flows. A map of the main paths of your app. |
-| Free design and marketing | Boards. A board with your colours, fonts and components. |
-| Work with data and tables | Data. A table of the data files in your project, or a CSV you bring in. |
+| Design freely | Boards. Moving posts in your colours, with your font and a component. |
+| Work with data | Data. A table of the data files in your project, or a CSV you bring in. |
 | A view made for you | Data. Numbers, a chart or a list you describe. |
 
 Feega leaves out what cannot work yet. An app that is not running gets no map.
 
 **Not now** closes the question. It does not come back.
+
+## Do you already have a design somewhere?
+
+After you pick, Feego asks a second question when it can help: **Figma** or **Just the code**. It does not ask when tokens from Figma are already in the project, when the project has an agent team in `.feega/agents`, or when you answered it once. **Skip** goes on without answering.
+
+**Figma** opens **Import from Figma**. Sign in if you are signed out, connect Figma for the team, paste the file link, review the table and apply. When the tokens are written, Feego says how many came in and offers **Build it with them**, which carries on with what you picked. **Cancel** takes you back to the question. Your colours and fonts from Figma are then used for the board and the rest of the setup.
+
+**Just the code** carries on with your first answer.
+
+## The first board
+
+The board opens with three or four large posts. The words come from your app, the colours from your brand, and each has a moving picture: a planet, a sunset, contour lines, a flower, ribbons or tiles. Your colours, your font and one of your components sit in a row below.
+
+They are normal frames. Double click a title to rewrite it. Click the picture and the **Shader** section on the right changes the picture, speed, size and colours. Export gives a still image. The pictures stop while you move the canvas, when they are off screen, and when your system asks for less motion.
+
+In projects where Feega cannot run frames, such as Next.js, the posts are still pictures.
 
 ## Say yes to the setup
 

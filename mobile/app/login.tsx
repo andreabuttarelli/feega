@@ -1,40 +1,31 @@
-import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { useApp } from '../src/app-state';
+import * as WebBrowser from 'expo-web-browser';
+import { Mail } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
 import { appleAvailable, signInWithApple } from '../src/auth/apple';
 import { finish } from '../src/auth/finish';
-import { PASSWORD_NOTE, PasswordResult, passwordResultOf } from '../src/auth/password';
 import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
-import { LEGAL } from '../src/legal';
-import { color, face, prose, radius, space } from '../src/theme';
-import { Wordmark } from '../src/ui/Brand';
-import { Column } from '../src/layout';
-import { inColumn } from '../src/ui/Centered';
+import { color, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
-import { GithubLogo, GoogleLogo } from '../src/ui/Logos';
-import { PixelCover } from '../src/ui/PixelCover';
+import { LegalLine } from '../src/ui/LegalLine';
+import { AppleLogo, GithubLogo, GoogleLogo } from '../src/ui/Logos';
+import { QuietLinks } from '../src/ui/QuietLinks';
+import { Stage } from '../src/ui/Stage';
 
 WebBrowser.maybeCompleteAuthSession();
 
 type Provider = 'github' | 'google';
 
-const COVER_HEIGHT = 150;
-const COVER_SEED = 5;
-const APPLE_BUTTON_HEIGHT = 44;
+const MAIL_ICON = 20;
 
-function Login() {
-  const [email, setEmail] = useState('');
-  const [note, setNote] = useState('');
-  const [password, setPassword] = useState('');
+export default function Login() {
   const incoming = Linking.useURL();
+  const [note, setNote] = useState('');
   const [apple, setApple] = useState(false);
-  const { tryDemo } = useApp();
 
   useEffect(() => {
     appleAvailable().then(setApple, () => setApple(false));
@@ -46,21 +37,7 @@ function Login() {
     }
   }, [incoming]);
 
-  const magic = async () => {
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectHere() } });
-    setNote(error ? error.message : 'Check your email and open the link on this phone.');
-  };
-
-  const withPassword = async () => {
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    const result = passwordResultOf(error);
-    result !== PasswordResult.SignedIn && setNote(PASSWORD_NOTE[result]);
-  };
-
-  const withApple = async () => {
-    const problem = await signInWithApple();
-    problem && setNote(problem);
-  };
+  const withApple = async () => setNote((await signInWithApple()) ?? '');
 
   const oauth = async (provider: Provider) => {
     const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectHere(), skipBrowserRedirect: runtimeHere() !== Runtime.Web } });
@@ -78,57 +55,24 @@ function Login() {
       return;
     }
 
-    const problem = await finish(result.url);
-    problem && setNote(problem);
+    setNote((await finish(result.url)) ?? '');
   };
 
   return (
-    <View style={styles.screen}>
-      <Wordmark />
-      <PixelCover seed={COVER_SEED} height={COVER_HEIGHT} />
-      <Text style={styles.title}>Your coding agents, on your phone</Text>
-      <View style={styles.group}>
-        <Button label="Connect your computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />
-      </View>
-      <Text style={styles.sub}>Or sign in, to reach it from anywhere.</Text>
-      <View style={styles.group}>
-        {apple ? (
-          <AppleAuthentication.AppleAuthenticationButton
-            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-            cornerRadius={radius.lg}
-            style={styles.apple}
-            onPress={() => void withApple()}
-          />
-        ) : null}
-        <Button label="Continue with GitHub" look={ButtonLook.Quiet} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
-        <Button label="Continue with Google" look={ButtonLook.Quiet} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
-      </View>
-      <View style={styles.group}>
-        <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={color.text3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
-        <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={color.text3} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" />
-        <Button label="Sign in" look={ButtonLook.Quiet} disabled={!email.includes('@') || !password} onPress={() => void withPassword()} />
-        <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
-      </View>
-      <Button label="Try the demo" look={ButtonLook.Link} onPress={tryDemo} />
-      <Text style={styles.legal}>
-        By continuing you agree to the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.terms)}>Terms</Text> and the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.privacy)}>Privacy policy</Text>.
-      </Text>
-      {note ? <Text style={styles.note}>{note}</Text> : null}
-    </View>
+    <Stage title={'your coding agents,\non your phone'}>
+      {note ? <Text style={styles.note} accessibilityRole="alert">{note}</Text> : null}
+      {apple ? <Button label="Continue with Apple" look={ButtonLook.Light} icon={<AppleLogo fill={color.paperInk} />} onPress={() => void withApple()} /> : null}
+      <Button label="Continue with Google" look={ButtonLook.Secondary} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
+      <Button label="Continue with GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} onPress={() => void oauth('github')} />
+      <Button label="Continue with email" look={ButtonLook.Secondary} icon={<Mail size={MAIL_ICON} color={color.text} />} onPress={() => router.push('/email')} />
+      <QuietLinks
+        links={[{ label: 'Continue without an account', onPress: () => router.push('/connect') }]}
+      />
+      <LegalLine />
+    </Stage>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
-  title: { color: color.text, fontFamily: face.strong, fontSize: 28, letterSpacing: -0.8 },
-  sub: { color: color.text2, fontFamily: face.body, fontSize: 14 },
-  group: { gap: space.s2 },
-  apple: { height: APPLE_BUTTON_HEIGHT },
-  input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: 15 },
-  note: { color: color.text2, fontFamily: face.body, fontSize: 14 },
-  legal: { color: color.text3, fontFamily: face.body, ...prose(12), textAlign: 'center' },
-  legalLink: { color: color.text2, textDecorationLine: 'underline' }
+  note: { ...type.body, color: color.statusInk }
 });
-
-export default inColumn(Login, Column.Form);

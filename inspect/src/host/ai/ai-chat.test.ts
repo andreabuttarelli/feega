@@ -519,6 +519,22 @@ describe('what the agent can see', () => {
     t.chat.close();
   });
 
+  it('keeps the exact bytes of a picture from the phone, for the agent and on disk', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0x10, 0x80]);
+    const picture = { mimeType: 'image/png', data: bytes.toString('base64') };
+    const t = setup({ flags: ['images', `log=${log}`] });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('seen', null, [picture]);
+    await done(t, 1);
+
+    const [prompt] = JSON.parse(readFileSync(log, 'utf8').trim());
+    expect(Buffer.from(prompt.data, 'base64').equals(bytes)).toBe(true);
+    expect(readFileSync(join(t.imagesDir, t.imageFiles()[0]!)).equals(bytes)).toBe(true);
+    t.chat.close();
+  });
+
   it('shows the thumbnails again after Feega is reopened', async () => {
     const first = setup({ flags: ['images'] });
     await first.chat.start(AcpId.OpenCode);
@@ -637,6 +653,47 @@ describe('the adapter in the chat', () => {
     expect(env.ANTHROPIC_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(t.launched)).not.toContain('jwt-123');
     t.chat.close();
+  });
+
+  it('asks only for models Feega sells, for every size the agent may call', async () => {
+    const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+
+    await t.chat.start(AcpId.Feega);
+
+    expect(t.launched.at(-1)!.env).toMatchObject({ ANTHROPIC_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-6', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', ANTHROPIC_SMALL_FAST_MODEL: 'claude-haiku-5-5', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '64000' });
+    t.chat.close();
+  });
+
+  describe('with a model of another maker chosen', () => {
+    const GATEWAY = { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' };
+    const CHOSEN = { model: 'openai/gpt-6.2-sol' };
+    const earlier = (): ChatRecord => ({ id: 'earlier', agent: AcpId.Feega, title: 'earlier', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: CHOSEN, items: [] });
+    const sold = { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true, edits: { 'openai/gpt-6.2-sol': 5 } };
+
+    it('runs OpenCode on the relay with the model, when the account is sold more than Claude', async () => {
+      const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: sold, saved: [earlier()] });
+
+      await t.chat.start(AcpId.Feega);
+
+      const launch = t.launched.at(-1)!;
+      const config = JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT);
+      expect([launch.command, launch.args]).toEqual(['opencode', ['acp']]);
+      expect(config.model).toBe('feega/openai/gpt-6.2-sol');
+      expect(config.provider.feega.options.baseURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1$/);
+      expect(Object.keys(launch.env!).filter((name) => name.startsWith('ANTHROPIC'))).toEqual([]);
+      expect(JSON.stringify(t.launched)).not.toContain('jwt-123');
+      t.chat.close();
+    });
+
+    it('stays on Claude exactly as today when the account is sold only Claude', async () => {
+      const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true }, saved: [earlier()] });
+
+      await t.chat.start(AcpId.Feega);
+
+      expect(t.launched.at(-1)!.command).toBe(ADAPTER_LAUNCH.command);
+      expect(t.launched.at(-1)!.env).toMatchObject({ ANTHROPIC_MODEL: 'claude-sonnet-5-6' });
+      t.chat.close();
+    });
   });
 
   it('asks the user to sign in instead of opening Feega with no account', async () => {

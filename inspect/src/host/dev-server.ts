@@ -24,6 +24,8 @@ import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
 import { firstReply } from './first-reply';
+import { firstBundle } from './first-bundle';
+import { preloadEnv } from './node-preload';
 import { until, type Probes, type Watched } from './ready';
 import { stampedDev } from './stamped-dev';
 import { scriptOfCommand } from './first-run';
@@ -57,7 +59,12 @@ const LAUNCH: Record<Framework, Launch> = {
   [Framework.Gatsby]: Launch.Script,
   [Framework.Angular]: Launch.Script,
   [Framework.Cra]: Launch.Script,
+  [Framework.Expo]: Launch.Script,
   [Framework.Generic]: Launch.Script
+};
+
+const WARMUPS: Partial<Record<Framework, (url: string) => Promise<void>>> = {
+  [Framework.Expo]: firstBundle
 };
 
 export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: () => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
@@ -70,7 +77,6 @@ export enum Attach {
 const HOST = '127.0.0.1';
 export const LAUNCHER_DIR = 'node_modules/.feega-inspect';
 const LAUNCHER = 'launch.mjs';
-const NEXT_PRELOAD = 'next-preload.cjs';
 const SKIPPED_DIRS = new Set(['node_modules', '.git', '.claude', '.svelte-kit', '.next', '.output', 'dist', 'build', '__fixtures__', 'fixtures']);
 const MAX_DEPTH = 4;
 const INSTALL_BEAT_MS = 10_000;
@@ -246,7 +252,7 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
     const base = previewBaseOf(plan.framework, plan.port, process.env.FEEGA_VM_PREVIEW);
     return spawn('node', [join(appRoot, LAUNCHER_DIR, LAUNCHER), String(plan.port), HOST], { cwd: appRoot, env: base ? { ...env, FEEGA_VITE_BASE: base } : env, detached: GROUPED });
   }
-  const preload = launch === Launch.Next ? { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --require ${join(appRoot, LAUNCHER_DIR, NEXT_PRELOAD)}`.trim() } : {};
+  const preload = preloadEnv(plan.framework, join(appRoot, LAUNCHER_DIR), env.NODE_OPTIONS);
   const run = launchableOf(stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev, env, realPorts, corepackWanted(appRoot));
   if ('absent' in run) {
     return run;
@@ -262,7 +268,8 @@ export type Refused = { refused: string; apps?: string[]; scripts?: string[]; ru
 const PLAN_CAUSES: Record<PlanRefusal, StartCause | undefined> = {
   [PlanRefusal.NoPackage]: StartCause.NoPackage,
   [PlanRefusal.NoScript]: StartCause.NoScript,
-  [PlanRefusal.ChooseApp]: StartCause.ChooseApp
+  [PlanRefusal.ChooseApp]: StartCause.ChooseApp,
+  [PlanRefusal.MissingPackages]: StartCause.MissingPackages
 };
 
 const FAILURE_CAUSES: Record<Failure, StartCause> = {
@@ -283,7 +290,7 @@ async function staticSite(root: string, folder: string, launcherSource: string, 
   const site = await serveStatic(join(root, folder), (page, path) => stampFile(page, posix.join(folder, path)));
   const bridgeDir = join(root, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
-  const proxy = await devProxy(site.url, bridgeDir);
+  const proxy = await devProxy(site.url, bridgeDir, undefined, { stable: root });
   const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, why: '', notice: null, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
   hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
 
@@ -329,7 +336,7 @@ async function pageOf(url: string): Promise<string | null> {
 async function attachedTo(url: string, plan: RunPlan, appRoot: string, launcherSource: string): Promise<Running> {
   const bridgeDir = join(appRoot, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
-  const proxy = await devProxy(url, bridgeDir, textStamp(appRoot));
+  const proxy = await devProxy(url, bridgeDir, textStamp(appRoot), { stable: appRoot });
   return { url: proxy.url, upstream: url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: LAUNCH[plan.framework], attached: true, pid: null, command: `already running on ${url}`, stop: proxy.close, exited: () => undefined };
 }
 
@@ -370,7 +377,7 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
   if (out === DepsOutcome.Cancelled) {
     return { refused: 'install cancelled', cause: StartCause.InstallCancelled, framework: first.framework };
   }
-  if (out !== DepsOutcome.Installed) {
+  if (typeof out === 'object') {
     return { refused: out.line, failed: out, cause: StartCause.InstallFailed, framework: first.framework };
   }
   return attempt(root, launcherSource, hooks, command, attach, asked, port, Retry.Once);
@@ -462,6 +469,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   }
   const opened = await reachableLoopback(ready);
   hooks.log(`feega: started the dev server on ${opened}\n`);
+  await WARMUPS[planned.framework]?.(opened);
   const reply = await replyOf(opened);
   if (reply && answersAsApi(reply.status, reply.type)) {
     stopGroup(child);
@@ -471,7 +479,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
   }
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);
-  const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge });
+  const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge, stable: appRoot });
   const stop = () => (proxy.close(), stopGroup(child));
   time.done('started');
   return { url: proxy.url, upstream: opened, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };

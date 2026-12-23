@@ -49,7 +49,7 @@ import pkg from '../../package.json';
 import { platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
-import { Channel, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
+import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
 import { bundledDir } from './cli-process';
@@ -59,9 +59,6 @@ import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
-import { folderNameOf } from '../../../cli/lib/figma-sites/project';
-import { Verdict } from '../../../cli/lib/figma-sites/report';
-import { homeMigration } from '../../../cli/lib/figma-sites/run-import';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 
 const DEFAULT_SIZE = { width: 1440, height: 900 };
@@ -71,6 +68,7 @@ const FAILURE_LINES = 3;
 const TRAY_ICON_SIZE = 18;
 const RELOAD_CHOICE = 0;
 const WAIT_CHOICE = 1;
+const LAYER_CHECK_MS = 3000;
 const PROPOSAL_POLL_MS = 5000;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
@@ -168,14 +166,19 @@ app.whenReady().then(() => {
 
   const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
   menuView.setBackgroundColor(TRANSPARENT);
-  window.contentView.addChildView(menuView);
   const accountMenu = menuLayer(
-    { setVisible: (visible) => menuView.setVisible(visible), setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
-    { raise: () => window.contentView.addChildView(menuView), size: () => window.getContentSize() }
+    { setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
+    { attach: () => window.contentView.addChildView(menuView), detach: () => window.contentView.removeChildView(menuView), attached: () => window.contentView.children.includes(menuView), size: () => window.getContentSize() },
+    () => log('menu-layer-left', {})
   );
+  const closeMenu = () => accountMenu.show(MenuState.Closed);
   window.on('resize', () => accountMenu.resize());
+  window.on('focus', () => accountMenu.check());
+  window.on('blur', closeMenu);
+  menuView.webContents.on('unresponsive', closeMenu);
+  setInterval(() => accountMenu.check(), LAYER_CHECK_MS).unref();
   menuView.webContents.on('render-process-gone', () => {
-    accountMenu.show(MenuState.Closed);
+    closeMenu();
     menuView.webContents.reload();
   });
   window.webContents.on('render-process-gone', () => window.webContents.reload());
@@ -510,32 +513,6 @@ app.whenReady().then(() => {
     project = null;
     settings.created();
     openDir(out.dir);
-  });
-  ipcMain.handle(Channel.MigrateSite, async (_event, ask: { url: string; parent: string }) => {
-    const name = folderNameOf(ask.url);
-    const said: string[] = [];
-    const tell = (line: string) => {
-      if (line) {
-        said.push(line);
-      }
-      project = { name, step: MIGRATE_STEP, line, error: '', lines: [...said] };
-      publish();
-    };
-    tell('');
-    try {
-      const dir = join(ask.parent, name);
-      const outcome = await homeMigration(app.getPath('documents'))({ url: ask.url, dir }, tell);
-      if (outcome.verdict === Verdict.Failed) {
-        project = { name, step: MIGRATE_FAILED_STEP, line: '', error: outcome.lines.slice(-FAILURE_LINES).join('\n'), lines: [...said] };
-        publish();
-        return;
-      }
-      project = { name, step: MIGRATE_DONE_STEP, line: dir, error: '', lines: [...said, ...outcome.lines] };
-      publish();
-    } catch (error) {
-      project = { name, step: MIGRATE_FAILED_STEP, line: '', error: (error as Error).message, lines: [...said] };
-      publish();
-    }
   });
   ipcMain.handle(Channel.ClearProject, () => {
     project = null;

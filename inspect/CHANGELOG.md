@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.9.1
+
+### Editing
+- Apps built with Tauri, Electron and Capacitor open and edit like any web project
+
+### First opening
+- Feega asks where your design lives, and the Figma question comes right after your first answer
+
+### Removed
+- The Figma Sites import is gone
+
+## 0.9.0
+
+### Agents
+- Agents work in their own worktrees and you compare the pages side by side, then merge or discard
+- Chat runs the Claude Code and Codex you already have, with new models showing up on their own
+- Agents ask before working alone, remember in plain Markdown, and answer while subagents work
+- Routines run an agent on a schedule, a webhook or a GitHub event
+- Agents build tools, dashboards, pages and Data views for your project
+- Chat with your agents on Telegram
+
+### Boards
+- Boards hold notes, images, links, graphic frames and live app views, saved as files in your project
+- Components sit on a board with all their variants, and you edit them there
+- Flows and Boards are two places in the rail
+
+### Editing
+- Edit text passed as props, text wrapped in functions, and text inside app views
+- Single view shows the page at full size and scrolls like your browser
+- Props get sliders, pickers and lists in Properties
+- A failed save puts every file back, and a text edit is refused if the source changed while you typed
+- Swipes is one card at a time: the page, the problem or the message, then yes, no, later or change, with undo
+- Pasted Figma layers and SVG icons are cleaned before they reach your files
+- Scheduling a content publish and saving a team draft work again. In 0.8 they were not saved, so schedule them again
+
+### Hosts
+- Run Feega as a host on any computer with Node, on your own relay if you like
+
+### First opening
+- Feego asks what you want to do first, then starts from your answer
+
+### Account
+- Older accounts confirm their email at sign-in
+- Export my data now covers Studios, drafts, shares, hosts and Cloud sessions
+
+### Faster and steadier
+- Projects and Components open faster, pages use less memory, and the editor rests while your page animates
+- After you scroll the canvas, Single view opens a live page and Flows shows its cards
+- Edits on Windows no longer fail when the dev server holds a file
+- The editor restarts by itself if it stops, and no edit is lost or written twice
+
+Desktop: macOS (signed and notarized), Windows (beta, unsigned) and Linux (deb and AppImage). Downloads: https://www.feega.app/download
+
 ## 0.6.6
 
 Share invites your team: your avatar and a + sit next to Share, and the Share menu explains live links, asks you to sign in when needed, and shows a QR code to open the app on your phone. A new onboarding presents live share and the relay with animated cursors and ends with a support step, and the desktop app has its own onboarding instead of the editor's. Claude sees the page you are on, your editor and whether you are in dark or light mode, and says when a screenshot is a headless render.

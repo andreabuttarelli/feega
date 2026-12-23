@@ -7,6 +7,8 @@ const SRC = 'data-feega-src="src/App.svelte:1:1"';
 const elementOf = (html: string) => new JSDOM(`<body>${html}</body>`).window.document.body.firstElementChild!;
 
 const FIXTURES: [string, string, string][] = [
+  ['react-native-web atomic classes are not names', `<div ${SRC} class="r-paddingTop-ttdzmv r-transform-agouwx"></div>`, 'Frame'],
+  ['react-native-web component classes are not names', `<div ${SRC} class="css-view-g5y9jx r-flex-13awgt0"></div>`, 'Frame'],
   ['heading uses its text', `<h1 ${SRC}>Design in your codebase</h1>`, 'Design in your codebase'],
   ['heading without text', `<h3 ${SRC}></h3>`, 'Heading 3'],
   ['paragraph uses its text', `<p ${SRC} class="text-sm text-gray-500">  Hello   world </p>`, 'Hello world'],

@@ -1,3 +1,4 @@
+import { insideFrame } from '../../npx/test/aim.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -146,7 +147,7 @@ try {
     await clipShot(project, name, frames, 40);
   };
   const frameOf = (key: string) => page.locator(`[data-testid=canvas-frame][data-key="${key}"]`);
-  const inside = (key: string) => frameOf(key).locator('iframe').first().contentFrame();
+  const inside = (key: string) => insideFrame(page, frameOf(key).locator('iframe').first());
   const textOf = (id: string) => page.locator(`[data-testid=${id}]`).first().innerText().catch(() => '');
   const pathOfCurrent = async () => {
     await dismissSignIn();

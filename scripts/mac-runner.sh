@@ -2,8 +2,8 @@
 set -euo pipefail
 
 PROBE_JOB="$1"
-PRIMARY="macos-latest"
-FALLBACK="macos-15-intel"
+PRIMARY="macos-15-intel"
+FALLBACK="macos-latest"
 QUEUE_LIMIT_SECONDS=240
 POLL_SECONDS=10
 

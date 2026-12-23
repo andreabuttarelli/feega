@@ -75,7 +75,7 @@ jobs:
   mac-probe:
     needs: helper
     if: needs.helper.outputs.found == 'false'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - run: echo started
 
@@ -156,6 +156,7 @@ jobs:
 
   e2e:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -247,6 +248,7 @@ jobs:
 
   release:
     needs: [marketplace, openvsx, npm]
+    if: ${{ !cancelled() && needs.marketplace.result == 'success' && needs.openvsx.result == 'success' && needs.npm.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -264,7 +266,21 @@ jobs:
           PREV=$(git tag -l 'release-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -1)
           [ -s notes.md ] || node scripts/release-notes.mjs "$PREV" "$GITHUB_REF_NAME" > notes.md
           gh release create "$GITHUB_REF_NAME" inspect/*.vsix --title "Feega $V" --notes-file notes.md || gh release upload "$GITHUB_REF_NAME" inspect/*.vsix --clobber
+
+  verify:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/verify-release.sh
+      - name: Wait until npm serves the version
+        run: bash scripts/verify-release.sh "${GITHUB_REF_NAME#*-v}" wait-npm
       - name: Refresh the landing version
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --ref main -f project=feega-landing
+      - name: Check it as a user would
+        run: bash scripts/verify-release.sh "${GITHUB_REF_NAME#*-v}" check

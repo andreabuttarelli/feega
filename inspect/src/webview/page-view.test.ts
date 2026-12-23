@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_GAP, focusedKey, liveKeys, liveWith, wokenKey, loadKeys, nextPages, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage } from './page-view';
+import { PAGE_GAP, focusedKey, liveKeys, liveWith, wokenKey, loadKeys, nextPages, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, reportsTarget, withReport } from './page-view';
 import { columnsOfPages, layoutFlows } from './flow-layout';
 import { placedFrames } from './flow-boxes';
 import { Size } from './sizes';
@@ -53,6 +53,12 @@ describe('page view', () => {
     expect(focusedKey('/pricing', '/pricing::tablet', { '/pricing': [Size.Tablet] })).toBe('/pricing::tablet');
     expect(focusedKey('/pricing', '/pricing::xl')).toBe('/pricing::desktop');
     expect(focusedKey('/pricing', '/pricing::xl', { '/pricing': [Size.Xl] })).toBe('/pricing::xl');
+  });
+
+  it('focuses the phone frame first when the app opens on a phone', () => {
+    expect(focusedKey('/pricing', null, {}, Size.Phone)).toBe('/pricing::phone');
+    expect(focusedKey('/pricing', '/pricing::tablet', { '/pricing': [Size.Tablet] }, Size.Phone)).toBe('/pricing::tablet');
+    expect(liveKeys('/pricing', null, {}, Size.Phone)).toEqual(['/pricing::phone']);
   });
 
   it('keeps only the focused device live, the others rest as pictures', () => {
@@ -160,5 +166,45 @@ describe('devices row', () => {
     expect(liveWith(['/p::desktop'], '/p::phone')).toEqual(['/p::desktop', '/p::phone']);
     expect(liveWith(['/p::desktop'], '/p::desktop')).toEqual(['/p::desktop']);
     expect(liveWith(['/p::desktop'], null)).toEqual(['/p::desktop']);
+  });
+});
+
+describe('a height report belongs to the route it measured', () => {
+  it('is taken from the page the frame shows', () => {
+    expect(reportsTarget('/plugins', '/plugins')).toBe(true);
+    expect(reportsTarget('/plugins', '/plugins?tab=a#top')).toBe(true);
+  });
+
+  it('is refused from another route, such as a page left behind by a client-side navigation', () => {
+    expect(reportsTarget('/', '/plugins')).toBe(false);
+  });
+
+  it('is taken when the page did not say which route it measured', () => {
+    expect(reportsTarget(undefined, '/plugins')).toBe(true);
+    expect(reportsTarget('/plugins', null)).toBe(true);
+  });
+});
+
+describe('a height report that arrives before its route is known', () => {
+  const KEY = '/plugins::desktop';
+  const known = (key: string) => key.split('::')[0];
+
+  it('is kept and used once the route resolves', () => {
+    const live = withReport({}, KEY, 4000, '/plugins', null);
+
+    expect(pageHeights({}, live, () => null)).toEqual({ [KEY]: 4000 });
+    expect(pageHeights({}, live, known)).toEqual({ [KEY]: 4000 });
+  });
+
+  it('is ignored once the route resolves to another page', () => {
+    const live = withReport({}, KEY, 4000, '/pricing', null);
+
+    expect(pageHeights({}, live, known)).toEqual({});
+  });
+
+  it('does not replace a good height with a report from another route', () => {
+    const good = withReport({}, KEY, 4000, '/plugins', '/plugins');
+
+    expect(withReport(good, KEY, 900, '/', '/plugins')).toBe(good);
   });
 });

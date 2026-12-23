@@ -1,11 +1,11 @@
 import { ToView, type ViewMessage } from '../messages';
-import { loadFlows, loadLayout, loadNotes, loadSwarm, saveFlow, saveLayout, saveNotes } from './flow-files';
+import { loadFlows, loadLayout, loadSwarm, saveFlow, saveLayout } from './flow-files';
 import { runnerOf } from './git-runner';
 import { boardViewsCache, type ViewEntry } from './board-views-cache';
 import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import { saveForAgent } from './flow-agent';
-import { PictureStore, type Flow, type FlowImage, type Note, type ReplayReport } from './flow-record';
+import { PictureStore, type Flow, type FlowImage, type ReplayReport } from './flow-record';
 import { projectTestAccount } from './test-account';
 import { watchFeega } from './feega-watch';
 import { flowPictureCache } from './flow-picture-cache';
@@ -25,7 +25,7 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
   let lastShown = '';
 
   const compose = async () => {
-    const message = { kind: ToView.Flows as const, flows: await loadFlows(root(), (path) => pictures()?.read(path) ?? Promise.resolve(null)), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
+    const message = { kind: ToView.Flows as const, flows: await loadFlows(root(), (path) => pictures()?.read(path) ?? Promise.resolve(null)), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
 
     return { message, text: JSON.stringify(message) };
   };
@@ -77,9 +77,6 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
       await showChanged();
     },
     saveForAgent: (raw: unknown) => saveForAgent({ root, replay, show }, raw),
-    async saveNotes(notes: Note[]) {
-      await saveNotes(root(), notes);
-    },
     async saveLayout(layout: FlowLayout) {
       await saveLayout(root(), layout);
     },

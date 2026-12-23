@@ -1,4 +1,5 @@
 import { GradientKind, type GradientStop, type SvgGradient } from '../design-paste/design-node';
+import { numberOf } from '@feega/live-edit/known-values';
 import type { Matrix, Paint, Rgba } from './clipboard';
 import type { Vec } from './vector-network';
 
@@ -14,7 +15,7 @@ const CENTRE = 0.5;
 type Point = { x: number; y: number };
 type Colour = (c: Rgba, opacity: number) => string;
 
-const rounded = (n: number, digits: number) => Math.round(n * digits) / digits;
+const rounded = (n: number, digits: number) => Math.round(numberOf(n) * digits) / digits;
 
 function inverse(m: Matrix): (p: Point) => Point {
   const det = m.m00 * m.m11 - m.m01 * m.m10;

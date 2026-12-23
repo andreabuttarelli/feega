@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OwnerRefused } from './owner-claim';
 import { PairingLost, type PhoneAuth } from './phone-auth';
-import { CONNECT_TIMEOUT_MS, HEARTBEAT_MS, openSocket } from './socket-link';
+import { CHECK_MS, CONNECT_TIMEOUT_MS, HEARTBEAT_MS, SILENT_DROP_MS, openSocket } from './socket-link';
 
 class FakeSocket {
   static all: FakeSocket[] = [];
@@ -148,6 +148,59 @@ describe('a link to a paired computer', () => {
     await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
 
     expect(seen).toEqual(['closed']);
+  });
+
+  const opened = async () => {
+    vi.useFakeTimers();
+    const opening = openSocket({ url: 'ws://h/phone', phone: { auth: PROVE, done: () => undefined } });
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'phone-challenge', challenge: 'c' });
+    FakeSocket.last.hear(READY);
+    const link = await opening;
+    const seen: string[] = [];
+    link.closed(() => seen.push('closed'));
+
+    return { link, seen };
+  };
+
+  it('drops a computer that went silent within fifteen seconds', async () => {
+    const { seen } = await opened();
+
+    await vi.advanceTimersByTimeAsync(SILENT_DROP_MS + 1);
+
+    expect(seen).toEqual(['closed']);
+  });
+
+  it('checks at once when the app comes back to the foreground, and drops a link that does not answer', async () => {
+    const { link, seen } = await opened();
+    const pings = () => FakeSocket.last.sent.filter((message) => message.kind === 'phone-ping').length;
+    link.watching?.(false);
+    link.watching?.(true);
+
+    expect(pings()).toBe(1);
+    await vi.advanceTimersByTimeAsync(CHECK_MS + 1);
+    expect(seen).toEqual(['closed']);
+  });
+
+  it('keeps a link that answers the check on return', async () => {
+    const { link, seen } = await opened();
+    link.watching?.(true);
+    FakeSocket.last.hear({ kind: 'phone-pong' });
+
+    await vi.advanceTimersByTimeAsync(CHECK_MS + 1);
+
+    expect(seen).toEqual([]);
+  });
+
+  it('sends no pings and never drops while the app is in the background', async () => {
+    const { link, seen } = await opened();
+    link.watching?.(false);
+    const sentBefore = FakeSocket.last.sent.length;
+
+    await vi.advanceTimersByTimeAsync(SILENT_DROP_MS * 4);
+
+    expect(FakeSocket.last.sent.length).toBe(sentBefore);
+    expect(seen).toEqual([]);
   });
 
   it('stays open while the computer answers', async () => {

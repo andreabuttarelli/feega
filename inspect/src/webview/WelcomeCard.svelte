@@ -1,9 +1,13 @@
 <script lang="ts">
+  import type { Kind } from '@feega/live-edit/import-kinds';
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
-  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
+  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
   import { planLine, setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
+  import { BUILD_WITH_THEM, Lead, ORIGINS, ORIGIN_QUESTION, Origin, Resume, arrivedLine } from '../welcome/origin';
+  import WelcomeChoices from './WelcomeChoices.svelte';
+  import WelcomeOrigins from './WelcomeOrigins.svelte';
   import { Cta, LINKS, cardOf } from './connect-card';
   import { connectors, openConnectors } from './connectors.svelte';
   import { SIGNIN_OFFER, SKIP_LABEL } from './signin-providers';
@@ -20,14 +24,18 @@
     onfinish: () => void;
     onclose: () => void;
     ontry: (goal: Goal, made: string | undefined) => void;
+    asks: string[];
+    onask: (text: string) => void;
     onconnect: (app: ConnectAction) => void;
     onagent: () => void;
     onsignin: () => void;
+    onfigma: () => void;
+    arrived: Kind[] | null;
   };
 
   const LOOKING = "I'm looking at your project.";
 
-  let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, onconnect, onagent, onsignin }: Props = $props();
+  let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, asks, onask, onconnect, onagent, onsignin, onfigma, arrived }: Props = $props();
 
   let stage = $state(Stage.Goals);
   let picked = $state<Goal[]>([]);
@@ -35,6 +43,8 @@
   let refused = $state<StepId[]>([]);
   let watched = $state(false);
   let signInOffered = $state(true);
+  let asked = $state(false);
+  let resume = $state<Resume>(Resume.Continue);
 
   const refusal = $derived(agent ? setupRefusal(agent.id, agent.label) : null);
   const lines = $derived(madeLines(welcome.made));
@@ -68,12 +78,44 @@
     refused = refused.includes(id) ? without(refused, id) : [...refused, id];
   }
 
-  function proceed() {
+  function askOrigin(then: Resume) {
+    if (!welcome.askOrigin || asked) {
+      RESUMES[then]();
+      return;
+    }
+    resume = then;
+    stage = Stage.Origin;
+  }
+
+  function answer(origin: Origin) {
+    asked = true;
+    LEADS[ORIGINS[origin].lead]();
+  }
+
+  const LEADS: Record<Lead, () => void> = { [Lead.Import]: () => onfigma(), [Lead.Go]: () => RESUMES[resume]() };
+
+  const RESUMES: Record<Resume, () => void> = { [Resume.Continue]: proceedNow, [Resume.Surprise]: surpriseNow };
+
+  function proceedNow() {
     if (steps.length > 0) {
       stage = Stage.Consent;
       return;
     }
     start();
+  }
+
+  function surpriseNow() {
+    if (!facts) {
+      return;
+    }
+    const { goals: chosen, steps: made, why } = surpriseFor(facts);
+    if (!agent || refusal) {
+      picked = chosen;
+      stage = Stage.Consent;
+      return;
+    }
+    watched = true;
+    onstart({ goals: chosen, steps: made, facts: $state.snapshot(facts), wish: '', why });
   }
 
   function start() {
@@ -100,22 +142,29 @@
       <p>{helloOf(name)}</p>
       <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
       <p class="question">{FIRST_QUESTION}</p>
-      <div class="options">
-        {#each goals as goal (goal)}
-          <button type="button" class="option" class:on={picked.includes(goal)} aria-pressed={picked.includes(goal)} data-testid="welcome-goal-{goal}" onclick={() => toggle(goal)}>
-            <span class="label">{GOALS[goal].label}</span>
-            <span class="detail">{GOALS[goal].detail}</span>
-          </button>
-        {/each}
-      </div>
+      <WelcomeChoices {goals} {picked} onsurprise={() => askOrigin(Resume.Surprise)} ontoggle={toggle} />
       {#if picked.includes(Goal.View)}
         <input class="wish" type="text" placeholder="What should it show?" aria-label="What should it show?" data-testid="welcome-wish" bind:value={wish} />
       {/if}
       <div class="choices">
+        <p class="hint">Pick one or more, or write to me below.</p>
         <button type="button" data-testid="welcome-skip" onclick={skip}>Not now</button>
-        <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={proceed}>Continue</button>
+        <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={() => askOrigin(Resume.Continue)}>Continue</button>
       </div>
-      <p class="hint">Pick one or more, or write to me below.</p>
+    {:else if stage === Stage.Origin}
+      {#if arrived === null}
+        <p class="question" data-testid="welcome-origin-question">{ORIGIN_QUESTION}</p>
+        <WelcomeOrigins onpick={answer} />
+        <div class="choices">
+          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Skip</button>
+        </div>
+      {:else}
+        <p data-testid="welcome-arrived">{arrivedLine(arrived)}</p>
+        <div class="choices">
+          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Not now</button>
+          <button type="button" class="allow" data-testid="welcome-build" onclick={RESUMES[resume]}>{BUILD_WITH_THEM}</button>
+        </div>
+      {/if}
     {:else}
       <p class="question">Shall I set it up?</p>
       <ul class="steps">
@@ -166,6 +215,7 @@
         <p class="question">Try this</p>
         <p>{tryText}</p>
         <button type="button" onclick={() => ontry(next.goal, next.id)}>{tryLabel}</button>
+        {#if next.goal === Goal.Boards}{#each asks as text (text)}<button type="button" data-testid="welcome-ask" onclick={() => onask(text)}>{text}</button>{/each}{/if}
       </div>
     {/if}
     {#if welcome.apps.length > 0 && !welcome.error}
@@ -215,7 +265,6 @@
     font-weight: 600;
   }
 
-  .options,
   .steps {
     display: flex;
     flex-direction: column;
@@ -225,7 +274,6 @@
     list-style: none;
   }
 
-  .option,
   .steps label {
     display: grid;
     gap: 2px;
@@ -250,14 +298,8 @@
     grid-column: 2;
   }
 
-  .option:hover,
   .steps label:hover {
     background: var(--ui-input-hover);
-  }
-
-  .option.on {
-    border-color: var(--ui-accent);
-    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
   }
 
   .steps input {
@@ -330,6 +372,11 @@
     flex-wrap: wrap;
     gap: 6px;
     justify-content: flex-end;
+  }
+
+  .choices .hint {
+    margin-right: auto;
+    align-self: center;
   }
 
   .choices button,

@@ -14,6 +14,8 @@ import meshManifest from '@feega/plugin-mesh-gradient/manifest';
 import MeshWorker from '@feega/plugin-mesh-gradient/worker?worker&inline';
 import objectManifest from '@feega/plugin-object-3d/manifest';
 import ObjectWorker from '@feega/plugin-object-3d/worker?worker&inline';
+import postShaderManifest from '@feega/plugin-post-shader/manifest';
+import PostShaderWorker from '@feega/plugin-post-shader/worker?worker&inline';
 import gradientManifest from '@feega/plugin-shadergradient/manifest';
 import GradientWorker from '@feega/plugin-shadergradient/worker?worker&inline';
 import type { WorkerLike } from './worker-sandbox';
@@ -29,5 +31,6 @@ export const BUILT_IN: BuiltIn[] = [
   { manifest: brandManifest, worker: () => new BrandWorker() as unknown as WorkerLike },
   { manifest: gradientsManifest, worker: () => new GradientsWorker() as unknown as WorkerLike },
   { manifest: phosphorManifest, worker: () => new PhosphorWorker() as unknown as WorkerLike },
+  { manifest: postShaderManifest, worker: () => new PostShaderWorker() as unknown as WorkerLike },
   { manifest: heroiconsManifest, worker: () => new HeroiconsWorker() as unknown as WorkerLike }
 ];

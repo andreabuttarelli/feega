@@ -7,7 +7,7 @@ export type WriteResult = { ok: true; count: number; skipped: Skipped[] } | { ok
 
 export type ReviewDeps = { scan: () => Promise<Item[]>; write: (rows: ImportRow[]) => Promise<WriteResult> };
 
-export type Applied = { count: number; skipped: Skipped[] };
+export type Applied = { count: number; kinds: DiffRow['kind'][]; skipped: Skipped[] };
 
 export type ReviewOutcome = { applied: Applied } | { rows: DiffRow[]; error: string };
 
@@ -28,7 +28,7 @@ export function tokenReview({ scan, write }: ReviewDeps) {
     }
     const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })));
 
-    return out.ok ? { applied: { count: out.count, skipped: out.skipped } } : { rows: offered, error: out.reason };
+    return out.ok ? { applied: { count: out.count, kinds: rows.map(({ kind }) => kind), skipped: out.skipped } } : { rows: offered, error: out.reason };
   }
 
   return { offer, apply };

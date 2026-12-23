@@ -98,6 +98,18 @@ export function supportOf(manifestText: string | null): FrameSupport {
   return flavor ? supported(flavor) : { ok: false, reason: UNSUPPORTED };
 }
 
+const BUNDLED = ['next', 'react-scripts', 'gatsby'];
+
+export function drawsFrames(manifestText: string | null): boolean {
+  try {
+    const { dependencies, devDependencies } = JSON.parse(manifestText ?? '{}');
+
+    return !BUNDLED.some((one) => one in { ...dependencies, ...devDependencies });
+  } catch {
+    return false;
+  }
+}
+
 export const flavorOfFile = (file: string): FrameFlavor => ORDER.find((one) => file.endsWith(`.${FLAVORS[one].ext}`)) ?? FrameFlavor.React;
 
 export const extOfFlavor = (flavor: FrameFlavor): string => FLAVORS[flavor].ext;

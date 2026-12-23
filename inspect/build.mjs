@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build as esbuild, context } from 'esbuild';
 import { build as vite } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { effectIsolation } from './effect-isolation.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const SOURCE_MAP = here('../packages/source-map/src/');
@@ -68,6 +69,7 @@ await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
 await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`);
 await cp(here('launcher/own-plugin.mjs'), `${LAUNCHER}own-plugin.mjs`);
+await cp(here('launcher/renderer-config.mjs'), `${LAUNCHER}renderer-config.mjs`);
 await cp(here('launcher/next-preload.cjs'), `${LAUNCHER}next-preload.cjs`);
 await cp(here('launcher/astro.mjs'), `${LAUNCHER}astro.mjs`);
 await cp(here('launcher/nuxt-layer'), `${LAUNCHER}nuxt-layer`, { recursive: true });
@@ -87,11 +89,13 @@ await esbuild({
   banner: { js: "const importMetaUrl = require('node:url').pathToFileURL(__filename).href;" },
   footer: { js: 'module.exports = module.exports.default;' }
 });
+await esbuild({ entryPoints: [`${SOURCE_MAP}expo-babel.ts`], outfile: `${LAUNCHER}expo-babel.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20', footer: { js: 'module.exports = module.exports.default;' } });
+await esbuild({ entryPoints: [`${SOURCE_MAP}expo-preload-entry.ts`], outfile: `${LAUNCHER}expo-preload.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
 
 await vite({
   configFile: false,
   root: here('src/webview'),
-  plugins: [svelte({ configFile: false })],
+  plugins: [effectIsolation(), svelte({ configFile: false })],
   build: {
     watch: WATCH ? {} : null,
     outDir: here('dist/webview'),

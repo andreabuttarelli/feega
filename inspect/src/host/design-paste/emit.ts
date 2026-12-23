@@ -1,4 +1,5 @@
 import { AddStyle, classAttribute, isJsxFile } from '@feega/live-edit/add-node';
+import { idOf, numberOf } from '@feega/live-edit/known-values';
 import { SPACING_STEPS, tailwindToken } from '@feega/live-edit/tailwind-property';
 import type { SheetRule } from '@feega/plugin-api/protocol';
 import type { DesignTool } from '../design-tool';
@@ -15,9 +16,9 @@ const DIGITS = 100;
 const OPAQUE = 1;
 const FALLBACK_NAME = 'layer';
 
-const round = (n: number) => Math.round(n * DIGITS) / DIGITS;
-const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;' };
-const escaped = (text: string) => text.replace(/[&<>{}]/g, (c) => ENTITIES[c]);
+const round = (n: number) => Math.round(numberOf(n) * DIGITS) / DIGITS;
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;', '`': '&#96;' };
+const escaped = (text: string) => text.replace(/[&<>{}`]/g, (c) => ENTITIES[c]);
 const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity' };
 
 const WEIGHT_NAMES: Record<string, string> = { '100': 'thin', '200': 'extralight', '300': 'light', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extrabold', '900': 'black' };
@@ -116,7 +117,7 @@ function rendered(node: DesignNode, emit: Emit, depth: number): string[] {
   return body.length ? [`${pad}<div${attrs}>`, ...body, `${pad}</div>`] : [`${pad}<div${attrs}></div>`];
 }
 
-const markerOf = (tool: DesignTool, rules: Rule[], sheetId: number | undefined) => `feega-${tool.toLowerCase()}-${sheetId ?? rules[0].name}`;
+const markerOf = (tool: DesignTool, rules: Rule[], sheetId: number | undefined) => `feega-${tool.toLowerCase()}-${idOf(sheetId) || rules[0].name}`;
 
 const sheetOf = (tool: DesignTool, rules: Rule[], sheetId: number | undefined): SheetRule => ({
   marker: markerOf(tool, rules, sheetId),
