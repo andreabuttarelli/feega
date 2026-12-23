@@ -12,7 +12,7 @@ export enum FigmaStep {
 
 export type ShownVariant = { label: string; html: string };
 
-export type MapRow = { from: string; label: string; options: string[]; link: PropLink };
+export type MapRow = { from: string; label: string; options: string[]; link: PropLink; uncertain: boolean };
 
 export type ComponentRow = {
   id: string;

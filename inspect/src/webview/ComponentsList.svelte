@@ -2,6 +2,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ClipboardPlus from '@lucide/svelte/icons/clipboard-list';
   import CirclePlus from '@lucide/svelte/icons/circle-plus';
+  import ImportButton from './ImportButton.svelte';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import { COMPONENT_DRAG } from './component-picker';
   import type { ComponentRow } from '../host/component-list';
@@ -13,9 +14,9 @@
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import './tree-rows.css';
 
-  type Props = { rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void; onboard?: (row: ComponentRow) => void; oncompare?: (row: ComponentRow) => void; oninsert?: (row: ComponentRow) => void };
+  type Props = { onimport?: () => void; rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void; onboard?: (row: ComponentRow) => void; oncompare?: (row: ComponentRow) => void; oninsert?: (row: ComponentRow) => void };
 
-  let { rows, listing, closed, onopen, onfolders, oncanvas, onboard, oncompare, oninsert }: Props = $props();
+  let { onimport, rows, listing, closed, onopen, onfolders, oncanvas, onboard, oncompare, oninsert }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -56,7 +57,7 @@
 
 <div class="components" data-testid="components">
   {#if oncanvas}<ActionBanner testid="canvas-open-components" onopen={oncanvas} />{/if}
-  <div class="head"><h3 class="title">Components</h3></div>
+  <div class="head"><h3 class="title">Components</h3>{#if onimport}<ImportButton {onimport} />{/if}</div>
 
   {#if shown.length}
     <div role="tree" aria-label="Components" bind:this={tree}>

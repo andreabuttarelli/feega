@@ -70,6 +70,25 @@ describe('choosing what to do with a component', () => {
     expect(readyOf(offer)).toBe(true);
   });
 
+  it('names that agree are matched without asking anything', async () => {
+    const offer = await openOffer(input(designSystem()), project([BUTTON]), {}, served);
+    const button = viewOf(offer).rows.find((row) => row.name === 'Button')!;
+
+    expect(button.confirmed).toBe(true);
+    expect(button.mapping.some((entry) => entry.uncertain)).toBe(false);
+    expect(readyOf(offer)).toBe(true);
+  });
+
+  it('only a value without a counterpart is asked about', async () => {
+    const offer = await openOffer(input(extrasFile()), project([ACTION]), {}, served);
+    const action = viewOf(offer).rows.find((row) => row.name === 'Action')!;
+
+    expect(action.mapping.filter((entry) => entry.uncertain).map((entry) => entry.from)).toEqual(['type']);
+    editOffer(offer, '9:1', { op: EditOp.Map, link: { from: 'type', to: 'intent', values: { primary: 'main', secondary: 'quiet' } } });
+
+    expect(viewOf(offer).rows.find((row) => row.name === 'Action')!.confirmed).toBe(true);
+  });
+
   it('an edited mapping is what the instances and the stored link use', async () => {
     const offer = await openOffer(input(extrasFile()), project([ACTION]), {}, served);
     editOffer(offer, '9:1', { op: EditOp.Map, link: { from: 'type', to: 'intent', values: { primary: 'main', secondary: 'quiet' } } });

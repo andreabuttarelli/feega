@@ -14,6 +14,8 @@ import { importComponents } from '../../src/lib/server/figma/figma-components';
 import { fileKeyOf } from '../../src/lib/server/figma/figma-tokens';
 
 const SHOTS = process.env.SHOTS_DIR!;
+const WIDTH = Number(process.env.SHOT_W ?? 1440);
+const HEIGHT = Number(process.env.SHOT_H ?? 900);
 const SOURCE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
 const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
 const CLI = fileURLToPath(new URL('../../npx/dist/cli.cjs', import.meta.url));
@@ -73,7 +75,7 @@ cpSync(SOURCE, project, { recursive: true });
 symlinkSync(MODULES, join(project, 'node_modules'));
 writeFileSync(join(project, '.gitignore'), 'node_modules\n');
 mkdirSync(join(project, '.feega'), { recursive: true });
-writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({ 'feegaInspect.figmaComponents': true }));
+writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({ 'feegaInspect.figmaComponents': true, 'feegaInspect.penpot': true }));
 writeFileSync(
   join(project, 'src/lib/Action.svelte'),
   `<script lang="ts">\n  let { intent = "main", text = "Go" }: { intent?: "main" | "quiet"; text?: string } = $props();\n</script>\n\n<button class="action {intent}">{text}</button>\n`
@@ -128,7 +130,7 @@ const url = await new Promise<string>((resolve, reject) => {
 });
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 2 });
 await page.goto(url);
 await page.waitForTimeout(6 * SECONDS);
 await page.screenshot({ path: join(SHOTS, '0-start.png') });
@@ -142,20 +144,43 @@ const read = async (key: string) => {
 const open = async () => {
   await page.locator('[data-testid=design-system-mode]').click();
   await page.locator('[data-testid=figma-open]').click();
+  await page.locator('[data-testid=import-source-figma]').click();
 };
 
+if (!(await page.locator('[data-testid=components-tab]').isVisible())) {
+  await page.mouse.click(WIDTH * 0.37, 20);
+  await page.waitForTimeout(SECONDS);
+}
+if (!(await page.locator('[data-testid=components-tab]').isVisible())) {
+  await page.locator('[data-testid=left-toggle]').click();
+  await page.waitForTimeout(SECONDS);
+  if (!(await page.locator('[data-testid=components-tab]').isVisible())) {
+    await page.locator('[data-testid=left-toggle]').click();
+    await page.waitForTimeout(SECONDS);
+  }
+}
+await page.locator('[data-testid=import-design]:visible').waitFor();
+await page.screenshot({ path: join(SHOTS, 'a-pages-header.png') });
+await page.locator('[data-testid=components-tab]').dispatchEvent('click');
+await page.locator('[data-testid=import-design]:visible').waitFor();
+await page.screenshot({ path: join(SHOTS, 'b-components-header.png') });
+await page.locator('[data-testid=import-design]:visible').dispatchEvent('click');
+await page.locator('[data-testid=import-source]').waitFor();
+await page.screenshot({ path: join(SHOTS, 'c-choice.png') });
+await page.locator('[data-testid=import-source-figma]').click();
+await page.locator('[data-testid=figma-file]').waitFor();
+await page.screenshot({ path: join(SHOTS, 'd-link.png') });
+await page.locator('[data-testid=figma-close]').click();
 await open();
 await read('Extras333');
 const action = page.locator('[data-testid=figma-component]').filter({ has: page.locator('.name', { hasText: /^Action$/ }) });
-assert.equal(await action.locator('[data-testid=figma-component-action]').inputValue(), 'link:src/lib/Action.svelte');
-await action.locator('[data-testid=figma-component-open]').click();
+assert.equal(await action.getAttribute('data-action'), 'link');
 await page.locator('[data-testid=figma-mapping]').waitFor();
 assert.equal(await page.locator('[data-testid=figma-apply]').isDisabled(), true);
+await page.screenshot({ path: join(SHOTS, 'f-uncertain.png') });
 await page.locator('[data-testid=figma-map-value]').nth(0).selectOption('main');
-await page.locator('[data-testid=figma-map-value]').nth(1).selectOption('quiet');
 await page.waitForTimeout(SECONDS);
-await page.screenshot({ path: join(SHOTS, '3-link-mapping.png') });
-await page.locator('[data-testid=figma-confirm]').click();
+await page.locator('[data-testid=figma-map-value]').nth(0).selectOption('quiet');
 await page.waitForTimeout(SECONDS);
 assert.equal(await page.locator('[data-testid=figma-apply]').isDisabled(), false);
 await page.locator('[data-testid=figma-apply]').click();
@@ -165,15 +190,15 @@ assert.equal(Object.keys(links.links).length, 1);
 const banner = readFileSync(join(project, LIBRARY, 'Banner.svelte'), 'utf8');
 assert.match(banner, /<Action /);
 assert.deepEqual(readFileSync(join(project, 'static/figma/a1b2c3d4.png')), IMAGE);
-await page.screenshot({ path: join(SHOTS, '4-applied.png') });
+await page.screenshot({ path: join(SHOTS, 'g-done.png') });
 await page.locator('[data-testid=figma-done]').click();
 
 await open();
 await read('Messy111');
-await page.screenshot({ path: join(SHOTS, '1-list-messy.png') });
+await page.screenshot({ path: join(SHOTS, 'e-grid.png') });
 await page.locator('[data-testid=figma-component-open]').first().click();
 await page.locator('[data-testid=figma-variants]').waitFor();
-await page.screenshot({ path: join(SHOTS, '2-variants.png') });
+await page.screenshot({ path: join(SHOTS, 'e2-variants.png') });
 await page.locator('[data-testid=figma-close]').click();
 
 await open();
@@ -184,10 +209,10 @@ await page.locator('[data-testid=figma-done]').click();
 const button = readFileSync(join(project, LIBRARY, 'Button.svelte'), 'utf8');
 assert.match(button, /variant = "primary"/);
 await page.locator('[data-testid=editor-modes] [data-mode=design]').click();
-await page.locator('[data-testid=components-tab]').click();
+await page.locator('[data-testid=components-tab]').dispatchEvent('click');
 const row = page.locator('[data-testid=component-row][data-name=Button]');
 await row.waitFor({ timeout: 30 * SECONDS });
-await page.mouse.dblclick(869, 438);
+await page.mouse.dblclick(Math.round(WIDTH * 0.604), Math.round(HEIGHT * 0.487));
 await page.waitForTimeout(3 * SECONDS);
 await row.hover();
 await row.locator('[data-testid=component-insert]').click();

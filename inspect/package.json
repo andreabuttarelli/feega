@@ -255,6 +255,11 @@
           "default": false,
           "description": "Experimental. Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has."
         },
+        "feegaInspect.penpot": {
+          "type": "boolean",
+          "default": false,
+          "description": "Experimental. Offer Penpot next to Figma when importing a design."
+        },
         "feegaInspect.syncSelection": {
           "type": "boolean",
           "default": true,

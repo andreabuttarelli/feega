@@ -59,14 +59,12 @@ Tokens are written to the CSS custom properties your stylesheets already declare
 
 ## Components (experimental)
 
-Turn on `feegaInspect.figmaComponents` in the settings and the same dialog lists the file's components under the tokens, next to a live preview of each one and its number of variants.
+Turn on `feegaInspect.figmaComponents` in the settings. The import then opens as a full-window view, also from the import button next to the plus in the **Pages** and **Components** headers. It lists the file's components as cards with a live preview and the number of variants. The tokens sit below as one strip that opens on demand.
 
-Each component has one choice:
+Every card is on by default and is written as a React or Svelte component in `src/components/figma` or `src/lib/components/figma`. Click a card to leave it out.
 
-- **Add** writes it as a React or Svelte component in `src/components/figma` or `src/lib/components/figma`.
-- **Link to** a component you already have. The Figma properties are mapped to yours, for example `Type=Primary` to `intent="main"`. You edit the mapping and confirm it before anything is written. The link is stored in `.feega/figma-links.json`.
-- **Skip** leaves it out.
+When you already have a component with the same name, the card says so and offers **Use mine** or **Add as new**. With **Use mine**, the Figma properties are matched to yours, for example `Type=Primary` to `intent="main"`. Names that agree are matched without asking. Only a value with no counterpart is asked about, and the choice is stored in `.feega/figma-links.json`.
 
-Click a row to see every variant. Image fills are downloaded through the same team connection into `public/figma` (`static/figma` in SvelteKit). An image that cannot be read is listed with the layer name and the reason.
+A card notes variants that were duplicates or incomplete, with the details one click away. Click **variants** to see each one. Image fills are downloaded through the same team connection into `public/figma` (`static/figma` in SvelteKit). An image that cannot be read is listed with the layer name and the reason.
 
 Apply writes tokens, components, links and images as one change, and one undo takes all of it back. In the Components list, select an element on the page and use the plus button on a component to add it after that element, for example `<Button variant="primary" />`. Vue and Astro projects import tokens only.

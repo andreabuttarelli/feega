@@ -1,26 +1,33 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { DiffAction, Kind, type DiffRow } from '@feega/live-edit/import-kinds';
   import { untrack } from 'svelte';
   import { Proposal } from '@feega/figma-components/match';
+  import type { Snippet } from 'svelte';
   import { FigmaStep, keyOf, type FigmaView, type PickEdit } from '../host/figma-view';
   import FigmaComponents from './FigmaComponents.svelte';
-  import { applyComponentsLabel, appliedComponentsLabel, componentsTitle } from './figma-components-copy';
-  import Dialog from './Dialog.svelte';
-  import { DialogSize } from './dialog';
+  import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, componentsTitle, stripLabel } from './figma-components-copy';
+  import FigmaMark from './FigmaMark.svelte';
+  import PenpotMark from './PenpotMark.svelte';
+  import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources, importTitle } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void };
+  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; withPenpot?: boolean; penpot?: Snippet };
 
-  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose, withPenpot = false, penpot }: Props = $props();
 
   const POLL_MS = 3000;
+  const SWATCHES_SHOWN = 10;
 
+  const sources = importSources(withPenpot);
+  let source = $state<ImportSource | null>(sources.length === 1 ? sources[0] : null);
   let file = $state('');
   let chosen = $state<string[]>([]);
   let waiting = $state(false);
   let loading = $state(false);
   let showSame = $state(false);
+  let tokensOpen = $state(false);
 
   const rows = $derived(view?.rows ?? []);
   const groups = $derived(groupsOf(rows));
@@ -34,6 +41,7 @@
   const kept = $derived(shownParts.filter((row) => row.action !== Proposal.Skip).length);
   const confirmed = $derived(shownParts.every((row) => row.action !== Proposal.Link || row.confirmed));
   const empty = $derived(!rows.length && !shownParts.length);
+  const swatches = $derived(rows.filter((row) => row.kind === Kind.Color && row.figma).slice(0, SWATCHES_SHOWN).map((row) => row.figma!));
   const readKey = $derived(view?.stamp ?? rows);
 
   $effect(() => {
@@ -88,18 +96,35 @@
   </label>
 {/snippet}
 
-<Dialog label="Import from Figma" testid="figma-import" size={DialogSize.Compact} onescape={onclose} onclose={onclose}>
-  <div class="panel" data-step={view?.step ?? 'loading'}>
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
+
+<div class="view" role="dialog" aria-modal="true" aria-label="Import from Figma" data-testid="figma-import">
+  <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
     <header>
-      <h2>Import from Figma</h2>
-      <ol class="steps" data-testid="figma-steps">
-        {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}><b>{i + 1}</b>{label}</li>{/each}
-      </ol>
+      <h2 data-testid="figma-title">{importTitle(source)}</h2>
+      {#if source}<ol class="steps" data-testid="figma-steps">
+        {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}>{label}</li>{/each}
+      </ol>{/if}
       <button type="button" class="close" aria-label="Close" data-testid="figma-close" onclick={onclose}><X size={16} /></button>
     </header>
 
     <div class="body">
-      {#if view === null}
+      {#if source === null}
+        <div class="choice" data-testid="import-source">
+          <p class="lead">Where is your design?</p>
+          <div class="sources">
+            {#each sources as option (option)}
+              <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => (source = option)}>
+                {#if option === ImportSource.Figma}<FigmaMark size={28} />{:else}<PenpotMark size={32} />{/if}
+                <span class="label">{SOURCE_LABEL[option]}</span>
+                <span class="muted">{SOURCE_HINT[option]}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {:else if source === ImportSource.Penpot}
+        {@render penpot?.()}
+      {:else if view === null}
         <p class="muted">Checking your Feega account</p>
       {:else if view.step === FigmaStep.SignedOut}
         <p class="lead">Sign in to Feega to import tokens.</p>
@@ -116,17 +141,38 @@
         {/if}
       {:else if view.step === FigmaStep.Connected}
         <p class="status" data-testid="figma-connected"><i class="dot"></i>{connectedLabel(view.connectedBy)}{view.team ? ` for ${view.team}` : ''}</p>
-        <form onsubmit={(e) => { e.preventDefault(); read(); }}>
-          <input type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
-          <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim() || loading}>{loading ? 'Reading' : 'Read tokens'}</button>
+        <form class="hero" onsubmit={(e) => { e.preventDefault(); read(); }}>
+          <label class="lead" for="figma-file">Paste the link to your Figma file</label>
+          <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" data-testid="figma-file" bind:value={file} />
+          <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim() || loading}>{loading ? 'Reading' : 'Read my file'}</button>
         </form>
       {:else if view.step === FigmaStep.Diff}
         {#if view.note}<p class="note" data-testid="figma-note">{view.note}</p>{/if}
         {#if empty}
           <p class="muted">{parts ? 'No tokens or components found in that file.' : 'No tokens found in that file.'}</p>
         {/if}
+        {#if parts}
+          <h3 data-testid="figma-part">{componentsTitle(shownParts.length)}</h3>
+          {#if parts.unsupported}
+            <p class="note" data-testid="figma-unsupported">{parts.unsupported}</p>
+          {:else if parts.error}
+            <p class="error" data-testid="figma-components-error">{parts.error}</p>
+          {:else if shownParts.length}
+            <FigmaComponents data={parts} {onpick} />
+          {:else}
+            <p class="muted">No components in that file.</p>
+          {/if}
+        {/if}
         {#if rows.length}
-          {#if parts}<h3 data-testid="figma-part">Tokens {rows.length}</h3>{/if}
+          {#if parts}
+            <button type="button" class="strip" aria-expanded={tokensOpen} data-testid="figma-tokens-strip" onclick={() => (tokensOpen = !tokensOpen)}>
+              <span class="label">{TOKENS_LABEL} {rows.length}</span>
+              <span class="swatches">{#each swatches as colour (colour)}<i class="swatch" style:background={colour}></i>{/each}</span>
+              <span class="count">{stripLabel(rows)}</span>
+              <ChevronDown size={14} />
+            </button>
+          {/if}
+          {#if !parts || tokensOpen}
           <div class="table" data-testid="figma-diff">
             <div class="row head">
               <input type="checkbox" aria-label="Select all" data-testid="figma-all" checked={allChosen} disabled={!selectable.length} onchange={toggleAll} />
@@ -141,22 +187,15 @@
               {#if showSame}{#each same as row (keyOf(row))}{@render line(row)}{/each}{/if}
             {/if}
           </div>
-        {/if}
-        {#if parts}
-          <h3 data-testid="figma-part">{componentsTitle(shownParts.length)}</h3>
-          {#if parts.unsupported}
-            <p class="note" data-testid="figma-unsupported">{parts.unsupported}</p>
-          {:else if parts.error}
-            <p class="error" data-testid="figma-components-error">{parts.error}</p>
-          {:else if shownParts.length}
-            <FigmaComponents data={parts} {onpick} />
-          {:else}
-            <p class="muted">No components in that file.</p>
           {/if}
         {/if}
       {:else if view.step === FigmaStep.Applied && view.applied}
         <p class="lead" data-testid="figma-applied">{view.applied.components ? appliedComponentsLabel(view.applied.components) : appliedLabel(view.applied.count)}</p>
-        {#if view.applied.components && view.applied.count}<p class="muted">{appliedLabel(view.applied.count)}</p>{/if}
+        <ul class="where" data-testid="figma-where">
+          {#if view.applied.count}<li><b>Tokens</b>{appliedLabel(view.applied.count)}, in your styles</li>{/if}
+          {#if view.applied.components}<li><b>Components</b>In the Components panel, ready to drop on a page</li>{/if}
+          {#if parts && parts.images.saved}<li><b>Images</b>Saved to {parts.images.folder}</li>{/if}
+        </ul>
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
       {/if}
 
@@ -174,14 +213,194 @@
       </footer>
     {/if}
   </div>
-</Dialog>
+</div>
 
 <style>
+  .view {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    justify-content: center;
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+  }
+
   .panel {
     display: flex;
     flex-direction: column;
-    max-height: min(760px, calc(100vh - 64px));
+    width: min(1280px, 100%);
     min-height: 0;
+    padding: 0 var(--ui-space-6);
+  }
+
+  .panel header {
+    padding: var(--ui-space-6) 0 var(--ui-space-4);
+  }
+
+  .panel .body {
+    flex: 1;
+    padding: var(--ui-space-4) 0 var(--ui-space-6);
+  }
+
+  .panel footer {
+    padding: var(--ui-space-4) 0;
+    background: none;
+    border-top: 1px solid var(--ui-divider);
+  }
+
+  h2 {
+    font-size: var(--ui-text-lg, 20px) !important;
+  }
+
+  .close {
+    margin-left: auto;
+  }
+
+  .steps + .close {
+    margin-left: 0;
+  }
+
+  .choice {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-4);
+  }
+
+  .choice,
+  .hero {
+    align-self: center;
+    width: min(560px, 100%);
+    margin: auto 0;
+  }
+
+  .sources {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--ui-space-4);
+  }
+
+  .source {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--ui-space-2);
+    padding: var(--ui-space-5);
+    border: 0;
+    border-radius: var(--ui-radius-md, 10px);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .source:hover,
+  .source:focus-visible {
+    box-shadow: 0 0 0 2px var(--ui-accent);
+    outline: none;
+  }
+
+  .source .label {
+    margin-top: var(--ui-space-2);
+    font-size: var(--ui-text-md, 14px);
+    font-weight: 600;
+  }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-4);
+  }
+
+  .hero .lead {
+    font-size: var(--ui-text-lg, 20px);
+    font-weight: 600;
+  }
+
+  .hero input[type='text'] {
+    flex: none;
+    height: 48px;
+    padding: 0 var(--ui-space-4);
+    font-size: var(--ui-text-md, 14px);
+  }
+
+  .hero .primary {
+    align-self: stretch;
+    height: 44px;
+  }
+
+  .where {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .where li {
+    display: flex;
+    gap: var(--ui-space-4);
+  }
+
+  .where b {
+    flex: none;
+    width: 110px;
+    color: var(--ui-text-2);
+    font-weight: 600;
+  }
+
+  @media (max-width: 640px) {
+    .panel {
+      padding: 0 var(--ui-space-4);
+    }
+
+    .steps {
+      display: none;
+    }
+  }
+
+  .strip {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space-4);
+    width: 100%;
+    padding: var(--ui-space-3) var(--ui-space-4);
+    border: 0;
+    border-radius: var(--ui-radius-md, 10px);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .strip .label {
+    font-weight: 600;
+  }
+
+  .strip .swatches {
+    display: flex;
+  }
+
+  .strip .swatches .swatch {
+    width: 16px;
+    height: 16px;
+    margin-left: -4px;
+    border-radius: var(--ui-radius-full);
+    box-shadow: 0 0 0 2px var(--ui-input);
+  }
+
+  .strip .count {
+    margin-left: auto;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .strip[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
 
   header {
@@ -213,23 +432,13 @@
     gap: 6px;
   }
 
-  .steps b {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-input);
+  .steps li.on {
+    color: var(--ui-text);
     font-weight: 600;
   }
 
-  .steps li.on {
-    color: var(--ui-text);
-  }
-
-  .steps li.on b {
-    background: var(--ui-accent);
-    color: var(--ui-accent-ink);
+  .steps li.done {
+    color: var(--ui-text-2);
   }
 
   .close {

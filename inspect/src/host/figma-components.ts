@@ -4,7 +4,7 @@ import type { FigmaFile, VariableNames } from '@feega/figma-components/figma-fil
 import { imageNodesOf, type ImageUrls } from '@feega/figma-components/images';
 import { planImport, type Framework, type ImportPlan, type ImportRequest } from '@feega/figma-components/import-plan';
 import { LINKS_FILE, serializeLinks, type Links } from '@feega/figma-components/links';
-import { Fit, Proposal, matchComponents, suggestMapping, type Suggestion } from '@feega/figma-components/match';
+import { Proposal, matchComponents, suggestMapping, type Suggestion } from '@feega/figma-components/match';
 import { previewOf, type ComponentPreview } from '@feega/figma-components/preview';
 import { readFigmaFile } from '@feega/figma-components/read';
 import type { ProjectToken } from '@feega/figma-components/tokens';
@@ -48,8 +48,6 @@ const linkOf = ({ from, to, values }: Suggestion | PropLink): PropLink => ({ fro
 
 const refOf = ({ name, path, named, mapping }: ExistingEntry): ComponentRef => ({ name, path, named, ...(mapping && { mapping }) });
 
-const settled = (suggestions: Suggestion[] | undefined) => (suggestions ?? []).every((suggestion) => suggestion.fit === Fit.Same);
-
 async function fetchAssets(input: ImportedComponents, project: ProjectView, download: Download): Promise<{ assets: Asset[]; failed: Failure[] }> {
   const assets: Asset[] = [];
   const failed: Failure[] = [];
@@ -80,6 +78,15 @@ const urlsOf = (assets: Asset[]): ImageUrls => Object.fromEntries(assets.map((as
 
 const embedded = (css: string, assets: Asset[]) => assets.reduce((text, asset) => text.replaceAll(`url("${asset.url}")`, `url("data:${asset.mime};base64,${asset.base64}")`), css);
 
+const askedAbout = (component: DesignComponent, target: ExistingEntry | undefined, mapping: PropLink[]): string[] =>
+  component.props.flatMap((prop) => {
+    const link = mapping.find((entry) => entry.from === prop.key);
+    const options = link?.to ? target?.props?.find((candidate) => candidate.key === link.to)?.options : undefined;
+    const missing = prop.kind === PropKind.Variant && options?.length && prop.options.some((option) => !link?.values?.[option]);
+
+    return missing ? [prop.key] : [];
+  });
+
 function initialPick(component: DesignComponent, existing: ExistingEntry[], stored: Links): Pick {
   const [match] = matchComponents([component], existing.map(({ file: _file, ...rest }) => rest), stored);
   const target = match?.action === Proposal.Link ? existing.find((entry) => entry.name === match.target!.name && entry.path === match.target!.path) : undefined;
@@ -87,8 +94,9 @@ function initialPick(component: DesignComponent, existing: ExistingEntry[], stor
     return { action: Proposal.Add, target: null, mapping: [], confirmed: true };
   }
   const own = stored[component.id]?.mapping;
+  const mapping = own ?? (match.suggestions ?? []).map(linkOf);
 
-  return { action: Proposal.Link, target: target.file, mapping: own ?? (match.suggestions ?? []).map(linkOf), confirmed: own !== undefined || settled(match.suggestions) };
+  return { action: Proposal.Link, target: target.file, mapping, confirmed: own !== undefined || askedAbout(component, target, mapping).length === 0 };
 }
 
 export async function openOffer(input: ImportedComponents, project: ProjectView, stored: Links, download: Download): Promise<Offer> {
@@ -124,10 +132,12 @@ const planOf = (offer: Offer): ImportPlan => planImport(requestOf(offer));
 
 const targetOf = (offer: Offer): LinkTarget[] => offer.project.existing.map(({ file, name, props }) => ({ file, name, props: props?.map(({ key, options }) => ({ key, options: options ?? [] })) ?? null }));
 
-function mapRows(component: DesignComponent, pick: Pick): MapRow[] {
+function mapRows(component: DesignComponent, pick: Pick, target: ExistingEntry | undefined): MapRow[] {
+  const asked = askedAbout(component, target, pick.mapping);
+
   return component.props
     .filter((prop) => prop.key !== 'state' && prop.kind !== PropKind.Swap)
-    .map((prop) => ({ from: prop.key, label: prop.label, options: prop.kind === PropKind.Variant ? prop.options : [], link: pick.mapping.find((link) => link.from === prop.key) ?? { from: prop.key, to: null } }));
+    .map((prop) => ({ from: prop.key, label: prop.label, options: prop.kind === PropKind.Variant ? prop.options : [], link: pick.mapping.find((link) => link.from === prop.key) ?? { from: prop.key, to: null }, uncertain: asked.includes(prop.key) }));
 }
 
 export function viewOf(offer: Offer): ComponentsView {
@@ -147,7 +157,7 @@ export function viewOf(offer: Offer): ComponentsView {
       warnings: [...new Set([...component.warnings, ...own])],
       action: pick.action,
       target: pick.target,
-      mapping: pick.action === Proposal.Link ? mapRows(component, pick) : [],
+      mapping: pick.action === Proposal.Link ? mapRows(component, pick, entryOf(offer, pick.target)) : [],
       confirmed: pick.confirmed
     };
   });
@@ -170,7 +180,7 @@ function choose(offer: Offer, component: DesignComponent, pick: Pick, action: Pr
   const suggestions = suggestMapping(component, target);
   pick.target = target.file;
   pick.mapping = (suggestions ?? []).map(linkOf);
-  pick.confirmed = settled(suggestions);
+  pick.confirmed = askedAbout(component, target, pick.mapping).length === 0;
 }
 
 export function editOffer(offer: Offer, id: string, edit: PickEdit): void {
@@ -185,7 +195,7 @@ export function editOffer(offer: Offer, id: string, edit: PickEdit): void {
   if (edit.op === EditOp.Map) {
     const at = pick.mapping.findIndex((link) => link.from === edit.link.from);
     pick.mapping = at < 0 ? [...pick.mapping, linkOf(edit.link)] : pick.mapping.map((link, index) => (index === at ? linkOf(edit.link) : link));
-    pick.confirmed = false;
+    pick.confirmed = askedAbout(component, entryOf(offer, pick.target), pick.mapping).length === 0;
   }
   if (edit.op === EditOp.Confirm) {
     pick.confirmed = true;

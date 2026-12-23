@@ -21,6 +21,7 @@ export enum SettingKey {
   RouteGenerators = 'feegaInspect.routeGenerators',
   Motion = 'feegaInspect.motion',
   FigmaComponents = 'feegaInspect.figmaComponents',
+  Penpot = 'feegaInspect.penpot',
   AutoReplayFlows = 'feegaInspect.autoReplayFlows',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
@@ -193,6 +194,12 @@ export const SETTINGS: SettingRow[] = [
     key: SettingKey.FigmaComponents, group: SettingGroup.General,
     label: 'Figma components (experimental)',
     hint: 'Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has.',
+    fallback: false
+  },
+  {
+    key: SettingKey.Penpot, group: SettingGroup.General,
+    label: 'Penpot import (experimental)',
+    hint: 'Offer Penpot next to Figma when importing a design.',
     fallback: false
   }
 ];

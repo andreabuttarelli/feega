@@ -1,5 +1,6 @@
 import { Proposal } from '@feega/figma-components/match';
 import type { PropLink } from '@feega/figma-components/emit-shared';
+import { Kind, type DiffRow } from '@feega/live-edit/import-kinds';
 import type { ComponentRow, ImageReport, LinkTarget, MapRow } from '../host/figma-view';
 
 export const NO_PROP = '';
@@ -9,6 +10,9 @@ const LINK_PREFIX = 'link:';
 export const variantsLabel = (count: number) => (count === 1 ? '1 variant' : `${count} variants`);
 
 export const componentsTitle = (count: number) => `Components ${count}`;
+
+export const USE_MINE = 'use';
+export const ADD_NEW = 'add';
 
 export const applyComponentsLabel = (tokens: number, components: number): string => {
   const parts = [tokens ? (tokens === 1 ? '1 token' : `${tokens} tokens`) : '', components ? (components === 1 ? '1 component' : `${components} components`) : ''].filter(Boolean);
@@ -56,3 +60,62 @@ export const imagesLine = (report: ImageReport): string | null => {
 
   return [saved, failed].filter(Boolean).join('. ');
 };
+
+const VARIANT_NOTE = /^variant "([^"]+)" (.+)$/;
+
+const PLAIN_PHRASES: [RegExp, (combo: string, found: RegExpMatchArray) => string][] = [
+  [/^repeats an earlier combination, dropped$/, (combo) => `${combo} repeated another variant and was left out`],
+  [/^does not set (\w+), using (\w+)$/, (combo, found) => `${combo} does not set ${found[1]}, so ${found[2]} is used`],
+  [/^names an axis "(\w+)" the set does not define$/, (combo, found) => `${combo} names "${found[1]}", which this component does not have`]
+];
+
+const isVariantNote = (warning: string) => VARIANT_NOTE.test(warning);
+
+export const plainNote = (warning: string): string => {
+  const found = VARIANT_NOTE.exec(warning);
+  if (!found) {
+    return warning;
+  }
+  const [, combo, rest] = found;
+  for (const [pattern, say] of PLAIN_PHRASES) {
+    const matched = pattern.exec(rest);
+    if (matched) {
+      return say(combo, matched);
+    }
+  }
+
+  return warning;
+};
+
+export const quietLine = (row: ComponentRow): string | null => {
+  const variants = row.warnings.filter(isVariantNote).length;
+  const others = row.warnings.length - variants;
+  const parts = [
+    variants ? `${variants} of ${row.variants} variants were duplicates or incomplete` : '',
+    others ? `${others === 1 ? '1 thing was' : `${others} things were`} simplified` : ''
+  ].filter(Boolean);
+
+  return parts.length ? parts.join('. ') : null;
+};
+
+export const matchLine = (name: string) => `You already have ${name}`;
+
+export const unmatchedOptions = (map: MapRow): string[] => map.options.filter((option) => !map.link.values?.[option]);
+
+export const stepOf = (variants: { label: string; html: string }[], option: string) => variants.find((variant) => variant.label.split(' / ').includes(option));
+
+export const TOKENS_LABEL = 'Tokens';
+
+const STRIP_KINDS: [Kind[], string, string][] = [
+  [[Kind.Font, Kind.Size], 'font', 'fonts'],
+  [[Kind.Radius], 'radius', 'radii'],
+  [[Kind.Spacing], 'spacing', 'spacings'],
+  [[Kind.Shadow], 'shadow', 'shadows']
+];
+
+export const stripLabel = (rows: DiffRow[]): string =>
+  STRIP_KINDS.flatMap(([kinds, one, many]) => {
+    const count = rows.filter((row) => kinds.includes(row.kind)).length;
+
+    return count ? [`${count} ${count === 1 ? one : many}`] : [];
+  }).join(', ');
