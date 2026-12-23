@@ -25,5 +25,6 @@ export const SNAPSHOT_ALERT_BYTES = 5_000_000_000;
 export const DAY_WINDOW_MS = DAY_MS;
 export const MONTH_WINDOW_MS = 30 * DAY_MS;
 export const AGENT37_DISK_GB = 10;
+export const AGENT37_IDLE_SECONDS = (MAX_SESSION_MS + HOLD_FOR_SAVE_MS) / 1000;
 export const AGENT37_BASE_TEMPLATE = 'agent37-base';
 export const BYTES_PER_GB = 1_000_000_000;
