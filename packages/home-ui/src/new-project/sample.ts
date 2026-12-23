@@ -1,6 +1,8 @@
 import { el } from '../dom';
+import { wordEm } from './headline-fit';
 import { Device, LookLayout, SampleShape, type Look } from './model';
 
+const UPPERCASE = 'uppercase';
 const SECONDARY_ACTION = 'Learn more';
 
 const vars = (look: Look): [string, string][] => {
@@ -20,6 +22,7 @@ const vars = (look: Look): [string, string][] => {
     ['--s-weight', String(look.displayWeight)],
     ['--s-track', look.displayTracking],
     ['--s-case', look.displayCase],
+    ['--s-word-em', String(wordEm(look.headline, look.displayCase === UPPERCASE))],
     ['--s-radius', `${look.radius}px`]
   ];
 };

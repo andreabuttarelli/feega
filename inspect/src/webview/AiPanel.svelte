@@ -1,5 +1,6 @@
 <script lang="ts">
   import { openLink } from './chat-links';
+  import { app as inApp, buyVia } from './app-mode';
   import { followBottom } from './follow-bottom';
   import { tick, untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
@@ -21,12 +22,14 @@
   import FeegoMark from './FeegoMark.svelte';
   import { Life } from './glance';
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
-  import { PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
+  import { PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import Mic from '@lucide/svelte/icons/mic';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
   import ImportedTranscript from './ImportedTranscript.svelte';
@@ -108,6 +111,8 @@
 
   let text = $state('');
   let more = $state(false);
+  let wrapped = $state(false);
+  const ONE_LINE_PX = 44;
   let dropped = $state<string | null>(null);
   let pictures = $state<Picture[]>([]);
   let files = $state<Attached[]>([]);
@@ -228,7 +233,7 @@
   const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
   const block = $derived(shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
-  const openOffer = (url: string) => tohost({ kind: ToHost.External, url });
+  const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
   const gate = $derived(phone && ai.agents.length > 0 ? phoneGate({ where, noAgent: available.length === 0, outOfCredits }) : null);
   const GATE_ACTIONS: Record<GateAction, () => void> = {
     [GateAction.Help]: () => openOffer(HELP_URL),
@@ -329,6 +334,7 @@
     }
     input.style.height = 'auto';
     input.style.height = `${Math.min(input.scrollHeight, COMPOSER_MAX_PX)}px`;
+    wrapped = text.trim() !== '' && (wrapped || input.scrollHeight > ONE_LINE_PX);
   });
 
   function pick(id: string) {
@@ -848,7 +854,7 @@
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
-  <BackgroundIndicator placement={Placement.Chat} />
+  {#if !phone}<BackgroundIndicator placement={Placement.Chat} />{/if}
   {#if upgradeLine}
     <span class="upgrade" data-testid="ai-upgrade">
       <span class="upgrade-text">{upgradeLine.text}</span>
@@ -1086,13 +1092,18 @@
         {/if}
     {/snippet}
     {#if phone}
-      <div class="phone-row" data-testid="phone-composer" data-state={store.state}>
-        <span class="face"><FeegoMark size={44} /></span>
+      <div class="phone-row" class:wrapped data-testid="phone-composer" data-state={store.state}>
+        <button type="button" class="face" class:open={more} aria-label={PHONE_ADD_LABEL} aria-expanded={more} data-testid="ai-more" onclick={() => (more = !more)}><FeegoMark size={44} life={Life.Alive} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span></button>
         {@render field()}
-        <button type="button" class="round more" class:on={more} aria-label="More" aria-expanded={more} data-testid="ai-more" onclick={() => (more = !more)}><Plus size={18} /></button>
         {@render submit()}
       </div>
-      {#if more}<div class="phone-more" data-testid="ai-more-tray">{@render toolRow()}<MicButton bind:text {tohost} /></div>{/if}
+      {#if more}
+        <div class="phone-more" data-testid="ai-more-tray">
+          <button type="button" class="more-row" data-testid="ai-add-image" disabled={imageRow.disabled} onclick={() => ((more = false), chooseImages())}><ImageIcon size={18} />{PHONE_ADD_PICTURE}</button>
+          <div class="more-row"><Mic size={18} /><span class="grow">{PHONE_SPEAK}</span><MicButton bind:text {tohost} /></div>
+          <details class="more-advanced" data-testid="ai-advanced"><summary><SlidersHorizontal size={18} />{PHONE_ADVANCED}</summary>{@render toolRow()}</details>
+        </div>
+      {/if}
     {:else}
     {@render field()}
     <div class="send">
@@ -1217,6 +1228,10 @@
     font-weight: 600;
     min-width: 0;
     margin-left: 6px;
+  }
+
+  :global([data-new-project]) .agent-role {
+    display: none;
   }
 
   .agent-role {

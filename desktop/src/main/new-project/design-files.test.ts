@@ -27,6 +27,18 @@ describe('withDesign', () => {
     expect(plain['src/styles/global.css']).toMatch(/\.pg-bar \{[^}]*var\(--color-spot\)/);
   });
 
+  it('sizes the headline by its longest word and never breaks inside one', () => {
+    const long = { ...look, headline: 'Pappardelle fatte a mano ogni mattina' };
+    const files = withDesign(Stack.ReactVite, long, base('src/index.css'));
+    const sheet = files['src/index.css'];
+    const page = Object.entries(files).find(([name, text]) => name.endsWith('.tsx') && text.includes('pg-headline'))![1];
+
+    expect(page).toContain('pg-headline pg-w-7');
+    expect(sheet).toContain('.pg-w-7 { --word-em: 7; }');
+    expect(sheet).toMatch(/\.pg-headline \{[^}]*font-size: min\([^}]*var\(--word-em/);
+    expect(sheet).not.toMatch(/\.pg-headline \{[^}]*overflow-wrap: anywhere/);
+  });
+
   it('writes the plain token names outside React', () => {
     const files = withDesign(Stack.Astro, look, base('src/styles/global.css'));
 

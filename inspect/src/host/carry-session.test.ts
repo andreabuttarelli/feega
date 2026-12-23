@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { Keep } from '../../../packages/carry-on/src/bring-in';
 import { Sent } from '../../../packages/carry-on/src/carry';
 import { Consent } from '../../../packages/carry-on/src/consent';
 import type { CarryApi, NewerWire } from '../../../packages/carry-on/src/host';
@@ -56,7 +57,7 @@ describe('the carry-on of a project, as the editor shows it', () => {
     session.stop();
 
     expect(latest().consent).toBe(Consent.Unasked);
-    expect(latest().ask).toContain('Feega keeps a copy of your work');
+    expect(latest().ask).toContain('Feega can keep a copy of your work');
   });
 
   it('stops asking after the answer, and remembers it for the project', async () => {
@@ -86,6 +87,33 @@ describe('the carry-on of a project, as the editor shows it', () => {
 
     expect(latest().brought).toBeNull();
     expect(readFileSync(join(repo.dir, 'a.txt'), 'utf8')).toBe('a\n');
+  });
+
+  it('does not ask again in the same session after not now', async () => {
+    const { session, latest } = world({});
+    await session.look();
+    expect(latest().ask).not.toBeNull();
+
+    session.dismiss();
+    await session.look();
+    session.stop();
+
+    expect(latest().ask).toBeNull();
+  });
+
+  it('keeps one of two versions of a file changed in both places, and shows no clash after', async () => {
+    const wire = (base: string): NewerWire => ({ from: 'Cloud', atMs: TUESDAY, base, files: [{ path: 'a.txt', mode: '100644', base64: Buffer.from('cloud\n').toString('base64') }] });
+    const { repo, session, latest, settle } = world({ newer: wire });
+    repo.write('a.txt', 'here\n');
+    await settle();
+    await session.bring();
+    expect(latest().brought?.clashes.map(({ path, copy, here, there }) => ({ path, copy, here: here.lines, there: there.lines }))).toEqual([{ path: 'a.txt', copy: 'a.from-cloud.txt', here: ['here'], there: ['cloud'] }]);
+
+    await session.keep('a.txt', 'a.from-cloud.txt', Keep.There);
+    session.stop();
+
+    expect(latest().brought?.clashes).toEqual([]);
+    expect(readFileSync(join(repo.dir, 'a.txt'), 'utf8')).toBe('cloud\n');
   });
 
   it('puts the offer off without touching a file', async () => {

@@ -47,5 +47,5 @@ export async function openPhone(ai?: AiOverride) {
   const tap = (target: Locator, position?: { x: number; y: number }) => (touch ? target.tap({ position }) : target.click({ position }));
   const tapAt = (x: number, y: number) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
 
-  return { panel, page, shot, inPage, errors, screen, engine, key, tap, tapAt };
+  return { panel, page, shot, inPage, errors, screen, engine, key, tap, tapAt, root };
 }

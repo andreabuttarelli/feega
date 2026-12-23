@@ -6,7 +6,7 @@ vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: mocks.user, orgId: 'org-1' } })
 }));
 
-import { fakeDb } from '$lib/server/cloud/testing/fake-db';
+import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { carryRefOf } from '../../../../packages/carry-on/src/ref';
 import { gunzipSync } from 'node:zlib';
 import { CloudAction } from '../cloud/plan';
@@ -56,7 +56,7 @@ function world(options: { role?: string; enabled?: boolean; visibility?: Visibil
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
 
-  return { hub, base, body, send, copies };
+  return { hub, base, body, send, copies, db: mocks.db as FakeDb };
 }
 
 function gitHub(): GitHub {
@@ -67,6 +67,50 @@ function gitHub(): GitHub {
 }
 
 const nothingWritten = (hub: GitHub): void => expect(() => hub.head(carryRefOf({ person: mocks.user.id, place: PLACE }))).toThrow();
+
+describe('the mark that tells a project has carried work', () => {
+  const readyAt = (db: FakeDb) => db.tables.team_projects.find((row) => row.id === PROJECT)?.carry_ready_at;
+
+  it('is set when a snapshot is saved', async () => {
+    const { send, body, db } = world();
+
+    await send(body());
+
+    expect(typeof readyAt(db)).toBe('string');
+  });
+
+  it('is set when the work goes to the private copy', async () => {
+    const { send, body, db } = world({ visibility: Visibility.Public });
+
+    await send(body());
+
+    expect(typeof readyAt(db)).toBe('string');
+  });
+
+  it('is not set when the save is refused', async () => {
+    const { send, body, db } = world({ installations: [] });
+
+    await send(body());
+
+    expect(readyAt(db)).toBeUndefined();
+  });
+
+  it('is not set while the flag is off', async () => {
+    const { send, body, db } = world({ enabled: false });
+
+    await send(body());
+
+    expect(readyAt(db)).toBeUndefined();
+  });
+
+  it('leaves the save alone when the column does not exist yet', async () => {
+    const { send, body, db } = world();
+    const missingColumn = { message: 'column team_projects.carry_ready_at does not exist' };
+    mocks.db = { ...db, from: (table: string) => (table === 'team_projects' ? { ...db.from(table), update: () => ({ eq: async () => ({ error: missingColumn }) }) } : db.from(table)) };
+
+    expect((await send(body())).status).toBe(200);
+  });
+});
 
 describe('the route that receives a snapshot', () => {
   it('writes the work on the ref of this person and place, and says where', async () => {

@@ -388,8 +388,12 @@
     visibility: hidden;
   }
 
+  .feego > :global(.ai) {
+    --chat-pad: 20px !important;
+  }
+
   .feego :global(.dock) {
-    padding: 0 20px 12px;
+    padding: 0 0 12px;
   }
 
   .feego :global(.composer) {
@@ -409,11 +413,37 @@
   }
 
   .feego :global(.phone-row .face) {
+    position: relative;
     display: grid;
     flex: none;
     place-items: center;
     width: 44px;
     height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+  }
+
+  .feego :global(.phone-row .face .badge) {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #3a3a3c;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-text) 10%, var(--ui-bg));
+    color: #fff;
+    transition: transform 180ms ease;
+  }
+
+  .feego :global(.phone-row .face.open .badge) {
+    background: #ececec;
+    color: #111;
+    transform: rotate(45deg);
   }
 
   .feego :global(.phone-row textarea) {
@@ -452,15 +482,68 @@
     color: var(--ui-text-3);
   }
 
-  .feego :global(.phone-more) {
-    display: flex;
+  .feego :global(.phone-row.wrapped) {
     flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 4px 0;
+    border-radius: 30px;
   }
 
-  .feego :global(.phone-more .round),
+  .feego :global(.phone-row.wrapped textarea) {
+    flex: 1 0 100%;
+    order: -1;
+    padding: 9px 12px;
+  }
+
+  .feego :global(.phone-row.wrapped .face) {
+    margin-right: auto;
+  }
+
+  .feego :global(.phone-more) {
+    display: flex;
+    flex-direction: column;
+    order: -1;
+    align-self: flex-start;
+    width: 250px;
+    margin: 0 0 8px;
+    padding: 4px 16px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--ui-text) 10%, var(--ui-bg));
+  }
+
+  .feego :global(.more-row) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
+  }
+
+  .feego :global(.more-row .grow) {
+    flex: 1;
+  }
+
+  .feego :global(.more-advanced summary) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    color: var(--ui-text-2);
+    font-size: 16px;
+  }
+
+  .feego :global(.more-advanced .tools) {
+    padding-bottom: 12px;
+  }
+
+  .feego :global(.more-advanced [data-testid='ai-plus']) {
+    display: none;
+  }
+
   .feego :global(.phone-more .model-chip),
   .feego :global(.phone-more .agent-trigger) {
     min-height: 44px;

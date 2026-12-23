@@ -3,6 +3,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import type { Notice } from '../../../packages/carry-on/src/answer';
 import { Consent, FIRST_TIME_SENTENCE, Repo, fileConsent } from '../../../packages/carry-on/src/consent';
+import type { Keep } from '../../../packages/carry-on/src/bring-in';
 import { carryHost, type Brought, type CarryApi, type OfferView } from '../../../packages/carry-on/src/host';
 import { watchWork } from '../../../packages/carry-on/src/watch';
 import type { Git } from './review-link';
@@ -33,6 +34,7 @@ export function carrySession(deps: CarrySessionDeps) {
   let watching: { dispose: () => void } | null = null;
   let beat: ReturnType<typeof setInterval> | null = null;
   let view: CarryView = NONE;
+  let putOff = false;
 
   const show = (): void => deps.post(view);
 
@@ -87,7 +89,7 @@ export function carrySession(deps: CarrySessionDeps) {
 
     opened.start();
     const consent = opened.consent.read();
-    const asked = consent === Consent.Unasked && deps.projectId() !== null;
+    const asked = consent === Consent.Unasked && deps.projectId() !== null && !putOff;
     change({ consent, ask: asked ? FIRST_TIME_SENTENCE[Repo.Unknown] : null });
     if (!view.offer && !view.brought) {
       change({ offer: await opened.check() });
@@ -137,7 +139,16 @@ export function carrySession(deps: CarrySessionDeps) {
     change({ brought: null });
   }
 
-  const dismiss = (): void => change({ brought: null, notice: null });
+  async function keep(path: string, copy: string, which: Keep): Promise<void> {
+    await host?.keep(path, copy, which);
+    const brought = view.brought;
+    change({ brought: brought && { ...brought, clashes: brought.clashes.filter((clash) => clash.path !== path) } });
+  }
+
+  function dismiss(): void {
+    putOff = putOff || view.ask !== null;
+    change({ ask: null, brought: null, notice: null });
+  }
 
   async function settingsChanged(): Promise<void> {
     if (!deps.enabled()) {
@@ -151,5 +162,5 @@ export function carrySession(deps: CarrySessionDeps) {
     start();
   }
 
-  return { start, stop, show, look, answer, bring, later, undo, dismiss, settingsChanged };
+  return { start, stop, show, look, answer, bring, later, keep, undo, dismiss, settingsChanged };
 }

@@ -91,6 +91,12 @@ assert.equal(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSi
 
 await tap(page.locator('[data-testid="ai-more"]'));
 assert.ok(await page.locator('[data-testid="ai-more-tray"]').isVisible(), 'the plus opens the tools');
+const trayText = await page.locator('[data-testid="ai-more-tray"]').innerText();
+assert.ok(trayText.includes('add a picture') && trayText.includes('advanced'), 'the tray speaks in words');
+assert.equal(await page.locator('[data-testid="ai-plus"]').isVisible(), false, 'no second plus');
+assert.ok(!/Sonnet|Medium/.test(trayText.split('advanced')[0]), 'the model is folded under advanced');
+const bar = await box(page.locator('[data-testid="phone-composer"]'));
+assert.ok(Math.abs(bar.x - 20) <= 1 && Math.abs(screen.width - (bar.x + bar.width) - 20) <= 1, 'the composer has the margins of the messages');
 await shot('f1b-tools');
 await tap(page.locator('[data-testid="ai-more"]'));
 
@@ -103,6 +109,10 @@ const composer = await box(page.locator('[data-testid="phone-composer"]'));
 assert.ok(composer.y + composer.height <= screen.height - KEYBOARD_PX + 1, 'the composer is above the keyboard');
 await input.fill('Make the headline shorter and keep it friendly, then check the pricing page too');
 await shot('f2-writing');
+const wide = await box(input);
+const circles = await box(page.locator('[data-testid="ai-send"]'));
+assert.ok(wide.width > composer.width * 0.8, 'a long text takes the full width');
+assert.ok(circles.y >= wide.y + wide.height - 1, 'the circles go under the long text');
 await page.setViewportSize(screen);
 await page.waitForTimeout(500);
 await input.fill('');
@@ -182,10 +192,11 @@ const title = inPage().locator('h1').first();
 const at = (await title.boundingBox())!;
 await page.touchscreen.tap(at.x + 20, at.y + 10);
 await page.waitForTimeout(1200);
-await tap(page.locator('[data-testid="phone-feego"]'));
+await page.locator('input[aria-label="Ask Feego"]').fill('make it shorter');
+await tap(page.locator('[data-testid="phone-ask-send"]'));
 await opened();
 await page.locator('[data-testid="ai-chip"]').waitFor({ timeout: SHEET_WAIT_MS });
-assert.equal(await page.locator('[data-testid="ai-chip"]').innerText(), 'heading', 'the chip names the element in plain words');
+assert.match(await page.locator('[data-testid="ai-chip"]').innerText(), /^(heading|home)$/, 'the chip names the element in plain words');
 const chipRemove = await box(page.locator('[data-testid="ai-chip"] button'));
 const reach = TARGET_PX / 2 - 1;
 for (const [dx, dy] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {

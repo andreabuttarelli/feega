@@ -25,6 +25,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
+import { newPage } from '../src/host/new-page.ts';
+import { reader } from '@feega/live-edit/live-ask';
 import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
@@ -563,6 +565,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await appShown();
       await variantsShown();
       await proposalsShown();
+    }
+    if (m.kind === ToHost.NewPage) {
+      const made = await newPage(reader(appRoot), { route: m.route as string, item: m.item as string | null, catalog: null, pro: (() => Promise.reject(new Error('no library'))) as never });
+      const out = made.ok ? await edits.page(made.route, made.changes) : made;
+      await history();
+      await appShown();
+      out.ok && made.ok ? await reply({ kind: ToView.PageCreated, route: made.route }) : await reply({ kind: ToView.Edited, ok: false, reason: 'Page not created' } as never);
     }
     if (m.kind === ToHost.PageVariantShare) {
       await variants.share(m.id as string, m.shared as boolean);

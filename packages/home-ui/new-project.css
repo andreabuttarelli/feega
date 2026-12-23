@@ -1520,11 +1520,11 @@
 }
 
 .np-sample .s-headline {
-  font-size: calc(var(--hl) * var(--px) * var(--sc));
+  font-size: min(calc(var(--hl) * var(--px) * var(--sc)), calc((var(--w) - 2 * var(--pad)) * var(--px) * 0.55 / var(--s-word-em)));
 }
 
 .np-sample .s-top .s-headline {
-  font-size: calc(24 * var(--px) * var(--sc));
+  font-size: min(calc(24 * var(--px) * var(--sc)), calc((var(--w) - 2 * var(--pad)) * var(--px) * 0.55 / var(--s-word-em)));
 }
 
 .np-sample > .s-page,
@@ -1741,6 +1741,3 @@
   overflow-wrap: anywhere;
 }
 
-.c-third .s-headline {
-  overflow-wrap: anywhere;
-}

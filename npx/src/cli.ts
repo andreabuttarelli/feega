@@ -24,6 +24,7 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
+import { keysSend } from './keys-send-cli';
 import { sandboxLeased } from './lease';
 import { sandboxChooser, startAppOf } from './sandbox-apps';
 import { ProjectChoice } from '../../inspect/src/host/platform';
@@ -374,6 +375,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.ReviewLink) {
     return printReviewLink({ mode: args.mode, cwd: args.dir, base: cloudUrlOf(process.env), git: execGit, session: () => sessionAt(args.dir), say });
+  }
+  if (args.run === Run.KeysSend) {
+    return keysSend({ code: args.code, include: args.include }, { cloud: cloudApiOf(process.env, accountStoreOf(process.env)), dir: args.dir, say });
   }
   if (args.run === Run.PrComment) {
     return runPrComment({ file: args.file, flags: args, env: process.env, gh: ghRun, say });

@@ -10,6 +10,10 @@ export const PHONE_DENY = 'not now';
 export const PHONE_SEE_CHANGE = 'see the change';
 export const PHONE_SEE_IT = 'see it';
 export const PHONE_UNDO = 'undo';
+export const PHONE_ADD_PICTURE = 'add a picture';
+export const PHONE_ADD_LABEL = 'add to your message';
+export const PHONE_SPEAK = 'speak';
+export const PHONE_ADVANCED = 'advanced';
 
 const PAGE_NAME = 'Page';
 const PAGE_FILE = '+page';

@@ -40,6 +40,7 @@ import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
+import { DEFAULT_LIMITS, stallGuard, type StallLimits } from './stall-guard';
 import { answered, CANCELLED, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 
@@ -134,6 +135,10 @@ export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]
 
 type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean };
 
+const THINKING = 'thinking';
+const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
+const STUCK_TEXT = 'Feega got stuck. Try again.';
+
 const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: false });
 
 export type AiChatDeps = {
@@ -173,6 +178,7 @@ export type AiChatDeps = {
   runs?: ChatRuns;
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
   idleMs: number;
+  stall?: StallLimits;
   listed?: (agent: AcpId) => string[] | null;
   gateway?: () => Promise<GatewayAccess | null>;
   credits?: () => Promise<AiCredits | null>;
@@ -485,8 +491,16 @@ export function aiChat(deps: AiChatDeps) {
     return { kind: AgentEventKind.Done, reason: INTERRUPTED };
   };
 
+  const guards = new Map<Chat, ReturnType<typeof stallGuard>>();
+  const restarting = new Set<Chat>();
+  let guardSpeaking = false;
+
   const deliver = (chat: Chat, raw: AgentEvent, at?: number) => {
     const { record } = chat;
+    if (restarting.has(chat) && (raw.kind === AgentEventKind.Done || raw.kind === AgentEventKind.Failed)) {
+      return;
+    }
+    guardSpeaking || guards.get(chat)?.heard();
     const event = interruption(chat, explained(record.agent, raw));
     record.items = transcribed(record.items, event);
     record.logSeen = at ?? record.logSeen;
@@ -1020,7 +1034,7 @@ export function aiChat(deps: AiChatDeps) {
 
     chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
     await chat.watch?.begin();
-    await session.send(prompted, images);
+    await sendWatched(chat, session, prompted, images);
     await chat.settling;
     await runEnded(chat);
 
@@ -1033,6 +1047,67 @@ export function aiChat(deps: AiChatDeps) {
     const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), brief ?? null, text].filter((part) => part !== null).join('\n\n');
 
     return { text, body };
+  }
+
+  function sendWatched(chat: Chat, session: AgentSession, prompted: string, images: Picture[]): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      let generation = 0;
+      const end = (done: () => void) => {
+        guards.get(chat)?.stop();
+        guards.delete(chat);
+        done();
+      };
+      const run = (next: AgentSession, text: string) => {
+        const mine = ++generation;
+        next.send(text, images).then(
+          () => mine === generation && end(resolve),
+          (error) => mine === generation && end(() => reject(error))
+        );
+      };
+      const guard = stallGuard({
+        limits: deps.stall ?? DEFAULT_LIMITS,
+        clock: Date.now,
+        turn: () => {
+          const running = chat.record.items.findLast((item) => item.kind === ItemKind.Tool && item.tool.status === ToolStatus.Running);
+
+          return {
+            waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined),
+            toolRunning: running !== undefined,
+            doing: running?.kind === ItemKind.Tool ? running.tool.title : THINKING
+          };
+        },
+        quiet: (doing) => {
+          guardSpeaking = true;
+          deliver(chat, { kind: AgentEventKind.Notice, text: `Still working on: ${doing}` });
+          guardSpeaking = false;
+        },
+        restart: async () => {
+          generation++;
+          restarting.add(chat);
+          chat.live?.close();
+          chat.live = null;
+          const reopened = await connect(chat);
+          restarting.delete(chat);
+          const next = chat.live as AgentSession | null;
+          if (!reopened || !next) {
+            return false;
+          }
+          run(next, `${prompted}\n\n${RESUME_NOTE}`);
+
+          return true;
+        },
+        stuck: () => {
+          generation++;
+          restarting.add(chat);
+          chat.live?.close();
+          restarting.delete(chat);
+          deliver(chat, { kind: AgentEventKind.Failed, reason: STUCK_TEXT });
+          end(resolve);
+        }
+      });
+      guards.set(chat, guard);
+      run(session, prompted);
+    });
   }
 
   async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, fromQueue }: Input, tried: string[] = []): Promise<Outcome> {
@@ -1077,7 +1152,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
     await chat.watch?.begin();
-    await session.send(prompted, images);
+    await sendWatched(chat, session, prompted, images);
     await chat.settling;
 
     const turn = record.items.slice(from);
@@ -1661,6 +1736,14 @@ export function aiChat(deps: AiChatDeps) {
     refreshProviders: announceProviders,
     rows: () => (load(), rows()),
     activeChat: (): string | null => active,
+    dropEmpty: (keep: string) => {
+      const empty = [...chats.values()].filter((c) => c.record.id !== keep && c.record.items.length === 0 && !c.busy && !c.opening);
+      empty.forEach((c) => (c.live?.close(), chats.delete(c.record.id)));
+      if (empty.length > 0) {
+        persist();
+        postChats();
+      }
+    },
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
