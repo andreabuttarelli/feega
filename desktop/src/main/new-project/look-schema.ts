@@ -1,4 +1,4 @@
-import { CLEAN_SLOT, LookKind, LookLayout, TextCase, type Item, type Look, type Palette } from '../../../../packages/home-ui/src/new-project/model';
+import { CLEAN_SLOT, LookLayout, TextCase, type Item, type Look, type Palette } from '../../../../packages/home-ui/src/new-project/model';
 import { slotKindOf } from '../../../../packages/home-ui/src/new-project/slots';
 import { ALLOWED_FONTS } from './look-fonts';
 
@@ -118,7 +118,7 @@ const lookOf = (source: Record<string, unknown>, slot: number, round: number): L
 
   return {
     id: `${slug(name)}-${slot}-${round}`,
-    kind: slotKindOf(slot) satisfies LookKind,
+    kind: slotKindOf(slot),
     name,
     mood: text(source.mood, 'mood', MOOD_MAX),
     brand: text(source.brand, 'brand', WORD_MAX),

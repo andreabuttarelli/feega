@@ -7,7 +7,7 @@ import type { ScaffoldPorts } from './scaffold';
 const INSTALL_ARGS = ['install', '--no-audit', '--no-fund', '--no-progress'];
 const TAIL_LINES = 3;
 
-export const nodePorts = (): ScaffoldPorts => ({
+export const nodePorts = (signal?: AbortSignal): ScaffoldPorts => ({
   occupied: async (dir) => (await readdir(dir).catch(() => [])).length > 0,
   write: async (dir, files) => {
     for (const [name, text] of Object.entries(files)) {
@@ -17,7 +17,7 @@ export const nodePorts = (): ScaffoldPorts => ({
   },
   install: (dir, onLine) =>
     new Promise((resolve, reject) => {
-      const child = spawn('npm', INSTALL_ARGS, { cwd: dir, shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn('npm', INSTALL_ARGS, { cwd: dir, shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'pipe'], signal });
       const tail: string[] = [];
       const take = (chunk: Buffer) => {
         for (const line of chunk.toString('utf8').split('\n').map((l) => l.trim()).filter(Boolean)) {

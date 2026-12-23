@@ -8,6 +8,7 @@ import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { Stored, type Platform } from './platform';
 import { inspectSession } from './session';
+import { writeFirstRequest } from './first-request';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
@@ -109,6 +110,20 @@ describe('the AI panel in the session', () => {
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
 
     expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('- the footer stays dark');
+    await session.stop();
+  });
+
+  it('hands a first request left in the project to the agent through the chat, once', async () => {
+    const { send, dir, events, exists, session } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, prompt: 'echo the first page' });
+
+    await send({ kind: ToHost.Ready });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    await send({ kind: ToHost.Ready });
+
+    expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('the first page');
+    expect(events().filter((e) => e.kind === AgentEventKind.Done)).toHaveLength(1);
+    expect(exists('.feega/first-request.json')).toBe(false);
     await session.stop();
   });
 
