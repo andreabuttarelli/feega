@@ -9,6 +9,7 @@
   import { MACHINES_PATH } from '$lib/app/nav';
   import { TOUR_REPLAY_PATH } from '$lib/onboarding/tour';
   import { NEW_PROJECT_PATH } from '$lib/projects/paths';
+  import { shownOnPhone } from '$lib/projects/phone-visible';
   import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
   import { PIXELS, pixelSvg } from '../../../packages/home-ui/src/pixel';
 
@@ -17,6 +18,8 @@
   const STACK_ART = pixelSvg(PIXELS.stack, FOLDER_PIXEL_SIZE);
 
   let { data } = $props();
+
+  const onPhone = $derived(data.projects.filter(shownOnPhone));
 </script>
 
 <svelte:head><title>Projects · Feega</title></svelte:head>
@@ -53,23 +56,11 @@
         <ProjectCard {project} />
       {/each}
     </div>
-    <a class="phone-link" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="phone-open-repo">{$_('app.home.openRepo')}</a>
+    {#if onPhone.length}
+      <a class="phone-link" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="phone-open-repo">{$_('app.home.openRepo')}</a>
+    {/if}
   {:else}
     <div class="desk"><p class="empty" data-testid="projects-empty">{$_('app.projects.empty')}</p></div>
-
-    <section class="phone-empty" data-testid={data.subscribed ? 'phone-empty' : 'phone-locked'}>
-      <PixelBox />
-      <div class="phone-text">
-        <h2>{data.subscribed ? $_('app.home.emptyTitle') : $_('app.home.lockedTitle')}</h2>
-        <p>{data.subscribed ? $_('app.home.emptyLead') : $_('app.home.lockedLead')}</p>
-      </div>
-      {#if data.subscribed}
-        <a class="go" href={NEW_PROJECT_FLOW_PATH} data-testid="phone-make">{$_('app.home.makeButton')}</a>
-      {:else}
-        <a class="go" href={BILLING_PATH} data-testid="phone-get-cloud">{$_('app.home.getCloud')}</a>
-        <a class="go quiet" href={MACHINES_PATH} data-testid="phone-own-device">{$_('app.home.useOwnDevice')}</a>
-      {/if}
-    </section>
 
     <aside class="tour desk" data-testid="tour-card">
       <div class="text">
@@ -78,6 +69,25 @@
       </div>
       <a class="watch" href={TOUR_REPLAY_PATH} data-sveltekit-reload>{$_('app.tour.watch')}</a>
     </aside>
+  {/if}
+
+  {#if !onPhone.length}
+    <section class="phone-empty" data-testid={data.subscribed ? 'phone-empty' : 'phone-locked'}>
+      <PixelBox />
+      <div class="phone-text">
+        <h2>{data.subscribed ? $_('app.home.emptyTitle') : $_('app.home.lockedTitle')}</h2>
+        <p>{data.subscribed ? $_('app.home.emptyLead') : $_('app.home.lockedLead')}</p>
+      </div>
+      {#if data.subscribed}
+        <a class="go" href={NEW_PROJECT_FLOW_PATH} data-testid="phone-make">{$_('app.home.makeButton')}</a>
+        {#if data.projects.length}
+          <a class="go quiet" href={MACHINES_PATH} data-testid="phone-own-device">{$_('app.home.useOwnDevice')}</a>
+        {/if}
+      {:else}
+        <a class="go" href={BILLING_PATH} data-testid="phone-get-cloud">{$_('app.home.getCloud')}</a>
+        <a class="go quiet" href={MACHINES_PATH} data-testid="phone-own-device">{$_('app.home.useOwnDevice')}</a>
+      {/if}
+    </section>
   {/if}
 
   <div class="desk"><ConnectClaude /></div>
