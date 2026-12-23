@@ -430,6 +430,26 @@ describe('through the Vercel AI Gateway', () => {
     expect(alerts).toHaveLength(1);
   });
 
+  it('answers a gateway 403 about the free tier as Feega AI full, never with its text', async () => {
+    const { deps, ledger, alerts } = gateway(() => new Response('{"error":{"message":"Free tier users do not have access to this model"}}', { status: 403 }));
+
+    const response = await forwardMessages(messages(), ORG, deps);
+    const text = JSON.stringify(await response.json());
+
+    expect(response.status).toBe(503);
+    expect(text).toContain("Feega's AI is full for today");
+    expect(text).not.toContain('Free tier');
+    expect(ledger.calls).toContain('release');
+    expect(alerts).toHaveLength(1);
+  });
+
+  it('passes another gateway 403 on and does not alert', async () => {
+    const { deps, alerts } = gateway(() => new Response('{"error":"forbidden"}', { status: 403 }));
+
+    expect((await forwardMessages(messages(), ORG, deps)).status).toBe(403);
+    expect(alerts).toHaveLength(0);
+  });
+
   it('passes other gateway errors on and does not alert', async () => {
     const { deps, alerts } = gateway(() => new Response('{"error":"bad"}', { status: 400 }));
 

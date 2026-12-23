@@ -1,3 +1,4 @@
+import { FEEGA_MODELS } from '$lib/ai-models';
 import { gatewayIdOf } from './model-prices';
 
 export enum UpstreamKind {
@@ -25,11 +26,20 @@ type Rules = {
 const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_TOO_MANY = 429;
 
-const pinnedTo = (maker: string) => ({ gateway: { only: [maker], zeroDataRetention: true, disallowPromptTraining: true } });
+const HTTP_FORBIDDEN = 403;
 
-const MAKER_OF_CLAUDE = 'anthropic';
+const NO_FUNDS_TEXT = /free tier users do not have access|insufficient (funds|credits)|out of credits|credit balance|add credits/i;
 
 const makerOf = (gatewayId: string): string => gatewayId.split('/')[0];
+
+const routeOf = (gatewayId: string): { provider: string; zeroRetention: boolean } =>
+  FEEGA_MODELS.find((model) => model.gateway === gatewayId) ?? { provider: makerOf(gatewayId), zeroRetention: false };
+
+const pinnedTo = (gatewayId: string) => {
+  const { provider, zeroRetention } = routeOf(gatewayId);
+
+  return { gateway: { only: [provider], ...(zeroRetention && { zeroDataRetention: true }), disallowPromptTraining: true } };
+};
 
 export const UPSTREAMS: Record<UpstreamKind, Rules> = {
   [UpstreamKind.Anthropic]: {
@@ -47,8 +57,8 @@ export const UPSTREAMS: Record<UpstreamKind, Rules> = {
       return {
         ...body,
         model,
-        ...(scope === Scope.Messages && { providerOptions: pinnedTo(MAKER_OF_CLAUDE) }),
-        ...(scope === Scope.Chat && { providerOptions: pinnedTo(makerOf(model)), ...(body.stream === true && { stream_options: { include_usage: true } }) })
+        ...(scope === Scope.Messages && { providerOptions: pinnedTo(model) }),
+        ...(scope === Scope.Chat && { providerOptions: pinnedTo(model), ...(body.stream === true && { stream_options: { include_usage: true } }) })
       };
     },
     outOfFunds: new Set([HTTP_PAYMENT_REQUIRED, HTTP_TOO_MANY])
@@ -68,4 +78,15 @@ export function rewritten(kind: UpstreamKind, raw: string, scope: Scope): string
   }
 
   return JSON.stringify(UPSTREAMS[kind].body(JSON.parse(raw), scope));
+}
+
+export async function isOutOfFunds(kind: UpstreamKind, reply: Response): Promise<boolean> {
+  if (UPSTREAMS[kind].outOfFunds.has(reply.status)) {
+    return true;
+  }
+  if (kind !== UpstreamKind.Gateway || reply.status !== HTTP_FORBIDDEN) {
+    return false;
+  }
+
+  return NO_FUNDS_TEXT.test(await reply.clone().text().catch(() => ''));
 }

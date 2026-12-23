@@ -2,7 +2,7 @@ import { CHARS_PER_INPUT_TOKEN, LIMITS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } fr
 import { Reserve, type Ledger } from './ledger';
 import { creditsOfMillicredits, millicreditsAt, priceOf, type ModelPrice, type TokenUsage } from './model-prices';
 import { Wire, metered, type Metered } from './usage-meter';
-import { Scope, UPSTREAMS, UpstreamKind, rewritten, type Upstream } from './upstream';
+import { Scope, UPSTREAMS, UpstreamKind, isOutOfFunds, rewritten, type Upstream } from './upstream';
 
 export type ProxyDeps = {
   ledger: Omit<Ledger, 'balance' | 'closeStale' | 'grantCheckout'>;
@@ -153,7 +153,7 @@ async function forward(request: Request, orgId: string, deps: ProxyDeps, route: 
   if (!reply.ok) {
     await release(deps, requestId);
 
-    return UPSTREAMS[deps.upstream.kind].outOfFunds.has(reply.status) ? await outOfFunds(deps, reply.status) : reply;
+    return (await isOutOfFunds(deps.upstream.kind, reply)) ? await outOfFunds(deps, reply.status) : reply;
   }
 
   const worth = (seen: Metered) => millicreditsAt(route.settledPrice(seen.model) ?? price, seen.usage);

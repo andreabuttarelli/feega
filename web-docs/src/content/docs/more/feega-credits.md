@@ -41,6 +41,8 @@ The editor starts a small relay on 127.0.0.1 for each chat. The agent talks to t
 
 Credits are only spent from purchased plans and packs, never from free grants. Every workspace and every person has per-minute and per-day request limits, only listed models are sold, and the answer length is capped. A request you cancel is charged for what the model had already produced.
 
+Models marked ZDR are not stored by the provider. The others may keep data for a limited time under their own terms. None may train on it.
+
 If Feega is switched off on the server, it does not appear in the provider menu.
 
 ## What Feega credits do not cover
