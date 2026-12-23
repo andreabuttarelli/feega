@@ -25,6 +25,7 @@ import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
 import { firstReply } from './first-reply';
 import { firstBundle } from './first-bundle';
+import { preloadEnv } from './node-preload';
 import { until, type Probes, type Watched } from './ready';
 import { stampedDev } from './stamped-dev';
 import { scriptOfCommand } from './first-run';
@@ -76,7 +77,6 @@ export enum Attach {
 const HOST = '127.0.0.1';
 export const LAUNCHER_DIR = 'node_modules/.feega-inspect';
 const LAUNCHER = 'launch.mjs';
-const NEXT_PRELOAD = 'next-preload.cjs';
 const SKIPPED_DIRS = new Set(['node_modules', '.git', '.claude', '.svelte-kit', '.next', '.output', 'dist', 'build', '__fixtures__', 'fixtures']);
 const MAX_DEPTH = 4;
 const INSTALL_BEAT_MS = 10_000;
@@ -252,7 +252,7 @@ function started(plan: RunPlan, appRoot: string, launch: Launch, command: string
     const base = previewBaseOf(plan.framework, plan.port, process.env.FEEGA_VM_PREVIEW);
     return spawn('node', [join(appRoot, LAUNCHER_DIR, LAUNCHER), String(plan.port), HOST], { cwd: appRoot, env: base ? { ...env, FEEGA_VITE_BASE: base } : env, detached: GROUPED });
   }
-  const preload = launch === Launch.Next ? { NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --require ${join(appRoot, LAUNCHER_DIR, NEXT_PRELOAD)}`.trim() } : {};
+  const preload = preloadEnv(plan.framework, join(appRoot, LAUNCHER_DIR), env.NODE_OPTIONS);
   const run = launchableOf(stampedDev(plan.framework, plan, join(appRoot, LAUNCHER_DIR), HOST) ?? plan.dev, env, realPorts, corepackWanted(appRoot));
   if ('absent' in run) {
     return run;

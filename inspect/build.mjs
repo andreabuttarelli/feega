@@ -89,6 +89,8 @@ await esbuild({
   banner: { js: "const importMetaUrl = require('node:url').pathToFileURL(__filename).href;" },
   footer: { js: 'module.exports = module.exports.default;' }
 });
+await esbuild({ entryPoints: [`${SOURCE_MAP}expo-babel.ts`], outfile: `${LAUNCHER}expo-babel.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20', footer: { js: 'module.exports = module.exports.default;' } });
+await esbuild({ entryPoints: [`${SOURCE_MAP}expo-preload-entry.ts`], outfile: `${LAUNCHER}expo-preload.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
 
 await vite({
   configFile: false,
