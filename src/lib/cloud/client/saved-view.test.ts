@@ -73,4 +73,10 @@ describe('what the person sees about saving', () => {
   ])('tells the person about a refusal of kind %s and offers to try again', (error, text) => {
     expect(savedViewOf(summary({ error }), { nowMs: NOW, member: true })).toMatchObject({ kind: 'bar', text, button: { label: 'Try again', action: BarAction.Retry } });
   });
+
+  it('says it waits for the owner after the person asked, with the same button to go back to GitHub', () => {
+    const view = savedViewOf(summary({ error: 'no-write:asked', owner: 'anomaliaso', hasCopy: true, copyUntilMs: NOW + 3 * DAY }), { nowMs: NOW, member: true });
+
+    expect(view).toMatchObject({ kind: 'bar', text: 'Waiting for anomaliaso to approve Feega on GitHub. Your work is safe with us for 3 days.', button: { label: 'Allow it on GitHub', action: BarAction.Allow } });
+  });
 });

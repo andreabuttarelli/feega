@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { QUIET_MS, TICK_MS, autosaveTick, memorySaved, type TickContext } from './autosave';
-import { changesProbe } from './bootstrap';
+import { changesProbe, machineMadeScript } from './bootstrap';
 import type { BaseEntry } from './collect';
 import type { Entry } from './save-out';
 import { fakeGithub } from './testing/fake-github-write';
@@ -134,5 +135,62 @@ describe('the unsaved count', () => {
     MACHINE_ONLY.forEach((path) => box.write(path, path));
 
     expect(await count(box)).toBe(0);
+  });
+});
+
+describe("what the machine changes by itself is not the person's work", () => {
+  const LOCK = 'bun.lock';
+  const OTHER_LOCK = 'package-lock.json';
+  const count = async (box: RealBox) => Number((await box.run(changesProbe())).trim());
+
+  const blobOf = (text: string) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
+  const placed = (path: string, text: string): BaseEntry => ({ path, mode: '100644', sha: blobOf(text) });
+
+  async function started() {
+    const w = world([placed(LOCK, 'lock v1'), placed(OTHER_LOCK, '{}'), placed('src/app.ts', 'one')]);
+    w.box.write(LOCK, 'lock v1');
+    w.box.write(OTHER_LOCK, '{}');
+    w.box.write('src/app.ts', 'one');
+    await autosaveTick(w.ctx(T0));
+    w.box.markBaseline();
+    w.box.write(LOCK, 'lock v2 rewritten by the install');
+    w.box.write('generated-by-start.json', 'GENERATED=1');
+    await w.box.run(machineMadeScript());
+
+    return w;
+  }
+
+  it('does not count a lock file the install rewrote, nor a file the start generated', async () => {
+    const { box } = await started();
+
+    expect(await count(box)).toBe(0);
+  });
+
+  it('does not save them with the board the person makes next', async () => {
+    const { box, saveAfterQuiet, sent } = await started();
+
+    box.write('.feega/boards/home/board.json', 'board');
+    await saveAfterQuiet();
+
+    expect(sent()).toEqual(['.feega/boards/home/board.json']);
+  });
+
+  it('counts and saves them once the person or an agent edits them afterwards', async () => {
+    const { box, saveAfterQuiet, sent } = await started();
+
+    box.write(LOCK, 'lock v3 edited afterwards');
+    await saveAfterQuiet();
+
+    expect(await count(box)).toBe(1);
+    expect(sent()).toEqual([LOCK]);
+  });
+
+  it('keeps the ledger of the first start, so a later run does not swallow edits', async () => {
+    const { box } = await started();
+    box.write('src/app.ts', 'edited by the person');
+
+    await box.run(machineMadeScript());
+
+    expect(await count(box)).toBe(1);
   });
 });

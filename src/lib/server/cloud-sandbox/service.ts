@@ -16,14 +16,14 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import { memorySaved, type SavedStore } from './autosave';
+import { memorySaved, type SavedStore, type SavedWork } from './autosave';
 import { sentenceOf } from './clash';
 import { settleWatcher } from './settle-watcher';
 import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
-import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
+import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
-import type { CopyStore } from './copy';
+import { copyIsNewest, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -67,7 +67,7 @@ export type Deps = {
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
-type Starting = OpenInput & { resumeSha?: string | null };
+type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; oldSha: string | null } | null };
 
 export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
@@ -204,7 +204,7 @@ async function upgradeHost(deps: Deps, name: string): Promise<void> {
 
 const fetchShaOf = ({ resumeSha, sha }: Starting): string | null => resumeSha ?? sha;
 
-const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string } : null);
+const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
 
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: Starting): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
@@ -214,9 +214,11 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
+  const archiveOf = async (sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
+  const archive = await archiveOf(fetchShaOf(input) as string);
+  const restore = input.restore ? { link: input.restore.link, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(input.restore.oldSha) } : null } : null;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive, restore })], env, detached: true });
   await watchSettling(deps, name, env);
 }
 
@@ -267,8 +269,19 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
 }
 
+async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: NonNullable<SavedWork['copy']>): Promise<Starting> {
+  const head = input.sha ?? saved.baseSha;
+  const link = await (deps.copies as CopyStore).link(copy.path);
+  await deps.saved?.put(input.project.id, { ...saved, baseSha: head, autosave: { ...saved.autosave, savedTree: null, seenTree: null } });
+
+  return { ...input, sha: head, resumeSha: null, restore: { link, oldSha: head === saved.baseSha ? null : saved.baseSha } };
+}
+
 async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   const saved = (await deps.saved?.get(input.project.id)) ?? null;
+  if (saved?.copy && deps.copies && copyIsNewest(saved)) {
+    return restoring(deps, input, saved, saved.copy);
+  }
   const start = await startPointOf({ gh: (await deps.github?.(input.orgId)) ?? null, store: deps.saved ?? memorySaved(), project: { id: input.project.id, repo: input.project.repo }, saved, headSha: input.sha });
 
   return { ...input, sha: start.sha ?? input.sha, resumeSha: start.resumeSha };
@@ -779,10 +792,11 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     savedAtMs: saved.autosave.savedAtMs,
     failures: saved.autosave.failures,
     error: saved.lastError,
-    copyUntilMs: saved.copy?.expiresAtMs ?? null,
+    copyUntilMs: copyIsNewest(saved) ? null : (saved.copy?.expiresAtMs ?? null),
     hasCopy: Boolean(saved.copy),
     notes: (saved.clashes ?? []).map(sentenceOf),
-    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
+    owner: row.repo.split('/')[0],
+    allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
 }
 
