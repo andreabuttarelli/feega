@@ -194,9 +194,13 @@ export const ROW_LABEL: Record<string, string> = {
   'max-width': 'max width',
   'min-height': 'min height',
   'max-height': 'max height',
-  'padding-all': 'padding',
-  'margin-all': 'margin',
-  gap: 'gap',
+  'padding-all': 'inside',
+  'padding-top': 'top',
+  'padding-right': 'right',
+  'padding-bottom': 'bottom',
+  'padding-left': 'left',
+  'margin-all': 'outside',
+  gap: 'between',
   'font-size': 'size',
   'font-weight': 'weight',
   'text-align': 'align',
@@ -211,8 +215,8 @@ export const ROW_LABEL: Record<string, string> = {
 };
 
 export const CHOICE_LABEL: Record<string, Record<string, string>> = {
-  'font-weight': { '300': 'Light', '400': 'Regular', '500': 'Medium', '600': 'Semibold', '700': 'Bold', '800': 'Extra bold' },
-  'text-align': { 'text-left': 'Left', 'text-center': 'Center', 'text-right': 'Right' }
+  'font-weight': { '300': 'light', '400': 'regular', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extra bold' },
+  'text-align': { 'text-left': 'left', 'text-center': 'center', 'text-right': 'right' }
 };
 
 const SLIDER_MAX_PX = 300;
@@ -222,3 +226,10 @@ const SIZE_ROW = /width|height/;
 export const sliderMax = (name: string, rowMax: number) => Math.min(rowMax, SIZE_ROW.test(name) ? SLIDER_MAX_SIZE_PX : SLIDER_MAX_PX);
 
 export const chosenChoice = (name: string, value: string) => (name === 'text-align' && value === '' ? 'text-left' : value);
+
+const HOME_ROUTE = '/';
+const SIDE_ROWS = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'];
+
+export const pageName = (route: string) => (route === HOME_ROUTE ? 'home' : route.replace(/^\//, '').replace(/-/g, ' ').split('/').join(' / '));
+
+export const sideRows = (names: string[], each: boolean) => (each ? names.flatMap((name) => (name === 'padding-all' ? SIDE_ROWS : [name])) : names);

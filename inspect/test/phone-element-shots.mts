@@ -175,9 +175,13 @@ await pickAndOpen('#docs', 'link');
 await clear('phone-link').waitFor();
 await page.waitForFunction(() => (document.querySelector('[data-testid="phone-link-address"]') as HTMLInputElement | null)?.value === '#docs');
 await shot('13-link');
-await clear('phone-link-address').fill('/about');
+await clear('phone-link-pages').getByText('about', { exact: true }).tap();
+await waitFor(() => written().includes('href="/about"'), 'the chosen page in the source');
+await shot('13b-link-chosen');
+await clear('phone-link-address').fill('https://example.com');
+await clear('phone-link-address').press('Enter');
+await waitFor(() => written().includes('href="https://example.com"'), 'the outside address in the source');
 await clear('phone-link-address').blur();
-await waitFor(() => written().includes('href="/about"'), 'the new address in the source');
 await page.goBack();
 await page.waitForTimeout(400);
 
@@ -187,6 +191,11 @@ for (const tile of ['size', 'space', 'corners']) {
   assert.ok(ranges >= 1, `${tile} has a slider`);
   const slider = (await clear('phone-control').locator('input[type=range]').first().boundingBox())!;
   assert.ok(slider.height >= TARGET_PX - 1, `the ${tile} slider is a ${TARGET_PX} px target`);
+  if (tile === 'space') {
+    await clear('phone-each-side').tap();
+    assert.equal(await clear('phone-control').locator('input[type=range]').count(), 5, 'four sides and the gap');
+    await shot('14b-each-side');
+  }
   await shot(`14-${tile}`);
   await page.goBack();
   await page.waitForTimeout(400);

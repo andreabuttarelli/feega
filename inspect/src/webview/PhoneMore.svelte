@@ -28,7 +28,7 @@
     [Fold.Border]: 'border',
     [Fold.Effects]: 'effects',
     [Fold.Link]: 'link',
-    [ALL]: 'all settings'
+    [ALL]: 'all settings, for experts'
   };
 
   let open = $state<Fold | typeof ALL | null>(null);
@@ -41,7 +41,7 @@
 
 <div class="folds" data-testid="phone-more-folds">
   {#each [...folds, ALL] as fold (fold)}
-    <section class="fold" data-fold={fold}>
+    <section class="fold" class:expert={fold === ALL} data-fold={fold}>
       <button type="button" class="head" aria-expanded={open === fold} data-testid={`phone-fold-${fold}`} onclick={() => toggle(fold)}>
         <span>{TITLE[fold]}</span>
         <ChevronDown size={20} class={open === fold ? 'up' : ''} />
@@ -88,6 +88,12 @@
     font: inherit;
     font-size: 18px;
     font-weight: 500;
+  }
+
+  .expert .head {
+    color: var(--ui-text-2);
+    font-size: 16px;
+    font-weight: 400;
   }
 
   .head :global(.up) {

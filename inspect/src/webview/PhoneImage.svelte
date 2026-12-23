@@ -66,6 +66,7 @@
 
   <label class="alt">
     <span>description</span>
+    <small>read aloud to people who can't see it</small>
     <input type="text" value={attr('alt')} enterkeyhint="done" placeholder="what the picture shows" data-testid="phone-photo-alt" onchange={(e) => write('alt', e.currentTarget.value)} />
   </label>
 </div>
@@ -149,6 +150,10 @@
     flex-direction: column;
     gap: 6px;
     color: var(--ui-text-2);
+  }
+
+  .alt small {
+    font-size: 14px;
   }
 
   .alt input {

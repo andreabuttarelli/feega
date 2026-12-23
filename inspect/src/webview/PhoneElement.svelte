@@ -173,7 +173,7 @@
 
 {#if editing}
   <div class="done-bar" style:bottom="{lifted}px" data-testid="phone-done-bar">
-    <button type="button" class="done" data-testid="phone-done" onclick={ondone}>Done</button>
+    <button type="button" class="done" data-testid="phone-done" onclick={ondone}>done</button>
   </div>
 {:else}
   <section

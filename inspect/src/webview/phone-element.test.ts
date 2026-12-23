@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Detent, Fold, Kind, Tile, centerFor, colourRowOf, detentAfter, foldsOf, kindOf, keyboardInset, nameOf, scrollFor, tilesOf } from './phone-element';
+import { Detent, Fold, Kind, Tile, centerFor, pageName, sideRows, colourRowOf, detentAfter, foldsOf, kindOf, keyboardInset, nameOf, scrollFor, tilesOf } from './phone-element';
 
 const facts = (tag: string, ownText = false, elements = 0, display = 'block') => ({ tag, ownText, elements, display, inlineText: false });
 
@@ -121,5 +121,23 @@ describe('foldsOf', () => {
   it('an image has no text and a link has its address', () => {
     expect(foldsOf(Kind.Image)).not.toContain(Fold.Text);
     expect(foldsOf(Kind.Link)).toContain(Fold.Link);
+  });
+});
+
+describe('pageName', () => {
+  it('names a page the way a person says it', () => {
+    expect(pageName('/')).toBe('home');
+    expect(pageName('/about')).toBe('about');
+    expect(pageName('/blog/first-post')).toBe('blog / first post');
+  });
+});
+
+describe('sideRows', () => {
+  it('keeps the linked padding until each side is asked for', () => {
+    expect(sideRows(['padding-all', 'gap'], false)).toEqual(['padding-all', 'gap']);
+  });
+
+  it('swaps the linked padding for the four sides', () => {
+    expect(sideRows(['padding-all', 'gap'], true)).toEqual(['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'gap']);
   });
 });

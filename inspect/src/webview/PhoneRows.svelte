@@ -3,7 +3,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import { ROWS, Control, type NumberRow, type Row } from './controls';
   import Field from './Field.svelte';
-  import { CHOICE_LABEL, ROW_LABEL, chosenChoice, sliderMax } from './phone-element';
+  import { CHOICE_LABEL, ROW_LABEL, chosenChoice, sideRows, sliderMax } from './phone-element';
 
   type Props = {
     pick: Pick;
@@ -16,8 +16,9 @@
   let { pick, palette, names, onpreview, onchange }: Props = $props();
 
   let colourOpen = $state<string | null>(null);
+  let each = $state(false);
 
-  const rows = $derived(names.map((name) => ROWS.find((row) => row.name === name)!).filter(Boolean));
+  const rows = $derived(sideRows(names, each).map((name) => ROWS.find((row) => row.name === name)!).filter(Boolean));
   const numberOf = (row: NumberRow) => row.read(pick.styles);
   const cssOf = (row: NumberRow, n: number) => `${n}${row.unit === 'px' ? 'px' : ''}`;
   const choicesOf = (row: Row & { choices: string[] }) => row.choices.filter((choice) => choice in (CHOICE_LABEL[row.name] ?? {}));
@@ -64,6 +65,10 @@
     </div>
   {/if}
 {/each}
+
+{#if names.includes('padding-all')}
+  <button type="button" class="pill each" aria-pressed={each} class:on={each} data-testid="phone-each-side" onclick={() => (each = !each)}>each side</button>
+{/if}
 
 <style>
   .num {
@@ -138,6 +143,10 @@
     color: var(--ui-text-2);
     font: inherit;
     font-size: 16px;
+  }
+
+  .each {
+    align-self: flex-start;
   }
 
   .pill:focus,
