@@ -68,12 +68,12 @@ describe('trying again by itself after a failed start', () => {
   const failed = viewOf({ ...MEMBER, state: 'failed', settled: true });
 
   it('waits a moment and tries again, up to two more times', () => {
-    expect(nextStepOf({ view: failed, member: true, retries: 0 })).toEqual({ step: Step.Retry, waitMs: RETRY_WAIT_MS });
-    expect(nextStepOf({ view: failed, member: true, retries: AUTO_RETRIES - 1 })).toEqual({ step: Step.Retry, waitMs: RETRY_WAIT_MS });
+    expect(nextStepOf({ view: failed, member: true, retries: 0, startedHere: true })).toEqual({ step: Step.Retry, waitMs: RETRY_WAIT_MS });
+    expect(nextStepOf({ view: failed, member: true, retries: AUTO_RETRIES - 1, startedHere: true })).toEqual({ step: Step.Retry, waitMs: RETRY_WAIT_MS });
   });
 
   it('shows the error with the retry button after the last try', () => {
-    expect(nextStepOf({ view: failed, member: true, retries: AUTO_RETRIES })).toEqual({ step: Step.Show, waitMs: 0 });
+    expect(nextStepOf({ view: failed, member: true, retries: AUTO_RETRIES, startedHere: true })).toEqual({ step: Step.Show, waitMs: 0 });
     expect(failed.action).toBe(Action.Retry);
   });
 
@@ -88,17 +88,21 @@ describe('trying again by itself after a failed start', () => {
     const refusal = problemOf({ status: 200, body: { outcome: 'refused', why, detail: 'TOKEN' } }, 'p1', 'shop')!;
 
     expect(refusal.phase).toBe(Phase.Blocked);
-    expect(nextStepOf({ view: refusal, member: true, retries: 0 })).toEqual({ step: Step.Show, waitMs: 0 });
+    expect(nextStepOf({ view: refusal, member: true, retries: 0, startedHere: true })).toEqual({ step: Step.Show, waitMs: 0 });
   });
 
   it('tries again after a server error, which a retry can fix', () => {
     const broken = problemOf({ status: 500, body: {} }, 'p1')!;
 
-    expect(nextStepOf({ view: broken, member: true, retries: 0 }).step).toBe(Step.Retry);
+    expect(nextStepOf({ view: broken, member: true, retries: 0, startedHere: true }).step).toBe(Step.Retry);
+  });
+
+  it('never restarts a machine the page did not start: a tab left open cannot revive a paused or failed one', () => {
+    expect(nextStepOf({ view: failed, member: true, retries: 0, startedHere: false })).toEqual({ step: Step.Show, waitMs: 0 });
   });
 
   it('never tries again for someone who is not a member', () => {
-    expect(nextStepOf({ view: failed, member: false, retries: 0 }).step).toBe(Step.Show);
+    expect(nextStepOf({ view: failed, member: false, retries: 0, startedHere: true }).step).toBe(Step.Show);
   });
 });
 
