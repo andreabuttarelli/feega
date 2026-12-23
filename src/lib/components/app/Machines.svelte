@@ -258,7 +258,7 @@
   }
 
   .status.live {
-    color: var(--sx-blue);
+    color: #7aa2ff;
   }
 
   .actions,
@@ -370,6 +370,10 @@
   }
 
   @media (max-width: 767px) {
+    .pair-row .name-input {
+      flex: 1 1 100%;
+    }
+
     li {
       padding: 16px 18px;
     }

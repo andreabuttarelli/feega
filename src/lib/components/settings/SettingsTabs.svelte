@@ -4,6 +4,7 @@
   import { MACHINES_PATH } from '$lib/app/nav';
   import { SETTINGS_NAV, SETTINGS_SECTIONS } from '$lib/components/settings/platforms';
 
+  const MACHINES_SEGMENT = '/hosts';
   const path = $derived($page.url.pathname.replace(/\/$/, ''));
   const activeSection = $derived(SETTINGS_SECTIONS.find((s) => path.endsWith(`/settings/${s.path}`))?.path ?? '');
 </script>
@@ -12,7 +13,7 @@
   {#each SETTINGS_NAV as entry (entry.section)}
     <a href={entry.href} aria-current={entry.section === activeSection ? 'page' : undefined}>{$_(entry.labelKey)}</a>
   {/each}
-  <a href={MACHINES_PATH} aria-current={path === MACHINES_PATH ? 'page' : undefined}>{$_('app.account.advanced')}</a>
+  <a href={MACHINES_PATH} aria-current={path.endsWith(MACHINES_SEGMENT) ? 'page' : undefined}>{$_('app.account.advanced')}</a>
 </nav>
 
 <style>

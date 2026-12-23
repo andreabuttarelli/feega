@@ -15,6 +15,7 @@
   import { applyOf, previewOf, type ChangeKind, type ChangePreview } from '$lib/settings/subscription-api';
   import { formatAmount, formatDay } from './billing-format';
   import PixelBand from './PixelBand.svelte';
+  import { PIXELS, pixelSvg } from '../../../../../packages/home-ui/src/pixel';
   import '../../../../../packages/site-theme/tokens.css';
 
   let { data, outcome = CheckoutOutcome.None, sessionId = null }: { data: Awaited<ReturnType<typeof sectionLoad>>; outcome?: CheckoutOutcome; sessionId?: string | null } = $props();
@@ -29,6 +30,8 @@
     }
   });
 
+  const FOLDER_PIXEL_SIZE = 10;
+  const FOLDER_ART = pixelSvg(PIXELS.folder, FOLDER_PIXEL_SIZE);
   const INCLUDES = ['include1', 'include2', 'include3', 'include4'] as const;
   const EDITOR_LINES = ['editorLine1', 'editorLine2', 'editorLine3'] as const;
   const QUESTIONS = ['faq1', 'faq2', 'faq3', 'faq4'] as const;
@@ -305,7 +308,7 @@
 
     <div class="plans">
       <article class="plan" data-testid="billing-plan">
-        <div class="strip pixels" aria-hidden="true"><PixelBand /></div>
+        <div class="strip folder" aria-hidden="true">{@html FOLDER_ART}</div>
         <div class="title">
           <h3>{$_('app.settings.billing.planFree')}</h3>
           <span class="badge">{$_('app.settings.billing.current')}</span>
@@ -377,35 +380,7 @@
 {/if}
 
 <style>
-  :global(:root[data-theme='light']) .billing {
-    --sx-bg: #fff;
-    --sx-ink: #141312;
-    --sx-ink-2: #5c5953;
-    --sx-ink-3: #74716a;
-    --sx-line: #e3e0da;
-    --sx-line-strong: #bdb9b1;
-    --sx-tint-grey: #f1efeb;
-    --sx-grey-1: #f1efeb;
-    --sx-hover: rgb(0 0 0 / 0.05);
-    --sx-pill: rgb(0 0 0 / 0.07);
-  }
-
-  @media (prefers-color-scheme: light) {
-    :global(:root:not([data-theme='dark'])) .billing {
-      --sx-bg: #fff;
-      --sx-ink: #141312;
-      --sx-ink-2: #5c5953;
-      --sx-ink-3: #74716a;
-      --sx-line: #e3e0da;
-      --sx-line-strong: #bdb9b1;
-      --sx-tint-grey: #f1efeb;
-      --sx-grey-1: #f1efeb;
-      --sx-hover: rgb(0 0 0 / 0.05);
-      --sx-pill: rgb(0 0 0 / 0.07);
-    }
-  }
-
-  .billing {
+      .billing {
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -436,7 +411,7 @@
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: inherit;
+    color: var(--sx-ink);
     font: inherit;
     cursor: pointer;
   }
@@ -462,8 +437,9 @@
     flex-direction: column;
     gap: 16px;
     padding: 28px 24px;
+    border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-lg);
-    background: var(--sx-bg);
+    background: var(--fd-card);
     color: var(--sx-ink);
   }
 
@@ -601,6 +577,16 @@
     background: #111;
   }
 
+  .strip.folder {
+    display: grid;
+    place-items: center;
+  }
+
+  .strip.folder :global(svg) {
+    height: 70%;
+    width: auto;
+  }
+
   .strip.pixels {
     padding: 12px;
   }
@@ -705,7 +691,7 @@
     display: grid;
     gap: 8px;
     align-content: start;
-    color: #fff;
+    color: var(--sx-ink-2);
   }
 
   .start .note {
@@ -752,8 +738,9 @@
     gap: 16px;
     margin: 0;
     padding: 20px 24px;
+    border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-lg);
-    background: var(--sx-bg);
+    background: var(--fd-card);
   }
 
   .summary dt {
@@ -772,8 +759,9 @@
     gap: 24px;
     margin-top: 24px;
     padding: 28px 24px;
+    border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-lg);
-    background: var(--sx-bg);
+    background: var(--fd-card);
   }
 
   .faq h3 {
