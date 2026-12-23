@@ -15,6 +15,10 @@ vi.mock('$lib/server/cloud-sandbox/edit-gate', async (importActual) => ({
   ...(await importActual<typeof import('$lib/server/cloud-sandbox/edit-gate')>()),
   refusalOf: async () => (memberships.access === 'full' ? null : Response.json({ error: 'read_only', message: ({ read_only: 'This team has more editors than paid seats, so you can only read. Ask the owner to add seats.', read_and_export: 'Payment for this team needs attention, so projects are read only and can still be exported.' } as Record<string, string>)[memberships.access] }, { status: 403 }))
 }));
+vi.mock('$lib/server/api/bearer-page', async (importActual) => ({
+  ...(await importActual<typeof import('$lib/server/api/bearer-page')>()),
+  bearerOf: async (request: Request) => (request.headers.get('authorization') === 'Bearer phone-token' ? { token: 'phone-token', db: {}, user: { id: 'phone-user' } } : Response.json({ error: 'invalid_token' }, { status: 401 }))
+}));
 vi.mock('./config', () => ({
   cloudSecret: () => 'secret',
   githubApp: () => ({ clientId: 'cid', secret: 'csecret', slug: 'feega' }),
@@ -27,7 +31,7 @@ vi.mock('./github', async (importOriginal) => ({
 }));
 
 import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
-import { Standing, callback, cloudRoute, signIn, signOut } from './call';
+import { Standing, callback, cloudRoute, phoneCloudRoute, signIn, signOut } from './call';
 import { sealGrant } from './grant-cookie';
 
 type Jar = Record<string, string>;
@@ -275,5 +279,52 @@ describe('a team that cannot edit, on every Cloud route that writes', () => {
     memberships.access = 'full';
 
     expect((await call('POST')).status).toBe(200);
+  });
+});
+
+describe('a Cloud route opened with a bearer, as the phone does', () => {
+  const seen: Array<{ userId: string; sessionToken: string }> = [];
+  const call = (headers: Record<string, string>, session: { id: string } | null = null) => {
+    const event = { url: new URL('https://oh.feega.app/api/cloud/sandbox/open'), request: new Request('https://oh.feega.app/api/cloud/sandbox/open', { method: 'POST', headers, body: '{}' }), locals: { safeGetSession: async () => ({ user: session, session: session ? { access_token: 'cookie-token' } : null }), db: async () => ({}) }, cookies: { get: () => undefined } };
+
+    return phoneCloudRoute((c) => (seen.push({ userId: c.userId, sessionToken: c.sessionToken }), Response.json({ ok: true })))(event as never);
+  };
+
+  beforeEach(() => {
+    seen.length = 0;
+    memberships.role = 'developer';
+    memberships.access = 'full';
+  });
+
+  it('serves the account the bearer names, with that token, and no cookie session', async () => {
+    const response = await call({ authorization: 'Bearer phone-token' });
+
+    expect(response.status).toBe(200);
+    expect(seen).toEqual([{ userId: 'phone-user', sessionToken: 'phone-token' }]);
+  });
+
+  it('answers 401 for a bearer that is not valid, even when a cookie session is present', async () => {
+    const response = await call({ authorization: 'Bearer forged' }, { id: 'user-1' });
+
+    expect(response.status).toBe(401);
+    expect(seen).toEqual([]);
+  });
+
+  it('keeps asking a cookie request for its own session, unchanged', async () => {
+    expect((await call({})).status).toBe(401);
+    expect((await call({}, { id: 'user-1' })).status).toBe(200);
+    expect(seen).toEqual([{ userId: 'user-1', sessionToken: 'cookie-token' }]);
+  });
+
+  it('is not taken by a route that did not opt in: a cookie route ignores the header', async () => {
+    const event = { url: new URL('https://oh.feega.app/api/cloud/x'), request: new Request('https://oh.feega.app/api/cloud/x', { method: 'POST', headers: { authorization: 'Bearer phone-token' }, body: '{}' }), locals: { safeGetSession: async () => ({ user: null, session: null }), db: async () => ({}) }, cookies: { get: () => undefined } };
+
+    expect((await cloudRoute(() => Response.json({ ok: true }))(event as never)).status).toBe(401);
+  });
+
+  it('still applies the role check to the account the bearer names', async () => {
+    memberships.role = 'viewer';
+
+    expect((await call({ authorization: 'Bearer phone-token' })).status).toBe(403);
   });
 });
