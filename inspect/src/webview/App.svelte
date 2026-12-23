@@ -21,7 +21,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
-  import { scrollFor } from './phone-element';
+  import { centerFor, scrollFor } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
   import { placesOf } from './phone-places';
@@ -679,7 +679,8 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const frameTop = liveFrame.getBoundingClientRect().top;
-    const dy = scrollFor({ top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom });
+    const place = editing ? centerFor : scrollFor;
+    const dy = place({ top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom });
     if (dy) {
       bridge.scroll(0, dy / fit.scale);
     }
@@ -5773,7 +5774,7 @@ import { canvasSurface } from './canvas-surface';
       </div>
     {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
-      <PhoneElement pick={picked} {palette} {editing} more={phoneMore} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />
+      <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#snippet structureMenu()}
@@ -5879,7 +5880,7 @@ import { canvasSurface } from './canvas-surface';
         {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
       {/if}
       {#if shown !== ViewKind.PagesCanvas}{@render addMenuView()}{/if}
-      {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" class:acts={toastAction !== null} role="status"><span>{toast}</span>{#if toastAction}<button type="button" class="toast-action" data-testid="toast-action" onclick={() => (toastAction?.run(), (toast = null))}>{toastAction.label}</button>{/if}<CloseButton onclose={() => (toast = null)} /></div>{/if}
+      {#if editing && !phone}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" class:acts={toastAction !== null} role="status"><span>{toast}</span>{#if toastAction}<button type="button" class="toast-action" data-testid="toast-action" onclick={() => (toastAction?.run(), (toast = null))}>{toastAction.label}</button>{/if}<CloseButton onclose={() => (toast = null)} /></div>{/if}
       {#if carry && carryShown && !phone}
         <div class="carry-card" role="status" data-testid="carry">
           <CarryNotice view={carry} {...carryActions} />

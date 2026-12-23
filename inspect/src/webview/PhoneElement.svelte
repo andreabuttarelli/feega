@@ -13,17 +13,22 @@
   import type { Component, Snippet } from 'svelte';
   import type { Palette, Pick } from '../messages';
   import ColorPicker from './ColorPicker.svelte';
-  import { ROWS, Control, type NumberRow, type Row } from './controls';
-  import Field from './Field.svelte';
+  import { ROWS, Control, type Row } from './controls';
+  import PhoneImage from './PhoneImage.svelte';
+  import PhoneLink from './PhoneLink.svelte';
+  import PhoneMore from './PhoneMore.svelte';
+  import PhoneRows from './PhoneRows.svelte';
   import FeegoMark from './FeegoMark.svelte';
   import { sourceText } from './page-bridge';
-  import { Detent, Opens, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, opensOf, tilesOf } from './phone-element';
+  import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
 
   type Props = {
     pick: Pick;
     palette: Palette;
     editing: boolean;
-    more: Snippet;
+    advanced: Snippet;
+    images: string[];
+    previews: Record<string, string>;
     onpreview: (row: Row, value: string) => void;
     onchange: (row: Row, value: string, token?: string) => void;
     canUndo: boolean;
@@ -38,7 +43,7 @@
     onlift: (bottom: number) => void;
   };
 
-  let { pick, palette, editing, more, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
+  let { pick, palette, editing, advanced, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
 
   const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
     [Tile.Text]: TypeIcon,
@@ -49,9 +54,6 @@
     [Tile.Link]: LinkIcon
   };
 
-  const WEIGHT_LABEL: Record<string, string> = { '300': 'Light', '400': 'Regular', '500': 'Medium', '600': 'Semibold', '700': 'Bold', '800': 'Extra bold' };
-  const ALIGN_LABEL: Record<string, string> = { 'text-left': 'Left', 'text-center': 'Center', 'text-right': 'Right' };
-  const CHOICE_LABEL: Record<string, Record<string, string>> = { 'font-weight': WEIGHT_LABEL, 'text-align': ALIGN_LABEL };
   const DONE_BAR_PX = 76;
   const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup'] as const;
 
@@ -156,19 +158,8 @@
     detent = next;
   };
 
-  const tapTile = (tile: Tile) => {
-    if (opensOf(tile) === Opens.More) {
-      detent = Detent.Tall;
-      return;
-    }
-    open = tile;
-  };
+  const tapTile = (tile: Tile) => (open = tile);
 
-  const numberOf = (row: NumberRow) => row.read(pick.styles);
-  const cssOf = (row: NumberRow, n: number) => `${n}${row.unit === 'px' ? 'px' : ''}`;
-  const rowsOf = (tile: Tile) => TILE_ROWS[tile].map(rowOf);
-  const labelOf = (row: Row, value: string) => CHOICE_LABEL[row.name]?.[value] ?? value;
-  const namedChoices = (row: Row & { choices: string[] }) => row.choices.filter((choice) => choice in (CHOICE_LABEL[row.name] ?? {}));
 
   const ask = () => {
     const text = question.trim();
@@ -182,7 +173,7 @@
 
 {#if editing}
   <div class="done-bar" style:bottom="{lifted}px" data-testid="phone-done-bar">
-    <button type="button" class="done" data-testid="phone-done" onclick={ondone}>Done</button>
+    <button type="button" class="done" data-testid="phone-done" onclick={ondone}>done</button>
   </div>
 {:else}
   <section
@@ -205,7 +196,7 @@
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
     </div>
 
-    <div class="body">
+    <div class="body" role="presentation" onpointerdown={usingOf} ontouchstart={usingOf}>
       <div class="title-row">
         {#if open}
           <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{TILE_LABEL[open]}</span></button>
@@ -232,44 +223,23 @@
           {/each}
         </div>
       {:else}
-        <div class="control" role="presentation" data-testid="phone-control" onpointerdown={(e) => usingOf(e)} ontouchstart={(e) => usingOf(e)}>
+        <div class="control" data-testid="phone-control">
           {#if open === Tile.Colour}
             <div class="picker">
               <ColorPicker value={colourNow} {palette} onchange={(p) => (onpreview(colourRow, p.css), onchange(colourRow, p.css, p.token))} onpreview={(css) => onpreview(colourRow, css)} />
             </div>
+          {:else if open === Tile.Image}
+            <PhoneImage {pick} {images} {previews} />
+          {:else if open === Tile.Link}
+            <PhoneLink {pick} />
           {:else}
-            {#each rowsOf(open) as row (row.name)}
-              {#if row.control === Control.Number}
-                <div class="num" data-row={row.name}>
-                  <span class="num-label">{row.name.replace('-all', '').replace('-', ' ')}</span>
-                  <Field name={row.name} px={numberOf(row)} unit={row.unit} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
-                  <input
-                    class="range"
-                    type="range"
-                    min={row.range.min}
-                    max={Math.min(row.range.max, 400)}
-                    step={row.range.step}
-                    value={numberOf(row)}
-                    aria-label={row.name}
-                    data-testid={`phone-range-${row.name}`}
-                    oninput={(e) => onpreview(row, cssOf(row, Number(e.currentTarget.value)))}
-                    onchange={(e) => onchange(row, cssOf(row, Number(e.currentTarget.value)))}
-                  />
-                </div>
-              {:else if row.control === Control.Choice}
-                <div class="chips" role="radiogroup" aria-label={row.name}>
-                  {#each namedChoices(row) as choice (choice)}
-                    <button type="button" role="radio" aria-checked={row.read(pick.styles) === choice} class="chip" class:on={row.read(pick.styles) === choice} data-testid={`phone-choice-${choice}`} onclick={() => onchange(row, choice)}>{labelOf(row, choice)}</button>
-                  {/each}
-                </div>
-              {/if}
-            {/each}
+            <PhoneRows {pick} {palette} names={TILE_ROWS[open]} {onpreview} {onchange} />
           {/if}
         </div>
       {/if}
 
       {#if detent === Detent.Tall}
-        <div class="more" data-testid="phone-more-list">{@render more()}</div>
+        <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} /></div>
       {/if}
 
       <form class="ask" onsubmit={(e) => (e.preventDefault(), ask())}>
@@ -320,12 +290,8 @@
     box-shadow: none;
   }
 
-  .sheet.peeking .head,
-  .sheet.peeking .title-row,
-  .sheet.peeking .ask,
-  .sheet.peeking .more,
-  .sheet.peeking .tiles,
-  .sheet.peeking .control :global(*:not([data-using]):not(:has([data-using])):not([data-using] *)) {
+  .sheet.peeking :global(.head),
+  .sheet.peeking :global(.body *:not([data-using]):not(:has([data-using])):not([data-using] *)) {
     visibility: hidden;
   }
 
@@ -529,79 +495,6 @@
   .picker :global(input[type='text']) {
     min-height: 44px;
     font-size: 16px;
-  }
-
-  .num {
-    display: grid;
-    grid-template-columns: 1fr 120px;
-    align-items: center;
-    gap: 6px 12px;
-  }
-
-  .num-label {
-    color: var(--ui-text-2);
-    font-size: 15px;
-    text-transform: capitalize;
-  }
-
-  .num :global(.field) {
-    height: 44px;
-    padding: 0 12px;
-  }
-
-  .num :global(.field .value) {
-    font-size: 16px;
-  }
-
-  .num :global(.field .prefix) {
-    display: none;
-  }
-
-  .range {
-    grid-column: 1 / -1;
-    width: 100%;
-    height: 44px;
-    margin: 0;
-    background: transparent;
-    appearance: none;
-  }
-
-  .range::-webkit-slider-runnable-track {
-    height: 12px;
-    border-radius: 6px;
-    background: var(--ui-line-strong);
-  }
-
-  .range::-webkit-slider-thumb {
-    width: 28px;
-    height: 28px;
-    margin-top: -8px;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4);
-    appearance: none;
-  }
-
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .chip {
-    min-height: 44px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 22px;
-    background: var(--ui-input);
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: 15px;
-  }
-
-  .chip.on {
-    background: var(--phone-pick);
-    color: #fff;
   }
 
   .more {

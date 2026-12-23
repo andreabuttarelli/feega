@@ -15,7 +15,7 @@ export type Screen = { width: number; height: number };
 
 export const SCREENS: Record<string, Screen> = { '390x844': { width: 390, height: 844 }, '360x740': { width: 360, height: 740 } };
 
-export async function openPhone() {
+export async function openPhone(prepare?: (root: string) => void) {
   const key = process.env.SCREEN ?? '390x844';
   const screen = SCREENS[key];
   const out = process.env.SHOTS_DIR!;
@@ -25,6 +25,7 @@ export async function openPhone() {
   const root = mkdtempSync(join(tmpdir(), 'phone-e2e-'));
   cpSync(SITE, root, { recursive: true });
   symlinkSync(MODULES, join(root, 'node_modules'));
+  prepare?.(root);
 
   const panel = await openPanel(root, DARK, undefined, undefined, { phone: { ...screen, engine } });
   const { page } = panel;

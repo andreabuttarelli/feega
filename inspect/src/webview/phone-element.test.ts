@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Detent, Kind, Opens, Tile, colourRowOf, detentAfter, kindOf, keyboardInset, nameOf, opensOf, scrollFor, tilesOf } from './phone-element';
+import { Detent, Fold, Kind, Tile, centerFor, pageName, sideRows, colourRowOf, detentAfter, foldsOf, kindOf, keyboardInset, nameOf, scrollFor, tilesOf } from './phone-element';
 
 const facts = (tag: string, ownText = false, elements = 0, display = 'block') => ({ tag, ownText, elements, display, inlineText: false });
 
@@ -16,8 +16,8 @@ describe('kindOf', () => {
   });
 
   it('says it in plain words', () => {
-    expect(nameOf(Kind.Heading)).toBe('Heading');
-    expect(nameOf(Kind.Box)).toBe('Section');
+    expect(nameOf(Kind.Heading)).toBe('heading');
+    expect(nameOf(Kind.Box)).toBe('section');
   });
 });
 
@@ -35,11 +35,6 @@ describe('tilesOf', () => {
     expect(tilesOf(Kind.Link)).toContain(Tile.Link);
   });
 
-  it('image and link open the full list, the others open their own control', () => {
-    expect(opensOf(Tile.Image)).toBe(Opens.More);
-    expect(opensOf(Tile.Link)).toBe(Opens.More);
-    expect(opensOf(Tile.Colour)).toBe(Opens.Control);
-  });
 });
 
 describe('colourRowOf', () => {
@@ -102,5 +97,47 @@ describe('keyboardInset', () => {
   it('never goes below zero', () => {
     expect(keyboardInset({ innerHeight: 844, viewHeight: 844, offsetTop: 0 })).toBe(0);
     expect(keyboardInset({ innerHeight: 800, viewHeight: 844, offsetTop: 0 })).toBe(0);
+  });
+});
+
+describe('centerFor', () => {
+  const view = { visibleTop: 100, visibleBottom: 500 };
+
+  it('moves the middle of the element to the middle of what is left visible', () => {
+    expect(centerFor({ top: 150, bottom: 250, ...view })).toBe(-100);
+    expect(centerFor({ top: 400, bottom: 480, ...view })).toBe(140);
+  });
+
+  it('an element taller than the view keeps its top in sight', () => {
+    expect(centerFor({ top: 300, bottom: 1100, ...view })).toBe(184);
+  });
+});
+
+describe('foldsOf', () => {
+  it('names the groups in plain words, size first', () => {
+    expect(foldsOf(Kind.Button)).toEqual([Fold.Size, Fold.Space, Fold.Text, Fold.Background, Fold.Border, Fold.Effects]);
+  });
+
+  it('an image has no text and a link has its address', () => {
+    expect(foldsOf(Kind.Image)).not.toContain(Fold.Text);
+    expect(foldsOf(Kind.Link)).toContain(Fold.Link);
+  });
+});
+
+describe('pageName', () => {
+  it('names a page the way a person says it', () => {
+    expect(pageName('/')).toBe('home');
+    expect(pageName('/about')).toBe('about');
+    expect(pageName('/blog/first-post')).toBe('blog / first post');
+  });
+});
+
+describe('sideRows', () => {
+  it('keeps the linked padding until each side is asked for', () => {
+    expect(sideRows(['padding-all', 'gap'], false)).toEqual(['padding-all', 'gap']);
+  });
+
+  it('swaps the linked padding for the four sides', () => {
+    expect(sideRows(['padding-all', 'gap'], true)).toEqual(['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'gap']);
   });
 });

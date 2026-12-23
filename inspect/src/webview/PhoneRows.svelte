@@ -1,0 +1,225 @@
+<script lang="ts">
+  import type { Palette, Pick } from '../messages';
+  import ColorPicker from './ColorPicker.svelte';
+  import { ROWS, Control, type NumberRow, type Row } from './controls';
+  import Field from './Field.svelte';
+  import { CHOICE_LABEL, ROW_LABEL, chosenChoice, sideRows, sliderMax } from './phone-element';
+
+  type Props = {
+    pick: Pick;
+    palette: Palette;
+    names: string[];
+    onpreview: (row: Row, value: string) => void;
+    onchange: (row: Row, value: string, token?: string) => void;
+  };
+
+  let { pick, palette, names, onpreview, onchange }: Props = $props();
+
+  let colourOpen = $state<string | null>(null);
+  let each = $state(false);
+
+  const rows = $derived(sideRows(names, each).map((name) => ROWS.find((row) => row.name === name)!).filter(Boolean));
+  const numberOf = (row: NumberRow) => row.read(pick.styles);
+  const cssOf = (row: NumberRow, n: number) => `${n}${row.unit === 'px' ? 'px' : ''}`;
+  const choicesOf = (row: Row & { choices: string[] }) => row.choices.filter((choice) => choice in (CHOICE_LABEL[row.name] ?? {}));
+</script>
+
+{#each rows as row (row.name)}
+  {#if row.control === Control.Number}
+    <div class="num" data-row={row.name}>
+      <span class="label">{ROW_LABEL[row.name] ?? row.label}</span>
+      <Field name={row.name} px={numberOf(row)} unit={row.unit} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
+      <input
+        class="range"
+        type="range"
+        min={row.range.min}
+        max={sliderMax(row.name, row.range.max)}
+        step={row.range.step}
+        value={numberOf(row)}
+        aria-label={row.name}
+        data-testid={`phone-range-${row.name}`}
+        oninput={(e) => onpreview(row, cssOf(row, Number(e.currentTarget.value)))}
+        onchange={(e) => onchange(row, cssOf(row, Number(e.currentTarget.value)))}
+      />
+    </div>
+  {:else if row.control === Control.Choice}
+    <div class="choice" data-row={row.name}>
+      <span class="label">{ROW_LABEL[row.name] ?? row.label}</span>
+      <div class="chips" role="radiogroup" aria-label={row.name}>
+        {#each choicesOf(row) as choice (choice)}
+          {@const on = chosenChoice(row.name, row.read(pick.styles)) === choice}
+          <button type="button" role="radio" aria-checked={on} class="pill" class:on data-testid={`phone-choice-${choice}`} onclick={() => onchange(row, choice)}>{CHOICE_LABEL[row.name][choice]}</button>
+        {/each}
+      </div>
+    </div>
+  {:else if row.control === Control.Colour}
+    {@const now = row.read(pick.styles)}
+    <div class="colour" data-row={row.name}>
+      <button type="button" class="swatch-row" aria-expanded={colourOpen === row.name} data-testid={`phone-colour-${row.name}`} onclick={() => (colourOpen = colourOpen === row.name ? null : row.name)}>
+        <span class="label">{ROW_LABEL[row.name] ?? row.label}</span>
+        <span class="dot" style:background={now || undefined}></span>
+      </button>
+      {#if colourOpen === row.name}
+        <div class="picker"><ColorPicker value={now} {palette} onchange={(p) => (onpreview(row, p.css), onchange(row, p.css, p.token))} onpreview={(css) => onpreview(row, css)} /></div>
+      {/if}
+    </div>
+  {/if}
+{/each}
+
+{#if names.includes('padding-all')}
+  <button type="button" class="pill each" aria-pressed={each} class:on={each} data-testid="phone-each-side" onclick={() => (each = !each)}>each side</button>
+{/if}
+
+<style>
+  .num {
+    display: grid;
+    grid-template-columns: 1fr 120px;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 48px;
+  }
+
+  .label {
+    color: var(--ui-text-2);
+    font-size: 16px;
+  }
+
+  .num :global(.field) {
+    height: 48px;
+    padding: 0 12px;
+  }
+
+  .num :global(.field .value) {
+    font-size: 16px;
+  }
+
+  .num :global(.field .prefix) {
+    display: none;
+  }
+
+  .range {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    background: transparent;
+    appearance: none;
+  }
+
+  .range::-webkit-slider-runnable-track {
+    height: 12px;
+    border-radius: 6px;
+    background: var(--ui-line-strong);
+  }
+
+  .range::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4);
+    appearance: none;
+  }
+
+  .choice {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pill {
+    min-height: 48px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 24px;
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 16px;
+  }
+
+  .each {
+    align-self: flex-start;
+  }
+
+  .pill:focus,
+  .pill:focus-visible,
+  .swatch-row:focus {
+    outline: none;
+  }
+
+  .pill.on {
+    background: var(--phone-pick);
+    color: #fff;
+  }
+
+  .swatch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+  }
+
+  .dot {
+    width: 32px;
+    height: 32px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--ui-accent);
+  }
+
+  .picker :global(.picker) {
+    width: 100%;
+    gap: 14px;
+    padding: 8px 0;
+  }
+
+  .picker :global(.square) {
+    height: 180px;
+  }
+
+  .picker :global(input[type='range']) {
+    height: 28px;
+  }
+
+  .picker :global(input[type='range']::-webkit-slider-thumb) {
+    width: 28px;
+    height: 28px;
+  }
+
+  .picker :global(.save) {
+    display: none;
+  }
+
+  .picker :global(.swatches) {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .picker :global(.swatches .chip) {
+    flex: none;
+    width: 36px;
+    min-height: 36px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .picker :global(input[type='text']) {
+    min-height: 48px;
+    font-size: 16px;
+  }
+</style>
