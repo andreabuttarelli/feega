@@ -101,7 +101,7 @@ export function creditsRelay({ gateway, send = fetch }: RelayDeps): Relay {
     const abort = new AbortController();
     res.on('close', () => !res.writableEnded && abort.abort());
 
-    const reply = await send(`${access.url}${path}`, { method: 'POST', headers, body, signal: abort.signal }).catch(() => null);
+    const reply = await send(`${access.url}${path}`, { method: 'POST', headers, body: body as unknown as BodyInit, signal: abort.signal }).catch(() => null);
     if (!reply) {
       return refuse(res, HTTP_BAD_GATEWAY, 'Could not reach Feega.');
     }
