@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { APP_DIR, GENERATED_DIRS } from './bootstrap';
+import { APP_DIR } from './bootstrap';
 import type { Run } from './collect';
+import { pathspecExcludes } from './project-paths';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -21,10 +22,8 @@ export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: n
 
 export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number };
 
-const excludes = (): string => GENERATED_DIRS.map((dir) => `':(exclude)**/${dir}' ':(exclude)${dir}'`).join(' ');
-
 const buildScript = (): string =>
-  [`cd ${APP_DIR}`, `git add -A -- . ${excludes()} > /dev/null 2>&1 || true`, `git ls-files -z | grep -zvE '${SECRET_PATHS}' | tar czf ${ARCHIVE_FILE} --null -T -`, `stat -c %s ${ARCHIVE_FILE}`].join('\n');
+  [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, `git ls-files -z | grep -zvE '${SECRET_PATHS}' | tar czf ${ARCHIVE_FILE} --null -T -`, `stat -c %s ${ARCHIVE_FILE}`].join('\n');
 
 const chunkScript = (index: number): string => `base64 -w0 ${ARCHIVE_FILE} | cut -c${index * COPY_CHUNK_CHARS + 1}-${(index + 1) * COPY_CHUNK_CHARS}`;
 
