@@ -15,11 +15,15 @@ Your page fills the screen at the phone's own width, live, not a shrunken canvas
 
 The top bar has the way back to your projects, the page name and its state (`saved`, `saving` or `not saved`), the mode switch and share. Tap the page name to open your project.
 
-The bottom bar has **pages**, **boards**, **Feego** in the middle, **flows** and **more**. Pages, boards and flows open your project at that list. Feego opens the chat. More opens the sheet with appearance, undo and redo, the page address, the live link and the browser.
+The bottom bar has **pages**, **boards**, **Feego** in the middle, **flows** and **more**. Pages, boards and flows open your project at that list. Feego opens the chat. More opens the sheet described below.
 
 ## Your project
 
-Tap the page name, or **pages**, **boards** or **flows** in the bottom bar, to open your project. Each page, board and flow is a card, with a picture when it has one, and the one you are on has an orange outline. Tap a card to open it. With more than twelve cards a search field appears. **new page** asks for a name and opens the page; **new board** opens an empty board.
+Tap the page name, or **pages**, **boards** or **flows** in the bottom bar, to open your project. Each page, board and flow is a card, and the one you are on has an orange outline. A page shows a picture once you have opened it, and until then its name on the page's own colour. Under a page you see when it was last edited, or **working now** while an agent edits it; the address appears only when two pages share a name. Tap a card to open it. With more than twelve cards a search field appears. **new page** asks for a name and opens the page; **new board** opens an empty board.
+
+## More
+
+The **more** sheet holds the page name and address, back, forward and reload, a **go to** list for components and data, appearance, undo and redo, the live link, open in browser, **publish** and the Feega menu with settings and your account.
 
 ## Back
 

@@ -2652,3 +2652,9 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 
 ## The reaper deleted a machine because no row knew it
 **Signal:** a Cloud machine is gone from Agent37 with no `remove_*` record, or a `remove_orphan` record names a box that was a person's; the landing machine of 2026-12-23 vanished with its disk. **Cause:** a tagged box with no row was deleted at once (a row written late, a project re-created, an id changed), and any untagged box of the account older than an hour was removed as a leftover. **Move:** a box no row knows is only stopped after fifteen minutes, deleted only after a day, never when a project of its org carries its name or when it has no org tag, and a box without the Feega tag is never touched (`ORPHAN_DELETE_AFTER_MS`, `STRAY_RULES`). Deleting is the last step, never the first.
+
+## A rebuild removed the old machine before it had a new one
+**Signal:** a project reopened after a new commit comes back empty, or its machine is gone and `create` failed (instance limit, provider error): the disk with the work was deleted first. **Cause:** `create()` called `provider.remove` on the old machine, then created the new one under the same name. **Move:** the new machine gets the other name of the pair (`namesOf`), is created and bootstrapped, must answer `holdsWorkProbe`, and only then is the old one removed; any failure removes the new one and keeps the old disk and the old row name.
+
+## A phone sheet inside the page view vanishes in the other modes
+**Signal:** a sheet opened from the bottom bar shows over the page and not over Components or Data, so the test waits for it until timeout. **Cause:** `.view` is not rendered when the centre is a design system or a table, and sheets placed inside it go with it, though `PhoneFrame` is `position: fixed`. **Move:** render phone sheets next to `PhoneTop` and `PhoneNav`, outside any mode's section.

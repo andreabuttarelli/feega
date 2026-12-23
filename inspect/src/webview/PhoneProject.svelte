@@ -5,9 +5,9 @@
   import { NavTab } from './phone';
   import { searchItems, searchShown, type ProjectItem } from './phone-project';
 
-  type Props = { tab: NavTab; pages: ProjectItem[]; boards: ProjectItem[]; flows: ProjectItem[]; ontab: (tab: NavTab) => void; onopen: (tab: NavTab, id: string) => void; onnew: (tab: NavTab, name: string) => void };
+  type Props = { tone: { bg: string | null; ink: string }; tab: NavTab; pages: ProjectItem[]; boards: ProjectItem[]; flows: ProjectItem[]; ontab: (tab: NavTab) => void; onopen: (tab: NavTab, id: string) => void; onnew: (tab: NavTab, name: string) => void };
 
-  let { tab, pages, boards, flows, ontab, onopen, onnew }: Props = $props();
+  let { tone, tab, pages, boards, flows, ontab, onopen, onnew }: Props = $props();
 
   const TABS = [NavTab.Pages, NavTab.Boards, NavTab.Flows] as const;
   const NEW_LABEL: Partial<Record<NavTab, string>> = { [NavTab.Pages]: 'new page', [NavTab.Boards]: 'new board' };
@@ -78,8 +78,8 @@
   {#each shown as item (item.id)}
     <li>
       <button type="button" class="item" class:on={item.current} data-testid="project-item" onclick={() => onopen(tab, item.id)}>
-        <span class="thumb">
-          {#if item.image}<img src={item.image} alt="" loading="lazy" decoding="async" draggable="false" />{:else if tab === NavTab.Flows}<Workflow size={28} />{/if}
+        <span class="thumb" style:--tile-bg={tone.bg} style:--tile-ink={tone.ink}>
+          {#if item.image}<img src={item.image} alt="" loading="lazy" decoding="async" draggable="false" />{:else if tab === NavTab.Flows}<Workflow size={28} />{:else if tab === NavTab.Pages}<span class="title">{item.name}</span>{/if}
         </span>
         <b>{item.name}</b>
         {#if item.note}<small>{item.note}</small>{/if}
@@ -198,6 +198,23 @@
     inset: 0;
     border-radius: inherit;
     box-shadow: inset 0 0 0 2.5px var(--phone-pick);
+  }
+
+  .title {
+    align-self: start;
+    padding: 18px 16px;
+    overflow-wrap: anywhere;
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    text-align: left;
+  }
+
+  .thumb:has(.title) {
+    place-items: start stretch;
+    background: var(--tile-bg, var(--ui-input));
+    color: var(--tile-ink, var(--ui-text));
   }
 
   img {
