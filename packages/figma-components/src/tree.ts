@@ -21,7 +21,9 @@ export type PropDef = { key: string; label: string; kind: PropKind; options: str
 
 type Shared = { name: string; shownBy?: string };
 
-export type BoxNode = Shared & { kind: NodeKind.Box; decls: Decl[]; children: DesignNode[] };
+export type ImageBy = { imageBy?: string };
+
+export type BoxNode = Shared & ImageBy & { kind: NodeKind.Box; decls: Decl[]; children: DesignNode[] };
 
 export type TextNode = Shared & { kind: NodeKind.Text; decls: Decl[]; text: string; textBy?: string };
 

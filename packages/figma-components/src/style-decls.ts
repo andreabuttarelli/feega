@@ -5,7 +5,8 @@ import type { Decl, Value } from './tree';
 
 export enum Layout {
   Row = 'HORIZONTAL',
-  Column = 'VERTICAL'
+  Column = 'VERTICAL',
+  Grid = 'GRID'
 }
 
 export type Frame = { layout: Layout | null; box?: { x: number; y: number } };
@@ -14,9 +15,13 @@ export type StyleSources = { file: FigmaFile; variables: VariableNames; images: 
 
 const BYTE = 255;
 const ALPHA_OPAQUE = 0.999;
+const SPACE_BETWEEN = 'SPACE_BETWEEN';
+
 const ALIGN: Record<string, string> = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' };
 const TEXT_ALIGN: Record<string, string> = { LEFT: 'left', CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify' };
 const TEXT_CASE: Record<string, string> = { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' };
+
+const TEXT_SIZE = new Set(['flex', 'align-self', 'width']);
 
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
 
@@ -58,19 +63,38 @@ function padding({ paddingTop = 0, paddingRight = 0, paddingBottom = 0, paddingL
   return [paddingTop, paddingRight, paddingBottom, paddingLeft].map(px).join(' ');
 }
 
+function gapDecls(node: FigmaNode): Decl[] {
+  const wrapped = node.layoutWrap === 'WRAP';
+  const main = node.primaryAxisAlignItems === SPACE_BETWEEN ? 0 : (node.itemSpacing ?? 0);
+  const cross = wrapped ? (node.counterAxisSpacing ?? main) : main;
+  const spacing: Decl[] = main === cross ? (main ? [['gap', plain(px(main))]] : []) : [['gap', plain(`${px(cross)} ${px(main)}`)]];
+
+  return wrapped ? [['flex-wrap', plain('wrap')], ...spacing] : spacing;
+}
+
+function gridDecls(node: FigmaNode): Decl[] {
+  const columns = Math.max(1, node.gridColumnCount ?? 1);
+  const row = node.gridRowGap ?? 0;
+  const column = node.gridColumnGap ?? 0;
+  const gap: Decl[] = row || column ? [['gap', plain(row === column ? px(row) : `${px(row)} ${px(column)}`)]] : [];
+
+  return [['display', plain('grid')], ['grid-template-columns', plain(`repeat(${columns}, minmax(0, 1fr))`)], ...gap];
+}
+
 function layoutDecls(node: FigmaNode, parent: Frame): Decl[] {
   const decls: Decl[] = [];
-  const mode = node.layoutMode === Layout.Row || node.layoutMode === Layout.Column ? node.layoutMode : null;
-  if (mode) {
+  const mode = node.layoutMode === Layout.Row || node.layoutMode === Layout.Column || node.layoutMode === Layout.Grid ? node.layoutMode : null;
+  if (mode === Layout.Grid) {
+    decls.push(...gridDecls(node));
+  }
+  if (mode && mode !== Layout.Grid) {
     decls.push(['display', plain('flex')], ['flex-direction', plain(mode === Layout.Row ? 'row' : 'column')]);
-    if (node.itemSpacing) {
-      decls.push(['gap', plain(px(node.itemSpacing))]);
-    }
+    decls.push(...gapDecls(node));
     decls.push(['justify-content', plain(ALIGN[node.primaryAxisAlignItems ?? 'MIN'] ?? 'flex-start')], ['align-items', plain(ALIGN[node.counterAxisAlignItems ?? 'MIN'] ?? 'flex-start')]);
-    const inner = padding(node);
-    if (inner) {
-      decls.push(['padding', plain(inner)]);
-    }
+  }
+  const inner = mode ? padding(node) : null;
+  if (inner) {
+    decls.push(['padding', plain(inner)]);
   }
   if (!mode) {
     if (node.children?.length) {
@@ -90,7 +114,7 @@ function sizeDecls(node: FigmaNode, parent: Frame): Decl[] {
   const decls: Decl[] = [];
   const horizontal = node.layoutSizingHorizontal;
   const vertical = node.layoutSizingVertical;
-  if (parent.layout && (horizontal === 'FILL' || vertical === 'FILL')) {
+  if (parent.layout && parent.layout !== Layout.Grid && (horizontal === 'FILL' || vertical === 'FILL')) {
     const mainFilled = parent.layout === Layout.Row ? horizontal === 'FILL' : vertical === 'FILL';
     decls.push(mainFilled ? ['flex', plain('1 1 0')] : ['align-self', plain('stretch')]);
   }
@@ -148,6 +172,20 @@ function backgroundLayers(node: FigmaNode, images: ImageUrls): string[] {
   return layers;
 }
 
+function strokeShadow(node: FigmaNode): string[] {
+  const stroke = solid(node.strokes);
+  if (!stroke || !node.strokeWeight) {
+    return [];
+  }
+  const outside = node.strokeAlign === 'OUTSIDE' ? '' : 'inset ';
+
+  return [`${outside}0 0 0 ${px(node.strokeWeight)} ${colour(stroke.color!, stroke.opacity)}`];
+}
+
+function dropShadows(node: FigmaNode): string[] {
+  return (node.effects ?? []).filter((effect) => effect.type === 'DROP_SHADOW' && effect.visible !== false && effect.color).map((s) => `${px(s.offset?.x ?? 0)} ${px(s.offset?.y ?? 0)} ${px(s.radius ?? 0)} ${px(s.spread ?? 0)} ${colour(s.color!)}`);
+}
+
 function paintDecls(node: FigmaNode, sources: StyleSources): Decl[] {
   const decls: Decl[] = [];
   const fill = solid(node.fills);
@@ -162,16 +200,12 @@ function paintDecls(node: FigmaNode, sources: StyleSources): Decl[] {
   if (fill && !ramp) {
     decls.push(['background-color', paintValue(fill, node, 'fill', sources)]);
   }
-  const stroke = solid(node.strokes);
-  if (stroke && node.strokeWeight) {
-    decls.push(['border', plain(`${px(node.strokeWeight)} solid ${colour(stroke.color!, stroke.opacity)}`)]);
-  }
   if (node.cornerRadius) {
     decls.push(['border-radius', plain(px(node.cornerRadius))]);
   }
-  const shadows = (node.effects ?? []).filter((effect) => effect.type === 'DROP_SHADOW' && effect.visible !== false && effect.color);
+  const shadows = [...strokeShadow(node), ...dropShadows(node)];
   if (shadows.length) {
-    decls.push(['box-shadow', plain(shadows.map((s) => `${px(s.offset?.x ?? 0)} ${px(s.offset?.y ?? 0)} ${px(s.radius ?? 0)} ${px(s.spread ?? 0)} ${colour(s.color!)}`).join(', '))]);
+    decls.push(['box-shadow', plain(shadows.join(', '))]);
   }
   if (node.opacity !== undefined && node.opacity < 1) {
     decls.push(['opacity', plain(String(Math.round(node.opacity * 100) / 100))]);
@@ -216,7 +250,7 @@ export function textDecls(node: FigmaNode, parent: Frame, sources: StyleSources)
     decls.push(['color', paintValue(fill, node, 'fill', sources)]);
   }
 
-  return [...decls, ...sizeDecls(node, parent).filter(([property]) => property === 'flex' || property === 'align-self')];
+  return [...decls, ...sizeDecls(node, parent).filter(([property]) => TEXT_SIZE.has(property))];
 }
 
 export function vectorFill(node: FigmaNode): string | null {

@@ -67,6 +67,32 @@ describe('importing tokens and components from Figma', () => {
     expect((await edits.undo()).ok).toBe(false);
   });
 
+  it('one undo works after the board was opened and fitted its items', async () => {
+    const { root } = app();
+    const edits = fileEdits(root);
+    const layout = '.feega/boards/sign-in/board.json';
+    await edits.tokensImport([], [...drafts, { path: layout, content: '{"title":"Sign in","items":[]}' }]);
+    writeFileSync(join(root, layout), '{"title":"Sign in","items":[{"id":"fitted"}]}');
+
+    const undone = await edits.undo();
+
+    expect(undone.ok).toBe(true);
+    expect(existsSync(join(root, layout))).toBe(false);
+    expect(existsSync(join(root, 'src/components/figma/Button.tsx'))).toBe(false);
+  });
+
+  it('loads a Google font the file uses, and leaves a system one alone', async () => {
+    const { root, read } = app();
+    const edits = fileEdits(root);
+
+    await edits.tokensImport([{ name: '--font-body', value: 'Inter' }], [], ['Inter', 'Helvetica Neue']);
+
+    expect(read('src/app.css')).toContain('fonts.googleapis.com/css2?family=Inter');
+    expect(read('src/app.css')).not.toContain('Helvetica');
+    await edits.undo();
+    expect(read('src/app.css')).toBe(SHEET);
+  });
+
   it('components alone write without any token', async () => {
     const { root, read } = app();
 

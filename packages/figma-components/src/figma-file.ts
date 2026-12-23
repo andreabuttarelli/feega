@@ -42,6 +42,12 @@ export type FigmaNode = {
   primaryAxisAlignItems?: string;
   counterAxisAlignItems?: string;
   itemSpacing?: number;
+  counterAxisSpacing?: number;
+  layoutWrap?: string;
+  gridColumnCount?: number;
+  gridRowCount?: number;
+  gridRowGap?: number;
+  gridColumnGap?: number;
   paddingLeft?: number;
   paddingRight?: number;
   paddingTop?: number;
@@ -50,6 +56,7 @@ export type FigmaNode = {
   fills?: FigmaPaint[];
   strokes?: FigmaPaint[];
   strokeWeight?: number;
+  strokeAlign?: string;
   effects?: FigmaEffect[];
   opacity?: number;
   style?: FigmaTextStyle;

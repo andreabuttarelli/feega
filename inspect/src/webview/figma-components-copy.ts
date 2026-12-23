@@ -14,8 +14,8 @@ export const componentsTitle = (count: number) => `Components ${count}`;
 export const USE_MINE = 'use';
 export const ADD_NEW = 'add';
 
-export const applyComponentsLabel = (tokens: number, components: number): string => {
-  const parts = [tokens ? (tokens === 1 ? '1 token' : `${tokens} tokens`) : '', components ? (components === 1 ? '1 component' : `${components} components`) : ''].filter(Boolean);
+export const applyComponentsLabel = (tokens: number, components: number, screens = 0): string => {
+  const parts = [tokens ? (tokens === 1 ? '1 token' : `${tokens} tokens`) : '', components ? (components === 1 ? '1 component' : `${components} components`) : '', screens ? (screens === 1 ? '1 screen' : `${screens} screens`) : ''].filter(Boolean);
 
   return parts.length ? `Apply ${parts.join(' and ')}` : 'Apply';
 };

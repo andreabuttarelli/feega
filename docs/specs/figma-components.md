@@ -36,6 +36,17 @@ the same `[property, value]` declaration shape, so a Penpot reader can produce `
 Each imported component becomes a Board component frame: default variant as the frame, other variants
 in a grid beside it, bound to the emitted file so an edit in either place lands in the same source.
 
+## Screens
+Top-level frames of at least 320x480 are screens, grouped by name without device words (Home / Desktop,
+Home - Phone). Width classes: desktop 1024+, tablet 600+, phone below. One screen can become a page or
+a board, never both. One page tree (`page-read.ts`) feeds both emitters.
+- Page: SvelteKit `src/routes/<slug>/+page.svelte`, Next `app/<slug>/page.tsx`, Vite `src/pages/<Name>`.
+  Sizes of one screen merge by layer name into one responsive page (desktop base, tablet and phone as
+  `max-width` media queries). Frames that do not match are not merged, the largest is used and a warning says so.
+- Board: one frame item per size, fixed size, importing the same component files, plus a component item per
+  generated component. Written as files under `.feega/boards/<slug>`, in the same write as everything else.
+- Known gaps: text overridden in an instance without a text property is lost, absolute layouts stay absolute.
+
 ## UI steps
 1. Import dialog (existing Figma import dialog, new Components tab): list found components with a
    preview, state "Add" or "Link to Button" per row, warnings listed under the row.

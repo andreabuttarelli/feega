@@ -1,9 +1,9 @@
 import type { Item } from '@feega/live-edit/design-system';
 import { diffTokens } from '@feega/live-edit/token-import';
-import { DiffAction, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
+import { DiffAction, Kind, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
 import type { Links } from '@feega/figma-components/links';
 import { Proposal } from '@feega/figma-components/match';
-import { chosenOf, draftsOf, editOffer, openOffer, readyOf, viewOf, type Download, type Draft, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
+import { chosenOf, draftsOf, madeOf, editOffer, openOffer, readyOf, viewOf, type Download, type Draft, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
 import { FigmaStep, keyOf, type ComponentsView, type FigmaView, type PickEdit } from './figma-view';
 
 export { FigmaStep, keyOf, type FigmaView };
@@ -50,7 +50,7 @@ export type FigmaHostDeps = {
   shown: (view: FigmaView) => unknown;
   openExternal: (url: string) => unknown;
   scan: () => Promise<Item[]>;
-  write: (rows: ImportRow[], drafts: Draft[]) => Promise<WriteResult>;
+  write: (rows: ImportRow[], drafts: Draft[], fonts: string[]) => Promise<WriteResult>;
   components?: () => ComponentsDeps | null;
 };
 
@@ -153,12 +153,13 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     if (!rows.length && !drafts.length) {
       return;
     }
-    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts);
+    const fonts = rows.filter(({ kind }) => kind === Kind.Font).map(({ figma }) => figma);
+    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts, fonts);
     if (!out.ok) {
       await shown(diffView(out.reason));
       return;
     }
-    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [] } });
+    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [], ...(offer && madeOf(offer, drafts)) } });
   }
 
   return { status, connect, diff, pick, apply };

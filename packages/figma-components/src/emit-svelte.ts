@@ -4,7 +4,9 @@ import type { Plan, PlanNode } from './plan';
 import { literal } from './safe';
 import { NodeKind, PropKind, type InstanceNode } from './tree';
 
-type Scope = { notes: string[]; plan: Plan; styles: Styles; resolve: Resolve; imports: Map<string, ComponentRef> };
+export type InstanceScope = { notes: string[]; owner: string; resolve: Resolve; imports: Map<string, ComponentRef> };
+
+type Scope = InstanceScope & { plan: Plan; styles: Styles };
 
 const textExpression = (text: string) => quoted(text)?.slice(1, -1) ?? `{${literal(text)}}`;
 
@@ -20,10 +22,10 @@ function wrap(lines: string[], shownBy: string | undefined): string[] {
   return shownBy ? [`{#if ${shownBy}}`, ...indent(lines, 1), '{/if}'] : lines;
 }
 
-function instance(node: InstanceNode, scope: Scope): string[] {
+export function instance(node: InstanceNode, scope: InstanceScope): string[] {
   const target = scope.resolve(node.componentId);
   if (!target) {
-    scope.notes.push(`${scope.plan.name}: "${node.name}" left out, its component was not imported`);
+    scope.notes.push(`${scope.owner}: "${node.name}" left out, its component was not imported`);
 
     return [];
   }
@@ -66,7 +68,9 @@ function render(planNode: PlanNode, scope: Scope, root = false): string[] {
   const extra = root ? [...dataAttrs(scope.plan).map(({ name, key }) => ` ${name}={${key}}`), ' {...rest}'].join('') : '';
   const inner = planNode.children.flatMap((child) => render(child, scope));
 
-  return wrap([`<${tag}${classAttr}${extra}>`, ...indent(inner, 1), `</${tag}>`], node.shownBy);
+  const image = node.kind === NodeKind.Box && node.imageBy ? ` style:background-image="url({${node.imageBy}})"` : '';
+
+  return wrap([`<${tag}${classAttr}${image}${extra}>`, ...indent(inner, 1), `</${tag}>`], node.shownBy);
 }
 
 function script(plan: Plan, imports: ComponentRef[]): string[] {
@@ -92,7 +96,7 @@ function script(plan: Plan, imports: ComponentRef[]): string[] {
 
 export function emitSvelte(plan: Plan, resolve: Resolve, styling: Styling): Emit {
   const styles = stylesOf(plan, styling);
-  const scope: Scope = { notes: [], plan, styles, resolve, imports: new Map() };
+  const scope: Scope = { notes: [], owner: plan.name, plan, styles, resolve, imports: new Map() };
   const body = render(plan.root, scope, true);
   const imports = [...scope.imports.values()];
   const style = styles.css ? ['', '<style>', ...indent(styles.css.trimEnd().split('\n'), 1), '</style>'] : [];
