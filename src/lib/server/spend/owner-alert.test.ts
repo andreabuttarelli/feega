@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AlertKind, alertOwner, spendAlerts, type AlertPort } from './owner-alert';
+import { paidAlertMicrosOf } from './global-cap';
 
 const MICROS = 1_000_000;
 const DAY = 86_400_000;
@@ -61,3 +62,29 @@ describe('spendAlerts', () => {
     expect(recorded).toHaveLength(0);
   });
 });
+
+describe('paid spend', () => {
+  const caps = { dailyMicros: 10 * MICROS, monthlyMicros: 100 * MICROS };
+  const quiet = { hourMicros: 0, dayMicros: 0, monthMicros: 0 };
+
+  it('reads the alert line from the environment, 50 dollars when unset', () => {
+    expect(paidAlertMicrosOf({})).toBe(50 * MICROS);
+    expect(paidAlertMicrosOf({ SPEND_PAID_DAILY_ALERT_USD: '120' })).toBe(120 * MICROS);
+    expect(paidAlertMicrosOf({ SPEND_PAID_DAILY_ALERT_USD: 'x' })).toBe(50 * MICROS);
+  });
+
+  it('mails once when what customers paid for in a day reaches the line, and never stops anything', async () => {
+    const { given, recorded } = port();
+    await spendAlerts(given, { caps, spend: quiet, paid: { dayMicros: 50 * MICROS, alertMicros: 50 * MICROS } }, NOW);
+
+    expect(recorded).toEqual([AlertKind.PaidSpend]);
+  });
+
+  it('is quiet below the line', async () => {
+    const { given, recorded } = port();
+    await spendAlerts(given, { caps, spend: quiet, paid: { dayMicros: 49 * MICROS, alertMicros: 50 * MICROS } }, NOW);
+
+    expect(recorded).toHaveLength(0);
+  });
+});
+
