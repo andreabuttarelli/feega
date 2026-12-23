@@ -297,7 +297,7 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
     },
 
     async idle(beforeMs) {
-      const rows = await many(sandboxes().select('*').eq('state', SandboxState.Stopped).lt('stopped_at', iso(beforeMs)));
+      const rows = await many(sandboxes().select('*').in('state', [SandboxState.Stopped, SandboxState.Failed]).lt('stopped_at', iso(beforeMs)));
 
       return rows.map(rowOf);
     },

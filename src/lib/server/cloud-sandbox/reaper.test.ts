@@ -9,7 +9,7 @@ import { SandboxState } from './states';
 import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import { fakeProvider } from './testing/fake-provider';
-import { memorySaved } from './autosave';
+import { emptySaved, memorySaved } from './autosave';
 import { fakeGithub } from './testing/fake-github-write';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
@@ -182,18 +182,126 @@ describe('the reaper', () => {
     expect(world.provider.boxes.has(name)).toBe(true);
   });
 
-  it('deletes a sandbox idle for seven days, with its snapshots', async () => {
+  const DAY = 24 * 60 * MINUTE;
+  const allSaved = () => {
+    const base = emptySaved(ORG, 'abc123', NOW);
+
+    return { ...base, autosave: { ...base.autosave, savedTree: 't1', seenTree: 't1' } };
+  };
+  const notSaved = () => {
+    const base = emptySaved(ORG, 'abc123', NOW);
+
+    return { ...base, autosave: { ...base.autosave, savedTree: 't1', seenTree: 't2' } };
+  };
+  const idleFor = async (saved: ReturnType<typeof allSaved> | null, how: 'stopped' | 'failed' = 'stopped') => {
     const world = setup();
+    world.deps.saved = memorySaved();
+    const alerts: string[] = [];
+    world.deps.alert = async (_row, kind) => void alerts.push(kind);
     const name = await running(world);
+    if (saved) {
+      await world.deps.saved.put(PROJECT, saved);
+    }
     world.provider.kill(name);
-    await reap(world.deps);
+    if (how === 'failed') {
+      const row = (await world.store.byProject(PROJECT))!;
+      await world.store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create', stoppedAtMs: NOW });
+    } else {
+      await reap(world.deps);
+    }
     world.clock.nowMs = NOW + IDLE_DELETE_MS + MINUTE;
+
+    return { world, name, alerts };
+  };
+
+  it('deletes a sandbox idle for seven days when its work is saved', async () => {
+    const { world, name } = await idleFor(allSaved());
 
     const tally = await reap(world.deps);
 
     expect(tally.deleted).toBe(1);
     expect(world.provider.calls.some((call) => call.op === 'remove' && call.name === name)).toBe(true);
     expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Deleted);
+  });
+
+  it('keeps it when the work is not all saved, and tells the owner once', async () => {
+    const { world, alerts } = await idleFor(notSaved());
+
+    const tally = await reap(world.deps);
+    await reap(world.deps);
+
+    expect(tally.deleted).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+    expect(alerts).toEqual(['not-saved']);
+  });
+
+  it('keeps it when nothing says the work is saved', async () => {
+    const { world } = await idleFor(null);
+
+    expect((await reap(world.deps)).deleted).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
+  it('keeps it when only a private copy exists and the copy has expired', async () => {
+    const copy = { path: 'a/b/1.tgz', expiresAtMs: NOW + MINUTE };
+    const { world } = await idleFor({ ...notSaved(), copy });
+
+    expect((await reap(world.deps)).deleted).toBe(0);
+  });
+
+  it('deletes it when a current private copy holds the work', async () => {
+    const copy = { path: 'a/b/1.tgz', expiresAtMs: NOW + 30 * DAY };
+    const { world } = await idleFor({ ...notSaved(), copy });
+
+    expect((await reap(world.deps)).deleted).toBe(1);
+  });
+
+  it('deletes a failed row the same way, and keeps it when the work is not saved', async () => {
+    const saved = await idleFor(allSaved(), 'failed');
+    const unsaved = await idleFor(notSaved(), 'failed');
+
+    expect((await reap(saved.world.deps)).deleted).toBe(1);
+    expect((await saved.world.store.byProject(PROJECT))!.state).toBe(SandboxState.Deleted);
+    expect((await reap(unsaved.world.deps)).deleted).toBe(0);
+    expect((await unsaved.world.store.byProject(PROJECT))!.state).toBe(SandboxState.Failed);
+  });
+
+  describe('the second machine of a project', () => {
+    const withSecond = async (saved: ReturnType<typeof allSaved>, ageMs: number) => {
+      const world = setup();
+      world.deps.saved = memorySaved();
+      const name = await running(world);
+      await world.deps.saved.put(PROJECT, saved);
+      const second = `${name}-b`;
+      await world.provider.create({ name: second, tags: { app: 'feega-sandbox', org: ORG, project: PROJECT }, timeoutMs: 1000, networkPolicy: 'deny-all' });
+      world.provider.boxes.get(second)!.state = RunState.Stopped;
+      world.clock.nowMs = NOW + ageMs;
+      world.provider.boxes.get(name)!.deadlineMs = NOW + ageMs + 3_600_000;
+      const row = (await world.store.byProject(PROJECT))!;
+      await world.store.patch(row.id, [row.state], { deadlineAtMs: NOW + ageMs + 3_600_000 });
+
+      return { world, name, second };
+    };
+
+    it('is removed after a day when the work is saved, and the current machine stays', async () => {
+      const { world, name, second } = await withSecond(allSaved(), DAY + MINUTE);
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.has(second)).toBe(false);
+      expect(world.provider.boxes.has(name)).toBe(true);
+    });
+
+    it('stays when the work is not saved, or before the day has passed', async () => {
+      const unsaved = await withSecond(notSaved(), DAY + MINUTE);
+      const early = await withSecond(allSaved(), DAY - MINUTE);
+
+      await reap(unsaved.world.deps);
+      await reap(early.world.deps);
+
+      expect(unsaved.world.provider.boxes.has(unsaved.second)).toBe(true);
+      expect(early.world.provider.boxes.has(early.second)).toBe(true);
+    });
   });
 
   it('stops the running sandboxes of an org that went over its cap', async () => {

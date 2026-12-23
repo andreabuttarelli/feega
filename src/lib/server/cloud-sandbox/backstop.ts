@@ -42,14 +42,16 @@ async function copyOf(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
   return true;
 }
 
-async function tell(deps: BackstopDeps, row: SandboxRow, kind: Alert): Promise<void> {
+export async function tell(deps: BackstopDeps, row: SandboxRow, kind: Alert): Promise<boolean> {
   const previous = await deps.saved?.get(row.projectId);
   if (!deps.alert || !deps.saved || previous?.alertedAtMs) {
-    return;
+    return false;
   }
 
   await deps.alert(row, kind);
   await deps.saved.put(row.projectId, { ...(previous ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs())), alertedAtMs: deps.nowMs() });
+
+  return true;
 }
 
 export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow): Promise<BackstopResult> {

@@ -15,7 +15,9 @@ export enum ReconcileAction {
   DeleteIdle = 'delete_idle',
   DeleteSnapshot = 'delete_snapshot',
   RemoveLeftover = 'remove_leftover',
-  KeepOld = 'keep_old'
+  KeepOld = 'keep_old',
+  KeepUnsaved = 'keep_unsaved',
+  RemoveSecond = 'remove_second'
 }
 
 export const ORPHAN_ACTIONS: ReadonlySet<ReconcileAction | AlertKind> = new Set([ReconcileAction.StopStray, ReconcileAction.StopOrphan, ReconcileAction.RemoveOrphan]);
