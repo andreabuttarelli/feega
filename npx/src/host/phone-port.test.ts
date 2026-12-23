@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { PhoneState } from '../../../inspect/src/host/phone-port';
+import { openBook, type BookStorage } from '../../../inspect/src/host/phone/device-book';
+import { Pairing } from '../../../inspect/src/host/phone/pairing';
+import { Challenges } from '../../../inspect/src/host/phone/proof';
+import { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
+import { parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
+import { phonePort, type PhonePortDeps } from './phone-port';
+import { LinkEnd } from './link';
+import type { HostConfig } from './files';
+
+const CONFIG: HostConfig = { id: 'abcdefghij', name: 'Mac', web: 'https://oh.feega.app', relay: 'wss://relay.test/host', roots: ['/p'], caps: { agents: true, terminal: false } };
+const KEYS = { publicKey: 'A'.repeat(43), privateKey: 'priv' };
+const PUBLIC_KEY_OF_PHONE = 'B'.repeat(43);
+
+const memory = (): BookStorage => {
+  let text: string | null = null;
+
+  return { read: () => text, write: (next) => void (text = next) };
+};
+
+async function rig(over: Partial<PhonePortDeps> = {}) {
+  const gate = new PhoneGate({ hostId: CONFIG.id, book: await openBook(memory()), pairing: new Pairing(), challenges: new Challenges() });
+  const calls = { link: 0, access: [] as boolean[], registered: 0 };
+  const deps: PhonePortDeps = {
+    register: async () => (calls.registered++, CONFIG),
+    keys: async () => KEYS,
+    gate: async () => gate,
+    link: async () => (calls.link++, new Promise<LinkEnd>(() => undefined)),
+    access: async (_id, remote) => (calls.access.push(remote), true),
+    ...over
+  };
+
+  return { port: phonePort(deps), gate, calls };
+}
+
+describe('the phone button in the editor', () => {
+  it('shows a one-use code that names this computer, and connects it once', async () => {
+    const { port, calls } = await rig();
+
+    const first = await port.show();
+    await port.show();
+
+    expect(first.state).toBe(PhoneState.Ready);
+    expect(parsePhoneLink(first.link!)).toMatchObject({ hostId: CONFIG.id, hostKey: KEYS.publicKey });
+    expect(calls.link).toBe(1);
+  });
+
+  it('asks to sign in when the account is not known', async () => {
+    const { port, calls } = await rig({ register: async () => null });
+
+    expect(await port.show()).toEqual({ state: PhoneState.SignIn, phones: [] });
+    expect(calls.link).toBe(0);
+  });
+
+  it('lists the phones the computer knows, and removing one drops only that one', async () => {
+    const { port, gate } = await rig();
+    await port.show();
+    const keep = gate.enroll({ token: gate.open(), name: 'Ada iPhone', publicKey: PUBLIC_KEY_OF_PHONE });
+    const gone = gate.enroll({ token: gate.open(), name: 'Old iPhone', publicKey: 'C'.repeat(43) });
+    const removed = 'device' in gone ? gone.device.id : '';
+
+    const after = await port.remove(removed);
+
+    expect(after.phones.map((row) => row.name)).toEqual([('device' in keep && keep.device.name) as string]);
+  });
+
+  it('tells the view when a phone connects', async () => {
+    const { port, gate } = await rig();
+    await port.show();
+    let told = 0;
+    port.changed(() => void told++);
+
+    gate.enroll({ token: gate.open(), name: 'Ada iPhone', publicKey: PUBLIC_KEY_OF_PHONE });
+
+    expect(told).toBe(1);
+  });
+
+  it('signs out phone browsers by turning phone access off for the computer', async () => {
+    const { port, calls } = await rig();
+    await port.show();
+
+    const after = await port.browsersOff();
+
+    expect(calls.access).toEqual([false]);
+    expect(after.state).toBe(PhoneState.Off);
+  });
+
+  it('turns access on again the next time the button is pressed', async () => {
+    const { port, calls } = await rig();
+    await port.show();
+    await port.browsersOff();
+
+    const again = await port.show();
+
+    expect(again.state).toBe(PhoneState.Ready);
+    expect(calls.registered).toBe(2);
+  });
+});

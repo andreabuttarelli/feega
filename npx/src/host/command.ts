@@ -50,7 +50,7 @@ const unsealedOf = (allow: true | undefined) => (allow ? { allowUnsealed: true a
 
 const hostsPage = (web: string) => `${web.replace(/\/+$/, '')}${HOSTS_PATH}`;
 
-async function signedIn(deps: HostCommandDeps): Promise<string | null> {
+async function signedIn(deps: Pick<HostCommandDeps, 'bearer' | 'signIn'>): Promise<string | null> {
   const known = await deps.bearer();
   if (known) {
     return known;
@@ -113,7 +113,9 @@ async function paired(deps: HostCommandDeps): Promise<HostConfig | null> {
 
 const SIGN_IN_FIRST = 'feega pair: sign in first, then run npx feega pair again.';
 
-async function phoneHost(deps: HostCommandDeps): Promise<HostConfig | null> {
+export type PhoneHostDeps = Pick<HostCommandDeps, 'mode' | 'options' | 'files' | 'api' | 'web' | 'relay' | 'hostname' | 'version' | 'platform' | 'bearer' | 'signIn' | 'say'>;
+
+export async function phoneHost(deps: PhoneHostDeps): Promise<HostConfig | null> {
   const { files, options, say } = deps;
   if (deps.mode === HostAuth.Operator) {
     say('feega pair: a phone connects through your Feega account. Sign in, without your own relay key.');

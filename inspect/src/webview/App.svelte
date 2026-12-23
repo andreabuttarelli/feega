@@ -233,6 +233,8 @@
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
+  import PhonePopover from './PhonePopover.svelte';
+  import { PhoneState } from '../host/phone-port';
   import PublishButton from './PublishButton.svelte';
   import { NO_PUBLISH, type Publish } from './publish-button';
   import LayersTree from './LayersTree.svelte';
@@ -1659,11 +1661,14 @@ import { canvasSurface } from './canvas-surface';
   let shareMenu: { reveal: () => void } | undefined = $state();
   let handoffPopover: { reveal: () => void } | undefined = $state();
   let shareAnchor = $state<HTMLElement | null>(null);
-  const shareItems = $derived([...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff])]);
+  let phone = $state<Extract<ViewMessage, { kind: ToView.Pair }> | null>(null);
+  let phoneMenu: { reveal: () => void } | undefined = $state();
+  const shareItems = $derived([...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff]), ...(phone && !account.visitor ? [ShareItem.Phone] : [])]);
   const SHARE_ACTION: Record<ShareItem, () => void> = {
     [ShareItem.Share]: () => shareMenu?.reveal(),
     [ShareItem.Invite]: () => shareMenu?.reveal(),
-    [ShareItem.Handoff]: () => handoffPopover?.reveal()
+    [ShareItem.Handoff]: () => handoffPopover?.reveal(),
+    [ShareItem.Phone]: () => phoneMenu?.reveal()
   };
 
   const sharePopover: SharePopoverProps = $derived({
@@ -3404,7 +3409,7 @@ import { canvasSurface } from './canvas-surface';
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
   const fileAsks = fileAsker(toHost);
-  type HeardElsewhere = ToView.Swipes | ToView.SwipesOutcome | ToView.SwipesChange | ToView.FilesFound | ToView.MessageRefused | ToView.ProposalPicture | ToView.PhoneFileData;
+  type HeardElsewhere = ToView.Swipes | ToView.SwipesOutcome | ToView.SwipesChange | ToView.FilesFound | ToView.MessageRefused | ToView.ProposalPicture | ToView.PairFileData;
 
   const handlers: { [K in Exclude<ToView, HeardElsewhere>]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.App]: (m) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
@@ -3537,6 +3542,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Profile]: (m) => (profileView = m.profile),
     [ToView.TeamInvited]: (m) => (teamInvited = m.results),
     [ToView.Share]: (m) => (share = m),
+    [ToView.Pair]: (m) => (phone = m),
     [ToView.ClientPreview]: (m) => (clientPreview = m),
     [ToView.CloudState]: (m) => (cloudState = m.state),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
@@ -5643,6 +5649,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
+    {#if phone}<PhonePopover bind:this={phoneMenu} phase={phone.state} link={phone.link} phones={phone.phones} anchor={shareAnchor} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
 {/snippet}
 
