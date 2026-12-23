@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { Home, type ProjectRow } from '../projects';
 import { CardKind, ProposalState, type Proposal, type Thread } from '../transport/types';
-import { cardOfProject, machineOfProject, statusLine } from './project-cards';
+import { Tap, cardOfProject, machineOfProject, statusLine, tapOf } from './project-cards';
+
+describe('what a tap on a project does', () => {
+  it('opens a project the connected machine already lists', () => {
+    expect(tapOf('shop', [{ project: 'shop' }])).toBe(Tap.Here);
+  });
+
+  it('starts it in Feega Cloud when no connected machine lists it', () => {
+    expect(tapOf('shop', [{ project: 'blog' }])).toBe(Tap.Cloud);
+    expect(tapOf('shop', [])).toBe(Tap.Cloud);
+  });
+});
 
 const row = (over: Partial<ProjectRow> = {}): ProjectRow => ({ id: 'p1', name: 'shop', framework: 'next', activity: '5m', by: null, where: Home.Computer, live: false, ...over });
 const thread = (project: string, running: boolean): Thread => ({ id: `${project}${running}${Math.random()}`, agent: 'claude', title: 't', last: '', updatedAt: 1, running, project });

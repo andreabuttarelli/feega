@@ -30,6 +30,7 @@
   let settled = $state(false);
   let tryingAgain = $state(false);
   let retries = $state(0);
+  let startedHere = $state(false);
   let phaseSince = $state(Date.now());
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -67,7 +68,7 @@
   });
 
   $effect(() => {
-    const next = nextStepOf({ view, member: data.member, retries });
+    const next = nextStepOf({ view, member: data.member, retries, startedHere });
     untrack(() => {
       if (next.step !== Step.Retry || retryTimer) {
         return;
@@ -76,6 +77,12 @@
       tryingAgain = true;
       retryTimer = setTimeout(retryNow, next.waitMs);
     });
+  });
+
+  $effect(() => {
+    if (status.state === 'running' && settled) {
+      untrack(() => ((startedHere = false), (retries = 0)));
+    }
   });
 
   async function retryNow() {
@@ -106,6 +113,7 @@
   }
 
   async function open() {
+    startedHere = true;
     opening = true;
     problem = null;
     const response = await post('open').catch(() => null);

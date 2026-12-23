@@ -4,13 +4,23 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('$lib/server/subscription/store', () => ({ subscriptionStore: () => ({ ofOrg: async () => null }) }));
 
 import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
-import { TrialMode } from '$lib/server/cloud/plan';
+import { CreditsSwitch, TrialMode } from '$lib/server/cloud/plan';
 import { PRO_TRY_CREDITS as TRIAL_CREDITS } from '$lib/pro-credits';
-import { trialModeOf, trialStateOf, trialViewOf } from './trial-state';
+import { trialModeFor, trialModeOf, trialStateOf, trialViewOf } from './trial-state';
 
 const rpcReturning = (row: unknown) => ({ rpc: async () => ({ data: row, error: null }) });
 
+const failingRpc = { rpc: async () => ({ data: null, error: { message: 'function org_trial_state does not exist' } }) };
+
 describe('the trial of a team', () => {
+  it('is no trial, not a crash, when credits are off and the trial cannot be read', async () => {
+    expect(await trialModeFor(failingRpc, 'org-1', CreditsSwitch.Off)).toBe(TrialMode.Off);
+  });
+
+  it('still fails when credits are on and the trial cannot be read', async () => {
+    await expect(trialModeFor(failingRpc, 'org-1', CreditsSwitch.On)).rejects.toThrow('org_trial_state');
+  });
+
   it('reads what the database says about it', async () => {
     const db = rpcReturning([{ credits_left: 120, ends_at: '2027-01-01T00:00:00Z', paid: false }]);
 

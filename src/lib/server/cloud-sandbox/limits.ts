@@ -11,6 +11,7 @@ export const SANDBOX_TIMEOUT_MS = IDLE_WINDOW_MS;
 export const MAX_SESSION_MS = 4 * HOUR_MS;
 export const CREDITS_GRACE_MS = HOUR_MS;
 export const ALERT_RUNNING_MS = 2 * HOUR_MS;
+export const HOLD_FOR_SAVE_MS = HOUR_MS;
 export const STOP_ATTEMPTS = 3;
 export const WARNING_LEAD_MS = MINUTE_MS;
 export const EXTEND_SLACK_MS = MINUTE_MS;

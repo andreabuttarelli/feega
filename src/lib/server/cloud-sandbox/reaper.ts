@@ -1,7 +1,7 @@
 import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderView } from './provider';
@@ -76,13 +76,15 @@ const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; rea
   [Verdict.Stray]: { tally: 'strays', action: ReconcileAction.StopStray, reason: 'running while its row is not live' }
 };
 
+const heldTooLong = (deps: Deps, dueAtMs: number): boolean => deps.nowMs() - dueAtMs > HOLD_FOR_SAVE_MS;
+
 const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise<unknown>> = {
   [Verdict.Close]: (deps, row) => closeRow(deps, row),
   [Verdict.Fail]: (deps, row) => fail(deps, row, FAILED_STAGE_STUCK),
-  [Verdict.Expire]: (deps, row) => stopSandbox(deps, row, StopCause.Expired),
-  [Verdict.Overdue]: (deps, row) => stopSandbox(deps, row, StopCause.Overdue),
-  [Verdict.Cap]: (deps, row) => stopSandbox(deps, row, StopCause.Capped),
-  [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, StopCause.Idle),
+  [Verdict.Expire]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Expired),
+  [Verdict.Overdue]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Overdue),
+  [Verdict.Cap]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Capped),
+  [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Idle),
   [Verdict.Restop]: (deps, row) => stopSandbox(deps, row, StopCause.Restop),
   [Verdict.Orphan]: (deps, _row, name) => deps.provider.remove(name),
   [Verdict.Stray]: (deps, row) => stopSandbox(deps, row, StopCause.Stray)
