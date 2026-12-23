@@ -95,11 +95,11 @@ afterEach(() => {
   cleanup.splice(0).reverse().forEach((fn) => fn());
 });
 
-async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void; peers?: PeerRuntime; onTransport?: (transport: Transport) => void } = {}) {
+async function rig(options: { answers?: HostAnswers; visitorsCanEdit?: boolean; appUrl?: string | null; appNow?: () => string | null; projectRoot?: string; sleep?: (ms: number) => Promise<void>; hostName?: string; onPresence?: (v: Present[]) => void; onAgents?: (a: AgentPresent[]) => void; onEnded?: (why: string) => void; peers?: PeerRuntime; onTransport?: (transport: Transport) => void } = {}) {
   const editor = await localServer((request, respond) => respond(200, { 'content-type': 'text/html' }, `<h1>editor ${request.url}</h1>`));
   const app = await localServer((request, respond) => respond(200, { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }, `app ${request.method} ${request.url} ${request.body}`));
   const relay = await fakeRelay();
-  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers, peers: options.peers, onTransport: options.onTransport });
+  const client: ShareClient = shareClient({ relayUrl: relay.url, hostToken: 'host-token', editorUrl: editor.url, appUrl: options.appUrl === null ? undefined : (options.appUrl ?? app.url), appNow: options.appNow, projectRoot: options.projectRoot, visitorOrigin: VISITOR_ORIGIN, hostName: options.hostName, sleep: options.sleep, onPresence: options.onPresence, onAgents: options.onAgents, onEnded: options.onEnded, answers: options.answers, peers: options.peers, onTransport: options.onTransport });
   cleanup.push(() => (client.close(), relay.close(), editor.close(), app.close()));
   await client.ready;
   return { editor, app, relay, client };
@@ -321,6 +321,20 @@ describe('shareClient', () => {
     await relay.send(emptyFrame(8, FrameType.ReqEnd));
 
     expect(jsonOf<{ message: string }>(await relay.next((f) => f.type === FrameType.Error && f.streamId === 8))?.message).toMatch(/app/i);
+  });
+
+  it('serves the app once its address is known, when the share began before the site was up', async () => {
+    let address: string | null = null;
+    const { relay, app } = await rig({ appUrl: null, appNow: () => address });
+
+    await relay.send(reqHead(8, '/x'));
+    await relay.send(emptyFrame(8, FrameType.ReqEnd));
+    await relay.next((f) => f.type === FrameType.Error && f.streamId === 8);
+    address = app.url;
+    const served = await fetchVia(relay, 9, '/x');
+
+    expect(served.status).toBe(200);
+    expect(served.body).toContain('app GET /x');
   });
 
   it('gives the editor channel to the editor server with the editor origin', async () => {

@@ -29,7 +29,7 @@ import { sandboxLeased } from './lease';
 import { sandboxChooser, startAppOf } from './sandbox-apps';
 import { ProjectChoice } from '../../inspect/src/host/platform';
 import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
-import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
+import { EDITOR_FIRST, SHARE_LIVE, SITE_SETTLED } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
@@ -444,6 +444,8 @@ async function main(): Promise<number> {
     session = editing;
 
     say(`feega: editing ${root}`);
+    sandboxed && say(EDITOR_FIRST);
+    const sharing = sandboxed ? editing.share(basename(root)) : null;
     say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
     const started = await (args.url ? editing.attachUrl(args.url) : editing.start());
     if ('refused' in started && started.attachRefused) {
@@ -456,6 +458,7 @@ async function main(): Promise<number> {
       say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
       say(`feega: preview of ${started.upstream} on ${started.url}`);
     }
+    sandboxed && say(SITE_SETTLED);
     say(readyLine(editor.url));
     if (await noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env })) {
       say(TERMINAL_NOTICE);
@@ -464,8 +467,8 @@ async function main(): Promise<number> {
     if (tip) {
       say(tip);
     }
-    if (hostMode.mode === HostMode.Sandbox) {
-      const shared = await editing.share(basename(root));
+    if (sharing) {
+      const shared = await sharing;
       say(shared.live ? SHARE_LIVE : `feega: share failed: ${shared.reason}`);
     }
     say(`\nOpen Feega → ${editor.url}`);
