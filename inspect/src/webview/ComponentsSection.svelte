@@ -135,4 +135,20 @@
   .action:hover {
     background: var(--ui-input-hover);
   }
+
+  @media (max-width: 640px) {
+    .row {
+      flex-wrap: wrap;
+      padding: 8px;
+    }
+
+    .place,
+    .tag {
+      max-width: 100%;
+    }
+
+    .diffs {
+      flex-basis: 100%;
+    }
+  }
 </style>

@@ -24,7 +24,7 @@
   import { centerFor, scrollFor } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
-  import { placesOf } from './phone-places';
+  import { barTabOf, headOf, placesOf } from './phone-places';
   import { INK_LIGHT, cornerOf, cssOf, inkOn, type Rgb } from './phone-tone';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { LiveProp, Side as BoxSide } from '@feega/live-edit/live-fields';
@@ -3834,7 +3834,7 @@ import { canvasSurface } from './canvas-surface';
   const phoneFlow = $derived(pickFlow(flows.state.flows, phoneFlowSlug));
   const phoneBoardOn = $derived(phone && boardUp);
   const phoneItem = $derived(phoneBoardOn && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
-  const phoneName = $derived(phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute));
+  const phoneName = $derived(headOf(active, phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute)));
   const phoneHere = $derived(phoneBoardOn ? NavTab.Boards : phoneFlowsOn ? NavTab.Flows : NavTab.Pages);
   const askBoardItem = (text: string) => {
     toChat((store) => aiRun(text, [], boardContext, store));
@@ -6257,7 +6257,7 @@ import { canvasSurface } from './canvas-surface';
   <PhoneTop name={phoneName} line={phoneSaved} {mode} onleave={leave} onname={() => PHONE_TAB[phoneHere]()} onmode={setMode}>
     {#snippet share()}{@render shareBlock(ShareLook.Round)}{/snippet}
   </PhoneTop>
-  {#if sheetOn !== SheetKind.Element}<PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
+  {#if sheetOn !== SheetKind.Element}<PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : barTabOf(active, boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages)} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
   {#if sheetOn === SheetKind.Project}
     <PhoneFrame title="your project" label="Your project" testid="phone-project" full onclose={sheetsClose}>
       <PhoneProject tone={phoneTone} tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} onnew={phoneNew} />
@@ -8016,6 +8016,7 @@ import { canvasSurface } from './canvas-surface';
   }
   main.phone {
     --phone-top: calc(52px + env(safe-area-inset-top));
+    --phone-nav-room: 124px;
     display: flex;
     box-sizing: border-box;
     height: calc(100dvh - var(--row, 0px) - var(--cloud-bar, 0px));

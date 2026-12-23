@@ -31,6 +31,8 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
     height: 100%;
     padding: 24px;
     text-align: center;
@@ -63,6 +65,8 @@
 
   .actions {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 8px;
     margin-top: 8px;
   }
