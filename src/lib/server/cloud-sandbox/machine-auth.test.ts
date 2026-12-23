@@ -19,7 +19,7 @@ describe('machineCallerOf', () => {
   it('knows the team and the opener of a live machine', async () => {
     const token = await mintCredential(claims, SECRET, NOW);
 
-    expect(await machineCallerOf(request(token), auth())).toEqual({ kind: Caller.Machine, orgId: 'org-1', userId: 'user-1' });
+    expect(await machineCallerOf(request(token), auth())).toEqual({ kind: Caller.Machine, orgId: 'org-1', userId: 'user-1', sandboxId: 'sbx-1' });
   });
 
   it('refuses once the machine is no longer live', async () => {
