@@ -1,4 +1,6 @@
 import { env } from '$env/dynamic/private';
+import { timed } from './timed-http';
+import { PROVIDER_CALL_TIMEOUT_MS } from './limits';
 import { agent37Provider, type Http } from './agent37-provider';
 import { agent37KeyOf, agent37RegionOf, agent37TemplateOf, credentialsOf, providerKindOf } from './config';
 import { ProviderKind, type SandboxProvider } from './provider';
@@ -8,7 +10,7 @@ import { vercelProvider } from './vercel-provider';
 
 const DEFAULT_REGION = 'fra1';
 
-const fetched: Http = (url, init) => fetch(url, init);
+const fetched: Http = timed((url, init) => fetch(url, init), PROVIDER_CALL_TIMEOUT_MS);
 
 let held: Providers | null = null;
 

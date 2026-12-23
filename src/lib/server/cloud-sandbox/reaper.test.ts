@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
-import { IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
+import { IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
 import { reap, stopAll } from './reaper';
 import { RunState } from './provider';
 import { Outcome, activity, nameOf, openSandbox, statusOf, type Deps } from './service';
@@ -168,6 +168,26 @@ describe('the reaper', () => {
     expect(tally.orphans).toBe(0);
     expect(world.provider.boxes.get('fs-orphan')!.state).toBe(RunState.Running);
     expect(world.provider.boxes.get('someone-elses')!.state).toBe(RunState.Running);
+  });
+
+  it('stops reaping when its time is up, and counts what it left for the next run', async () => {
+    const world = setup();
+    const names = ['fs-orphan-a', 'fs-orphan-b', 'fs-orphan-c'];
+    for (const name of names) {
+      await world.provider.create({ name, tags: { app: 'feega-sandbox', org: ORG, project: name }, timeoutMs: 1000, networkPolicy: 'deny-all' });
+    }
+    world.clock.nowMs = NOW + 20 * MINUTE;
+    const stop = world.provider.stop;
+    world.provider.stop = async (name) => {
+      world.clock.nowMs += REAP_BUDGET_MS / 2 + 1;
+
+      return stop(name);
+    };
+
+    const tally = await reap(world.deps);
+
+    expect(tally.orphans).toBe(2);
+    expect(tally.late).toBe(1);
   });
 
   it('does not take a stopped sandbox with a row for an orphan', async () => {
