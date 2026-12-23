@@ -460,7 +460,8 @@ export enum StopCause {
   Capped = 'capped',
   Restop = 'restop',
   Stray = 'stray',
-  Credits = 'credits'
+  Credits = 'credits',
+  Forced = 'forced'
 }
 
 enum Discard {
@@ -478,7 +479,8 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Capped]: Discard.Allow,
   [StopCause.Restop]: Discard.Allow,
   [StopCause.Stray]: Discard.Allow,
-  [StopCause.Credits]: Discard.Refuse
+  [StopCause.Credits]: Discard.Refuse,
+  [StopCause.Forced]: Discard.Allow
 };
 
 enum SaveMode {
@@ -497,7 +499,8 @@ const SAVE_MODE: Record<StopCause, SaveMode> = {
   [StopCause.Capped]: SaveMode.Required,
   [StopCause.Restop]: SaveMode.Skip,
   [StopCause.Stray]: SaveMode.Skip,
-  [StopCause.Credits]: SaveMode.Required
+  [StopCause.Credits]: SaveMode.Required,
+  [StopCause.Forced]: SaveMode.Once
 };
 
 async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<boolean> {
@@ -652,6 +655,9 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
     await fail(deps, row, storeFailure({ stage: FAILED_STAGE_TIMEOUT, reason: `Did not start within ${STUCK_MS / MINUTE_MS} minutes` }));
 
     return (await deps.store.byProject(row.projectId)) ?? row;
+  }
+  if (stage === Stage.Starting && row.state === SandboxState.Installing) {
+    return (await deps.store.move(row.id, [SandboxState.Installing], SandboxState.Starting)) ?? row;
   }
   if (!READY_STAGES.has(stage)) {
     return row;
