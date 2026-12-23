@@ -31,7 +31,7 @@ function Routes() {
       </Stack.Protected>
       <Stack.Screen name="connect" />
       <Stack.Screen name="paywall" />
-      <Stack.Protected guard={gate === Gate.App || gate === Gate.Pick}>
+      <Stack.Protected guard={gate === Gate.App}>
         <Stack.Screen name="settings" />
         <Stack.Screen name="delete-account" />
       </Stack.Protected>
