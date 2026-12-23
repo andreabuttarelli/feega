@@ -170,6 +170,8 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
+  import PhoneFeego from './PhoneFeego.svelte';
+  import { Where as FeegoWhere } from './phone-gate';
   import PhoneTop from './PhoneTop.svelte';
   import PhoneNav from './PhoneNav.svelte';
   import { Life } from './glance';
@@ -808,6 +810,8 @@ import { canvasSurface } from './canvas-surface';
   const backGesture = sheetBack({ push: () => window.history.pushState({ feegaSheet: true }, ''), go: (steps) => window.history.go(steps) });
   const sheetsClose = () => (sheets = closeTop(sheets));
   const sheetsOpen = (kind: SheetKind) => (sheets = openSheet(sheets, kind));
+  let feegoSeen = $state(false);
+  const showFeego = () => ((feegoSeen = true), sheetsOpen(SheetKind.Feego));
 
   $effect(() => backGesture.sync(sheets.length));
   const withoutElement = () => sheets.filter((kind) => kind !== SheetKind.Element);
@@ -2072,6 +2076,14 @@ import { canvasSurface } from './canvas-surface';
     flashTimer = setTimeout(() => (canvasFlash = null), AGENT_FLASH_MS);
 
     return true;
+  }
+
+  const SEE_TOP_PX = 120;
+
+  async function seeChange(files: string[]) {
+    const selector = targetSelector({ agent: '', file: files[0] });
+    const found = selector && liveFrame ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
+    found && bridge.scroll(0, found.y - SEE_TOP_PX);
   }
 
   async function flashChange(file: string) {
@@ -3743,6 +3755,7 @@ import { canvasSurface } from './canvas-surface';
     agentFocus.slug = def.slug;
     settingsSlug = null;
     wins.deliver(def, deliver);
+    phone && showFeego();
   }
 
   let chatAsk = $state<string | null>(null);
@@ -3857,7 +3870,7 @@ import { canvasSurface } from './canvas-surface';
     [NavTab.Pages]: () => ((projectTab = NavTab.Pages), phoneListed(), sheetsOpen(SheetKind.Project)),
     [NavTab.Boards]: () => ((projectTab = NavTab.Boards), phoneListed(), sheetsOpen(SheetKind.Project)),
     [NavTab.Flows]: () => ((projectTab = NavTab.Flows), phoneListed(), sheetsOpen(SheetKind.Project)),
-    [NavTab.Feego]: () => ((sheets = []), openAgents()),
+    [NavTab.Feego]: () => ((sheets = []), openAgents(), showFeego()),
     [NavTab.More]: () => sheetsOpen(SheetKind.More)
   };
 
@@ -5772,6 +5785,10 @@ import { canvasSurface } from './canvas-surface';
       <div class="carry-note" role="status" data-testid="phone-carry-note">
         <CarryNotice view={carry} layout={Layout.Phone} {...carryActions} />
       </div>
+    {/if}
+    {#if phone && feegoSeen}
+      {@const def = chatDef()}
+      <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
       <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />

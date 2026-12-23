@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator } from '@playwright/test';
-import { DARK, openPanel } from './harness.mts';
+import { DARK, openPanel, type AiOverride } from './harness.mts';
 
 const SITE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
 const MODULES = process.env.FIXTURE_MODULES ?? fileURLToPath(new URL('../../node_modules', import.meta.url));
@@ -15,7 +15,7 @@ export type Screen = { width: number; height: number };
 
 export const SCREENS: Record<string, Screen> = { '390x844': { width: 390, height: 844 }, '360x740': { width: 360, height: 740 } };
 
-export async function openPhone(prepare?: (root: string) => void) {
+export async function openPhone(ai?: AiOverride, prepare?: (root: string) => void) {
   const key = process.env.SCREEN ?? '390x844';
   const screen = SCREENS[key];
   const out = process.env.SHOTS_DIR!;
@@ -27,7 +27,7 @@ export async function openPhone(prepare?: (root: string) => void) {
   symlinkSync(MODULES, join(root, 'node_modules'));
   prepare?.(root);
 
-  const panel = await openPanel(root, DARK, undefined, undefined, { phone: { ...screen, engine } });
+  const panel = await openPanel(root, DARK, undefined, ai, { phone: { ...screen, engine } });
   const { page } = panel;
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

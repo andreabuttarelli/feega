@@ -31,7 +31,7 @@
   });
 
   const defOf = (slug: string) => defs.find((def) => def.slug === slug) ?? null;
-  const floating = $derived(windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
+  const floating = $derived(phone ? [] : windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
   const branches = $derived(Object.fromEntries((trees.view?.trees ?? []).flatMap((row) => (row.path === null ? [] : [[row.path, row.branch]]))));
   const rows = $derived(projectRows(chats, unread, branches));
   const expandedStore = $derived(windows.expanded ? windows.store(windows.expanded) : null);
@@ -90,22 +90,12 @@
     {/if}
   {/each}
   {#if ghost}<div class="ghost" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
-  {#if windows.expanded && expandedStore}
+  {#if !phone && windows.expanded && expandedStore}
     <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} preview={appUrl} previewOpen={windows.preview} onpreview={(on) => windows.showPreview(on)} {area} onselect={(row) => defOf(row.slug) && windows.openChat(defOf(row.slug)!, row.id)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
   {/if}
 </div>
 
 <style>
-  .layer.phone :global(.window) {
-    top: calc(52px + env(safe-area-inset-top)) !important;
-    right: 0 !important;
-    bottom: 104px !important;
-    left: 0 !important;
-    width: auto !important;
-    height: auto !important;
-    border-radius: 22px 22px 0 0;
-  }
-
   .layer {
     position: fixed;
     top: 0;
