@@ -1,4 +1,4 @@
-import { APP_DIR } from './bootstrap';
+import { APP_DIR, MACHINE_MADE_FILE } from './bootstrap';
 import { isOnMachine, pathspecExcludes } from './project-paths';
 import type { Change, FileMode } from './save-out';
 
@@ -46,6 +46,12 @@ async function listAll(run: Run): Promise<Listed[]> {
   }
 }
 
+async function machineMade(run: Run): Promise<Map<string, string>> {
+  const lines = (await run(`cat ${MACHINE_MADE_FILE} 2>/dev/null || true`)).split('\n');
+
+  return new Map(lines.filter((line) => line.includes(' ')).map((line) => [line.slice(line.indexOf(' ') + 1), line.slice(0, line.indexOf(' '))]));
+}
+
 async function sizeMap(run: Run, shas: string[]): Promise<Map<string, number>> {
   const sizes = new Map<string, number>();
 
@@ -78,7 +84,8 @@ export async function collectChanges(run: Run, base: BaseEntry[]): Promise<Colle
   const inBox = (await listAll(run)).filter((entry) => entry.mode !== SUBMODULE);
   const known = new Map(base.map((entry) => [entry.path, entry]));
   const present = new Set(inBox.map((entry) => entry.path));
-  const changed = inBox.filter((entry) => known.get(entry.path)?.sha !== entry.sha || known.get(entry.path)?.mode !== entry.mode);
+  const made = await machineMade(run);
+  const changed = inBox.filter((entry) => made.get(entry.path) !== entry.sha && (known.get(entry.path)?.sha !== entry.sha || known.get(entry.path)?.mode !== entry.mode));
   const gone = base.filter((entry) => !present.has(entry.path) && !isOnMachine(entry.path));
   const sizes = await sizeMap(run, [...new Set(changed.map((entry) => entry.sha))]);
   const tooBig = changed.filter((entry) => (sizes.get(entry.sha) ?? 0) > MAX_FILE_BYTES).map((entry) => ({ path: entry.path, bytes: sizes.get(entry.sha)! }));

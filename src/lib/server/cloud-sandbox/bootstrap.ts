@@ -19,6 +19,7 @@ export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
+export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -254,6 +255,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     hostScript(appDir, appHint),
     `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
+    `( ${machineMadeScript()} )`,
     `${readyStage()} > ${STAGE_FILE}`
   ].join('\n');
 }
@@ -343,7 +345,23 @@ export function changesProbe(): string {
 
   return [
     `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
-    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | wc -l`
+    `cd ${APP_DIR}`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
+    `  grep -qxF "$(git hash-object "$file") \${file#${APP_DIR}/}" ${MACHINE_MADE_FILE} 2>/dev/null || echo changed`,
+    'done | wc -l'
+  ].join('\n');
+}
+
+export function machineMadeScript(): string {
+  const pruned = findPrunes(APP_DIR);
+
+  return [
+    `[ -f ${MACHINE_MADE_FILE} ] && exit 0`,
+    `[ -f ${BASELINE_FILE} ] || exit 0`,
+    `cd ${APP_DIR}`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
+    `  echo "$(git hash-object "$file") \${file#${APP_DIR}/}"`,
+    `done > ${MACHINE_MADE_FILE}`
   ].join('\n');
 }
 
