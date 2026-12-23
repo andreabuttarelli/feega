@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, methods, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk';
 
@@ -30,25 +30,11 @@ const textOf = (prompt) => prompt.map((block) => (block.type === 'text' ? block.
 
 const lookFor = (text) => (text.includes('Brief: Clean') ? 'clean' : text.includes('Direction one') ? 'one' : 'two');
 
-const pageOf = (text) => /Edit (\S+)\. /.exec(text)?.[1] ?? 'src/App.tsx';
+const pageOf = (text) => /(\S+) already holds the page/.exec(text)?.[1] ?? 'src/App.tsx';
 
-const PAGE = (headline) => `export default function App() {
-  return (
-    <main style={{ background: 'var(--background)', color: 'var(--foreground)', minHeight: '100vh', padding: '48px 24px' }}>
-      <h1 data-testid="np-headline">${headline}</h1>
-      <p style={{ color: 'var(--muted-foreground)' }}>Everything to bake, pack and deliver today.</p>
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginTop: 32 }}>
-        {['48 orders', '1,240 euro', '7 deliveries'].map((title) => (
-          <article key={title} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 20 }}>
-            <h3 style={{ margin: 0 }}>{title}</h3>
-          </article>
-        ))}
-      </section>
-      <button style={{ marginTop: 32, background: 'var(--primary)', color: 'var(--primary-foreground)', border: 0, borderRadius: 'var(--radius)', padding: '12px 20px' }}>New order</button>
-    </main>
-  );
-}
-`;
+const HEADLINE = '<h1 className="pg-headline"';
+
+const extended = (source) => source.replace(HEADLINE, `<h1 data-testid="np-headline" className="pg-headline"`);
 
 const update = (cx, body) => cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: body });
 
@@ -58,8 +44,8 @@ const buildPage = async (cx, text) => {
   const path = pageOf(text);
   const full = join(process.cwd(), path);
   await update(cx, { sessionUpdate: 'tool_call', toolCallId: 'page-1', title: `Edit ${path}`, kind: 'edit', status: 'in_progress', locations: [{ path: full }] });
-  mkdirSync(dirname(full), { recursive: true });
-  writeFileSync(full, PAGE(COPY.headline));
+  await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_NP_BUILD_DELAY_MS ?? 0)));
+  writeFileSync(full, extended(readFileSync(full, 'utf8')));
   await update(cx, { sessionUpdate: 'tool_call_update', toolCallId: 'page-1', status: 'completed' });
   await say(cx, 'Built the first page with your design system.\n\nNext: add the order detail page.');
 };
@@ -80,7 +66,7 @@ const app = agent({ name: 'np-fake' })
   .onRequest(methods.agent.session.setMode, () => ({}))
   .onRequest(methods.agent.session.prompt, async (cx) => {
     const text = textOf(cx.params.prompt);
-    await (text.includes('Build the first page') ? buildPage(cx, text) : looks(cx, text));
+    await (text.includes('already holds the page') ? buildPage(cx, text) : looks(cx, text));
 
     return { stopReason: 'end_turn' };
   })

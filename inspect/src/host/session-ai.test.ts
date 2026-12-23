@@ -118,13 +118,17 @@ describe('the AI panel in the session', () => {
     writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
 
     await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
     await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
 
     expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('the first page');
     expect(events().filter((e) => e.kind === AgentEventKind.Done)).toHaveLength(1);
     expect(exists('.feega/first-request.json')).toBe(false);
     expect(sent.some((m) => m.kind === ToView.ShowChat)).toBe(true);
+    const snaps = sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : []));
+    expect(snaps.at(-1)?.items.map((item) => item.kind)).toEqual(['user', 'agent']);
     await session.stop();
   });
 

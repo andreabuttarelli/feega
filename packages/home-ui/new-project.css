@@ -1710,3 +1710,29 @@
 .c-second.shape-shop .s-shot {
   aspect-ratio: 1;
 }
+
+.s-top .s-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.s-top .s-headline {
+  min-width: 0;
+}
+
+.c-third.shape-dashboard .s-chart {
+  display: flex;
+  flex-direction: column;
+}
+
+.c-third.shape-dashboard .s-bars {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.c-third.shape-dashboard .s-table {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}

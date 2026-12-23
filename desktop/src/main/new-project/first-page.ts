@@ -9,11 +9,11 @@ export const firstPagePrompt = (stack: Stack, look: Look, request: LookRequest):
   const copy = [`Headline: ${look.headline}`, `Lede: ${look.lede}`, `Button: ${look.button}`, `Section: ${look.section}`, ...look.items.map((item) => `${item.title}. ${item.line}`)];
 
   return [
-    `Build the first page of this new project: ${request.text}.`,
-    `Edit ${STACKS[stack].page}. ${DEVICES}`,
+    `This new project is: ${request.text}.`,
+    `${STACKS[stack].page} already holds the page the person chose: keep its structure and components, and extend it so it fits the request. ${DEVICES}`,
     `The design system "${look.name}" is already in ${styleSheetOf(stack)} as CSS custom properties. Use only these tokens for colour, font and radius, never a literal value:`,
     tokens.join('\n'),
-    `Sample copy to start from, rewrite it for the request:\n${copy.join('\n')}`,
+    `Copy now on the page, rewrite it for the request:\n${copy.join('\n')}`,
     'Reply with one line saying what you built, then one line proposing a single next step.'
   ].join('\n\n');
 };

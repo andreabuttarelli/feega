@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Stack } from '../../../../cli/lib/scaffold/stacks';
+import { STACKS, Stack } from '../../../../cli/lib/scaffold/stacks';
 import { looksFor } from '../../../../packages/home-ui/src/new-project/scripted';
 import { withDesign } from './design-files';
 
@@ -53,5 +53,40 @@ describe('withDesign', () => {
 
     expect(heavy).toContain("@import '@fontsource/archivo-black/400.css';");
     expect(heavy).toContain('font-weight: 400;');
+  });
+
+  it.each(Object.values(Stack))('writes the chosen sample as the first page in %s', (stack) => {
+    const files = withDesign(stack, look, STACKS[stack].files({ slug: 'x', title: 'X' }));
+    const page = files[STACKS[stack].page];
+
+    expect(page).toContain(look.headline);
+    expect(page).toContain(look.brand);
+    expect(page).not.toContain('<h1>X</h1>');
+  });
+
+  it('splits the React page into small components', () => {
+    const page = withDesign(Stack.ReactVite, look, STACKS[Stack.ReactVite].files({ slug: 'x', title: 'X' }))['src/App.tsx'];
+
+    expect(page).toMatch(/function Hero\(\)/);
+    expect(page).toContain('export default function App()');
+  });
+
+  it.each(Object.values(Stack))('passes the project checks in %s', (stack) => {
+    const files = withDesign(stack, look, STACKS[stack].files({ slug: 'x', title: 'X' }));
+    const names = Object.keys(files);
+
+    ['AGENTS.md', 'DESIGN.md', 'LESSONS.md', 'CONTEXT.md'].forEach((name) => expect(names).toContain(name));
+    expect(names.some((name) => /(public|static)\/llms\.txt$/.test(name))).toBe(true);
+    expect(names.some((name) => /(public|static)\/robots\.txt$/.test(name))).toBe(true);
+    expect(names.some((name) => /(public|static)\/sitemap\.xml$/.test(name))).toBe(true);
+  });
+
+  it('adds the description and share image where the head lives', () => {
+    const html = withDesign(Stack.ReactVite, look, STACKS[Stack.ReactVite].files({ slug: 'x', title: 'X' }))['index.html'];
+    const layout = withDesign(Stack.Next, look, STACKS[Stack.Next].files({ slug: 'x', title: 'X' }))['app/layout.tsx'];
+
+    expect(html).toContain('name="description"');
+    expect(html).toContain('og:image');
+    expect(layout).toContain('openGraph');
   });
 });

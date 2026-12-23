@@ -1735,6 +1735,7 @@ export function aiChat(deps: AiChatDeps) {
     announce,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,
+    activeId: (): string | undefined => target()?.record.id,
     chatIdOf: (slug: string): string | undefined => latestOf(slug)?.record.id,
     usageOf: (slug: string): number[] => [...chats.values()].filter((chat) => chat.record.slug === slug).flatMap((chat) => (chat.record.usage ? [chat.record.usage.used] : [])),
     reply,

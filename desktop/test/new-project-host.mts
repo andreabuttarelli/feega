@@ -21,6 +21,9 @@ const REQUEST = 'a dashboard to follow the orders of my bakery';
 const LOOK_WAIT_MS = 90_000;
 const INSTALL_WAIT_MS = 300_000;
 const EDITOR_WAIT_MS = 120_000;
+const SAMPLE_HEADLINE = 'Orders, baked and counted.';
+const CHECKS_SETTLE_MS = 10_000;
+const AGENT_HOLD_MS = 25_000;
 const FRAMES_WAIT_MS = 60_000;
 const POLL_MS = 300;
 const ADAPTER_FOLDER = '@agentclientprotocol__claude-agent-acp@0.119.0+0.3.354';
@@ -44,6 +47,10 @@ const withAgent = CASE !== 'agent-missing';
 if (withAgent) {
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.400\n');
   chmodSync(join(bin, 'claude'), 0o755);
+  if (CASE === 'install-fails') {
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\ncase "$1" in install|i|ci) echo "npm error install refused" >&2; exit 1;; esac\nexec "${join(dirname(process.execPath), 'npm')}" "$@"\n`);
+    chmodSync(join(bin, 'npm'), 0o755);
+  }
   const root = join(adapters, ADAPTER_FOLDER);
   const pkg = join(root, 'node_modules', ADAPTER_PACKAGE);
   mkdirSync(pkg, { recursive: true });
@@ -68,7 +75,7 @@ const until = async (what: string, check: () => Promise<boolean> | boolean, ms: 
   throw new Error(`timed out waiting for ${what}`);
 };
 
-const DESKTOP_BACKDROP = '#d9d9dc';
+const DESKTOP_BACKDROP = '#1e1e20';
 const SAMPLE_SIDE = 240;
 const CHANNEL_STEP = 24;
 const MIN_DIFFERENT_SHARE = 0.12;
@@ -103,9 +110,9 @@ const app: ElectronApplication = await _electron.launch({
     FEEGA_TELEMETRY: '0',
     DO_NOT_TRACK: '1',
     npm_config_cache: NPM_CACHE,
-    ...(CASE === 'offline-install' ? { npm_config_registry: 'http://127.0.0.1:9', npm_config_fetch_retries: '0', npm_config_fetch_retry_mintimeout: '1', npm_config_fetch_retry_maxtimeout: '2' } : {}),
     ...(CASE === 'look-fails' ? { FAKE_NP_FAIL: 'one' } : {}),
     ...(CASE === 'cancel' ? { FAKE_NP_DELAY_MS: '60000' } : {}),
+    ...(CASE === 'full' ? { FAKE_NP_BUILD_DELAY_MS: String(AGENT_HOLD_MS) } : {}),
     ...(CASE === 'clean-fails' ? { FAKE_NP_FAIL: 'clean' } : {}),
     SHELL: '',
     PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(delimiter)
@@ -183,16 +190,14 @@ const run: Record<string, () => Promise<void>> = {
     assert.equal(await shell.locator('.np-col.failed').count(), 0);
   },
 
-  'offline-install': async () => {
+  'install-fails': async () => {
     await typeRequest();
     await until('three looks', async () => (await columnsReady()) === 3, LOOK_WAIT_MS);
     await shell.locator('.np-col').nth(1).click();
     await shell.getByText('Use this look').click();
-    await until('the project folder created', () => projectDir() !== null, INSTALL_WAIT_MS);
-    await shot(shell, '01-installing');
-    await until('the failed project removed', () => projectDir() === null, INSTALL_WAIT_MS);
+    await shell.getByText(/could not make bakery/i).waitFor({ timeout: INSTALL_WAIT_MS });
+    assert.equal(projectDir(), null);
     assert.equal(app.context().pages().some((page) => /^http:\/\/127\.0\.0\.1/.test(page.url())), false);
-    await shell.getByText(/could not make bakery/i).waitFor();
     await shell.getByRole('button', { name: 'Try again' }).waitFor();
     await shell.getByRole('button', { name: 'Change the name or folder' }).waitFor();
     await shot(shell, '01-install-failed');
@@ -246,6 +251,19 @@ const run: Record<string, () => Promise<void>> = {
     }, EDITOR_WAIT_MS);
     const page = editor!;
     await shot(shell, '05-tab-open');
+    const chosenFrames = page.locator('[data-testid=canvas-frame] iframe');
+    await until('both frames showing the chosen sample', async () => {
+      const count = await chosenFrames.count();
+      const texts = await Promise.all([...Array(count).keys()].map((at) => chosenFrames.nth(at).contentFrame().locator('body').innerText().catch(() => '')));
+
+      return count === 2 && texts.every((text) => text.includes(SAMPLE_HEADLINE));
+    }, FRAMES_WAIT_MS);
+    assert.equal(await chosenFrames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor), PAPER_PAGE);
+    assert.equal(await chosenFrames.first().contentFrame().locator('h1').evaluate((h1) => getComputedStyle(h1).fontFamily.split(',')[0].replace(/['"]/g, '')), 'Fraunces');
+    assert.equal(existsSync(join(dir, 'src/App.tsx')) && readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), false);
+    await shot(page, '05b-chosen');
+    const early = await page.locator('body').innerText();
+    assert.doesNotMatch(early, /With problems|to fix/);
     await until('the first page written by the agent', () => readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), EDITOR_WAIT_MS);
     const frames = page.locator('[data-testid=canvas-frame] iframe');
     await until('both frames showing the finished page', async () => {
@@ -257,14 +275,14 @@ const run: Record<string, () => Promise<void>> = {
       await shot(page, '06-frames-stuck');
       throw error;
     });
-    await sleep(1500);
+    await sleep(CHECKS_SETTLE_MS);
     await shot(page, '06-editor');
-    await page.locator('[data-testid=agent-dot]').first().click();
-    await until('the chat shows the request and next step', async () => /Next:/.test(await page.locator('[data-testid=chat-windows]').innerText()), EDITOR_WAIT_MS).catch(async (error) => {
+    assert.doesNotMatch(await page.locator('body').innerText(), /With problems|(?:[2-9]|\d\d) to fix/);
+    let thread = '';
+    await until('the chat shows the request and next step', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('Next:') && thread.includes('orders of my bakery'), EDITOR_WAIT_MS).catch(async (error) => {
       await shot(page, '06-chat-stuck');
       throw error;
     });
-    const thread = await page.locator('[data-testid=chat-windows]').innerText();
     console.log('thread', thread.slice(0, 500));
     assert.match(thread, /dashboard to follow the orders of my bakery/);
     assert.match(thread, /Next:/);

@@ -1687,14 +1687,20 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const newProjectPrefs = startedFromRequest ? designPrefsFor(platform.stored<Prefs>(Stored.Prefs) ?? undefined) : null;
   newProjectPrefs && void platform.store(Stored.Prefs, newProjectPrefs);
 
+  function showFirstRequest() {
+    const first = readFirstRequest(root);
+    first && post({ kind: ToView.ShowChat, chat: '', ask: first.request });
+  }
+
   async function firstRequestHandedOff() {
     const first = takeFirstRequest(root);
 
     if (!first) {
       return;
     }
-    post({ kind: ToView.ShowChat, chat: '' });
     await agentHandedOff(first.agent, first.request, first.prompt);
+    const chat = ai.activeId();
+    chat && ai.open(chat);
     await live.reported([FIRST_REQUEST_FILE]);
   }
 
@@ -2804,7 +2810,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), startedFromRequest || void welcome.open(), void firstRequestHandedOff(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.ChatReady]: () => void firstRequestHandedOff(),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), startedFromRequest || void welcome.open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
