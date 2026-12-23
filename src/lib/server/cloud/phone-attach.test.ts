@@ -1,11 +1,14 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { keyPrintOf } from '../../../../packages/share-protocol/src/phone-link';
 import type { HostRow } from './host-registry';
 import { attachPhone, PhoneOutcome, type PhoneAttachPorts } from './phone-attach';
 
 const OWNER = 'user-1';
 const HOST_KEY = 'host-key';
 const NOW = Date.parse('2026-12-23T12:00:00Z');
-const LINK = { hostId: 'abcdefghij', hostKey: HOST_KEY };
+const sha256 = (data: Uint8Array) => new Uint8Array(createHash('sha256').update(data).digest());
+const LINK = { hostId: 'abcdefghij', keyPrint: keyPrintOf(HOST_KEY, sha256) };
 
 const host = (over: Partial<HostRow> = {}): HostRow => ({ id: 'abcdefghij', org_id: 'org-1', owner_user_id: OWNER, name: 'Studio Mac', kind: 'own', platform: 'darwin', version: '1', shared: false, revoked_at: null, last_seen_at: new Date(NOW - 1000).toISOString(), paired_at: 'then', remote_enabled: true, public_key: HOST_KEY, ...over });
 
@@ -43,7 +46,7 @@ describe('a phone link opened in the browser', () => {
   });
 
   it('refuses a computer whose key is not the one on the screen', async () => {
-    const answer = await attachPhone(ports(), { ...LINK, hostKey: 'another-key' }, OWNER, NOW);
+    const answer = await attachPhone(ports(), { ...LINK, keyPrint: keyPrintOf('another-key', sha256) }, OWNER, NOW);
 
     expect(answer).toEqual({ outcome: PhoneOutcome.KeyMismatch });
   });

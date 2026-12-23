@@ -1,12 +1,12 @@
 const PENDING_KEY = 'feega.phone.pending';
 const LAST_KEY = 'feega.phone.last';
 
-export type Computer = { hostId: string; hostKey: string };
+export type Computer = { hostId: string; keyPrint: string };
 
 const isComputer = (value: unknown): value is Computer => {
   const found = value as Partial<Computer> | null;
 
-  return typeof found?.hostId === 'string' && typeof found.hostKey === 'string';
+  return typeof found?.hostId === 'string' && typeof found.keyPrint === 'string';
 };
 
 const read = (store: Storage | undefined, key: string): Computer | null => {

@@ -233,7 +233,7 @@
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
-  import PhonePopover from './PhonePopover.svelte';
+  import PhoneDialog from './PhoneDialog.svelte';
   import { PhoneState } from '../host/phone-port';
   import PublishButton from './PublishButton.svelte';
   import { NO_PUBLISH, type Publish } from './publish-button';
@@ -1661,13 +1661,13 @@ import { canvasSurface } from './canvas-surface';
   let handoffPopover: { reveal: () => void } | undefined = $state();
   let shareAnchor = $state<HTMLElement | null>(null);
   let phone = $state<Extract<ViewMessage, { kind: ToView.Pair }> | null>(null);
-  let phoneMenu: { reveal: () => void } | undefined = $state();
-  const shareItems = $derived([...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff]), ...(phone && !account.visitor ? [ShareItem.Phone] : [])]);
+  let yourPhoneOpen = $state(false);
+  const shareItems = $derived([...(phone && !account.visitor ? [ShareItem.Phone] : []), ...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff])]);
   const SHARE_ACTION: Record<ShareItem, () => void> = {
     [ShareItem.Share]: () => shareMenu?.reveal(),
     [ShareItem.Invite]: () => shareMenu?.reveal(),
     [ShareItem.Handoff]: () => handoffPopover?.reveal(),
-    [ShareItem.Phone]: () => phoneMenu?.reveal()
+    [ShareItem.Phone]: () => ((yourPhoneOpen = true), toHost({ kind: ToHost.PairShow }))
   };
 
   const sharePopover: SharePopoverProps = $derived({
@@ -5648,7 +5648,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
-    {#if phone}<PhonePopover bind:this={phoneMenu} phase={phone.state} link={phone.link} phones={phone.phones} anchor={shareAnchor} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} />{/if}
+    {#if phone && yourPhoneOpen}<PhoneDialog phase={phone.state} link={phone.link} phones={phone.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
 {/snippet}
 
