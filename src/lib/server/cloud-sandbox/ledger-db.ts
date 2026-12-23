@@ -34,11 +34,12 @@ export type SandboxRow = {
   deadlineAtMs: number | null;
   snapshotBytes: number | null;
   creditsOutAtMs: number | null;
+  capStopAtMs: number | null;
 };
 
 export type NewSandbox = { orgId: string; projectId: string; provider?: ProviderKind; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
 
-export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'shareSessionId' | 'hostVersion' | 'providerName'>> & { chargedMinutes?: number };
+export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'capStopAtMs' | 'shareSessionId' | 'hostVersion' | 'providerName'>> & { chargedMinutes?: number };
 
 export type FlagRow = { id: string; subject: Subject; subjectId: string; reason: string; createdAtMs: number };
 
@@ -110,13 +111,14 @@ const COLUMNS_OF_PATCH: Record<keyof Patch, string> = {
   deadlineAtMs: 'deadline_at',
   snapshotBytes: 'snapshot_bytes',
   creditsOutAtMs: 'credits_out_at',
+  capStopAtMs: 'cap_stop_at',
   shareSessionId: 'share_session_id',
   hostVersion: 'host_version',
   providerName: 'provider_name',
   chargedMinutes: 'charged_minutes'
 };
 
-const TIME_PATCHES: ReadonlySet<keyof Patch> = new Set(['startedAtMs', 'stoppedAtMs', 'deadlineAtMs', 'creditsOutAtMs']);
+const TIME_PATCHES: ReadonlySet<keyof Patch> = new Set(['startedAtMs', 'stoppedAtMs', 'deadlineAtMs', 'creditsOutAtMs', 'capStopAtMs']);
 
 function columnsOf(patch: Patch): Raw {
   return Object.fromEntries(
@@ -149,6 +151,7 @@ function rowOf(raw: Raw): SandboxRow {
     deadlineAtMs: ms(raw.deadline_at),
     snapshotBytes: count(raw.snapshot_bytes),
     creditsOutAtMs: ms(raw.credits_out_at),
+    capStopAtMs: ms(raw.cap_stop_at),
   };
 }
 

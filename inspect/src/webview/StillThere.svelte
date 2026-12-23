@@ -2,6 +2,9 @@
   import { ToHost } from '../messages';
   import { toHost } from './host';
   import { lease } from './lease-state.svelte';
+  import { stillThereWords } from './still-there-words';
+
+  const words = $derived(lease.seconds === null ? null : stillThereWords(lease.seconds, lease.because));
 
   const stay = () => {
     lease.seconds = null;
@@ -9,7 +12,7 @@
   };
 
   const touched = () => {
-    if (lease.seconds !== null) {
+    if (words?.canStay) {
       stay();
     }
   };
@@ -17,10 +20,12 @@
 
 <svelte:window onpointerdowncapture={touched} onkeydowncapture={touched} />
 
-{#if lease.seconds !== null}
-  <aside class="still" role="alertdialog" aria-label="Still there?" data-testid="still-there">
-    <p><b>Still there?</b> Your project goes to sleep in {lease.seconds} seconds.</p>
-    <button type="button" onclick={stay} data-testid="still-there-stay">Stay</button>
+{#if words}
+  <aside class="still" role="alertdialog" aria-label={words.title} data-testid="still-there">
+    <p><b>{words.title}</b> {words.text}</p>
+    {#if words.canStay}
+      <button type="button" onclick={stay} data-testid="still-there-stay">Stay</button>
+    {/if}
   </aside>
 {/if}
 

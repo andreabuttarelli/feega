@@ -1,7 +1,7 @@
 import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, CAP_GRACE_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderSandbox, type ProviderView } from './provider';
@@ -12,7 +12,7 @@ import { Holder, holderOf } from './saved-proof';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -20,7 +20,9 @@ enum Verdict {
   Fail = 'fail',
   Expire = 'expire',
   Overdue = 'overdue',
+  CapWarn = 'cap_warn',
   Cap = 'cap',
+  CapClear = 'cap_clear',
   Idle = 'idle',
   Restop = 'restop',
   Orphan = 'orphan',
@@ -53,7 +55,9 @@ const RULES: { when: (input: Case) => boolean; verdict: Verdict }[] = [
   { when: ({ row, nowMs }) => BUILDING.has(row.state) && nowMs - startOf(row) > STUCK_MS, verdict: Verdict.Fail },
   { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs - startOf(row) > MAX_SESSION_MS, verdict: Verdict.Expire },
   { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs > (row.deadlineAtMs ?? 0) + REAP_GRACE_MS, verdict: Verdict.Overdue },
-  { when: ({ row, overCap }) => SERVING.has(row.state) && overCap, verdict: Verdict.Cap },
+  { when: ({ row, overCap }) => SERVING.has(row.state) && overCap && row.capStopAtMs === null, verdict: Verdict.CapWarn },
+  { when: ({ row, overCap, nowMs }) => SERVING.has(row.state) && overCap && row.capStopAtMs !== null && nowMs >= row.capStopAtMs, verdict: Verdict.Cap },
+  { when: ({ row, overCap }) => SERVING.has(row.state) && !overCap && row.capStopAtMs !== null, verdict: Verdict.CapClear },
   { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs - lastLifeOf(row) > IDLE_WINDOW_MS + REAP_GRACE_MS, verdict: Verdict.Idle },
   { when: ({ row, view }) => row.state === SandboxState.Stopping && BILLING.has(view.state), verdict: Verdict.Restop }
 ];
@@ -72,13 +76,15 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0, warned: 0, relented: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
   [Verdict.Fail]: { tally: 'failed', action: ReconcileAction.FailStuck, reason: 'did not finish booting' },
   [Verdict.Expire]: { tally: 'expired', action: ReconcileAction.StopExpired, reason: 'past the maximum lifetime' },
   [Verdict.Overdue]: { tally: 'stopped', action: ReconcileAction.StopOverdue, reason: 'past its deadline' },
+  [Verdict.CapWarn]: { tally: 'warned', action: ReconcileAction.WarnCapped, reason: 'org over its cap, machine warned' },
+  [Verdict.CapClear]: { tally: 'relented', action: ReconcileAction.ClearCapped, reason: 'org back under its cap' },
   [Verdict.Cap]: { tally: 'capped', action: ReconcileAction.StopCapped, reason: 'org over its cap' },
   [Verdict.Idle]: { tally: 'idle', action: ReconcileAction.StopIdle, reason: 'no activity inside the idle window' },
   [Verdict.Restop]: { tally: 'stopped', action: ReconcileAction.RestopParked, reason: 'stuck stopping while still running' },
@@ -95,6 +101,8 @@ const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise
   [Verdict.Fail]: (deps, row) => fail(deps, row, FAILED_STAGE_STUCK),
   [Verdict.Expire]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Expired),
   [Verdict.Overdue]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Overdue),
+  [Verdict.CapWarn]: (deps, row) => deps.store.patch(row.id, [row.state], { capStopAtMs: deps.nowMs() + CAP_GRACE_MS }),
+  [Verdict.CapClear]: (deps, row) => deps.store.patch(row.id, [row.state], { capStopAtMs: null }),
   [Verdict.Cap]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Capped),
   [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Idle),
   [Verdict.Restop]: (deps, row) => stopSandbox(deps, row, StopCause.Restop),
@@ -113,7 +121,18 @@ async function keepAlive(deps: Deps, row: SandboxRow): Promise<void> {
 async function settle(deps: Deps, tally: Tally, verdict: Acting, row: SandboxRow | null, name: string): Promise<void> {
   const { tally: key, action, reason } = OUTCOME[verdict];
 
-  const done = await ACT[verdict](deps, row as SandboxRow, name);
+  let done: unknown;
+  try {
+    done = await ACT[verdict](deps, row as SandboxRow, name);
+  } catch (error) {
+    if (verdict !== Verdict.CapWarn) {
+      throw error;
+    }
+
+    console.error(JSON.stringify({ event: 'sandbox_cap_warning_failed', providerName: name, message: error instanceof Error ? error.message : String(error) }));
+
+    return settle(deps, tally, Verdict.Cap, row, name);
+  }
   if (done === StopResult.Unsaved) {
     console.warn(JSON.stringify({ event: 'sandbox_held_unsaved', providerName: name, verdict }));
     tally.held++;

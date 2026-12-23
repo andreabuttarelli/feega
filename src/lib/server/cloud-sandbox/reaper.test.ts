@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
-import { IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
+import { CAP_GRACE_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
 import { reap, stopAll } from './reaper';
 import { RunState } from './provider';
 import { Outcome, activity, nameOf, openSandbox, statusOf, type Deps } from './service';
@@ -335,28 +335,101 @@ describe('the reaper', () => {
     });
   });
 
-  it('stops the running sandboxes of an org that went over its cap', async () => {
-    const world = setup({ ...READY_ENV, SANDBOX_DAILY_CAP_USD: '0.01' });
+  describe('an org over its cap', () => {
+    const overCap = async (env: Record<string, string | undefined> = { ...READY_ENV, SANDBOX_DAILY_CAP_USD: '0.01' }) => {
+      const world = setup(env);
+      const name = await running(world);
+      world.clock.nowMs = NOW + 2 * 3_600_000;
+      world.provider.boxes.get(name)!.deadlineMs = NOW + 3 * 3_600_000;
+      const row = (await world.store.byProject(PROJECT))!;
+      await world.store.move(row.id, [SandboxState.Running], SandboxState.Running, { deadlineAtMs: NOW + 3 * 3_600_000 });
+
+      return { world, name };
+    };
+
+    it('is warned first: the machine keeps running until the warning is over', async () => {
+      const { world, name } = await overCap();
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(0);
+      expect(tally.warned).toBe(1);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect((await world.store.byProject(PROJECT))!.capStopAtMs).toBe(world.clock.nowMs + CAP_GRACE_MS);
+    });
+
+    it('is stopped at once, as before, when the warning cannot be written', async () => {
+      const { world, name } = await overCap();
+      world.store.patch = async () => {
+        throw new Error('column cap_stop_at does not exist');
+      };
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(1);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    });
+
+    it('has its machine stopped once the warning is over, and the row says why', async () => {
+      const { world, name } = await overCap();
+      await reap(world.deps);
+      world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(1);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+      expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Stopped, stoppedByCap: true });
+    });
+
+    it('tells the editor when the machine will stop', async () => {
+      const { world } = await overCap();
+      await reap(world.deps);
+
+      expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ capStopsAtMs: world.clock.nowMs + CAP_GRACE_MS, stoppedByCap: false });
+    });
+
+    it('is not stopped when the cap goes away during the warning', async () => {
+      const { world, name } = await overCap();
+      await reap(world.deps);
+      world.deps.env = READY_ENV;
+      world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(0);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect((await world.store.byProject(PROJECT))!.capStopAtMs).toBeNull();
+    });
+
+    it('forgets why it was stopped when the person opens the project again', async () => {
+      const { world, name } = await overCap();
+      await reap(world.deps);
+      world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+      await reap(world.deps);
+      world.deps.env = READY_ENV;
+
+      await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+
+      expect(world.provider.boxes.has(name)).toBe(true);
+      expect((await world.store.byProject(PROJECT))!.capStopAtMs).toBeNull();
+    });
+  });
+
+  it('warns every running machine before the global cap stops it', async () => {
+    const world = setup();
     const name = await running(world);
-    world.clock.nowMs = NOW + 2 * 3_600_000;
     world.provider.boxes.get(name)!.deadlineMs = NOW + 3 * 3_600_000;
     const row = (await world.store.byProject(PROJECT))!;
     await world.store.move(row.id, [SandboxState.Running], SandboxState.Running, { deadlineAtMs: NOW + 3 * 3_600_000 });
-
-    const tally = await reap(world.deps);
-
-    expect(tally.capped).toBe(1);
-    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
-  });
-
-  it('stops every running sandbox once the global cap is reached', async () => {
-    const world = setup();
-    const name = await running(world);
     world.deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full, paidDayMicros: 0 }) };
 
-    const tally = await reap(world.deps);
+    const first = await reap(world.deps);
+    world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+    const second = await reap(world.deps);
 
-    expect(tally.capped).toBe(1);
+    expect(first.warned).toBe(1);
+    expect(second.capped).toBe(1);
     expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
   });
 

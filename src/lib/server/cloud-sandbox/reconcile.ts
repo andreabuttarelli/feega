@@ -17,6 +17,8 @@ export enum ReconcileAction {
   RemoveLeftover = 'remove_leftover',
   KeepOld = 'keep_old',
   KeepUnsaved = 'keep_unsaved',
+  WarnCapped = 'warn_capped',
+  ClearCapped = 'clear_capped',
   RemoveSecond = 'remove_second'
 }
 
