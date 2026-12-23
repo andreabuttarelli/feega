@@ -137,6 +137,10 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
       await box.stop();
     },
 
+    async start(name) {
+      throw new NotRunning(name, RunState.Stopped);
+    },
+
     async remove(name) {
       const box = await find(name, false);
       if (!box) {
