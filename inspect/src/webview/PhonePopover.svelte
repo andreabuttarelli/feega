@@ -27,7 +27,7 @@
 
 <Popover.Root bind:open>
   <Popover.Portal>
-    <Popover.Content class="review-popover" side="right" align="end" sideOffset={8} customAnchor={anchor} data-testid="phone-popover">
+    <Popover.Content class="phone-popover" side="right" align="end" sideOffset={8} customAnchor={anchor} data-testid="phone-popover">
       <h3>Your phone</h3>
 
       {#if phase === PhoneState.SignIn}
@@ -62,6 +62,44 @@
 </Popover.Root>
 
 <style>
+  :global(.phone-popover) {
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 340px;
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+    padding: 12px;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-menu);
+    box-shadow: 0 0 0 1px var(--ui-divider), 0 12px 32px rgb(0 0 0 / 0.28);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+  }
+
+  .primary {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
   h3 {
     margin: 0;
     font-size: var(--ui-text-sm);
