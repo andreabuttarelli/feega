@@ -333,6 +333,18 @@ describe('reconciling the provider with the ledger', () => {
       expect(world.provider.boxes.get(nameOf(ORG, PROJECT))!.state).toBe(RunState.Stopped);
     });
 
+    it('is never deleted while a project of its org matches the name a rebuild gives it, however old', async () => {
+      const world = setup(READY_ENV, [{ id: PROJECT, org_id: ORG, name: 'shop' }]);
+      await orphan(world, { org: ORG, project: PROJECT }, `${nameOf(ORG, PROJECT)}-b`);
+      world.clock.nowMs = NOW + 20 * MINUTE;
+      await reap(world.deps);
+      world.clock.nowMs = NOW + 10 * DAY;
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.get(`${nameOf(ORG, PROJECT)}-b`)!.state).toBe(RunState.Stopped);
+    });
+
     it('is never deleted when it does not say which org it belongs to', async () => {
       const world = setup();
       await orphan(world, {});

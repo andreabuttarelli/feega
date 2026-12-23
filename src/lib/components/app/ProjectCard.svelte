@@ -4,16 +4,18 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { sharePathOf } from '$lib/cloud/links';
   import { BILLING_PATH } from '$lib/billing-path';
-  import { CarryReady, PresenceKind, SandboxPhase, type Presence, type ProjectCard } from '$lib/projects/card';
+  import { CarryReady, type ProjectCard } from '$lib/projects/card';
   import { CardAction, actionsOf } from '$lib/projects/card-actions';
+  import { isLit, shownOnPhone } from '$lib/projects/phone-visible';
   import { desktopLinkOf, envPathOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
   import { agoAt } from '../../../../packages/desktop-ui/src/ago';
   import { splitPresence } from '../../../../packages/home-ui/src/presence-split';
+  import { tintOf as tileTintOf } from '../../../../packages/project-tint/src';
   import { initialOf, positionOf, tintOf } from '../../../../packages/home-ui/src/project-picture';
 
   const COPIED_MS = 1500;
-  const isLit = (presence: Presence) => presence.kind !== PresenceKind.Idle && (presence.kind !== PresenceKind.Sandbox || presence.phase === SandboxPhase.Running);
+  const EDITED = 'edited ';
 
   let { project, now = new Date() }: { project: ProjectCard; now?: Date } = $props();
 
@@ -29,6 +31,8 @@
   const shown = $derived(project.presence.find(isLit) ?? project.presence[0]);
   const desktopOnly = $derived(actions.primary === CardAction.OpenDesktop);
   const openHref = $derived(actions.primary === CardAction.OpenBrowser ? browserHref : desktopHref);
+  const tile = $derived(tileTintOf(project.name));
+  const offline = $derived(!shownOnPhone(project));
   const picture = $derived(failed ? null : (project.picture ?? null));
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
@@ -39,12 +43,16 @@
   }
 </script>
 
-<article class="card" data-testid="project-card" bind:this={card}>
-  <div class="shot" data-testid="card-picture" data-tint={tintOf(project.id)}>
+<article class="card" class:offline data-testid="project-card" bind:this={card}>
+  <div class="shot" data-testid="card-picture" data-tint={tintOf(project.id)} style:--tile-bg={tile.background} style:--tile-ink={tile.ink} style:--tile-accent={tile.accent} style:--tile-block={tile.block}>
     {#if picture}
       <img src={picture.url} alt={project.name} width="640" height="400" loading="lazy" decoding="async" style:object-position={positionOf(picture.kind)} onerror={() => (failed = true)} />
     {:else}
       <span class="initial" aria-hidden="true">{initialOf(project.name)}</span>
+      <span class="title" aria-hidden="true">{project.name}</span>
+      <span class="accent"></span>
+      <span class="block"></span>
+      <span class="block"></span>
     {/if}
   </div>
 
@@ -61,10 +69,10 @@
         {:else}
           <span class="dot" class:idle={!isLit(shown)}></span>
         {/if}
-        <span class="lead">{line.lead}</span><span class="tail">{line.tail}</span>
+        <span class="lead">{#if line.lead.startsWith(EDITED)}<span class="edited">{EDITED}</span>{line.lead.slice(EDITED.length)}{:else}{line.lead}{/if}</span><span class="tail">{line.tail}</span>
       </p>
     {:else}
-      <p class="presence" data-testid="card-line"><span class="dot idle"></span>{desktopOnly ? $_('app.projects.desktopOnly') : `edited ${agoAt(Date.parse(project.at), now.getTime())}`}</p>
+      <p class="presence" data-testid="card-line"><span class="dot idle"></span>{#if !desktopOnly}<span class="edited">edited </span>{/if}{desktopOnly ? $_('app.projects.desktopOnly') : agoAt(Date.parse(project.at), now.getTime())}</p>
     {/if}
 
     {#if project.ready}
@@ -77,7 +85,7 @@
 
   {#if where || actions.overflow.length}
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="more" aria-label={$_('app.projects.more')} data-testid="card-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
+    <DropdownMenu.Trigger class="card-more" aria-label={$_('app.projects.more')} data-testid="card-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="fd-menu card-menu" portalProps={{ to: menuHost }}>
       {#if where}
         <div class="detail" data-testid="card-details">{where}</div>
@@ -266,7 +274,7 @@
     text-transform: lowercase;
   }
 
-  :global(.more) {
+  :global(.card-more) {
     position: absolute;
     top: 8px;
     right: 8px;
@@ -282,7 +290,7 @@
     cursor: pointer;
   }
 
-  :global(.more:hover) {
+  :global(.card-more:hover) {
     background: rgb(13 13 13 / 0.9);
   }
 
@@ -290,33 +298,112 @@
     min-width: 220px;
   }
 
-  @media (max-width: 640px) {
+  .title,
+  .accent,
+  .block {
+    display: none;
+  }
+
+  @media (max-width: 767.98px) {
     .card {
-      flex-direction: row;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      overflow: visible;
+    }
+
+    .card:hover,
+    .card:active {
+      background: none;
     }
 
     .shot {
-      width: 42%;
-      border-right: 1px solid var(--sx-line);
-      border-bottom: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-start;
+      aspect-ratio: 171 / 186;
+      padding: 16px 14px;
+      border: 0;
+      gap: 8px;
+      border-radius: 20px;
+      text-align: left;
+    }
+
+    .shot[data-tint] {
+      background: var(--tile-bg);
+      color: var(--tile-ink);
+    }
+
+    .card.offline {
+      display: none;
     }
 
     .initial {
-      font-size: 36px;
+      display: none;
+    }
+
+    .title {
+      display: -webkit-box;
+      overflow: hidden;
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+    }
+
+    .accent {
+      display: block;
+      flex: none;
+      width: 56px;
+      height: 14px;
+      margin-top: 4px;
+      border-radius: 7px;
+      background: var(--tile-accent);
+    }
+
+    .block {
+      display: block;
+      flex: none;
+      align-self: stretch;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--tile-block);
+      opacity: 0.9;
+    }
+
+    .dot.idle {
+      display: none;
     }
 
     .body {
-      align-self: center;
-      padding: 14px 16px;
-    }
-
-    .card > :global(.more) {
-      background: none;
-      color: var(--sx-ink-2);
+      padding: 10px 0 0;
     }
 
     h2 {
-      font-size: 18px;
+      padding-right: 44px;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+
+    .presence {
+      margin-top: 2px;
+      font-size: 13.5px;
+      color: #8b877f;
+    }
+
+    .edited {
+      display: none;
+    }
+
+    .card > :global(.card-more) {
+      top: auto;
+      right: -10px;
+      bottom: -4px;
+      background: none;
+      color: #8b877f;
     }
   }
 

@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -18,6 +18,7 @@ import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
 import { sentenceOf, type Clash } from './clash';
+import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, deltaScript, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
 import { settleWatcher } from './settle-watcher';
 import { gunzipSync } from 'node:zlib';
@@ -111,7 +112,7 @@ export enum Readiness {
   NoApp = 'ready-no-app'
 }
 
-export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null };
+export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null; opening: Opening | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -119,6 +120,7 @@ const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
+const ERROR_CHARS = 300;
 const STAGE_STOP_FAILED = 'stop_failed';
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
 const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
@@ -132,6 +134,8 @@ const REFUSAL_OF: Record<Availability, Refusal | null> = {
 
 const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily, [CapHit.Monthly]: Refusal.CapMonthly };
 
+const BUILDING_STATES: ReadonlySet<SandboxState> = new Set([SandboxState.Creating, SandboxState.Installing, SandboxState.Starting]);
+
 const READY_STAGES: ReadonlySet<Stage | null> = new Set([Stage.Ready, Stage.ReadyNoApp]);
 
 const PROBE_OF: Partial<Record<SandboxState, string>> = {
@@ -141,6 +145,12 @@ const PROBE_OF: Partial<Record<SandboxState, string>> = {
 };
 
 export const nameOf = (orgId: string, projectId: string): string => `${NAME_PREFIX}${createHash('sha256').update(`${orgId}:${projectId}`).digest('hex').slice(0, NAME_HEX)}`;
+
+const REBUILD_SUFFIX = '-b';
+
+export const namesOf = (orgId: string, projectId: string): string[] => [nameOf(orgId, projectId), `${nameOf(orgId, projectId)}${REBUILD_SUFFIX}`];
+
+const successorOf = (orgId: string, projectId: string, current: string): string => namesOf(orgId, projectId).find((name) => name !== current) as string;
 
 type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
@@ -270,11 +280,51 @@ export async function switchApp(deps: Deps, input: SwitchInput): Promise<Switche
 }
 
 export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {
+  const rebuiltOver = BUILDING_STATES.has(row.state) ? await rebuiltFrom(deps, row) : null;
   if (!(await confirmedStopped(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops while failing at ${stage}`);
   }
   await bookSessions(deps, row);
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
+  if (rebuiltOver) {
+    await retreatTo(deps, row, rebuiltOver);
+  }
+}
+
+const isThere = async (deps: Deps, name: string): Promise<boolean> => {
+  const view = await deps.provider.view(name).catch(() => null);
+
+  return view !== null && view.state !== RunState.Missing;
+};
+
+async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<string | null> {
+  const answer = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', rebuildMarkProbe()] }).catch(() => null);
+  const old = answer?.stdout.trim() ?? '';
+  const known = namesOf(row.orgId, row.projectId).includes(old) && old !== row.providerName;
+
+  return known && (await isThere(deps, old)) ? old : null;
+}
+
+async function retreatTo(deps: Deps, row: SandboxRow, old: string): Promise<void> {
+  await deps.provider.remove(row.providerName).catch(() => undefined);
+  await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
+}
+
+async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
+  const old = await rebuiltFrom(deps, row);
+  if (!old) {
+    return;
+  }
+
+  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
+  const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
+  if (answers?.exitCode !== 0) {
+    await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
+
+    return;
+  }
+
+  await deps.provider.remove(old).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, `old machine not removed: ${String(error)}`));
 }
 
 async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: { path: string; baseSha: string }): Promise<Starting> {
@@ -429,9 +479,15 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   return true;
 }
 
+async function clearLeftover(deps: Deps, name: string): Promise<void> {
+  if ((await deps.provider.view(name)).state !== RunState.Missing) {
+    await deps.provider.remove(name);
+  }
+}
+
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
   const nowMs = deps.nowMs();
-  const name = nameOf(input.orgId, input.project.id);
+  const name = row ? successorOf(input.orgId, input.project.id, row.providerName) : nameOf(input.orgId, input.project.id);
   const claimed = row
     ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0 })
     : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
@@ -439,6 +495,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
   }
 
+  let made = false;
   try {
     if (row && (await resumed(deps, row, claimed, input))) {
       return opened(Outcome.Started, await deps.store.byProject(input.project.id), (await deps.store.byProject(input.project.id))?.shareSessionId);
@@ -446,7 +503,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const starting = await startingFrom(deps, input);
     if (row) {
-      await deps.provider.remove(name);
+      await clearLeftover(deps, name);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
@@ -454,14 +511,19 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       sharedFor(deps, input),
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
+    made = true;
+    if (row) {
+      await deps.provider.write(name, REBUILD_MARK, row.providerName);
+    }
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deliverCredential(deps, moved ?? claimed);
     await bootstrap(deps, name, share, starting);
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
-    await fail(deps, claimed, FAILED_STAGE_CREATE);
+    console.error(JSON.stringify({ event: 'sandbox_create_failed', project: input.project.id, machine: name, rebuild: Boolean(row), made, reason: String(error).slice(0, ERROR_CHARS) }));
+    await fail(deps, made ? { ...claimed, providerName: name } : claimed, FAILED_STAGE_CREATE);
     throw error;
   }
 }
@@ -863,8 +925,22 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   }
 
   const view = await deps.provider.view(row.providerName);
+  const moved = await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs });
+  if (moved) {
+    await logTiming(deps, moved);
+    await retireOld(deps, moved);
+  }
 
-  return (await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs })) ?? row;
+  return moved ?? row;
+}
+
+async function logTiming(deps: Deps, row: SandboxRow): Promise<void> {
+  if (row.startedAtMs === null) {
+    return;
+  }
+
+  const { facts } = await openingProbed(deps, row);
+  console.info(JSON.stringify(timingOf({ projectId: row.projectId, startedAtMs: row.startedAtMs, nowMs: deps.nowMs(), marks: facts?.marks ?? {} })));
 }
 
 async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
@@ -890,16 +966,39 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
   };
 }
 
+const SETTLING_APP = 'starting';
+
+async function openingProbed(deps: Deps, row: SandboxRow): Promise<{ facts: OpeningFacts | null; usual: Usual }> {
+  try {
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', openingProbe()] });
+
+    return { facts: openingFactsOf(stdout), usual: usualOf(stdout) };
+  } catch {
+    return { facts: null, usual: usualOf('') };
+  }
+}
+
+async function openingOf(deps: Deps, row: SandboxRow, app: AppStatus | null): Promise<Opening | null> {
+  const settling = row.state !== SandboxState.Running || app?.state === SETTLING_APP;
+  if (!settling) {
+    return null;
+  }
+
+  const { facts, usual } = row.state === SandboxState.Creating ? { facts: null, usual: usualOf('') } : await openingProbed(deps, row);
+
+  return buildOpening({ state: row.state, facts, usual, startedAtMs: row.startedAtMs });
+}
+
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
   const running = row.state === SandboxState.Running;
   if (running && (await hostMissing(deps, row))) {
-    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
+    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
   if (running && row.shareSessionId) {
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
@@ -907,8 +1006,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
 
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
   const app = running ? await readApp(deps, row) : null;
+  const opening = await openingOf(deps, row, app);
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
+  return { opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {
