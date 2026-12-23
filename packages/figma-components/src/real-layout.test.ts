@@ -36,7 +36,6 @@ describe('free positioned containers as Figma really sends them', () => {
     expect(css).toMatch(/\.home-page__badge \{[^}]*position: absolute/);
     expect(css).not.toMatch(/\.home-page__badge \{[^}]*position: relative/);
     expect(css).not.toMatch(/\.home-page__badge \{[^}]*width: 100%/);
-    expect(css).toMatch(/\.home-page__badge \{[^}]*width: 18px/);
   });
 
   it('a stroke outline is not clipped by its own box', () => {

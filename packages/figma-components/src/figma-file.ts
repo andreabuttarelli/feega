@@ -5,6 +5,7 @@ export type FigmaAlias = { type: string; id: string };
 export type FigmaPaint = {
   type: string;
   visible?: boolean;
+  isMask?: boolean;
   color?: FigmaColor;
   imageRef?: string;
   opacity?: number;

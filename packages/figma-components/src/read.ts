@@ -1,9 +1,10 @@
 import type { FigmaFile, FigmaNode, FigmaPropertyDefinition, VariableNames } from './figma-file';
+import { drawingOf } from './drawing';
 import { imagePaints, imageRefOf, type ImageUrls } from './images';
 import { OverrideKind, claimKey, overridesOf, valueAt, type Override, type Overrides } from './overrides';
-import { camel, hexColour, pathData, slug } from './safe';
+import { camel, slug } from './safe';
 import { isStateName } from './states';
-import { absoluteDecls, boxDecls, ownSize, Layout, textDecls, vectorFill, type Frame, type StyleSources } from './style-decls';
+import { absoluteDecls, boxDecls, ownSize, Layout, textDecls, type Frame, type StyleSources } from './style-decls';
 import { NodeKind, PropKind, type BoxNode, type InstanceNode, type VectorNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
 
 const PROP_KIND: Record<string, PropKind> = { VARIANT: PropKind.Variant, BOOLEAN: PropKind.Boolean, TEXT: PropKind.Text, INSTANCE_SWAP: PropKind.Swap };
@@ -155,30 +156,22 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
     return { kind: NodeKind.Instance, name, shownBy, componentId: setOf(node.componentId, context), ...instanceProps(node, context), decls: [...placed, ...boxDecls(node, parent, context.sources).filter(([property]) => property === 'flex' || property === 'align-self')] };
   }
 
-  return box(node, parent, context, placed, shownBy);
+  const drawing = node.children?.length ? vectorOf(node, placed, shownBy, context) : null;
+
+  return drawing ?? box(node, parent, context, placed, shownBy);
 }
 
-const pathsOf = (geometry: FigmaNode['fillGeometry']) =>
-  (geometry ?? []).flatMap(({ path, windingRule }) => {
-    const d = pathData(path);
-
-    return d ? [{ d, evenOdd: windingRule === 'EVENODD' }] : [];
-  });
-
 function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | undefined, context: Context): VectorNode | null {
-  const filled = pathsOf(node.fillGeometry);
-  const paths = filled.length ? filled : pathsOf(node.strokeGeometry);
-  if (paths.length === 0) {
-    context.warnings.push(`"${node.name}" is a vector without readable geometry, request the file with geometry=paths`);
+  const paths = drawingOf(node);
+  if (!paths) {
+    VECTOR_TYPES.has(node.type) && context.warnings.push(`"${node.name}" is a vector without readable geometry, request the file with geometry=paths`);
 
     return null;
   }
   const box = ownSize(node);
   const size = (value: number | undefined) => (value && Number.isFinite(value) ? Math.round(value * 100) / 100 : DEFAULT_ICON_SIZE);
-  const paint = filled.length ? node : { ...node, fills: node.strokes };
-  const fill = hexColour(vectorFill(paint) ?? '') ?? CURRENT_COLOUR;
 
-  return { kind: NodeKind.Vector, name: node.name, shownBy, decls: placed, width: size(box?.width), height: size(box?.height), fill, paths };
+  return { kind: NodeKind.Vector, name: node.name, shownBy, decls: placed, width: size(box?.width), height: size(box?.height), fill: paths[0]?.fill ?? CURRENT_COLOUR, paths };
 }
 
 function setOf(id: string, context: Context): string {

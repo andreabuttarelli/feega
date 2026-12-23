@@ -1,7 +1,7 @@
 import { tailwindClasses, scopedCss, hasStyle, classOf, Styling } from './emit-style';
 import { kebab, type Plan } from './plan';
 import { literal } from './safe';
-import { PropKind, type PropDef, type VectorNode } from './tree';
+import { PropKind, type PropDef, type VectorNode, type VectorPath } from './tree';
 
 export enum Framework {
   React = 'react',
@@ -50,13 +50,37 @@ export function stylesOf(plan: Plan, styling: Styling): Styles {
 
 export const classValue = (styles: Styles, path: string) => (styles.styled.has(path) ? styles.classes.get(path) : undefined);
 
-export type Dialect = { classAttr: string; evenOdd: string };
+export type Dialect = { classAttr: string; evenOdd: string; clipPath: string };
+
+const CLIP_HASH_MODULUS = 36 ** 6;
+
+function clipId(clip: NonNullable<VectorPath['clip']>): string {
+  const text = JSON.stringify(clip);
+  const hash = [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % CLIP_HASH_MODULUS, 7);
+
+  return `clip-${hash.toString(36)}`;
+}
+
+function clipLines(paths: VectorPath[]): string[] {
+  const clips = new Map(paths.flatMap(({ clip }) => (clip ? [[clipId(clip), clip] as const] : [])));
+
+  return [...clips].map(([id, clip]) => `<clipPath id="${id}">${clip.map(({ d, transform }) => `<path d="${d}"${transform ? ` transform="${transform}"` : ''} />`).join('')}</clipPath>`);
+}
+
+function shapeLine(path: VectorPath, fallback: string, dialect: Dialect): string {
+  const rule = path.evenOdd ? ` ${dialect.evenOdd}="evenodd"` : '';
+  const placed = `${path.transform ? ` transform="${path.transform}"` : ''}${path.opacity === undefined ? '' : ` opacity="${Math.round(path.opacity * 1000) / 1000}"`}`;
+  const clipped = path.clip ? ` ${dialect.clipPath}="url(#${clipId(path.clip)})"` : '';
+
+  return `<path d="${path.d}" fill="${path.fill ?? fallback}"${rule}${placed}${clipped} />`;
+}
+
+export const shapeLines = (node: VectorNode, dialect: Dialect): string[] => [...clipLines(node.paths), ...node.paths.map((path) => shapeLine(path, node.fill, dialect))];
 
 export function vectorLines(node: VectorNode, dialect: Dialect, className: string | undefined): string[] {
   const own = className ? ` ${dialect.classAttr}=${attrValue(className)}` : '';
-  const paths = node.paths.map(({ d, evenOdd }) => `${INDENT}<path d="${d}" fill="${node.fill}"${evenOdd ? ` ${dialect.evenOdd}="evenodd"` : ''} />`);
 
-  return [`<svg${own} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" overflow="visible" aria-hidden="true">`, ...paths, '</svg>'];
+  return [`<svg${own} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" overflow="visible" aria-hidden="true">`, ...shapeLines(node, dialect).map((line) => `${INDENT}${line}`), '</svg>'];
 }
 
 export type PropUse = { key: string; value: string | boolean };
