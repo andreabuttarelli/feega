@@ -27,7 +27,7 @@ import type { Cleaning } from './clean-saved';
 import { copyIsNewest, kindOfCopy, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
-import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
 
@@ -89,6 +89,7 @@ export enum Refusal {
   CapDaily = 'cap_daily',
   CapMonthly = 'cap_monthly',
   CloudFull = 'cloud_full',
+  NoMachines = 'no_machines',
   NoCommit = 'no_commit',
   UnsavedChanges = 'unsaved_changes',
   TooManyStarts = 'too_many_starts',
@@ -471,6 +472,9 @@ export async function openSandbox(deps: Deps, input: OpenInput): Promise<Opened>
   } catch (error) {
     if (error instanceof NotReady) {
       return refused(Refusal.NotReady);
+    }
+    if (error instanceof NoRoom) {
+      return refused(Refusal.NoMachines);
     }
     throw error;
   }

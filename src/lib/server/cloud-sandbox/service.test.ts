@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
-import { ProviderKind, RunState } from './provider';
+import { Denial } from './abuse';
+import { NoRoom, ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { CREDENTIAL_FILE } from './credential-delivery';
@@ -916,6 +917,47 @@ describe('the app a sandbox opens', () => {
 
     expect(await switchApp(deps, { projectId: PROJECT, projectName: 'shop', orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.NotRunning);
     expect(mutating(provider.calls)).toEqual([]);
+  });
+});
+
+describe('when every machine of the account is in use', () => {
+  it('refuses in plain words, leaves the project failed and not stuck, and keeps the old disk', async () => {
+    const { deps, provider, store } = setup();
+    await openSandbox(deps, input());
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create' });
+    provider.create = async () => {
+      throw new NoRoom();
+    };
+
+    const refused = await openSandbox(deps, input());
+
+    expect(refused).toEqual({ outcome: Outcome.Refused, why: Refusal.NoMachines });
+    expect(provider.boxes.has(row.providerName)).toBe(true);
+    expect((await store.byProject(PROJECT))?.state).toBe(SandboxState.Failed);
+  });
+
+  it('refuses a first open the same way', async () => {
+    const { deps, provider } = setup();
+    provider.create = async () => {
+      throw new NoRoom();
+    };
+
+    expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.NoMachines });
+  });
+});
+
+describe('a team that is not on the Cloud plan, with every team allowed', () => {
+  it('still cannot open a machine, and a team on the plan can', async () => {
+    const free = setup({ ...READY_ENV, SANDBOX_ORG_IDS: '*' });
+    const paid = setup({ ...READY_ENV, SANDBOX_ORG_IDS: '*' });
+
+    const refused = await openSandbox(free.deps, input({ allowance: { ...ROOMY_ALLOWANCE, onCloudPlan: false } }));
+    const opened = await openSandbox(paid.deps, input({ allowance: { ...ROOMY_ALLOWANCE, onCloudPlan: true } }));
+
+    expect(refused).toMatchObject({ outcome: Outcome.Refused, why: Denial.NeedsPlan });
+    expect(free.provider.calls.filter((call) => call.op === 'create')).toEqual([]);
+    expect(opened.outcome).toBe(Outcome.Started);
   });
 });
 

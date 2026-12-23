@@ -48,6 +48,12 @@ export type ProviderSandbox = { name: string; tags: Record<string, string>; crea
 
 export type ProviderSnapshot = { id: string; sizeBytes: number; createdAtMs: number; expiresAtMs: number | null };
 
+export class NoRoom extends Error {
+  constructor() {
+    super('the provider has no room for another machine');
+  }
+}
+
 export class NotRunning extends Error {
   constructor(name: string, state: RunState) {
     super(`sandbox ${name} is ${state}, not running`);
