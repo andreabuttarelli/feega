@@ -1,3 +1,5 @@
+import { requestKindOf } from './kinds';
+import { shaped } from './shapes';
 import { Brief, CLEAN, CONTENT, FREE, GENERIC_ITEMS, GENERIC_NAV, STAGES, briefOf } from './fixtures';
 import { CLEAN_SLOT, FREE_SLOTS, Source, type Agents, type Builder, type DesignImporter, type Imported, type Look, type LookMaker } from './model';
 
@@ -33,7 +35,7 @@ const contentOf = (look: Look, request: string, brief: Brief): Pick<Look, 'lede'
 const fitted = (look: Look, request: string): Look => {
   const brief = briefOf(request);
 
-  return { ...look, ...contentOf(look, request, brief), brand: brandOf(look, request, brief), headline: headlineOf(look, request, brief) };
+  return shaped({ ...look, ...contentOf(look, request, brief), brand: brandOf(look, request, brief), headline: headlineOf(look, request, brief) }, requestKindOf(request));
 };
 
 const GENERIC_LEDE = 'Made for you, in your own words.';

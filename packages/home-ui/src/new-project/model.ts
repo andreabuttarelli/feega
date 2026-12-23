@@ -18,6 +18,15 @@ export enum LookKind {
   Free = 'free'
 }
 
+export enum SampleShape {
+  Page = 'page',
+  Dashboard = 'dashboard',
+  App = 'app',
+  Shop = 'shop'
+}
+
+export type DashData = { bars: number[]; head: string[]; rows: string[][] };
+
 export enum TextCase {
   Normal = 'none',
   Upper = 'uppercase'
@@ -53,6 +62,8 @@ export type Look = {
   section: string;
   items: Item[];
   layout: LookLayout;
+  shape: SampleShape;
+  dash: DashData | null;
 };
 
 export type Imported = { source: ImportSource; fileName: string; look: Look; found: string[]; missing: string[] };

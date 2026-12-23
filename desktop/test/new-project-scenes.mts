@@ -96,6 +96,18 @@ export async function runScenes({ open, shot, wanted, agents }: Kit) {
     await page.close();
   }
 
+  for (const [name, request] of [['09-app', 'a planner app for my week'], ['10-shop', 'a shop for my ceramics studio']]) {
+    if (wanted(name)) {
+      const page = await open(true, agents);
+      await toForm(page);
+      await typeRequest(page, request);
+      await page.locator('.np-area').press('Enter');
+      await page.waitForTimeout(DONE_MS);
+      await shot(page, name);
+      await page.close();
+    }
+  }
+
   if (wanted('07-no-agent')) {
     const page = await open(true, []);
     await toForm(page);

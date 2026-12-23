@@ -1,5 +1,5 @@
 import { el } from '../dom';
-import { Device, LookLayout, type Look } from './model';
+import { Device, LookLayout, SampleShape, type Look } from './model';
 
 const SECONDARY_ACTION = 'Learn more';
 
@@ -32,14 +32,48 @@ const actions = (look: Look) => el('div', { class: 's-actions' }, el('span', { c
 
 const card = (item: Look['items'][number]) => el('div', { class: 's-card' }, el('div', { class: 's-card-title', text: item.title }), el('div', { class: 's-card-line', text: item.line }));
 
-export const sampleOf = (look: Look, device: Device = Device.Card) => {
-  const root = el(
+const stat = (item: Look['items'][number]) => el('div', { class: 's-stat' }, el('div', { class: 's-stat-value', text: item.title }), el('div', { class: 's-stat-line', text: item.line }));
+
+const bar = (height: number) => {
+  const node = el('i');
+  node.style.height = `${height}%`;
+
+  return node;
+};
+
+const row = (cells: string[], kind: string) => el('div', { class: `s-row ${kind}` }, ...cells.map((cell) => el('span', { text: cell })));
+
+const dashboard = (look: Look) =>
+  el(
     'div',
-    { class: `np-sample s-${look.layout} d-${device}` },
-    nav(look),
-    el('div', { class: 's-hero' }, ...badge(look), el('h3', { class: 's-headline', text: look.headline }), el('p', { class: 's-lede', text: look.lede }), actions(look)),
-    el('div', { class: 's-section' }, el('div', { class: 's-sec-title', text: look.section }), el('div', { class: 's-items' }, ...look.items.map(card)))
+    { class: 's-dash' },
+    el('div', { class: 's-side' }, el('span', { class: 's-brand', text: look.brand }), ...look.nav.map((label, at) => el('span', { class: `s-side-link${at === 0 ? ' on' : ''}`, text: label }))),
+    el(
+      'div',
+      { class: 's-main' },
+      el('div', { class: 's-top' }, el('h3', { class: 's-headline', text: look.headline }), el('span', { class: 's-button', text: look.button })),
+      el('div', { class: 's-stats' }, ...look.items.map(stat)),
+      el('div', { class: 's-chart' }, el('div', { class: 's-sec-title', text: 'Last 7 days' }), el('div', { class: 's-bars' }, ...(look.dash?.bars ?? []).map(bar))),
+      el('div', { class: 's-table' }, row(look.dash?.head ?? [], 'head'), ...(look.dash?.rows ?? []).map((cells) => row(cells, 'body')))
+    )
   );
+
+const task = (item: Look['items'][number]) => el('div', { class: 's-task' }, el('i'), el('div', { class: 's-task-text' }, el('div', { class: 's-card-title', text: item.title }), el('div', { class: 's-card-line', text: item.line })));
+
+const appScreen = (look: Look) =>
+  el('div', { class: 's-app' }, nav(look), el('div', { class: 's-app-head' }, el('h3', { class: 's-headline', text: look.headline }), el('span', { class: 's-button', text: look.button })), el('div', { class: 's-sec-title', text: look.section }), el('div', { class: 's-tasks' }, ...look.items.map(task)));
+
+const product = (item: Look['items'][number]) => el('div', { class: 's-product' }, el('div', { class: 's-shot' }), el('div', { class: 's-card-title', text: item.title }), el('div', { class: 's-card-line', text: item.line }));
+
+const shop = (look: Look) =>
+  el('div', { class: 's-shop' }, nav(look), el('div', { class: 's-hero' }, el('h3', { class: 's-headline', text: look.headline }), actions(look)), el('div', { class: 's-sec-title', text: look.section }), el('div', { class: 's-products' }, ...look.items.map(product)));
+
+const page = (look: Look) => el('div', { class: 's-page' }, nav(look), el('div', { class: 's-hero' }, ...badge(look), el('h3', { class: 's-headline', text: look.headline }), el('p', { class: 's-lede', text: look.lede }), actions(look)), el('div', { class: 's-section' }, el('div', { class: 's-sec-title', text: look.section }), el('div', { class: 's-items' }, ...look.items.map(card))));
+
+const BODY: Record<SampleShape, (look: Look) => HTMLElement> = { [SampleShape.Page]: page, [SampleShape.Dashboard]: dashboard, [SampleShape.App]: appScreen, [SampleShape.Shop]: shop };
+
+export const sampleOf = (look: Look, device: Device = Device.Card) => {
+  const root = el('div', { class: `np-sample s-${look.layout} d-${device} shape-${look.shape}` }, BODY[look.shape](look));
   root.setAttribute('style', vars(look));
 
   return root;
