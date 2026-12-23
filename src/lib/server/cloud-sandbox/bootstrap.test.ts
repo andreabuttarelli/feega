@@ -707,4 +707,10 @@ describe('the unsaved changes probe against a real folder', () => {
     expect(script.indexOf('touch /vercel/.feega-baseline')).toBeGreaterThan(script.indexOf('corepack enable'));
     expect(script.indexOf('touch /vercel/.feega-baseline')).toBeLessThan(script.indexOf('nohup node'));
   });
+
+  it('records what the start changed by itself once the app is up, so it is not counted as the person\'s work', () => {
+    const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
+
+    expect(script.indexOf('.feega-machine-made')).toBeGreaterThan(script.indexOf('nohup node'));
+  });
 });
