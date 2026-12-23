@@ -61,13 +61,13 @@
           <div class="who">
             <span class="name">{invite.email}</span>
             <span class="meta" class:expired={expiry.kind === Expiry.Expired}>
-              {roleLabel(invite.role)} ·
-              {#if expiry.kind === Expiry.Expired}
+              {roleLabel(invite.role)}
+              {#if expiry.kind === Expiry.None}
+              {:else if expiry.kind === Expiry.Expired}· 
                 {$_('app.team.pending.expired')}
-              {:else if expiry.kind === Expiry.Today}
-                {$_('app.team.pending.expiresToday')}
+              {:else if expiry.kind === Expiry.Today}·                 {$_('app.team.pending.expiresToday')}
               {:else}
-                {$_('app.team.pending.expires', { values: { days: expiry.days } })}
+                · {$_('app.team.pending.expires', { values: { days: expiry.days } })}
               {/if}
             </span>
           </div>

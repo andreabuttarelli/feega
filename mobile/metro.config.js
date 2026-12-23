@@ -1,6 +1,10 @@
 const path = require('path');
 const { getDefaultConfig } = require('expo/metro-config');
 
+const { checkReleaseEnv } = require('./scripts/release-env.cjs');
+
+checkReleaseEnv(process.argv, process.env);
+
 const config = getDefaultConfig(__dirname);
 
 config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../packages/swipe-model'), path.resolve(__dirname, '../packages/desktop-ui')];
