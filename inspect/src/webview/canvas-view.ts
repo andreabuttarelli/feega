@@ -31,6 +31,24 @@ export const stepView = (view: CanvasView, direction: 1 | -1, viewport: Viewport
 
 export const actualView = (view: CanvasView, viewport: Viewport): CanvasView => setScale(view, REAL_SIZE, centreOf(viewport));
 
+export type Fingers = readonly [Point, Point];
+
+const middleOf = ([a, b]: Fingers): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+const spanOf = ([a, b]: Fingers): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function pinchView(view: CanvasView, from: Fingers, to: Fingers): CanvasView {
+  const before = spanOf(from);
+  if (before === 0) {
+    return view;
+  }
+  const scale = clampScale(view.scale * (spanOf(to) / before));
+  const held = middleOf(from);
+  const now = middleOf(to);
+
+  return { scale, x: now.x - ((held.x - view.x) / view.scale) * scale, y: now.y - ((held.y - view.y) / view.scale) * scale };
+}
+
 export const panBy = (view: CanvasView, dx: number, dy: number): CanvasView => ({ ...view, x: view.x + dx, y: view.y + dy });
 
 export type Insets = { top: number; right: number; bottom: number; left: number };

@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, webkit, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
 import { newPage } from '../src/host/new-page.ts';
+import { answer as answerBoards } from '../../packages/boards/src/files.ts';
 import { reader } from '@feega/live-edit/live-ask';
 import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
@@ -565,6 +566,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await appShown();
       await variantsShown();
       await proposalsShown();
+    }
+    if (m.kind === ToHost.Boards) {
+      await reply({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(appRoot, m.ask as never, fetch)) } as never);
     }
     if (m.kind === ToHost.NewPage) {
       const made = await newPage(reader(appRoot), { route: m.route as string, item: m.item as string | null, catalog: null, pro: (() => Promise.reject(new Error('no library'))) as never });
