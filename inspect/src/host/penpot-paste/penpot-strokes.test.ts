@@ -46,4 +46,16 @@ describe('a Penpot stroke', () => {
   it('draws the outline of text letters', () => {
     expect(markupOf({ type: 'text', name: 'Label', growType: 'auto-width', content, strokes: [stroke({ strokeWidth: 1 })] })).toContain('[-webkit-text-stroke:1px_#ff0000]');
   });
+
+  it('dashes the stroke of a vector path', () => {
+    const markup = markupOf({ type: 'path', name: 'Line', content: 'M0,0L20,10', fills: [], strokes: [stroke({ strokeStyle: 'dashed' })] });
+
+    expect(markup).toContain('stroke-dasharray=');
+  });
+
+  it('leaves a solid vector stroke undashed', () => {
+    const markup = markupOf({ type: 'path', name: 'Line', content: 'M0,0L20,10', fills: [], strokes: [stroke()] });
+
+    expect(markup).not.toContain('stroke-dasharray');
+  });
 });

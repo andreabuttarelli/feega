@@ -14,7 +14,7 @@ export enum GradientKind {
 export type GradientStop = { offset: number; colour: string; opacity?: number };
 export type SvgGradient = { kind: GradientKind; attributes: [name: string, value: string][]; stops: GradientStop[] };
 
-export type SvgArt = { width: number; height: number; path: string; fill: string | SvgGradient; evenOdd: boolean; stroke?: { colour: string; width: number; round?: boolean } };
+export type SvgArt = { width: number; height: number; path: string; fill: string | SvgGradient; evenOdd: boolean; stroke?: { colour: string; width: number; round?: boolean; dash?: string } };
 
 export type BoxNode = { kind: NodeKind.Box; name?: string; decls: Decl[]; children: DesignNode[] };
 export type TextNode = { kind: NodeKind.Text; name?: string; decls: Decl[]; text: string };

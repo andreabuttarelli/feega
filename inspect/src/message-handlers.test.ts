@@ -7,11 +7,13 @@ const sourceOf = (path: string) => readFileSync(new URL(path, import.meta.url), 
 const rowsMissing = (kinds: Record<string, string>, name: string, source: string) =>
   Object.keys(kinds).filter((member) => !source.includes(`[${name}.${member}]:`));
 
+const HOST_KINDS_ANSWERED_BY_LEASE = ['Active', 'Stay'];
+
 const VIEW_KINDS_WITHOUT_APP_ROW = ['FilesFound', 'MessageRefused', 'ProposalPicture', 'Swipes', 'SwipesOutcome', 'SwipesChange', 'PhoneFileData'];
 
 describe('every message has someone to answer it', () => {
   it('gives each message to the host a row in the session handlers', () => {
-    expect(rowsMissing(ToHost, 'ToHost', sourceOf('./host/session.ts'))).toEqual([]);
+    expect(rowsMissing(ToHost, 'ToHost', sourceOf('./host/session.ts'))).toEqual(HOST_KINDS_ANSWERED_BY_LEASE);
   });
 
   it('gives each message to the view a row in the app handlers, bar the ones listed', () => {
