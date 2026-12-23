@@ -49,7 +49,7 @@ PENPOT_TOKEN=your-access-token
 PENPOT_URL=https://design.penpot.app/#/workspace?team-id=…&file-id=…
 ```
 
-With `PENPOT_TOKEN` Feega asks for no token. `PENPOT_URL` fills in the file address, or only the instance when it is not a file link. A token from `.env` is never copied to `penpot.json`. When the file you paste is on another instance than `PENPOT_URL`, Feega asks before sending the token there.
+With `PENPOT_TOKEN` Feega asks for no token. `PENPOT_URL` fills in the file address, or only the instance when it is not a file link. A token from `.env` is never copied to `penpot.json`. A token from `.env` goes to `design.penpot.app` at once. For any other host Feega asks once, and remembers your answer in `~/.config/feega/penpot-hosts.json`. Even then Feega sends it over `https` only, or over `http` to this computer or a private network address. Agents never ask: they refuse a host you have not confirmed in Import from Penpot. A Penpot file larger than 64 MB is not read.
 
 ## In Feega Cloud
 
