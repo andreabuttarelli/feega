@@ -12,7 +12,8 @@
       "supportsTablet": false,
       "buildNumber": "1",
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Feega connects to your computer on this network to chat with your agents."
+        "NSLocalNetworkUsageDescription": "Feega connects to your computer on this network to chat with your agents.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
