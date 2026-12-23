@@ -201,7 +201,7 @@ export function shareSession({ platform, workspace, appUrl, projectId, repo, app
         throw new Error(NO_APP);
       }
       const repoName = projectId?.() ? await repo?.() : null;
-      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, visibility, teamProjectId: projectId?.() ?? undefined, ...(repoName && { repo: repoName }) });
+      live = await control.start({ dir: workspace, projectName, editorUrl, appUrl: app ?? undefined, appNow: appUrl, visibility, teamProjectId: projectId?.() ?? undefined, ...(repoName && { repo: repoName }) });
       state = ShareState.Live;
       await platform.store(Stored.ShareNotice, true);
     } catch (failure) {

@@ -177,6 +177,12 @@
   import { Life } from './glance';
   import PhoneFrame from './PhoneFrame.svelte';
   import PhoneProject from './PhoneProject.svelte';
+  import PhoneFlow from './PhoneFlow.svelte';
+  import PhoneBoardAdd from './PhoneBoardAdd.svelte';
+  import PhoneBoardItem from './PhoneBoardItem.svelte';
+  import { boardTools } from './board-tools.svelte';
+  import { boardTitle } from './phone-board';
+  import { pickFlow } from './phone-flow';
   import PhoneElement from './PhoneElement.svelte';
   import CloseButton from './CloseButton.svelte';
   import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
@@ -330,7 +336,7 @@ import { canvasSurface } from './canvas-surface';
   import { adoptViews, viewImage, views } from './board-view.svelte';
   import { boardContextOf } from './board-context';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
-  import { addToBoard, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
+  import { addToBoard, duplicate as duplicateItems, removeItems, writeContent, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
   import { parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
@@ -702,7 +708,6 @@ import { canvasSurface } from './canvas-surface';
 
   function askFromSheet(text: string) {
     void askAgentAboutSelection(text);
-    PHONE_TAB[NavTab.Feego]();
   }
 
   let panY: number | null = null;
@@ -3818,6 +3823,18 @@ import { canvasSurface } from './canvas-surface';
   }
   const phoneBoards = $derived(boardItems(boards.list, boards.open));
   const phoneFlows = $derived(flowItems(flows.state.flows.map((entry) => entry.flow)));
+  let phoneFlowSlug = $state<string | null>(null);
+  const phoneFlowsOn = $derived(phone && active === SwitchMode.Flows);
+  const phoneFlow = $derived(pickFlow(flows.state.flows, phoneFlowSlug));
+  const phoneBoardOn = $derived(phone && boardUp);
+  const phoneItem = $derived(phoneBoardOn && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
+  const phoneName = $derived(phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute));
+  const phoneHere = $derived(phoneBoardOn ? NavTab.Boards : phoneFlowsOn ? NavTab.Flows : NavTab.Pages);
+  const askBoardItem = (text: string) => {
+    toChat((store) => aiRun(text, [], boardContext, store));
+    PHONE_TAB[NavTab.Feego]();
+  };
+  const addAndClose = (add: () => void) => (add(), sheetsClose());
   const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved }));
 
   let lastSaveLine: string = SaveLine.Saved;
@@ -3845,7 +3862,7 @@ import { canvasSurface } from './canvas-surface';
   const PHONE_OPEN: Record<NavTab.Pages | NavTab.Boards | NavTab.Flows, (id: string) => void> = {
     [NavTab.Pages]: (id) => (pickSwitch(SwitchMode.Design), go(id)),
     [NavTab.Boards]: (id) => showBoardItem(id, undefined),
-    [NavTab.Flows]: (slug) => (pickSwitch(SwitchMode.Flows), (landing = { kind: FocusKind.Flow, slug }))
+    [NavTab.Flows]: (slug) => (pickSwitch(SwitchMode.Flows), (phoneFlowSlug = slug), (landing = { kind: FocusKind.Flow, slug }))
   };
 
   const createPage = (route: string, item: string | null) =>
@@ -5797,7 +5814,7 @@ import { canvasSurface } from './canvas-surface';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if boardUp}{#key `${boards.open}|${boards.tick}`}<BoardCanvas pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{:else if shown === ViewKind.PagesCanvas && url}{#key project}<PagesCanvas bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} {activePin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
+    {#if boardUp}{#key `${boards.open}|${boards.tick}`}<BoardCanvas pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{:else if shown === ViewKind.PagesCanvas && url && !phoneFlowsOn}{#key project}<PagesCanvas bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} {activePin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
@@ -6230,7 +6247,7 @@ import { canvasSurface } from './canvas-surface';
 
 
 {#if phone}
-  <PhoneTop name={pageNameOf(shownRoute)} line={phoneSaved} {mode} onleave={leave} onname={() => PHONE_TAB[NavTab.Pages]()} onmode={setMode}>
+  <PhoneTop name={phoneName} line={phoneSaved} {mode} onleave={leave} onname={() => PHONE_TAB[phoneHere]()} onmode={setMode}>
     {#snippet share()}{@render shareBlock(ShareLook.Round)}{/snippet}
   </PhoneTop>
   {#if sheetOn !== SheetKind.Element}<PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
@@ -6238,6 +6255,20 @@ import { canvasSurface } from './canvas-surface';
     <PhoneFrame title="your project" label="Your project" testid="phone-project" full onclose={sheetsClose}>
       <PhoneProject tone={phoneTone} tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} onnew={phoneNew} />
     </PhoneFrame>
+  {/if}
+  {#if phoneFlowsOn}
+    <PhoneFlow flow={phoneFlow} onopen={(route) => phoneOpen(NavTab.Pages, route)} onask={() => PHONE_TAB[NavTab.Feego]()} />
+  {/if}
+  {#if phoneBoardOn && sheetOn === null && !phoneItem}
+    <button type="button" class="board-plus" aria-label="Add to board" data-testid="phone-board-plus" onclick={() => sheetsOpen(SheetKind.Add)}>+</button>
+  {/if}
+  {#if phoneBoardOn && sheetOn === SheetKind.Add && boardTools.api}
+    {@const api = boardTools.api}
+    <PhoneBoardAdd pages={api.pages} onnote={() => addAndClose(api.text)} onpicture={(file) => addAndClose(() => api.imageFile(file))} onlink={(address) => addAndClose(() => api.link(address))} onpage={(route) => addAndClose(() => api.view(route, Size.Phone))} onclose={sheetsClose} />
+  {/if}
+  {#if phoneItem && boards.open && sheetOn === null}
+    {@const boardId = boards.open}
+    <PhoneBoardItem item={phoneItem} onwrite={(content) => writeContent(boardId, phoneItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [phoneItem.id])} onremove={() => removeItems(boardId, [phoneItem.id])} onclose={() => (boards.selected = [])} />
   {/if}
   {#if sheetOn === SheetKind.More}
     <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN)} publish={account.visitor ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
@@ -8003,6 +8034,30 @@ import { canvasSurface } from './canvas-surface';
     align-items: stretch;
     border-radius: 22px 22px 0 0;
     background: var(--ui-panel);
+  }
+
+  main.phone :global([data-testid='canvas-zoom']),
+  main.phone :global([data-testid='board-empty'] span) {
+    display: none;
+  }
+
+  .board-plus {
+    position: fixed;
+    right: 20px;
+    bottom: calc(112px + env(safe-area-inset-bottom));
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    padding: 0 0 4px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--phone-pick);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+    color: #fff;
+    font-size: 32px;
+    line-height: 1;
   }
 
   main.phone :global(iframe[data-testid='app-frame']) {

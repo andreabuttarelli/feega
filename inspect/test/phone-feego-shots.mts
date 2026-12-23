@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator } from '@playwright/test';
 import { openAcpAgent } from '../src/host/ai/acp-session.ts';
@@ -16,7 +19,9 @@ const PULL_PX = 160;
 const STRIP_MAX_PX = 200;
 const INPUT_FONT_PX = 16;
 
-let fakeArgs = [FAKE];
+const PROMPT_LOG = join(tmpdir(), `phone-d-prompts-${process.pid}.log`);
+
+let fakeArgs = [FAKE, `log=${PROMPT_LOG}`];
 
 const { panel, page, shot, inPage, errors, screen, engine, key } = await openPhone({
   env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
@@ -197,7 +202,7 @@ await tap(page.locator('[data-testid="phone-ask-send"]'));
 await opened();
 await page.waitForFunction(() => (document.querySelector('[data-testid="ai-input"]') as HTMLTextAreaElement | null)?.value === 'make it shorter', undefined, { timeout: SHEET_WAIT_MS });
 await page.locator('[data-testid="ai-chip"]').waitFor({ timeout: SHEET_WAIT_MS });
-assert.match(await page.locator('[data-testid="ai-chip"]').innerText(), /^(heading|home)$/, 'the chip names the element in plain words');
+assert.equal(await page.locator('[data-testid="ai-chip"]').innerText(), 'heading', 'the chip names the element, not the page');
 const chipRemove = await box(page.locator('[data-testid="ai-chip"] button'));
 const reach = TARGET_PX / 2 - 1;
 for (const [dx, dy] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {
@@ -205,8 +210,12 @@ for (const [dx, dy] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {
   assert.ok(hit, `a touch ${dx},${dy} px from the chip remove button still lands on it`);
 }
 await shot('f8-chip');
-await tap(page.locator('[data-testid="ai-chip"] button'));
-assert.equal(await page.locator('[data-testid="ai-chip"]').count(), 0, 'the chip can be removed');
+await tap(page.locator('[data-testid="ai-send"]'));
+await page.waitForFunction(() => document.querySelectorAll('[data-testid="ai-changed"], [data-testid="ai-thinking"], [data-testid="ai-cancel"]').length >= 0 && !document.querySelector('[data-testid="ai-cancel"]'), undefined, { timeout: TURN_MS });
+await page.waitForTimeout(1500);
+const lastPrompt = readFileSync(PROMPT_LOG, 'utf8').trim().split('\n').pop()!;
+assert.ok(lastPrompt.includes('make it shorter'), 'the agent got the words');
+assert.ok(/selector: h1/.test(lastPrompt), 'the agent got the heading, not the page');
 
 fakeArgs = [FAKE, 'die=The agent stopped before it could answer'];
 await tap(page.locator('[data-testid="ai-history"]'));

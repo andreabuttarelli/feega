@@ -4,6 +4,7 @@ import { Clashed, type Clash } from './clash';
 export const UPDATE_OLD_ARCHIVE = '/vercel/update-old.tgz';
 export const UPDATE_NEW_ARCHIVE = '/vercel/update-new.tgz';
 export const UPDATE_FETCH_FAILED = 3;
+export const UPDATE_DELTA_FILE = '/vercel/update-delta.json';
 
 const UPDATE_DIR = '/vercel/update';
 const REPORT_PREFIX = 'feega-update:';
@@ -15,7 +16,7 @@ type Fetching = { fetchOld: string; fetchNew: string };
 
 const MERGE = String.raw`
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
-const [oldDir, newDir, app, madeFile] = process.argv.slice(1);
+const [oldSource, newDir, app, madeFile] = process.argv.slice(1);
 const MANIFESTS = new Set(["package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"]);
 const LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"];
 const walk = (root) => {
@@ -39,7 +40,8 @@ const read = (file) => {
 };
 const same = (a, b) => a !== null && b !== null && a.equals(b);
 const blob = (bytes) => crypto.createHash("sha1").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
-const before = walk(oldDir);
+const shasOf = (source) => source.endsWith(".json") ? new Map(Object.entries(JSON.parse(fs.readFileSync(source, "utf8")))) : new Map([...walk(source)].map(([rel, file]) => [rel, blob(read(file))]));
+const before = shasOf(oldSource);
 const after = walk(newDir);
 const taken = new Set();
 const copyName = (rel, bytes) => {
@@ -67,14 +69,16 @@ const removed = [];
 const made = [];
 const touched = new Set();
 for (const rel of new Set([...before.keys(), ...after.keys()])) {
-  const was = before.has(rel) ? read(before.get(rel)) : null;
+  const wasSha = before.get(rel) ?? null;
   const now = after.has(rel) ? read(after.get(rel)) : null;
-  if (same(was, now)) continue;
+  const nowSha = now === null ? null : blob(now);
+  if (wasSha === nowSha) continue;
   touched.add(rel);
   const disk = read(path.join(app, rel));
+  const diskSha = disk === null ? null : blob(disk);
   if (now === null) {
     if (disk === null) continue;
-    if (same(disk, was)) {
+    if (diskSha === wasSha) {
       fs.rmSync(path.join(app, rel));
       removed.push(rel);
     } else {
@@ -82,12 +86,12 @@ for (const rel of new Set([...before.keys(), ...after.keys()])) {
     }
     continue;
   }
-  if (same(disk, now)) continue;
-  if (disk === null || same(disk, was)) {
+  if (diskSha === nowSha) continue;
+  if (disk === null || diskSha === wasSha) {
     put(rel, now, after.get(rel));
     written.push(rel);
-    made.push(blob(now) + " " + rel);
-    if (disk === null && was !== null) clashes.push({ path: rel, copy: null, what: "deleted-here" });
+    made.push(nowSha + " " + rel);
+    if (disk === null && wasSha !== null) clashes.push({ path: rel, copy: null, what: "deleted-here" });
     continue;
   }
   const copy = copyName(rel, now);
@@ -95,7 +99,7 @@ for (const rel of new Set([...before.keys(), ...after.keys()])) {
     put(copy, now, after.get(rel));
     written.push(copy);
   }
-  made.push(blob(now) + " " + copy);
+  made.push(nowSha + " " + copy);
   clashes.push({ path: rel, copy, what: "both-changed" });
 }
 if (made.length && fs.existsSync(madeFile)) fs.appendFileSync(madeFile, made.join("\n") + "\n");
@@ -106,10 +110,36 @@ for (const rel of touched) {
   let dir = path.dirname(rel);
   const own = dir;
   while (!hasLock(dir) && dir !== ".") dir = path.dirname(dir);
-  installDirs.add(hasLock(dir) ? dir : own);
+  const target = hasLock(dir) ? dir : own;
+  if (fs.existsSync(path.join(app, target, "node_modules"))) installDirs.add(target);
 }
 console.log("feega-update:" + JSON.stringify({ clashes, installDirs: [...installDirs], written, removed }));
 `;
+
+const UNPACK = String.raw`
+const fs = require("fs"), path = require("path");
+const [deltaFile, newDir, beforeFile] = process.argv.slice(1);
+const delta = JSON.parse(fs.readFileSync(deltaFile, "utf8"));
+for (const file of delta.files) {
+  const target = path.join(newDir, file.path);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, Buffer.from(file.content, "base64"), { mode: file.exec ? 0o755 : 0o644 });
+}
+fs.writeFileSync(beforeFile, JSON.stringify(delta.before));
+`;
+
+export function deltaScript({ fetchDelta }: { fetchDelta: string }): string {
+  return [
+    `rm -rf ${UPDATE_DIR}`,
+    `mkdir -p ${UPDATE_DIR}/new`,
+    `if ! ( ${fetchDelta} ); then rm -rf ${UPDATE_DIR} ${UPDATE_DELTA_FILE}; exit ${UPDATE_FETCH_FAILED}; fi`,
+    'set -e',
+    `node -e '${UNPACK}' ${UPDATE_DELTA_FILE} ${UPDATE_DIR}/new ${UPDATE_DIR}/before.json`,
+    `rm -f ${UPDATE_DELTA_FILE}`,
+    `node -e '${MERGE}' ${UPDATE_DIR}/before.json ${UPDATE_DIR}/new ${APP_DIR} ${MACHINE_MADE_FILE}`,
+    `rm -rf ${UPDATE_DIR}`
+  ].join('\n');
+}
 
 export function updateScript({ fetchOld, fetchNew }: Fetching): string {
   return [
