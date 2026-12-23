@@ -33,6 +33,7 @@ import { COPY_TTL_MS, memoryCopies } from './copy';
 import { askedHandler, copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
+import { WipPlace } from './visibility';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -528,6 +529,15 @@ describe('telling the person at open that Feega cannot save here', () => {
     const { store } = await opened(['acme']);
 
     expect((await store.get(PROJECT))?.lastError ?? null).toBeNull();
+  });
+
+  it('says saved with Feega, and why on hover, when a public repo keeps its work in the private copy', async () => {
+    const { store } = await opened(['acme']);
+    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW), wip: WipPlace.PrivateCopy });
+
+    const body = await (await statusHandler(callOf(['acme']), { project: PROJECT })).json();
+
+    expect(body.bar).toMatchObject({ kind: 'saved', text: 'Saved with Feega, just now', title: 'Saved with Feega. This repo is public, so it goes to GitHub only when you say so.' });
   });
 
   it('shows waiting for the owner after the person pressed the button', async () => {
