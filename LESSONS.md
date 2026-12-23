@@ -2667,3 +2667,4 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 ## A phone page that scrolls sideways passes the document check
 
 Signal: a page is wider than the phone, yet document.scrollWidth equals the viewport, because an inner overflow auto panel scrolls instead. Move: audit every visible element for sideways scroll and for a right edge past the screen, on every page reachable from more and your project (inspect/test/phone-overflow.mts). Fixed widths (360px columns, 200px labels, nowrap button rows) are the usual cause.
+

@@ -221,6 +221,7 @@
     font-size: 13px;
     line-height: 1.3;
     color: var(--sx-ink-2);
+    white-space: nowrap;
   }
 
   .pro {

@@ -13,11 +13,16 @@ import { shareLink } from '$lib/server/mobile/share-link';
 
 const ENTER_PATH = '/mobile/enter';
 const FRAGMENT_MARK = '#';
+const UNAVAILABLE = 'mobile_unavailable';
 
 type Handover = { call: OrgCall; target: string; fragment: string };
 
 async function handOver({ call, target, fragment }: Handover, origin: string): Promise<Response> {
-  const code = await issueCode(dbStore(call.supabase), { userId: call.user.id, orgId: call.orgId, target, nowMs: Date.now() });
+  const code = await issueCode(dbStore(call.supabase), { userId: call.user.id, orgId: call.orgId, target, nowMs: Date.now() }).catch(() => null);
+  if (!code) {
+    return reject(UNAVAILABLE, Http.Unavailable);
+  }
+
   const enter = new URL(ENTER_PATH, origin);
   enter.searchParams.set('code', code);
 

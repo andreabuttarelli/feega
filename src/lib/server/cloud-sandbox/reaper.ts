@@ -2,7 +2,8 @@ import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
 import { ALERT_RUNNING_MS, CAP_GRACE_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
-import { NotReady, type SandboxRow } from './ledger-db';
+import { bookSession } from './cost';
+import { NotReady, type SandboxRow, type SessionRecord } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderSandbox, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
@@ -12,7 +13,7 @@ import { Holder, holderOf } from './saved-proof';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -76,7 +77,7 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0, warned: 0, relented: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0, warned: 0, relented: 0, ghosts: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
@@ -269,6 +270,35 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
   }
 }
 
+const GHOST_STOP_REASON = 'orphan';
+
+async function endOf(deps: Deps, row: SandboxRow | null, one: SessionRecord, nowMs: number): Promise<number> {
+  const reported = row ? (await deps.provider.sessions(row.providerName).catch(() => [])).find((found) => found.id === one.providerSessionId)?.stoppedAtMs ?? null : null;
+  const rebooted = row && row.startedAtMs !== null && row.startedAtMs > one.startedAtMs ? row.startedAtMs : Infinity;
+  const known = row ? Math.min(row.stoppedAtMs ?? row.lastActivityAtMs ?? one.startedAtMs, rebooted) : one.startedAtMs;
+
+  return Math.min(Math.max(reported ?? known, one.startedAtMs), nowMs);
+}
+
+async function reapGhosts(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
+  for (const one of await deps.store.openSessions()) {
+    await attempt(tally, one.providerSessionId, async () => {
+      const row = await deps.store.byProject(one.projectId);
+      const view = row ? await deps.provider.view(row.providerName).catch(() => undefined) : null;
+      if (view === undefined || (view && !GONE.has(view.state) && view.sessionId === one.providerSessionId)) {
+        return;
+      }
+
+      const stoppedAtMs = await endOf(deps, row, one, nowMs);
+      const durationMs = stoppedAtMs - one.startedAtMs;
+      const { micros, worstCase } = bookSession({ durationMs, activeCpuMs: null, deadlineWallMs: durationMs }, one.provider);
+      await deps.store.book({ ...one, stoppedAtMs, stopReason: GHOST_STOP_REASON, durationMs, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: nowMs });
+      await noteReconcile(deps, ReconcileAction.CloseGhost, { row, providerName: row?.providerName ?? one.providerSessionId }, 'its machine no longer exists');
+      tally.ghosts++;
+    });
+  }
+}
+
 async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime): Promise<void> {
   for (const row of await deps.store.idle(nowMs - IDLE_DELETE_MS)) {
     if (!inTime()) {
@@ -339,6 +369,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs, inTime: autosaveInTime })));
   const seen = await reapLive(deps, tally, nowMs, inTime);
   await reapStrays(deps, tally, seen, nowMs, inTime);
+  await attempt(tally, 'ghosts', () => reapGhosts(deps, tally, nowMs));
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen, inTime));
   await reapIdle(deps, tally, nowMs, inTime);
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));

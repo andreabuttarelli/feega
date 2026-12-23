@@ -31,7 +31,7 @@ import type { Cleaning } from './clean-saved';
 import { copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
-import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
 
@@ -93,6 +93,7 @@ export enum Refusal {
   CapDaily = 'cap_daily',
   CapMonthly = 'cap_monthly',
   CloudFull = 'cloud_full',
+  NoMachines = 'no_machines',
   NoCommit = 'no_commit',
   UnsavedChanges = 'unsaved_changes',
   TooManyStarts = 'too_many_starts',
@@ -326,6 +327,7 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
     return;
   }
 
+  await bookSessions(deps, { ...row, providerName: old }).catch(() => []);
   await deps.provider.remove(old).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, `old machine not removed: ${String(error)}`));
 }
 
@@ -470,7 +472,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);
   const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
-  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
+  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
   await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
   await deliverCredential(deps, moved ?? claimed);
   const env = await envOf(deps, share, hostedOf(input));
@@ -481,8 +483,9 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   return true;
 }
 
-async function clearLeftover(deps: Deps, name: string): Promise<void> {
+async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise<void> {
   if ((await deps.provider.view(name)).state !== RunState.Missing) {
+    await bookSessions(deps, { ...row, providerName: name }).catch(() => []);
     await deps.provider.remove(name);
   }
 }
@@ -505,7 +508,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const starting = await startingFrom(deps, input);
     if (row) {
-      await clearLeftover(deps, name);
+      await clearLeftover(deps, name, claimed);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
@@ -517,7 +520,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     if (row) {
       await deps.provider.write(name, REBUILD_MARK, row.providerName);
     }
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deliverCredential(deps, moved ?? claimed);
     await bootstrap(deps, name, share, starting);
@@ -552,6 +555,9 @@ export async function openSandbox(deps: Deps, opening: OpenInput): Promise<Opene
   } catch (error) {
     if (error instanceof NotReady) {
       return refused(Refusal.NotReady);
+    }
+    if (error instanceof NoRoom) {
+      return refused(Refusal.NoMachines);
     }
     throw error;
   }

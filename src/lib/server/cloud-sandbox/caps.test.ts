@@ -1,3 +1,4 @@
+import { ProviderKind } from './provider';
 import { describe, expect, it } from 'vitest';
 import { CapHit, headroomOf, spentIn } from './caps';
 
@@ -6,7 +7,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const CAPS = { dailyMicros: 1_000_000, monthlyMicros: 5_000_000 };
 
-const done = (agoMs: number, micros: number) => ({ startedAtMs: NOW - agoMs, stoppedAtMs: NOW - agoMs + HOUR, costMicros: micros });
+const done = (agoMs: number, micros: number) => ({ provider: ProviderKind.Vercel, startedAtMs: NOW - agoMs, stoppedAtMs: NOW - agoMs + HOUR, costMicros: micros });
 
 describe('spend in a rolling window', () => {
   it('sums the sessions that started inside it, UTC, rolling, not calendar', () => {
@@ -16,7 +17,7 @@ describe('spend in a rolling window', () => {
   });
 
   it('counts a running session at worst case up to now', () => {
-    const sessions = [{ startedAtMs: NOW - HOUR, stoppedAtMs: null, costMicros: 0 }];
+    const sessions = [{ provider: ProviderKind.Vercel, startedAtMs: NOW - HOUR, stoppedAtMs: null, costMicros: 0 }];
 
     expect(spentIn(sessions, DAY, NOW)).toBe(340_800);
   });
@@ -38,7 +39,7 @@ describe('the headroom of an org', () => {
   });
 
   it('counts a running session at worst case, so a cap cannot be outrun by one that never stops', () => {
-    const sessions = [{ startedAtMs: NOW - 7 * HOUR, stoppedAtMs: null, costMicros: 0 }];
+    const sessions = [{ provider: ProviderKind.Vercel, startedAtMs: NOW - 7 * HOUR, stoppedAtMs: null, costMicros: 0 }];
 
     expect(headroomOf({ caps: CAPS, sessions, snapshotBytes: 0, nowMs: NOW }).hit).toBe(CapHit.Daily);
   });

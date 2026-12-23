@@ -57,8 +57,8 @@ export function bookSession({ durationMs, activeCpuMs, deadlineWallMs }: Measure
   return { micros: Math.round(wallMicros(wallMs, rate) + cpuMicros(cpuMsOf(rate, wallMs, activeMs), rate)), worstCase };
 }
 
-export function runningCost({ startedAtMs }: { startedAtMs: number }, nowMs: number): number {
-  return bookSession({ durationMs: null, activeCpuMs: null, deadlineWallMs: Math.max(0, nowMs - startedAtMs) }).micros;
+export function runningCost({ startedAtMs, provider }: { startedAtMs: number; provider: ProviderKind }, nowMs: number): number {
+  return bookSession({ durationMs: null, activeCpuMs: null, deadlineWallMs: Math.max(0, nowMs - startedAtMs) }, provider).micros;
 }
 
 export function snapshotMicrosPerMonth(bytes: number): number {

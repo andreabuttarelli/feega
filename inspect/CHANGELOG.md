@@ -4,9 +4,14 @@
 
 ### Editing
 - Apps built with Tauri, Electron and Capacitor open and edit like any web project
+- Expo apps open with their screens listed, and text edits land in your code
+- The preview never shows a stale page after you reopen a project
 
 ### First opening
 - Feega asks where your design lives, and the Figma question comes right after your first answer
+
+### Phone
+- Ready for the new iPhone app, with messages sealed by Apple's own encryption
 
 ### Removed
 - The Figma Sites import is gone
