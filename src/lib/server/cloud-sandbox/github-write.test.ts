@@ -63,6 +63,14 @@ describe('github write port', () => {
     expect(seen).toHaveLength(1);
   });
 
+  it('moves a carry-on ref the same way, and still never a branch or a pull ref', async () => {
+    const { seen, port } = api(() => ({ status: 200 }));
+    await port.moveRef('acme/site', 'refs/feega/carry/3f2a9c10-b7d1e2f3', 'c1');
+
+    expect(seen[0]).toMatchObject({ method: 'PATCH', path: '/repos/acme/site/git/refs/feega/carry/3f2a9c10-b7d1e2f3', body: { sha: 'c1', force: true } });
+    expect(await refusedWith(port.moveRef('acme/site', 'refs/pull/1/head', 'c1'))).toBe(GithubRefusal.Other);
+  });
+
   it('creates the autosave ref when it does not exist yet', async () => {
     const { seen, port } = api((method) => (method === 'PATCH' ? { status: 422, body: { message: 'Reference does not exist' } } : { status: 201 }));
     await port.moveRef('acme/site', 'refs/feega/autosave/x', 'c1');
