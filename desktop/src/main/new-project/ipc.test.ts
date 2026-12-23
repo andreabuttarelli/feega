@@ -24,11 +24,11 @@ describe('new project channels', () => {
     expect(await setup().call(Channel.NewProjectAgents)).toEqual([{ id: 'claude', label: 'Claude Code' }]);
   });
 
-  it('passes maker events to the window under the id of the call', async () => {
+  it('passes maker events to the window under the id of the call, then ends the call', async () => {
     const { call, pushed } = setup({ make: async (_request, _round, _slots, emit) => emit({ kind: 'failed', slot: 1, reason: 'timeout' as never }) });
     await call(Channel.NewProjectMake, 7, request, 0, [1]);
 
-    expect(pushed).toEqual([{ id: 7, event: { kind: 'failed', slot: 1, reason: 'timeout' } }]);
+    expect(pushed).toEqual([{ id: 7, event: { kind: 'failed', slot: 1, reason: 'timeout' } }, { id: 7, event: { kind: 'end' } }]);
   });
 
   it('aborts the running call when the window cancels it', async () => {

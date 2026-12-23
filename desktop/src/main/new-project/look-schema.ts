@@ -1,4 +1,4 @@
-import { CLEAN_SLOT, LookLayout, TextCase, type Item, type Look, type Palette } from '../../../../packages/home-ui/src/new-project/model';
+import { CLEAN_SLOT, LookLayout, SampleShape, TextCase, type Item, type Look, type Palette } from '../../../../packages/home-ui/src/new-project/model';
 import { slotKindOf } from '../../../../packages/home-ui/src/new-project/slots';
 import { ALLOWED_FONTS } from './look-fonts';
 
@@ -135,7 +135,9 @@ const lookOf = (source: Record<string, unknown>, slot: number, round: number): L
     button: text(source.button, 'button', WORD_MAX),
     section: text(source.section, 'section', WORD_MAX),
     items: listOf(source.items, 'items', ITEM_COUNT, ITEM_COUNT, itemOf),
-    layout: layoutOf(slot, source.layout)
+    layout: layoutOf(slot, source.layout),
+    shape: SampleShape.Page,
+    dash: null
   };
 };
 
