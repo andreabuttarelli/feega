@@ -77,7 +77,7 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
   }
   await calm.rest();
   await calm.rest();
-  const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: job.maxHeight ?? MAX_SNAP_HEIGHT };
   const browserPicture = Boolean(native) && !job.state;
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {
@@ -105,7 +105,7 @@ const abandoned = (signal: AbortSignal | undefined) => new Promise<null>((resolv
 
 async function withBrowserPicture(native: NativeSnap, frame: HTMLIFrameElement, job: SnapJob, messages: Record<string, unknown>[], bare: Snap, ask: FullShotAsk): Promise<Snap | null> {
   await calm.rest();
-  const real = await native({ url: frame.src, width: job.device.w, height: job.device.h, scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, messages }).catch(() => null);
+  const real = await native({ url: frame.src, width: job.device.w, height: job.device.h, scale: job.scale ?? scaleOf(job.device.w), maxHeight: job.maxHeight ?? MAX_SNAP_HEIGHT, messages }).catch(() => null);
 
   if (real) {
     return { ...bare, url: `data:image/png;base64,${real.png}`, height: real.height, capped: real.capped };
@@ -143,7 +143,7 @@ export function capturer(base: string, appearance: Appearance = () => [], native
 
 export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob, appearance: Appearance = () => [], native?: NativeSnap): Promise<Snap | null> {
   await calm.rest();
-  const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: job.maxHeight ?? MAX_SNAP_HEIGHT };
   const browserPicture = Boolean(native) && !job.state;
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {

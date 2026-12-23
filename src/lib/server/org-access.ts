@@ -12,6 +12,7 @@ export enum Endpoint {
   ProjectsList = 'projects_list',
   ProjectsSeen = 'projects_seen',
   ProjectPresence = 'project_presence',
+  ProjectPicture = 'project_picture',
   CloudPlan = 'cloud_plan',
   LibraryPro = 'library_pro'
 }
@@ -20,6 +21,7 @@ export const ACTION_OF: Record<Endpoint, OrgAction> = {
   [Endpoint.ProjectsList]: OrgAction.View,
   [Endpoint.ProjectsSeen]: OrgAction.View,
   [Endpoint.ProjectPresence]: OrgAction.View,
+  [Endpoint.ProjectPicture]: OrgAction.Edit,
   [Endpoint.CloudPlan]: OrgAction.View,
   [Endpoint.LibraryPro]: OrgAction.View
 };

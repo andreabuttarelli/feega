@@ -28,4 +28,5 @@ export type ProjectCard = {
   liveLinkId: string | null;
   at: string;
   picture?: ProjectPicture | null;
+  pictureOff?: boolean;
 };

@@ -44,10 +44,12 @@
   import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
   import { retakeNeeded, type Geometry } from './canvas-geometry';
   import { desktopShell } from './host';
+  import { encodePicture } from './picture-encode';
+  import { pictureOffer } from './picture-offer';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, type HostMessage, type Pick } from '../messages';
+  import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, ToHost, type HostMessage, type Pick } from '../messages';
   import { restsNow } from './frame-rest';
   import { DoubleClick, afterDoubleClick } from './double-click-edit';
   import ExampleField from './ExampleField.svelte';
@@ -179,10 +181,33 @@
     return [...new Set([...(row?.file ? [row.file] : []), ...(row?.sourced ?? [])])];
   };
 
+  const IDLE_TIMEOUT_MS = 5000;
+  const PICTURE_SCALE = 1;
+  const PICTURE_DENSITY = 2;
+  const PICTURE_PAGES = 3;
+  const idle = () => new Promise<void>((resolve) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => resolve(), { timeout: IDLE_TIMEOUT_MS }) : setTimeout(resolve, 0)));
+
+  async function pictureSource(entry: CachedSnap): Promise<string | null> {
+    const homeKey = entry.key.replace(/^.*::/, '/::');
+    const f = layout.frames.find((one) => one.key === homeKey) ?? layout.frames.find((one) => one.key === entry.key);
+    if (!f || f.target === null || cards.needsSignIn(f) || !SIZES[f.size].width) {
+      return null;
+    }
+    await idle();
+    const preset = presetOf(f.size);
+    const device = { w: preset.w * PICTURE_DENSITY, h: preset.h * PICTURE_DENSITY };
+    const snap = await capturer(base, appearance, desktopShell?.snapPage)({ ...jobOf(f), device, branches: false, scale: PICTURE_SCALE, maxHeight: preset.h * PICTURE_PAGES });
+
+    return snap?.url ?? null;
+  }
+
+  const projectPicture = pictureOffer({ source: pictureSource, encode: encodePicture, send: (picture) => voice?.({ kind: ToHost.ProjectPicture, picture }) });
+
   const sendSnaps = () => {
     const entries = unsavedSnaps(queue.snaps, filesOfKey);
     if (entries.length > 0) {
       onsnaps(entries);
+      projectPicture.snaps(entries);
     }
   };
 
@@ -338,6 +363,7 @@
   }
 
   onDestroy(() => {
+    projectPicture.close();
     retakeTimers.forEach(clearTimeout);
     clearTimeout(invalidTimer);
   });
