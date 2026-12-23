@@ -7,13 +7,13 @@ describe('the keys alert', () => {
   it('is a quiet notice when keys are missing and the page works', () => {
     const alert = keysAlertOf(base({ app: { state: 'up', reason: null, env: ['STRIPE_KEY', 'AUTH_SECRET'], named: [], output: '' } }));
 
-    expect(alert).toMatchObject({ kind: Alert.Notice, names: ['STRIPE_KEY', 'AUTH_SECRET'] });
+    expect(alert).toMatchObject({ kind: Alert.Notice, names: ['STRIPE_KEY', 'AUTH_SECRET'], stopping: [] });
   });
 
   it('is a blocking alert when the app crashes and its error names a missing variable, those it names first', () => {
     const alert = keysAlertOf(base({ app: { state: 'down', reason: 'feega: PUBLIC_SUPABASE_ANON_KEY non configurata', env: ['STRIPE_KEY', 'PUBLIC_SUPABASE_ANON_KEY'], named: ['PUBLIC_SUPABASE_ANON_KEY'], output: '' } }));
 
-    expect(alert).toMatchObject({ kind: Alert.Blocking, names: ['PUBLIC_SUPABASE_ANON_KEY', 'STRIPE_KEY'], title: "This site can't start without its keys" });
+    expect(alert).toMatchObject({ kind: Alert.Blocking, names: ['PUBLIC_SUPABASE_ANON_KEY', 'STRIPE_KEY'], stopping: ['PUBLIC_SUPABASE_ANON_KEY'], title: "This site can't start without its keys" });
   });
 
   it('is blocking when the page runs but its error output names a missing variable, with no example file at all', () => {

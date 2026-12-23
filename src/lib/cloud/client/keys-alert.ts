@@ -8,7 +8,7 @@ export type KeysApp = { state: string; reason: string | null; env: string[]; nam
 
 export type KeysInput = { app: KeysApp | null; canAct: boolean; dismissed: boolean };
 
-export type KeysAlert = { kind: Alert; names: string[]; title: string; message: string };
+export type KeysAlert = { kind: Alert; names: string[]; stopping: string[]; title: string; message: string };
 
 const MISSING_WORDS = /undefined|not configured|not set|missing|required|non configurata|non impostata|mancante/i;
 const VARIABLE = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
@@ -38,15 +38,16 @@ export function keysAlertOf({ app, canAct, dismissed }: KeysInput): KeysAlert | 
   const first = blockingNames(app);
   const blocking = first.length > 0 && looksMissing(app);
   const names = unique([...first, ...app.env]);
+  const stopping = blocking ? first : [];
   if (!blocking && (app.state !== 'up' || app.env.length === 0)) {
     return null;
   }
   if (!canAct) {
-    return { kind: Alert.AskTeam, names, title: blocking ? BLOCKING_TITLE : NOTICE_TITLE, message: TEAM_MESSAGE };
+    return { kind: Alert.AskTeam, names, stopping, title: blocking ? BLOCKING_TITLE : NOTICE_TITLE, message: TEAM_MESSAGE };
   }
   if (blocking) {
-    return { kind: Alert.Blocking, names, title: BLOCKING_TITLE, message: BLOCKING_MESSAGE };
+    return { kind: Alert.Blocking, names, stopping, title: BLOCKING_TITLE, message: BLOCKING_MESSAGE };
   }
 
-  return dismissed ? null : { kind: Alert.Notice, names, title: NOTICE_TITLE, message: NOTICE_MESSAGE };
+  return dismissed ? null : { kind: Alert.Notice, names, stopping, title: NOTICE_TITLE, message: NOTICE_MESSAGE };
 }
