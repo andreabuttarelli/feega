@@ -1,12 +1,12 @@
 import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
 import { TEMPLATES, TEMPLATE_LABELS, Template } from '../../../cli/lib/scaffold/templates';
 import { agoAt } from '../../desktop-ui/src/ago';
-import { frameworkIconPath } from '../../desktop-ui/src/framework-logo';
 import { LOGO_PATHS, type Logo } from '../../desktop-ui/src/logos';
 import { el, pill, run, type View } from './dom';
 import { FolderEntry, HomeAction, type HomeHost, type HomeModel, type HomeRow, type NewProjectAsk } from './host';
 import { mark } from './mark';
 import { PIXELS, pixelSvg } from './pixel';
+import { splitPresence } from './presence-split';
 
 export type HomeNav = { newProject: () => void; home: () => void };
 
@@ -34,15 +34,15 @@ export const tidyPath = (dir: string) => dir.replace(HOME_PREFIX, '~');
 
 export const art = (name: string, size: number, extra = '') => el('span', { class: `art ${extra}`.trim(), html: pixelSvg(PIXELS[name], size) });
 
-export const badge = (framework: string) => {
-  const path = frameworkIconPath(framework);
-  const icon = path ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg>` : '';
-  return el('span', { class: 'badge', html: `${icon}<span>${framework}</span>` });
-};
-
 const ago = (at: number) => agoAt(at, Date.now());
 
-const presenceBlock = (row: HomeRow) => el('div', { class: `presence${row.active ? ' on' : ''}` }, ...row.lines.map((line) => el('div', { class: 'presence-line', text: line })));
+const presenceLine = (line: string) => {
+  const { lead, tail } = splitPresence(line);
+
+  return el('div', { class: 'presence-line', title: line }, el('span', { class: 'presence-lead', text: lead }), el('span', { class: 'presence-tail', text: tail }));
+};
+
+const presenceBlock = (row: HomeRow) => el('div', { class: `presence${row.active ? ' on' : ''}` }, ...row.lines.map(presenceLine));
 
 const rowActions = (host: HomeHost, row: HomeRow) => {
   if (row.action === HomeAction.PushToGitHub) {
@@ -58,7 +58,7 @@ const localCard = (host: HomeHost, row: HomeRow) =>
     'button',
     { class: 'card', on: run(() => host.open(row.dir ?? '')) },
     el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: tidyPath(row.dir ?? '') }), presenceBlock(row)),
-    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
+    el('div', { class: 'meta' }, el('span', { text: ago(row.at) }))
   );
 
 const accountCard = (host: HomeHost, row: HomeRow) =>
@@ -66,7 +66,7 @@ const accountCard = (host: HomeHost, row: HomeRow) =>
     'div',
     { class: 'card account' },
     el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: 'not on this computer' }), presenceBlock(row), el('div', { class: 'row-actions' }, ...rowActions(host, row))),
-    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
+    el('div', { class: 'meta' }, el('span', { text: ago(row.at) }))
   );
 
 const homeCard = (host: HomeHost) => (row: HomeRow, index: number) => {

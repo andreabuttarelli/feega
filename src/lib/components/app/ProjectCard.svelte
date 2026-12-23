@@ -8,7 +8,7 @@
   import { desktopLinkOf, envPathOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
   import { agoAt } from '../../../../packages/desktop-ui/src/ago';
-  import { frameworkIconPath } from '../../../../packages/desktop-ui/src/framework-logo';
+  import { splitPresence } from '../../../../packages/home-ui/src/presence-split';
 
   const COPIED_MS = 1500;
   const isLit = (presence: Presence) => presence.kind !== PresenceKind.Idle && (presence.kind !== PresenceKind.Sandbox || presence.phase === SandboxPhase.Running);
@@ -22,7 +22,6 @@
   const desktopHref = $derived(desktopLinkOf(project.repo, project.branch));
   const where = $derived([project.repo, project.branch].filter(Boolean).join(' · '));
   const actions = $derived(actionsOf(project));
-  const icon = $derived(project.framework ? frameworkIconPath(project.framework) : null);
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
   async function copyLive() {
@@ -39,13 +38,15 @@
 
     <ul class="presence">
       {#each project.presence as presence, i (i)}
-        <li data-kind={presence.kind}>
+        {@const text = presenceText(presence, now)}
+        {@const line = splitPresence(text)}
+        <li data-kind={presence.kind} title={text}>
           {#if 'avatar' in presence && presence.avatar}
             <img class="presence-face" src={presence.avatar} alt="" referrerpolicy="no-referrer" />
           {:else}
             <span class="dot" class:idle={!isLit(presence)}></span>
           {/if}
-          {presenceText(presence, now)}
+          <span class="lead">{line.lead}</span><span class="tail">{line.tail}</span>
         </li>
       {/each}
     </ul>
@@ -79,12 +80,6 @@
   </div>
 
   <div class="meta">
-    {#if project.framework}
-      <span class="badge">
-        {#if icon}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icon} /></svg>{/if}
-        <span>{project.framework}</span>
-      </span>
-    {/if}
     <span>{agoAt(Date.parse(project.at), now.getTime())}</span>
   </div>
 </article>
@@ -114,7 +109,7 @@
     font-size: 26px;
     font-weight: var(--sx-w-body);
     letter-spacing: var(--sx-track-title);
-    line-height: 1.05;
+    line-height: 1.25;
     text-overflow: ellipsis;
     text-transform: lowercase;
     white-space: nowrap;
@@ -146,8 +141,22 @@
     display: flex;
     align-items: center;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .lead {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tail {
+    flex: 0 0 auto;
+    max-width: 70%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
   }
 
   .dot {
@@ -240,26 +249,7 @@
   .meta {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    min-height: 26px;
     font-size: 13px;
     color: var(--sx-ink-3);
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 3px 9px 3px 7px;
-    border-radius: var(--sx-radius-md);
-    background: var(--sx-pill);
-    color: #fff;
-    font-size: 13px;
-    text-transform: lowercase;
-  }
-
-  .badge svg {
-    width: 14px;
-    height: 14px;
   }
 </style>
