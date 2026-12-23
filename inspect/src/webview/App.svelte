@@ -394,6 +394,8 @@ import { canvasSurface } from './canvas-surface';
   import { fontCss } from './fonts';
   import MissingFont from './MissingFont.svelte';
   import CarryNotice from './CarryNotice.svelte';
+  import type { Consent, Keep } from '../../../packages/carry-on/src/choice';
+  import { CarryPlace, asksSheet, carryPlaceOf, carryTitle, notNowOf } from './carry-phone';
   import type { CarryView } from '../host/carry-session';
   import { SvelteSet } from 'svelte/reactivity';
   import { layerState, passThrough, type LayerFlag, type SavedLayers } from './layer-state';
@@ -1096,6 +1098,38 @@ import { canvasSurface } from './canvas-surface';
   let skillHint = $state<string | null>(null);
   let telemetryNotice = $state<string | null>(null);
   let carry = $state<CarryView | null>(null);
+  const carryBusy = $derived(mode === Mode.Design || editing || (sheetOn !== null && sheetOn !== SheetKind.Carry));
+  const carryPlace = $derived(phone ? carryPlaceOf(carry, carryBusy) : CarryPlace.Hidden);
+  const CARRY_AFTER_SHEET_MS = 400;
+  let carryClosed: CarryView | null = null;
+  let carryWasOpen = false;
+  $effect(() => {
+    const open = sheetOn === SheetKind.Carry;
+    if (carryWasOpen && !open && carry && asksSheet(carry)) {
+      carryClosed = carry;
+      toHost(notNowOf(carry));
+    }
+    carryWasOpen = open;
+    if (open && !(phone && carry && asksSheet(carry))) {
+      sheetsClose();
+    }
+    if (carryPlace !== CarryPlace.Sheet || sheetOn !== null || carry === carryClosed) {
+      return;
+    }
+
+    const wait = setTimeout(() => sheetsOpen(SheetKind.Carry), CARRY_AFTER_SHEET_MS);
+
+    return () => clearTimeout(wait);
+  });
+  const carryActions = {
+    onanswer: (consent: Consent) => toHost({ kind: ToHost.CarryAnswer, consent }),
+    onbring: () => toHost({ kind: ToHost.CarryBring }),
+    onlater: () => toHost({ kind: ToHost.CarryLater }),
+    onundo: () => toHost({ kind: ToHost.CarryUndo }),
+    onkeep: (path: string, copy: string, keep: Keep) => toHost({ kind: ToHost.CarryKeep, path, copy, keep }),
+    onlink: (url: string) => external.link(url),
+    ondismiss: () => toHost({ kind: ToHost.CarryDismiss })
+  };
   const carryShown = $derived(carry !== null && Boolean(carry.ask || carry.offer || carry.brought || carry.notice));
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
@@ -5674,6 +5708,16 @@ import { canvasSurface } from './canvas-surface';
         <PhoneProject tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} onnew={phoneNew} />
       </PhoneFrame>
     {/if}
+    {#if phone && carry && sheetOn === SheetKind.Carry}
+      <PhoneFrame title={carryTitle(carry)} label="Carry on" testid="phone-carry" onclose={sheetsClose}>
+        <CarryNotice view={carry} layout={Layout.Phone} {...carryActions} onlater={sheetsClose} ondismiss={sheetsClose} />
+      </PhoneFrame>
+    {/if}
+    {#if phone && carry && carryPlace === CarryPlace.Note}
+      <div class="carry-note" role="status" data-testid="phone-carry-note">
+        <CarryNotice view={carry} layout={Layout.Phone} {...carryActions} />
+      </div>
+    {/if}
     {#if phone && sheetOn === SheetKind.More}
       <PhoneSheet {route} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
     {/if}
@@ -5785,9 +5829,9 @@ import { canvasSurface } from './canvas-surface';
       {/if}
       {#if shown !== ViewKind.PagesCanvas}{@render addMenuView()}{/if}
       {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" class:acts={toastAction !== null} role="status"><span>{toast}</span>{#if toastAction}<button type="button" class="toast-action" data-testid="toast-action" onclick={() => (toastAction?.run(), (toast = null))}>{toastAction.label}</button>{/if}<CloseButton onclose={() => (toast = null)} /></div>{/if}
-      {#if carry && carryShown}
+      {#if carry && carryShown && !phone}
         <div class="carry-card" role="status" data-testid="carry">
-          <CarryNotice view={carry} onanswer={(consent) => toHost({ kind: ToHost.CarryAnswer, consent })} onbring={() => toHost({ kind: ToHost.CarryBring })} onlater={() => toHost({ kind: ToHost.CarryLater })} onundo={() => toHost({ kind: ToHost.CarryUndo })} onkeep={(path, copy, keep) => toHost({ kind: ToHost.CarryKeep, path, copy, keep })} onlink={(url) => external.link(url)} ondismiss={() => toHost({ kind: ToHost.CarryDismiss })} />
+          <CarryNotice view={carry} {...carryActions} />
         </div>
       {/if}
       {#if starShown}<StarPrompt onstar={() => closeStar(true)} ondismiss={() => closeStar(false)} />{/if}
@@ -6990,6 +7034,21 @@ import { canvasSurface } from './canvas-surface';
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .carry-note {
+    position: fixed;
+    right: calc(14px + env(safe-area-inset-right));
+    bottom: calc(104px + env(safe-area-inset-bottom));
+    left: calc(14px + env(safe-area-inset-left));
+    z-index: 29;
+    padding: 6px 8px 6px 16px;
+    border: 1px solid var(--ui-divider);
+    border-radius: 22px;
+    background: var(--ui-bg);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+    color: var(--ui-text);
+    visibility: visible;
   }
 
   .carry-card {
