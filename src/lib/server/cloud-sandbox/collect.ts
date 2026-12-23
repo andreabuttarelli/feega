@@ -1,4 +1,5 @@
-import { APP_DIR, GENERATED_DIRS } from './bootstrap';
+import { APP_DIR } from './bootstrap';
+import { isOnMachine, pathspecExcludes } from './project-paths';
 import type { Change, FileMode } from './save-out';
 
 export type Run = (script: string) => Promise<string>;
@@ -19,10 +20,8 @@ const LISTED = /^(\d+) ([0-9a-f]+) \d+\t(.*)$/;
 
 type Listed = { path: string; sha: string; mode: string };
 
-const excludes = (): string => GENERATED_DIRS.map((dir) => `':(exclude)**/${dir}' ':(exclude)${dir}'`).join(' ');
-
 const listPage = (from: number, to: number): string =>
-  [`cd ${APP_DIR}`, `git add -A -- . ${excludes()} > /dev/null 2>&1 || true`, `git -c core.quotepath=off ls-files -s | sed -n '${from},${to}p'`].join('\n');
+  [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, `git -c core.quotepath=off ls-files -s | sed -n '${from},${to}p'`].join('\n');
 
 const sizesOf = (shas: string[]): string => `cd ${APP_DIR}\nprintf '%s\\n' ${shas.join(' ')} | git cat-file --batch-check='%(objectname) %(objectsize)'`;
 
@@ -75,14 +74,12 @@ async function contentOf(run: Run, sha: string): Promise<string> {
   }
 }
 
-const generated = (path: string): boolean => path.split('/').some((part) => GENERATED_DIRS.includes(part));
-
 export async function collectChanges(run: Run, base: BaseEntry[]): Promise<Collected> {
   const inBox = (await listAll(run)).filter((entry) => entry.mode !== SUBMODULE);
   const known = new Map(base.map((entry) => [entry.path, entry]));
   const present = new Set(inBox.map((entry) => entry.path));
   const changed = inBox.filter((entry) => known.get(entry.path)?.sha !== entry.sha || known.get(entry.path)?.mode !== entry.mode);
-  const gone = base.filter((entry) => !present.has(entry.path) && !generated(entry.path));
+  const gone = base.filter((entry) => !present.has(entry.path) && !isOnMachine(entry.path));
   const sizes = await sizeMap(run, [...new Set(changed.map((entry) => entry.sha))]);
   const tooBig = changed.filter((entry) => (sizes.get(entry.sha) ?? 0) > MAX_FILE_BYTES).map((entry) => ({ path: entry.path, bytes: sizes.get(entry.sha)! }));
   if (tooBig.length > 0) {
