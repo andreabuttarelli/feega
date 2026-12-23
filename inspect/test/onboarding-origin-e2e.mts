@@ -74,6 +74,8 @@ await page.locator('[data-testid=figma-apply]').click();
 await page.locator('[data-testid=figma-applied]').waitFor();
 await page.locator('[data-testid=figma-done]').click();
 await page.locator('[data-testid=welcome-arrived]').waitFor();
+assert.equal((await page.locator('[data-testid=welcome-arrived]').textContent())?.trim(), '2 colours came in from Figma.');
+assert.equal(await page.locator('[data-testid^=welcome-origin-figma]').count(), 0);
 await page.screenshot({ path: join(SHOTS, '3-arrived.png') });
 
 const written = readFileSync(join(project, STYLE), 'utf8');

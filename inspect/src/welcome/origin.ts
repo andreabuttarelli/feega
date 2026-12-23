@@ -1,3 +1,5 @@
+import { Kind } from '@feega/live-edit/import-kinds';
+
 export enum Origin {
   Figma = 'figma',
   Code = 'code'
@@ -24,6 +26,24 @@ export type Known = { figmaTokens: boolean; team: boolean; asked: boolean };
 
 export const originDue = ({ figmaTokens, team, asked }: Known): boolean => !figmaTokens && !team && !asked;
 
-export const arrivedLine = (count: number): string => `${count} ${count === 1 ? 'token' : 'tokens'} came in from Figma.`;
+const NAMES: [Kind, string, string][] = [
+  [Kind.Color, 'colour', 'colours'],
+  [Kind.Font, 'text style', 'text styles'],
+  [Kind.Radius, 'radius', 'radii'],
+  [Kind.Spacing, 'spacing', 'spacings'],
+  [Kind.Shadow, 'shadow', 'shadows']
+];
+
+const joined = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(''));
+
+export function arrivedLine(kinds: Kind[]): string {
+  const parts = NAMES.flatMap(([kind, one, many]) => {
+    const count = kinds.filter((each) => each === kind).length;
+
+    return count > 0 ? [`${count} ${count === 1 ? one : many}`] : [];
+  });
+
+  return `${joined(parts)} came in from Figma.`;
+}
 
 export const BUILD_WITH_THEM = 'Build it with them';

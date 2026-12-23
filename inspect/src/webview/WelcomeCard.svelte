@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Kind } from '@feega/live-edit/import-kinds';
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
   import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
@@ -29,7 +30,7 @@
     onagent: () => void;
     onsignin: () => void;
     onfigma: () => void;
-    arrived: number | null;
+    arrived: Kind[] | null;
   };
 
   const LOOKING = "I'm looking at your project.";
@@ -151,17 +152,19 @@
         <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={() => askOrigin(Resume.Continue)}>Continue</button>
       </div>
     {:else if stage === Stage.Origin}
-      <p class="question" data-testid="welcome-origin-question">{ORIGIN_QUESTION}</p>
-      <WelcomeOrigins onpick={answer} />
-      {#if arrived !== null}
+      {#if arrived === null}
+        <p class="question" data-testid="welcome-origin-question">{ORIGIN_QUESTION}</p>
+        <WelcomeOrigins onpick={answer} />
+        <div class="choices">
+          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Skip</button>
+        </div>
+      {:else}
         <p data-testid="welcome-arrived">{arrivedLine(arrived)}</p>
         <div class="choices">
+          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Not now</button>
           <button type="button" class="allow" data-testid="welcome-build" onclick={RESUMES[resume]}>{BUILD_WITH_THEM}</button>
         </div>
       {/if}
-      <div class="choices">
-        <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Skip</button>
-      </div>
     {:else}
       <p class="question">Shall I set it up?</p>
       <ul class="steps">
