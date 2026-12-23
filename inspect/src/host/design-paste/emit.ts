@@ -21,7 +21,7 @@ const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;
 const escaped = (text: string) => text.replace(/[&<>{}`]/g, (c) => ENTITIES[c]);
 const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity' };
 
-const WEIGHT_NAMES: Record<string, string> = { '100': 'thin', '200': 'extralight', '300': 'light', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extrabold', '900': 'black' };
+const WEIGHT_NAMES: Record<string, string> = { '100': 'thin', '200': 'extralight', '300': 'light', '400': 'normal', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extrabold', '900': 'black' };
 const KEYWORDS: Record<string, string> = { 'display:flex': 'flex', 'display:grid': 'grid', 'flex-direction:column': 'flex-col', 'flex-wrap:wrap': 'flex-wrap', 'flex-grow:1': 'grow', 'align-self:stretch': 'self-stretch', 'position:absolute': 'absolute', 'position:relative': 'relative', 'overflow:hidden': 'overflow-hidden', 'margin:0': 'm-0', 'max-width:100%': 'max-w-full', 'font-style:italic': 'italic' };
 const PREFIXES: Record<string, string> = { 'background-color': 'bg', 'background-image': 'bg', color: 'text', 'border-radius': 'rounded', 'font-size': 'text', 'line-height': 'leading', 'letter-spacing': 'tracking', 'text-align': 'text', 'text-decoration': '', 'justify-content': 'justify', 'align-items': 'items', padding: 'p', opacity: 'opacity', 'box-shadow': 'shadow' };
 const SCALED: Record<string, string> = { width: 'w', height: 'h', gap: 'gap', 'row-gap': 'gap-y', 'column-gap': 'gap-x', left: 'left', top: 'top' };
@@ -44,7 +44,9 @@ function utilityOf([property, value]: Decl): string {
     return keyword;
   }
   if (property === 'font-weight') {
-    return `font-${WEIGHT_NAMES[value]}`;
+    const name = WEIGHT_NAMES[value];
+
+    return name ? `font-${name}` : `font-[${numberOf(value)}]`;
   }
   if (property === 'font-family') {
     return `font-[${value.replace(/"/g, "'").replace(/,\s*/g, ',').replace(/\s+/g, '_')}]`;

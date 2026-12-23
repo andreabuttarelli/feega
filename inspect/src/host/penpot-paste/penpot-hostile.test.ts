@@ -26,9 +26,9 @@ const fileOf = (objects: Record<string, unknown>) => ({ data: { pages: ['p'], pa
 
 function written(child: Record<string, unknown>, file = 'a.svelte', style = AddStyle.Plain) {
   const scene = penpotScene(fileOf(boardWith(FIRST_BOARD, 'Card', child)), FIRST_BOARD)!;
-  const out = designMarkup(scene.nodes, { file, style }, DesignTool.Penpot, scene.sheetId)!;
+  const out = designMarkup(scene.nodes, { file, style }, DesignTool.Penpot, scene.sheetId);
 
-  return { markup: out.markup, css: out.sheet?.css ?? '', marker: out.sheet?.marker ?? '' };
+  return { markup: out?.markup ?? '', css: out?.sheet?.css ?? '', marker: out?.sheet?.marker ?? '' };
 }
 
 const text = (fontFamily: unknown, extra: Record<string, unknown> = {}) => ({ type: 'text', name: 'T', growType: 'auto-width', content: content(leaf({ fontFamily, ...extra })) });

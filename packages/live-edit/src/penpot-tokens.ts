@@ -76,13 +76,12 @@ function colour(value: unknown): string | null {
 
 const length = (value: unknown): string | null => lengthOf(textOf(value));
 
-const FONT_LIST = /^[^;:{}<>()\\/*]+$/;
+const FONT_NAME = /^[\p{L}\p{N}\p{M} _.+-]+$/u;
 
 function font(value: unknown): string | null {
-  const names = (Array.isArray(value) ? value.flat() : [value]).map(textOf);
-  const list = names.join(', ');
+  const names = (Array.isArray(value) ? value.flat() : [value]).flatMap((each) => textOf(each).split(',')).map((name) => name.trim());
 
-  return names.every(Boolean) && FONT_LIST.test(list) ? list : null;
+  return names.length && names.every((name) => FONT_NAME.test(name)) ? names.join(', ') : null;
 }
 
 function layer(value: unknown): string | null {

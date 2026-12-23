@@ -1,6 +1,9 @@
+import { fontFamilyOf, idOf, numberOf } from '@feega/live-edit/known-values';
 import { GradientKind, NodeKind, type Decl, type DesignNode, type SvgGradient } from '../design-paste/design-node';
 
-export type PenpotScene = { nodes: DesignNode[]; leftOut: number };
+import { pathData } from './penpot-path';
+
+export type PenpotScene = { nodes: DesignNode[]; leftOut: number; sheetId: string };
 
 type Json = Record<string, unknown>;
 type Origin = { x: number; y: number };
@@ -38,8 +41,12 @@ const BYTE = 255;
 const HEX_PAIRS = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i;
 const HEX_BASE = 16;
 const OPAQUE = 1;
-const REGULAR = '400';
-const DEFAULT_LINE_HEIGHT = '1.2';
+const REGULAR_WEIGHT = 400;
+const WEIGHT_STEP = 100;
+const LIGHTEST_WEIGHT = 100;
+const HEAVIEST_WEIGHT = 900;
+const SCOPE_LENGTH = 6;
+const UNNAMED = 'layer';
 const FONT_FALLBACK = 'sans-serif';
 const FULL_TURN = 360;
 const HALF_TURN = 180;
@@ -65,14 +72,12 @@ const TRACKS: Record<string, (value: number) => string> = {
   auto: () => 'auto'
 };
 
-const PAGE_POINT = /(-?[\d.]+(?:e-?\d+)?),(-?[\d.]+(?:e-?\d+)?)/g;
 const FLOWING = new Set([Layout.Flex, Layout.Grid]);
 const BOX = ['x', 'y', 'width', 'height'];
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 const objectOf = (value: unknown): Json => (isObject(value) ? value : {});
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const numberOf = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 const round = (n: number) => Math.round(n * DIGITS) / DIGITS;
 const px = (n: number) => `${round(n)}px`;
@@ -295,6 +300,12 @@ function leavesOf(node: unknown): Json[] {
 
 const paragraphsOf = (content: unknown): Json[] => listOf(objectOf(content).children).flatMap((set) => listOf(objectOf(set).children).map(objectOf));
 
+function weightOf(value: unknown): number {
+  const step = Math.round(numberOf(value) / WEIGHT_STEP) * WEIGHT_STEP;
+
+  return step > 0 ? Math.min(HEAVIEST_WEIGHT, Math.max(LIGHTEST_WEIGHT, step)) : REGULAR_WEIGHT;
+}
+
 function typeOf(shape: Json): Decl[] {
   const paragraph = paragraphsOf(shape.content)[0] ?? {};
   const first = leavesOf(shape.content).find((leaf) => typeof leaf.text === 'string') ?? {};
@@ -303,20 +314,22 @@ function typeOf(shape: Json): Decl[] {
   if (colour) {
     decls.push(['color', colour]);
   }
-  if (first.fontFamily) {
-    decls.push(['font-family', `"${textOf(first.fontFamily)}", ${FONT_FALLBACK}`]);
+  const family = fontFamilyOf(first.fontFamily);
+  if (family) {
+    decls.push(['font-family', `"${family}", ${FONT_FALLBACK}`]);
   }
   if (first.fontSize) {
     decls.push(['font-size', px(numberOf(first.fontSize))]);
   }
-  if (first.fontWeight && String(first.fontWeight) !== REGULAR) {
-    decls.push(['font-weight', String(first.fontWeight)]);
+  const weight = weightOf(first.fontWeight);
+  if (weight !== REGULAR_WEIGHT) {
+    decls.push(['font-weight', String(weight)]);
   }
   if (first.fontStyle === 'italic') {
     decls.push(['font-style', 'italic']);
   }
-  if (first.lineHeight) {
-    decls.push(['line-height', String(first.lineHeight || DEFAULT_LINE_HEIGHT)]);
+  if (numberOf(first.lineHeight) > 0) {
+    decls.push(['line-height', String(round(numberOf(first.lineHeight)))]);
   }
   if (numberOf(first.letterSpacing)) {
     decls.push(['letter-spacing', px(numberOf(first.letterSpacing))]);
@@ -334,13 +347,11 @@ function typeOf(shape: Json): Decl[] {
 
 const textBodyOf = (shape: Json): string => paragraphsOf(shape.content).map((paragraph) => leavesOf(paragraph).map((leaf) => textOf(leaf.text)).join('')).join('\n');
 
-function pathOf(shape: Json): string {
-  const [left, top] = [numberOf(shape.x), numberOf(shape.y)];
+const pathOf = (shape: Json): string => pathData(shape.content, { x: numberOf(shape.x), y: numberOf(shape.y) });
 
-  return textOf(shape.content).replace(PAGE_POINT, (_, x: string, y: string) => `${round(Number(x) - left)},${round(Number(y) - top)}`);
-}
+type Walk = { objects: Json; leftOut: number; scope: string };
 
-type Walk = { objects: Json; leftOut: number };
+const nameOf = (shape: Json, walk: Walk): string => `${textOf(shape.name) || UNNAMED} ${walk.scope}`;
 
 function boxed(shape: Json): Json {
   const bounds = objectOf(shape.selrect);
@@ -348,7 +359,7 @@ function boxed(shape: Json): Json {
   return { ...shape, ...Object.fromEntries(BOX.map((side) => [side, shape[side] ?? bounds[side]])) };
 }
 
-function vectorOf(shape: Json, layout: Layout, origin: Origin): DesignNode | null {
+function vectorOf(shape: Json, layout: Layout, origin: Origin, walk: Walk): DesignNode | null {
   const path = pathOf(shape);
   if (!path) {
     return null;
@@ -359,7 +370,7 @@ function vectorOf(shape: Json, layout: Layout, origin: Origin): DesignNode | nul
   const stroke = strokeOf(shape);
   const decls: Decl[] = [...placementOf(shape, layout, origin), ['width', px(width)], ['height', px(height)], ['overflow', 'visible'], ...opacityOf(shape)];
   const fill = gradient ? svgGradientOf(gradient, width, height) : (solidOf(shape.fills) ?? 'none');
-  return { kind: NodeKind.Vector, name: textOf(shape.name), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width } : undefined } };
+  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width } : undefined } };
 }
 
 function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNode[] {
@@ -374,12 +385,12 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
     return [];
   }
   if (kind === Shape.Path) {
-    const vector = vectorOf(shape, layout, origin);
+    const vector = vectorOf(shape, layout, origin, walk);
     return vector ? [vector] : [];
   }
   if (kind === Shape.Text) {
     const decls: Decl[] = [...placementOf(shape, layout, origin), ['margin', '0'], ...sizeOf(shape, layout, parent), ...typeOf(shape), ...opacityOf(shape)];
-    return [{ kind: NodeKind.Text, name: textOf(shape.name), decls, text: textBodyOf(shape) }];
+    return [{ kind: NodeKind.Text, name: nameOf(shape, walk), decls, text: textBodyOf(shape) }];
   }
 
   const own = LAYOUTS[textOf(shape.layout)] ?? Layout.Free;
@@ -389,7 +400,7 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
   const positioned = own === Layout.Free && children.length && layout !== Layout.Free ? [['position', 'relative'] as Decl] : [];
   const clips = shape.type === BOARD && shape.showContent !== true && children.length > 0;
   const decls: Decl[] = [...placementOf(shape, layout, origin), ...INNER[own](shape), ...positioned, ...sizeOf(shape, layout, parent), ...lookOf(shape, clips), ...opacityOf(shape)];
-  return [{ kind: NodeKind.Box, name: textOf(shape.name), decls, children }];
+  return [{ kind: NodeKind.Box, name: nameOf(shape, walk), decls, children }];
 }
 
 function objectsWith(file: unknown, boardId: string): Json | null {
@@ -408,8 +419,9 @@ export function penpotScene(file: unknown, boardId: string): PenpotScene | null 
     return null;
   }
 
-  const walk: Walk = { objects, leftOut: 0 };
+  const sheetId = idOf(boardId);
+  const walk: Walk = { objects, leftOut: 0, scope: sheetId.slice(-SCOPE_LENGTH) };
   const board = nodeOf(boardId, Layout.Root, {}, walk);
   const visible = board.some((node) => node.kind !== NodeKind.Box || node.children.length > 0);
-  return { nodes: visible ? board : [], leftOut: walk.leftOut };
+  return { nodes: visible ? board : [], leftOut: walk.leftOut, sheetId };
 }

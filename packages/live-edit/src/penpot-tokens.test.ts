@@ -70,6 +70,16 @@ describe('tokensOfPenpot', () => {
     expect(tokensOfPenpot(file)).toEqual({ tokens: [], leftOut: 2 });
   });
 
+  it.each(['Inter"; } * { color: red', "Inter'", 'In[ter]', 'In{ter}', 'Inter;', 'In\\ter', 'In`ter`', 'Inter\nBold', '<b>Inter</b>', 'Inter */', 'url(x)', 'Inter, "Evil"'])('leaves out the font name %j', (family) => {
+    const file = plain({ a: token('fontFamilies', family), b: token('fontFamilies', ['Inter', family]), c: token('typography', { fontFamilies: [family], fontSizes: '12' }) });
+
+    expect(tokensOfPenpot(file).tokens.filter((each) => each.kind === Kind.Font)).toEqual([]);
+  });
+
+  it.each(['Inter', 'Noto Sans JP', 'IBM Plex Sans', 'Source Serif 4', 'DM Mono'])('keeps the font name %j', (family) => {
+    expect(valuesOf(plain({ a: token('fontFamilies', [family, 'sans-serif']) }))).toEqual({ '--font-a': `${family}, sans-serif` });
+  });
+
   it('splits a typography token into its font and its size', () => {
     const file = plain({ h1: token('typography', { fontFamilies: ['Aboreto'], fontSizes: '12', fontWeights: '300' }), title: token('typography', '{h1}') });
 

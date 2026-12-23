@@ -51,20 +51,20 @@ describe('a Penpot board in code', () => {
     const out = plain('card')!;
 
     expect(out.markup).toBe(
-      ['<div class="card">', '  <div class="dot"></div>', '  <svg class="icon" viewBox="0 0 10 10" fill="none">', '    <path d="M0,0L10,10C5,12,2,11,0,10Z" fill="#0000ff" />', '  </svg>', '</div>'].join('\n')
+      ['<div class="card-card">', '  <div class="dot-card"></div>', '  <svg class="icon-card" viewBox="0 0 10 10" fill="none">', '    <path d="M0,0L10,10C5,12,2,11,0,10Z" fill="#0000ff" />', '  </svg>', '</div>'].join('\n')
     );
-    expect(out.sheet?.css).toContain('.card {\n  position: relative;\n  width: 200px;\n  max-width: 100%;\n  height: 100px;\n  background-color: rgba(255, 0, 0, 0.5);\n  box-shadow: 0px 2px 4px 0px rgba(0, 0, 0, 0.25);\n  overflow: hidden;\n  opacity: 0.5;\n}');
-    expect(out.sheet?.css).toContain('.dot {\n  position: absolute;\n  left: 10px;\n  top: 10px;\n  transform: rotate(45deg);\n  width: 8px;\n  height: 8px;\n  background-color: #00ff00;\n  border-radius: 50%;\n}');
+    expect(out.sheet?.css).toContain('.card-card {\n  position: relative;\n  width: 200px;\n  max-width: 100%;\n  height: 100px;\n  background-color: rgba(255, 0, 0, 0.5);\n  box-shadow: 0px 2px 4px 0px rgba(0, 0, 0, 0.25);\n  overflow: hidden;\n  opacity: 0.5;\n}');
+    expect(out.sheet?.css).toContain('.dot-card {\n  position: absolute;\n  left: 10px;\n  top: 10px;\n  transform: rotate(45deg);\n  width: 8px;\n  height: 8px;\n  background-color: #00ff00;\n  border-radius: 50%;\n}');
     expect(penpotScene(FILE, 'card')?.leftOut).toBe(1);
   });
 
   it('writes a grid with its tracks, gaps and padding', () => {
-    expect(plain('grid')?.sheet?.css).toContain('.grid {\n  display: grid;\n  grid-template-columns: 120px 1fr;\n  grid-template-rows: auto;\n  column-gap: 12px;\n  padding: 4px 8px 4px 8px;\n  width: 300px;\n  max-width: 100%;\n  height: 100px;\n}');
+    expect(plain('grid')?.sheet?.css).toContain('.grid-grid {\n  display: grid;\n  grid-template-columns: 120px 1fr;\n  grid-template-rows: auto;\n  column-gap: 12px;\n  padding: 4px 8px 4px 8px;\n  width: 300px;\n  max-width: 100%;\n  height: 100px;\n}');
     expect(plain('grid')?.sheet?.css).toContain('font-weight: 700;\n  font-style: italic;');
   });
 
   it('finds nothing to write in a board of hidden layers, and no board that is not there', () => {
-    expect(penpotScene(FILE, 'empty')).toEqual({ nodes: [], leftOut: 0 });
+    expect(penpotScene(FILE, 'empty')).toEqual({ nodes: [], leftOut: 0, sheetId: 'empty' });
     expect(penpotScene(FILE, 'nope')).toBeNull();
   });
 
