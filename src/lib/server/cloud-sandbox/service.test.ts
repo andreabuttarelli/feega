@@ -104,6 +104,15 @@ describe('opening a sandbox', () => {
     expect(provider.calls.find((call) => call.op === 'create')!.args).toEqual(expect.objectContaining({ baseSnapshotId: 'snap_base' }));
   });
 
+  it('starts the watcher that tells the server when the work settled', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox(deps, input());
+
+    const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
+  });
+
   it('creates 2 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
     const { deps, provider } = setup();
 
@@ -549,7 +558,7 @@ describe('stopping with the save-out function', () => {
 
     await openSandbox(deps, input({ sha: 'abc123' }));
 
-    expect(JSON.stringify(provider.calls.filter((call) => call.op === 'run').at(-1)!.args)).toContain('tarball/def456');
+    expect(provider.calls.filter((call) => call.op === 'run').some((call) => JSON.stringify(call.args).includes('tarball/def456'))).toBe(true);
   });
 
   it('keeps the machine on when the credits run out and the work could not be saved out', async () => {
@@ -1077,6 +1086,7 @@ describe('reopening a stopped machine that kept its disk', () => {
     const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
     expect(scripts.some((script) => script.includes('npm install --prefix /vercel/feegahost') && script.includes('feega@0.5.9'))).toBe(true);
     expect(scripts.some((script) => script.includes('nohup node'))).toBe(true);
+    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
   });
 
   it('removes and creates again on a provider whose stop loses the disk', async () => {

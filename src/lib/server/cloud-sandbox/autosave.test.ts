@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_GAP_MS, QUIET_MS, TICK_MS, Verdict, autosaveTick, freshAutosave, memorySaved, observe, resumeShaOf, BACKOFF_BASE_MS, type SavedWork, type TickContext } from './autosave';
+import { MAX_GAP_MS, QUIET_MS, TICK_MS, Urgency, Verdict, autosaveTick, freshAutosave, memorySaved, observe, resumeShaOf, BACKOFF_BASE_MS, type SavedWork, type TickContext } from './autosave';
 import { Clashed } from './clash';
 import { GithubRefusal, GithubRefused } from './save-out';
 import { fakeBox } from './testing/fake-box';
@@ -21,6 +21,18 @@ describe('when to autosave', () => {
 
     expect(observe(state, 'tree1', T0 + QUIET_MS - 1).verdict).toBe(Verdict.Wait);
     expect(observe(state, 'tree1', T0 + 1_000 + QUIET_MS).verdict).toBe(Verdict.Save);
+  });
+
+  it('saves a change that has not been quiet yet when the machine says things settled', () => {
+    const state = observe(freshAutosave('tree0', T0), 'tree1', T0 + 1_000).state;
+
+    expect(observe(state, 'tree1', T0 + 2_000, Urgency.Now).verdict).toBe(Verdict.Save);
+  });
+
+  it('still waits out a backoff after a refusal, although the machine says things settled', () => {
+    const state = { ...freshAutosave('tree0', T0), retryAtMs: T0 + 30_000 };
+
+    expect(observe(state, 'tree1', T0 + 2_000, Urgency.Now).verdict).toBe(Verdict.Wait);
   });
 
   it('saves at the latest when the gap runs out although changes go on', () => {
