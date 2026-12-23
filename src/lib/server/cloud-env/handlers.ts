@@ -14,7 +14,7 @@ export type Context = { db: () => SupabaseClient };
 
 type Opened = { db: SupabaseClient; userId: string; orgId: string; repo: string | null; name: string };
 
-export type SendContext = Context & { tickets: () => TicketStore; secret: string | undefined; nowMs: () => number };
+export type SendContext = Context & { tickets: () => TicketStore; enabled: boolean; secret: string | undefined; nowMs: () => number };
 
 const KEY = 'key';
 const FULL = 'too_many';
@@ -107,7 +107,7 @@ export async function mintHandler(request: Request, projectId: string, ctx: Send
   if (found instanceof Response) {
     return found;
   }
-  if (!ctx.secret) {
+  if (!ctx.secret || !ctx.enabled) {
     return answer({ error: NOT_CONFIGURED }, Http.Unavailable);
   }
 
@@ -123,7 +123,7 @@ export async function mintHandler(request: Request, projectId: string, ctx: Send
 
 export async function sendHandler(request: Request, ctx: SendContext): Promise<Response> {
   const body = await bodyOf(request);
-  const claims = ctx.secret && typeof body.code === 'string' ? await readSend(body.code, ctx.secret, ctx.nowMs()) : null;
+  const claims = ctx.secret && ctx.enabled && typeof body.code === 'string' ? await readSend(body.code, ctx.secret, ctx.nowMs()) : null;
   if (!claims) {
     return answer({ error: INVALID_CODE }, Http.BadRequest);
   }

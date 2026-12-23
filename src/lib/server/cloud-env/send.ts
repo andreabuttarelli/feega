@@ -4,6 +4,8 @@ import { readCode, signCode, type Scheme } from '$lib/server/signed-code';
 
 const MINUTE_MS = 60_000;
 
+export const keysSendOn = (value: string | undefined): boolean => value === 'on';
+
 export const SEND_TTL_MS = 10 * MINUTE_MS;
 
 const SCHEME: Scheme = { prefix: 'fks_', domain: 'feega-keys-send:', ttlMs: SEND_TTL_MS };
