@@ -7,7 +7,7 @@ import { openPhone } from './phone-kit.mts';
 const HERO = '<img id="hero" alt="" width="240" height="120" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27240%27 height=%27120%27%3E%3Crect width=%27240%27 height=%27120%27 fill=%27%23ff5100%27/%3E%3C/svg%3E" />';
 const PAGE = 'src/routes/+page.svelte';
 const withHero = (root: string) => writeFileSync(join(root, PAGE), readFileSync(join(root, PAGE), 'utf8').replace('<ArrowRight size={32} />', `${HERO}\n    <ArrowRight size={32} />`));
-const { panel, page, shot, inPage, errors, screen, engine, root } = await openPhone(withHero);
+const { panel, page, shot, inPage, errors, screen, engine, root } = await openPhone(undefined, withHero);
 const PAGE_FILE = join(root, PAGE);
 const written = () => readFileSync(PAGE_FILE, 'utf8');
 const TARGET_PX = 44;
