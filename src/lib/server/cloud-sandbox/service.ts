@@ -112,7 +112,7 @@ export enum Readiness {
   NoApp = 'ready-no-app'
 }
 
-export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null; opening: Opening | null };
+export type Status = { capStopsAtMs: number | null; stoppedByCap: boolean; saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null; opening: Opening | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -491,7 +491,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   const nowMs = deps.nowMs();
   const name = row ? successorOf(input.orgId, input.project.id, row.providerName) : nameOf(input.orgId, input.project.id);
   const claimed = row
-    ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0 })
+    ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0, capStopAtMs: null })
     : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
@@ -1012,13 +1012,13 @@ async function openingOf(deps: Deps, row: SandboxRow, app: AppStatus | null): Pr
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
+    return { capStopsAtMs: null, stoppedByCap: false, state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
   const running = row.state === SandboxState.Running;
   if (running && (await hostMissing(deps, row))) {
-    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
+    return { capStopsAtMs: null, stoppedByCap: false, state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
   if (running && row.shareSessionId) {
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
@@ -1028,7 +1028,7 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   const app = running ? await readApp(deps, row) : null;
   const opening = await openingOf(deps, row, app);
 
-  return { opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
+  return { capStopsAtMs: SERVING_STATES.includes(row.state) ? row.capStopAtMs : null, stoppedByCap: row.state === SandboxState.Stopped && row.capStopAtMs !== null, opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

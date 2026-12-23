@@ -2,6 +2,11 @@ import { json } from '@sveltejs/kit';
 import { Caller, machineCallerOf, type MachineAuth } from './machine-auth';
 import { activity, type Deps } from './service';
 
+export enum StopBecause {
+  Idle = 'idle',
+  Cap = 'cap'
+}
+
 export enum LeaseMode {
   Use = 'use',
   Peek = 'peek'
@@ -40,7 +45,11 @@ export async function leaseHandler(request: Request, { auth, deps }: Ports): Pro
   }
 
   const after = await deps.store.byProject(row.projectId);
-  const deadlineMs = after?.deadlineAtMs ?? null;
+  const capMs = after?.capStopAtMs ?? null;
+  const idleMs = after?.deadlineAtMs ?? null;
+  if (capMs !== null) {
+    return json({ stopsInMs: Math.max(0, capMs - deps.nowMs()), because: StopBecause.Cap });
+  }
 
-  return json({ stopsInMs: deadlineMs === null ? null : Math.max(0, deadlineMs - deps.nowMs()) });
+  return json({ stopsInMs: idleMs === null ? null : Math.max(0, idleMs - deps.nowMs()), because: StopBecause.Idle });
 }

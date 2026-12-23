@@ -239,7 +239,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     keysCode: (project: string, names: string[]) => call<{ code: string; expiresAtMs: number }>(Verb.Post, `/projects/${project}/env/send-code`, { names }),
     keysOpen: (code: string, repo: string) => call<{ project: string; names: string[] }>(Verb.Post, '/keys-send', { code, repo }),
     keysSend: (code: string, repo: string, vars: { key: string; value: string }[]) => call<{ names: string[] }>(Verb.Post, '/keys-send', { code, repo, vars }),
-    lease: (mode: 'use' | 'peek') => call<{ stopsInMs: number | null }>(Verb.Post, '/me/lease', { mode }),
+    lease: (mode: 'use' | 'peek') => call<{ stopsInMs: number | null; because?: 'idle' | 'cap' }>(Verb.Post, '/me/lease', { mode }),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
     removeMember: (id: string, userId: string) => call<unknown>(Verb.Delete, `/sessions/${id}/members/${userId}`),
     heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),

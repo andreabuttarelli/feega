@@ -33,6 +33,8 @@ Feega Cloud opens a project in a remote sandbox on every device, a computer or a
 
 When the sandbox is not available, for example because of a usage limit or maintenance, the project opens in the browser as before. To choose, add `?runtime=browser` to the project address to run in the browser, or `?runtime=sandbox` to run in the sandbox.
 
+When your team reaches its usage limit while a machine is running, the editor says so ten minutes ahead and the machine sleeps after Feega saves your work. The project page explains why it stopped when you come back.
+
 ## Restart the app
 
 Click the status dot left of the address bar, the same menu as in the editor on your computer:

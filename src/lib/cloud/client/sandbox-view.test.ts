@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, SLOW_PHASE_MS, bootOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
+import { Action, Phase, SLOW_PHASE_MS, bootOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
 import { AUTO_RETRIES, Step, RETRY_WAIT_MS, nextStepOf, opensOnArrival, startsByItself } from './sandbox-open';
 
 const MEMBER = { warnInMs: null, member: true } as const;
@@ -143,5 +143,28 @@ describe('a phase that takes too long', () => {
 
     expect(view.phase).toBe(Phase.Slow);
     expect(view.message).toContain('starting the app');
+  });
+});
+
+describe('telling the person their team reached its limit', () => {
+  const NOW = Date.UTC(2026, 11, 24, 10, 0, 0);
+
+  it('warns a running machine with the time it will sleep', () => {
+    const notice = capNoticeOf({ state: 'running', capStopsAtMs: NOW + 8 * 60_000, stoppedByCap: false, nowMs: NOW });
+
+    expect(notice).toContain('Your team reached its usage limit');
+    expect(notice).toContain('stays on until');
+    expect(notice).toContain('once your work is safe');
+  });
+
+  it('says why a stopped machine is stopped', () => {
+    const notice = capNoticeOf({ state: 'stopped', capStopsAtMs: null, stoppedByCap: true, nowMs: NOW });
+
+    expect(notice).toContain('stopped because your team reached its usage limit');
+  });
+
+  it('says nothing about a machine the limit did not touch', () => {
+    expect(capNoticeOf({ state: 'running', capStopsAtMs: null, stoppedByCap: false, nowMs: NOW })).toBeNull();
+    expect(capNoticeOf({ state: 'stopped', capStopsAtMs: null, stoppedByCap: false, nowMs: NOW })).toBeNull();
   });
 });

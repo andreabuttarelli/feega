@@ -277,7 +277,7 @@ describe('an editor that reports use once a minute through the machine credentia
     const reply = await (await send(LeaseMode.Peek)).json();
 
     expect((await w.store.byProject(PROJECT))!.deadlineAtMs).toBe(before);
-    expect(reply).toEqual({ stopsInMs: before! - w.clock.nowMs });
+    expect(reply).toEqual({ stopsInMs: before! - w.clock.nowMs, because: 'idle' });
   });
 
   it('answers a use with the new time left', async () => {
@@ -288,7 +288,20 @@ describe('an editor that reports use once a minute through the machine credentia
 
     const reply = await (await send(LeaseMode.Use)).json();
 
-    expect(reply).toEqual({ stopsInMs: IDLE_WINDOW_MS });
+    expect(reply).toEqual({ stopsInMs: IDLE_WINDOW_MS, because: 'idle' });
+  });
+
+  it('tells the editor the team limit will stop the machine, and when', async () => {
+    const w = world();
+    await running(w);
+    const { send } = await editorOf(w);
+    const row = (await w.store.byProject(PROJECT))!;
+    await w.store.patch(row.id, [row.state], { capStopAtMs: NOW + 8 * MINUTE });
+    w.clock.nowMs = NOW + MINUTE;
+
+    const reply = await (await send(LeaseMode.Peek)).json();
+
+    expect(reply).toEqual({ stopsInMs: 7 * MINUTE, because: 'cap' });
   });
 
   it('refuses a credential for another sandbox and extends nothing', async () => {

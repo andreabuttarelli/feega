@@ -1717,7 +1717,7 @@ export type ViewMessage =
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
-  | { kind: ToView.StillThere; seconds: number | null }
+  | { kind: ToView.StillThere; seconds: number | null; because?: 'idle' | 'cap' }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }

@@ -12,7 +12,7 @@ const MIDNIGHT = Date.UTC(2026, 11, 6, 0, 0, 0);
 
 const session = (startedAtMs: number, stoppedAtMs: number | null, costMicros: number) => ({ startedAtMs, stoppedAtMs, costMicros });
 const action = (kind: ReconcileAction, atMs: number) => ({ id: `${kind}-${atMs}`, action: kind, providerName: 'fs-x', reason: 'r', atMs });
-const row = (over: Partial<SandboxRow>): SandboxRow => ({ id: 'row-1', orgId: 'org', projectId: 'p', provider: ProviderKind.Vercel, providerName: 'fs-x', region: 'fra1', repo: 'acme/shop', shareSessionId: null, state: SandboxState.Running, failedStage: null, baseSha: null, lockHash: null, hostVersion: 'feega@1', providerSessionId: null, creditsOutAtMs: null, createdBy: 'ada', createdAtMs: NOW - 3 * HOUR, startedAtMs: NOW - 3 * HOUR, stoppedAtMs: null, lastActivityAtMs: null, lastActivityBy: null, deadlineAtMs: null, snapshotBytes: null, ...over });
+const row = (over: Partial<SandboxRow>): SandboxRow => ({ id: 'row-1', orgId: 'org', projectId: 'p', provider: ProviderKind.Vercel, providerName: 'fs-x', region: 'fra1', repo: 'acme/shop', shareSessionId: null, state: SandboxState.Running, failedStage: null, baseSha: null, lockHash: null, hostVersion: 'feega@1', providerSessionId: null, creditsOutAtMs: null, capStopAtMs: null, createdBy: 'ada', createdAtMs: NOW - 3 * HOUR, startedAtMs: NOW - 3 * HOUR, stoppedAtMs: null, lastActivityAtMs: null, lastActivityBy: null, deadlineAtMs: null, snapshotBytes: null, ...over });
 
 describe('the sandbox stats', () => {
   it('sums the hours and the cost of today since midnight UTC and of the last seven days', () => {

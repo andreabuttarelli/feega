@@ -169,4 +169,25 @@ describe('the host side of the machine lease', () => {
 
     expect(warned).toEqual([]);
   });
+
+  it('says at once that the team limit will stop the machine, with the seconds left', async () => {
+    const reasons: (string | undefined)[] = [];
+    const warned: (number | null)[] = [];
+    let clock = 0;
+    const host = leaseHost({
+      now: () => clock,
+      report: async () => ({ stopsInMs: 8 * 60_000 - clock, because: 'cap' }),
+      warn: (seconds, because) => {
+        warned.push(seconds);
+        reasons.push(because);
+      }
+    });
+
+    await host.tick();
+    clock += 15_000;
+    await host.tick();
+
+    expect(warned).toEqual([465]);
+    expect(reasons).toEqual(['cap']);
+  });
 });
