@@ -1276,6 +1276,19 @@ describe('a failed resume after a rebuild that kept the old machine', () => {
   });
 });
 
+describe('a repository with capital letters in its name', () => {
+  it('opens, fetching the lowercase name, since GitHub names do not care about case', async () => {
+    const { deps, provider } = setup();
+
+    const opened = await openSandbox(deps, input({ project: { id: PROJECT, name: 'shop', repo: 'Acme/Shop-Web' } }));
+
+    const script = JSON.stringify(provider.calls.filter((call) => call.op === 'run').map((call) => call.args));
+    expect(opened.outcome).toBe(Outcome.Started);
+    expect(script).toContain('repos/acme/shop-web/tarball');
+    expect(script).not.toContain('Acme');
+  });
+});
+
 describe('a running sandbox whose share session the relay has closed', () => {
   const running = async () => {
     const world = setup();

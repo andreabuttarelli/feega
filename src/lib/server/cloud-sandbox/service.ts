@@ -536,7 +536,10 @@ async function recordStart(deps: Deps, row: SandboxRow, sessionId: string | null
   await deps.store.book({ providerSessionId: sessionId, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs: nowMs, stoppedAtMs: null, stopReason: null, durationMs: null, activeCpuMs: null, ingressBytes: null, egressBytes: null, costMicros: 0, costIsWorstCase: true, reconciledAtMs: null });
 }
 
-export async function openSandbox(deps: Deps, input: OpenInput): Promise<Opened> {
+const lowercased = (input: OpenInput): OpenInput => ({ ...input, project: { ...input.project, repo: input.project.repo.toLowerCase() } });
+
+export async function openSandbox(deps: Deps, opening: OpenInput): Promise<Opened> {
+  const input = lowercased(opening);
   const why = REFUSAL_OF[availabilityOf(input.orgId, deps.env)];
   if (why) {
     return refused(why);
