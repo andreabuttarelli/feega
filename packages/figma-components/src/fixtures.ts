@@ -56,7 +56,7 @@ export function designSystem(): FigmaFile {
   };
   const icon: FigmaNode = {
     ...frame('3:1', 'Icon', { type: 'COMPONENT', layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', absoluteBoundingBox: { x: 0, y: 0, width: 16, height: 16 } }),
-    children: [{ id: '3:2', name: 'Vector', type: 'VECTOR', absoluteBoundingBox: { x: 2, y: 2, width: 12, height: 12 } }]
+    children: [{ id: '3:2', name: 'Vector', type: 'VECTOR', fillGeometry: [{ path: 'M2 2L14 2L14 14L2 14Z', windingRule: 'NONZERO' }], fills: [solid('#111827')], absoluteBoundingBox: { x: 2, y: 2, width: 12, height: 12 } }]
   };
   const card: FigmaNode = {
     ...frame('4:1', 'Card', { type: 'COMPONENT', layoutMode: 'VERTICAL', itemSpacing: 12, paddingLeft: 20, paddingRight: 20, paddingTop: 20, paddingBottom: 20, cornerRadius: 12, fills: [solid('#ffffff')], strokes: [solid('#e5e7eb')], strokeWeight: 1, effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.1 }, offset: { x: 0, y: 4 }, radius: 12, spread: 0 }], componentPropertyDefinitions: { 'Title#4:5': { type: 'TEXT', defaultValue: 'Pro plan' } } }),
@@ -130,5 +130,40 @@ export function messyFile(): FigmaFile {
     document: { id: '0:0', name: 'Document', type: 'DOCUMENT', children: [{ id: '0:1', name: 'Page', type: 'CANVAS', children: [toggleSet, badge, panel, { ...row('8:1', 'Button', { type: 'COMPONENT' }), children: [text('8:2', 'Save')] }] }] },
     components: { ...Object.fromEntries((toggleSet.children ?? []).map((child) => [child.id, { name: child.name, componentSetId: '5:0' }])), '6:1': { name: 'Badge' }, '7:1': { name: 'Panel' }, '8:1': { name: 'Button' } },
     componentSets: { '5:0': { name: 'Toggle' } }
+  };
+}
+
+export function extrasFile(): FigmaFile {
+  const action: FigmaNode = {
+    id: '9:1',
+    name: 'Action',
+    type: 'COMPONENT_SET',
+    componentPropertyDefinitions: {
+      Type: { type: 'VARIANT', defaultValue: 'Primary', variantOptions: ['Primary', 'Secondary'] },
+      'Label#9:9': { type: 'TEXT', defaultValue: 'Go' },
+      Density: { type: 'VARIANT', defaultValue: 'Tight', variantOptions: ['Tight', 'Loose'] }
+    },
+    children: ['Primary', 'Secondary'].flatMap((type, at) => ['Tight', 'Loose'].map((density, step) => ({ ...row(`9:${10 + at * 2 + step}`, `Type=${type}, Density=${density}`, { type: 'COMPONENT', fills: [solid(type === 'Primary' ? '#1d4ed8' : '#e5e7eb')] }), children: [text(`9:${10 + at * 2 + step}:t`, 'Go', { componentPropertyReferences: { characters: 'Label#9:9' } })] })))
+  };
+  const banner: FigmaNode = {
+    ...frame('9:30', 'Banner', {
+      type: 'COMPONENT',
+      layoutMode: 'HORIZONTAL',
+      paddingLeft: 24,
+      paddingRight: 24,
+      paddingTop: 24,
+      paddingBottom: 24,
+      fills: [{ type: 'IMAGE' }, { type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: [{ position: 0, color: { r: 0.11, g: 0.31, b: 0.85, a: 1 } }, { position: 1, color: { r: 0.98, g: 0.45, b: 0.09, a: 1 } }] }]
+    }),
+    children: [
+      { id: '9:31', name: 'Check', type: 'VECTOR', fillGeometry: [{ path: 'M1 8L6 13L15 3', windingRule: 'EVENODD' }, { path: 'M0 0 <script>', windingRule: 'NONZERO' }], fills: [solid('#ffffff')], absoluteBoundingBox: { x: 0, y: 0, width: 16, height: 16 } },
+      { id: '9:32', name: 'Cta', type: 'INSTANCE', componentId: '9:10', componentProperties: { Type: { type: 'VARIANT', value: 'Secondary' }, 'Label#9:9': { type: 'TEXT', value: 'Start' }, Density: { type: 'VARIANT', value: 'Loose' } } }
+    ]
+  };
+
+  return {
+    document: { id: '0:0', name: 'Document', type: 'DOCUMENT', children: [{ id: '0:1', name: 'Page', type: 'CANVAS', children: [action, banner] }] },
+    components: { ...Object.fromEntries((action.children ?? []).map((child) => [child.id, { name: child.name, componentSetId: '9:1' }])), '9:30': { name: 'Banner' } },
+    componentSets: { '9:1': { name: 'Action' } }
   };
 }

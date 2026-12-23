@@ -6,8 +6,9 @@ Importing from Figma brings real components, not flattened markup. Tokens import
 - Core: `packages/figma-components`, framework free, no app imports. Reads the Figma REST file JSON
   into a tree that keeps components, emits React (tsx) and Svelte 5, matches existing components.
 - Host: `inspect/src/host/figma-components.ts`, behind `feegaInspect.figmaComponents` (default off).
-  Not yet reachable from a command or the UI.
-
+  Not yet reachable from a command or the UI. Vectors are inline SVG, gradients are CSS, Link maps
+  property names and values (proposed, confirmed by the person, stored in the link). Image fills are
+  reported, not downloaded: that needs the Figma connection (PR 2).
 ## The tree
 `DesignComponent`: props (variant, boolean, text, swap), variants (axis values + root box), nodes
 (box, text, instance with overrides and swaps, slot). Values keep a token reference next to the literal
@@ -18,7 +19,6 @@ the same `[property, value]` declaration shape, so a Penpot reader can produce `
 - File read (`GET /v1/files/:key`): components, component sets, properties, styles. Any plan, with a token.
 - Variables (`boundVariables` names): Variables REST API, Enterprise only. Without it a bound value
   falls back to its fill style name, then to the literal. Resolved by `VariableNames` input.
-- Library components used but defined in another file: only readable if that file is shared with the token.
 
 ## Rules
 - Variant axes become typed props. `State` (hover, pressed, focus, disabled) becomes CSS states.
@@ -32,9 +32,8 @@ the same `[property, value]` declaration shape, so a Penpot reader can produce `
   allowlist and strict values, paths and fonts are matched against patterns, text is a JSON literal.
 
 ## Boards
-Each imported component becomes a component frame on a Board: the default variant as the frame, the other
-variants as a grid beside it, instances shown where the source used them. The frame is bound to the
-emitted file, so an edit in either place lands in the same source.
+Each imported component becomes a Board component frame: default variant as the frame, other variants
+in a grid beside it, bound to the emitted file so an edit in either place lands in the same source.
 
 ## UI steps
 1. Import dialog (existing Figma import dialog, new Components tab): list found components with a
@@ -52,5 +51,10 @@ layers) as proposed edits the user accepts. The agent never writes without the r
    read from the project's stylesheets.
 3. Import dialog UI (separate PR, whole-window shots).
 4. Boards component frames.
-5. Agent tools for names and clean up.
-6. Penpot reader feeding the same tree, after #4361 lands.
+5. Agent tools for names and clean up. 6. Penpot reader, after #4361 lands.
+
+## What the Penpot PR must provide
+
+A reader producing `DesignFile` (`src/tree.ts`): components with props, variants as axis values plus a
+root `BoxNode`, instances with props and swaps, `Value` literals with an optional token `ref`, vector
+paths as SVG path data. Whatever Penpot lacks becomes a warning.

@@ -8,6 +8,7 @@ export enum PropKind {
 export enum NodeKind {
   Box = 'box',
   Text = 'text',
+  Vector = 'vector',
   Instance = 'instance',
   Slot = 'slot'
 }
@@ -24,11 +25,15 @@ export type BoxNode = Shared & { kind: NodeKind.Box; decls: Decl[]; children: De
 
 export type TextNode = Shared & { kind: NodeKind.Text; decls: Decl[]; text: string; textBy?: string };
 
+export type VectorPath = { d: string; evenOdd: boolean };
+
+export type VectorNode = Shared & { kind: NodeKind.Vector; decls: Decl[]; width: number; height: number; fill: string; paths: VectorPath[] };
+
 export type InstanceNode = Shared & { kind: NodeKind.Instance; decls: Decl[]; componentId: string; props: Record<string, string | boolean>; swaps: Record<string, string> };
 
 export type SlotNode = Shared & { kind: NodeKind.Slot; prop: string };
 
-export type DesignNode = BoxNode | TextNode | InstanceNode | SlotNode;
+export type DesignNode = BoxNode | TextNode | VectorNode | InstanceNode | SlotNode;
 
 export type Variant = { values: Record<string, string>; root: BoxNode };
 

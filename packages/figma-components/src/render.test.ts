@@ -121,6 +121,18 @@ describe('emitted code compiles and renders like the design', () => {
     }, TIMEOUT_MS);
   }
 
+  it('Button with Tailwind 4 utilities renders like the expected button', async () => {
+    const { compile } = await import('@tailwindcss/node');
+    const emitted = planImport({ file: designSystem(), tokens: [], existing: [], links: {}, framework: Framework.React, styling: Styling.Tailwind, directory: '' }).files;
+    const html = await renderReact(dir, emitted, 'Button', 'variant="primary"');
+    const classes = [...emitted.map((file) => file.content).join('').matchAll(/className="([^"]*)"/g)].flatMap((found) => found[1]!.split(' '));
+    const css = (await compile('@tailwind utilities;', { base: process.cwd(), onDependency: () => undefined })).build(classes);
+    const expected = await shot(page(EXPECTED_CSS, expectedHtml(false)));
+
+    const actual = await shot(html.replace('<style>', `<style>${css}`));
+    expect(await differing(actual, expected)).toBeLessThanOrEqual(MAX_DIFFERING_PIXELS);
+  }, TIMEOUT_MS);
+
   it('Card imports Button in both frameworks and renders the override', async () => {
     const react = await renderReact(dir, files(Framework.React), 'Card', '');
     const svelte = await renderSvelte(dir, files(Framework.Svelte), 'Card', {});
