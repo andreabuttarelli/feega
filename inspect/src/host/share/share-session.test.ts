@@ -55,7 +55,7 @@ describe('shareSession', () => {
 
     await session.start('Landing', 'link');
 
-    expect(requests).toEqual([{ dir: '/work/My App', projectName: 'Landing', editorUrl: 'http://127.0.0.1:9/', appUrl: 'http://127.0.0.1:5173/', visibility: 'link' }]);
+    expect(requests).toEqual([{ dir: '/work/My App', projectName: 'Landing', editorUrl: 'http://127.0.0.1:9/', appUrl: 'http://127.0.0.1:5173/', appNow: expect.any(Function), visibility: 'link' }]);
     expect(posted[0]).toMatchObject({ state: ShareState.Starting, name: 'Landing' });
     expect(last()).toMatchObject({ state: ShareState.Live, url: 'https://abcdefghij.sessions.test', expiresAt: '2026-11-22T00:00:00Z' });
   });
