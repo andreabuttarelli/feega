@@ -78,7 +78,7 @@
     {#if progress.note}<p class="note" data-testid="boot-note" role="status">{progress.note}</p>{/if}
   </div>
 
-  <p class="leave" class:hidden={!leaveSafe} data-testid="boot-leave">you can leave, it keeps going</p>
+  <p class="leave" class:unsaid={!leaveSafe} data-testid="boot-leave">you can leave, it keeps going</p>
 </section>
 
 <style>
@@ -93,6 +93,7 @@
     background: #0b0b0b;
     color: #f1efe9;
     font-family: 'BDO Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: normal;
   }
 
   .back {
@@ -126,6 +127,7 @@
 
   h1 {
     margin: 0;
+    font-family: inherit;
     font-size: 38px;
     font-weight: 500;
     line-height: 1;
@@ -189,7 +191,7 @@
     font-size: 15.5px;
   }
 
-  .leave.hidden {
+  .leave.unsaid {
     visibility: hidden;
   }
 

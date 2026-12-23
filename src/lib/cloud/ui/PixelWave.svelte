@@ -7,7 +7,9 @@
   let { mood = WaveMood.Waiting }: Props = $props();
 
   const MS_PER_SECOND = 1000;
-  const MAX_DENSITY = 2;
+  const MAX_DENSITY = 3;
+  const WIDE_QUERY = '(min-width: 768px)';
+  const WIDE_SCALE = 1.6;
   const STILL_SECONDS = 3;
   const EYE_LEFT = 32;
   const EYE_RIGHT = 52;
@@ -82,7 +84,8 @@
       return;
     }
 
-    const density = Math.min(window.devicePixelRatio || 1, MAX_DENSITY);
+    const wide = matchMedia(WIDE_QUERY).matches;
+    const density = Math.min((window.devicePixelRatio || 1) * (wide ? WIDE_SCALE : 1), MAX_DENSITY);
     canvas.width = STAGE.width * density;
     canvas.height = STAGE.height * density;
     context.setTransform(density, 0, 0, density, 0, 0);
@@ -128,6 +131,15 @@
     height: 520px;
     margin-left: -195px;
     pointer-events: none;
+  }
+
+  @media (min-width: 768px) {
+    .stage {
+      transform: scale(1.6);
+      transform-origin: 50% 254px;
+      mask-image: radial-gradient(circle at 50% 254px, #000 70px, transparent 150px);
+      -webkit-mask-image: radial-gradient(circle at 50% 254px, #000 70px, transparent 150px);
+    }
   }
 
   canvas {
