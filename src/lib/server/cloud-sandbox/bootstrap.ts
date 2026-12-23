@@ -565,6 +565,12 @@ export function wakeProbe(): string {
   ].join('\n');
 }
 
+export const REBUILD_MARK = '/vercel/.feega-rebuild-of';
+
+export const rebuildMarkProbe = (): string => `cat ${REBUILD_MARK} 2>/dev/null || true`;
+
+export const clearRebuildMark = (): string => `rm -f ${REBUILD_MARK}`;
+
 export const HOST_FILE_MISSING = 42;
 
 const IMAGE_FILE = /^\/vercel\/.+\.tgz$/;
