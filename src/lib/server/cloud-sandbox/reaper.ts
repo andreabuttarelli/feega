@@ -8,7 +8,7 @@ import { RunState, type ProviderSandbox, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
 import { refreshCredentials } from './credential-delivery';
 import { Alert, tell } from './backstop';
-import { workIsSafe } from './saved-proof';
+import { Holder, holderOf } from './saved-proof';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
@@ -208,14 +208,14 @@ async function carriesProjectName(deps: Deps, box: ProviderSandbox | undefined, 
   }
 }
 
-async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: string, nowMs: number): Promise<{ second: boolean; proven: boolean }> {
+async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: string): Promise<{ second: boolean; proven: boolean }> {
   const projectId = box?.tags.project;
   const owner = projectId ? await deps.store.byProject(projectId) : null;
   if (!owner || owner.providerName === name || !namesOf(owner.orgId, owner.projectId).includes(name)) {
     return { second: false, proven: false };
   }
 
-  return { second: true, proven: workIsSafe((await deps.saved?.get(owner.projectId)) ?? null, nowMs) };
+  return { second: true, proven: holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None };
 }
 
 async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number): Promise<void> {
@@ -230,7 +230,7 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
       const box = boxes.get(name);
       const row = await deps.store.byName(name);
       const ageMs = box ? nowMs - box.createdAtMs : 0;
-      const { second, proven } = row === null ? await secondOf(deps, box, name, nowMs) : { second: false, proven: false };
+      const { second, proven } = row === null ? await secondOf(deps, box, name) : { second: false, proven: false };
       const matched = second || row !== null || ageMs < ORPHAN_DELETE_AFTER_MS ? true : await carriesProjectName(deps, box, name);
       const verdict = strayOf({ row, view: await deps.provider.view(name), ageMs, matched, second, proven });
       if (verdict !== Verdict.Keep) {
@@ -243,7 +243,8 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
 async function reapIdle(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
   for (const row of await deps.store.idle(nowMs - IDLE_DELETE_MS)) {
     await attempt(tally, row.providerName, async () => {
-      if (!workIsSafe((await deps.saved?.get(row.projectId)) ?? null, nowMs)) {
+      const holder = holderOf((await deps.saved?.get(row.projectId)) ?? null, row.lastActivityAtMs ?? 0);
+      if (holder === Holder.None) {
         (await tell(deps, row, Alert.NotSaved)) && (await noteReconcile(deps, ReconcileAction.KeepUnsaved, { row, providerName: row.providerName }, 'idle past the retention period, its work is not saved'));
 
         return;
@@ -253,6 +254,9 @@ async function reapIdle(deps: Deps, tally: Tally, nowMs: number): Promise<void> 
       await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed], SandboxState.Deleted);
       await noteReconcile(deps, ReconcileAction.DeleteIdle, { row, providerName: row.providerName }, 'idle for the retention period');
       tally.deleted++;
+      if (holder === Holder.Copy) {
+        await deps.alert?.(row, Alert.Removed);
+      }
     });
   }
 }

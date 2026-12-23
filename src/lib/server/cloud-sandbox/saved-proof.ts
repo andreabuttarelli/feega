@@ -1,13 +1,22 @@
-import { copyIsNewest } from './copy';
+import { copyIsNewest, copyMadeAtMs } from './copy';
 import type { SavedWork } from './autosave';
 
-export function workIsSafe(saved: SavedWork | null, nowMs: number): boolean {
+export enum Holder {
+  None = 'none',
+  Github = 'github',
+  Copy = 'copy'
+}
+
+export function holderOf(saved: SavedWork | null, lastActivityAtMs: number): Holder {
   if (!saved) {
-    return false;
+    return Holder.None;
+  }
+  if (saved.autosave.savedTree !== null && saved.autosave.savedTree === saved.autosave.seenTree) {
+    return Holder.Github;
+  }
+  if (saved.copy != null && copyIsNewest(saved) && copyMadeAtMs(saved.copy) >= lastActivityAtMs) {
+    return Holder.Copy;
   }
 
-  const onGithub = saved.autosave.savedTree !== null && saved.autosave.savedTree === saved.autosave.seenTree;
-  const inCopy = saved.copy != null && saved.copy.expiresAtMs > nowMs && copyIsNewest(saved);
-
-  return onGithub || inCopy;
+  return Holder.None;
 }
