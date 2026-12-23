@@ -22,7 +22,7 @@ const NAMES = ['PUBLIC_SUPABASE_URL', 'STRIPE_SECRET_KEY'];
 
 let tickets = memoryTickets();
 
-function world(role: string | null = 'owner', clock = { now: NOW }) {
+function world(role: string | null = 'owner', clock = { now: NOW }, enabled = true) {
   tickets = memoryTickets();
   mocks.db = fakeDb({
     team_projects: [
@@ -33,7 +33,7 @@ function world(role: string | null = 'owner', clock = { now: NOW }) {
   });
   const service = fakeVaultDb();
 
-  return { ctx: { db: () => service, tickets: () => tickets, secret: SECRET, nowMs: () => clock.now }, clock, table: () => service.mappings, vault: () => [...service.vault.values()] };
+  return { ctx: { db: () => service, tickets: () => tickets, enabled, secret: SECRET, nowMs: () => clock.now }, clock, table: () => service.mappings, vault: () => [...service.vault.values()] };
 }
 
 const post = (body: unknown) => new Request('https://oh.feega.app/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -53,6 +53,16 @@ describe('the code the keys dialog hands to an agent', () => {
     expect(reply.status).toBe(200);
     expect(await reply.json()).toEqual({ code: expect.stringMatching(/^fks_/), expiresAtMs: NOW + SEND_TTL_MS });
     expect(tickets.rows()).toHaveLength(1);
+  });
+
+  it('is not made while the keys send switch is off, so the dialog keeps its file prompt', async () => {
+    const { ctx } = world('owner', { now: NOW }, false);
+
+    const reply = await mintHandler(post({ names: NAMES }), PROJECT, ctx);
+
+    expect(reply.status).toBe(503);
+    expect(await reply.json()).toEqual({ error: 'not_configured' });
+    expect(tickets.rows()).toEqual([]);
   });
 
   it.each(['developer', 'viewer', null])('is refused to a %s', async (role) => {
@@ -92,6 +102,15 @@ describe('sending keys with a code', () => {
     expect(await reply.text()).not.toContain('supabase.co');
     expect(table()).toHaveLength(1);
     expect(vault()).toEqual(['https://x.supabase.co']);
+  });
+
+  it('is refused while the keys send switch is off, even a code made before', async () => {
+    const { ctx, table } = world('owner', { now: NOW }, false);
+
+    const reply = await sendHandler(post({ code: await codeOf(), repo: REPO, vars: [{ key: 'PUBLIC_SUPABASE_URL', value: 'x' }] }), ctx);
+
+    expect(reply.status).toBe(400);
+    expect(table()).toEqual([]);
   });
 
   it('writes once: the same code cannot send keys a second time', async () => {
