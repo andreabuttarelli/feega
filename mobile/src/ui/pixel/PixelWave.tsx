@@ -19,9 +19,9 @@ const pathOf = (rects: Float32Array): string => {
   return d;
 };
 
-export function PixelWave({ stage }: { stage: Stage }) {
+export function PixelWave({ stage, mood = WaveMood.Waiting }: { stage: Stage; mood?: WaveMood }) {
   const moving = useMoving();
-  const [wave] = useState(() => waveOf(WaveMood.Waiting, stage));
+  const [wave] = useState(() => waveOf(mood, stage));
   const [frame, setFrame] = useState<Frame>(() => wave.frame(STILL_SECONDS));
 
   useEffect(() => {

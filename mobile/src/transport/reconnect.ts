@@ -1,4 +1,5 @@
 import { ConnectionKind } from './connect';
+import { OwnerRefused } from './owner-claim';
 import { PairingLost } from './phone-auth';
 
 export enum Recovery {
@@ -58,7 +59,7 @@ export class Keeper {
 
         return;
       } catch (error) {
-        if (error instanceof PairingLost) {
+        if (error instanceof PairingLost || (error instanceof OwnerRefused && error.needsNewScan)) {
           this.ports.onState(LinkState.Repair, error.message);
 
           return;

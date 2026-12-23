@@ -26,9 +26,14 @@ const WHY: Record<string, string> = {
 
 const FALLBACK_WHY = 'This computer refused the connection.';
 
+const NEEDS_NEW_SCAN: ReadonlySet<string> = new Set(['unknown-device', 'device-required', 'bad-proof', 'bad-key']);
+
 export class OwnerRefused extends Error {
+  readonly needsNewScan: boolean;
+
   constructor(readonly reason: string) {
     super(WHY[reason] ?? FALLBACK_WHY);
+    this.needsNewScan = NEEDS_NEW_SCAN.has(reason);
   }
 }
 
