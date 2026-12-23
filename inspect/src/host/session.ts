@@ -28,6 +28,7 @@ import { collectionsHost } from './collections/collections-host';
 import { answer as answerBoards } from '../../../packages/boards/src/files';
 import { BOARDS_DIR } from '../../../packages/boards/src/model';
 import { fromBoardItem } from './item-edit';
+import { pagesFacts } from './figma-facts';
 
 const BOARD_SETTLE_MS = 1200;
 import { WRITING_OPS } from '../../../packages/md-collections/src/types';
@@ -2164,7 +2165,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
                 styling: (await stylingOf(appRootNow(), stylingChoice())) === Styling.Tailwind ? FigmaStyling.Tailwind : FigmaStyling.ScopedCss,
                 tokens: items.flatMap(({ token }) => (token ? [{ name: token.name, value: token.raw }] : [])),
                 rows: scan.rows,
-                read: (file) => readFile(join(appRootNow(), file), 'utf8').catch(() => '')
+                read: (file) => readFile(join(appRootNow(), file), 'utf8').catch(() => ''),
+                pages: pagesFacts({ routes: await routesNow(), boards: await readdir(join(root, BOARDS_DIR)).catch(() => []), srcApp: await access(join(appRootNow(), 'src/app')).then(() => true, () => false) })
               });
             },
             stored: async () => parseLinks(await readFile(join(appRootNow(), LINKS_FILE), 'utf8').catch(() => null)),
