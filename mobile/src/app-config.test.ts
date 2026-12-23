@@ -8,7 +8,7 @@ describe('app.json ios', () => {
     expect(ios.supportsTablet).toBe(false);
   });
 
-  it('leaves the export compliance answer to App Store Connect', () => {
-    expect(ios.infoPlist).not.toHaveProperty('ITSAppUsesNonExemptEncryption');
+  it('declares that the app uses only the encryption built into iOS', () => {
+    expect(ios.infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
   });
 });
