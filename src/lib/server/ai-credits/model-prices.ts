@@ -2,7 +2,7 @@ export type TokenUsage = { input: number; output: number; cacheRead: number; cac
 
 type Rates = { input: number; write5m: number; write1h: number; read: number; output: number };
 
-export type ModelPrice = Rates & { models: string[]; gateway: string; longPrompt?: Rates };
+export type ModelPrice = Rates & { models: string[]; gateway: string; longPrompt?: Rates; longPromptAbove?: number };
 
 export const MARKUP_PERCENT = 15;
 
@@ -35,20 +35,21 @@ export const isSold = (model: string): boolean => priceOf(model) !== undefined;
 const ratesFor = (price: ModelPrice, usage: TokenUsage): Rates => {
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite5m + usage.cacheWrite1h;
 
-  return price.longPrompt && prompt > LONG_PROMPT_TOKENS ? price.longPrompt : price;
+  return price.longPrompt && prompt > (price.longPromptAbove ?? LONG_PROMPT_TOKENS) ? price.longPrompt : price;
 };
 
-export function millicreditsFor(model: string, usage: TokenUsage): number | null {
-  const price = priceOf(model);
-  if (!price) {
-    return null;
-  }
-
+export function millicreditsAt(price: ModelPrice, usage: TokenUsage): number {
   const rates = ratesFor(price, usage);
   const microUsd = usage.input * rates.input + usage.output * rates.output + usage.cacheRead * rates.read + usage.cacheWrite5m * rates.write5m + usage.cacheWrite1h * rates.write1h;
   const marked = (microUsd * MILLICREDITS_PER_MICRO_USD * (PERCENT + MARKUP_PERCENT)) / PERCENT;
 
   return Math.max(0, Math.ceil(marked - ROUNDING_NOISE));
+}
+
+export function millicreditsFor(model: string, usage: TokenUsage): number | null {
+  const price = priceOf(model);
+
+  return price ? millicreditsAt(price, usage) : null;
 }
 
 export const creditsOfMillicredits = (millicredits: number): number => Math.ceil(millicredits / MILLICREDITS_PER_CREDIT);

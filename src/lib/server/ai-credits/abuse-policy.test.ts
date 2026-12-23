@@ -42,3 +42,15 @@ describe('the limits', () => {
     expect(MAX_OUTPUT_TOKENS).toBeGreaterThan(0);
   });
 });
+
+describe('models of other makers', () => {
+  const on = { FEEGA_AI_ENABLED: '1', AI_GATEWAY_API_KEY: 'k' };
+
+  it('are off unless FEEGA_AI_MODELS is all', async () => {
+    const { modelsOffered } = await import('./abuse-policy');
+
+    expect(modelsOffered(on)).toBe(false);
+    expect(modelsOffered({ ...on, FEEGA_AI_MODELS: 'all' })).toBe(true);
+    expect(modelsOffered({ FEEGA_AI_MODELS: 'all' })).toBe(false);
+  });
+});

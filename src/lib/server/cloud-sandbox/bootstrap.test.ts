@@ -345,6 +345,7 @@ describe('the base image setup', () => {
 
     expect(script).toContain('corepack enable');
     expect(script).toContain('npm i -g bun');
+    expect(script).toContain('npm i -g opencode-ai@1.19.6');
     expect(script).toContain(hostInstall('feega@0.5.9'));
     expect(() => execFileSync('bash', ['-n', '-c', script])).not.toThrow();
   });

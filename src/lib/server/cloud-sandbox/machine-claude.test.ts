@@ -52,7 +52,7 @@ describe.skipIf(!CLAUDE)('the real Claude Code on a Cloud machine, against a fak
     const holds: Hold[] = [];
     const settled: number[] = [];
     const ledger: Ledger = { balance: async () => 0, closeStale: async () => ({ settled: 0, released: 0, unbilledMillicredits: 0 }), progress: async () => undefined, grantCheckout: async () => true, reserve: async (hold) => (holds.push(hold), Reserve.Ok), markForwarded: async () => undefined, settle: async (_id, millicredits) => (settled.push(millicredits), millicredits), release: async () => undefined };
-    const deps: ProxyDeps = { ledger, send: model, upstream: { kind: UpstreamKind.Gateway, url: 'https://gateway.test', key: 'oidc-now' }, alert: async () => undefined, newId: () => `r${holds.length}`, buyUrl: 'https://x', user: 'u', wait: async () => undefined, full: async () => false };
+    const deps: ProxyDeps = { ledger, send: model, upstream: { kind: UpstreamKind.Gateway, url: 'https://gateway.test', key: 'oidc-now' }, alert: async () => undefined, newId: () => `r${holds.length}`, buyUrl: 'https://x', user: 'u', wait: async () => undefined, full: async () => false, catalogue: async () => undefined };
 
     const now = Date.now();
     const token = await mintCredential({ sbx: 's', org: 'o', sub: 'u' }, SECRET, now);

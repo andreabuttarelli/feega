@@ -50,7 +50,7 @@ async function machine() {
 
     return new Response(JSON.stringify({ id: 'msg_1', model: SONNET, content: [{ type: 'text', text: 'done' }], usage: { input_tokens: 1000, output_tokens: 500 } }), { headers: { 'content-type': 'application/json' } });
   };
-  const deps: ProxyDeps = { ledger: books, send: model as typeof fetch, upstream: { kind: UpstreamKind.Gateway, url: 'https://model.test', key: 'oidc-now' }, alert: async () => undefined, newId: () => `req-${books.holds.length}`, buyUrl: BUY_URL, user: 'user-1', wait: async () => undefined, full: async () => false };
+  const deps: ProxyDeps = { ledger: books, send: model as typeof fetch, upstream: { kind: UpstreamKind.Gateway, url: 'https://model.test', key: 'oidc-now' }, alert: async () => undefined, newId: () => `req-${books.holds.length}`, buyUrl: BUY_URL, user: 'user-1', wait: async () => undefined, full: async () => false, catalogue: async () => undefined };
 
   const controlPlane = (async (url: string, init: RequestInit) => {
     const request = new Request(url, init);

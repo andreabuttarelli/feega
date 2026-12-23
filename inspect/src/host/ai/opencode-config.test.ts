@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { openCodeEnv } from './opencode-config';
+
+const LEASE = { url: 'http://127.0.0.1:4321', secret: 'lease-secret' };
+
+describe('OpenCode behind the Feega relay', () => {
+  const env = openCodeEnv(LEASE);
+  const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+
+  it('has one provider, Feega, speaking chat completions to the relay with the lease secret', () => {
+    expect(Object.keys(config.provider)).toEqual(['feega']);
+    expect(config.provider.feega.npm).toBe('@ai-sdk/openai-compatible');
+    expect(config.provider.feega.options).toEqual({ baseURL: `${LEASE.url}/v1`, apiKey: LEASE.secret });
+  });
+
+  it('lists only the models of other makers, under their gateway ids', () => {
+    expect(Object.keys(config.provider.feega.models)).toEqual(['openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'google/gemini-4-neon', 'google/gemini-3.8-flash']);
+  });
+
+  it('reads nothing from the project and fetches nothing from the internet but the provider package', () => {
+    expect(env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1');
+    expect(env.OPENCODE_DISABLE_AUTOUPDATE).toBe('1');
+    expect(env.OPENCODE_DISABLE_MODELS_FETCH).toBe('1');
+    expect(config.autoupdate).toBe(false);
+  });
+
+  it('starts on the first model', () => {
+    expect(config.model).toBe('feega/openai/gpt-6.3-astra');
+  });
+});

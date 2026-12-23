@@ -7,7 +7,8 @@ export enum UpstreamKind {
 
 export enum Scope {
   Messages = 'messages',
-  Count = 'count'
+  Count = 'count',
+  Chat = 'chat'
 }
 
 export type Upstream = { kind: UpstreamKind; url: string; key: string };
@@ -24,7 +25,11 @@ type Rules = {
 const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_TOO_MANY = 429;
 
-const PINNED_GATEWAY_OPTIONS = { gateway: { only: ['anthropic'], zeroDataRetention: true, disallowPromptTraining: true } };
+const pinnedTo = (maker: string) => ({ gateway: { only: [maker], zeroDataRetention: true, disallowPromptTraining: true } });
+
+const MAKER_OF_CLAUDE = 'anthropic';
+
+const makerOf = (gatewayId: string): string => gatewayId.split('/')[0];
 
 export const UPSTREAMS: Record<UpstreamKind, Rules> = {
   [UpstreamKind.Anthropic]: {
@@ -36,11 +41,16 @@ export const UPSTREAMS: Record<UpstreamKind, Rules> = {
   [UpstreamKind.Gateway]: {
     url: 'https://ai-gateway.vercel.sh',
     headers: (key) => ({ authorization: `Bearer ${key}` }),
-    body: ({ providerOptions: _options, models: _fallbacks, ...body }, scope) => ({
-      ...body,
-      model: gatewayIdOf(String(body.model)) ?? body.model,
-      ...(scope === Scope.Messages && { providerOptions: PINNED_GATEWAY_OPTIONS })
-    }),
+    body: ({ providerOptions: _options, models: _fallbacks, ...body }, scope) => {
+      const model = gatewayIdOf(String(body.model)) ?? String(body.model);
+
+      return {
+        ...body,
+        model,
+        ...(scope === Scope.Messages && { providerOptions: pinnedTo(MAKER_OF_CLAUDE) }),
+        ...(scope === Scope.Chat && { providerOptions: pinnedTo(makerOf(model)), ...(body.stream === true && { stream_options: { include_usage: true } }) })
+      };
+    },
     outOfFunds: new Set([HTTP_PAYMENT_REQUIRED, HTTP_TOO_MANY])
   }
 };

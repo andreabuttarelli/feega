@@ -21,3 +21,8 @@ type Env = Record<string, string | undefined>;
 const GATEWAY_AUTH_VARS = [KEY_VAR, 'AI_GATEWAY_API_KEY', 'VERCEL_OIDC_TOKEN', 'VERCEL'];
 
 export const aiOffered = (env: Env): boolean => ON_VALUES.includes((env[SWITCH_VAR] ?? '').toLowerCase()) && GATEWAY_AUTH_VARS.some((name) => Boolean(env[name]));
+
+const MODELS_VAR = 'FEEGA_AI_MODELS';
+const ALL_MAKERS = 'all';
+
+export const modelsOffered = (env: Env): boolean => aiOffered(env) && env[MODELS_VAR] === ALL_MAKERS;
