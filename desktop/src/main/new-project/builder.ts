@@ -65,7 +65,14 @@ export const builder = ({ catalog, ports, agent, open }: BuilderDeps): Builder =
     }
     const existed = existsSync(dir);
     const designed: ScaffoldPorts = { ...base, write: (target, files) => base.write(target, withDesign(stack, plan.look, files)) };
-    const progress = (step: Step, line = '') => (step === Step.Install ? onLine({ ...INSTALLING, detail: line }) : step === Step.Files && onLine(SETTING_UP));
+    const progress = (step: Step, line = '') => {
+      if (step === Step.Install) {
+        onLine({ ...INSTALLING, detail: line });
+      }
+      if (step === Step.Files) {
+        onLine(SETTING_UP);
+      }
+    };
 
     const made = await scaffoldProject({ parent: plan.folder, stack, template: Template.Blank, name: plan.name, catalog: await catalog() }, designed, progress);
     if (!made.ok || signal.aborted) {

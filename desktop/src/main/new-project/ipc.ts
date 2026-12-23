@@ -1,7 +1,7 @@
 import type { BuildLine, BuildPlan, BuildResult, Builder, DetectedAgent, Look, LookMaker, LookRequest, MakerEvent } from '../../../../packages/home-ui/src/new-project/model';
 import { Channel } from '../types';
 
-export type NewProjectPush = { id: number; event: MakerEvent | { kind: 'line'; line: BuildLine } };
+export type NewProjectPush = { id: number; event: MakerEvent | { kind: 'line'; line: BuildLine } | { kind: 'end' } };
 
 export type NewProjectDeps = {
   maker: LookMaker;
@@ -23,6 +23,7 @@ export function registerNewProject(handle: Handle, { maker, builder, agents, pus
       return await work(control.signal);
     } finally {
       running.delete(id);
+      push({ id, event: { kind: 'end' } });
     }
   };
 

@@ -41,6 +41,18 @@ describe('hostPorts', () => {
     expect(second).toEqual([{ kind: 'failed', slot: 1, reason: FailReason.Timeout }]);
   });
 
+  it('hears events that arrive after the host answered', async () => {
+    const harness = setup();
+    const heard: MakerEvent[] = [];
+    const running = harness.ports.maker.make(request, 0, [0], (event) => heard.push(event), NEVER);
+    await Promise.resolve();
+    harness.emit({ id: harness.calls[0], event: { kind: 'failed', slot: 0, reason: FailReason.Timeout } });
+    harness.emit({ id: harness.calls[0], event: { kind: 'end' } });
+    await running;
+
+    expect(heard).toEqual([{ kind: 'failed', slot: 0, reason: FailReason.Timeout }]);
+  });
+
   it('tells the host to cancel when the signal aborts', async () => {
     const control = new AbortController();
     const harness = setup({ make: () => new Promise<void>(() => undefined) });
@@ -57,6 +69,7 @@ describe('hostPorts', () => {
     const plan = { source: Source.NewLook, look: looksFor(request.text, 0)[0] } as BuildPlan;
     const running = harness.ports.builder.build(plan, (line) => lines.push(line.text), NEVER);
     harness.emit({ id, event: { kind: 'line', line: { text: 'Setting up', detail: '', step: 1, steps: 4 } } });
+    harness.emit({ id, event: { kind: 'end' } });
 
     expect(await running).toEqual({ ok: false, reason: BuildFailure.FolderExists });
     expect(lines).toEqual(['Setting up']);

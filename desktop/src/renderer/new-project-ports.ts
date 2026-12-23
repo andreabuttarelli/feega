@@ -16,7 +16,9 @@ export function hostPorts(bridge: HostBridge): { maker: LookMaker; builder: Buil
   const listeners = new Map<number, Listener>();
   let next = 0;
 
-  bridge.onEvent(({ id, event }) => listeners.get(id)?.(event));
+  const ends = new Map<number, () => void>();
+
+  bridge.onEvent(({ id, event }) => (event.kind === 'end' ? ends.get(id)?.() : listeners.get(id)?.(event)));
 
   const call = async <T>(signal: AbortSignal, listener: Listener, run: (id: number) => Promise<T>): Promise<T> => {
     next += 1;
@@ -25,15 +27,21 @@ export function hostPorts(bridge: HostBridge): { maker: LookMaker; builder: Buil
     listeners.set(id, listener);
     signal.addEventListener('abort', cancel);
 
+    const ended = new Promise<void>((resolve) => ends.set(id, resolve));
+
     try {
-      return await run(id);
+      const result = await run(id);
+      await ended;
+
+      return result;
     } finally {
       signal.removeEventListener('abort', cancel);
       listeners.delete(id);
+      ends.delete(id);
     }
   };
 
-  const heard = (onEvent: (event: MakerEvent) => void): Listener => (event) => event.kind !== 'line' && onEvent(event);
+  const heard = (onEvent: (event: MakerEvent) => void): Listener => (event) => event.kind !== 'line' && event.kind !== 'end' && onEvent(event);
 
   const lines = (onLine: (line: BuildLine) => void): Listener => (event) => event.kind === 'line' && onLine(event.line);
 
