@@ -6,6 +6,7 @@
   import PageHead from '$lib/components/PageHead.svelte';
   import { Notice } from '$lib/components/ui/notice';
   import { TEAM_PATH } from '$lib/settings/paths';
+  import { MACHINES_PATH } from '$lib/app/nav';
   import { sectionEditable, SETTINGS_NAV, SETTINGS_SECTIONS } from '$lib/components/settings/platforms';
   import '$lib/styles/settings-shell.css';
 
@@ -28,6 +29,7 @@
         <a href={entry.href} aria-current={entry.section === activeSection ? 'page' : undefined}>{$_(entry.labelKey)}</a>
       {/each}
       <a href={TEAM_PATH}>{$_('app.account.team')}</a>
+      <a href={MACHINES_PATH}>{$_('app.account.advanced')}</a>
     </nav>
     {#if !editable}<Notice>View only: ask an admin of this organisation for edit access.</Notice>{/if}
     <div class="settings" inert={!editable}>

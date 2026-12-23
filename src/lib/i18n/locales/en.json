@@ -103,7 +103,6 @@
       "projects": "Projects",
       "links": "Links",
       "studios": "Studios",
-      "machines": "Machines",
       "team": "Team",
       "settings": "Settings",
       "download": "Download"
@@ -419,6 +418,7 @@
       "signOut": "Sign out",
       "billing": "Billing",
       "team": "Team",
+      "advanced": "Advanced",
       "tour": "Product tour"
     },
     "tour": {
@@ -476,7 +476,7 @@
       "visibility": { "link": "Anyone with the link", "org": "Collaborators" }
     },
     "machines": {
-      "title": "Machines",
+      "title": "Advanced: computers",
       "lead": "The computers your team shares, and who is using them.",
       "empty": "No shared computers yet. Add one above and your team can open your app from it.",
       "addTitle": "Add a computer",
