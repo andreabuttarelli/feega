@@ -2,7 +2,7 @@ import { APP_DIR } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { Clash } from './clash';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, GithubRefused, type Change, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
 import { pathspecExcludes } from './project-paths';
 import { holdBack, type Held } from './secrets';
 
@@ -123,6 +123,17 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
 }
 
+function errorOf(project: TickContext['project'], error: unknown): string {
+  if (!(error instanceof GithubRefused)) {
+    return error instanceof Error ? error.message : 'save failed';
+  }
+
+  const code = errorCodeOf(notSavedBy(error)) as string;
+  logRefused(project, code);
+
+  return code;
+}
+
 export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
   const { project, store, busy, nowMs, run } = ctx;
   if (busy.has(project.id)) {
@@ -144,7 +155,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     try {
       await store.put(project.id, await write(ctx, state, tree, previous));
     } catch (error) {
-      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof GithubRefused ? error.refusal : error instanceof Error ? error.message : 'save failed' });
+      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: errorOf(project, error) });
     }
 
     return Verdict.Save;

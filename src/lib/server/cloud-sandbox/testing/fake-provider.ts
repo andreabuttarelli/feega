@@ -127,6 +127,9 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const box = running(name);
       log('run', name, command);
       const script = command.args?.join(' ') ?? '';
+      if (script.includes('rm -f /vercel/.feega-stage')) {
+        box.stage = null;
+      }
       const stdout = script.includes('-newer') ? String(box.changes) : script.includes('.feega-stage') || script.includes('feega.pid') ? box.stage : script.includes('app_state') ? box.app : null;
 
       return { exitCode: 0, stdout: stdout ?? '', stderr: '' };

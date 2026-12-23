@@ -9,6 +9,8 @@ import { SandboxState } from './states';
 import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import { fakeProvider } from './testing/fake-provider';
+import { memorySaved } from './autosave';
+import { fakeGithub } from './testing/fake-github-write';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -124,6 +126,22 @@ describe('the reaper', () => {
 
     expect(tally.stopped).toBe(1);
     expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it('looks at the work of a machine before it stops that machine, in the same pass', async () => {
+    const world = setup();
+    await running(world);
+    world.deps.saved = memorySaved();
+    world.deps.github = async () => ({ ...fakeGithub(), baseEntries: async () => [] });
+    world.clock.nowMs = NOW + SANDBOX_TIMEOUT_MS + REAP_GRACE_MS + 1;
+    world.provider.calls.length = 0;
+
+    await reap(world.deps);
+
+    const looked = world.provider.calls.findIndex((call) => call.op === 'run' && JSON.stringify(call.args).includes('write-tree'));
+    const stopped = world.provider.calls.findIndex((call) => call.op === 'stop');
+    expect(looked).toBeGreaterThanOrEqual(0);
+    expect(looked).toBeLessThan(stopped);
   });
 
   it('leaves a running sandbox inside its deadline alone and keeps its relay session fresh', async () => {

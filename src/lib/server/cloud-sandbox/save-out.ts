@@ -10,7 +10,10 @@ export enum GithubRefusal {
 }
 
 export class GithubRefused extends Error {
-  constructor(readonly refusal: GithubRefusal) {
+  constructor(
+    readonly refusal: GithubRefusal,
+    readonly status?: number
+  ) {
     super(`GitHub refused: ${refusal}`);
   }
 }
@@ -58,7 +61,7 @@ export enum SaveOutcome {
 
 export type Saved = { outcome: SaveOutcome.Saved; branch: string; sha: string; pullUrl: string | null; pullError: string | null };
 
-export type NotSaved = { outcome: Exclude<SaveOutcome, SaveOutcome.Saved>; message: string };
+export type NotSaved = { outcome: Exclude<SaveOutcome, SaveOutcome.Saved>; message: string; status?: number };
 
 export type SaveResult = Saved | NotSaved;
 
@@ -90,7 +93,19 @@ const REFUSAL_OUTCOME: Record<GithubRefusal, Exclude<SaveOutcome, SaveOutcome.Sa
 
 export const refusalMessage = (refusal: GithubRefusal): string => MESSAGES[REFUSAL_OUTCOME[refusal]];
 
-const notSaved = (outcome: NotSaved['outcome']): NotSaved => ({ outcome, message: MESSAGES[outcome] });
+const notSaved = (outcome: NotSaved['outcome'], status?: number): NotSaved => ({ outcome, message: MESSAGES[outcome], ...(status !== undefined && { status }) });
+
+export const notSavedBy = (error: GithubRefused): NotSaved => notSaved(REFUSAL_OUTCOME[error.refusal], error.status);
+
+export const logRefused = (project: { id: string; orgId: string }, error: string): void => console.warn(JSON.stringify({ event: 'sandbox_save_refused', projectId: project.id, orgId: project.orgId, error }));
+
+export const errorCodeOf = (result: NotSaved): string | null => {
+  if (result.outcome === SaveOutcome.Nothing) {
+    return null;
+  }
+
+  return result.outcome === SaveOutcome.Failed && result.status !== undefined ? `${result.outcome}:${result.status}` : result.outcome;
+};
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX).replace(/-+$/, '') || 'work';
 
@@ -139,7 +154,7 @@ export async function saveWork(gh: GithubWrite, ask: SaveAsk): Promise<SaveResul
     return { outcome: SaveOutcome.Saved, branch, sha, ...(ask.pull ? await pullOf(gh, ask, branch) : { pullUrl: null, pullError: null }) };
   } catch (error) {
     if (error instanceof GithubRefused) {
-      return notSaved(REFUSAL_OUTCOME[error.refusal]);
+      return notSavedBy(error);
     }
 
     return notSaved(SaveOutcome.Failed);

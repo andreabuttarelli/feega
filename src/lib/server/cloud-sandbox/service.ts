@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -39,6 +39,7 @@ export type SharePort = {
   touch: (sid: string, nowMs: number) => Promise<void>;
   close: (sid: string, nowMs: number) => Promise<void>;
   closed?: (sid: string) => Promise<boolean>;
+  hostUp?: (sid: string) => Promise<boolean>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 
@@ -311,6 +312,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     return false;
   }
 
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', lastRunWipe()] });
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);
   const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
@@ -728,6 +730,14 @@ const readinessOf = (app: AppStatus | null): Readiness => (app?.state === 'down'
 
 const overdue = (deps: Deps, row: SandboxRow): boolean => deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) > STUCK_MS;
 
+async function hostMissing(deps: Deps, row: SandboxRow): Promise<boolean> {
+  if (!row.shareSessionId || !deps.shares.hostUp) {
+    return false;
+  }
+
+  return !(await deps.shares.hostUp(row.shareSessionId));
+}
+
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
   const stage = output === null ? null : stageOf(output);
@@ -746,7 +756,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   if (stage === Stage.Starting && row.state === SandboxState.Installing) {
     return (await deps.store.move(row.id, [SandboxState.Installing], SandboxState.Starting)) ?? row;
   }
-  if (!READY_STAGES.has(stage)) {
+  if (!READY_STAGES.has(stage) || (await hostMissing(deps, row))) {
     return row;
   }
 
@@ -784,6 +794,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
   const running = row.state === SandboxState.Running;
+  if (running && (await hostMissing(deps, row))) {
+    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
+  }
   if (running && row.shareSessionId) {
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
   }
