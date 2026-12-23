@@ -226,7 +226,17 @@
       padding: 16px 18px;
     }
 
+    .info {
+      flex-basis: 100%;
+    }
+
+    .status {
+      min-width: 0;
+    }
+
     .actions {
+      flex: 1;
+      flex-wrap: wrap;
       min-width: 0;
     }
   }
