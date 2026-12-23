@@ -13,6 +13,7 @@ const FRAMEWORK_BIN: Record<Framework, string | null> = {
   [Framework.Gatsby]: 'gatsby',
   [Framework.Angular]: 'ng',
   [Framework.Cra]: 'react-scripts',
+  [Framework.Expo]: 'expo',
   [Framework.Generic]: null
 };
 

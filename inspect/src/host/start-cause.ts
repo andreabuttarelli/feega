@@ -1,6 +1,7 @@
 export enum StartCause {
   NoPackage = 'no_package',
   NoScript = 'no_script',
+  MissingPackages = 'missing_packages',
   InstallFailed = 'install_failed',
   InstallCancelled = 'install_cancelled',
   InstallSkipped = 'install_skipped',

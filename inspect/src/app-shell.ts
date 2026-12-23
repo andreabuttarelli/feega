@@ -2,7 +2,8 @@ export enum AppShell {
   None = 'none',
   Capacitor = 'capacitor',
   Tauri = 'tauri',
-  Electron = 'electron'
+  Electron = 'electron',
+  Expo = 'expo'
 }
 
 export enum Opens {
@@ -17,21 +18,22 @@ export enum Writes {
 
 type Shell = Exclude<AppShell, AppShell.None>;
 
-type ShellRow = { label: string; packages: string[]; opens: Opens; writes: Writes; missing: RegExp };
+type ShellRow = { label: string; packages: string[]; marker: RegExp | null; opens: Opens; writes: Writes; missing: RegExp };
 
 const SHELLS: Record<Shell, ShellRow> = {
-  [AppShell.Capacitor]: { label: 'Capacitor', packages: ['@capacitor/core'], opens: Opens.Phone, writes: Writes.Base, missing: /plugin is not implemented on web|UNIMPLEMENTED/ },
-  [AppShell.Tauri]: { label: 'Tauri', packages: ['@tauri-apps/api', '@tauri-apps/cli'], opens: Opens.Full, writes: Writes.Frame, missing: /__TAURI|tauri-apps|reading 'invoke'|reading 'transformCallback'/ },
-  [AppShell.Electron]: { label: 'Electron', packages: ['electron', 'electron-vite'], opens: Opens.Full, writes: Writes.Frame, missing: /Cannot read properties of undefined|window\.electron|electronAPI|ipcRenderer/ }
+  [AppShell.Capacitor]: { label: 'Capacitor', packages: ['@capacitor/core'], marker: null, opens: Opens.Phone, writes: Writes.Base, missing: /plugin is not implemented on web|UNIMPLEMENTED/ },
+  [AppShell.Tauri]: { label: 'Tauri', packages: ['@tauri-apps/api', '@tauri-apps/cli'], marker: null, opens: Opens.Full, writes: Writes.Frame, missing: /__TAURI|tauri-apps|reading 'invoke'|reading 'transformCallback'/ },
+  [AppShell.Electron]: { label: 'Electron', packages: ['electron', 'electron-vite'], marker: null, opens: Opens.Full, writes: Writes.Frame, missing: /Cannot read properties of undefined|window\.electron|electronAPI|ipcRenderer/ },
+  [AppShell.Expo]: { label: 'Expo', packages: ['expo'], marker: /^app\.(json|config\.[cm]?[jt]s)$/, opens: Opens.Phone, writes: Writes.Base, missing: /Cannot find native module|requireNativeModule|TurboModuleRegistry|NativeModule|not available on web|not supported on web|isn't supported on web/ }
 };
 
 const rowOf = (shell: AppShell): ShellRow | null => (shell === AppShell.None ? null : SHELLS[shell]);
 
-export function shellOf(manifestText: string): AppShell {
+export function shellOf(manifestText: string, files: readonly string[]): AppShell {
   try {
     const { dependencies, devDependencies } = JSON.parse(manifestText) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
     const declared = new Set(Object.keys({ ...dependencies, ...devDependencies }));
-    const found = (Object.entries(SHELLS) as [Shell, ShellRow][]).find(([, row]) => row.packages.some((name) => declared.has(name)));
+    const found = (Object.entries(SHELLS) as [Shell, ShellRow][]).find(([, row]) => row.packages.some((name) => declared.has(name)) && (!row.marker || files.some((file) => row.marker!.test(file))));
 
     return found?.[0] ?? AppShell.None;
   } catch {

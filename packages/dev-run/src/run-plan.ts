@@ -7,6 +7,7 @@ export enum Framework {
   Gatsby = 'gatsby',
   Angular = 'angular',
   Cra = 'cra',
+  Expo = 'expo',
   Vite = 'vite',
   Generic = 'generic'
 }
@@ -20,6 +21,7 @@ export const FRAMEWORK_LABELS: Record<Framework, string> = {
   [Framework.Gatsby]: 'Gatsby',
   [Framework.Angular]: 'Angular',
   [Framework.Cra]: 'Create React App',
+  [Framework.Expo]: 'Expo',
   [Framework.Vite]: 'Vite',
   [Framework.Generic]: 'Web app'
 };
@@ -47,7 +49,8 @@ export enum NodeLine {
 export enum PlanRefusal {
   NoPackage = 'no_package',
   NoScript = 'no_script',
-  ChooseApp = 'choose_app'
+  ChooseApp = 'choose_app',
+  MissingPackages = 'missing_packages'
 }
 
 export type RepoFacts = { files: readonly string[]; texts: Readonly<Record<string, string>>; mtimes?: Readonly<Record<string, number>> };
@@ -75,22 +78,30 @@ const VITE_FLAGS: Flags = (l) => ['--host', l.host, '--port', String(l.port), '-
 const PORT_HOST_FLAGS: Flags = (l) => ['--port', String(l.port), '--host', l.host];
 const SHORT_FLAGS: Flags = (l) => ['-H', l.host, '-p', String(l.port)];
 const NO_FLAGS: Flags = () => [];
+const EXPO_FLAGS: Flags = (l) => ['--port', String(l.port), '--localhost'];
 
 const DEV_SCRIPTS = ['dev', 'start', 'serve'];
 
-type FrameworkRow = { needs: string[][]; config: RegExp | null; scripts: string[]; flags: Flags; port: number; bin: string[] | null };
+type FrameworkRow = { needs: string[][]; marker: RegExp | null; web: (declared: Set<string>) => string[]; config: RegExp | null; scripts: string[]; flags: Flags; port: number; bin: string[] | null };
+
+const NONE = () => [];
+
+const expoWeb = (declared: Set<string>) => ['react-dom', 'react-native-web', ...(declared.has('expo-router') ? [] : ['@expo/metro-runtime'])];
+
+const EXPO_MARKER = /^app\.(json|config\.[cm]?[jt]s)$/;
 
 const FRAMEWORKS: Record<Framework, FrameworkRow> = {
-  [Framework.SvelteKit]: { needs: [['@sveltejs/kit']], config: null, scripts: ['dev'], flags: VITE_FLAGS, port: 5173, bin: ['vite', 'dev'] },
-  [Framework.Nuxt]: { needs: [['nuxt']], config: /^nuxt\.config\.[cm]?[jt]s$/, scripts: ['dev'], flags: PORT_HOST_FLAGS, port: 3000, bin: ['nuxt', 'dev'] },
-  [Framework.Astro]: { needs: [['astro']], config: /^astro\.config\.[cm]?[jt]s$/, scripts: ['dev', 'start'], flags: PORT_HOST_FLAGS, port: 4321, bin: ['astro', 'dev'] },
-  [Framework.ReactRouter]: { needs: [['@react-router/dev'], ['@remix-run/dev', 'vite']], config: /^react-router\.config\.[cm]?[jt]s$/, scripts: ['dev'], flags: VITE_FLAGS, port: 5173, bin: ['react-router', 'dev'] },
-  [Framework.Next]: { needs: [['next']], config: /^next\.config\.[cm]?[jt]s$/, scripts: ['dev'], flags: SHORT_FLAGS, port: 3000, bin: ['next', 'dev'] },
-  [Framework.Gatsby]: { needs: [['gatsby']], config: /^gatsby-config\.[cm]?[jt]s$/, scripts: ['develop', 'dev', 'start'], flags: SHORT_FLAGS, port: 8000, bin: ['gatsby', 'develop'] },
-  [Framework.Angular]: { needs: [['@angular/cli']], config: /^angular\.json$/, scripts: ['start', 'dev'], flags: PORT_HOST_FLAGS, port: 4200, bin: ['ng', 'serve'] },
-  [Framework.Cra]: { needs: [['react-scripts']], config: null, scripts: ['start', 'dev'], flags: NO_FLAGS, port: 3000, bin: ['react-scripts', 'start'] },
-  [Framework.Vite]: { needs: [['vite'], ['electron-vite']], config: /^(electron\.)?vite\.config\.[cm]?[jt]s$/, scripts: ['dev', 'start'], flags: VITE_FLAGS, port: 5173, bin: ['vite'] },
-  [Framework.Generic]: { needs: [], config: null, scripts: DEV_SCRIPTS, flags: NO_FLAGS, port: 3000, bin: null }
+  [Framework.SvelteKit]: { needs: [['@sveltejs/kit']], marker: null, web: NONE, config: null, scripts: ['dev'], flags: VITE_FLAGS, port: 5173, bin: ['vite', 'dev'] },
+  [Framework.Nuxt]: { needs: [['nuxt']], marker: null, web: NONE, config: /^nuxt\.config\.[cm]?[jt]s$/, scripts: ['dev'], flags: PORT_HOST_FLAGS, port: 3000, bin: ['nuxt', 'dev'] },
+  [Framework.Astro]: { needs: [['astro']], marker: null, web: NONE, config: /^astro\.config\.[cm]?[jt]s$/, scripts: ['dev', 'start'], flags: PORT_HOST_FLAGS, port: 4321, bin: ['astro', 'dev'] },
+  [Framework.ReactRouter]: { needs: [['@react-router/dev'], ['@remix-run/dev', 'vite']], marker: null, web: NONE, config: /^react-router\.config\.[cm]?[jt]s$/, scripts: ['dev'], flags: VITE_FLAGS, port: 5173, bin: ['react-router', 'dev'] },
+  [Framework.Next]: { needs: [['next']], marker: null, web: NONE, config: /^next\.config\.[cm]?[jt]s$/, scripts: ['dev'], flags: SHORT_FLAGS, port: 3000, bin: ['next', 'dev'] },
+  [Framework.Gatsby]: { needs: [['gatsby']], marker: null, web: NONE, config: /^gatsby-config\.[cm]?[jt]s$/, scripts: ['develop', 'dev', 'start'], flags: SHORT_FLAGS, port: 8000, bin: ['gatsby', 'develop'] },
+  [Framework.Angular]: { needs: [['@angular/cli']], marker: null, web: NONE, config: /^angular\.json$/, scripts: ['start', 'dev'], flags: PORT_HOST_FLAGS, port: 4200, bin: ['ng', 'serve'] },
+  [Framework.Cra]: { needs: [['react-scripts']], marker: null, web: NONE, config: null, scripts: ['start', 'dev'], flags: NO_FLAGS, port: 3000, bin: ['react-scripts', 'start'] },
+  [Framework.Expo]: { needs: [['expo']], marker: EXPO_MARKER, web: expoWeb, config: null, scripts: [], flags: EXPO_FLAGS, port: 8081, bin: ['expo', 'start', '--web'] },
+  [Framework.Vite]: { needs: [['vite'], ['electron-vite']], marker: null, web: NONE, config: /^(electron\.)?vite\.config\.[cm]?[jt]s$/, scripts: ['dev', 'start'], flags: VITE_FLAGS, port: 5173, bin: ['vite'] },
+  [Framework.Generic]: { needs: [], marker: null, web: NONE, config: null, scripts: DEV_SCRIPTS, flags: NO_FLAGS, port: 3000, bin: null }
 };
 
 type ManagerRow = { lockfiles: string[]; bin: (version: string | null) => string[]; exec: string[]; install: string[]; noLockfile: string[]; separator: string[]; env: Record<string, string>; node: NodeLine | null };
@@ -139,7 +150,7 @@ const inDir = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
 export const lockfileFile = (path: string): boolean => Object.values(MANAGERS).some((m) => m.lockfiles.includes(baseOf(path)));
 
-export const planFile = (path: string): boolean => !SKIPPED.test(path) && (PLAN_NAMES.has(baseOf(path)) || Object.values(FRAMEWORKS).some((f) => f.config?.test(baseOf(path))));
+export const planFile = (path: string): boolean => !SKIPPED.test(path) && (PLAN_NAMES.has(baseOf(path)) || Object.values(FRAMEWORKS).some((f) => f.config?.test(baseOf(path)) || f.marker?.test(baseOf(path))));
 
 export const textsWanted = (files: readonly string[]): string[] => files.filter((f) => !SKIPPED.test(f) && (baseOf(f) === MANIFEST || VERSION_FILES.includes(baseOf(f)))).slice(0, MAX_MANIFESTS);
 
@@ -170,7 +181,7 @@ const namesIn = (files: readonly string[], dir: string) => new Set(files.filter(
 
 function frameworkOf(manifest: Manifest, names: Set<string>): Framework {
   const deps = new Set(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }));
-  const found = Object.entries(FRAMEWORKS).find(([, row]) => row.needs.some((all) => all.every((d) => deps.has(d))) || [...names].some((n) => row.config?.test(n)));
+  const found = Object.entries(FRAMEWORKS).find(([, row]) => (row.needs.some((all) => all.every((d) => deps.has(d))) && (!row.marker || [...names].some((n) => row.marker!.test(n)))) || [...names].some((n) => row.config?.test(n)));
   return (found?.[0] as Framework | undefined) ?? Framework.Generic;
 }
 
@@ -211,6 +222,15 @@ function appsOf(facts: RepoFacts, manifests: Map<string, Manifest>): string[] {
     })
     .map(([dir]) => dir)
     .sort();
+}
+
+const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+function missingWeb(manifest: Manifest, row: FrameworkRow): string | null {
+  const declared = new Set(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }));
+  const missing = row.web(declared).filter((name) => !declared.has(name));
+
+  return missing.length ? `Expo web needs ${listed(missing)}. Run: npx expo install ${missing.join(' ')}` : null;
 }
 
 const refused = (refusal: PlanRefusal, reason: string, apps: string[], framework?: Framework): PlanRefused => ({ ok: false, refusal, reason, apps, ...(framework ? { framework } : {}) });
@@ -329,6 +349,10 @@ export function runPlan(facts: RepoFacts, asked: string | null, listen: Listen, 
   const framework = frameworkOf(manifest, namesIn(facts.files, appDir));
   const row = FRAMEWORKS[framework];
   const script = scriptOf(manifest, framework, picked);
+  const unmet = missingWeb(manifest, row);
+  if (unmet) {
+    return { ...refused(PlanRefusal.MissingPackages, unmet, apps, framework), appDir };
+  }
   const installDir = workspace && root ? '' : appDir;
   const { manager, version, why, notice } = managerOf(facts, manifests, installDir);
   const inferred = script ? null : inferredBin(manifest, framework);

@@ -436,6 +436,7 @@ enum SignedVia {
 const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.NoPackage]: UsageKind.NoProject,
   [StartCause.NoScript]: UsageKind.FrameworkUnsupported,
+  [StartCause.MissingPackages]: UsageKind.DevServerFailed,
   [StartCause.InstallFailed]: UsageKind.DevServerFailed,
   [StartCause.InstallCancelled]: UsageKind.DevServerFailed,
   [StartCause.InstallSkipped]: UsageKind.DevServerFailed,
@@ -860,6 +861,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let welcomePhase: WelcomePhase | null = null;
   usage?.begin();
 
+  const shellAt = async (dir: string) => shellOf(await readFile(join(dir, 'package.json'), 'utf8').catch(() => ''), await readdir(dir).catch(() => []));
+
   async function postSettings() {
     const framework = running?.plan.framework ?? 'unknown';
     const styling = await stylingOf(root, stylingChoice());
@@ -868,7 +871,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       usage?.track(UsageKind.ProjectDetected, { styling: styling === Styling.Tailwind ? 'tailwind' : 'plain_css' });
     }
     awake.poke();
-    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling }, shell: shellOf(await readFile(join(root, running?.plan.appDir ?? '', 'package.json'), 'utf8').catch(() => '')) });
+    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling }, shell: await shellAt(join(root, running?.plan.appDir ?? '')) });
   }
 
   async function postSession() {

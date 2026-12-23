@@ -3,28 +3,42 @@ import { AppShell, Opens, Writes, nativeNotice, opensOf, shellOf, writesOf } fro
 
 const manifest = (dependencies: Record<string, string>) => JSON.stringify({ dependencies });
 
+const NO_FILES: string[] = [];
+
 describe('shellOf', () => {
   it.each([
     ['@capacitor/core', AppShell.Capacitor],
     ['@tauri-apps/api', AppShell.Tauri],
     ['electron-vite', AppShell.Electron]
   ])('knows %s', (name, shell) => {
-    expect(shellOf(manifest({ [name]: '1.0.0' }))).toBe(shell);
+    expect(shellOf(manifest({ [name]: '1.0.0' }), NO_FILES)).toBe(shell);
   });
 
   it('knows a shell declared as a dev dependency', () => {
-    expect(shellOf(JSON.stringify({ devDependencies: { electron: '41.0.0' } }))).toBe(AppShell.Electron);
+    expect(shellOf(JSON.stringify({ devDependencies: { electron: '41.0.0' } }), NO_FILES)).toBe(AppShell.Electron);
+  });
+
+  it.each([['app.json'], ['app.config.js'], ['app.config.ts']])('knows Expo with %s', (file) => {
+    expect(shellOf(manifest({ expo: '~54.0.0' }), [file, 'package.json'])).toBe(AppShell.Expo);
+  });
+
+  it('does not take expo for a shell without app.json or app.config', () => {
+    expect(shellOf(manifest({ expo: '~54.0.0' }), ['package.json'])).toBe(AppShell.None);
   });
 
   it('leaves a plain web project alone', () => {
-    expect(shellOf(manifest({ react: '19.0.0' }))).toBe(AppShell.None);
-    expect(shellOf('not json')).toBe(AppShell.None);
+    expect(shellOf(manifest({ react: '19.0.0' }), NO_FILES)).toBe(AppShell.None);
+    expect(shellOf('not json', NO_FILES)).toBe(AppShell.None);
   });
 });
 
 describe('opensOf', () => {
   it('opens a Capacitor app on the phone first', () => {
     expect(opensOf(AppShell.Capacitor)).toBe(Opens.Phone);
+  });
+
+  it('opens an Expo app on the phone first', () => {
+    expect(opensOf(AppShell.Expo)).toBe(Opens.Phone);
   });
 
   it('opens every other project full', () => {
@@ -35,6 +49,10 @@ describe('opensOf', () => {
 describe('writesOf', () => {
   it('writes a Capacitor edit to the base, since the phone is the app', () => {
     expect(writesOf(AppShell.Capacitor)).toBe(Writes.Base);
+  });
+
+  it('writes an Expo edit to the base, since the phone is the app', () => {
+    expect(writesOf(AppShell.Expo)).toBe(Writes.Base);
   });
 
   it('follows the frame in every other project', () => {

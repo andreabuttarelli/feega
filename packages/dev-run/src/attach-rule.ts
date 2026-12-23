@@ -23,6 +23,7 @@ export const ATTACH_RULE: Record<Framework, Row> = {
   [Framework.Gatsby]: ALLOWED,
   [Framework.Angular]: ALLOWED,
   [Framework.Cra]: ALLOWED,
+  [Framework.Expo]: ALLOWED,
   [Framework.Vite]: ALLOWED,
   [Framework.Generic]: ALLOWED
 };

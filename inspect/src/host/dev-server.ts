@@ -24,6 +24,7 @@ import { killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
 import { firstReply } from './first-reply';
+import { firstBundle } from './first-bundle';
 import { until, type Probes, type Watched } from './ready';
 import { stampedDev } from './stamped-dev';
 import { scriptOfCommand } from './first-run';
@@ -57,7 +58,12 @@ const LAUNCH: Record<Framework, Launch> = {
   [Framework.Gatsby]: Launch.Script,
   [Framework.Angular]: Launch.Script,
   [Framework.Cra]: Launch.Script,
+  [Framework.Expo]: Launch.Script,
   [Framework.Generic]: Launch.Script
+};
+
+const WARMUPS: Partial<Record<Framework, (url: string) => Promise<void>>> = {
+  [Framework.Expo]: firstBundle
 };
 
 export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: () => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
@@ -262,7 +268,8 @@ export type Refused = { refused: string; apps?: string[]; scripts?: string[]; ru
 const PLAN_CAUSES: Record<PlanRefusal, StartCause | undefined> = {
   [PlanRefusal.NoPackage]: StartCause.NoPackage,
   [PlanRefusal.NoScript]: StartCause.NoScript,
-  [PlanRefusal.ChooseApp]: StartCause.ChooseApp
+  [PlanRefusal.ChooseApp]: StartCause.ChooseApp,
+  [PlanRefusal.MissingPackages]: StartCause.MissingPackages
 };
 
 const FAILURE_CAUSES: Record<Failure, StartCause> = {
@@ -462,6 +469,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   }
   const opened = await reachableLoopback(ready);
   hooks.log(`feega: started the dev server on ${opened}\n`);
+  await WARMUPS[planned.framework]?.(opened);
   const reply = await replyOf(opened);
   if (reply && answersAsApi(reply.status, reply.type)) {
     stopGroup(child);
