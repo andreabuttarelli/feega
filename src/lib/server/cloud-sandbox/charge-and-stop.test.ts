@@ -9,7 +9,7 @@ const NOW = 10_000_000_000;
 
 const row = (over: Partial<SandboxRow> = {}) => ({ id: 's1', orgId: 'o1', creditsOutAtMs: null, ...over }) as SandboxRow;
 
-const empty: Charging = { running: async () => [{ id: 's1', orgId: 'o1', provider: 'vercel' as never, startedAtMs: NOW - MINUTE_MS, chargedMinutes: 0 }], markCharged: async () => undefined, reserve: async () => false, settle: async () => undefined, note: () => undefined };
+const empty: Charging = { running: async () => [{ id: 's1', orgId: 'o1', provider: 'vercel' as never, startedAtMs: NOW - MINUTE_MS, chargedMinutes: 0, endedAtMs: null }], markCharged: async () => undefined, reserve: async () => false, settle: async () => undefined, note: () => undefined };
 
 function world(rows: SandboxRow[], stop: () => Promise<StopResult>) {
   const patches: { id: string; patch: unknown }[] = [];

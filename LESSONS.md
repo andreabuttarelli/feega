@@ -2546,3 +2546,15 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 
 ## A preview restarted while opening stays dead behind the same address
 **Signal:** after a restart the preview shows a page but never connects: no `data-ready`, clicks select nothing, a stale title. **Cause:** with one fixed address per project, a preview server that restarts while the editor opens comes back on the same `src`, so the frame never reloads and stays bound to the dead proxy; the first proxy can also still hold the port when the second claims it, so the "fixed" address flips. Random ports hid it, since a new `src` reloads the frame. **Move:** a stable address needs a generation id per server start that reloads every frame, and a restart that releases the port before claiming it, with a failing test that restarts the server while frames load. Reverted in 0.9.1.
+
+## An Agent37 stop event is missing, late or dated in the future
+**Signal:** a session books zero cost forever, or a quick stop and start leaves no `instance.stopped`; a stop event carries a time after the stop request. **Cause:** Agent37 events follow the billed minute: an interval rounds up to whole minutes from its start, a stop and a restart inside one minute leave one open interval, and a sleep undone by a wake before the minute ends disappears. **Move:** never wait for the closing event. `sessions()` closes the open interval of a stopped or sleeping instance at the billed minute after `slept_at`, or after the moment we first saw it stopped. `agent37-billing.test.ts` holds the recorded shapes.
+
+## A reopened machine is free for its first minutes
+**Signal:** a project reopened after a long session is charged nothing until the old minute count is passed. **Cause:** the charge id was `machine:<id>:<minute>`, the settle is idempotent, and `charged_minutes` was not reset when the row started a new session. **Move:** the id carries the second the session started, a reopen resets `charged_minutes`, and a stopped row is charged up to its stop (the last partial minute rounded up, as the provider bills it) for a day after it stops.
+
+## The agent user can read the Agent37 wallet token
+**Signal:** `env` inside any Agent37 machine lists `AGENT37_MANAGED_TOKEN`, with the proxy URLs for LLM, search and tools that bill our wallet. **Cause:** the platform injects it into every process, including the one the agent and the user's code run as. **Move:** create the instance with `env: { AGENT37_MANAGED_TOKEN: '' }`; the blank survives a stop and a start. The key of the account is not inside, and neither is anything in `/proc/1`.
+
+## Bootstrap fails on Agent37 at `corepack enable`
+**Signal:** a machine from `agent37-base` has no `/vercel`, no `sudo`, and `exec` runs as `node`. **Cause:** the Vercel image gives its user sudo and a writable `/vercel`; Agent37's does not. **Move:** build the base template with `exec` and `"user": "root"`: `mkdir -p /vercel && chown -R node:node /vercel`, `corepack enable`, then the host and adapter installs as `node`. Boot scripts then run as `node` without root.

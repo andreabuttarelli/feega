@@ -1,6 +1,6 @@
 import { env } from '$env/dynamic/private';
 import { agent37Provider, type Http } from './agent37-provider';
-import { agent37KeyOf, agent37RegionOf, credentialsOf, providerKindOf } from './config';
+import { agent37KeyOf, agent37RegionOf, agent37TemplateOf, credentialsOf, providerKindOf } from './config';
 import { ProviderKind, type SandboxProvider } from './provider';
 import type { Providers } from './routed-provider';
 import { realSdk } from './sdk';
@@ -18,7 +18,7 @@ export function providersOf(): Providers {
 
   held ??= {
     [ProviderKind.Vercel]: credentials ? vercelProvider({ sdk: realSdk(credentials), credentials, region: env.SANDBOX_REGION || DEFAULT_REGION }) : null,
-    [ProviderKind.Agent37]: key ? agent37Provider({ http: fetched, key, region: agent37RegionOf(env), nowMs: Date.now }) : null
+    [ProviderKind.Agent37]: key ? agent37Provider({ http: fetched, key, region: agent37RegionOf(env), nowMs: Date.now, template: agent37TemplateOf(env) }) : null
   };
 
   return held;
