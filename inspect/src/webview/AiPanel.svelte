@@ -23,6 +23,7 @@
   import { Life } from './glance';
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
+  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, knownModels, menuChats, rememberModels } from './feego-pages';
   import { PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -102,7 +103,7 @@
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
   const PAGE_CHIP_NAME = 'Page';
-  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.Agent]: 'agent', [FeegoPage.Model]: 'model', [FeegoPage.Mode]: 'mode', [FeegoPage.Policy]: 'how much it asks' };
+  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.Agent]: 'agent', [FeegoPage.Model]: 'model', [FeegoPage.Mode]: 'mode', [FeegoPage.Policy]: 'how much it asks', [FeegoPage.History]: 'history' };
   const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
@@ -270,6 +271,30 @@
   let changesOpen = $state<Record<number, boolean>>({});
   const model = $derived(pickerOf(store.configs, ConfigCategory.Model));
   const effort = $derived(pickerOf(store.configs, ConfigCategory.Effort));
+  let modelsLate = $state(false);
+  const knownConfigs = $derived(knownModels(store.agent));
+  const menuModel = $derived(model ?? pickerOf(knownConfigs, ConfigCategory.Model));
+  const menuEffort = $derived(effort ?? pickerOf(knownConfigs, ConfigCategory.Effort));
+  const menuChatList = $derived(menuChats(ai.chats.filter((chat) => slug === undefined || chat.slug === slug), chatQuery));
+
+  $effect(() => {
+    store.agent && rememberModels(store.agent, store.configs);
+  });
+
+  $effect(() => {
+    modelsLate = false;
+    if (fpage !== FeegoPage.Model || model) {
+      return;
+    }
+    const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  function retryModels() {
+    modelsLate = false;
+    store.agent && tohost({ kind: ToHost.AiSwitch, agent: store.agent as never });
+  }
   const highlighted = $derived(model ? highlightModels(store.agent, model.values, model.current) : { shown: [], more: [] });
   let moreModels = $state(false);
   let dismissedUpgrades = $state(loadDismissed());
@@ -1122,12 +1147,12 @@
             </div>
             <div class="fm-group">
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-agent" onclick={() => (fpage = FeegoPage.Agent)}><Bot size={20} /><span class="fm-name">agent</span><span class="fm-value">{current?.label ?? ''}</span><ChevronRight size={16} /></button>
-              {#if model}<button type="button" class="fm-row" role="menuitem" data-testid="fm-model" onclick={() => (fpage = FeegoPage.Model)}><Sparkles size={20} /><span class="fm-name">model</span><span class="fm-value">{valueName(model)}</span><ChevronRight size={16} /></button>{/if}
+              {#if model || store.agent}<button type="button" class="fm-row" role="menuitem" data-testid="fm-model" onclick={() => (fpage = FeegoPage.Model)}><Sparkles size={20} /><span class="fm-name">model</span><span class="fm-value">{menuModel ? valueName(menuModel) : ''}</span><ChevronRight size={16} /></button>{/if}
               {#if store.modes.length}<button type="button" class="fm-row" role="menuitem" data-testid="fm-mode" onclick={() => (fpage = FeegoPage.Mode)}><Cpu size={20} /><span class="fm-name">mode</span><span class="fm-value">{(store.modes.find((one) => one.id === store.mode) ?? store.modes[0]).name}</span><ChevronRight size={16} /></button>{/if}
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-policy" onclick={() => (fpage = FeegoPage.Policy)}><ShieldCheck size={20} /><span class="fm-name">how much it asks</span><span class="fm-value">{POLICY_ROWS.find((row) => row.id === ai.policy)?.name ?? ''}</span><ChevronRight size={16} /></button>
             </div>
             <div class="fm-group">
-              <button type="button" class="fm-row" role="menuitem" data-testid="fm-history" onclick={() => ((more = false), (chatsOpen = true))}><History size={20} /><span class="fm-name">history</span></button>
+              <button type="button" class="fm-row" role="menuitem" data-testid="fm-history" onclick={() => (fpage = FeegoPage.History)}><History size={20} /><span class="fm-name">history</span></button>
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-new" onclick={() => ((more = false), newChat())}><MessageSquarePlus size={20} /><span class="fm-name">new chat</span></button>
             </div>
             <div class="fm-group">
@@ -1138,11 +1163,41 @@
             <div class="fm-group fm-scroll">
               {#if fpage === FeegoPage.Agent}
                 {#each available as agent (agent.id)}
-                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={agent.id === store.agent} data-testid="fm-option" onclick={() => (pick(agent.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{agent.label}</span>{#if agent.id === store.agent}<Check size={18} />{/if}</button>
+                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={agent.id === store.agent} data-testid="fm-option" onclick={() => (pick(agent.id), (more = true), (fpage = FeegoPage.Model))}><span class="fm-name">{agent.label}</span>{#if agent.id === store.agent}<Check size={18} />{/if}</button>
                 {/each}
-              {:else if fpage === FeegoPage.Model && model}
-                {#each [...highlighted.shown, ...highlighted.more] as value (value.id)}
-                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={value.id === model.current} data-testid="fm-option" onclick={() => (setConfig(model.id, value.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{value.name}</span>{#if value.id === model.current}<Check size={18} />{/if}</button>
+              {:else if fpage === FeegoPage.Model}
+                {#if menuModel}
+                  {#each menuModel.values as value (value.id)}
+                    <button type="button" class="fm-row" role="menuitemradio" aria-checked={value.id === menuModel.current} data-testid="fm-option" onclick={() => (setConfig(menuModel.id, value.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{value.name}</span>{#if value.id === menuModel.current}<Check size={18} />{/if}</button>
+                  {/each}
+                  {#if menuEffort}
+                    <p class="fm-sub">thinking</p>
+                    {#each menuEffort.values as value (value.id)}
+                      <button type="button" class="fm-row" role="menuitemradio" aria-checked={value.id === menuEffort.current} data-testid="fm-effort" onclick={() => (setConfig(menuEffort.id, value.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{value.name}</span>{#if value.id === menuEffort.current}<Check size={18} />{/if}</button>
+                    {/each}
+                  {/if}
+                {/if}
+                {#if !model && !modelsLate}<p class="fm-note" data-testid="fm-loading">loading models</p>{/if}
+                {#if !model && modelsLate}<p class="fm-note" data-testid="fm-failed">{current?.label ?? 'the agent'} did not answer</p><button type="button" class="fm-row" role="menuitem" data-testid="fm-retry" onclick={retryModels}><span class="fm-name">try again</span></button>{/if}
+              {:else if fpage === FeegoPage.History}
+                {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
+                {#each menuChatList as chat (chat.id)}
+                  <div class="fm-chat" data-testid="ai-chat-row" data-chat={chat.id}>
+                    {#if renaming === chat.id}
+                      <input class="fm-rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
+                    {:else}
+                      <button type="button" class="fm-row fm-chat-open" role="menuitemradio" aria-checked={chat.id === store.chat} onclick={() => ((more = false), (fpage = FeegoPage.Root), openChat(chat.id))}>
+                        <span class="fm-name">{chat.title}</span>
+                        {#if chat.row.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
+                        <span class="fm-ago">{agoOf(now, chat.row.updatedAt)}</span>
+                        {#if chat.id === store.chat}<Check size={18} />{/if}
+                      </button>
+                      <span class="fm-chat-tools">
+                        <button type="button" class="fm-chat-act" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={14} /></button>
+                        <button type="button" class="fm-chat-act" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={14} /></button>
+                      </span>
+                    {/if}
+                  </div>
                 {/each}
               {:else if fpage === FeegoPage.Mode}
                 {#each store.modes as one (one.id)}

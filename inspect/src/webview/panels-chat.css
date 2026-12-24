@@ -1,0 +1,27 @@
+.shell.chat-layout .agents-main[data-testid='design-system-main'] {
+  align-items: stretch;
+  overflow-y: auto;
+  background: #141414;
+}
+
+.shell.chat-layout .agents-main[data-testid='design-system-main'] > * {
+  flex: none;
+  width: 100%;
+}
+
+.shell.chat-layout .agents-main[data-testid='design-system-main'] > .design {
+  height: auto;
+  min-height: 0;
+}
+
+.shell.chat-layout .panel-more {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 18px;
+  background: #1c1c1c;
+  color: var(--ui-text);
+  cursor: pointer;
+}

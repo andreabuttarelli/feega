@@ -7,6 +7,7 @@ import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { feegaHome } from './feega-home';
+import { cacheRoot, stateDirFor } from './state-dir';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FileShow, ToView } from '../messages';
@@ -47,8 +48,6 @@ const HOST_HOLDS = '1';
 const FLOWS_CACHE_DIR = 'flows-cache';
 const SETTINGS_FILE = 'settings.json';
 const STATE_FILE = 'state.json';
-const CACHE_DIR = 'feega';
-const STATE_KEY_LENGTH = 16;
 const MAC = 'darwin';
 const MAC_OPEN = 'open';
 const MAC_APP_FLAG = '-a';
@@ -87,16 +86,11 @@ const modifiedAt = (path: string): number => {
   }
 };
 
-const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(feegaHome(env), '.cache'), CACHE_DIR);
 
 export const adapterDirOf = (env: NodeJS.ProcessEnv): string => env.FEEGA_ADAPTER_DIR || join(cacheRoot(env), ADAPTERS_DIR);
 
 const EDIT_JOURNAL_FILE = 'edits.json';
 
-const stateDirFor = (root: string, env: NodeJS.ProcessEnv) => {
-  const key = createHash('sha256').update(root).digest('hex').slice(0, STATE_KEY_LENGTH);
-  return join(cacheRoot(env), key);
-};
 
 const DESKTOP_ENV = 'ELECTRON_RUN_AS_NODE';
 const NPX_UPDATE_HOW = 'Run npx feega@latest';

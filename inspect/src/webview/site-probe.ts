@@ -10,3 +10,5 @@ export function probeOrder(pages: ProbePage[], phoned: string[], changed: string
 
   return [...edited, ...rest.filter((route) => route === current), ...rest.filter((route) => route !== current)];
 }
+
+export const leftItsPage = (probeUrl: string, reportPath: string): boolean => new URL(probeUrl).pathname !== reportPath.split('?')[0];

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { Decision, pullOf } from '../../../packages/swipe-model/src';
@@ -36,13 +36,19 @@
 
   onMount(start);
 
+  const topId = $derived(top?.id ?? null);
+  const variantId = $derived(proposal?.variant ?? null);
+
   $effect(() => {
-    if (!top) {
+    if (topId === null) {
       return;
     }
-    wantPictures(top);
-    proposal && facts.open(proposal);
-    showingBefore = false;
+    void variantId;
+    untrack(() => {
+      top && wantPictures(top);
+      proposal && facts.open(proposal);
+      showingBefore = false;
+    });
   });
 
   onDestroy(() => facts.leave());

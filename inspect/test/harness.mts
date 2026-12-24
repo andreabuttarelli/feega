@@ -56,6 +56,7 @@ import { artifactFile, referencedFile } from '../src/host/artifact-files.ts';
 import { reviewHost } from '../src/host/visual/review-host.ts';
 import { usageIndex } from '../src/host/usages.ts';
 import { SETTINGS, SettingKey } from '../src/settings.ts';
+import { readRolesCache, rolesCacheFile, writeRolesCache } from '../src/host/design-roles-file.ts';
 import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import { searchIcons } from '../src/host/icon-search.ts';
 import { dataHost } from '../src/host/data/data-host.ts';
@@ -396,6 +397,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         confirm: async () => true,
         where: (dir) => `project: ${dir}`,
         view: () => null,
+        roles: () => readRolesCache(rolesCacheFile(appRoot)),
         adapters: { ready: (id) => installedAdapters.has(id), install: async (id) => void installedAdapters.add(id), launch: () => ({ command: process.execPath, args: [] }) },
         post: reply,
         policy: { get: () => aiPolicy, set: (next) => (aiPolicy = next) },
@@ -466,6 +468,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       reply({ kind: ToView.ProjectImages, urls, previews: await previewsOf(appRoot, urls) });
       return;
     }
+    if (m.kind === ToHost.RolesWrite) {
+      await writeRolesCache(rolesCacheFile(appRoot), m.block);
+      return;
+    }
     if (m.kind === ToHost.Nav || m.kind === ToHost.NavWrite) {
       await nav.handle(m);
       return;
@@ -513,6 +519,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.PageVariantsList) {
       await variantsShown();
     }
+    if (m.kind === ToHost.PageVariantUse) console.log("USE", m.id, new Error().stack?.split("\n").length);
     if (m.kind === ToHost.PageVariantNew || m.kind === ToHost.PageVariantUse) {
       await (m.kind === ToHost.PageVariantNew ? variants.create(m.name as string, m.route as string) : variants.use(m.id as string | null));
       await appShown();

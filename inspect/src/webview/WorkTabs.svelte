@@ -1,45 +1,66 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
-  import Pin from '@lucide/svelte/icons/pin';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
-  import { ordered, type Entry, type Tab } from './tab-bar';
+  import { ordered, type Entry, type Slugs, type Tab } from './tab-bar';
 
   type Props = {
     tabs: Tab[];
     active: string;
     wide: boolean;
     entries: (kind: SideTab) => Entry[] | null;
+    slugs: (tab: Tab) => Slugs | null;
     onselect: (tab: Tab) => void;
     onclose: (id: string) => void;
     onpin: (id: string) => void;
+    onduplicate: (id: string) => void;
+    onothers: (id: string) => void;
+    onreopen: () => void;
     onmove: (dragged: string, onto: string) => void;
     onopen: (kind: SideTab, entry: Entry | null) => void;
+    onslug: (tab: Tab, value: string, typed: boolean) => void;
     onwide: () => void;
   };
 
-  let { tabs, active, wide, entries, onselect, onclose, onpin, onmove, onopen, onwide }: Props = $props();
+  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, onwide }: Props = $props();
+
+  const MIDDLE = 1;
+  const KINDS = Object.values(SideTab);
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
   let query = $state('');
   let dragging = $state<string | null>(null);
+  let slugFor = $state<string | null>(null);
+  let slugQuery = $state('');
+  let context = $state<{ id: string; x: number; y: number } | null>(null);
 
-  const KINDS = Object.values(SideTab);
   const shown = $derived.by(() => {
     const list = kind ? (entries(kind) ?? []) : [];
     const needle = query.trim().toLowerCase();
 
     return needle ? list.filter((one) => `${one.label} ${one.hint ?? ''}`.toLowerCase().includes(needle)) : list;
   });
+  const slugTab = $derived(tabs.find((tab) => tab.id === slugFor) ?? null);
+  const slugList = $derived(slugTab ? slugs(slugTab) : null);
+  const slugShown = $derived.by(() => {
+    const needle = slugQuery.trim().toLowerCase();
+
+    return (slugList?.examples ?? []).filter((one) => !needle || `${one.label} ${one.path}`.toLowerCase().includes(needle));
+  });
 
   function close() {
     menu = false;
     kind = null;
     query = '';
+    slugFor = null;
+    slugQuery = '';
+    context = null;
   }
 
   function choose(next: SideTab) {
@@ -56,36 +77,84 @@
     onopen(kind!, entry);
     close();
   }
+
+  function chooseSlug(value: string, typed: boolean) {
+    slugTab && onslug(slugTab, value, typed);
+    close();
+  }
+
+  function keys(event: KeyboardEvent) {
+    const meta = event.metaKey || event.ctrlKey;
+    if (event.key === 'Escape') {
+      close();
+      return;
+    }
+    if (meta && !event.shiftKey && event.key.toLowerCase() === 'w') {
+      event.preventDefault();
+      onclose(active);
+      return;
+    }
+    if (meta && event.shiftKey && event.key.toLowerCase() === 't') {
+      event.preventDefault();
+      onreopen();
+    }
+  }
+
+  function outside(event: PointerEvent) {
+    const inside = (event.target as HTMLElement).closest('[data-testid=tab-menu], [data-testid=tab-plus], [data-testid=slug-menu], [data-testid=slug-arrow], [data-testid=tab-context]');
+    !inside && close();
+  }
+
+  function aux(event: MouseEvent, id: string) {
+    if (event.button === MIDDLE) {
+      event.preventDefault();
+      onclose(id);
+    }
+  }
+
+  function contextOf(event: MouseEvent, id: string) {
+    event.preventDefault();
+    close();
+    context = { id, x: event.clientX, y: event.clientY };
+  }
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && menu && close()} onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=tab-menu], [data-testid=tab-plus]') && close()} />
+<svelte:window onkeydown={keys} onpointerdown={outside} />
 
-<div class="bar" role="tablist" aria-label="Open views" data-testid="tab-bar">
-  {#each ordered(tabs) as tab (tab.id)}
-    {@const Icon = TABS[tab.kind].icon}
-    <div
-      class="tab"
-      class:on={tab.id === active}
-      class:pinned={tab.pinned}
-      role="tab"
-      tabindex="0"
-      aria-selected={tab.id === active}
-      data-testid="tab"
-      draggable="true"
-      ondragstart={() => (dragging = tab.id)}
-      ondragover={(event) => event.preventDefault()}
-      ondrop={() => dragging && (onmove(dragging, tab.id), (dragging = null))}
-      onclick={() => onselect(tab)}
-      onkeydown={(event) => event.key === 'Enter' && onselect(tab)}
-    >
-      <Icon size={14} />
-      {#if !tab.pinned}<span class="name">{tab.title}</span>{/if}
-      <button type="button" class="act" aria-label={tab.pinned ? 'Unpin' : 'Pin'} data-testid="tab-pin" onclick={(event) => (event.stopPropagation(), onpin(tab.id))}><Pin size={11} /></button>
-      {#if tabs.length > 1}<button type="button" class="act" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>{/if}
-    </div>
-  {/each}
+<div class="bar" data-testid="tab-bar">
+  <div class="wt-strip" role="group" aria-label="Open views">
+    {#each ordered(tabs) as tab (tab.id)}
+      {@const Icon = TABS[tab.kind].icon}
+      {@const slug = slugs(tab)}
+      <div
+        class="tab"
+        class:on={tab.id === active}
+        class:pinned={tab.pinned}
+        role="tab"
+        tabindex="0"
+        aria-selected={tab.id === active}
+        title={tab.title}
+        data-testid="tab"
+        draggable="true"
+        ondragstart={() => (dragging = tab.id)}
+        ondragover={(event) => event.preventDefault()}
+        ondrop={() => dragging && (onmove(dragging, tab.id), (dragging = null))}
+        onclick={() => onselect(tab)}
+        onauxclick={(event) => aux(event, tab.id)}
+        oncontextmenu={(event) => contextOf(event, tab.id)}
+        onkeydown={(event) => event.key === 'Enter' && onselect(tab)}
+      >
+        <Icon size={14} />
+        {#if !tab.pinned}
+          <span class="name">{tab.title}</span>
+          {#if slug}<button type="button" class="act on-always" aria-label="Choose the value for {tab.title}" data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+          <button type="button" class="act" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>
+        {/if}
+      </div>
+    {/each}
+  </div>
   <div class="plus">
-    <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (menu = true))}><Plus size={16} /></button>
+    <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>
     {#if menu}
       <div class="menu" data-testid="tab-menu">
         {#if kind === null}
@@ -107,10 +176,32 @@
       </div>
     {/if}
   </div>
-  <span class="grow"></span>
   <button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>
+
+  {#if slugTab && slugList}
+    <div class="menu slug" data-testid="slug-menu">
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="find" placeholder={slugList.examples.length ? 'Search values' : 'Type a value'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugQuery.trim() && (slugShown.length === 0 || !slugList.examples.length) && chooseSlug(slugQuery.trim(), true)} data-testid="slug-search" />
+      <div class="list">
+        {#each slugShown as example (example.path)}
+          <button type="button" class="row" data-testid="slug-entry" onclick={() => chooseSlug(example.path, false)}><span class="check">{#if example.path === slugTab.arg}<Check size={13} />{/if}</span>{example.label}</button>
+        {/each}
+        {#if slugShown.length === 0}<p class="none">{slugQuery.trim() ? 'Enter to open this value' : 'No values found. Type one.'}</p>{/if}
+      </div>
+    </div>
+  {/if}
+
+  {#if context}
+    {@const target = tabs.find((tab) => tab.id === context!.id)}
+    <div class="menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context">
+      <button type="button" class="row" data-testid="ctx-duplicate" onclick={() => (onduplicate(context!.id), close())}>duplicate tab</button>
+      <button type="button" class="row" data-testid="ctx-pin" onclick={() => (onpin(context!.id), close())}>{target?.pinned ? 'unpin' : 'pin'}</button>
+      <button type="button" class="row" data-testid="ctx-others" onclick={() => (onothers(context!.id), close())}>close others</button>
+      <button type="button" class="row" data-testid="ctx-close" onclick={() => (onclose(context!.id), close())}>close</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -123,29 +214,51 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
-    height: 40px;
-    margin: 12px 12px 0;
+    height: 52px;
+    margin: 0 12px;
     padding: 0 4px;
-    border-radius: 20px;
-    background: #0e0e0e;
+    background: transparent;
+    -webkit-app-region: drag;
+  }
+
+  .wt-strip {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 4px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .wt-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab,
+  .add,
+  .wide,
+  .menu {
+    -webkit-app-region: no-drag;
   }
 
   .tab {
     display: flex;
-    flex: 0 1 180px;
+    flex: 0 1 200px;
     align-items: center;
     gap: 7px;
-    min-width: 0;
+    min-width: 56px;
     height: 32px;
     padding: 0 8px 0 12px;
     border-radius: 16px;
     color: var(--ui-text-2);
     font-size: 14px;
+    white-space: nowrap;
     cursor: pointer;
   }
 
   .tab.pinned {
     flex: none;
+    min-width: 0;
     padding: 0 10px;
   }
 
@@ -163,11 +276,11 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .act {
     display: none;
+    flex: none;
     place-items: center;
     width: 20px;
     height: 20px;
@@ -179,7 +292,8 @@
     cursor: pointer;
   }
 
-  .tab:hover .act {
+  .tab:hover .act,
+  .tab.on .on-always {
     display: grid;
   }
 
@@ -191,6 +305,7 @@
   .add,
   .wide {
     display: grid;
+    flex: none;
     place-items: center;
     width: 32px;
     height: 32px;
@@ -202,23 +317,25 @@
     cursor: pointer;
   }
 
+  .wide {
+    margin-left: auto;
+  }
+
   .add:hover,
   .wide:hover {
     background: #1a1a1a;
     color: var(--ui-text);
   }
 
-  .grow {
-    flex: 1;
-  }
-
   .plus {
     position: relative;
+    flex: none;
   }
 
   .menu {
     position: absolute;
-    top: 38px;
+    z-index: 60;
+    top: 46px;
     left: 0;
     display: flex;
     flex-direction: column;
@@ -227,6 +344,15 @@
     border-radius: 18px;
     background: var(--ui-menu);
     box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  }
+
+  .menu.slug {
+    left: 16px;
+  }
+
+  .menu.ctx {
+    position: fixed;
+    width: 200px;
   }
 
   .row {
@@ -251,6 +377,11 @@
   .row small {
     margin-left: auto;
     color: var(--ui-text-3);
+  }
+
+  .check {
+    display: inline-grid;
+    width: 14px;
   }
 
   .back {
