@@ -39,6 +39,7 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(starts).toHaveLength(1);
     expect(editor.match(/reopened\.current = true/g)).toHaveLength(2);
     expect(editor).toContain('!reopened.current');
+    expect(editor).toMatch(/ready: \(\) => \{\s+reopened\.current = false;/);
   });
 
   it('does not start from the hook itself on mount', () => {

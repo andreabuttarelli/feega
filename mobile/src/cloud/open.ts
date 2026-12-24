@@ -58,21 +58,21 @@ export const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
 const REFUSAL_LINE: Record<string, string> = {
   not_allowed: 'Feega Cloud is not enabled for your team.',
-  killed: 'Sandboxes are switched off by Feega right now.',
-  unconfigured: 'Feega Cloud sandboxes are not set up yet, so none can start.',
-  cap_daily: 'Your team reached its daily sandbox limit. Try again tomorrow.',
+  killed: 'Cloud is switched off by Feega right now.',
+  unconfigured: 'Feega Cloud is not set up yet, so no project can open.',
+  cap_daily: 'Your team reached its daily Cloud limit. Try again tomorrow.',
   cloud_full: 'Cloud is full for today.',
   no_machines: 'Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.',
   out_of_credits: "You used this month's credits.",
-  cap_monthly: 'Your team reached its monthly sandbox limit.',
-  email_unconfirmed: 'Confirm your email to open a sandbox.',
-  account_too_new: 'Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.',
+  cap_monthly: 'Your team reached its monthly Cloud limit.',
+  email_unconfirmed: 'Confirm your email to open a project in Cloud.',
+  account_too_new: 'Cloud opens 24 hours after sign-up.',
   too_many_starts: 'This project failed to start three times in a row. Try again in a few minutes.',
-  unsaved_changes: 'Another sandbox has unsaved changes. Save them, then try again.',
+  unsaved_changes: 'Another Cloud project has unsaved changes. Save them, then try again.',
   no_commit: 'This project has no commit to open yet.',
-  paused_review: 'Sandboxes are paused for your account while we review its use.',
-  limit_concurrent: 'You have reached the number of sandboxes that can run at once. Stop one first.',
-  limit_daily: 'You used your sandbox hours for today. Try again later.',
+  paused_review: 'Cloud is paused for your account while we review its use.',
+  limit_concurrent: 'You have reached the number of projects that can run in Cloud at once. Stop one first.',
+  limit_daily: 'You used your Cloud hours for today. Try again later.',
   env_unreadable: 'A variable is unreadable. Replace it in Environment variables on the web.'
 };
 
@@ -82,7 +82,7 @@ const ERROR_LINE: Record<string, string> = {
   project_not_found: 'This project does not exist or you cannot see it.',
   invalid_project: 'This project link is not valid.',
   project_has_no_repo: 'This project has no repository to open.',
-  sandbox_not_configured: 'Feega Cloud sandboxes are not set up yet.'
+  sandbox_not_configured: 'Feega Cloud is not set up yet.'
 };
 
 const SIGN_IN_AGAIN = 'Sign in again to open this project.';
@@ -121,7 +121,7 @@ function refusalOf(reply: NonNullable<Reply>): Outcome | null {
   if (body.outcome === REFUSED) {
     const why = String(body.why);
 
-    return { result: Result.Blocked, line: REFUSAL_LINE[why] ?? `Not available right now (${why.replace('_', ' ')}).` };
+    return { result: Result.Blocked, line: REFUSAL_LINE[why] ?? `Not available right now (${why.replaceAll('_', ' ')}).` };
   }
 
   if (typeof body.error === 'string' && ERROR_LINE[body.error]) {
@@ -143,7 +143,6 @@ enum Phase {
 }
 
 export async function openCloud({ api, projectId, say, stage: seen, cancelled, clock }: Opening): Promise<Outcome> {
-  const deadline = clock.now() + OPEN_LIMIT_MS;
   let phase = Phase.Open;
   let retries = 0;
   let silent = 0;
@@ -165,7 +164,7 @@ export async function openCloud({ api, projectId, say, stage: seen, cancelled, c
     return null;
   };
 
-  while (clock.now() < deadline) {
+  while (clock.now() - movedAt < OPEN_LIMIT_MS) {
     if (cancelled?.()) {
       return { result: Result.Cancelled, line: '' };
     }

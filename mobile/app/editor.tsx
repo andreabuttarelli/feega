@@ -157,7 +157,10 @@ export default function Editor() {
 
   const ports: Ports = useMemo(
     () => ({
-      ready: () => setPhase(Phase.Ready),
+      ready: () => {
+        reopened.current = false;
+        setPhase(Phase.Ready);
+      },
       back: exit,
       haptic: (style) => feel(HAPTIC_FEEL[style]),
       share: (url) => void Share.share({ url }),

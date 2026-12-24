@@ -93,7 +93,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   it('stops with a plain reason when the server refuses', async () => {
     const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'cap_daily' } }] });
 
-    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily sandbox limit. Try again tomorrow.' });
+    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily Cloud limit. Try again tomorrow.' });
   });
 
   it.each([
@@ -135,6 +135,20 @@ describe('opening a project in Feega Cloud from the phone', () => {
 
     expect(outcome).toMatchObject({ result: Result.Failed });
     expect(callsTo(r, 'sandbox/open')).toHaveLength(AUTO_RETRIES + 1);
+  });
+
+  it('keeps waiting past the time limit while the stages keep moving', async () => {
+    const stages = ['creating', 'installing', 'starting'].flatMap((stage) => Array.from({ length: 60 }, () => state(stage)));
+    const r = rig({ open: [started], status: [...stages, state('running')] });
+
+    expect(await r.run()).toEqual({ result: Result.Ready, sid: 's-1' });
+    expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(OPEN_LIMIT_MS);
+  });
+
+  it('says plain words, never sandbox, for a reason it has no line for', async () => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'too_many_new_starts' } }] });
+
+    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Not available right now (too many new starts).' });
   });
 
   it('never stops a machine that is still starting, it asks the person when the time limit passes', async () => {

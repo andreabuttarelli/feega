@@ -31,7 +31,27 @@ describe('checkMachine', () => {
     expect(calls).toEqual(['https://oh.feega.app/api/cloud/sandbox/status?project=p1']);
   });
 
-  it.each(['stopped', 'deleted', 'failed', 'stopping', 'creating'])('is gone when the machine is %s', async (state) => {
+  it.each(['creating', 'installing', 'starting'])('is alive while the machine is still %s', async (state) => {
+    const { api } = apiAnswering({ status: 200, body: { state, sid: 'qrstuvwxyz' } });
+
+    expect(await checkMachine(api, 'p1', 'qrstuvwxyz')).toBe(Check.Alive);
+  });
+
+  it.each([500, 502, 503, 404])('is unsure, and never opens, when status answers %s', async (status) => {
+    const { api, calls } = apiAnswering({ status, body: {} });
+
+    expect(await checkMachine(api, 'p1', 'qrstuvwxyz')).toBe(Check.Unsure);
+    expect(calls.some((url) => url.includes('/sandbox/open'))).toBe(false);
+  });
+
+  it('is signed out, and never opens, when status answers 401', async () => {
+    const { api, calls } = apiAnswering({ status: 401, body: {} });
+
+    expect(await checkMachine(api, 'p1', 'qrstuvwxyz')).toBe(Check.SignedOut);
+    expect(calls.some((url) => url.includes('/sandbox/open'))).toBe(false);
+  });
+
+  it.each(['stopped', 'deleted', 'failed', 'stopping'])('is gone when the machine is %s', async (state) => {
     const { api } = apiAnswering({ status: 200, body: { state, sid: 'qrstuvwxyz' } });
 
     expect(await checkMachine(api, 'p1', 'qrstuvwxyz')).toBe(Check.Gone);
@@ -99,6 +119,14 @@ describe('after the editor stayed silent', () => {
     expect(decision.line).toBe('The machine stopped before the project opened. Try again.');
   });
 
+  it('keeps waiting when the status is unsure', () => {
+    expect(afterPatience(Check.Unsure, true).move).toBe(Move.Wait);
+  });
+
+  it('asks to sign in again when the session was refused', () => {
+    expect(afterPatience(Check.SignedOut, true)).toEqual({ move: Move.Fail, line: 'Sign in again to open this project.' });
+  });
+
   it('says there is no connection when the server does not answer', () => {
     const decision = afterPatience(Check.Offline, true);
 
@@ -128,6 +156,10 @@ describe('the page the editor shows when the host ends the session', () => {
   const origins = ['https://relay.feega.app'];
 
   it.each(['https://relay.feega.app/', 'https://relay.feega.app', 'https://relay.feega.app/login', 'https://relay.feega.app/login?next=%2F'])('%s is a login page, not the editor', (url) => {
+    expect(leftForLogin(url, origins)).toBe(true);
+  });
+
+  it.each(['https://relay.feega.app/app/sandbox/abc', 'https://relay.feega.app/s/abcdefghij'])('%s is an old address of a session, not the editor', (url) => {
     expect(leftForLogin(url, origins)).toBe(true);
   });
 
