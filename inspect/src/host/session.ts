@@ -1,3 +1,4 @@
+import { writeRolesBlock } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
 import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
@@ -3060,6 +3061,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Dashboards]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.Nav]: (m) => navNow.handle(m),
     [ToHost.NavWrite]: (m) => navNow.handle(m),
+    [ToHost.RolesWrite]: (m) => void writeRolesBlock(appRootNow(), m.block),
     [ToHost.DashboardRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ActionPrepare]: (m) => dataNow.handle(m, audienceOf(m)),

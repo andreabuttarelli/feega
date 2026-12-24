@@ -593,6 +593,7 @@ export enum ToHost {
   Dashboards = 'dashboards',
   Nav = 'nav',
   NavWrite = 'nav-write',
+  RolesWrite = 'roles-write',
   DashboardRun = 'dashboard-run',
   ActionPrepare = 'action-prepare',
   ActionEnable = 'action-enable',
@@ -1424,6 +1425,7 @@ export type HostMessage =
   | { kind: ToHost.Dashboards }
   | { kind: ToHost.Nav }
   | { kind: ToHost.NavWrite; nav: Nav }
+  | { kind: ToHost.RolesWrite; block: string }
   | { kind: ToHost.DashboardRun; id: string; controls?: ControlState }
   | { kind: ToHost.ActionPrepare; id: string; block: number; rowAction?: number; row?: number; input?: Record<string, string> }
   | { kind: ToHost.ActionEnable; id: string }

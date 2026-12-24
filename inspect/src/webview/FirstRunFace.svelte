@@ -1,16 +1,19 @@
 <script lang="ts">
   import PixelFeego from './PixelFeego.svelte';
   import type { FaceProps } from './chat-registry.svelte';
-  import { Decide, OPENS_BY_WANT, Step, SKIP_WORD, Want, finishFirstRun, findingsOf, firstRun, knownHow, newAppRequest, ownViewRequest, rememberHow } from './first-run.svelte';
+  import { Decide, OPENS_BY_WANT, Step, SKIP_WORD, Want, finishFirstRun, findingsOf, firstRun, knownHow, newAppRequest, rememberHow } from './first-run.svelte';
 
   let { def }: FaceProps = $props();
 
   const ctx = $derived(firstRun.context);
   const wants = $derived(Object.values(Want).filter((one) => one !== Want.NewApp || ctx?.newProjectOn));
   const findings = $derived(findingsOf(ctx?.findings ?? []));
-  const examples = $derived(ctx?.examples ?? []);
 
   let step = $state<Step>(Step.Ask);
+
+  $effect(() => {
+    wants.length === 1 && step === Step.Ask && choose(wants[0]);
+  });
   let text = $state('');
   let what = $state('');
 
@@ -24,7 +27,7 @@
   }
 
   function choose(want: Want) {
-    step = { [Want.NewApp]: Step.AppWhat, [Want.ThisProject]: Step.Findings, [Want.Mine]: Step.Mine }[want];
+    step = { [Want.NewApp]: Step.AppWhat, [Want.ThisProject]: Step.Findings }[want];
   }
 
   function sendWhat() {
@@ -42,16 +45,6 @@
     rememberHow(how);
     ctx?.ask(newAppRequest(what, how));
     leave(Want.NewApp);
-  }
-
-  function sendMine() {
-    const wish = text.trim();
-    wish && ctx?.ask(ownViewRequest(wish));
-    leave(Want.Mine);
-  }
-
-  function pickExample(example: string) {
-    text = example;
   }
 
   const skipped = (value: string) => value.trim().toLowerCase() === SKIP_WORD;
@@ -94,19 +87,6 @@
       <p>Tell me what to change.</p>
     {/if}
     <button type="button" class="quiet" data-testid="first-run-on" onclick={() => leave(Want.ThisProject)}>go on</button>
-  {:else}
-    <h2>what do you want to see every day?</h2>
-    {#if examples.length}
-      <div class="choices">
-        {#each examples as example (example)}
-          <button type="button" data-testid="first-run-example" onclick={() => pickExample(example)}>{example}</button>
-        {/each}
-      </div>
-    {/if}
-    <form onsubmit={(event) => (event.preventDefault(), skipped(text) ? leave(null) : sendMine())}>
-      <input bind:value={text} placeholder="in your words" aria-label="What you want to see" data-testid="first-run-input" />
-      <button type="submit" class="go">ok</button>
-    </form>
   {/if}
 
   <button type="button" class="skip" data-testid="first-run-skip" onclick={() => leave(null)}>skip</button>

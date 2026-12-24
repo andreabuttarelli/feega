@@ -1,7 +1,6 @@
 export enum Want {
   NewApp = 'make a new app',
-  ThisProject = 'work on this project',
-  Mine = 'make Feega mine'
+  ThisProject = 'work on this project'
 }
 
 export enum Decide {
@@ -13,20 +12,17 @@ export enum Step {
   Ask = 'ask',
   AppWhat = 'app what',
   AppHow = 'app how',
-  Findings = 'findings',
-  Mine = 'mine'
+  Findings = 'findings'
 }
 
 export enum Opens {
   Deck = 'deck',
-  Canvas = 'canvas',
-  OwnView = 'own view'
+  Canvas = 'canvas'
 }
 
 export type FirstRunContext = {
   project: string;
   findings: string[];
-  examples: string[];
   newProjectOn: boolean;
   ask: (text: string) => void;
   open: (opens: Opens) => void;
@@ -35,8 +31,7 @@ export type FirstRunContext = {
 
 export const OPENS_BY_WANT: Record<Want, Opens> = {
   [Want.NewApp]: Opens.Deck,
-  [Want.ThisProject]: Opens.Canvas,
-  [Want.Mine]: Opens.OwnView
+  [Want.ThisProject]: Opens.Canvas
 };
 
 export const SKIP_WORD = 'skip';
@@ -74,5 +69,3 @@ export const rememberHow = (how: Decide) => write(personKey, how);
 export const findingsOf = (found: string[]): string[] => found.slice(0, MAX_FINDINGS);
 
 export const newAppRequest = (what: string, how: Decide): string => `I want to make a new app: ${what}. ${how === Decide.Swipe ? 'Show me choices, I will swipe.' : "Let's talk it through."}`;
-
-export const ownViewRequest = (wish: string): string => `Make me an own view of this project that shows: ${wish}. Pin it to the views.`;

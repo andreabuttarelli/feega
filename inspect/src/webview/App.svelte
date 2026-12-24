@@ -157,6 +157,10 @@
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
+  import RoleCard from './RoleCard.svelte';
+  import RolesList from './RolesList.svelte';
+  import { rolesState } from './roles-state.svelte';
+  import { differences, exceptionKey, fixRequest, loadExceptions, looksByRoute, rulesBlock, rulesOf, saveExceptions, type Looks } from './design-roles';
   import { Face, TABS, showFace } from './chat-registry.svelte';
   import { newProjectFlowOn } from '../../../packages/home-ui/src/new-project/flag';
   import { Opens as FirstOpens, firstRun, firstRunDone } from './first-run.svelte';
@@ -4126,6 +4130,96 @@ import { canvasSurface } from './canvas-surface';
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
 
   const railPins = $derived(livePins(nav, { views: dataLists.views.map((v) => v.id), tables: dataLists.tables.map((t) => t.id), pages: listedPages.map((page) => page.route) }));
+  const roleLooks = $derived(looksByRoute(siteChecks.heard));
+  const leadState = $derived(chatLead ? wins.store(chatLead.slug)?.state : null);
+  let turnBaseline: Record<string, Looks> | null = null;
+  let turnChanged: string[] = [];
+  let settling = false;
+  let autoFixed = false;
+  let writtenBlock = '';
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    rolesState.exceptions = [...loadExceptions(project || 'project')];
+  });
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    rolesState.rules = rulesOf(roleLooks);
+    const block = rulesBlock(rolesState.rules);
+    if (block !== writtenBlock && rolesState.rules.length > 0) {
+      writtenBlock = block;
+      toHost({ kind: ToHost.RolesWrite, block });
+    }
+  });
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    if (leadState === AiState.Busy) {
+      untrack(() => {
+        turnBaseline ??= roleLooks;
+        settling = false;
+      });
+      return;
+    }
+    untrack(() => {
+      if (turnBaseline === null) {
+        return;
+      }
+      turnChanged = [...siteChecks.changedRoutes()];
+      settling = turnChanged.length > 0;
+      turnChanged.length === 0 && (turnBaseline = null);
+    });
+  });
+
+  $effect(() => {
+    if (!settling || !turnBaseline || !turnChanged.every((route) => route in roleLooks)) {
+      return;
+    }
+    const found = differences(turnBaseline, roleLooks, turnChanged, rolesState.rules, new Set(rolesState.exceptions));
+    settling = false;
+    if (found.length === 0) {
+      turnBaseline = null;
+      autoFixed = false;
+      return;
+    }
+    if (!autoFixed) {
+      autoFixed = true;
+      toChat((store) => aiRun(fixRequest(found[0]), [], null, store));
+      return;
+    }
+    rolesState.asked = found[0];
+    turnBaseline = null;
+    autoFixed = false;
+  });
+
+  function keepDifference() {
+    const one = rolesState.asked;
+    if (!one) {
+      return;
+    }
+    rolesState.exceptions = [...rolesState.exceptions, exceptionKey(one.role, one.route)];
+    saveExceptions(project || 'project', new Set(rolesState.exceptions));
+    rolesState.asked = null;
+  }
+
+  function fixDifference() {
+    const one = rolesState.asked;
+    rolesState.asked = null;
+    one && toChat((store) => aiRun(fixRequest(one), [], null, store));
+  }
+
+  function forgetException(key: string) {
+    rolesState.exceptions = rolesState.exceptions.filter((one) => one !== key);
+    saveExceptions(project || 'project', new Set(rolesState.exceptions));
+  }
+
   let firstRunStarted = false;
 
   $effect(() => {
@@ -4135,13 +4229,11 @@ import { canvasSurface } from './canvas-surface';
     firstRunStarted = true;
     const FIRST_OPEN: Record<FirstOpens, () => void> = {
       [FirstOpens.Deck]: () => undefined,
-      [FirstOpens.Canvas]: () => pickSideTab(SideTab.Page),
-      [FirstOpens.OwnView]: () => undefined
+      [FirstOpens.Canvas]: () => pickSideTab(SideTab.Page)
     };
     firstRun.context = {
       project: project || 'project',
       findings: mismatch ? [`${mismatch}. Make them one`] : [],
-      examples: [...dataLists.tables.map((table) => `your ${table.title} table`), ...listedPages.filter((page) => !page.dynamic).map((page) => `the ${page.route} page`)].slice(0, 3),
       newProjectOn: newProjectFlowOn(),
       ask: draftForAgent,
       open: (opens) => FIRST_OPEN[opens](),
@@ -6032,6 +6124,7 @@ import { canvasSurface } from './canvas-surface';
   {#snippet followPill()}
     <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
   {/snippet}
+  {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     <LayoutTabs tab={sideTab} route={shownRoute} pageName={titleByRoute[shownRoute] ?? labelOfRoute(shownRoute)} pages={workFolders} onpage={workOpen} device={sideDevice} {wide} onpick={pickSideTab} ondevice={pickDevice} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
@@ -6458,7 +6551,7 @@ import { canvasSurface } from './canvas-surface';
       {/if}
     </div>
   {:else if row.centre === Centre.DesignSystem}
-    <div class="agents-main" data-testid="design-system-main"><DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
+    <div class="agents-main" data-testid="design-system-main">{#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
   {/if}
 </main>
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.right}px" aria-hidden="true"></div>
