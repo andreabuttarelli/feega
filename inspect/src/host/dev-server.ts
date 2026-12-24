@@ -83,6 +83,7 @@ const INSTALL_BEAT_MS = 10_000;
 const RECENT_OUTPUT_CHARS = 6000;
 const POLL_MS = 500;
 const READY_STATUS_MS = 1500;
+const ATTACH_PROBE_MS = 10_000;
 const READY_POLL_MS = 100;
 
 async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> {
@@ -329,7 +330,7 @@ export const stopSpawned = () => spawnedPids.forEach((pid) => killTree(pid, 'SIG
 const replyOf = (url: string) => firstReply(url, READY_STATUS_MS);
 
 async function pageOf(url: string): Promise<string | null> {
-  const reply = await fetch(url, { signal: AbortSignal.timeout(POLL_MS * 4) }).catch(() => null);
+  const reply = await fetch(url, { signal: AbortSignal.timeout(ATTACH_PROBE_MS) }).catch(() => null);
   return reply ? reply.text().catch(() => '') : null;
 }
 
