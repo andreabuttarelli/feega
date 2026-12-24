@@ -95,7 +95,7 @@ const composerWith = (input: HTMLInputElement, send: () => void, onFace?: () => 
   return form;
 };
 
-export const composerOf = (placeholder: string, send: (text: string) => void) => {
+export const composerOf = (placeholder: string, send: (text: string) => void, onFace?: () => void) => {
   const input = el('input', {}) as HTMLInputElement;
   input.placeholder = placeholder;
   input.setAttribute('aria-label', 'Write to Feego');
@@ -107,7 +107,7 @@ export const composerOf = (placeholder: string, send: (text: string) => void) =>
     }
     input.value = '';
     send(text);
-  });
+  }, onFace);
 };
 
 const choice = (text: string, on: () => void, hint = '') => el('button', { class: 'choice', on }, el('span', { text }), el('span', { class: 'hint', text: hint }));

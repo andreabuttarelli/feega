@@ -7,9 +7,15 @@ import { Moment, Wait, chosenLook, reduce, start, type Action, type Column, type
 import { looksView, type LooksView } from './looks-view';
 import { rememberFramework, rememberedFramework } from './flag';
 import { requestKindOf, resolveFramework } from './kinds';
-import { AUTOMATIC, FREE_SLOTS, FailReason, Framework, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
+import { AUTOMATIC, FREE_SLOTS, FailReason, Framework, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent, type Options } from './model';
+
+export enum AskScreen {
+  Form = 'form',
+  Calm = 'calm'
+}
 
 export type FlowDeps = {
+  askScreen: AskScreen;
   slowMs: number;
   documents: string;
   maker: LookMaker;
@@ -24,7 +30,9 @@ export type FlowDeps = {
 
 export type LooksApi = { more: () => void; pick: (slot: number) => void; choose: () => void; change: (slot: number, words: string) => void };
 
-export type Flow = { view: () => View; state: () => State; watch: (listener: () => void) => void; looks: LooksApi; pick: (source: Source, link?: string) => void; start: (request: string) => void };
+export type OptionsApi = { set: (change: Partial<Options>) => void; pickFolder: () => void };
+
+export type Flow = { options: OptionsApi; view: () => View; state: () => State; watch: (listener: () => void) => void; looks: LooksApi; pick: (source: Source, link?: string) => void; start: (request: string) => void };
 
 const FLOW_KEY = 'new-project-flow';
 
@@ -242,8 +250,10 @@ export function createFlow(deps: FlowDeps): Flow {
     }
   };
 
+  const askForm = () => askView(state, agents, { ...handlers, option: handlers.option, pickFolder: () => void handlers.pickFolder(), connect: (agent) => void handlers.connect(agent) });
+
   const SCREENS: Record<Moment, () => HTMLElement> = {
-    [Moment.Ask]: () => askView(state, agents, { ...handlers, option: handlers.option, pickFolder: () => void handlers.pickFolder(), connect: (agent) => void handlers.connect(agent) }),
+    [Moment.Ask]: () => (deps.askScreen === AskScreen.Calm ? el('div', { class: 'np-calm' }) : askForm()),
     [Moment.Looks]: () => looksView(state, looks, looksHandlers),
     [Moment.Building]: () => buildView(state, buildHandlers)
   };
@@ -254,6 +264,7 @@ export function createFlow(deps: FlowDeps): Flow {
     state: () => state,
     watch: (listener) => void listeners.push(listener),
     looks: looksHandlers,
+    options: { set: handlers.option, pickFolder: () => void handlers.pickFolder() },
     pick: (source, link = '') => {
       handlers.source(source);
       link && handlers.link(link);

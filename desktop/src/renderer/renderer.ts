@@ -1,7 +1,7 @@
 import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
-import { createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
+import { AskScreen, createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
 import { newProjectFlowOn, scriptedAgentIds, scriptedFaults, slowMs } from '../../../packages/home-ui/src/new-project/flag';
 import { figmaImporter, type FigmaTokens } from '../../../packages/home-ui/src/new-project/figma-look';
 import { REAL_PACE, type Faults, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
@@ -616,6 +616,7 @@ const figmaTokensOf = (host: object) => (host as { figmaTokens?: FigmaTokens['to
 
 const flowOf = (state: ShellState): Flow => {
   flow ??= createFlow({
+    askScreen: inChatLayout(state.editor) ? AskScreen.Calm : AskScreen.Form,
     documents: state.documents,
     slowMs: slowMs(),
     importer: figmaTokensOf(bridge) ? figmaImporter({ tokens: figmaTokensOf(bridge)! }) : scriptedImporter(REAL_PACE),
@@ -738,7 +739,11 @@ const launchPorts: LaunchPorts = {
   checkNode: () => void bridge.checkNode(),
   queueAsk: (tab, text) => void bridge.queueAsk(tab, text),
   forget: (dir) => void bridge.forgetRecent(dir),
-  leave: () => showRoute(Route.Home),
+  leave: () => {
+    flow = null;
+    takeThread();
+    showRoute(Route.Home);
+  },
   holdNewAsk: (text) => void bridge.holdNewAsk(text),
   threadNow: (lines) => void bridge.threadNow(lines),
   chooseAgent: (id) => void bridge.chooseAgent(id),

@@ -14,7 +14,7 @@ export const ideaOf = (request: string): string => {
 
 const SOURCE_NAME: Record<Source, string> = { [Source.NewLook]: '', [Source.Figma]: 'Figma', [Source.Penpot]: 'Penpot' };
 
-const askLine = (state: State) => (state.source === Source.NewLook ? 'tell me the idea, one line is enough.' : `paste the ${SOURCE_NAME[state.source]} link and I will read the design system.`);
+const askLine = (state: State) => (state.source === Source.NewLook ? 'what are we making?' : `send me the ${SOURCE_NAME[state.source]} link.`);
 
 const looksLine = (state: State) => {
   if (state.source !== Source.NewLook) {
