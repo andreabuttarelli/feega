@@ -5,6 +5,7 @@ import type { ChatState } from './ai-state.svelte';
 import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
+import FlowMapTab from './FlowMapTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
 import { SwitchMode } from './editor-mode';
@@ -39,5 +40,5 @@ export type TabKind = { label: string; mode: SwitchMode | null; view: Component 
 
 export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Page]: { label: 'page', mode: SwitchMode.Design, view: null },
-  [SideTab.Map]: { label: 'map', mode: SwitchMode.Flows, view: null }
+  [SideTab.Map]: { label: 'map', mode: SwitchMode.Flows, view: FlowMapTab }
 };
