@@ -1,7 +1,10 @@
 import { HostAction, proofHeader } from '../../../packages/share-protocol/src/host-proof';
 import { baseOf, relayHostUrl } from '../../../packages/share-protocol/src/operator';
+import { phoneLinkOf, PHONE_LINK_TTL_MS } from '../../../packages/share-protocol/src/phone-link';
 import { newSid } from '../../../packages/share-protocol/src/sid';
+import type { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import { HostCommand } from '../args';
+import { hostKeyPrint } from './key-print';
 import { Reply, type HostApi } from './api';
 import type { HostConfig, HostFiles } from './files';
 import { LinkEnd } from './link';
@@ -14,7 +17,7 @@ export enum HostAuth {
 
 export type HostOptions = { roots: string[]; name?: string; relay?: string; web?: string; allowUnsealed?: true };
 
-export type Opening = { config: HostConfig; privateKey: string; publicKey: string };
+export type Opening = { config: HostConfig; privateKey: string; publicKey: string; phones?: PhoneGate };
 
 export type HostCommandDeps = {
   command: HostCommand;
@@ -31,6 +34,10 @@ export type HostCommandDeps = {
   signIn: () => Promise<number>;
   say: (line: string) => void;
   link: (opening: Opening) => Promise<LinkEnd>;
+  phoneQr: boolean;
+  phones: (hostId: string) => Promise<PhoneGate>;
+  showCode: (link: string) => void;
+  sleep: (ms: number) => Promise<void>;
   service: { install: (job: ServiceJob) => Promise<void>; uninstall: (job: ServiceJob) => Promise<void> };
 };
 
@@ -44,7 +51,7 @@ const unsealedOf = (allow: true | undefined) => (allow ? { allowUnsealed: true a
 
 const hostsPage = (web: string) => `${web.replace(/\/+$/, '')}${HOSTS_PATH}`;
 
-async function signedIn(deps: HostCommandDeps): Promise<string | null> {
+async function signedIn(deps: Pick<HostCommandDeps, 'bearer' | 'signIn'>): Promise<string | null> {
   const known = await deps.bearer();
   if (known) {
     return known;
@@ -103,6 +110,94 @@ async function paired(deps: HostCommandDeps): Promise<HostConfig | null> {
   say('feega host: Remote access stays off until you tick it there.');
 
   return config;
+}
+
+const SIGN_IN_FIRST = 'feega pair: sign in first, then run npx feega pair again.';
+
+export type PhoneHostDeps = Pick<HostCommandDeps, 'mode' | 'options' | 'files' | 'api' | 'web' | 'relay' | 'hostname' | 'version' | 'platform' | 'bearer' | 'signIn' | 'say'>;
+
+export async function phoneHost(deps: PhoneHostDeps): Promise<HostConfig | null> {
+  const { files, options, say } = deps;
+  if (deps.mode === HostAuth.Operator) {
+    say('feega pair: a phone connects through your Feega account. Sign in, without your own relay key.');
+
+    return null;
+  }
+
+  const bearer = await signedIn(deps);
+  if (!bearer) {
+    say(SIGN_IN_FIRST);
+
+    return null;
+  }
+
+  const kept = await files.read();
+  if (kept) {
+    const on = await deps.api.access(bearer, kept.id, { remote: true });
+    on || say('feega pair: could not turn on phone access in your account. Try again.');
+
+    return on ? { ...kept, roots: options.roots.length ? options.roots : kept.roots } : null;
+  }
+
+  const keys = await files.key();
+  const name = options.name ?? deps.hostname;
+  const pair = await deps.api.pair(bearer, { name, publicKey: keys.publicKey, platform: deps.platform, version: deps.version });
+  if ('refused' in pair) {
+    say(`feega pair: pairing refused (${pair.refused}).`);
+
+    return null;
+  }
+
+  const confirmed = (await deps.api.confirm(bearer, pair.code)) && (await deps.api.access(bearer, pair.id, { shared: false, remote: true }));
+  if (!confirmed) {
+    say('feega pair: your account did not accept this computer. Try again.');
+
+    return null;
+  }
+
+  const config: HostConfig = { id: pair.id, name, web: options.web ?? deps.web, relay: options.relay ?? deps.relay, roots: options.roots, caps: DEFAULT_CAPS, ...unsealedOf(options.allowUnsealed) };
+  await files.write(config);
+
+  return config;
+}
+
+function offerCodes(deps: HostCommandDeps, gate: PhoneGate, config: HostConfig, publicKey: string): () => void {
+  const abort = new AbortController();
+  const show = () => deps.showCode(phoneLinkOf(config.web, { hostId: config.id, keyPrint: hostKeyPrint(publicKey), token: gate.open() }));
+  gate.onEnrolled((device) => {
+    deps.say(`feega pair: ${device.name} connected. It reconnects by itself while this stays running.`);
+    abort.abort();
+  });
+
+  void (async () => {
+    while (!abort.signal.aborted) {
+      show();
+      await deps.sleep(PHONE_LINK_TTL_MS);
+    }
+  })();
+
+  return () => abort.abort();
+}
+
+async function pair(deps: HostCommandDeps): Promise<number> {
+  if (!deps.phoneQr) {
+    deps.say('feega pair: not available yet.');
+
+    return FAILED;
+  }
+
+  const config = await phoneHost(deps);
+  if (!config) {
+    return FAILED;
+  }
+
+  const keys = await deps.files.key();
+  const gate = await deps.phones(config.id);
+  const stop = offerCodes(deps, gate, config, keys.publicKey);
+  const end = await deps.link({ config, privateKey: keys.privateKey, publicKey: keys.publicKey, phones: gate });
+  stop();
+
+  return LINK_EXIT[end];
 }
 
 async function run(deps: HostCommandDeps): Promise<number> {
@@ -201,7 +296,8 @@ const COMMANDS: Record<HostCommand, (deps: HostCommandDeps) => Promise<number>> 
     return OK;
   },
   [HostCommand.Revoke]: revoke,
-  [HostCommand.Status]: status
+  [HostCommand.Status]: status,
+  [HostCommand.Pair]: pair
 };
 
 export const runHostCommand = (deps: HostCommandDeps): Promise<number> => COMMANDS[deps.command](deps);

@@ -1,0 +1,237 @@
+import type { Api } from '../transport/relay';
+
+export const AUTO_RETRIES = 2;
+export const RETRY_WAIT_MS = 4000;
+export const OPEN_LIMIT_MS = 180_000;
+export const SLOW_AFTER_MS = 60_000;
+export const CALL_LIMIT_MS = 10_000;
+export const SLOW_LINE = 'This takes longer than usual';
+export const OFFLINE_LINE = 'No connection. Check your internet and try again.';
+const OFFLINE_STRIKES = 3;
+
+const BOOT_POLL_MS = 1500;
+const STEADY_POLL_MS = 4000;
+const SERVER_ERROR_FROM = 500;
+const CLIENT_ERROR_FROM = 400;
+const UNAUTHORIZED = 401;
+const REFUSED = 'refused';
+const NEEDS_PLAN = 'needs_plan';
+const FAILED_STATE = 'failed';
+const OPEN_PATH = '/api/cloud/sandbox/open';
+const STATUS_PATH = '/api/cloud/sandbox/status';
+const STOP_PATH = '/api/cloud/sandbox/stop';
+
+export enum Result {
+  Ready = 'ready',
+  NeedsPlan = 'needs-plan',
+  Blocked = 'blocked',
+  Cancelled = 'cancelled',
+  Failed = 'failed'
+}
+
+export type Outcome = { result: Result.Ready; sid: string } | { result: Exclude<Result, Result.Ready>; line: string };
+
+export type Clock = { now(): number; sleep(ms: number): Promise<void> };
+
+export type Opening = { api: Api; projectId: string; say(line: string): void; stage?(state: string | null): void; cancelled?(): boolean; clock: Clock };
+
+type Reply = { status: number; body: Record<string, unknown> } | null;
+
+const STARTING = 'Starting the machine';
+const TRYING_AGAIN = 'Trying again';
+const OPENING_EDITOR = 'Opening the project';
+const COULD_NOT_START = 'The machine could not start. Try again in a moment.';
+const TOO_LONG = 'This is taking too long, so the machine was stopped. Try again in a minute.';
+
+const STAGE_LINE: Record<string, string> = {
+  creating: 'Creating the machine',
+  installing: 'Fetching your repository',
+  starting: 'Installing and starting'
+};
+
+const BOOTING: ReadonlySet<string> = new Set(Object.keys(STAGE_LINE));
+const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
+
+const REFUSAL_LINE: Record<string, string> = {
+  not_allowed: 'Feega Cloud is not enabled for your team.',
+  killed: 'Sandboxes are switched off by Feega right now.',
+  unconfigured: 'Feega Cloud sandboxes are not set up yet, so none can start.',
+  cap_daily: 'Your team reached its daily sandbox limit. Try again tomorrow.',
+  cloud_full: 'Cloud is full for today.',
+  cap_monthly: 'Your team reached its monthly sandbox limit.',
+  email_unconfirmed: 'Confirm your email to open a sandbox.',
+  account_too_new: 'Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.',
+  too_many_starts: 'This project failed to start three times in a row. Try again in a few minutes.',
+  unsaved_changes: 'Another sandbox has unsaved changes. Save them, then try again.',
+  no_commit: 'This project has no commit to open yet.',
+  paused_review: 'Sandboxes are paused for your account while we review its use.',
+  limit_concurrent: 'You have reached the number of sandboxes that can run at once. Stop one first.',
+  limit_daily: 'You used your sandbox hours for today. Try again later.',
+  env_unreadable: 'A variable is unreadable. Replace it in Environment variables on the web.'
+};
+
+const ERROR_LINE: Record<string, string> = {
+  github_not_connected: 'Connect GitHub in Feega on the web, then try again.',
+  view_only: 'You are not a member of this project. Ask its team for edit access.',
+  project_not_found: 'This project does not exist or you cannot see it.',
+  invalid_project: 'This project link is not valid.',
+  project_has_no_repo: 'This project has no repository to open.',
+  sandbox_not_configured: 'Feega Cloud sandboxes are not set up yet.'
+};
+
+const SIGN_IN_AGAIN = 'Sign in again to open this project.';
+const REFUSED_LINE = 'This request was refused.';
+
+async function call(api: Api, method: string, path: string, body?: Record<string, unknown>): Promise<Reply> {
+  const headers: Record<string, string> = { authorization: `Bearer ${api.token}`, ...(body && { 'content-type': 'application/json' }) };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const lost = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('no reply')), CALL_LIMIT_MS);
+  });
+
+  try {
+    const answer = async () => {
+      const reply = await api.send(`${api.base}${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
+
+      return { reply, parsed: await reply.json().catch(() => ({})) };
+    };
+    const { reply, parsed } = await Promise.race([answer(), lost]);
+
+    return { status: reply.status, body: parsed && typeof parsed === 'object' ? parsed : {} };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function refusalOf(reply: NonNullable<Reply>): Outcome | null {
+  const { status, body } = reply;
+  if (body.outcome === REFUSED && body.why === NEEDS_PLAN) {
+    return { result: Result.NeedsPlan, line: '' };
+  }
+
+  if (body.outcome === REFUSED) {
+    const why = String(body.why);
+
+    return { result: Result.Blocked, line: REFUSAL_LINE[why] ?? `Not available right now (${why.replace('_', ' ')}).` };
+  }
+
+  if (typeof body.error === 'string' && ERROR_LINE[body.error]) {
+    return { result: Result.Blocked, line: ERROR_LINE[body.error] };
+  }
+
+  if (status === UNAUTHORIZED) {
+    return { result: Result.Blocked, line: SIGN_IN_AGAIN };
+  }
+
+  return status >= CLIENT_ERROR_FROM && status < SERVER_ERROR_FROM ? { result: Result.Blocked, line: REFUSED_LINE } : null;
+}
+
+const failedWith = (line: string): Outcome => ({ result: Result.Failed, line });
+
+async function stopQuietly(api: Api, projectId: string): Promise<void> {
+  await call(api, 'POST', STOP_PATH, { project: projectId });
+}
+
+enum Phase {
+  Open = 'open',
+  Watch = 'watch'
+}
+
+export async function openCloud({ api, projectId, say, stage: seen, cancelled, clock }: Opening): Promise<Outcome> {
+  const deadline = clock.now() + OPEN_LIMIT_MS;
+  let phase = Phase.Open;
+  let retries = 0;
+  let silent = 0;
+  let lastStage = '';
+  let movedAt = clock.now();
+
+  say(STARTING);
+
+  const retry = async (reason: string): Promise<Outcome | null> => {
+    if (retries >= AUTO_RETRIES) {
+      return failedWith(reason);
+    }
+
+    retries += 1;
+    say(TRYING_AGAIN);
+    await clock.sleep(RETRY_WAIT_MS);
+    phase = Phase.Open;
+
+    return null;
+  };
+
+  while (clock.now() < deadline) {
+    if (cancelled?.()) {
+      return { result: Result.Cancelled, line: '' };
+    }
+
+    if (phase === Phase.Open) {
+      const reply = await call(api, 'POST', OPEN_PATH, { project: projectId });
+      const refusal = reply ? refusalOf(reply) : null;
+      if (refusal) {
+        return refusal;
+      }
+
+      silent = reply ? 0 : silent + 1;
+      if (silent >= OFFLINE_STRIKES) {
+        return failedWith(OFFLINE_LINE);
+      }
+
+      if (!reply || reply.status >= SERVER_ERROR_FROM) {
+        const gaveUp = await retry(COULD_NOT_START);
+        if (gaveUp) {
+          return gaveUp;
+        }
+
+        continue;
+      }
+
+      phase = Phase.Watch;
+      continue;
+    }
+
+    const reply = await call(api, 'GET', `${STATUS_PATH}?project=${encodeURIComponent(projectId)}`);
+    silent = reply ? 0 : silent + 1;
+    if (silent >= OFFLINE_STRIKES) {
+      return failedWith(OFFLINE_LINE);
+    }
+
+    const state = typeof reply?.body.state === 'string' ? reply.body.state : null;
+    seen?.(state);
+
+    const sid = typeof reply?.body.sid === 'string' && reply.body.sid ? reply.body.sid : null;
+    if (state && SERVING.has(state) && sid) {
+      say(OPENING_EDITOR);
+
+      return { result: Result.Ready, sid };
+    }
+
+    if (state === FAILED_STATE) {
+      const reason = typeof reply?.body.failedReason === 'string' && reply.body.failedReason ? reply.body.failedReason : COULD_NOT_START;
+      const gaveUp = await retry(reason);
+      if (gaveUp) {
+        return gaveUp;
+      }
+
+      continue;
+    }
+
+    const stage = state ?? '';
+    if (stage !== lastStage) {
+      lastStage = stage;
+      movedAt = clock.now();
+    }
+
+    say(clock.now() - movedAt >= SLOW_AFTER_MS ? SLOW_LINE : state && STAGE_LINE[state] ? STAGE_LINE[state] : STARTING);
+    await clock.sleep(state && BOOTING.has(state) ? BOOT_POLL_MS : STEADY_POLL_MS);
+  }
+
+  await stopQuietly(api, projectId);
+
+  return failedWith(TOO_LONG);
+}
+
+export const realClock: Clock = { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HostTransport, type HostLink } from './host';
 import { Outbox } from './outbox';
-import { EventKind, ItemKind, ProposalState, ToolState, Verdict, type ThreadEvent } from './types';
+import { EventKind, ItemKind, ProposalState, ToolState, Unreachable, Verdict, type ThreadEvent } from './types';
 
 const fakeLink = () => {
   const sent: any[] = [];
@@ -31,6 +31,15 @@ describe('a host that goes away', () => {
     drop();
 
     await expect(transport.proposals()).rejects.toThrow(/closed|lost/i);
+  });
+
+  it('refuses a decision after the close as unreachable, and sends nothing', async () => {
+    const { link, drop, sent } = fakeLink();
+    const transport = new HostTransport(link);
+    drop();
+
+    await expect(transport.decide('p1', Verdict.Discard)).rejects.toBeInstanceOf(Unreachable);
+    expect(sent).toEqual([]);
   });
 
   it('tells whoever listens that the link closed', () => {
@@ -173,7 +182,9 @@ describe('HostTransport', () => {
     const applied = transport.decide('r1', Verdict.Accept);
     link.hear({ kind: 'agent-runs', runs: [] });
     await applied;
-    await transport.decide('p1', Verdict.Discard);
+    const thrown = transport.decide('p1', Verdict.Discard);
+    link.hear({ kind: 'proposals', proposals: [] });
+    await thrown;
     const discarded = transport.decide('r1', Verdict.Discard);
     link.hear({ kind: 'agent-runs', runs: [] });
     await discarded;
@@ -188,6 +199,15 @@ describe('HostTransport', () => {
     link.hear({ kind: 'proposals', proposals: [ROW], refused: 'The page changed since the proposal was made.' });
 
     await expect(accepted).rejects.toThrow('The page changed since the proposal was made.');
+  });
+
+  it('fails a discard when the computer refuses it, with its reason', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    const discarded = transport.decide('p1', Verdict.Discard);
+    link.hear({ kind: 'proposals', proposals: [ROW], refused: 'Disk is read only' });
+
+    await expect(discarded).rejects.toThrow('Disk is read only');
   });
 
   it('keeps waiting through a list that still holds the proposal', async () => {

@@ -1,11 +1,13 @@
 import type { ComponentRef, PropLink } from './emit-shared';
 import type { Links } from './links';
+import { fillOf, nearestName } from './fill-names';
 import { pascal } from './safe';
-import { PropKind, type DesignComponent } from './tree';
+import { PropKind, type DesignComponent, type PropDef } from './tree';
 
 export enum Proposal {
   Link = 'link',
-  Add = 'add'
+  Add = 'add',
+  Skip = 'skip'
 }
 
 export type ExistingProp = { key: string; options?: string[] };
@@ -32,7 +34,18 @@ const SYNONYMS = [
 
 const STATE_KEY = 'state';
 
-const alike = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const VALUE_SYNONYMS = [
+  ['primary', 'main', 'brand', 'filled', 'solid'],
+  ['secondary', 'quiet', 'subtle', 'muted', 'soft'],
+  ['danger', 'destructive', 'critical', 'error', 'invalid'],
+  ['small', 'sm', 'compact'],
+  ['medium', 'md'],
+  ['large', 'lg', 'big']
+];
+
+const sameWord = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+const alike = (a: string, b: string) => sameWord(a, b) || VALUE_SYNONYMS.some((words) => words.some((word) => sameWord(word, a)) && words.some((word) => sameWord(word, b)));
 
 const ROLE_ALIASES: Record<string, string> = { btn: 'button', cta: 'button', ctabutton: 'button', textfield: 'input', textinput: 'input', checkboxinput: 'checkbox' };
 
@@ -42,6 +55,22 @@ export function roleOf(name: string): string {
   const flat = pascal(lastSegment(name), '').toLowerCase().replace(/s$/, '');
 
   return ROLE_ALIASES[flat] ?? flat;
+}
+
+function valuesOf(component: DesignComponent, prop: PropDef, mine: string[]): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const option of prop.options) {
+    const found = mine.find((candidate) => alike(candidate, option));
+    found && (values[option] = found);
+  }
+  for (const option of prop.options) {
+    const fill = values[option] ? null : fillOf(component, prop.key, option);
+    const free = mine.filter((candidate) => !Object.values(values).includes(candidate));
+    const near = fill ? nearestName(fill, free) : undefined;
+    near && (values[option] = near);
+  }
+
+  return values;
 }
 
 export function suggestMapping(component: DesignComponent, target: ExistingComponent): Suggestion[] | undefined {
@@ -59,9 +88,9 @@ export function suggestMapping(component: DesignComponent, target: ExistingCompo
       return { from: prop.key, to: null, fit: Fit.Unmapped };
     }
     free.delete(chosen.key);
-    const values = chosen.options ? Object.fromEntries(prop.options.flatMap((option) => { const found = chosen.options!.find((candidate) => alike(candidate, option)); return found ? [[option, found]] : []; })) : undefined;
+    const values = chosen.options ? valuesOf(component, prop, chosen.options) : undefined;
 
-    return { from: prop.key, to: chosen.key, values, fit: same && alike(same.key, prop.key) && Object.keys(values ?? {}).length === prop.options.length ? Fit.Same : Fit.Proposed };
+    return { from: prop.key, to: chosen.key, values, fit: same && sameWord(same.key, prop.key) && Object.keys(values ?? {}).length === prop.options.length ? Fit.Same : Fit.Proposed };
   });
 }
 

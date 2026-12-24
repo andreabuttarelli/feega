@@ -65,13 +65,23 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
     return out;
   }
 
-  async function discard(id: string): Promise<void> {
+  async function discard(id: string): Promise<Applied> {
     const found = (await listProposals(root())).find((p) => p.id === id);
-    if (found && !found.data && (await variants.has(found.variant))) {
-      await keepUndo(root(), id, [], found.variant);
-      await variants.discard(found.variant);
+    if (!found) {
+      return { ok: false, reason: GONE };
     }
-    await settle(id, ProposalState.Discarded);
+
+    try {
+      if (!found.data && (await variants.has(found.variant))) {
+        await keepUndo(root(), id, [], found.variant);
+        await variants.discard(found.variant);
+      }
+      await settle(id, ProposalState.Discarded);
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+
+    return { ok: true };
   }
 
   async function decided(): Promise<Proposal[]> {

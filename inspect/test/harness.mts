@@ -23,8 +23,11 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Page } from '@playwright/test';
+import { chromium, webkit, type Page } from '@playwright/test';
 import { fileEdits, type ManyAsk } from '../src/host/file-edits.ts';
+import { newPage } from '../src/host/new-page.ts';
+import { answer as answerBoards } from '../../packages/boards/src/files.ts';
+import { reader } from '@feega/live-edit/live-ask';
 import { ignoredProblems } from '../src/host/ignored-config.ts';
 import { stylingOf } from '../src/host/styling.ts';
 import { Attach, attachDev, startDev } from '../src/host/dev-server.ts';
@@ -144,7 +147,7 @@ const PANEL_PORT = Number(process.env.PANEL_PORT ?? 5999);
 const dist = fileURLToPath(new URL('../dist/webview/', import.meta.url));
 const launcher = fileURLToPath(new URL('../dist/launcher/', import.meta.url));
 
-const pageHtml = (theme: string) => `<!doctype html><html><head><meta charset="utf-8"><style>body{padding:0 20px}</style><link rel="stylesheet" href="/panel.css">
+const pageHtml = (theme: string, phone: boolean) => `<!doctype html><html><head><meta charset="utf-8">${phone ? `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>body{padding:0}</style>` : '<style>body{padding:0 20px}</style>'}<link rel="stylesheet" href="/panel.css">
 <style>${theme}</style>
 <script>window.acquireVsCodeApi = () => ({ postMessage: (m) => window.toHost(m) });</script>
 </head><body class="vscode-dark"><div id="app"></div><script src="/panel.js"></script></body></html>`;
@@ -154,7 +157,9 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]>; home?: string };
 
-export type PanelOptions = { trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PhoneScreen = { width: number; height: number; engine?: 'chromium' | 'webkit' };
+
+export type PanelOptions = { phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -180,14 +185,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const server = createServer(async (req, res) => {
     const name = (req.url ?? '/').slice(1).replace(/\?.*$/, '');
     if (!name || name === 'light') {
-      res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml(name === 'light' ? LIGHT : theme));
+      res.writeHead(200, { 'content-type': 'text/html' }).end(pageHtml(name === 'light' ? LIGHT : theme, Boolean(options.phone)));
       return;
     }
     res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)).catch(() => ''));
   }).listen(PANEL_PORT);
 
-  const browser = await chromium.launch({ headless: process.env.HEADED !== '1', args: process.env.CHROME_ARGS?.split(' ').filter(Boolean) });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.DSF ?? 2) });
+  const engine = options.phone?.engine === 'webkit' ? webkit : chromium;
+  const browser = await engine.launch({ headless: process.env.HEADED !== '1', args: engine === chromium ? process.env.CHROME_ARGS?.split(' ').filter(Boolean) : undefined });
+  const screen = options.phone ? { viewport: { width: options.phone.width, height: options.phone.height }, hasTouch: true } : { viewport: { width: 1440, height: 900 } };
+  const page = await (await browser.newContext({ ...screen, deviceScaleFactor: Number(process.env.DSF ?? (options.phone && engine === chromium ? 1 : 2)), ...(process.env.VIDEO_DIR && options.phone ? { recordVideo: { dir: process.env.VIDEO_DIR, size: { width: options.phone.width, height: options.phone.height } } } : {}) })).newPage();
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
     page.on('pageerror', (e) => console.log('pageerror', e.stack?.slice(0, 600)));
@@ -560,6 +567,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await variantsShown();
       await proposalsShown();
     }
+    if (m.kind === ToHost.Boards) {
+      await reply({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(appRoot, m.ask as never, fetch)) } as never);
+    }
+    if (m.kind === ToHost.NewPage) {
+      const made = await newPage(reader(appRoot), { route: m.route as string, item: m.item as string | null, catalog: null, pro: (() => Promise.reject(new Error('no library'))) as never });
+      const out = made.ok ? await edits.page(made.route, made.changes) : made;
+      await history();
+      await appShown();
+      out.ok && made.ok ? await reply({ kind: ToView.PageCreated, route: made.route }) : await reply({ kind: ToView.Edited, ok: false, reason: 'Page not created' } as never);
+    }
     if (m.kind === ToHost.PageVariantShare) {
       await variants.share(m.id as string, m.shared as boolean);
       await variantsShown();
@@ -808,6 +825,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const wired = m as unknown as { at: string; instance?: number };
       await reply({ kind: ToView.Wiring, at: wired.at, instance: wired.instance, wiring: await wiringOf(appRoot, wired.at, wired.instance, { set: await breakpointsOf(appRoot), style: textStyleOf(styling) }) });
     }
+    if (m.kind === ToHost.Attribute || m.kind === ToHost.Link) {
+      const sent = m as unknown as Extract<HostMessage, { kind: ToHost.Attribute | ToHost.Link }>;
+      const out = sent.kind === ToHost.Attribute ? await edits.attribute(sent.at, sent.name, sent.value) : await edits.link(sent.at, sent.edit, sent.instance);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+    }
     if (m.kind === ToHost.Edit) {
       classes.invalidate();
       const ask = m.ask!;
@@ -1007,7 +1031,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   if (options.startupSwitch) {
     await page.locator(`[data-testid=${options.startupSwitch}-mode]`).click();
   } else {
-    await page.locator('[data-testid=pages-canvas], .overlay').and(page.locator(':visible')).first().waitFor({ timeout: 240_000 });
+    await page.locator(options.phone ? '[data-testid=phone-top]' : '[data-testid=pages-canvas], .overlay').and(page.locator(':visible')).first().waitFor({ timeout: 240_000 });
   }
 
   let nextPick = 0;

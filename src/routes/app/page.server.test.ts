@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   memberships: [] as { org: { id: string }; role: string }[],
   asked: [] as string[],
+  plan: 'solo_free' as string,
   dbs: [] as unknown[]
 }));
 
@@ -14,6 +15,8 @@ vi.mock('$lib/server/projects/list', () => ({
     return [{ id: `p-of-${orgId}`, name: 'n', framework: null, repo: null, branch: null, lastEditedAt: null, lastEditedBy: null, presence: [], links: { live: 0, viewers: 0 }, liveLinkId: null, sandbox: null }];
   }
 }));
+
+vi.mock('$lib/server/cloud/plan', async (original) => ({ ...(await original<object>()), planOf: async () => ({ state: mocks.plan }) }));
 
 const { load } = await import('./+page.server');
 
@@ -48,12 +51,23 @@ describe('/app load', () => {
   it('lists nothing for a user who belongs to no team', async () => {
     mocks.memberships = [];
 
-    await expect(run({ id: 'u1' })).resolves.toEqual({ projects: [] });
+    await expect(run({ id: 'u1' })).resolves.toEqual({ projects: [], subscribed: false });
     expect(mocks.asked).toEqual([]);
   });
 
+  it('says whether the team pays for Feega Cloud', async () => {
+    mocks.plan = 'team_unpaid';
+    expect((await run({ id: 'u1' })).subscribed).toBe(false);
+
+    mocks.plan = 'team_paid';
+    expect((await run({ id: 'u1' })).subscribed).toBe(true);
+
+    mocks.plan = 'bypass';
+    expect((await run({ id: 'u1' })).subscribed).toBe(true);
+  });
+
   it('lists nothing for a signed-out visitor', async () => {
-    await expect(run(null)).resolves.toEqual({ projects: [] });
+    await expect(run(null)).resolves.toEqual({ projects: [], subscribed: false });
     expect(mocks.asked).toEqual([]);
   });
 });

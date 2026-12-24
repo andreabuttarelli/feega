@@ -232,6 +232,15 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_penpot',
+    summary: 'Read a Penpot file: boards, the shape tree of a board, design tokens. Reads only, never writes to Penpot. Uses PENPOT_TOKEN and PENPOT_URL from the .env of the project, or the token saved by Import from Penpot; no Feega sign-in, no editor needed.',
+    actions: {
+      file: { tool: 'feega_penpot_file', hint: 'pages and boards with id and name; optional url, defaults to PENPOT_URL' },
+      board: { tool: 'feega_penpot_board', hint: 'shape tree of one board: type, box, layout, fills, strokes, radius, text, font, component; needs board id from file' },
+      tokens: { tool: 'feega_penpot_tokens', hint: 'design tokens as CSS variables with modes, as the import reads them' }
+    }
+  },
+  {
     name: 'feega_memory',
     summary: 'Your memory across chats: notes in markdown files of the project, .feega/agents/<you>/MEMORY.md and the shared .feega/MEMORY.md. Both are shown to you at the start of a chat. Only inside a Feega agent chat. Notes the user wrote or edited are never changed. After you read the web, an email or an issue, the user approves each note first.',
     actions: {

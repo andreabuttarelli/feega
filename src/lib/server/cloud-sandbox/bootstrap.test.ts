@@ -6,8 +6,9 @@ import { createServer as createHttp } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { factsOf, usualOf, InstallPhase } from './opening-steps';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, lockfilesMadeScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
+import { ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -595,6 +596,72 @@ describe('seeding the environment from the example file', () => {
 
     expect(script.indexOf('.feega-env')).toBeGreaterThan(script.indexOf('tar xzf'));
     expect(script.indexOf('.feega-env')).toBeLessThan(script.indexOf('nohup node'));
+  });
+});
+
+describe('the record a machine keeps of how long it took to open', () => {
+  const machine = (log: string, marks: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'open-'));
+    writeFileSync(join(dir, 'feega.log'), log);
+    writeFileSync(join(dir, '.feega-marks'), marks);
+
+    return dir;
+  };
+
+  it('tells what the host has reached, from its log and its marks', async () => {
+    const dir = machine('feega: editing /app\nInstalling dependencies with npm (first run only)…\n', 'begin 1000\nfirst 1000\nhost 4000\ninstall 4500\n');
+
+    const facts = factsOf(await runAsync(openingProbe(), dir));
+
+    expect(facts).toEqual({ hostUp: true, install: InstallPhase.Active, siteSettled: false, marks: { begin: 1000, first: 1000, host: 4000, install: 4500 } });
+  });
+
+  it('knows the install is done, and the site settled', async () => {
+    const dir = machine('feega: editing /app\nInstalling dependencies with npm\nfeega: dependencies installed in 17s\nfeega: site settled\n', 'begin 1000\n');
+
+    const facts = factsOf(await runAsync(openingProbe(), dir));
+
+    expect(facts).toMatchObject({ hostUp: true, install: InstallPhase.Done, siteSettled: true });
+  });
+
+  it('reads nothing from a machine with no log yet', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'open-'));
+
+    expect(factsOf(await runAsync(openingProbe(), dir))).toEqual({ hostUp: false, install: InstallPhase.None, siteSettled: false, marks: {} });
+  });
+
+  it('keeps the time each step took once the site settled, for the next open to show', async () => {
+    const dir = machine('feega: editing /app\nfeega: site settled\n', 'begin 1000\nfirst 1000\nhost 7000\ninstall 7100\ninstalled 24100\nsite 28100\n');
+
+    await runAsync(usualScript(OpenKind.First), dir);
+
+    const kept = await runAsync(openingProbe(), dir);
+    expect(usualOf(kept)).toEqual({ files: 6000, installing: 17_000, starting: 4000 });
+
+    writeFileSync(join(dir, '.feega-marks'), 'begin 1\nreopen 1\n');
+    expect(usualOf(await runAsync(openingProbe(), dir))).toEqual({ files: null, installing: null, starting: null });
+  });
+
+  it('keeps only the last five opens of a kind', async () => {
+    const dir = machine('feega: site settled\n', 'begin 1000\nhost 2000\nsite 3000\n');
+
+    for (let at = 0; at < 7; at++) {
+      await runAsync(usualScript(OpenKind.Reopen), dir);
+    }
+
+    expect(readFileSync(join(dir, '.feega-usual-reopen'), 'utf8').trim().split('\n')).toHaveLength(5);
+  });
+
+  it('does not keep an open that never settled', async () => {
+    const dir = machine('feega: editing /app\n', 'begin 1000\nhost 2000\n');
+
+    await runAsync(recordScript(OpenKind.First), dir);
+
+    expect(existsSync(join(dir, '.feega-usual-first'))).toBe(false);
+  });
+
+  it('has the host write its marks to the file the probe reads', () => {
+    expect(hostScript()).toContain('FEEGA_MARKS_FILE=/vercel/.feega-marks');
   });
 });
 

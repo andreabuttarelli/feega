@@ -282,6 +282,17 @@ describe('the model and effort pickers', () => {
     expect(valueName(model)).toBe('Haiku');
     expect(valueName(effort)).toBe('xhigh');
   });
+
+  it('shows a gateway model id as a plain short name', () => {
+    const gateway = { ...model, current: 'default', values: [{ id: 'default', name: 'anthropic/claude-sonnet-5.6 (opus)', description: '' }] };
+
+    expect(valueName(gateway)).toBe('Sonnet 5.6');
+    expect(valueName({ ...gateway, values: [{ id: 'default', name: 'openai/gpt-5', description: '' }] })).toBe('gpt-5');
+  });
+
+  it('leaves a native variant name alone', () => {
+    expect(valueName({ ...model, current: 'x', values: [{ id: 'x', name: 'Opus 4.6 (1M context)', description: '' }] })).toBe('Opus 4.6 (1M context)');
+  });
 });
 
 describe('the default agent', () => {

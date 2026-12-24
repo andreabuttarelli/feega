@@ -69,8 +69,13 @@ import type { AuditScope, DesignAuditResult } from './host/design-audit/design-a
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
+import type { PhoneRow, PhoneState } from './host/phone-port';
 import type { GithubMenu } from './host/github-account';
-import type { FigmaView } from './host/figma-view';
+import type { CarryView } from './host/carry-session';
+import type { Consent } from '../../packages/carry-on/src/consent';
+import type { Keep } from '../../packages/carry-on/src/bring-in';
+import type { FigmaView, PickEdit } from './host/figma-view';
+import type { EnvConsent, PenpotView } from './host/penpot/penpot-view';
 import type { AppFilter, AppsView } from './host/apps-view';
 import type { AnswerInput, InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
@@ -420,10 +425,14 @@ export enum ToHost {
   MotionEdit = 'motion-edit',
   MotionAdd = 'motion-add',
   ShareShow = 'share-show',
+  PairShow = 'pair-show',
+  PairRemove = 'pair-remove',
+  PairBrowsersOff = 'pair-browsers-off',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
   CloudAction = 'cloud-action',
   Ready = 'ready',
+  ChatReady = 'chat-ready',
   Edit = 'edit',
   EditMany = 'edit-many',
   DesignRead = 'design-read',
@@ -437,7 +446,17 @@ export enum ToHost {
   FigmaStatus = 'figma-status',
   FigmaConnect = 'figma-connect',
   FigmaDiff = 'figma-diff',
+  FigmaImportPaste = 'figma-import-paste',
+  FigmaImportFile = 'figma-import-file',
+  FigmaImportPictures = 'figma-import-pictures',
   FigmaApply = 'figma-apply',
+  FigmaPick = 'figma-pick',
+  PenpotOpen = 'penpot-open',
+  PenpotKey = 'penpot-key',
+  PenpotRead = 'penpot-read',
+  PenpotTokens = 'penpot-tokens',
+  PenpotBoard = 'penpot-board',
+  PenpotApply = 'penpot-apply',
   AppsList = 'apps-list',
   AppsConnect = 'apps-connect',
   AppsDisconnect = 'apps-disconnect',
@@ -490,6 +509,12 @@ export enum ToHost {
   ChooseTeam = 'choose-team',
   ManageTeam = 'manage-team',
   ManageGithub = 'manage-github',
+  CarryAnswer = 'carry-answer',
+  CarryBring = 'carry-bring',
+  CarryLater = 'carry-later',
+  CarryUndo = 'carry-undo',
+  CarryKeep = 'carry-keep',
+  CarryDismiss = 'carry-dismiss',
   ProfileAnswer = 'profile-answer',
   ProfileSkip = 'profile-skip',
   TeamInvite = 'team-invite',
@@ -590,6 +615,7 @@ export enum ToHost {
   ComponentPreviews = 'component-previews',
   ComponentPreviewSave = 'component-preview-save',
   LibraryInsert = 'library-insert',
+  ComponentInsert = 'component-insert',
   FigmaPaste = 'figma-paste',
   NewPage = 'new-page',
   PageVariantsList = 'page-variants-list',
@@ -1011,7 +1037,9 @@ export enum ToView {
   Account = 'account',
   Teams = 'teams',
   Github = 'github',
+  Carry = 'carry',
   Figma = 'figma',
+  Penpot = 'penpot',
   ConnectedApps = 'connected-apps',
   Profile = 'profile',
   TeamInvited = 'team-invited',
@@ -1033,6 +1061,7 @@ export enum ToView {
   Externals = 'externals',
   ExternalOffers = 'external-offers',
   Share = 'share',
+  Pair = 'pair',
   Library = 'library',
   Plugin = 'plugin',
   Plugins = 'plugins',
@@ -1219,6 +1248,7 @@ export enum AccountState {
 
 export type HostMessage =
   | { kind: ToHost.Ready }
+  | { kind: ToHost.ChatReady }
   | { kind: ToHost.Edit; ask: EditAsk; gate?: Gate }
   | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.DesignRead }
@@ -1232,7 +1262,17 @@ export type HostMessage =
   | { kind: ToHost.FigmaStatus }
   | { kind: ToHost.FigmaConnect }
   | { kind: ToHost.FigmaDiff; file: string }
+  | { kind: ToHost.FigmaImportPaste; html: string }
+  | { kind: ToHost.FigmaImportFile; base64: string }
+  | { kind: ToHost.FigmaImportPictures; files: { name: string; base64: string }[] }
   | { kind: ToHost.FigmaApply; keys: string[] }
+  | { kind: ToHost.FigmaPick; id: string; edit: PickEdit }
+  | { kind: ToHost.PenpotOpen }
+  | { kind: ToHost.PenpotKey; instance: string; key: string }
+  | { kind: ToHost.PenpotRead; file: string; consent?: EnvConsent }
+  | { kind: ToHost.PenpotTokens }
+  | { kind: ToHost.PenpotBoard; board: string; at: string | null }
+  | { kind: ToHost.PenpotApply; keys: string[] }
   | { kind: ToHost.AppsList; filter: AppFilter }
   | { kind: ToHost.AppsConnect; toolkit: string }
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
@@ -1297,6 +1337,12 @@ export type HostMessage =
   | { kind: ToHost.ChooseTeam; id: string }
   | { kind: ToHost.ManageTeam }
   | { kind: ToHost.ManageGithub }
+  | { kind: ToHost.CarryAnswer; consent: Consent }
+  | { kind: ToHost.CarryBring }
+  | { kind: ToHost.CarryLater }
+  | { kind: ToHost.CarryUndo }
+  | { kind: ToHost.CarryKeep; path: string; copy: string; keep: Keep }
+  | { kind: ToHost.CarryDismiss }
   | ({ kind: ToHost.ProfileAnswer } & AnswerInput)
   | { kind: ToHost.ProfileSkip }
   | { kind: ToHost.TeamInvite; emails: string; role: string }
@@ -1397,6 +1443,7 @@ export type HostMessage =
   | { kind: ToHost.ComponentPreviews; files: string[] }
   | { kind: ToHost.ComponentPreviewSave; file: string; png: string; variants?: PreviewVariant[]; label?: string }
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
+  | { kind: ToHost.ComponentInsert; file: string; name: string; at: string; place: AddPlace }
   | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
   | { kind: ToHost.PageVariantsList }
@@ -1497,6 +1544,9 @@ export type HostMessage =
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
   | { kind: ToHost.ShareShow }
+  | { kind: ToHost.PairShow }
+  | { kind: ToHost.PairRemove; id: string }
+  | { kind: ToHost.PairBrowsersOff }
   | { kind: ToHost.ClientPreview; days: number }
   | { kind: ToHost.ClientPreviewRevoke; id: string }
   | { kind: ToHost.CloudAction; action: CloudAction }
@@ -1543,7 +1593,7 @@ export type HostMessage =
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; startNote?: string; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
+  | { kind: ToView.App; startNote?: string; url: string; generation?: number; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
   | { kind: ToView.Workspace; layout: Layout; projects: Project[]; hosts: Record<string, string>; current: string | null }
   | { kind: ToView.BrowserSignIn; sign: SignInView }
@@ -1572,11 +1622,13 @@ export type ViewMessage =
   | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
+  | { kind: ToView.Carry; view: CarryView }
   | { kind: ToView.Figma; view: FigmaView }
+  | { kind: ToView.Penpot; view: PenpotView }
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
-  | { kind: ToView.Welcome; welcome: Welcome }
+  | { kind: ToView.Welcome; welcome: Welcome; for?: string }
   | { kind: ToView.StarPrompt; allowed: boolean }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
@@ -1596,6 +1648,7 @@ export type ViewMessage =
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.FieldHolds; held: string[] }
   | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }
+  | { kind: ToView.Pair; state: PhoneState; link?: string; phones: PhoneRow[] }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.ContentState; state: ContentState }
@@ -1664,7 +1717,7 @@ export type ViewMessage =
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
-  | { kind: ToView.StillThere; seconds: number | null }
+  | { kind: ToView.StillThere; seconds: number | null; because?: 'idle' | 'cap' }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }
@@ -1700,7 +1753,7 @@ export type ViewMessage =
   | { kind: ToView.Approvals; approvals: ApprovalRow[] }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
-  | { kind: ToView.ShowChat; chat: string }
+  | { kind: ToView.ShowChat; chat: string; ask?: string }
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[]; canvas?: CanvasShotAsk; flow?: string }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }

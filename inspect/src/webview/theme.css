@@ -2,6 +2,9 @@
   --ui-accent: #0a84ff;
   --ui-accent-ink: #ffffff;
   --ui-orange: #ff9f0a;
+  --phone-pick: #ff5100;
+  --phone-nav: rgb(24 24 24 / 0.98);
+  --phone-feego: #2a5cff;
   --ui-red: #ff453a;
   --ui-bg: var(--vscode-editor-background, #1e1e1e);
   --ui-panel-base: var(--vscode-sideBar-background, var(--vscode-editor-background));

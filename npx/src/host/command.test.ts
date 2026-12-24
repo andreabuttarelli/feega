@@ -3,11 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HostCommand } from '../args';
+import { hostKeyPrint } from './key-print';
 import { Reply, type HostApi } from './api';
 import { HostAuth, runHostCommand, type HostCommandDeps } from './command';
 import { isSid } from '../../../packages/share-protocol/src/sid';
 import { hostFiles } from './files';
 import { LinkEnd } from './link';
+import { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
+import { openBook, type BookStorage } from '../../../inspect/src/host/phone/device-book';
+import { Pairing } from '../../../inspect/src/host/phone/pairing';
+import { Challenges } from '../../../inspect/src/host/phone/proof';
+import { parsePhoneLink } from '../../../packages/share-protocol/src/phone-link';
 
 let home: string;
 
@@ -16,6 +22,14 @@ beforeEach(() => {
 });
 
 afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+const memory = (): BookStorage => {
+  let text: string | null = null;
+
+  return { read: () => text, write: (next) => void (text = next) };
+};
+
+const phoneGateOf = async (hostId: string) => new PhoneGate({ hostId, book: await openBook(memory()), pairing: new Pairing(), challenges: new Challenges() });
 
 function rig(over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) {
   const said: string[] = [];
@@ -31,6 +45,8 @@ function rig(over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) {
       pair: async (bearer, body) => (calls.push(`pair:${bearer}:${body.name}`), { id: 'abcdefghij', code: 'ABCD-2345' }),
       token: async () => ({ reply: Reply.Waiting }),
       revoke: async (bearer, id) => (calls.push(`revoke:${bearer}:${id}`), true),
+      confirm: async (bearer, code) => (calls.push(`confirm:${bearer}:${code}`), true),
+      access: async (bearer, id, access) => (calls.push(`access:${bearer}:${id}:${JSON.stringify(access)}`), true),
       ...api
     },
     web: 'https://oh.feega.app',
@@ -42,6 +58,10 @@ function rig(over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) {
     signIn: async () => (calls.push('sign-in'), 0),
     say: (line) => said.push(line),
     link: async (opening) => (calls.push(`link:${opening.config.id}:${opening.config.relay}`), LinkEnd.Stopped),
+    phoneQr: true,
+    phones: async (hostId) => phoneGateOf(hostId),
+    showCode: (link) => void said.push(`code:${link}`),
+    sleep: () => new Promise<void>(() => undefined),
     service: { install: async (job) => void calls.push(`install:${job.command.join(' ')}`), uninstall: async () => void calls.push('uninstall') },
     ...over
   };
@@ -233,5 +253,94 @@ describe('npx feega host on a relay you run', () => {
 
     expect(await runHostCommand(deps)).toBe(0);
     expect(said.join('\n')).toContain('my.relay:8443');
+  });
+});
+
+describe('npx feega pair', () => {
+  const pairing = (over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) => rig({ command: HostCommand.Pair, ...over }, api);
+
+  it('does nothing while the switch is off', async () => {
+    const { deps, calls, said } = pairing({ phoneQr: false });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(calls).toEqual([]);
+    expect(said.join('\n')).toContain('not available');
+  });
+
+  it('registers this computer for the signed-in account, private to it, with no code to type', async () => {
+    const { deps, calls } = pairing();
+
+    expect(await runHostCommand(deps)).toBe(0);
+
+    expect(calls).toEqual(['pair:bearer-1:Studio Mac', 'confirm:bearer-1:ABCD-2345', 'access:bearer-1:abcdefghij:{"shared":false,"remote":true}', 'link:abcdefghij:wss://relay.feega.link/host']);
+  });
+
+  it('shows a link on the Feega web app whose secrets sit in the fragment, with this host key', async () => {
+    const { deps, said, files } = pairing();
+
+    await runHostCommand(deps);
+
+    const shown = said.find((line) => line.startsWith('code:'))!.slice('code:'.length);
+    const parsed = parsePhoneLink(shown);
+    expect(parsed).toMatchObject({ origin: 'https://oh.feega.app', hostId: 'abcdefghij', keyPrint: hostKeyPrint((await files.key()).publicKey) });
+    expect(shown.split('#')[0]).toBe('https://oh.feega.app/pair');
+  });
+
+  it('keeps serving the folder it runs in without rewriting the host of an always-on server', async () => {
+    await runHostCommand(rig({ options: { roots: ['/srv/site'] } }).deps);
+    const { deps, calls, files } = pairing({ options: { roots: ['/work/app'] } });
+
+    await runHostCommand(deps);
+
+    expect(calls).toEqual(['access:bearer-1:abcdefghij:{"remote":true}', 'link:abcdefghij:wss://relay.feega.link/host']);
+    expect((await files.read())?.roots).toEqual(['/srv/site']);
+  });
+
+  it('hands the link a gate that holds the phones', async () => {
+    let gate: PhoneGate | undefined;
+    const { deps } = pairing({ link: async (opening) => ((gate = opening.phones), LinkEnd.Stopped) });
+
+    await runHostCommand(deps);
+
+    expect(gate).toBeInstanceOf(PhoneGate);
+  });
+
+  it('says so when a phone connects, and stops showing codes', async () => {
+    const shown: string[] = [];
+    const { deps, said } = pairing({
+      showCode: (link) => void shown.push(link),
+      link: async (opening) => {
+        const { token } = parsePhoneLink(shown.at(-1)!)!;
+        opening.phones!.enroll({ token, name: 'iPhone', publicKey: (await (await import('../../../packages/share-protocol/src/host-proof')).hostKeyPair()).publicKey });
+
+        return LinkEnd.Stopped;
+      }
+    });
+
+    await runHostCommand(deps);
+
+    expect(said.join('\n')).toContain('iPhone connected');
+    expect(shown).toHaveLength(1);
+  });
+
+  it('stops without a sign-in', async () => {
+    const { deps, calls } = pairing({ bearer: async () => null, signIn: async () => 1 });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses a relay you run yourself, which has no account to check a phone against', async () => {
+    const { deps, said } = pairing({ mode: HostAuth.Operator });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(said.join('\n')).toContain('account');
+  });
+
+  it('exits 1 when the account does not take the computer', async () => {
+    const { deps, files } = pairing({}, { confirm: async () => false });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(await files.read()).toBeNull();
   });
 });

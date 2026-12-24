@@ -22,8 +22,8 @@ describe('gateOf', () => {
     expect(gateOf({ ...base, signedIn: true, machines: 2 })).toBe(Gate.App);
   });
 
-  it('asks a signed in person with no machine where they work', () => {
-    expect(gateOf({ ...base, signedIn: true })).toBe(Gate.Pick);
+  it('opens the app for a signed in person with no machine', () => {
+    expect(gateOf({ ...base, signedIn: true })).toBe(Gate.App);
   });
 
   it('asks for the new password before anything else', () => {
@@ -36,7 +36,6 @@ describe('landingOf', () => {
   it('sends each gate to its first screen', () => {
     expect(landingOf(Gate.Onboarding)).toBe('/onboarding');
     expect(landingOf(Gate.Start)).toBe('/login');
-    expect(landingOf(Gate.Pick)).toBe('/connect');
     expect(landingOf(Gate.App)).toBe('/');
   });
 });

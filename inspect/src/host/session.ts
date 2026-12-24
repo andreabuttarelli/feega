@@ -1,3 +1,4 @@
+import { PhoneState, type PhoneView } from './phone-port';
 import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
@@ -28,6 +29,7 @@ import { collectionsHost } from './collections/collections-host';
 import { answer as answerBoards } from '../../../packages/boards/src/files';
 import { BOARDS_DIR } from '../../../packages/boards/src/model';
 import { fromBoardItem } from './item-edit';
+import { boardsOf, pagesFacts, rootPageOf } from './figma-facts';
 
 const BOARD_SETTLE_MS = 1200;
 import { WRITING_OPS } from '../../../packages/md-collections/src/types';
@@ -75,7 +77,8 @@ import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening
 import { treesHost } from './parallel/trees-host';
 import { previews } from './parallel/previews';
 import { portAllocator } from './parallel/ports';
-import { PageBridge } from './dev-proxy';
+import { bindable, fileOrigins, originPorts } from './preview-origin';
+import { PageBridge, useOriginPorts } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
@@ -240,6 +243,7 @@ import { CAUTION, PRESETS, Policy, policyOf } from './ai/permission-policy';
 import { governanceReader, rulesFor } from './governance/config';
 import { storedSpend } from './governance/spend-store';
 import { openAcpAgent } from './ai/acp-session';
+import { FIRST_REQUEST_FILE, designPrefsFor, readFirstRequest, takeFirstRequest } from './first-request';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
 import { agentTools } from './ai/agent-tools';
@@ -264,6 +268,7 @@ import { personasHost } from './personas-host';
 import { swarmCommands } from './swarm-commands';
 import { machineEnv, type AgentEnv } from './agents';
 import { listRoutes, listRoutesFast, listedFiles } from './project-routes';
+import { pageOfFile } from './page-route';
 import { pageRenderer, realRender } from './render-page';
 import { proposalPictures } from './proposals/pictures';
 import { Viewport } from '../../../packages/share-protocol/src/ask';
@@ -273,8 +278,20 @@ import { componentPreviews, diskPreviewStore } from './component-previews';
 import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
+import { carrySession } from './carry-session';
 import { githubHost } from './github-account';
-import { figmaHost } from './figma-import';
+import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
+import { imageDownload } from './figma-download';
+import { figmaProject } from './figma-project';
+import { Styling as FigmaStyling } from '@feega/figma-components/emit-style';
+import { LINKS_FILE, parseLinks } from '@feega/figma-components/links';
+import { fileAccessKeys } from './penpot/access-keys';
+import { fileTrustedHosts } from './penpot/hosts';
+import { penpotCredentials } from './penpot/credentials';
+import { projectVars } from './data/env-file';
+import { HostPlace, penpotHost } from './penpot/penpot-import';
+import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../sources';
+import { DesignTool } from './design-tool';
 import { appsHost } from './apps-host';
 import { profileHost } from './onboarding-profile';
 import { welcomeHost, type SavedWelcome } from './welcome-host';
@@ -295,6 +312,9 @@ import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
 import { homedir } from 'node:os';
 import { feegaHome } from './feega-home';
+import { personOnboardingStore } from './onboarding';
+import { aiNoteOf } from './cloud-ai-note';
+import { machineCredential } from './machine-credential';
 import { browserIcons } from './chrome-session/browser-icons';
 import { appDirsOf } from './chrome-session/browsers';
 import { runTool } from './chrome-session/keychain';
@@ -358,6 +378,7 @@ const COMPILE_TIMEOUT_MS = 5000;
 const WARM_COMPILE_TIMEOUT_MS = 60_000;
 const TREE_SERVER_DOWN = 'The dev server of this worktree did not start.';
 const PREVIEW_PORT_FIRST = 5400;
+const PREVIEW_ORIGINS_FILE = '.feega-preview-origins.json';
 const PREVIEW_PORT_COUNT = 100;
 const WATCHER_SEES_WRITE_MS = 400;
 
@@ -582,6 +603,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const served = new Map<string, Promise<Running | null>>();
   const refusals = new Map<string, string>();
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
+  platform.backupHome && useOriginPorts(originPorts({ book: fileOrigins(join(platform.backupHome, PREVIEW_ORIGINS_FILE)), free: bindable, log: (line) => platform.log(line) }));
   const previewPorts = portAllocator({ first: PREVIEW_PORT_FIRST, count: PREVIEW_PORT_COUNT, free: async (port) => !(await listening(port)) });
   const treePreviews = previews({
     ports: previewPorts,
@@ -854,6 +876,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     facts: () => projectFactsOf(execGit, workspace, running?.plan.framework ?? null),
     device: deviceNameOf(hostname())
   });
+  const carry = carrySession({ api: platform.carry, enabled: () => platform.settings()[SettingKey.CarryOn] === true, launcher: platform.launcher, workspace: () => workspace, projectId: () => projects.projectId(), git: execGit, post: (view) => void post({ kind: ToView.Carry, view }) });
   const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list, manageUrl: platform.teams?.teamUrl ?? null }), openExternal: platform.openExternal, reseen: projects.reseen });
   const profile = profileHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), store: platform.profile ?? memoryProfileStore(), now: Date.now, shown: (view) => post({ kind: ToView.Profile, profile: view }), invited: (results) => post({ kind: ToView.TeamInvited, results }), onanswered: (answers) => profileChoices(answers).forEach((choice) => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'completed', choice })), onskipped: () => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'skipped' }) });
   const github = githubHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (menu) => post({ kind: ToView.Github, menu }), openExternal: platform.openExternal });
@@ -1210,10 +1233,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await proposalsShown(out.ok ? undefined : out.reason);
   };
   const proposalDiscarded = async (id: string) => {
-    await proposalsNow.discard(id);
+    const out = await proposalsNow.discard(id);
     await showApp();
     await pageVariantsShown();
-    await proposalsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
   };
   const picturesOfProposal = proposalPictures({
     ready: () => proposalsNow.ready(),
@@ -1279,10 +1302,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         return out;
       },
       discard: async (id) => {
-        await proposalsNow.discard(id);
+        const out = await proposalsNow.discard(id);
         await showApp();
         await pageVariantsShown();
         await proposalsShown();
+
+        return out;
       },
       undo: async (id) => {
         const out = await proposalsNow.undo(id);
@@ -1494,6 +1519,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  async function componentInserted(m: Extract<HostMessage, { kind: ToHost.ComponentInsert }>) {
+    await edited(await edits.component(m.at, m.place, { file: m.file, name: m.name }), null);
+  }
+
   async function pageCreated(m: Extract<HostMessage, { kind: ToHost.NewPage }>) {
     const packageJson = await readFile(join(root, 'package.json'), 'utf8').catch(() => null);
     const pro: ProParts = (item) => proItemFor(item, packageJson, platform.proFiles);
@@ -1649,15 +1678,42 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function agentFixes(agent: AcpId) {
     return agentHandedOff(agent, await gitChanges.fixPrompt());
   }
-  async function agentHandedOff(agent: AcpId, prompt: string | null) {
+  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string, started?: (chat: string | undefined) => void) {
     if (!prompt) {
       return;
     }
     aiAgent = agent;
     aiStats?.started(agent);
     await ai.start(agent);
+    started?.(ai.activeId());
     aiStats?.sent();
-    await ai.send(prompt, null, []);
+    await ai.send(prompt, null, [], undefined, undefined, [], brief);
+  }
+
+  const startedFromRequest = readFirstRequest(root) !== null;
+  const newProjectPrefs = startedFromRequest ? designPrefsFor(platform.stored<Prefs>(Stored.Prefs) ?? undefined) : null;
+  newProjectPrefs && void platform.store(Stored.Prefs, newProjectPrefs);
+
+  function showFirstRequest() {
+    const first = readFirstRequest(root);
+    first && post({ kind: ToView.ShowChat, chat: '', ask: first.request });
+  }
+
+  let firstChat: string | null = null;
+
+  const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
+
+  async function firstRequestHandedOff() {
+    const first = takeFirstRequest(root);
+
+    if (!first) {
+      return;
+    }
+    await welcomeOf(author?.userId).close();
+    await agentHandedOff(first.agent, first.request, first.prompt, (started) => (firstChat = started ?? null));
+    const chat = ai.activeId();
+    chat && (ai.dropEmpty(chat), ai.open(chat));
+    await live.reported([FIRST_REQUEST_FILE]);
   }
 
   const invite = inviteHost({
@@ -1709,8 +1765,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
-  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin) });
-  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
+  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin), rootOf: appRootNow });
+  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0, rootOf: appRootNow });
   const externalsShown = async (urls: string[]) => {
     const synced = await externalsNow.sync(urls);
     const fronted = externalsFront.active();
@@ -1753,6 +1809,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     agent: agentSteps
   });
   const forgetOauth = onOauthReady(() => (usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Page }), void post({ kind: ToView.Reload })));
+  const phoneShown = (view: PhoneView) => post({ kind: ToView.Pair, ...view });
+  platform.phone?.changed(() => void platform.phone?.list().then(phoneShown));
   const sharing = shareSession({ platform, workspace, appUrl: () => running?.url ?? null, projectId: projects.projectId, repo: async () => (await projectFactsOf(execGit, workspace, null)).repo, appState: appStateOf, upgradeShown: () => usage?.track(UsageKind.ShareAction, { action: 'upgrade_shown' }), signIn: async () => ((await startSignIn()) ? SignedIn.Yes : SignedIn.No), hostAnswers: liveAnswers, onTransport: (transport) => usage?.track(UsageKind.ShareAction, { action: shareActionOf(transport) }), post: (message) => (message.kind === ToView.AgentPresence && agentSteps.seen(message.agents), post(message)) });
 
   let accountEpoch = 0;
@@ -1845,9 +1903,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const FIRST_DRAW_MS = 600;
 
-  const welcome = welcomeHost({
-    onboarding: platform.onboarding,
-    store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) },
+  const welcomeShared = platform.projectChoice === ProjectChoice.Host;
+  const welcomes = new Map<string, ReturnType<typeof welcomeHost>>();
+  const welcomeOf = (userId?: string) => (welcomeShared && userId ? welcomes.get(userId) ?? welcomeMade(userId) : welcome);
+
+  function welcomeMade(userId: string) {
+    const kept: { saved?: SavedWelcome } = {};
+    const made = welcomeBuilt({ userId, onboarding: personOnboardingStore(root, userId), store: { load: () => kept.saved, save: (saved) => void (kept.saved = saved) } });
+    welcomes.set(userId, made);
+
+    return made;
+  }
+
+  const welcome = welcomeBuilt({ onboarding: platform.onboarding, store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) } });
+
+  function welcomeBuilt({ userId, onboarding, store }: { userId?: string; onboarding: typeof platform.onboarding; store: { load: () => SavedWelcome | undefined; save: (saved: SavedWelcome) => unknown } }) {
+    return welcomeHost({
+    onboarding,
+    store,
     inventory: () => inventoryOf(root),
     clues: () => projectClues(root, workspace),
     known: async () => knownOf({ root, figmaTokens: platform.stored<boolean>(Stored.FigmaTokens) }),
@@ -1855,14 +1928,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
     talked: () => ai.talked(),
     drawn: () => new Promise((done) => setTimeout(done, FIRST_DRAW_MS)),
+    note: () => (welcomeShared ? aiNoteOf({ credential: machineCredential(process.env), credits: async () => (await platform.teams?.credits?.()) ?? null }) : Promise.resolve(null)),
     stop: () => ai.endRun(QUICK_ASK_SLUG),
     setup: (text) => ai.setup(QUICK_ASK_SLUG, text),
     exchange: async (typed, reply) => {
       const chat = ai.chatIdOf(QUICK_ASK_SLUG);
       chat ? ai.exchange(chat, typed, reply, { origin: MessageOrigin.User, setup: true }) : await ai.announce(QUICK_ASK_SLUG, reply);
     },
-    shown: (view) => (trackWelcome(view.phase), post({ kind: ToView.Welcome, welcome: view }), SETTING_UP.includes(view.phase) || proposalsHeard())
+    shown: (view) => (trackWelcome(view.phase), post({ kind: ToView.Welcome, welcome: view, ...(userId && { for: userId }) }), SETTING_UP.includes(view.phase) || proposalsHeard())
   });
+  }
 
   function trackWelcome(phase: WelcomePhase) {
     if (phase === welcomePhase) {
@@ -2126,20 +2201,67 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await apps.connect(m.toolkit);
   }
 
-  const figma = figmaHost({
-    api: platform.teams?.figma,
-    signedIn: async () => Boolean(await platform.account.read()),
-    shown: (view) => post({ kind: ToView.Figma, view }),
-    openExternal: platform.openExternal,
+  const pagesNow = async () => {
+    const routes = await routesNow();
+    const rootFile = (await listedFiles(appRootNow())).find((file) => pageOfFile(file)?.route === '/');
+    const rootPage = rootPageOf(rootFile ? await readFile(join(appRootNow(), rootFile), 'utf8').catch(() => null) : null);
+
+    return pagesFacts({ routes, root: rootPage, boards: await boardsOf(await readdir(join(root, BOARDS_DIR)).catch(() => []), (path) => access(join(root, BOARDS_DIR, path)).then(() => true, () => false)), srcApp: await access(join(appRootNow(), 'src/app')).then(() => true, () => false) });
+  };
+
+  const reviewDeps: ReviewDeps = {
     scan: () => edits.designScan(),
-    write: async (rows) => {
-      const { written, skipped } = await edits.tokensImport(rows);
+    write: async (rows, drafts, fonts, from) => {
+      const { written, skipped, created } = await edits.tokensImport(rows, drafts, fonts, from);
       await edited(written, null);
       await showDesign();
       written.ok && (await platform.store(Stored.FigmaTokens, true));
+      written.ok && drafts.length && (await componentsShown());
 
-      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
+      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped, created } : { ok: false, reason: written.reason };
     }
+  };
+
+  const figmaComponents = (): ComponentsDeps | null =>
+      platform.settings()[SettingKey.FigmaComponents] === true
+        ? {
+            project: async () => {
+              const items = await edits.designScan();
+              const scan = await componentsScanned(() => scanComponents(appRootNow(), usersOfFile));
+
+              return figmaProject({
+                packageJson: await readFile(join(appRootNow(), 'package.json'), 'utf8').catch(() => null),
+                styling: (await stylingOf(appRootNow(), stylingChoice())) === Styling.Tailwind ? FigmaStyling.Tailwind : FigmaStyling.ScopedCss,
+                tokens: items.flatMap(({ token }) => (token ? [{ name: token.name, value: token.raw }] : [])),
+                rows: scan.rows,
+                read: (file) => readFile(join(appRootNow(), file), 'utf8').catch(() => ''),
+                pages: await pagesNow()
+              });
+            },
+            stored: async () => parseLinks(await readFile(join(appRootNow(), LINKS_FILE), 'utf8').catch(() => null)),
+            download: imageDownload({ trusted: platform.teams ? new URL(platform.teams.teamUrl).origin : null })
+          }
+        : null;
+
+  const figma = figmaHost({
+    ...reviewDeps,
+    components: figmaComponents,
+    api: platform.teams?.figma,
+    signedIn: async () => Boolean(await platform.account.read()),
+    shown: (view) => post({ kind: ToView.Figma, view }),
+    openExternal: platform.openExternal
+  });
+  const penpot = penpotHost({
+    place: process.env[HOST_ENV] === CLOUD_SANDBOX_HOST ? HostPlace.Cloud : HostPlace.Local,
+    credentials: penpotCredentials({ vars: () => projectVars(root), keys: fileAccessKeys(), trusted: fileTrustedHosts() }),
+    paste: async (at, scene) => {
+      const out = await edits.penpot(at, scene, OpPlace.After);
+      await edited(out, null);
+
+      return out.ok ? { ok: true } : { ok: false, reason: out.reason };
+    },
+    present: (tokens, source, note) => figma.present(DesignTool.Penpot, tokens, async () => source, note),
+    shown: (view) => post({ kind: ToView.Penpot, view })
   });
   const drift = driftHost({ root: () => root, edits: () => edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
   let designRead = false;
@@ -2263,7 +2385,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
 
     route = start.route;
-    await post({ kind: ToView.App, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(app === null ? project : join(project, app)), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(app === null ? project : join(project, app)), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
@@ -2445,6 +2567,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return picked;
   }
 
+  let serverStarts = 0;
   const restarts = new RestartWatch();
 
   function showStop(stop: DevStop | null) {
@@ -2464,12 +2587,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function adopt(started: Running, current: () => boolean) {
+    serverStarts += 1;
     pageVariantsNow.stop();
     externalsFront.stop();
     running = started;
     void browserSession.attach();
     started.onLogin?.(() => void browserSession.loginSeen());
     projects.start();
+    carry.start();
     started.exited((exit) => {
       lastExit = exit;
       if (started.pid) {
@@ -2717,7 +2842,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), void welcome.open(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.ChatReady]: () => void firstRequestHandedOff(),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), platform.phone && phoneShown({ state: PhoneState.Closed, phones: [] }), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -2726,7 +2852,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FigmaStatus]: figma.status,
     [ToHost.FigmaConnect]: figma.connect,
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
+    [ToHost.FigmaImportPaste]: (m) => figma.paste(m.html),
+    [ToHost.FigmaImportFile]: (m) => figma.file(m.base64),
+    [ToHost.FigmaImportPictures]: (m) => figma.pictures(m.files),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
+    [ToHost.FigmaPick]: (m) => figma.pick(m.id, m.edit),
+    [ToHost.PenpotOpen]: () => penpot.open(),
+    [ToHost.PenpotKey]: (m) => penpot.key(m.instance, m.key),
+    [ToHost.PenpotRead]: (m) => penpot.read(m.file, m.consent),
+    [ToHost.PenpotTokens]: () => penpot.tokens(),
+    [ToHost.PenpotBoard]: (m) => penpot.board(m.board, m.at),
+    [ToHost.PenpotApply]: (m) => figma.apply(m.keys),
+    [ToHost.ComponentInsert]: componentInserted,
     [ToHost.AppsList]: (m) => {
       listedApps = m.filter;
       return apps.list(m.filter);
@@ -2793,16 +2930,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ChooseTeam]: (m) => teams.choose(m.id),
     [ToHost.ManageTeam]: teams.manage,
     [ToHost.ManageGithub]: github.open,
+    [ToHost.CarryAnswer]: (m) => carry.answer(m.consent),
+    [ToHost.CarryBring]: carry.bring,
+    [ToHost.CarryLater]: carry.later,
+    [ToHost.CarryUndo]: carry.undo,
+    [ToHost.CarryKeep]: (m) => carry.keep(m.path, m.copy, m.keep),
+    [ToHost.CarryDismiss]: carry.dismiss,
     [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, setting: m.setting, teamSize: m.teamSize, foundVia: m.foundVia }),
     [ToHost.ProfileSkip]: profile.skip,
     [ToHost.TeamInvite]: (m) => profile.invite({ emails: m.emails, role: m.role }),
     [ToHost.WelcomeStart]: (m) => {
       m.ask.goals.forEach((choice) => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Chat, outcome: 'completed', choice }));
-      void welcome.start(m.ask);
+      void welcomeOf(author?.userId).start(m.ask);
     },
-    [ToHost.WelcomeLater]: (m) => void welcome.later(m.ask),
-    [ToHost.WelcomeFinish]: () => void welcome.finish(),
-    [ToHost.WelcomeClose]: () => void welcome.close(),
+    [ToHost.WelcomeLater]: (m) => void welcomeOf(author?.userId).later(m.ask),
+    [ToHost.WelcomeFinish]: () => void welcomeOf(author?.userId).finish(),
+    [ToHost.WelcomeClose]: () => void welcomeOf(author?.userId).close(),
     [ToHost.OnboardingStep]: (m) => (usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
     [ToHost.Support]: (m) => supportAct(m.item, m.opensIn),
     [ToHost.SkillHintDismiss]: dismissSkillHint,
@@ -2871,6 +3014,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.CommentAdd]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'comment_add' }), comments.add(m.draft, author)),
     [ToHost.CommentResolve]: (m) => comments.resolve(m.id, m.as),
     [ToHost.RevisionPublish]: (m) => (usage?.track(UsageKind.CloudAction, { action: 'revision_publish' }), comments.publish(m.summary)),
+    [ToHost.PairShow]: async () => platform.phone && phoneShown(await platform.phone.show()),
+    [ToHost.PairRemove]: async (m) => platform.phone && phoneShown(await platform.phone.remove(m.id)),
+    [ToHost.PairBrowsersOff]: async () => platform.phone && phoneShown(await platform.phone.browsersOff()),
     [ToHost.ShareShow]: sharing.show,
     [ToHost.ShareStart]: (m) => (usage?.track(UsageKind.ShareAction, { action: 'share_start' }), sharing.start(m.name, m.visibility)),
     [ToHost.ShareStop]: sharing.stop,
@@ -3003,7 +3149,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ImportText]: (m) => void chatImport.text(m),
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
-    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), welcome.phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : welcomeOf(author?.userId).phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
     [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug))),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),
@@ -3015,9 +3161,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentStateSet]: async (m) => (await setAgentState(root, firstProvider(), m.slug, m.state, team), sendAgentDefs()),
     [ToHost.AgentImportAsked]: () => agentImporting.answered(),
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
-    [ToHost.Propose]: (m) => void asks.propose(fixesOffer(m)),
+    [ToHost.Propose]: (m) => void (startedFromRequest || asks.propose(fixesOffer(m))),
     [ToHost.ConnectApp]: connectApp,
-    [ToHost.AiSend]: (m) => (aiStats?.sent(), void welcome.talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
+    [ToHost.AiSend]: (m) => (aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
     [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),
     [ToHost.AgentRunLeave]: () => entry.leave(),
@@ -3254,6 +3400,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await (await published)?.stop();
       await designLoop.close();
       aiStats?.ended();
+      carry.stop();
       await usage?.end();
     },
     routines: routinesNow,
@@ -3263,7 +3410,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     url: () => running?.url ?? null,
     showApp,
     showRoute,
-    settingsChanged: postSettings,
+    settingsChanged: () => (void carry.settingsChanged(), postSettings()),
     pluginsChanged: () => pluginList?.restart(),
     pick,
     edit,

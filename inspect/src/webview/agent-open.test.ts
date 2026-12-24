@@ -38,4 +38,20 @@ describe('opening an agent', () => {
 
     expect(store.agent).toBeNull();
   });
+
+  it('opens the chat a first request started without a slug in the quick ask window', () => {
+    const tohost = vi.fn();
+
+    openAgent(DEFAULT_AGENTS[0], [{ ...chat('first', 'x', 5), slug: null }], tohost);
+
+    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiOpen, chat: 'first' });
+  });
+
+  it('leaves a chat without a slug out of other windows', () => {
+    const tohost = vi.fn();
+
+    openAgent(DEFAULT_AGENTS[2], [{ ...chat('first', 'x', 5), slug: null }], tohost);
+
+    expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiStart, agent: 'claude', slug: 'seo-geo' });
+  });
 });

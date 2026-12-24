@@ -1,20 +1,28 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { APP_DIR, MACHINE_MADE_FILE, changesProbe } from './bootstrap';
 import { Clashed } from './clash';
-import { UPDATE_FETCH_FAILED, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, reinstallScript, reportOf, updateScript } from './update-in-place';
+import { UPDATE_DELTA_FILE, UPDATE_FETCH_FAILED, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, deltaScript, reinstallScript, reportOf, updateScript } from './update-in-place';
 
 const MACHINE_ROOT = '/vercel';
 const BASELINE = '/vercel/.feega-baseline';
 
 const dirs: string[] = [];
 
+enum Fetch {
+  Archives = 'two archives',
+  Delta = 'a delta of the changed files'
+}
+
+const blobSha = (text: string) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
+
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
-function machine() {
+function machine(how: Fetch = Fetch.Archives) {
   const root = mkdtempSync(join(tmpdir(), 'feega-update-'));
   dirs.push(root);
   const at = (path: string) => path.replace(MACHINE_ROOT, root);
@@ -36,10 +44,28 @@ function machine() {
     return archive;
   };
 
-  const update = (from: Record<string, string>, to: Record<string, string> | null) => {
+  const viaDelta = (from: Record<string, string>, to: Record<string, string> | null) => {
+    const file = join(root, 'delta.json');
+    const paths = [...new Set([...Object.keys(from), ...Object.keys(to ?? {})])];
+    const changed = paths.filter((path) => from[path] !== to?.[path]);
+    const delta = {
+      before: Object.fromEntries(changed.filter((path) => path in from).map((path) => [path, blobSha(from[path])])),
+      files: changed.filter((path) => to && path in to).map((path) => ({ path, exec: false, content: Buffer.from((to as Record<string, string>)[path]).toString('base64') }))
+    };
+    writeFileSync(file, JSON.stringify(delta));
+
+    return deltaScript({ fetchDelta: to ? `cp ${file} ${UPDATE_DELTA_FILE}` : 'false' });
+  };
+
+  const viaArchives = (from: Record<string, string>, to: Record<string, string> | null) => {
     const old = pack('old', from);
     const next = to ? pack('new', to) : null;
-    const script = updateScript({ fetchOld: `cp ${old} ${UPDATE_OLD_ARCHIVE}`, fetchNew: next ? `cp ${next} ${UPDATE_NEW_ARCHIVE}` : 'false' });
+
+    return updateScript({ fetchOld: `cp ${old} ${UPDATE_OLD_ARCHIVE}`, fetchNew: next ? `cp ${next} ${UPDATE_NEW_ARCHIVE}` : 'false' });
+  };
+
+  const update = (from: Record<string, string>, to: Record<string, string> | null) => {
+    const script = how === Fetch.Delta ? viaDelta(from, to) : viaArchives(from, to);
     const done = spawnSync('bash', ['-c', script.replaceAll(MACHINE_ROOT, root)], { encoding: 'utf8' });
 
     return { code: done.status, report: reportOf(done.stdout) };
@@ -51,9 +77,9 @@ function machine() {
   return { root, app, at, put, update, read, has };
 }
 
-describe('bringing what GitHub changed into the disk the machine kept', () => {
+describe.each([Fetch.Archives, Fetch.Delta])('bringing what GitHub changed into the disk the machine kept, from %s', (how) => {
   it('writes the files GitHub changed or added, and leaves the rest of the disk alone', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'a.txt': 'one', 'same.txt': 'same', 'node_modules/x/index.js': 'dep', '.next/cache': 'warm' });
 
     const { code, report } = m.update({ 'a.txt': 'one', 'same.txt': 'same' }, { 'a.txt': 'two', 'same.txt': 'same', 'b.txt': 'new' });
@@ -65,7 +91,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('keeps what the person changed when GitHub did not touch it', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'a.txt': 'mine', 'b.txt': 'one' });
 
     m.update({ 'a.txt': 'one', 'b.txt': 'one' }, { 'a.txt': 'one', 'b.txt': 'two' });
@@ -75,7 +101,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('keeps both when GitHub and the person changed the same file, the person first', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'src/a.ts': 'mine', 'README': 'mine too' });
 
     const { report } = m.update({ 'src/a.ts': 'one', 'README': 'one' }, { 'src/a.ts': 'theirs', 'README': 'theirs too' });
@@ -86,7 +112,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('removes a file GitHub deleted when the person never touched it, and keeps it when they did', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'gone.txt': 'one', 'edited.txt': 'mine', 'keep.txt': 'k' });
 
     const { report } = m.update({ 'gone.txt': 'one', 'edited.txt': 'one', 'keep.txt': 'k' }, { 'keep.txt': 'k' });
@@ -97,7 +123,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('follows a rename on GitHub, and keeps the person edit of the old name', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'old/a.ts': 'one', 'old/b.ts': 'mine' });
 
     m.update({ 'old/a.ts': 'one', 'old/b.ts': 'one' }, { 'new/a.ts': 'one', 'new/b.ts': 'one' });
@@ -107,7 +133,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('gives GitHub back a file the person deleted when GitHub changed it since', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'b.txt': 'one' });
 
     const { report } = m.update({ 'a.txt': 'one', 'b.txt': 'one' }, { 'a.txt': 'two', 'b.txt': 'one' });
@@ -117,7 +143,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('touches nothing and says so when the new version cannot be fetched', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'a.txt': 'mine' });
 
     const { code } = m.update({ 'a.txt': 'one' }, null);
@@ -127,7 +153,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('gives the same disk when it runs twice, so a run cut short is safe to repeat', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'a.txt': 'mine', 'b.txt': 'one' });
     const from = { 'a.txt': 'one', 'b.txt': 'one' };
     const to = { 'a.txt': 'theirs', 'b.txt': 'two' };
@@ -141,7 +167,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 
   it('does not count what it wrote as the person own change', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'a.txt': 'one', 'mine.txt': 'one' });
     execFileSync('git', ['init', '-q'], { cwd: m.app });
     writeFileSync(m.at(BASELINE), '');
@@ -159,9 +185,9 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
   });
 });
 
-describe('what must be installed again after an update', () => {
+describe.each([Fetch.Archives, Fetch.Delta])('what must be installed again after an update, from %s', (how) => {
   it('names the folder of the lockfile when a lockfile or a package.json changed', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'package.json': '{"a":1}', 'package-lock.json': '1', 'node_modules/.keep': '', 'apps/web/package.json': '{}', 'apps/web/src/a.ts': 'x', 'other/package.json': '{}', 'other/yarn.lock': '1', 'other/node_modules/.keep': '' });
 
     const { report } = m.update(
@@ -173,7 +199,7 @@ describe('what must be installed again after an update', () => {
   });
 
   it('leaves a folder alone when nothing was ever installed there, as the app does not need it', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'landing/package.json': '{}', 'landing/package-lock.json': '1', 'landing/node_modules/.keep': '', 'inspect/package.json': '{}', 'inspect/package-lock.json': '1', 'package.json': '{}', 'package-lock.json': '1' });
     const files = { 'landing/package.json': '{}', 'landing/package-lock.json': '1', 'inspect/package.json': '{}', 'inspect/package-lock.json': '1', 'package.json': '{}', 'package-lock.json': '1' };
 
@@ -183,7 +209,7 @@ describe('what must be installed again after an update', () => {
   });
 
   it('asks for no install when only source files changed', () => {
-    const m = machine();
+    const m = machine(how);
     m.put(m.app, { 'package.json': '{}', 'package-lock.json': '1', 'src/a.ts': 'x' });
 
     const { report } = m.update({ 'package.json': '{}', 'package-lock.json': '1', 'src/a.ts': 'x' }, { 'package.json': '{}', 'package-lock.json': '1', 'src/a.ts': 'y' });

@@ -12,6 +12,7 @@ export type AutosaveDeps = {
   copies?: CopyStore;
   github: (orgId: string) => Promise<GithubSave | null>;
   nowMs: () => number;
+  inTime?: () => boolean;
 };
 
 export type AutosaveTally = { machines: number; ticked: number; noGithub: number };
@@ -54,6 +55,10 @@ export async function autosaveAll(deps: AutosaveDeps): Promise<AutosaveTally> {
   tally.machines = running.length;
 
   for (const row of running) {
+    if (deps.inTime && !deps.inTime()) {
+      break;
+    }
+
     const verdict = await autosaveMachine(deps, row, Urgency.Quiet);
     tally[verdict === null ? 'noGithub' : 'ticked']++;
   }

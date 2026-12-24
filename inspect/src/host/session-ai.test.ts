@@ -8,6 +8,7 @@ import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { Stored, type Platform } from './platform';
 import { inspectSession } from './session';
+import { writeFirstRequest } from './first-request';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
@@ -109,6 +110,73 @@ describe('the AI panel in the session', () => {
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
 
     expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('- the footer stays dark');
+    await session.stop();
+  });
+
+  it('hands a first request left in the project to the agent through the chat, once', async () => {
+    const { send, dir, events, exists, session, sent } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+
+    expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('the first page');
+    expect(events().filter((e) => e.kind === AgentEventKind.Done)).toHaveLength(1);
+    expect(exists('.feega/first-request.json')).toBe(false);
+    expect(sent.some((m) => m.kind === ToView.ShowChat)).toBe(true);
+    const snaps = sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : []));
+    expect(snaps.at(-1)?.items.map((item) => item.kind)).toEqual(['user', 'agent']);
+    await session.stop();
+  });
+
+  it('does not greet a person whose project started from a request, even after a reload', async () => {
+    const { send, dir, events, sent, session } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    const before = sent.length;
+    await send({ kind: ToHost.Ready });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const greeted = sent.slice(before).flatMap((m) => (m.kind === ToView.Welcome ? [m.welcome.phase] : []));
+    expect(greeted.filter((phase) => phase === 'new')).toEqual([]);
+    await session.stop();
+  });
+
+  it('reopens the first request chat instead of starting an empty one when the window asks', async () => {
+    const { send, dir, events, sent, session } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'slow 600', prompt: 'with this design system' });
+
+    await send({ kind: ToHost.Ready });
+    void send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Text));
+    const before = sent.length;
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const lists = sent.slice(before).flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+    expect(lists.at(-1)?.length ?? 1).toBe(1);
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    await session.stop();
+  });
+
+  it('leaves no empty chat behind when the window started one before the first request', async () => {
+    const { send, dir, events, sent, session } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer' });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const lists = sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+    expect(lists.at(-1)).toHaveLength(1);
     await session.stop();
   });
 

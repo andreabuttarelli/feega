@@ -3,6 +3,7 @@ import { canEdit, isGuest } from '../../../../packages/share-protocol/src/visito
 import { CLIENT_ROLE, viewAllowed } from '../content/content-role';
 import { Audience } from '../data/data-model';
 import { AccountState, ToView, VisitorKind } from '../../messages';
+import { ownerMayHear, Place, Standing, standingOf } from './standing';
 
 type View = { kind?: string; [key: string]: unknown };
 
@@ -158,12 +159,15 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.FilesChanged]: Show.Editors,
   [ToView.Teams]: Show.Nobody,
   [ToView.Github]: Show.Nobody,
+  [ToView.Carry]: Show.Nobody,
   [ToView.Figma]: Show.Nobody,
+  [ToView.Penpot]: Show.Nobody,
   [ToView.ConnectedApps]: Show.Nobody,
   [ToView.Profile]: Show.Nobody,
   [ToView.TeamInvited]: Show.Nobody,
   [ToView.CloudState]: Show.Nobody,
   [ToView.Share]: Show.Nobody,
+  [ToView.Pair]: Show.Nobody,
   [ToView.DataList]: toClientList,
   [ToView.DataResult]: toClientResult,
   [ToView.DashboardList]: Show.Nobody,
@@ -262,9 +266,14 @@ const treated = (treatment: Treatment, text: string, message: View, origin: stri
   return visible ? { text } : hidden();
 };
 
-export function viewForVisitor(text: string, origin: string, visitor: VisitorInfo, webUrl: string, host?: string): Filtered {
+const meantForOthers = (message: View, visitor: VisitorInfo): boolean => typeof message.for === 'string' && message.for !== visitor.userId;
+
+export function viewForVisitor(text: string, origin: string, visitor: VisitorInfo, webUrl: string, host?: string, standing: Standing = standingOf(visitor, Place.Computer)): Filtered {
   try {
     const message = JSON.parse(text) as View;
+    if (standing === Standing.Owner && ownerMayHear(message?.kind)) {
+      return meantForOthers(message, visitor) ? hidden() : { text };
+    }
     if (visitor.role === CLIENT_ROLE && !viewAllowed(message?.kind)) {
       return hidden();
     }

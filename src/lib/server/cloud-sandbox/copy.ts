@@ -4,9 +4,9 @@ import { gzipSync } from 'node:zlib';
 import { APP_DIR, CopyKind } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { pathspecExcludes } from './project-paths';
+import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import type { Change } from './save-out';
-import { SECRET_CONTENT_ERE, holdBack } from './secrets';
+import { SECRET_CONTENT_ERE, holdBack } from '../../../../packages/carry-on/src/secrets';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -27,10 +27,17 @@ export function copyIsNewest(saved: SavedWork): boolean {
   return saved.lastSha === null || copyMadeAtMs(saved.copy) >= saved.autosave.savedAtMs;
 }
 
+export enum Write {
+  New = 'new',
+  Replace = 'replace'
+}
+
 export type CopyStore = {
-  put: (path: string, bytes: Uint8Array) => Promise<void>;
+  put: (path: string, bytes: Uint8Array, write?: Write) => Promise<void>;
   link: (path: string) => Promise<string>;
   remove: (path: string) => Promise<void>;
+  list: (prefix: string) => Promise<{ path: string; updatedAtMs: number }[]>;
+  read: (path: string) => Promise<Uint8Array>;
 };
 
 export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string; tooBig?: boolean };
@@ -131,18 +138,34 @@ export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
   }
 }
 
-export function memoryCopies(): CopyStore & { held: Map<string, Uint8Array> } {
+export function memoryCopies(nowMs: () => number = Date.now): CopyStore & { held: Map<string, Uint8Array>; madeAt: Map<string, number> } {
   const held = new Map<string, Uint8Array>();
+  const madeAt = new Map<string, number>();
 
-  return { held, put: async (path, bytes) => void held.set(path, bytes), link: async (path) => `https://memory.invalid/${path}`, remove: async (path) => void held.delete(path) };
+  return {
+    held,
+    madeAt,
+    put: async (path, bytes) => void (held.set(path, bytes), madeAt.set(path, nowMs())),
+    link: async (path) => `https://memory.invalid/${path}`,
+    remove: async (path) => void (held.delete(path), madeAt.delete(path)),
+    list: async (prefix) => [...held.keys()].filter((path) => path.startsWith(prefix)).map((path) => ({ path, updatedAtMs: madeAt.get(path) ?? 0 })),
+    read: async (path) => {
+      const bytes = held.get(path);
+      if (!bytes) {
+        throw new Error('copy not found');
+      }
+
+      return bytes;
+    }
+  };
 }
 
 export function supabaseCopies(supabase: SupabaseClient): CopyStore {
   const bucket = () => supabase.storage.from(COPY_BUCKET);
 
   return {
-    put: async (path, bytes) => {
-      const { error } = await bucket().upload(path, bytes, { contentType: 'application/gzip', upsert: false });
+    put: async (path, bytes, write = Write.New) => {
+      const { error } = await bucket().upload(path, bytes, { contentType: 'application/gzip', upsert: write === Write.Replace });
       if (error) {
         throw new Error('copy not stored');
       }
@@ -155,6 +178,23 @@ export function supabaseCopies(supabase: SupabaseClient): CopyStore {
 
       return data.signedUrl;
     },
-    remove: async (path) => void (await bucket().remove([path]))
+    remove: async (path) => void (await bucket().remove([path])),
+    list: async (prefix) => {
+      const folder = prefix.slice(0, prefix.lastIndexOf('/'));
+      const { data, error } = await bucket().list(folder, { search: prefix.slice(prefix.lastIndexOf('/') + 1) });
+      if (error) {
+        throw new Error('copies not listed');
+      }
+
+      return (data ?? []).map((entry) => ({ path: `${folder}/${entry.name}`, updatedAtMs: Date.parse(entry.updated_at ?? entry.created_at ?? '') || 0 }));
+    },
+    read: async (path) => {
+      const { data, error } = await bucket().download(path);
+      if (error || !data) {
+        throw new Error('copy not read');
+      }
+
+      return new Uint8Array(await data.arrayBuffer());
+    }
   };
 }

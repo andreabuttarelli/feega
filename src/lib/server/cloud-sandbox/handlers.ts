@@ -1,16 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { json } from '@sveltejs/kit';
-import { can, OrgAction } from '$lib/org-roles';
-import { openOrg, type Signed } from '$lib/server/cli-auth';
-import { Http, orgRoleOf, reject } from '$lib/server/cloud/access';
+import { OrgAction } from '$lib/org-roles';
+import type { Signed } from '$lib/server/cli-auth';
+import { Http, reject } from '$lib/server/cloud/access';
+import { openProject } from '$lib/server/cloud/project-access';
 import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf } from '$lib/server/cloud/plan';
 import { env } from '$env/dynamic/private';
 import { grantProTry } from '$lib/server/subscription/pro-credits';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
 import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
-import { asBearer } from '$lib/server/projects/handlers';
-import { isProjectId } from '$lib/server/projects/validate';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
@@ -39,26 +38,9 @@ const portOf = (hub: Installations | null): AccessPort | null => (hub?.writeInst
 type Known = { canEdit: boolean; deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null; branch: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
 
 async function known(call: Call, body: Record<string, unknown>, action: OrgAction): Promise<Known | Response> {
-  const id = typeof body.project === 'string' ? body.project : '';
-  if (!isProjectId(id)) {
-    return reject('invalid_project', Http.BadRequest);
-  }
-
-  const opened = await openOrg(asBearer(call.sessionToken ?? '', {}));
-  if (opened.error) {
-    return opened.error;
-  }
-
-  const { supabase, user } = opened.call;
-  const { data } = await supabase.from('team_projects').select('id, org_id, name, repo, branch').eq('id', id).maybeSingle();
-  const row = data as { id: string; org_id: string; name: string; repo: string | null; branch: string | null } | null;
-  if (!row) {
-    return reject('project_not_found', Http.NotFound);
-  }
-
-  const role = await orgRoleOf(supabase, row.org_id, user.id);
-  if (!role || !can(role, action)) {
-    return reject('view_only', Http.Forbidden);
+  const opened = await openProject(call.sessionToken ?? '', body.project, action);
+  if (opened instanceof Response) {
+    return opened;
   }
 
   const deps = sandboxDeps();
@@ -66,7 +48,9 @@ async function known(call: Call, body: Record<string, unknown>, action: OrgActio
     return reject('sandbox_not_configured', Http.Unavailable);
   }
 
-  return { canEdit: can(role, OrgAction.Edit), deps, userId: user.id, user, supabase, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo, branch: row.branch } };
+  const { supabase, user, project, canEdit } = opened;
+
+  return { canEdit, deps, userId: user.id, user, supabase, project };
 }
 
 const accountOf = (user: Signed): Account => ({ emailConfirmed: Boolean(user.email_confirmed_at), createdAtMs: Date.parse(user.created_at ?? '') || Date.now() });
@@ -205,6 +189,26 @@ export async function stayHandler(call: Call, body: Record<string, unknown>): Pr
   }
 
   return json(await activity(deps, { projectId: project.id, userId }));
+}
+
+export async function leaveHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const found = await known(call, body, OrgAction.Edit);
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const { deps, project } = found;
+  const row = await deps.store.byProject(project.id);
+  if (row?.state !== SandboxState.Running) {
+    return reject('not_running', Http.Conflict);
+  }
+  if (!deps.saved || !deps.github) {
+    return json({ ok: true, saved: null });
+  }
+
+  const saved = await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github, nowMs: deps.nowMs }, row.id);
+
+  return json({ ok: true, saved });
 }
 
 export async function stopHandler(call: Call, body: Record<string, unknown>): Promise<Response> {

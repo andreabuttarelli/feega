@@ -54,13 +54,9 @@ export function hostPort(handlers: Partial<Handlers>, openChat: (card: DeckCard)
   return { run, revert, change: openChat };
 }
 
-export const proposalHandler = (inbox: { accept: (id: string) => Promise<Outcome>; discard: (id: string) => Promise<void>; undo: (id: string) => Promise<Outcome> }): SourceHandler => ({
+export const proposalHandler = (inbox: { accept: (id: string) => Promise<Outcome>; discard: (id: string) => Promise<Outcome>; undo: (id: string) => Promise<Outcome> }): SourceHandler => ({
   yes: (key) => inbox.accept(key),
-  no: async (key) => {
-    await inbox.discard(key);
-
-    return { ok: true };
-  },
+  no: (key) => inbox.discard(key),
   undo: (key) => inbox.undo(key)
 });
 

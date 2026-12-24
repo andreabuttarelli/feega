@@ -9,6 +9,17 @@ const phoneReport = (extra: Partial<CheckReport> = {}) => report({ viewport: { w
 const crash = { kind: 'exception', message: 'boom', count: 1, src: null };
 
 describe('siteChecksState', () => {
+  it('shows no problems while an agent is building the page', () => {
+    const checks = siteChecksState();
+    checks.heard('/::phone', '/', phoneReport({ errors: [crash] }));
+    checks.quiet = true;
+
+    expect(checks.problems([row('/')])).toEqual([]);
+    checks.quiet = false;
+
+    expect(checks.problems([row('/')])[0].count).toBeGreaterThan(0);
+  });
+
   it('keeps pages nobody has heard from out of the checked ones', () => {
     const checks = siteChecksState();
 

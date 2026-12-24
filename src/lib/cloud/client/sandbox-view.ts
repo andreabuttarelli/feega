@@ -51,6 +51,19 @@ export function creditsNoticeOf({ state, creditsOutUntilMs, nowMs, savedBranch =
   return `Your credits are out. This machine stays on until ${clockOf(creditsOutUntilMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Please top up to keep working.${where}`;
 }
 
+export type CapInput = { state: string | null; capStopsAtMs: number | null; stoppedByCap: boolean; nowMs: number };
+
+export function capNoticeOf({ state, capStopsAtMs, stoppedByCap, nowMs }: CapInput): string | null {
+  if (state !== null && SERVING.has(state) && capStopsAtMs !== null) {
+    return `Your team reached its usage limit. This machine stays on until ${clockOf(capStopsAtMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Ask a team admin to raise the limit to keep working.`;
+  }
+  if (state === 'stopped' && stoppedByCap) {
+    return 'This machine was stopped because your team reached its usage limit. Your work was saved first. Ask a team admin to raise the limit, then open it again.';
+  }
+
+  return null;
+}
+
 export type Swap = { projectId: string; label: string };
 
 export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap; apps?: AppChoice[] };

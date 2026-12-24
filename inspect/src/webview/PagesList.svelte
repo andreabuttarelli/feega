@@ -6,6 +6,7 @@
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import NewPage from './NewPage.svelte';
   import NewPageCta from './NewPageCta.svelte';
+  import ImportButton from './ImportButton.svelte';
   import IssueBadge from './IssueBadge.svelte';
   import type { PageRow } from './pages';
   import type { Nav } from '../host/nav/nav-spec';
@@ -14,9 +15,9 @@
   import { PAGE_ICON, buildPagesTree, kindOf, visiblePages, type VisiblePage } from './pages-tree';
   import './tree-rows.css';
 
-  type Props = { rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void; onwarm?: (route: string | null) => void; pagesNav?: Nav['pages'] };
+  type Props = { onimport?: () => void; rows: PageRow[]; items: LibraryEntry[]; open: string[]; onfolders: (open: string[]) => void; onopen: (route: string) => void; onlibrary: () => void; onweb: () => void; oncreate: (route: string, item: string | null) => unknown; problems?: PageProblems[]; onissue?: (page: PageProblems) => void; onwarm?: (route: string | null) => void; pagesNav?: Nav['pages'] };
 
-  let { rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined, onwarm = () => undefined, pagesNav = { order: [], groups: [] } }: Props = $props();
+  let { onimport, rows, items, open, onfolders, onopen, onlibrary, onweb, oncreate, problems = [], onissue = () => undefined, onwarm = () => undefined, pagesNav = { order: [], groups: [] } }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -93,6 +94,7 @@
 
 <div class="search">
   <h3 class="title">Pages</h3>
+  {#if onimport}<ImportButton {onimport} />{/if}
   <NewPageCta onblank={toggleNew} {onweb} />
 </div>
 {#if withProblems > 0 || onlyProblems}<button type="button" class="filter" class:on={onlyProblems} aria-pressed={onlyProblems} data-testid="pages-problems-filter" onclick={() => (onlyProblems = !onlyProblems)}>With problems · {withProblems}</button>{/if}

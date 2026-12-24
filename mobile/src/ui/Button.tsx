@@ -10,10 +10,14 @@ export enum ButtonLook {
   Danger = 'danger'
 }
 
+const LARGE_HEIGHT = 58;
+const PRIMARY_HEIGHT = 58;
+const REGULAR_HEIGHT = 54;
+
 type Look = { box: object; text: object };
 
 const LOOKS: Record<ButtonLook, Look> = {
-  [ButtonLook.Primary]: { box: { backgroundColor: color.primary }, text: { color: color.primaryInk } },
+  [ButtonLook.Primary]: { box: { backgroundColor: color.primary, minHeight: PRIMARY_HEIGHT }, text: { color: color.primaryInk } },
   [ButtonLook.Light]: { box: { backgroundColor: color.paper }, text: { color: color.paperInk } },
   [ButtonLook.Secondary]: { box: { backgroundColor: color.tile }, text: { color: color.text } },
   [ButtonLook.Plain]: { box: { paddingHorizontal: space.s3 }, text: { color: color.text2 } },
@@ -24,8 +28,6 @@ export enum ButtonSize {
   Regular = 'regular',
   Large = 'large'
 }
-
-const LARGE_HEIGHT = 56;
 
 type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode; size?: ButtonSize };
 
@@ -48,7 +50,7 @@ const ICON_BOX = 20;
 const PRESSED_OPACITY = 0.7;
 
 const styles = StyleSheet.create({
-  base: { minHeight: TAP + space.s1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
+  base: { minHeight: REGULAR_HEIGHT, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
   large: { minHeight: LARGE_HEIGHT },
   icon: { position: 'absolute', left: space.s4, width: ICON_BOX, alignItems: 'center' },
   label: { ...type.body, fontFamily: face.strong },

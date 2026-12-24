@@ -18,3 +18,52 @@
   font-weight: 400;
   font-style: normal;
 }
+
+@font-face {
+  font-family: 'Fraunces';
+  src: url('fonts/looks/fraunces.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('fonts/looks/geist.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Inter Tight';
+  src: url('fonts/looks/inter-tight.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Syne';
+  src: url('fonts/looks/syne.woff2') format('woff2');
+  font-weight: 500 800;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  src: url('fonts/looks/dm-sans.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Archivo Black';
+  src: url('fonts/looks/archivo-black.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('fonts/looks/jetbrains-mono.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+}

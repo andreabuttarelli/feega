@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Kind } from '@feega/live-edit/import-kinds';
+  import { app as inApp } from './app-mode';
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
   import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
@@ -96,7 +97,16 @@
 
   const RESUMES: Record<Resume, () => void> = { [Resume.Continue]: proceedNow, [Resume.Surprise]: surpriseNow };
 
+  function byHand(goal: Goal | undefined) {
+    goal && ontry(goal, undefined);
+    onclose();
+  }
+
   function proceedNow() {
+    if (welcome.note) {
+      byHand(picked[0]);
+      return;
+    }
     if (steps.length > 0) {
       stage = Stage.Consent;
       return;
@@ -109,6 +119,10 @@
       return;
     }
     const { goals: chosen, steps: made, why } = surpriseFor(facts);
+    if (welcome.note) {
+      byHand(chosen[0]);
+      return;
+    }
     if (!agent || refusal) {
       picked = chosen;
       stage = Stage.Consent;
@@ -141,6 +155,14 @@
     {#if stage === Stage.Goals}
       <p>{helloOf(name)}</p>
       <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
+      {#if welcome.note}
+        <p class="detail" data-testid="welcome-note">{welcome.note.line}</p>
+        {#if welcome.note.buyUrl && inApp}
+          <button type="button" class="link" data-testid="welcome-buy" onclick={inApp.purchase}>Buy more credits</button>
+        {:else if welcome.note.buyUrl}
+          <a class="link" data-testid="welcome-buy" href={welcome.note.buyUrl} target="_blank" rel="noreferrer">Buy more credits</a>
+        {/if}
+      {/if}
       <p class="question">{FIRST_QUESTION}</p>
       <WelcomeChoices {goals} {picked} onsurprise={() => askOrigin(Resume.Surprise)} ontoggle={toggle} />
       {#if picked.includes(Goal.View)}

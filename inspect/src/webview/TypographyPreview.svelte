@@ -305,4 +305,20 @@
     font-size: 24px;
     line-height: 1.2;
   }
+
+  @media (max-width: 640px) {
+    .rows li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .families li {
+      gap: var(--ui-space-3);
+    }
+
+    .family {
+      flex: 1;
+      width: auto;
+      min-width: 0;
+    }
+  }
 </style>

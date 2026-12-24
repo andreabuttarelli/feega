@@ -1,17 +1,17 @@
 import type { FigmaFile, FigmaNode, FigmaPaint } from './figma-file';
 
-const solid = (hex: string, opacity?: number): FigmaPaint => {
+export const solid = (hex: string, opacity?: number): FigmaPaint => {
   const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
 
   return { type: 'SOLID', color: { r, g, b, a: 1 }, opacity };
 };
 
-const frame = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({ id, name, type: 'FRAME', ...extra });
+export const frame = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({ id, name, type: 'FRAME', ...extra });
 
-const row = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode =>
+export const row = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode =>
   frame(id, name, { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER', itemSpacing: 8, paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 10, cornerRadius: 8, ...extra });
 
-const text = (id: string, characters: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({
+export const text = (id: string, characters: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({
   id,
   name: characters,
   type: 'TEXT',
@@ -153,7 +153,7 @@ export function extrasFile(): FigmaFile {
       paddingRight: 24,
       paddingTop: 24,
       paddingBottom: 24,
-      fills: [{ type: 'IMAGE' }, { type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: [{ position: 0, color: { r: 0.11, g: 0.31, b: 0.85, a: 1 } }, { position: 1, color: { r: 0.98, g: 0.45, b: 0.09, a: 1 } }] }]
+      fills: [{ type: 'IMAGE', imageRef: 'a1b2c3d4' }, { type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: [{ position: 0, color: { r: 0.11, g: 0.31, b: 0.85, a: 1 } }, { position: 1, color: { r: 0.98, g: 0.45, b: 0.09, a: 1 } }] }]
     }),
     children: [
       { id: '9:31', name: 'Check', type: 'VECTOR', fillGeometry: [{ path: 'M1 8L6 13L15 3', windingRule: 'EVENODD' }, { path: 'M0 0 <script>', windingRule: 'NONZERO' }], fills: [solid('#ffffff')], absoluteBoundingBox: { x: 0, y: 0, width: 16, height: 16 } },

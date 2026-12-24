@@ -2,8 +2,11 @@ import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/
 import type { ShareVisibility } from './share-port';
 import { githubMenuOf, githubSettingsUrl, type PullState } from './github-account';
 import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
+import type { ImportedComponents } from './figma-components';
 import type { AppToolsApi, AppsApi, AppsListing } from './apps-host';
 import { PhoneOutcome, type PushEvent } from '../../../packages/share-protocol/src/push';
+import { resultOf } from '../../../packages/carry-on/src/answer';
+import type { CarryApi, NewerWire } from '../../../packages/carry-on/src/host';
 import { inviteApi } from './invite/invite-api';
 import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
@@ -14,6 +17,7 @@ import type { AiCredits } from '../messages';
 export const CLOUD_BASE = 'https://oh.feega.app';
 
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_OK_MAX = 299;
 const HTTP_PAYMENT_REQUIRED = 402;
 const PLAN_REQUIRED = 'plan_required';
 const SEATS_EXHAUSTED = 'seats_exhausted';
@@ -41,7 +45,8 @@ export class CloudError extends Error {
   constructor(
     readonly failure: CloudFailure,
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly retryAfter?: number
   ) {
     super(message);
   }
@@ -112,7 +117,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       headers: { authorization: `Bearer ${bearer}`, ...(body !== undefined && { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
-    const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+    const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string; retryAfter?: number };
     if (payload.error === SEATS_EXHAUSTED) {
       throw new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', response.status);
     }
@@ -129,7 +134,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       throw new CloudError(CloudFailure.NotSignedIn, 'not signed in to Feega', response.status);
     }
     if (!response.ok) {
-      throw new CloudError(CloudFailure.Http, payload.message ?? payload.error ?? `request failed (${response.status})`, response.status);
+      throw new CloudError(CloudFailure.Http, payload.message ?? payload.error ?? `request failed (${response.status})`, response.status, payload.retryAfter);
     }
     return payload as T;
   }
@@ -153,7 +158,34 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
   const figma: FigmaApi = {
     status: () => call<FigmaStatus>(Verb.Get, '/figma'),
     connect: () => call<{ redirectUrl: string }>(Verb.Post, '/figma', {}),
-    tokens: (file) => call<ImportedTokens>(Verb.Post, '/figma/tokens', { file })
+    tokens: (file) => call<ImportedTokens>(Verb.Post, '/figma/tokens', { file }),
+    components: (file) => call<ImportedComponents>(Verb.Post, '/figma/components', { file })
+  };
+
+  const CARRY_PATH = '/api/v1/carry-on';
+
+  async function carryCall(route: string, body: unknown): Promise<{ status: number; payload: Record<string, unknown> }> {
+    const bearer = await token();
+    if (!bearer) {
+      return { status: HTTP_UNAUTHORIZED, payload: {} };
+    }
+
+    const response = await send(`${base}${CARRY_PATH}/${route}`, { method: Verb.Post, headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+    return { status: response.status, payload: (await response.json().catch(() => ({}))) as Record<string, unknown> };
+  }
+
+  const carry: CarryApi = {
+    snapshot: async (body) => {
+      const { status, payload } = await carryCall('snapshot', body);
+
+      return resultOf(status, payload);
+    },
+    newer: async (ask) => {
+      const { status, payload } = await carryCall('newer', ask);
+
+      return status <= HTTP_OK_MAX ? ((payload.newer as NewerWire | null) ?? null) : null;
+    }
   };
 
   const apps: AppsApi & AppToolsApi = {
@@ -168,6 +200,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
   return {
     figma,
     apps,
+    carry,
     startSession: (projectName: string, visitorRole: VisitorRole, visibility: ShareVisibility, teamProjectId?: string, repo?: string) => call<StartedSession>(Verb.Post, '/sessions', { projectName, visitorRole, visibility, ...(teamProjectId && { teamProjectId }), ...(teamProjectId && repo && { repo }) }),
     profileName: async () => (await call<{ name?: string }>(Verb.Get, '/me/profile')).name,
     githubUrl: githubSettingsUrl(base),
@@ -206,7 +239,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     keysCode: (project: string, names: string[]) => call<{ code: string; expiresAtMs: number }>(Verb.Post, `/projects/${project}/env/send-code`, { names }),
     keysOpen: (code: string, repo: string) => call<{ project: string; names: string[] }>(Verb.Post, '/keys-send', { code, repo }),
     keysSend: (code: string, repo: string, vars: { key: string; value: string }[]) => call<{ names: string[] }>(Verb.Post, '/keys-send', { code, repo, vars }),
-    lease: (mode: 'use' | 'peek') => call<{ stopsInMs: number | null }>(Verb.Post, '/me/lease', { mode }),
+    lease: (mode: 'use' | 'peek') => call<{ stopsInMs: number | null; because?: 'idle' | 'cap' }>(Verb.Post, '/me/lease', { mode }),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
     removeMember: (id: string, userId: string) => call<unknown>(Verb.Delete, `/sessions/${id}/members/${userId}`),
     heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),

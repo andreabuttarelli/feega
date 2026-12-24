@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import type { AppReport } from '$lib/cloud/client/sandbox-failure';
   import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
+  import { leaveOnPageHide } from '$lib/cloud/leave-beacon';
   import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
   import KeysChip from '$lib/cloud/ui/KeysChip.svelte';
@@ -11,11 +12,11 @@
   import { Step, nextStepOf, opensOnArrival } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
-  import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; capStopsAtMs?: number | null; stoppedByCap?: boolean; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
 
   const TICK_MS = 1000;
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
@@ -65,6 +66,7 @@
   }
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
+  const capNotice = $derived(capNoticeOf({ state: status.state, capStopsAtMs: status.capStopsAtMs ?? null, stoppedByCap: status.stoppedByCap ?? false, nowMs: now }));
   const creditsNotice = $derived(creditsNoticeOf({ state: status.state, creditsOutUntilMs: status.creditsOutUntilMs ?? null, nowMs: now, savedBranch: branchOf(status.saved?.linkUrl) }));
   const toast = $derived(view.phase === Phase.Warning ? view : null);
 
@@ -255,8 +257,9 @@
       settled = true;
     });
     const ticker = setInterval(() => (now = Date.now()), TICK_MS);
+    const stopLeaving = leaveOnPageHide(() => data.project, (url, blob) => navigator.sendBeacon(url, blob));
 
-    return () => clearInterval(ticker);
+    return () => (clearInterval(ticker), stopLeaving());
   });
 
   $effect(() => {
@@ -305,6 +308,12 @@
 {#if notice}
   <aside class="toast" role="status" data-testid="sandbox-swap-notice">
     <span>{notice}</span>
+  </aside>
+{/if}
+
+{#if capNotice}
+  <aside class="toast credits" role="alert" data-testid="sandbox-cap-notice">
+    <span>{capNotice}</span>
   </aside>
 {/if}
 

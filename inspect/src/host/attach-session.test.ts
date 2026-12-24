@@ -55,8 +55,10 @@ const ADAPTERS: [string, () => Made][] = [
 
 const servers: Server[] = [];
 
-async function appServer(html: string): Promise<string> {
-  const server = createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(html));
+const SLOW_FIRST_PAGE_MS = 2500;
+
+async function appServer(html: string, delayMs = 0): Promise<string> {
+  const server = createServer((_req, res) => void setTimeout(() => res.writeHead(200, { 'content-type': 'text/html' }).end(html), delayMs));
   servers.push(server);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -93,6 +95,17 @@ describe.each(ADAPTERS)('attaching to a URL on the %s platform', (_name, make) =
     expect(shown && 'url' in shown && shown.url).not.toBe(target);
     expect(sent).toContainEqual(expect.objectContaining({ kind: ToView.Server, state: ServerState.Running, info: expect.objectContaining({ attached: true, pid: null }) }));
     expect((await fetch(target)).status).toBe(200);
+  });
+
+  it('attaches to a server that is slow to answer its first page', async () => {
+    const { platform } = make();
+    const target = await appServer('<html><head></head><body>hi</body></html>', SLOW_FIRST_PAGE_MS);
+    const session = inspectSession(platform, workspaceOf());
+
+    const out = await session.attachUrl(target);
+    session.stop();
+
+    expect(out).not.toHaveProperty('refused');
   });
 
   it('names the project after its folder for the view tabs', async () => {

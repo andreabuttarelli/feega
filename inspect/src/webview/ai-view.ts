@@ -190,7 +190,18 @@ export const agoOf = (now: number, then: number): string => {
 
 export const pickerOf = (configs: ConfigView[], category: ConfigCategory): ConfigView | undefined => configs.find((c) => c.category === category);
 
-export const valueName = (option: ConfigView): string => option.values.find((v) => v.id === option.current)?.name ?? option.current;
+const GATEWAY_ID = /^[\w-]+\/(.+)$/;
+const GATEWAY_VARIANT = / \([^)]*\)$/;
+const CLAUDE_ID = /^claude-([a-z]+)-(\d+(?:\.\d+)*)$/;
+
+const plainName = (name: string): string => {
+  const bare = GATEWAY_ID.exec(name)?.[1]?.replace(GATEWAY_VARIANT, '');
+  const claude = bare ? CLAUDE_ID.exec(bare) : null;
+
+  return claude ? `${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}` : (bare ?? name);
+};
+
+export const valueName = (option: ConfigView): string => plainName(option.values.find((v) => v.id === option.current)?.name ?? option.current);
 
 export enum MenuRowId {
   Approvals = 'approvals',

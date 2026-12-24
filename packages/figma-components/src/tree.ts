@@ -21,11 +21,13 @@ export type PropDef = { key: string; label: string; kind: PropKind; options: str
 
 type Shared = { name: string; shownBy?: string };
 
-export type BoxNode = Shared & { kind: NodeKind.Box; decls: Decl[]; children: DesignNode[] };
+export type ImageBy = { imageBy?: string };
+
+export type BoxNode = Shared & ImageBy & { kind: NodeKind.Box; decls: Decl[]; children: DesignNode[] };
 
 export type TextNode = Shared & { kind: NodeKind.Text; decls: Decl[]; text: string; textBy?: string };
 
-export type VectorPath = { d: string; evenOdd: boolean };
+export type VectorPath = { d: string; evenOdd: boolean; fill?: string; stroke?: { colour: string; width: number; round: boolean }; transform?: string; opacity?: number; clip?: { d: string; transform?: string }[] };
 
 export type VectorNode = Shared & { kind: NodeKind.Vector; decls: Decl[]; width: number; height: number; fill: string; paths: VectorPath[] };
 
@@ -35,7 +37,7 @@ export type SlotNode = Shared & { kind: NodeKind.Slot; prop: string };
 
 export type DesignNode = BoxNode | TextNode | VectorNode | InstanceNode | SlotNode;
 
-export type Variant = { values: Record<string, string>; root: BoxNode };
+export type Variant = { values: Record<string, string>; root: BoxNode; sourceId?: string };
 
 export type DesignComponent = {
   id: string;

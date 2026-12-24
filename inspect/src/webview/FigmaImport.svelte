@@ -1,22 +1,38 @@
 <script lang="ts">
-  import X from '@lucide/svelte/icons/x';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { DiffAction, Kind, type DiffRow } from '@feega/live-edit/import-kinds';
-  import { FigmaStep, keyOf, type FigmaView } from '../host/figma-view';
-  import Dialog from './Dialog.svelte';
-  import { DialogSize } from './dialog';
+  import { untrack } from 'svelte';
+  import { Proposal } from '@feega/figma-components/match';
+  import type { Snippet } from 'svelte';
+  import { FigmaStep, keyOf, type FigmaView, type OpenTarget, type PickEdit } from '../host/figma-view';
+  import FigmaComponents from './FigmaComponents.svelte';
+  import FigmaScreens from './FigmaScreens.svelte';
+  import { OPEN_BOARD_LABEL, OPEN_PAGE_LABEL, appliedScreensLabel } from './figma-screens-copy';
+  import { ScreenMode } from '@feega/figma-components/page-plan';
+  import { CARD_SHARE, sketch } from './sketch';
+  import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, questionsLeft, stripLabel } from './figma-components-copy';
+  import { titleOf } from './figma-titles';
+  import FigmaMade from './FigmaMade.svelte';
+  import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onrecheck: () => void; onclose: () => void };
+  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
 
-  let { view, onsignin, onconnect, ondiff, onapply, onrecheck, onclose }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
 
   const POLL_MS = 3000;
+  const SWATCHES_SHOWN = 12;
+  const SKELETONS = [0, 1, 2, 3, 4, 5, 6, 7];
 
+  const sources = importSources(withPenpot);
+  let source = $state<ImportSource | null>(sources.length === 1 ? sources[0] : null);
   let file = $state('');
   let chosen = $state<string[]>([]);
   let waiting = $state(false);
   let loading = $state(false);
   let showSame = $state(false);
+  let tokensOpen = $state(false);
+  let components = $state<{ showQuestion: () => void } | undefined>();
 
   const rows = $derived(view?.rows ?? []);
   const groups = $derived(groupsOf(rows));
@@ -25,8 +41,22 @@
   const flowStep = $derived(view ? flowStepOf(view.step) : 1);
   const allChosen = $derived(selectable.length > 0 && chosen.length === selectable.length);
 
+  const parts = $derived(view?.components);
+  const shownParts = $derived(parts && !parts.unsupported && !parts.error ? parts.rows : []);
+  const kept = $derived(shownParts.filter((row) => row.action !== Proposal.Skip).length);
+  const questions = $derived(shownParts.filter((row) => row.action === Proposal.Link && !row.confirmed).reduce((sum, row) => sum + row.mapping.filter((map) => map.uncertain).length, 0));
+  const screens = $derived(parts?.screens ?? []);
+  const madeScreens = $derived([...(view?.applied?.pages ?? []).map((one) => ({ name: one.name, previews: one.previews, where: one.route })), ...(view?.applied?.boards ?? []).map((one) => ({ name: one.name, previews: one.previews, where: 'board' }))]);
+  const screensKept = $derived(screens.filter((row) => row.mode !== ScreenMode.Skip).length);
+  const empty = $derived(!rows.length && !shownParts.length && !screens.length);
+  const swatches = $derived([...new Set(rows.filter((row) => row.kind === Kind.Color && row.figma).map((row) => row.figma!))].slice(0, SWATCHES_SHOWN));
+  const typeface = $derived(rows.find((row) => row.kind === Kind.Font)?.figma);
+  const radii = $derived([...new Set(rows.filter((row) => row.kind === Kind.Radius).map((row) => row.figma))]);
+  const readKey = $derived(view?.stamp ?? rows);
+
   $effect(() => {
-    chosen = keysOf(rows);
+    readKey;
+    chosen = keysOf(untrack(() => rows));
     loading = false;
     showSame = false;
   });
@@ -54,9 +84,61 @@
     onconnect();
   }
 
+  function pickSource(option: ImportSource) {
+    source = option;
+    onsource?.(option);
+  }
+
   function read() {
     loading = true;
     ondiff(file);
+  }
+
+  const FIGMA_COPY_MARK = '(figma)';
+  const takesPaste = $derived(source === ImportSource.Figma && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied && !loading);
+
+  function paste(event: ClipboardEvent) {
+    const html = event.clipboardData?.getData('text/html') ?? '';
+    if (!takesPaste || !html.includes(FIGMA_COPY_MARK)) {
+      return;
+    }
+    event.preventDefault();
+    loading = true;
+    onpaste(html);
+  }
+
+  const FIG_FILE = /\.fig$/i;
+  const CHUNK = 0x8000;
+
+  const base64Of = (bytes: Uint8Array) => btoa(Array.from({ length: Math.ceil(bytes.length / CHUNK) }, (_, at) => String.fromCharCode(...bytes.subarray(at * CHUNK, (at + 1) * CHUNK))).join(''));
+
+  const bytesOf = (blob: Blob) =>
+    new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    });
+
+  const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i;
+  const takesDrop = $derived(source === ImportSource.Figma && view?.step !== FigmaStep.Applied && !loading);
+
+  async function drop(event: DragEvent) {
+    event.preventDefault();
+    const files = [...(event.dataTransfer?.files ?? [])];
+    const figFile = files.find((one) => FIG_FILE.test(one.name));
+    if (!takesDrop) {
+      return;
+    }
+    if (figFile && takesPaste) {
+      loading = true;
+      onfile(base64Of(new Uint8Array(await bytesOf(figFile))));
+      return;
+    }
+    const pictures = files.filter((one) => PICTURE_FILE.test(one.name));
+    if (pictures.length) {
+      onpictures(await Promise.all(pictures.map(async (one) => ({ name: one.name, base64: base64Of(new Uint8Array(await bytesOf(one))) }))));
+    }
   }
 
   const isColour = (row: DiffRow) => row.kind === Kind.Color;
@@ -76,18 +158,34 @@
   </label>
 {/snippet}
 
-<Dialog label="Import from Figma" testid="figma-import" size={DialogSize.Compact} onescape={onclose} onclose={onclose}>
-  <div class="panel" data-step={view?.step ?? 'loading'}>
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} onpaste={paste} ondragover={(event) => event.preventDefault()} ondrop={drop} />
+
+<div class="view" role="dialog" aria-modal="true" aria-label="Import from Figma" data-testid="figma-import">
+  <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
     <header>
-      <h2>Import from Figma</h2>
-      <ol class="steps" data-testid="figma-steps">
-        {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}><b>{i + 1}</b>{label}</li>{/each}
-      </ol>
-      <button type="button" class="close" aria-label="Close" data-testid="figma-close" onclick={onclose}><X size={16} /></button>
+      <h1 class="title" data-testid="figma-title">{titleOf(source, view, loading, { screens: screens.length, components: parts?.rows.length ?? 0 })}</h1>
+      {#if source && view?.step !== FigmaStep.Applied}<ol class="steps" data-testid="figma-steps">
+        {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}>{label}</li>{/each}
+      </ol>{/if}
+      <button type="button" class="close" aria-label="Close" data-testid="figma-close" onclick={onclose}>Close</button>
     </header>
 
     <div class="body">
-      {#if view === null}
+      {#if source === null}
+        <div class="choice" data-testid="import-source">
+          <div class="sources">
+            {#each sources as option (option)}
+              <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => pickSource(option)}>
+                <span class="label">{SOURCE_LABEL[option]}</span>
+                <span class="muted">{SOURCE_HINT[option]}</span>
+              </button>
+            {/each}
+          </div>
+          <p class="muted" data-testid="import-affiliation">Feega is not affiliated with Figma or Penpot.</p>
+        </div>
+      {:else if source === ImportSource.Penpot && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied}
+        {@render penpotFlow?.()}
+      {:else if view === null}
         <p class="muted">Checking your Feega account</p>
       {:else if view.step === FigmaStep.SignedOut}
         <p class="lead">Sign in to Feega to import tokens.</p>
@@ -104,19 +202,37 @@
         {/if}
       {:else if view.step === FigmaStep.Connected}
         <p class="status" data-testid="figma-connected"><i class="dot"></i>{connectedLabel(view.connectedBy)}{view.team ? ` for ${view.team}` : ''}</p>
-        <form onsubmit={(e) => { e.preventDefault(); read(); }}>
-          <input type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
-          <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim() || loading}>{loading ? 'Reading' : 'Read tokens'}</button>
-        </form>
+        {#if loading}
+          <div class="reading" data-testid="figma-reading" aria-live="polite">
+            {#each SKELETONS as n (n)}<span class="ghost-card" style:animation-delay={`${n * 120}ms`}></span>{/each}
+          </div>
+        {:else}
+          <form class="hero" onsubmit={(e) => { e.preventDefault(); read(); }}>
+            <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
+            <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim()}>Read my file</button>
+          </form>
+        {/if}
       {:else if view.step === FigmaStep.Diff}
         {#if view.note}<p class="note" data-testid="figma-note">{view.note}</p>{/if}
-        {#if !rows.length}
-          <p class="muted">No tokens found in that file.</p>
-        {:else}
+        {#if empty}
+          <p class="muted">{parts ? 'No tokens or components found in that file.' : 'No tokens found in that file.'}</p>
+        {/if}
+        {#if rows.length && parts}
+          <button type="button" class="strip" aria-expanded={tokensOpen} data-testid="figma-tokens-strip" onclick={() => (tokensOpen = !tokensOpen)}>
+            <span class="label">{TOKENS_LABEL} {rows.length}</span>
+            <span class="swatches">{#each swatches as colour (colour)}<i class="swatch" style:background={colour}></i>{/each}</span>
+            {#if typeface}<span class="type" style:font-family={typeface}>Aa <em>{typeface}</em></span>{/if}
+            {#if radii.length}<span class="radii">{#each radii as radius (radius)}<i class="corner" style:border-top-left-radius={radius}></i>{/each}</span>{/if}
+            <span class="count">{stripLabel(rows)}</span>
+            <ChevronDown size={14} />
+          </button>
+        {/if}
+        {#if rows.length}
+          {#if !parts || tokensOpen}
           <div class="table" data-testid="figma-diff">
             <div class="row head">
               <input type="checkbox" aria-label="Select all" data-testid="figma-all" checked={allChosen} disabled={!selectable.length} onchange={toggleAll} />
-              <span>Token</span><span>Figma</span><span>Code</span><span class="action">Action</span>
+              <span>Token</span><span>{SOURCE_LABEL[source ?? ImportSource.Figma]}</span><span>Code</span><span class="action">Action</span>
             </div>
             {#each groups as group (group.title)}
               <h4 data-testid="figma-group">{group.title} <span>{group.rows.length}</span></h4>
@@ -127,34 +243,282 @@
               {#if showSame}{#each same as row (keyOf(row))}{@render line(row)}{/each}{/if}
             {/if}
           </div>
+          {/if}
+        {/if}
+        {#if screens.length}<FigmaScreens {screens} {onpick} />{/if}
+        {#if parts}
+          {#if parts.unsupported}
+            <p class="note" data-testid="figma-unsupported">{parts.unsupported}</p>
+          {:else if parts.error}
+            <p class="error" data-testid="figma-components-error">{parts.error}</p>
+          {:else if shownParts.length}
+            <FigmaComponents bind:this={components} data={parts} {onpick} />
+          {:else}
+            <p class="muted">No components in that file.</p>
+          {/if}
         {/if}
       {:else if view.step === FigmaStep.Applied && view.applied}
-        <p class="lead" data-testid="figma-applied">{appliedLabel(view.applied.count)}</p>
+        <p class="lead sr" data-testid="figma-applied">{view.applied.components ? appliedComponentsLabel(view.applied.components) : appliedLabel(view.applied.count)}</p>
+        {#if madeScreens.length}<FigmaMade made={madeScreens} />{/if}
+        {#if view.applied.arrived?.length}
+          <div class="arrived" data-testid="figma-arrived">
+            {#each view.applied.arrived as made (made.id)}
+              <figure><span class="sketch" use:sketch={{ css: made.css, html: made.shown[0]?.html ?? '', share: CARD_SHARE }}></span><figcaption>{made.name}</figcaption></figure>
+            {/each}
+          </div>
+        {/if}
+        <ul class="where" data-testid="figma-where">
+          {#if view.applied.count}<li><b>Tokens</b>{appliedLabel(view.applied.count)}, in {view.applied.created ? `a new file, ${view.applied.created}` : 'your styles'}</li>{/if}
+          {#if parts && parts.images.saved}<li><b>Images</b>Saved to {parts.images.folder}</li>{/if}
+        </ul>
+        {#if view.applied.pages?.length || view.applied.boards?.length}<p class="lead sr" data-testid="figma-screens-made">{appliedScreensLabel(view.applied.pages ?? [], view.applied.boards?.length ?? 0)}</p>{/if}
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
+      {/if}
+
+      {#if takesPaste}
+        <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
       {/if}
 
       {#if view?.error}<p class="error" data-testid="figma-error">{view.error}</p>{/if}
     </div>
 
-    {#if view?.step === FigmaStep.Diff && rows.length}
+    {#if view?.step === FigmaStep.Diff && !empty}
       <footer>
         <button type="button" class="ghost" data-testid="figma-cancel" onclick={onclose}>Cancel</button>
-        <button type="button" class="primary" data-testid="figma-apply" disabled={!chosen.length} onclick={() => onapply(chosen)}>{applyLabel(chosen.length)}</button>
+        {#if questions}
+          <button type="button" class="primary" data-testid="figma-questions" onclick={() => components?.showQuestion()}>{questionsLeft(questions)}</button>
+        {:else}
+          <button type="button" class="primary" data-testid="figma-apply" disabled={!chosen.length && !kept && !screensKept} onclick={() => onapply(chosen)}>{parts ? applyComponentsLabel(chosen.length, kept, screensKept) : applyLabel(chosen.length)}</button>
+        {/if}
       </footer>
     {:else if view?.step === FigmaStep.Applied}
       <footer>
-        <button type="button" class="primary" data-testid="figma-done" onclick={onclose}>Done</button>
+        <button type="button" class="ghost" data-testid="figma-undo" onclick={() => (onundo(), onclose())}>Undo</button>
+        <button type="button" class="ghost" data-testid="figma-done" onclick={onclose}>Done</button>
+        {#if view.applied?.pages?.length}<button type="button" class="primary" data-testid="figma-open-page" onclick={() => (onopen({ route: view!.applied!.pages![0].route }), onclose())}>{OPEN_PAGE_LABEL}</button>{:else if view.applied?.boards?.length}<button type="button" class="primary" data-testid="figma-open-board" onclick={() => (onopen({ board: view!.applied!.boards![0].id }), onclose())}>{OPEN_BOARD_LABEL}</button>{/if}
+        {#if view.applied?.arrived?.length}<button type="button" class={madeScreens.length ? 'ghost' : 'primary'} data-testid="figma-place" onclick={() => (onplace(view!.applied!.arrived![0].name), onclose())}>Put one on the page</button>{/if}
       </footer>
     {/if}
   </div>
-</Dialog>
+</div>
 
 <style>
+  .view {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    justify-content: center;
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+  }
+
   .panel {
     display: flex;
     flex-direction: column;
-    max-height: min(760px, calc(100vh - 64px));
+    width: min(1280px, 100%);
     min-height: 0;
+    padding: 0 var(--ui-space-6);
+  }
+
+  .panel header {
+    padding: var(--ui-space-6) 0 var(--ui-space-4);
+  }
+
+  .panel .body {
+    flex: 1;
+    padding: var(--ui-space-4) 0 var(--ui-space-6);
+  }
+
+  .panel footer {
+    padding: var(--ui-space-4) 0;
+    background: none;
+    border-top: 1px solid var(--ui-divider);
+  }
+
+  h2 {
+    font-size: var(--ui-text-lg, 20px) !important;
+  }
+
+  .close {
+    margin-left: auto;
+  }
+
+  .steps + .close {
+    margin-left: 0;
+  }
+
+  .choice {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-4);
+  }
+
+  .choice,
+  .paste {
+    align-self: center;
+    margin: var(--ui-space-4) 0 0;
+    color: var(--ui-muted, #8a8a8a);
+    font-size: var(--ui-text-sm, 13px);
+  }
+
+  .hero {
+    align-self: center;
+    width: min(560px, 100%);
+    margin: auto 0;
+  }
+
+  .sources {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--ui-space-4);
+  }
+
+  .source {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--ui-space-2);
+    padding: var(--ui-space-5);
+    border: 0;
+    border-radius: var(--ui-radius-md, 10px);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .source:hover,
+  .source:focus-visible {
+    box-shadow: 0 0 0 2px var(--ui-accent);
+    outline: none;
+  }
+
+  .source .label {
+    margin-top: var(--ui-space-2);
+    font-size: var(--ui-text-md, 14px);
+    font-weight: 600;
+  }
+
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-4);
+  }
+
+  .hero .lead {
+    font-size: var(--ui-text-lg, 20px);
+    font-weight: 600;
+  }
+
+  .hero input[type='text'] {
+    flex: none;
+    height: 48px;
+    padding: 0 var(--ui-space-4);
+    font-size: var(--ui-text-md, 14px);
+  }
+
+  .hero .primary {
+    align-self: stretch;
+    height: 44px;
+  }
+
+  .where {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .where li {
+    display: flex;
+    gap: var(--ui-space-4);
+  }
+
+  .where b {
+    flex: none;
+    width: 110px;
+    color: var(--ui-text-2);
+    font-weight: 600;
+  }
+
+  @media (max-width: 640px) {
+    .panel {
+      padding: 0 var(--ui-space-4);
+    }
+
+    .steps {
+      display: none;
+    }
+  }
+
+  .strip {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space-4);
+    width: 100%;
+    padding: var(--ui-space-3) var(--ui-space-4);
+    border: 0;
+    border-radius: var(--ui-radius-md, 10px);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .strip .label {
+    font-weight: 600;
+  }
+
+  .strip .swatches {
+    display: flex;
+  }
+
+  .strip .swatches .swatch {
+    width: 16px;
+    height: 16px;
+    margin-left: -4px;
+    border-radius: var(--ui-radius-full);
+    box-shadow: 0 0 0 2px var(--ui-input);
+  }
+
+  .strip .type {
+    font-size: var(--ui-text-md, 14px);
+    font-weight: 600;
+  }
+
+  .strip .type em {
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    font-style: normal;
+    font-weight: 400;
+  }
+
+  .strip .radii {
+    display: flex;
+    gap: var(--ui-space-2);
+  }
+
+  .strip .corner {
+    width: 18px;
+    height: 18px;
+    border-top: 2px solid var(--ui-text-2);
+    border-left: 2px solid var(--ui-text-2);
+  }
+
+  .strip .count {
+    margin-left: auto;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .strip[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
 
   header {
@@ -186,23 +550,13 @@
     gap: 6px;
   }
 
-  .steps b {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-input);
+  .steps li.on {
+    color: var(--ui-text);
     font-weight: 600;
   }
 
-  .steps li.on {
-    color: var(--ui-text);
-  }
-
-  .steps li.on b {
-    background: var(--ui-accent);
-    color: var(--ui-accent-ink);
+  .steps li.done {
+    color: var(--ui-text-2);
   }
 
   .close {
@@ -366,6 +720,13 @@
     cursor: default;
   }
 
+  h3 {
+    margin: var(--ui-space-3) 0 0;
+    padding: 0 var(--ui-space-2);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+  }
+
   h4 {
     margin: var(--ui-space-3) 0 2px;
     padding: 0 var(--ui-space-2);
@@ -472,5 +833,190 @@
   .more:hover {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .view {
+    overflow-y: auto;
+  }
+
+  .panel {
+    position: relative;
+    width: min(1360px, 100%);
+    padding: 0 var(--ui-space-8, 48px);
+  }
+
+  .panel header {
+    flex-direction: column;
+    gap: var(--ui-space-3);
+    padding: 56px 0 var(--ui-space-6);
+  }
+
+  .title {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(40px, 3.7vw, 56px);
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 1.05;
+    text-align: center;
+    text-transform: lowercase;
+  }
+
+  .panel .steps {
+    margin: 0;
+    justify-content: center;
+    font-size: var(--ui-text-sm);
+  }
+
+  .panel .close {
+    position: absolute;
+    top: 20px;
+    right: var(--ui-space-8, 48px);
+    width: auto;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font: inherit;
+  }
+
+  .panel .close:hover {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .panel .body {
+    overflow: visible;
+  }
+
+  .panel footer {
+    position: sticky;
+    bottom: 0;
+    justify-content: center;
+    padding: var(--ui-space-4) 0;
+    background: var(--ui-panel);
+  }
+
+  .choice {
+    width: min(760px, 100%);
+    margin: var(--ui-space-6) 0;
+  }
+
+  .sources {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+
+  .source {
+    align-items: center;
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-8, 48px) var(--ui-space-5);
+    border-radius: 20px;
+    text-align: center;
+  }
+
+  .source .label {
+    font-size: 24px;
+    letter-spacing: -0.03em;
+  }
+
+  .hero {
+    width: min(760px, 100%);
+    margin: var(--ui-space-6) 0;
+  }
+
+  .hero input[type='text'] {
+    height: 72px;
+    padding: 0 28px;
+    border-radius: 999px;
+    font-size: 20px;
+  }
+
+  .hero .primary {
+    align-self: center;
+    width: 220px;
+    height: 52px;
+    border-radius: 999px;
+    font-size: 16px;
+  }
+
+  .reading {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--ui-space-4);
+  }
+
+  .ghost-card {
+    height: 300px;
+    border-radius: var(--ui-radius-md, 10px);
+    background: rgb(255 255 255 / 0.07);
+    animation: breathe 1.2s ease-in-out infinite alternate;
+  }
+
+  @keyframes breathe {
+    from {
+      opacity: 0.35;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .arrived {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--ui-space-4);
+  }
+
+  .arrived figure {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-2);
+    margin: 0;
+  }
+
+  .arrived .sketch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 190px;
+    overflow: hidden;
+    border-radius: var(--ui-radius-md, 10px);
+    background: #17181b;
+  }
+
+  .arrived figcaption {
+    font-weight: 600;
+  }
+
+  .where {
+    align-self: center;
+    width: min(760px, 100%);
+    margin-top: var(--ui-space-5);
+  }
+
+  @media (max-width: 640px) {
+    .panel {
+      padding: 0 var(--ui-space-4);
+    }
+
+    .panel header {
+      padding-top: 64px;
+    }
+
+    .panel .close {
+      right: var(--ui-space-4);
+    }
+
+    .hero input[type='text'] {
+      height: 56px;
+      font-size: 16px;
+    }
   }
 </style>

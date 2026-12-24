@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { envOf, parseEnv } from './env-file';
+import { envOf, parseEnv, projectVars } from './env-file';
 
 describe('parseEnv', () => {
   it('reads plain, quoted and exported lines and skips comments', () => {
@@ -64,6 +64,13 @@ describe('envOf', () => {
       const env = await envOf(await project({}), sandbox({ SUPABASE_ANON_KEY: 'anon-key-12345' }));
       expect(env.fill('Bearer ${SUPABASE_ANON_KEY}')).toBe('Bearer anon-key-12345');
       expect(env.scrub('rejected anon-key-12345')).toBe('rejected ***');
+    });
+
+    it('gives the Cloud variables with the env files, Cloud first', async () => {
+      const root = await project({ '.env': 'PENPOT_URL=https://from-file.test\nPENPOT_TOKEN=file-token' });
+
+      expect(await projectVars(root, sandbox({ PENPOT_TOKEN: 'cloud-token' }))).toEqual({ PENPOT_URL: 'https://from-file.test', PENPOT_TOKEN: 'cloud-token' });
+      expect(await projectVars(root, { FEEGA_APP_ENV_NAMES: 'PENPOT_TOKEN', PENPOT_TOKEN: 'leak' })).toEqual({ PENPOT_URL: 'https://from-file.test', PENPOT_TOKEN: 'file-token' });
     });
 
     it('ignores the names list outside a Cloud sandbox', async () => {

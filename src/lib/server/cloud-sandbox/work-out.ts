@@ -2,7 +2,7 @@ import { emptySaved, freshAutosave, type SavedStore, type SavedWork } from './au
 import { collectChanges, MAX_FILE_BYTES, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
-import { holdBack } from './secrets';
+import { holdBack } from '../../../../packages/carry-on/src/secrets';
 
 export type WorkOutContext = {
   run: Run;

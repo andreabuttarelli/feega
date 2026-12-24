@@ -11,6 +11,8 @@ import { VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/sha
 import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
+import { chatLedger } from './chat-ledger';
+import { Place, Standing, standingOf } from './standing';
 import type { HostAnswers } from './host-answers';
 import { localHeaders, localRequest } from './local';
 import { viewForVisitor } from './view-filter';
@@ -21,6 +23,7 @@ import type { PeerRuntime } from './p2p/runtime';
 import { Transport } from './p2p/transport';
 import { appMessageAllowed } from './app-socket';
 import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
+import { PhoneRefusal, type PhoneGate } from './phone-gate';
 import { CLOSE_POLICY, OWNER_MISSED_CHECKS, OWNER_RECHECK_MS, OwnerKind, OwnerRefusal, OwnerReply, deliveryLedger, grantLedger, type OwnerCheck } from './owner-device';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
 import { openWire, sealedWire, type SealOptions, type Wire } from './sealed-wire';
@@ -66,7 +69,9 @@ export type ShareClientOptions = {
   sleep?: (ms: number) => Promise<void>;
   seal?: SealOptions;
   owner?: OwnerCheck;
+  phones?: PhoneGate;
   ownerRecheckMs?: number;
+  place?: Place;
   attach?: { limits?: LogLimits; now?: () => number };
 };
 
@@ -82,7 +87,9 @@ type Enrolled = { header: string; promote: () => void; leave: () => void };
 
 type Leg = { local: WebSocket; forward: (payload: string | Buffer) => void; enrolled: Enrolled | null; lane: Lane | null; streamId: number; seat: Seat; held: Session | null; retired: boolean };
 
-type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg };
+type Proving = { grant: string; deviceId: string; challenge: string };
+
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg; deviceId?: string; proving?: Proving };
 
 const DETACHED_PER_USER = 8;
 const TAKEN_OVER = 'replaced by a new connection';
@@ -132,13 +139,14 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS, attach: attachOptions } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, phones, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, attach: attachOptions } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
+  const chats = chatLedger();
   const streams = new Map<string, Stream>();
   const sockets = new Map<string, Seat>();
   const grants = grantLedger();
@@ -225,7 +233,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       leg.lane?.send(bytesFrame(leg.streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
       return;
     }
-    const seen = leg.seat.owner ? heardByOwner(String(data)) : viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName);
+    const standing = standingOf(visitor, place);
+    const seen = leg.seat.owner ? heardByOwner(String(data)) : viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName, standing);
+    seen.text !== null && standing === Standing.Owner && target === Target.Editor && (seen.text = chats.hears(visitor.userId, seen.text));
     const filtered: { text: string | null; appUrl?: string } = target === Target.Editor ? seen : { text: String(data) };
     filtered.appUrl && (app = new URL(filtered.appUrl));
     filtered.text !== null && told(leg, filtered.text);
@@ -275,24 +285,25 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     return typeof grant === 'string' && grant !== '' ? null : OwnerRefusal.NotTheOwner;
   };
 
-  async function claimOwner(lane: Lane, streamId: number, seat: Seat, grant: unknown) {
-    const refuse = (reason: OwnerRefusal) => toVisitor(lane, streamId, seat, { kind: OwnerKind.Refused, reason });
+  type SeatRefusal = OwnerRefusal | PhoneRefusal;
+
+  const refuseOwner = (lane: Lane, streamId: number, seat: Seat, reason: SeatRefusal) => toVisitor(lane, streamId, seat, { kind: OwnerKind.Refused, reason });
+
+  async function confirmOwner(seat: Seat, grant: unknown): Promise<SeatRefusal | null> {
     const before = ownerRefusal(seat, grant);
     if (before || !owner) {
-      return refuse(before ?? OwnerRefusal.NotConfigured);
+      return before ?? OwnerRefusal.NotConfigured;
     }
 
     const answer = await owner({ grant: grant as string }).catch(() => ({ reply: OwnerReply.Unreachable as const }));
     if (answer.reply !== OwnerReply.Owner || answer.userId !== seat.visitor.userId) {
-      return refuse(OwnerRefusal.NotTheOwner);
-    }
-    if (!answer.grantId || !grants.firstUse(answer.grantId)) {
-      return refuse(OwnerRefusal.Replayed);
-    }
-    if (sockets.get(keyOf(lane, streamId)) !== seat) {
-      return;
+      return OwnerRefusal.NotTheOwner;
     }
 
+    return answer.grantId && grants.firstUse(answer.grantId) ? null : OwnerRefusal.Replayed;
+  }
+
+  function admitOwner(lane: Lane, streamId: number, seat: Seat) {
     seat.owner = true;
     seat.leg.held && (seat.leg.held.ownerSeen = true);
     seat.promote();
@@ -300,12 +311,98 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     toVisitor(lane, streamId, seat, { kind: OwnerKind.Ready });
   }
 
+  const stillThere = (lane: Lane, streamId: number, seat: Seat) => sockets.get(keyOf(lane, streamId)) === seat;
+
+  async function claimOwner(lane: Lane, streamId: number, seat: Seat, grant: unknown) {
+    const refused = await confirmOwner(seat, grant);
+    if (refused) {
+      return refuseOwner(lane, streamId, seat, refused);
+    }
+
+    stillThere(lane, streamId, seat) && admitOwner(lane, streamId, seat);
+  }
+
+  function helloOfPhone(lane: Lane, streamId: number, seat: Seat, message: { grant?: unknown; device?: unknown }) {
+    if (!phones) {
+      return void claimOwner(lane, streamId, seat, message.grant);
+    }
+
+    const challenge = typeof message.device === 'string' ? phones.challengeFor(message.device) : null;
+    if (typeof message.device !== 'string' || typeof message.grant !== 'string') {
+      return refuseOwner(lane, streamId, seat, PhoneRefusal.DeviceRequired);
+    }
+    if (!challenge) {
+      return refuseOwner(lane, streamId, seat, PhoneRefusal.UnknownDevice);
+    }
+
+    seat.proving = { grant: message.grant, deviceId: message.device, challenge };
+    toVisitor(lane, streamId, seat, { kind: OwnerKind.Challenge, challenge });
+  }
+
+  async function proofOfPhone(lane: Lane, streamId: number, seat: Seat, message: { signature?: unknown }) {
+    const proving = seat.proving;
+    seat.proving = undefined;
+    if (!phones || !proving) {
+      return;
+    }
+
+    const proved = typeof message.signature === 'string' && (await phones.verify(proving.deviceId, proving.challenge, message.signature));
+    if (!proved) {
+      return refuseOwner(lane, streamId, seat, PhoneRefusal.BadProof);
+    }
+
+    const refused = await confirmOwner(seat, proving.grant);
+    if (refused) {
+      return refuseOwner(lane, streamId, seat, refused);
+    }
+    if (!stillThere(lane, streamId, seat) || !phones.knows(proving.deviceId)) {
+      return;
+    }
+
+    seat.deviceId = proving.deviceId;
+    admitOwner(lane, streamId, seat);
+  }
+
+  async function enrollPhone(lane: Lane, streamId: number, seat: Seat, message: { grant?: unknown; token?: unknown; name?: unknown; publicKey?: unknown }) {
+    if (!phones) {
+      return refuseOwner(lane, streamId, seat, OwnerRefusal.NotConfigured);
+    }
+
+    const refused = await confirmOwner(seat, message.grant);
+    if (refused) {
+      return refuseOwner(lane, streamId, seat, refused);
+    }
+
+    const enrolled = phones.enroll({ token: typeof message.token === 'string' ? message.token : '', name: message.name, publicKey: message.publicKey });
+    if ('refusal' in enrolled) {
+      return refuseOwner(lane, streamId, seat, enrolled.refusal);
+    }
+    if (!stillThere(lane, streamId, seat)) {
+      return phones.remove(enrolled.device.id);
+    }
+
+    seat.deviceId = enrolled.device.id;
+    toVisitor(lane, streamId, seat, { kind: OwnerKind.Enrolled, deviceId: enrolled.device.id });
+    admitOwner(lane, streamId, seat);
+  }
+
+  function endDevice(deviceId: string) {
+    sockets.forEach((seat, key) => {
+      if (seat.deviceId !== deviceId || !seat.leg.lane) {
+        return;
+      }
+
+      sendJson(seat.leg.lane, seat.leg.streamId, FrameType.WsClose, { code: CLOSE_POLICY, reason: 'phone removed' } satisfies WsClose);
+      release(key);
+    });
+  }
+
   function watchOwner(lane: Lane, streamId: number, seat: Seat) {
     let missed = 0;
     const timer = setInterval(async () => {
       const answer = await owner!({ userId: seat.visitor.userId }).catch(() => ({ reply: OwnerReply.Unreachable as const }));
       missed = answer.reply === OwnerReply.Unreachable ? missed + 1 : 0;
-      const standing = answer.reply === OwnerReply.Owner && answer.userId === seat.visitor.userId;
+      const standing = answer.reply === OwnerReply.Owner && answer.userId === seat.visitor.userId && (!phones || (seat.deviceId !== undefined && phones.knows(seat.deviceId)));
       const lost = answer.reply === OwnerReply.Unreachable ? missed >= OWNER_MISSED_CHECKS : !standing;
       if (seat.owner && lost) {
         sendJson(lane, streamId, FrameType.WsClose, { code: CLOSE_POLICY, reason: 'owner standing ended' } satisfies WsClose);
@@ -342,13 +439,23 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return;
     }
     if (message.kind === OwnerKind.Hello) {
-      seat.owner || void claimOwner(lane, streamId, seat, (message as { grant?: unknown }).grant);
+      seat.owner || helloOfPhone(lane, streamId, seat, message as { grant?: unknown; device?: unknown });
+      return;
+    }
+    if (message.kind === OwnerKind.Proof) {
+      seat.owner || void proofOfPhone(lane, streamId, seat, message as { signature?: unknown });
+      return;
+    }
+    if (message.kind === OwnerKind.Enroll) {
+      seat.owner || void enrollPhone(lane, streamId, seat, message as { grant?: unknown; token?: unknown; name?: unknown; publicKey?: unknown });
       return;
     }
     if (seat.owner) {
       return fromOwner(lane, streamId, seat, message);
     }
-    const verdict = gate.check(visitor, message);
+    const standing = standingOf(visitor, place);
+    const verdict = gate.check(visitor, message, standing);
+    verdict.ok && standing === Standing.Owner && chats.asked(visitor.userId, message);
     if (verdict.ok && message.kind && Object.hasOwn(SIGNALS, message.kind)) {
       signal(visitor, message as { kind: string; at?: unknown });
       return;
@@ -585,6 +692,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   }
 
   const dropStreams = () => [...streams.keys()].forEach(release);
+  const stopWatchingPhones = phones?.onRemoved(endDevice);
 
   let settled = (_value: void | PromiseLike<void>): void => undefined;
   let failed = (_reason: Error): void => undefined;
@@ -666,6 +774,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     },
     close: () => {
       stopped = true;
+      stopWatchingPhones?.();
       peers?.closeAll('session closed');
       send(emptyFrame(CONTROL_STREAM, FrameType.Close));
       relay?.close(NORMAL_CLOSE);

@@ -631,6 +631,11 @@
     .card {
       padding: var(--ui-space-6) var(--ui-space-4);
     }
+
+    input,
+    button {
+      height: 44px;
+    }
   }
 
   .iab-overlay {
