@@ -2,7 +2,7 @@ import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame'
 import { canEdit, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { CLIENT_ROLE, viewAllowed } from '../content/content-role';
 import { Audience } from '../data/data-model';
-import { AccountState, ToView, VisitorKind } from '../../messages';
+import { AccountState, HOST_WAIT_NOTICE, ToView, VisitorKind } from '../../messages';
 import { ownerMayHear, Place, Standing, standingOf } from './standing';
 
 type View = { kind?: string; [key: string]: unknown };
@@ -17,11 +17,13 @@ const toVisitorServer = (message: View, origin: string, _visitor?: VisitorInfo):
   return { text: JSON.stringify({ ...message, info: bare }) };
 };
 
-const WAITING_FOR_HOST = 'Waiting for the host to approve this change';
-
-const toAuthor = (message: View, _origin: string, visitor: VisitorInfo): Filtered => {
+const toAuthor = (message: View, _origin: string, visitor: VisitorInfo, _webUrl: string, _host: string | undefined, standing: Standing): Filtered => {
   const by = message.by as { userId?: string } | undefined;
-  return { text: by?.userId === visitor.userId ? JSON.stringify({ kind: ToView.Status, text: WAITING_FOR_HOST }) : null };
+  if (by?.userId !== visitor.userId) {
+    return hidden();
+  }
+
+  return { text: standing === Standing.Owner ? JSON.stringify(message) : JSON.stringify({ kind: ToView.Status, text: HOST_WAIT_NOTICE }) };
 };
 
 const toOthers = (message: View, _origin: string, visitor: VisitorInfo): Filtered => {
@@ -63,7 +65,7 @@ const toVisitorStop = (message: View): Filtered => {
   return { text: JSON.stringify({ ...message, stop: stop && { ...stop, detail: '', output: '', action: null } }) };
 };
 
-type Filter = (message: View, origin: string, visitor: VisitorInfo, webUrl: string, host?: string) => Filtered;
+type Filter = (message: View, origin: string, visitor: VisitorInfo, webUrl: string, host: string | undefined, standing: Standing) => Filtered;
 
 enum Show {
   Everyone = 'everyone',
@@ -258,9 +260,9 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.RemoteWrite]: Show.Nobody
 };
 
-const treated = (treatment: Treatment, text: string, message: View, origin: string, visitor: VisitorInfo, webUrl: string, host?: string): Filtered => {
+const treated = (treatment: Treatment, text: string, message: View, origin: string, visitor: VisitorInfo, webUrl: string, host: string | undefined, standing: Standing): Filtered => {
   if (typeof treatment === 'function') {
-    return treatment(message, origin, visitor, webUrl, host);
+    return treatment(message, origin, visitor, webUrl, host, standing);
   }
   const visible = treatment === Show.Everyone || (treatment === Show.Editors && canEdit(visitor.role));
   return visible ? { text } : hidden();
@@ -278,7 +280,7 @@ export function viewForVisitor(text: string, origin: string, visitor: VisitorInf
       return hidden();
     }
     const treatment = message?.kind !== undefined && Object.hasOwn(VIEW_RULES, message.kind) ? VIEW_RULES[message.kind as ToView] : Show.Nobody;
-    return treated(treatment, text, message, origin, visitor, webUrl, host);
+    return treated(treatment, text, message, origin, visitor, webUrl, host, standing);
   } catch {
     return hidden();
   }

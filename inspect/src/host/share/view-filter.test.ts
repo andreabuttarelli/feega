@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ServerState, ToHost, ToView } from '../../messages';
 import { editGate } from './gate';
+import { Standing } from './standing';
 import { VIEW_RULES, viewForVisitor } from './view-filter';
 import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
 
@@ -74,6 +75,13 @@ describe('viewForVisitor', () => {
 
     expect(JSON.parse(viewForVisitor(held, ORIGIN, ADA, WEB).text!)).toEqual({ kind: ToView.Status, text: 'Waiting for the host to approve this change' });
     expect(viewForVisitor(held, ORIGIN, { ...ADA, userId: 'bo' }, WEB).text).toBeNull();
+  });
+
+  it.each([ToView.Preview, ToView.PropsPreview])('shows a Cloud member the %s question about their own change, and nobody else', (kind) => {
+    const held = asText({ kind, ask: {}, reason: 'x', files: [{ path: 'src/a.css' }], by: { userId: 'ada', name: 'Ada', approver: 'self' } });
+
+    expect(JSON.parse(viewForVisitor(held, ORIGIN, ADA, WEB, undefined, Standing.Owner).text!)).toMatchObject({ kind, reason: 'x', files: [{ path: 'src/a.css' }] });
+    expect(viewForVisitor(held, ORIGIN, { ...ADA, userId: 'bo' }, WEB, undefined, Standing.Owner).text).toBeNull();
   });
 
   it('keeps the visitor own pointer and selection out of the peers they see', () => {

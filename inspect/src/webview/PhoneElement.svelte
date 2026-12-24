@@ -19,6 +19,7 @@
   import PhoneRows from './PhoneRows.svelte';
   import PhoneAsk from './PhoneAsk.svelte';
   import { sourceText } from './page-bridge';
+  import type { PhoneAsking } from './preview-gate';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
 
@@ -42,9 +43,10 @@
     ondone: () => void;
     onheight: (px: number) => void;
     onlift: (bottom: number) => void;
+    asking?: PhoneAsking | null;
   };
 
-  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
+  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null }: Props = $props();
 
   const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
     [Tile.Text]: TypeIcon,
@@ -243,6 +245,17 @@
         <button type="button" class="close" aria-label="Close" data-testid="phone-element-close" onclick={onclose}><X size={18} /></button>
       </div>
 
+      {#if asking}
+        <div class="asking" role="alertdialog" aria-label="Question about this change" data-testid="phone-asking">
+          <p>{asking.words.sentence}{asking.leaving ? ' It is not saved yet.' : ''}</p>
+          <div class="choices">
+            <button type="button" class="all" data-testid="phone-asking-all" onclick={asking.onall}>{asking.words.all}</button>
+            {#if asking.words.here}<button type="button" data-testid="phone-asking-here" onclick={asking.onhere}>{asking.words.here}</button>{/if}
+            <button type="button" data-testid="phone-asking-cancel" onclick={asking.oncancel}>Cancel</button>
+          </div>
+        </div>
+      {/if}
+
       {#if open === null}
         <div class="tiles" data-testid="phone-tiles">
           {#each tiles as tile (tile)}
@@ -435,6 +448,43 @@
     font-size: 22px;
     font-weight: 500;
     letter-spacing: -0.03em;
+  }
+
+  .asking {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 0 12px;
+    padding: 12px;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .asking p {
+    margin: 0;
+    font-size: var(--ui-text-sm);
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .choices button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .choices .all {
+    background: var(--ui-accent);
+    color: #fff;
   }
 
   .close {

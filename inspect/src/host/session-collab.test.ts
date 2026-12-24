@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
-import { Gate, ShareState, ToHost, ToView, type Authored, type EditAsk, type HostMessage, type ViewMessage } from '../messages';
+import { Approver, Gate, ShareState, ToHost, ToView, type Authored, type EditAsk, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
@@ -15,6 +15,8 @@ import type { ShareHooks } from './share/share-port-factory';
 const FIXTURE = join(__dirname, 'impact-fixtures/react');
 const ADA = { userId: 'ada', name: 'Ada' };
 const BO = { userId: 'bo', name: 'Bo' };
+const MEMBER_ADA = { ...ADA, approver: Approver.Self };
+const MEMBER_BO = { ...BO, approver: Approver.Self };
 
 function setup(live = false, startFails = '', failTimes = Infinity) {
   let failed = 0;
@@ -104,6 +106,71 @@ describe('guest edits in the host session', () => {
     await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by: ADA });
 
     expect(text('src/components/Hero.css')).toBe(before);
+  });
+
+  it('asks a Cloud member about their own edit of unknown impact and writes nothing yet', async () => {
+    const { send, sent, text } = setup();
+    const before = text('src/components/Hero.css');
+
+    await send({ kind: ToHost.Edit, ask: hero, by: MEMBER_ADA });
+
+    expect(text('src/components/Hero.css')).toBe(before);
+    expect(sent.find((m) => m.kind === ToView.Preview)).toMatchObject({ by: MEMBER_ADA });
+  });
+
+  it('lets a Cloud member approve their own question, and lists the edit under their name', async () => {
+    const { send, text, history } = setup();
+    await send({ kind: ToHost.Edit, ask: hero, by: MEMBER_ADA });
+
+    await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by: MEMBER_ADA });
+
+    expect(text('src/components/Hero.css')).toContain('color: blue');
+    expect(history().changes[0].by).toBe('Ada');
+  });
+
+  it('never lets a member approve the question of another member', async () => {
+    const { send, text } = setup();
+    await send({ kind: ToHost.Edit, ask: hero, by: MEMBER_ADA });
+    const before = text('src/components/Hero.css');
+
+    await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by: MEMBER_BO });
+
+    expect(text('src/components/Hero.css')).toBe(before);
+  });
+
+  it('keeps the question of each member apart when both ask the same thing', async () => {
+    const { send, sent, text } = setup();
+    await send({ kind: ToHost.Edit, ask: hero, by: MEMBER_ADA });
+    await send({ kind: ToHost.Edit, ask: hero, by: MEMBER_BO });
+
+    await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by: MEMBER_ADA });
+
+    expect(sent.filter((m) => m.kind === ToView.Preview).map((m) => (m as { by?: { userId: string } }).by?.userId)).toEqual(['ada', 'bo']);
+    expect(text('src/components/Hero.css')).toContain('color: blue');
+    await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by: MEMBER_BO });
+    expect(sent.filter((m) => m.kind === ToView.Edited).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('applies at once a member edit that stays local', async () => {
+    const { send, sent, text } = setup();
+
+    await send({ kind: ToHost.Edit, ask: card, by: MEMBER_ADA });
+
+    expect(text('src/components/Card.module.css')).toContain('color: blue');
+    expect(sent.some((m) => m.kind === ToView.Preview)).toBe(false);
+  });
+
+  it('lets a Cloud member undo and redo an edit they approved', async () => {
+    const { send, text } = setup();
+    const before = text('src/components/Hero.css');
+    await send({ kind: ToHost.Edit, ask: hero, by: MEMBER_ADA });
+    await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by: MEMBER_ADA });
+
+    await send({ kind: ToHost.Undo, by: MEMBER_ADA });
+    expect(text('src/components/Hero.css')).toBe(before);
+
+    await send({ kind: ToHost.Redo, by: MEMBER_ADA });
+    expect(text('src/components/Hero.css')).toContain('color: blue');
   });
 
   it('lets the host undo a guest edit from the list', async () => {

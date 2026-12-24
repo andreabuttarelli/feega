@@ -1,6 +1,6 @@
 import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
 import { isGuest } from '../../../../packages/share-protocol/src/visitor';
-import { ToHost, ToView } from '../../messages';
+import { Approver, ToHost, ToView } from '../../messages';
 import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
 
 export enum Place {
@@ -31,6 +31,16 @@ export function standingOf(visitor: VisitorInfo, place: Place): Standing {
 
   return BY_ROLE[visitor.role];
 }
+
+const APPROVER: Record<Standing, Approver> = {
+  [Standing.Owner]: Approver.Self,
+  [Standing.Editor]: Approver.Host,
+  [Standing.Guest]: Approver.Host,
+  [Standing.Viewer]: Approver.Nobody,
+  [Standing.Client]: Approver.Nobody
+};
+
+export const approverOf = (standing: Standing): Approver => APPROVER[standing];
 
 const OWNER_SAYS: ReadonlySet<string> = new Set([ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose, ToHost.AiStart, ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiList, ToHost.AiRename, ToHost.AiDelete]);
 

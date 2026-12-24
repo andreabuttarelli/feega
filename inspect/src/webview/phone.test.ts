@@ -54,6 +54,15 @@ describe('saveLineOf', () => {
   it('a problem wins over a pending change', () => {
     expect(saveLineOf({ problem: true, pending: true })).toBe(SaveLine.Failed);
   });
+
+  it('says not saved yet while a question about a change waits, never saved', () => {
+    expect(saveLineOf({ problem: false, pending: false, asking: true })).toBe(SaveLine.NotYet);
+    expect(saveLineOf({ problem: false, pending: true, asking: true })).toBe(SaveLine.NotYet);
+  });
+
+  it('keeps a problem above the question', () => {
+    expect(saveLineOf({ problem: true, pending: false, asking: true })).toBe(SaveLine.Failed);
+  });
 });
 
 describe('the sheet stack', () => {

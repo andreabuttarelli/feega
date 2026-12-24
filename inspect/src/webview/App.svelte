@@ -115,7 +115,7 @@
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, PREVIEW_MIN_PX, canTogglePreview, previewFits, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { FormKind, Patch, Viewer, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
-  import { AiState, Hold, type EditAsk, type TreeRow } from '../messages';
+  import { AiState, HOST_WAIT_NOTICE, Hold, type EditAsk, type TreeRow } from '../messages';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import type { Layout as WorkspaceLayout, Project } from '../host/workspace-model';
   import { formMessageEdits, formMessageItems } from './form-message-items';
@@ -426,7 +426,7 @@ import { canvasSurface } from './canvas-surface';
   import StructureMenu from './StructureMenu.svelte';
   import ImpactLabel from './ImpactLabel.svelte';
   import PreviewBar from './PreviewBar.svelte';
-  import { applyMessage, elementMessage, heldOf, muteMessage, type Held } from './preview-gate';
+  import { applyMessage, elementMessage, heldOf, hostWait, muteMessage, phoneWords, type Held } from './preview-gate';
   import { detachState } from './detach';
   import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
@@ -3456,7 +3456,10 @@ import { canvasSurface } from './canvas-surface';
       }
     },
     [ToView.BrowserSignIn]: (m) => (reloadWanted(sign, m.sign) && go(route), (sign = m.sign)),
-    [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.Status]: (m) => {
+      problem = { text: m.text };
+      m.text === HOST_WAIT_NOTICE && waitForHost();
+    },
     [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
     [ToView.Ignored]: (m) => (ignoredEntries = m.entries),
@@ -3841,7 +3844,7 @@ import { canvasSurface } from './canvas-surface';
     PHONE_TAB[NavTab.Feego]();
   };
   const addAndClose = (add: () => void) => (add(), sheetsClose());
-  const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved }));
+  const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved, asking: held !== null }));
 
   let lastSaveLine: string = SaveLine.Saved;
   $effect(() => {
@@ -4989,6 +4992,47 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.Impact, id: ++impactId, ask });
   });
 
+  function waitForHost() {
+    const waiting = picked;
+    hostWait({
+      set: (run, ms) => void setTimeout(run, ms),
+      current: () => problem?.text,
+      goBack: () => {
+        if (waiting) {
+          bridge.clear(waiting.source, writtenState);
+          refresh();
+        }
+      },
+      say: (text) => (problem = { text })
+    }).start();
+  }
+
+  let leavingHeld = $state(false);
+
+  const phoneAsking = $derived(held ? { words: phoneWords(held, impact), leaving: leavingHeld, onall: applyHeld, onhere: elementHeld, oncancel: cancelHeld } : null);
+
+  function closeElementSheet() {
+    if (held) {
+      leavingHeld = true;
+      return;
+    }
+    setSingle(null);
+  }
+
+  $effect(() => {
+    held === null && (leavingHeld = false);
+  });
+
+  $effect(() => {
+    if (held === null) {
+      return;
+    }
+    const keep = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', keep);
+
+    return () => window.removeEventListener('beforeunload', keep);
+  });
+
   function applyHeld() {
     if (held) {
       toHost(applyMessage(held));
@@ -5815,7 +5859,7 @@ import { canvasSurface } from './canvas-surface';
       <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
-      <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onfade={() => inApp?.haptic(Haptic.Select)} onheight={(px) => (elementPx = px)} onlift={reveal} />
+      <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onfade={() => inApp?.haptic(Haptic.Select)} onheight={(px) => (elementPx = px)} onlift={reveal} asking={phoneAsking} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#snippet structureMenu()}

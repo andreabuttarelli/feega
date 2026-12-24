@@ -1,7 +1,7 @@
 import { request } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { SOCKET_PATH } from '../messages';
+import { Approver, SOCKET_PATH } from '../messages';
 import { editorServer, SocketOrigin, type EditorServer } from './editor-server';
 import { Place } from './share/standing';
 import { CONTEXT_HEADER, enroll } from './share/visitor-registry';
@@ -136,7 +136,7 @@ describe('the editor socket', () => {
       await say({ kind: 'plugin-install' });
       await say({ kind: 'routes', by: { userId: 'someone-else', name: 'X' } });
 
-      expect(received).toEqual([{ kind: 'routes', by: { userId: 'vera', name: 'Vera' } }]);
+      expect(received).toEqual([{ kind: 'routes', by: { userId: 'vera', name: 'Vera', approver: Approver.Nobody } }]);
       socket.close();
     });
 
@@ -148,7 +148,7 @@ describe('the editor socket', () => {
       visitor.role = 'editor';
       await say({ kind: 'revert', id: 1 });
 
-      expect(received).toEqual([{ kind: 'revert', id: 1, by: { userId: 'vera', name: 'Vera' } }]);
+      expect(received).toEqual([{ kind: 'revert', id: 1, by: { userId: 'vera', name: 'Vera', approver: Approver.Host } }]);
       socket.close();
     });
 

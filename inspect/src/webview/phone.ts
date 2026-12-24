@@ -32,11 +32,12 @@ export enum SheetKind {
 export enum SaveLine {
   Saved = 'saved',
   Saving = 'saving',
+  NotYet = 'not saved yet',
   Failed = 'not saved'
 }
 
 type Screen = { width: number; height: number; coarse: boolean };
-type SaveFacts = { problem: boolean; pending: boolean };
+type SaveFacts = { problem: boolean; pending: boolean; asking?: boolean };
 
 const HOME = 'home';
 const ROUTE_TAIL = /[?#].*$/;
@@ -55,7 +56,16 @@ export const layoutOf = ({ width, height, coarse }: Screen) => {
 
 export const pageNameOf = (route: string) => route.replace(ROUTE_TAIL, '').replace(SLASHES, '').split('/').join(' / ') || HOME;
 
-export const saveLineOf = ({ problem, pending }: SaveFacts) => (problem ? SaveLine.Failed : pending ? SaveLine.Saving : SaveLine.Saved);
+export function saveLineOf({ problem, pending, asking }: SaveFacts): SaveLine {
+  if (problem) {
+    return SaveLine.Failed;
+  }
+  if (asking) {
+    return SaveLine.NotYet;
+  }
+
+  return pending ? SaveLine.Saving : SaveLine.Saved;
+}
 
 export const openSheet = (stack: SheetKind[], kind: SheetKind) => (stack.at(-1) === kind ? stack : [...stack.filter((one) => one !== kind), kind]);
 
