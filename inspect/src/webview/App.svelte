@@ -5442,7 +5442,7 @@ import { canvasSurface } from './canvas-surface';
   let pillMenu = $state(false);
 
   function syncAsk(id: string, ask: Parameters<typeof askFromApp> | null) {
-    ask ? askFromApp(...ask) : withdrawAsk(id);
+    untrack(() => (ask ? askFromApp(...ask) : withdrawAsk(id)));
   }
 
   $effect(() => {

@@ -14,6 +14,9 @@ export function askFromApp(ask: Ask) {
 }
 
 export function withdrawAsk(id: string) {
+  if (!asks.list.some((one) => one.id === id)) {
+    return;
+  }
   asks.list = asks.list.filter((one) => one.id !== id);
 }
 
