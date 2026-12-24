@@ -219,13 +219,6 @@ code --install-extension feega-inspect-0.1.0.vsix
   its line selected, without taking focus, so coding agents that read the editor selection
   (Claude Code, Cursor, Copilot, Cline, Codex, Gemini CLI) see what you selected. Turn it off with
   the `feegaInspect.syncSelection` setting.
-- **Carry on.** With `feegaInspect.carryOn` on (off by default), Feega keeps a copy of your
-  unsaved work for a project that is signed in and has a GitHub repository, so you can carry on
-  from Feega Cloud, your phone or another computer. The copy never touches your files, your index
-  or your branch. It lives on a hidden ref in your own repository, or with Feega for a public
-  repository, where it needs Pro. Files with secrets stay on your computer. Each project asks once.
-  When work was done elsewhere, Feega offers to bring it here, shows the files, and keeps an undo.
-  A file changed in both places is kept as you have it, and the other version sits next to it.
 - **Copy for agent.** Right-click the selected element and choose **Copy for agent**, or use the
   link next to the file name in the bar, or right-click a row in Layers. The clipboard gets `file:line`, selector, component, page,
   preview width, and the breakpoint, theme and state when set. Paste it into your agent.
