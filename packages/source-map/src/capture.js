@@ -137,6 +137,20 @@ const seen = (win, el, box) => {
   return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0;
 };
 
+const samePageAnchor = (win, el) => {
+  const raw = el.tagName === 'A' ? el.getAttribute('href') : null;
+  if (raw === null) {
+    return false;
+  }
+  try {
+    const url = new URL(raw, win.location.href);
+
+    return url.hash !== '' && url.origin === win.location.origin && url.pathname === win.location.pathname;
+  } catch {
+    return false;
+  }
+};
+
 export function waysOut(win) {
   return [...win.document.querySelectorAll(WAY_SELECTOR)].flatMap((el) => {
     const box = el.getBoundingClientRect();
@@ -147,8 +161,9 @@ export function waysOut(win) {
     const external = el.tagName === 'A' && href === null && /^https?:/i.test(el.getAttribute('href') ?? '');
     const place = { src: el.getAttribute(SOURCE_ATTR) ?? '', tag: el.tagName.toLowerCase(), x: box.left + win.scrollX, y: box.top + win.scrollY, w: box.width, h: box.height };
     const text = textOf(el);
+    const hash = samePageAnchor(win, el);
 
-    return [{ ...place, ...(href === null ? {} : { href }), ...(external ? { outside: el.getAttribute('href') } : {}), ...(text === '' ? {} : { text }), ...(pinned(win, el) ? { fixed: true } : {}) }];
+    return [{ ...place, ...(hash ? { hash: true } : {}), ...(href === null ? {} : { href }), ...(external ? { outside: el.getAttribute('href') } : {}), ...(text === '' ? {} : { text }), ...(pinned(win, el) ? { fixed: true } : {}) }];
   });
 }
 

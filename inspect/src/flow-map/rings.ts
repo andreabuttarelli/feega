@@ -1,11 +1,12 @@
 import { planScrolls, type Spot } from './scrolls';
 
-export type Way = { x: number; y: number; w: number; h: number; tag: string; href?: string; text?: string; src?: string; fixed?: boolean };
+export type Way = { x: number; y: number; w: number; h: number; tag: string; href?: string; text?: string; src?: string; fixed?: boolean; outside?: string; hash?: boolean };
 
 export enum Goes {
   Screen = 'screen',
   Outside = 'outside',
-  Stays = 'stays'
+  Stays = 'stays',
+  Anchor = 'anchor'
 }
 
 export type Aim = { goes: Goes; edge: string | null; to: string | null };

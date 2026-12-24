@@ -32,6 +32,10 @@ export function aimsOf(route: string, ways: Way[], edges: MapEdge[], routes: str
     if (aims.has(way)) {
       continue;
     }
+    if (way.hash) {
+      aims.set(way, { goes: Goes.Anchor, edge: null, to: null });
+      continue;
+    }
     if (way.outside) {
       aims.set(way, { goes: Goes.Outside, edge: null, to: way.outside });
       continue;

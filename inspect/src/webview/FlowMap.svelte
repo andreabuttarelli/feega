@@ -3,6 +3,7 @@
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
   import { CARD_W, CROP_H } from '../flow-map/layout';
   import { aimsOf } from '../flow-map/aims';
+  import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
   import { Goes, cropHeight, ringsOf, type Aim, type Crops, type Ring, type Way } from '../flow-map/rings';
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
@@ -38,38 +39,7 @@
   type Line = { id: string; ring: Ring; from: string; to: string; d: string; head: string; dot: { x: number; y: number }; count: number };
 
   const HEAD = 9;
-  const OUT = 28;
-  const LANE_STEP = 9;
-  const LANES = 8;
-  const REST_OPACITY = 0.32;
-
-  function routeOf(dot: { x: number; y: number }, from: Placement['box'], to: Placement['box'], lane: number): { x: number; y: number }[] {
-    const slot = (lane % LANES) * LANE_STEP;
-    const targetY = to.y + CROP_H / 2;
-    const rightOf = to.x >= from.x + from.w;
-    const toRight = rightOf || (to.x + to.w > from.x && dot.x > from.x + from.w / 2);
-
-    if (rightOf && dot.x < from.x + from.w / 2) {
-      const gap = to.x - OUT - slot;
-      const left = from.x - OUT - slot;
-      const above = from.y - OUT - slot;
-
-      return [dot, { x: left, y: dot.y }, { x: left, y: above }, { x: gap, y: above }, { x: gap, y: targetY }, { x: to.x, y: targetY }];
-    }
-    if (rightOf) {
-      const gap = to.x - OUT - slot;
-
-      return [dot, { x: from.x + from.w + OUT + slot, y: dot.y }, { x: gap, y: dot.y }, { x: gap, y: targetY }, { x: to.x, y: targetY }];
-    }
-    if (toRight) {
-      const edge = Math.max(from.x + from.w, to.x + to.w) + OUT + slot;
-
-      return [dot, { x: edge, y: dot.y }, { x: edge, y: targetY }, { x: to.x + to.w, y: targetY }];
-    }
-    const edge = Math.min(from.x, to.x) - OUT - slot;
-
-    return [dot, { x: edge, y: dot.y }, { x: edge, y: targetY }, { x: to.x, y: targetY }];
-  }
+  const GROUP_SNAP = 8;
 
   function headOf(points: { x: number; y: number }[]): string {
     const end = points[points.length - 1];
@@ -102,30 +72,36 @@
   const lines = $derived.by(() => {
     const found: Line[] = [];
     const first = new Map<string, number>();
-    let lane = 0;
+    const asked: RouteLine[] = [];
     for (const { route, ring } of rings) {
       const spot = spots.get(route);
       const target = ring.aim.to ? spots.get(ring.aim.to) : undefined;
       if (ring.aim.goes !== Goes.Screen || ring.way.fixed || !spot || !target || ring.aim.to === route) {
         continue;
       }
-      const key = `${route}>${ring.aim.to}|${ring.way.src}`;
+      const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`;
       if (first.has(key)) {
         found[first.get(key)!].count++;
         continue;
       }
       const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
-      const points = routeOf(dot, spot.box, target.box, lane++);
       first.set(key, found.length);
-      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: `M ${points.map((point) => `${point.x} ${point.y}`).join(' L ')}`, head: headOf(points), dot, count: 1 });
+      asked.push({ id: key, from: route, to: ring.aim.to!, start: dot });
+      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', head: '', dot, count: 1 });
     }
+    const cards = [...spots.values()].map((one) => ({ id: one.id, x: one.box.x, y: one.box.y, w: one.box.w, h: one.box.h }));
+    const routes = routeLines(cards, asked);
 
-    return found;
+    return found.map((line) => {
+      const points = routes.get(line.id);
+
+      return points ? { ...line, d: roundedPath(points), head: headOf(points) } : line;
+    });
   });
 
   let ringOn = $state<string | null>(null);
   let ringText = $state<string | null>(null);
-  const aimText = (ring: Ring) => (ring.aim.goes === Goes.Stays ? 'stays on this page' : ring.aim.goes === Goes.Outside ? `leaves the site: ${ring.aim.to}` : `goes to ${ring.aim.to}`);
+  const aimText = (ring: Ring) => (ring.aim.goes === Goes.Stays ? 'stays on this page' : ring.aim.goes === Goes.Anchor ? 'further down on this page' : ring.aim.goes === Goes.Outside ? `leaves the site: ${ring.aim.to}` : `goes to ${ring.aim.to}`);
   const nameOf = (ring: Ring) => ring.way.text ?? ring.way.tag;
   const cropAt = (route: string, index: number) => (crops[route]?.tops[index] ?? 0) * (crops[route]?.scale ?? 0);
   const statesTotal = $derived((map?.screens ?? []).reduce((sum, screen) => sum + screen.states.length + screen.moreStates, 0));
@@ -290,8 +266,8 @@
           {#if line.count > 1}<text class="times" x={line.dot.x + 8} y={line.dot.y - 8}>×{line.count}</text>{/if}
         {/each}
         {#each rings as { route, ring }, index (`${route}|${index}`)}
-          {@const key = `${route}>${ring.aim.to}|${ring.way.src}`}
-          <rect class="ring" class:stays={ring.aim.goes === Goes.Stays} class:out={ring.aim.goes === Goes.Outside} x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx="2" role="presentation" onpointerenter={() => ((ringOn = key), (ringText = `${nameOf(ring)}: ${aimText(ring)}`))} onpointerleave={() => ((ringOn = null), (ringText = null))} ondblclick={() => onopen(route)} />
+          {@const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`}
+          <rect class="ring" class:stays={ring.aim.goes === Goes.Stays || ring.aim.goes === Goes.Anchor} class:out={ring.aim.goes === Goes.Outside} x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx="2" role="presentation" onpointerenter={() => ((ringOn = key), (ringText = `${nameOf(ring)}: ${aimText(ring)}`))} onpointerleave={() => ((ringOn = null), (ringText = null))} ondblclick={() => onopen(route)} />
           {#if ring.aim.goes === Goes.Outside}<text class="times" x={ring.x + ring.w + 3} y={ring.y + 10}>↗</text>{/if}
         {/each}
       </svg>
