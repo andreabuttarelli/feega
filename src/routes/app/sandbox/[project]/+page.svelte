@@ -140,6 +140,18 @@
     setTimeout(() => (restarting = false), RESTART_LIMIT_MS);
     await poll();
   }
+  const ENTER_AGAIN_MS = 30_000;
+  let entered = { href: '', atMs: 0 };
+
+  function enter(href: string) {
+    if (entered.href === href && Date.now() - entered.atMs < ENTER_AGAIN_MS) {
+      return;
+    }
+
+    entered = { href, atMs: Date.now() };
+    location.replace(href);
+  }
+
   const EDITOR_LOADER = 'opening the editor';
   const SERVER_STAGES: ReadonlySet<string | null> = new Set(['creating', 'installing', 'starting']);
 
@@ -209,7 +221,7 @@
     if (dialogOpen) {
       return;
     }
-    enterEditor({ view, sid: status.sid, replace: (href) => location.replace(href) });
+    enterEditor({ view, sid: status.sid, replace: enter });
   });
 
   async function poll() {
@@ -245,7 +257,7 @@
       notice = noticeOf(reply.body, data.name) ?? notice;
       const { outcome, state, sid } = reply.body as { outcome?: string; state?: string | null; sid?: string | null };
       if (outcome === JOINED && sid) {
-        location.replace(`/s/${sid}`);
+        enter(`/s/${sid}`);
         return;
       }
       status = { ...status, state: state ?? status.state, sid: sid ?? status.sid };

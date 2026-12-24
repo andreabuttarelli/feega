@@ -97,6 +97,30 @@ describe('a member arrives at a project page', () => {
     expect(document.body.textContent).not.toMatch(/paused/i);
   });
 
+  it('when the machine runs: enters once, a later poll does not cut that navigation short', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/app/sandbox/x', replace });
+    const fake = server(['running'], [{ outcome: 'running', sid: 's-1', state: 'running' }]);
+    fake.statuses = [{ state: 'running', sid: 's-1', warnInMs: null }];
+
+    await arrive();
+    await later(POLL_FAST_MS * 6);
+
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('when the machine is about to stop and cannot be extended: enters all the same', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/app/sandbox/x', replace });
+    const fake = server(['running'], [{ outcome: 'running', sid: 's-1', state: 'running' }]);
+    fake.statuses = [{ state: 'running', sid: 's-1', warnInMs: 0 }];
+
+    await arrive();
+    await later(POLL_FAST_MS);
+
+    expect(replace).toHaveBeenCalledWith('/s/s-1');
+  });
+
   it('when an open starts nothing: opens again by itself and never says paused in between', async () => {
     const fake = server([null], [NOTHING_STARTED]);
 
