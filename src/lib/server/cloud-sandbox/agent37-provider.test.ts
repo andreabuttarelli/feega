@@ -176,9 +176,31 @@ describe('the Agent37 provider, lifecycle', () => {
 
     const view = await provider.extend('fs-a', TIMEOUT_MS);
 
-    expect(view.deadlineMs).toBe(fake.clock.nowMs + TIMEOUT_MS);
+    const deadlineMs = fake.clock.nowMs - 60_000 + 2 * TIMEOUT_MS;
+    expect(view.deadlineMs).toBe(deadlineMs);
     expect(fake.execs.at(-1)?.command).toBe('true');
-    expect([...fake.boxes.values()][0].metadata).toMatchObject({ ...TAGS, feega_deadline_ms: String(fake.clock.nowMs + TIMEOUT_MS) });
+    expect([...fake.boxes.values()][0].metadata).toMatchObject({ ...TAGS, feega_deadline_ms: String(deadlineMs) });
+  });
+
+  it('adds to the time left, so a person who keeps working never ends up with less', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    const deadlineMs = fake.clock.nowMs + TIMEOUT_MS;
+    fake.clock.nowMs += 60_000;
+
+    const view = await provider.extend('fs-a', 60_000);
+
+    expect(view.deadlineMs).toBe(deadlineMs + 60_000);
+  });
+
+  it('counts from now once the deadline is past', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    fake.clock.nowMs += 2 * TIMEOUT_MS;
+
+    const view = await provider.extend('fs-a', TIMEOUT_MS);
+
+    expect(view.deadlineMs).toBe(fake.clock.nowMs + TIMEOUT_MS);
   });
 
   it('keeps its own idle sleep far beyond the lease, because a person working through the relay moves no bytes on the instance URLs', async () => {

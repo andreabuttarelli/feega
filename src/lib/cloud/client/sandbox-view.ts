@@ -328,10 +328,12 @@ export function bootOf(view: View, waitMs: number): Boot | null {
   return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, action: actionOf(view, waitMs), ...(view.apps?.length && { choices: view.apps }) } };
 }
 
+const ENTERS: ReadonlySet<Phase> = new Set([Phase.Ready, Phase.Warning]);
+
 export type EnterInput = { view: View; sid: string | null; replace: (href: string) => void };
 
 export function enterEditor({ view, sid, replace }: EnterInput): boolean {
-  if (view.phase !== Phase.Ready || !sid) {
+  if (!ENTERS.has(view.phase) || !sid) {
     return false;
   }
 
