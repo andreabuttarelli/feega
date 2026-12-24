@@ -48,7 +48,7 @@ export const settingsStore = (root: string) => ({
   }
 });
 
-const execProgram: Exec = (command, args) => new Promise((resolve, reject) => execFile(command, args, (error) => (error ? reject(error) : resolve())));
+const execProgram: Exec = (command, args, env) => new Promise((resolve, reject) => execFile(command, args, { env: { ...process.env, ...env } }, (error) => (error ? reject(error) : resolve())));
 
 export type WakeHost = { root: string; launcher: string; env: NodeJS.ProcessEnv; now?: () => number };
 
