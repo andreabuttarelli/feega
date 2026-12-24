@@ -7,7 +7,8 @@ export enum WebKind {
   Share = 'feega:share',
   Outside = 'feega:open-external',
   StatusBar = 'feega:status-bar',
-  Purchase = 'feega:purchase'
+  Purchase = 'feega:purchase',
+  SessionEnded = 'feega:session-ended'
 }
 
 export enum Haptic {
@@ -33,7 +34,8 @@ export type WebMessage =
   | { type: WebKind.Share; url: string }
   | { type: WebKind.Outside; url: string }
   | { type: WebKind.StatusBar; style: StatusBar }
-  | { type: WebKind.Purchase };
+  | { type: WebKind.Purchase }
+  | { type: WebKind.SessionEnded; back: string };
 
 const OPEN_SCHEMES: ReadonlySet<string> = new Set(['https:', 'http:', 'mailto:', 'tel:']);
 const INSIDE_SCHEMES: ReadonlySet<string> = new Set(['about:', 'data:', 'blob:']);
@@ -41,6 +43,8 @@ const WEB_SCHEMES: ReadonlySet<string> = new Set(['https:', 'http:']);
 const HAPTICS: ReadonlySet<string> = new Set(Object.values(Haptic));
 const BARS: ReadonlySet<string> = new Set(Object.values(StatusBar));
 const KINDS: ReadonlySet<string> = new Set(Object.values(WebKind));
+
+const BACK = /^[\w=&%.-]{1,4000}$/;
 
 const parsedUrl = (text: unknown): URL | null => {
   try {
@@ -77,6 +81,8 @@ export function parseWebMessage(raw: string): WebMessage | null {
       return { type: WebKind.Purchase };
     case WebKind.Haptic:
       return typeof data.style === 'string' && HAPTICS.has(data.style) ? { type: WebKind.Haptic, style: data.style as Haptic } : null;
+    case WebKind.SessionEnded:
+      return typeof data.back === 'string' && BACK.test(data.back) ? { type: WebKind.SessionEnded, back: data.back } : null;
     case WebKind.StatusBar:
       return typeof data.style === 'string' && BARS.has(data.style) ? { type: WebKind.StatusBar, style: data.style as StatusBar } : null;
     case WebKind.Share:

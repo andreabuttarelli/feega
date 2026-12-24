@@ -1,6 +1,6 @@
 <div class="ended" role="alertdialog" aria-labelledby="ended-title" data-testid="session-ended">
   <div class="card">
-    <h2 id="ended-title">The host ended this session</h2>
+    <h2 id="ended-title">This session ended</h2>
     <a class="open" href="/" target="_top" data-testid="session-ended-link">See what was shared</a>
   </div>
 </div>

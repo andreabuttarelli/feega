@@ -40,10 +40,16 @@
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
-  import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, onWrite, request, toHost } from './host';
+  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { desktopShell, fromHost, hostKind, inCloud, inVscode, onLinkState, onWrite, request, toHost } from './host';
   import { setPendingErrorSink } from './pending';
   import SessionEnded from './SessionEnded.svelte';
+  import CutOff from './CutOff.svelte';
+  import LostEdits from './LostEdits.svelte';
+  import { cutOff, watchSession } from './cut-off.svelte';
+  import { Cut } from './session-watch';
+  import { readBack } from './way-back';
+  import { cloudWork, cloudWorkHeard, watchCloud } from './cloud-work-state.svelte';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { Hearing, pageBridge, sourceText } from './page-bridge';
@@ -955,7 +961,9 @@ import { canvasSurface } from './canvas-surface';
   const pageBar = $derived(pageBarOf(listedPages, shownRoute));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let sessionEnded = $state(false);
-  onSessionEnded(() => (sessionEnded = true));
+  onLinkState({ ended: () => (sessionEnded = true) });
+  const wayBack = readBack(location.hash);
+  let backDue = wayBack;
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
@@ -1457,6 +1465,23 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.GitRefresh });
 
     return startLease(window, () => toHost({ kind: ToHost.Active }));
+  });
+
+  onMount(() => watchSession(() => ({ route: canvasShown === CanvasKind.Pages && pageFocus !== null ? pageFocus : route, board: boardUp ? boards.open : null, boardUnsaved: boards.unsaved })));
+
+  const cloudMember = $derived(account.visitor?.role === 'editor' && account.visitor.kind === VisitorKind.Member);
+
+  $effect(() => (cloudMember ? untrack(watchCloud) : undefined));
+
+  $effect(() => {
+    const due = backDue;
+    if (!due || !url) {
+      return;
+    }
+
+    backDue = null;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    untrack(() => (due.board ? showBoardItem(due.board, undefined) : go(due.route, Arrival.Typed)));
   });
 
   function pickRailAgent(def: AgentDef) {
@@ -3600,6 +3625,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentsFound]: agentImportHeard,
     [ToView.AgentPoint]: (m) => heardPoint(m.point),
     [ToView.StillThere]: leaseHeard,
+    [ToView.CloudWork]: cloudWorkHeard,
     [ToView.AgentStep]: cloudAgentHeard,
     [ToView.AgentPause]: cloudAgentHeard,
     [ToView.AgentPresence]: cloudAgentHeard,
@@ -3850,7 +3876,7 @@ import { canvasSurface } from './canvas-surface';
     PHONE_TAB[NavTab.Feego]();
   };
   const addAndClose = (add: () => void) => (add(), sheetsClose());
-  const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved, asking: held !== null }));
+  const phoneSaved = $derived(saveLineOf({ problem: problem !== null || cloudWork.work?.bar?.kind === 'bar', pending: boards.unsaved, asking: held !== null }));
 
   let lastSaveLine: string = SaveLine.Saved;
   $effect(() => {
@@ -5735,7 +5761,7 @@ import { canvasSurface } from './canvas-surface';
   {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
 
-{#if git.view?.cloud}<CloudSaveBar project={git.view.cloud} onheight={(px) => (cloudBarPx = px)} />{/if}
+<CloudSaveBar onheight={(px) => (cloudBarPx = px)} onopen={openTab} />
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
@@ -5744,7 +5770,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet feegaBlock()}
-  <FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
+  <FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject ?? cloudWork.work?.project, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && (share?.cloudProject ?? cloudWork.work) ? window.open(envPageUrlOf(share?.cloudProject ?? cloudWork.work!.project), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
 {/snippet}
 
 {#snippet publishBlock()}
@@ -6332,7 +6358,9 @@ import { canvasSurface } from './canvas-surface';
   </SwipeOverlay>
 {/if}
 
-{#if sessionEnded}<SessionEnded />{/if}
+{#if sessionEnded && (cutOff.cut === Cut.None || cutOff.cut === Cut.Over)}<SessionEnded />{/if}
+<CutOff />
+<LostEdits lost={wayBack?.lost ?? []} />
 
 
 {#if phone}

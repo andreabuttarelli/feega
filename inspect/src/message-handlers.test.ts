@@ -7,7 +7,7 @@ const sourceOf = (path: string) => readFileSync(new URL(path, import.meta.url), 
 const rowsMissing = (kinds: Record<string, string>, name: string, source: string) =>
   Object.keys(kinds).filter((member) => !source.includes(`[${name}.${member}]:`));
 
-const HOST_KINDS_ANSWERED_BY_LEASE = ['Active', 'Stay'];
+const HOST_KINDS_ANSWERED_BY_LEASE = ['Active', 'Stay', 'CloudWork'];
 
 const VIEW_KINDS_WITHOUT_APP_ROW = ['FilesFound', 'MessageRefused', 'ProposalPicture', 'Swipes', 'SwipesOutcome', 'SwipesChange', 'PhoneFileData'];
 

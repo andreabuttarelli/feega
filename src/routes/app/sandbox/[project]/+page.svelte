@@ -149,7 +149,7 @@
     }
 
     entered = { href, atMs: Date.now() };
-    location.replace(href);
+    location.replace(`${href}${location.hash}`);
   }
 
   const EDITOR_LOADER = 'opening the editor';
