@@ -1,5 +1,6 @@
 import { emptySaved, type SavedStore } from './autosave';
 import { NO_WRITE, NO_WRITE_ASKED } from '$lib/cloud/saved-summary';
+import { change } from './saved-claim';
 import { Access, accessOf, type AccessPort } from './write-access';
 
 export { NO_WRITE, NO_WRITE_ASKED };
@@ -9,10 +10,6 @@ type Project = { id: string; orgId: string };
 export type WriteAsk = { port: AccessPort | null; repo: string; store: SavedStore; project: Project; baseSha: string | null; nowMs: number };
 
 const isPermission = (error: string | null | undefined): boolean => error === NO_WRITE || error === NO_WRITE_ASKED;
-
-async function rowOf(store: SavedStore, project: Project, baseSha: string | null, nowMs: number) {
-  return (await store.get(project.id)) ?? emptySaved(project.orgId, baseSha ?? '', nowMs);
-}
 
 export async function checkWrite({ port, repo, store, project, baseSha, nowMs }: WriteAsk): Promise<Access> {
   if (!port) {
@@ -27,7 +24,7 @@ export async function checkWrite({ port, repo, store, project, baseSha, nowMs }:
   const previous = await store.get(project.id);
   if (access === Access.Allowed) {
     if (previous && isPermission(previous.lastError)) {
-      await store.put(project.id, { ...previous, lastError: null });
+      await change(store, project.id, (now) => (now && isPermission(now.lastError) ? { ...now, lastError: null } : null));
     }
 
     return access;
@@ -37,7 +34,7 @@ export async function checkWrite({ port, repo, store, project, baseSha, nowMs }:
     return access;
   }
 
-  await store.put(project.id, { ...(await rowOf(store, project, baseSha, nowMs)), lastError: previous?.lastError === NO_WRITE_ASKED ? NO_WRITE_ASKED : NO_WRITE });
+  await change(store, project.id, (now) => ({ ...(now ?? emptySaved(project.orgId, baseSha ?? '', nowMs)), lastError: now?.lastError === NO_WRITE_ASKED ? NO_WRITE_ASKED : NO_WRITE }));
 
   return access;
 }
@@ -48,5 +45,5 @@ export async function markAsked(store: SavedStore, project: Project, baseSha: st
     return;
   }
 
-  await store.put(project.id, { ...(await rowOf(store, project, baseSha, nowMs)), lastError: NO_WRITE_ASKED });
+  await change(store, project.id, (now) => ({ ...(now ?? emptySaved(project.orgId, baseSha ?? '', nowMs)), lastError: NO_WRITE_ASKED }));
 }

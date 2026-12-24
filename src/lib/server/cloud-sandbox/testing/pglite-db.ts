@@ -5,7 +5,8 @@ type Result = { data: unknown; error: { code?: string; message: string } | null 
 
 enum Action {
   Select = 'select',
-  Update = 'update'
+  Update = 'update',
+  Insert = 'insert'
 }
 
 const jsonable = (row: Row): Row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, value instanceof Date ? value.toISOString() : value]));
@@ -21,20 +22,25 @@ export function pgliteDb(db: PGlite) {
       const holder = (value: unknown) => (args.push(value), `$${args.length}`);
       const where = conditions.map(({ column, op, value }) => (value === null ? `${column} is null` : op === 'in' ? `${column} = any(${holder(value)})` : `${column} = ${holder(value)}`));
       const clause = where.length ? ` where ${where.join(' and ')}` : '';
+      const columns = Object.keys(payload);
       const sql =
-        action === Action.Update
+        action === Action.Insert
+          ? `insert into public.${table} (${columns.join(', ')}) values (${columns.map((column) => holder(payload[column])).join(', ')}) returning *`
+          : action === Action.Update
           ? `update public.${table} set ${Object.entries(payload).map(([column, value]) => `${column} = ${holder(value)}`).join(', ')}${clause} returning *`
           : `select * from public.${table}${clause}`;
 
       try {
         return { data: (await db.query<Row>(sql, args)).rows.map(jsonable), error: null };
       } catch (error) {
-        return { data: null, error: { message: String(error) } };
+        return { data: null, error: { message: String(error), code: (error as { code?: string }).code } };
       }
     };
 
     const builder: Record<string, unknown> = {
+      then: (resolve: (value: Result) => unknown, reject?: (reason: unknown) => unknown) => run().then(resolve, reject),
       select: () => builder,
+      insert: (values: Row) => ((action = Action.Insert), (payload = values), builder),
       update: (values: Row) => ((action = Action.Update), (payload = values), builder),
       eq: (column: string, value: unknown) => (conditions.push({ column, op: 'eq', value }), builder),
       in: (column: string, value: unknown[]) => (conditions.push({ column, op: 'in', value }), builder),

@@ -598,7 +598,7 @@ describe('telling the person at open that Feega cannot save here', () => {
 });
 
 describe('reopening when the only copy of the work is the private one', () => {
-  const COPY_PATH = 'org/p/1.tgz';
+  const COPY_PATH = `${ORG}/${PROJECT}/1.tgz`;
 
   async function rebuilt(saved: Partial<ReturnType<typeof emptySaved>>) {
     const w = world();
@@ -617,7 +617,7 @@ describe('reopening when the only copy of the work is the private one', () => {
   it('applies the copy on the rebuilt machine, and says it is safe for now, not for days', async () => {
     const { script, store } = await rebuilt({});
 
-    expect(script).toContain('https://memory.invalid/org/p/1.tgz');
+    expect(script).toContain(`https://memory.invalid/${COPY_PATH}`);
     expect((await store.get(PROJECT))?.autosave.savedTree).toBeNull();
     expect((await store.get(PROJECT))?.copy?.path).toBe(COPY_PATH);
   });

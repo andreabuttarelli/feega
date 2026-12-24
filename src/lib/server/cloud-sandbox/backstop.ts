@@ -4,6 +4,7 @@ import { autosaveMachine } from './autosave-all';
 import { copyOut, type CopyStore } from './copy';
 import { filesFetched } from './files-fetched';
 import type { SandboxRow } from './ledger-db';
+import { change, changeAs, underClaim, type Claim } from './saved-claim';
 import { SaveOutcome, type NotSaved } from './save-out';
 import { WipPlace, visibilityOf, wipPlaceOf } from './visibility';
 import { Pull, keptOf, saveRow, type SaveDeps } from './save-row';
@@ -25,26 +26,25 @@ export enum Alert {
   Removed = 'removed'
 }
 
+const OTHER_SAVE_WAIT_MS = 60_000;
 const UNANSWERED: NotSaved = { outcome: SaveOutcome.Failed, message: 'The machine did not answer.' };
 
 export type BackstopDeps = SaveDeps & { copies?: CopyStore; alert?: (row: SandboxRow, kind: Alert) => Promise<void> };
 
 export type BackstopResult = { stop: boolean; how: Backstop };
 
-async function setAside(deps: BackstopDeps, row: SandboxRow, run: (script: string) => Promise<string>, present: number): Promise<boolean> {
-  const saved = deps.saved!;
-  const previous = (await saved.get(row.projectId)) ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs());
+async function setAside(deps: BackstopDeps, row: SandboxRow, claim: Claim, run: (script: string) => Promise<string>, present: number): Promise<boolean> {
   const kept = present > 0 ? await copyOut({ run, store: deps.copies!, orgId: row.orgId, projectId: row.projectId, nowMs: deps.nowMs() }) : null;
   if (kept && !kept.ok) {
     return false;
   }
 
-  await saved.put(row.projectId, { ...previous, lastError: SaveOutcome.FilesMissing, aside: kept ? { path: kept.path, atMs: deps.nowMs() } : (previous.aside ?? null) });
+  await changeAs(deps.saved!, row.projectId, claim, (now) => ({ ...now, lastError: SaveOutcome.FilesMissing, aside: kept ? { path: kept.path, atMs: deps.nowMs() } : (now.aside ?? null) }));
 
   return true;
 }
 
-async function copyOf(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
+async function copyOf(deps: BackstopDeps, row: SandboxRow, claim: Claim): Promise<boolean> {
   if (!deps.copies || !deps.saved) {
     return false;
   }
@@ -54,11 +54,16 @@ async function copyOf(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
   const delta = gh && row.baseSha ? { gh, repo: row.repo, baseSha: row.baseSha, few: fewOf(await deps.saved.get(row.projectId), row.baseSha) } : undefined;
   const result = await copyOut({ run, store: deps.copies, orgId: row.orgId, projectId: row.projectId, nowMs: deps.nowMs(), delta });
   if (!result.ok) {
-    return result.missing ? setAside(deps, row, run, result.missing.present) : false;
+    return result.missing ? setAside(deps, row, claim, run, result.missing.present) : false;
   }
 
-  const previous = (await deps.saved.get(row.projectId)) ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs());
-  await deps.saved.put(row.projectId, { ...previous, copy: { path: result.path, expiresAtMs: result.expiresAtMs }, held: result.held ?? previous.held });
+  let replaced: string | null = null;
+  await changeAs(deps.saved, row.projectId, claim, (now) => {
+    replaced = now.copy?.path ?? null;
+
+    return { ...now, copy: { path: result.path, expiresAtMs: result.expiresAtMs }, held: result.held ?? now.held };
+  });
+  replaced && replaced !== result.path && (await deps.copies.remove(replaced).catch(() => undefined));
 
   return true;
 }
@@ -70,7 +75,7 @@ export async function tell(deps: BackstopDeps, row: SandboxRow, kind: Alert): Pr
   }
 
   await deps.alert(row, kind);
-  await deps.saved.put(row.projectId, { ...(previous ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs())), alertedAtMs: deps.nowMs() });
+  await change(deps.saved, row.projectId, (now) => ({ ...(now ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs())), alertedAtMs: deps.nowMs() }));
 
   return true;
 }
@@ -88,9 +93,24 @@ async function sentBy(deps: BackstopDeps, row: SandboxRow, verdict: Verdict | nu
 }
 
 async function takeAsMeant(deps: BackstopDeps, row: SandboxRow): Promise<void> {
-  const previous = (await deps.saved!.get(row.projectId)) ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs());
+  await change(deps.saved!, row.projectId, (now) => {
+    const previous = now ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs());
 
-  await deps.saved!.put(row.projectId, { ...previous, fewMeantAt: row.baseSha, lastError: null, autosave: { ...previous.autosave, failures: 0, retryAtMs: 0 } });
+    return { ...previous, fewMeantAt: row.baseSha, lastError: null, autosave: { ...previous.autosave, failures: 0, retryAtMs: 0 } };
+  });
+}
+
+async function keptBy(deps: BackstopDeps, row: SandboxRow, claim: Claim): Promise<Backstop | null> {
+  const verdict = await autosaveMachine({ ...deps, github: deps.github ?? (async () => null) }, row, Urgency.Now, claim).catch(() => null);
+  const inPrivate = await staysPrivate(deps, row);
+  if (inPrivate && (await sentBy(deps, row, verdict))) {
+    return Backstop.Copied;
+  }
+  if (!inPrivate && keptOf(await saveRow(deps, row, Pull.Skip, claim).catch((): NotSaved => UNANSWERED))) {
+    return Backstop.Saved;
+  }
+
+  return (await copyOf(deps, row, claim)) ? Backstop.Copied : null;
 }
 
 export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow, few = Few.Doubted): Promise<BackstopResult> {
@@ -104,16 +124,9 @@ export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow, few = Few.
     return { stop: true, how: Backstop.Nothing };
   }
 
-  const verdict = await autosaveMachine({ ...deps, github: deps.github ?? (async () => null) }, row, Urgency.Now).catch(() => null);
-  const inPrivate = await staysPrivate(deps, row);
-  if (inPrivate && (await sentBy(deps, row, verdict))) {
-    return { stop: true, how: Backstop.Copied };
-  }
-  if (!inPrivate && keptOf(await saveRow(deps, row, Pull.Skip).catch((): NotSaved => UNANSWERED))) {
-    return { stop: true, how: Backstop.Saved };
-  }
-  if (await copyOf(deps, row)) {
-    return { stop: true, how: Backstop.Copied };
+  const saving = await underClaim({ store: deps.saved, projectId: row.projectId, seed: emptySaved(row.orgId, row.baseSha, deps.nowMs()), waitMs: OTHER_SAVE_WAIT_MS }, (claim) => keptBy(deps, row, claim)).catch(() => null);
+  if (saving?.done) {
+    return { stop: true, how: saving.done };
   }
 
   const overrun = deps.nowMs() - (row.deadlineAtMs ?? deps.nowMs()) >= OVERRUN_LIMIT_MS;

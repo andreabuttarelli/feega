@@ -56,7 +56,7 @@ describe('saved work in the database', () => {
     const store = supabaseSaved(missing);
 
     expect(await store.get('p1')).toBeNull();
-    await expect(store.put('p1', saved())).resolves.toBeUndefined();
+    await expect(store.put('p1', saved())).resolves.toBe(true);
   });
 
   it('raises any other database error', async () => {
