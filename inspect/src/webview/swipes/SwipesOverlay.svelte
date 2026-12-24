@@ -2,6 +2,8 @@
   import type { FaceProps } from '../chat-registry.svelte';
   import SwipesFace from '../SwipesFace.svelte';
   import ChatProposalCard from './ChatProposalCard.svelte';
+  import ChoiceDeck from './ChoiceDeck.svelte';
+  import { choices } from './choices.svelte';
   import { count, ui } from './swipe-deck.svelte';
 
   type Props = FaceProps & { room: number };
@@ -19,10 +21,12 @@
   });
 </script>
 
-{#if ui.open && (count() > 0 || grown)}
+{#if ui.open && (count() > 0 || grown || choices.flow)}
   <div class="over" data-testid="swipes-overlay">
-    <div class="sheet" class:grown style:--room="{room}px">
-      {#if grown}
+    <div class="sheet" class:grown={grown || choices.flow} style:--room="{room}px">
+      {#if choices.flow}
+        <ChoiceDeck />
+      {:else if grown}
         <SwipesFace {def} {store} {shared} />
       {:else}
         <ChatProposalCard />

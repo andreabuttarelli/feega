@@ -26,6 +26,7 @@
     canUndo: boolean;
     canRedo: boolean;
     sharing: SharePopoverProps;
+    panel?: Snippet | null;
     places: { id: string; label: string }[];
     publish: Snippet | null;
     account: Snippet;
@@ -40,7 +41,7 @@
     onbrowser: () => void;
   };
 
-  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, places, publish, account, onplace, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
+  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, panel = null, places, publish, account, onplace, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
 
   type Segment<T> = { value: T; label: string; icon: Component };
 
@@ -127,7 +128,7 @@
       <div class="group">
         <div class="row action review">
           <Link size={18} /><span class="label">share live link</span>
-          <SharePopover {...sharing} />
+          {#if panel}{@render panel()}{:else}<SharePopover {...sharing} />{/if}
         </div>
         <button type="button" class="row action" onclick={onbrowser}><ExternalLink size={18} /><span class="label">open in browser</span></button>
       </div>

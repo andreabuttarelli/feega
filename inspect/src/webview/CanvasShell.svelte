@@ -10,7 +10,7 @@
   import { LIVE_CAP, gapToCentre, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
   import { labelMetrics, tagScale } from './canvas-labels';
-  import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
+  import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, needsQuiet, planPool, settler, whenQuiet } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
   import { needsRetake, sharpScaleOf, type Shot } from './board-sharp';
@@ -489,12 +489,24 @@
     });
   }
 
-  $effect(() => {
-    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading });
+  const poolPlan = () => planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading });
+
+  function applyPlan(plan: ReturnType<typeof planPool>) {
     if (plan.pool.join() !== untrack(() => pool).join()) {
       pool = plan.pool;
     }
     plan.evicted.forEach(evict);
+  }
+
+  $effect(() => {
+    const plan = poolPlan();
+    if (!needsQuiet(untrack(() => pool), plan, loaded)) {
+      applyPlan(plan);
+
+      return;
+    }
+
+    return whenQuiet(() => untrack(() => applyPlan(poolPlan())));
   });
 
   function settled(key: string) {

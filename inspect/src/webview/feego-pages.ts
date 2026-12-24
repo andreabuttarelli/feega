@@ -1,4 +1,5 @@
 import type { ChatRow } from '../messages';
+import { Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, type ConfigView } from '../host/ai/agent-session';
 
 export const SEARCH_FROM_CHATS = 8;
@@ -65,3 +66,30 @@ export const PLAIN_MODELS: Record<string, { id: string; name: string }[]> = {
 export const plainModels = (agent: string | null): { id: string; name: string }[] => (agent ? PLAIN_MODELS[agent] ?? [] : []);
 
 export const matchModel = (values: { id: string; name: string }[], plain: string) => values.find((v) => v.id === plain || v.name.toLowerCase().includes(plain) || v.id.toLowerCase().includes(plain));
+
+export type AsksChoice = { id: string; name: string; policy: Policy; modes: string[]; needsMode: boolean; hint?: string };
+
+export const ASKS: AsksChoice[] = [
+  { id: 'always', name: 'every time', policy: Policy.Ask, modes: ['default'], needsMode: false },
+  { id: 'big', name: 'only for big things', policy: Policy.Edits, modes: ['acceptEdits', 'accept-edits'], needsMode: false },
+  { id: 'never', name: 'never', policy: Policy.Auto, modes: ['auto', 'bypassPermissions', 'yolo'], needsMode: false, hint: 'edits, commands, network and sending run without asking. it stops only for secrets, forced deletes and untrusted content' },
+  { id: 'plan', name: 'just plan it', policy: Policy.Ask, modes: ['plan'], needsMode: true }
+];
+
+export const modeOf = (choice: AsksChoice, available: { id: string }[]): string | null => choice.modes.find((id) => available.some((m) => m.id === id)) ?? null;
+
+export const asksFor = (available: { id: string }[]): AsksChoice[] => ASKS.filter((choice) => !choice.needsMode || modeOf(choice, available) !== null);
+
+export const RISKY_MODES = ['bypassPermissions', 'yolo'];
+export const RISKY_HINT = 'it can run any command on this computer';
+
+export const isRisky = (choice: AsksChoice, available: { id: string }[]): boolean => RISKY_MODES.includes(modeOf(choice, available) ?? '');
+
+export function asksNow(mode: string | null, policy: Policy, available: { id: string }[]): AsksChoice | undefined {
+  const byMode = ASKS.find((c) => c.modes.some((id) => id === mode) && mode !== 'default');
+  if (byMode) {
+    return byMode;
+  }
+
+  return ASKS.find((c) => !c.needsMode && c.policy === policy);
+}
