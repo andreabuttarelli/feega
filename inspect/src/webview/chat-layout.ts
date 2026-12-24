@@ -2,7 +2,11 @@ import { LayoutChoice, SettingKey, type Settings } from '../settings';
 
 export enum SideTab {
   Page = 'page',
-  Map = 'map'
+  Map = 'flows',
+  Boards = 'boards',
+  DesignSystem = 'design system',
+  Data = 'data',
+  Changes = 'changes'
 }
 
 export enum Extra {
