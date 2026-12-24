@@ -13,11 +13,11 @@
   import { Side, dockedRect, type Rect } from './window-geometry';
 
   type Shared = Pick<ComponentProps<typeof ChatWindow>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
-  type Props = Shared & { settingsSlug: string | null; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: ComponentProps<typeof ChatWindow>['cloud']; onundo?: (id: string) => void; windows: ReturnType<typeof chatWindows>; defs: AgentDef[]; chats: ChatRow[]; unread: Unread; preview: string; area: Rect };
+  type Props = Shared & { settingsSlug: string | null; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: ComponentProps<typeof ChatWindow>['cloud']; onundo?: (id: string) => void; windows: ReturnType<typeof chatWindows>; defs: AgentDef[]; chats: ChatRow[]; unread: Unread; preview: string; area: Rect; phone?: boolean };
 
   const FALLBACK_RAIL_PX = 44;
 
-  let { windows, defs, chats, unread, preview, area = $bindable(), settingsSlug = $bindable(), onsave, onremove, cloud = null, onundo, ...shared }: Props = $props();
+  let { windows, defs, chats, unread, preview, area = $bindable(), phone = false, settingsSlug = $bindable(), onsave, onremove, cloud = null, onundo, ...shared }: Props = $props();
 
   let layer = $state<HTMLElement>();
   let width = $state(0);
@@ -31,7 +31,7 @@
   });
 
   const defOf = (slug: string) => defs.find((def) => def.slug === slug) ?? null;
-  const floating = $derived(windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
+  const floating = $derived(phone ? [] : windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
   const branches = $derived(Object.fromEntries((trees.view?.trees ?? []).flatMap((row) => (row.path === null ? [] : [[row.path, row.branch]]))));
   const rows = $derived(projectRows(chats, unread, branches));
   const expandedStore = $derived(windows.expanded ? windows.store(windows.expanded) : null);
@@ -54,7 +54,7 @@
   });
 </script>
 
-<div class="layer" bind:this={layer} bind:clientWidth={width} bind:clientHeight={height} data-testid="chat-windows">
+<div class="layer" class:phone bind:this={layer} bind:clientWidth={width} bind:clientHeight={height} data-testid="chat-windows">
   {#each floating as one (one.slug)}
     {@const store = windows.store(one.slug)}
     {@const rect = windows.frame(one)}
@@ -90,7 +90,7 @@
     {/if}
   {/each}
   {#if ghost}<div class="ghost" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
-  {#if windows.expanded && expandedStore}
+  {#if !phone && windows.expanded && expandedStore}
     <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} preview={appUrl} previewOpen={windows.preview} onpreview={(on) => windows.showPreview(on)} {area} onselect={(row) => defOf(row.slug) && windows.openChat(defOf(row.slug)!, row.id)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
   {/if}
 </div>

@@ -1,8 +1,10 @@
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { sourceCache } from './source-cache';
+import { isGoogleFont } from './google-font';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
-import { cssModuleRule } from '@feega/live-edit/css-module';
+import { bareLength } from '@feega/live-edit/bare-length';
+import { cssModuleRule, type ClassUses } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
@@ -29,6 +31,7 @@ import { replaceEverywhere } from '@feega/live-edit/font-replace';
 import { VariableHome, saveVariable, variableName } from '@feega/live-edit/save-variable';
 import { addedCss, AddKind, AddPlace, AddStyle } from '@feega/live-edit/add-node';
 import { wrapperCss, type WrapTag } from '@feega/live-edit/wrap-node';
+import { componentInsert, type PlacedComponent } from '@feega/live-edit/component-insert';
 import { libraryInsert, type InsertItem } from '@feega/live-edit/library-insert';
 import type { LoopMove } from '@feega/live-edit/move-loop-item';
 import type { Usage } from '@feega/live-edit/move-usage';
@@ -44,6 +47,7 @@ import { scanButtons } from '@feega/live-edit/detached-buttons';
 import { isSettings } from './settings-safe/settings-path';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
 import { planLink, scanUnlinked, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
+import { homeOf } from '@feega/live-edit/token-home';
 import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
@@ -68,7 +72,10 @@ import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import { OpKind, type Place as OpPlace, type Proposal } from '@feega/plugin-api/protocol';
 import { figmaMessage } from './figma-paste/clipboard';
 import { figmaMarkup } from './figma-paste/markup';
+import { designMarkup, type DesignMarkup, type PasteOptions } from './design-paste/emit';
+import type { PenpotScene } from './penpot-paste/penpot-scene';
 import { ownsStyles, withComponentRules } from './figma-paste/style-block';
+import { DesignTool } from './design-tool';
 import { Styling, type ApplyAsk, type EditAsk, type ImpactAsk } from '../messages';
 import { StylingChoice } from '../settings';
 import { stylingOf } from './styling';
@@ -87,13 +94,15 @@ export type DetachAsk = { at: string; usage: string; which: Which };
 
 export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag } & HandoffAsk;
 
-export type Written = { ok: true; path: string; written: string; note?: string; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
+export const ALREADY_SET = 'Already set';
+
+export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
 export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
 
 type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
-type CssWriter = { write: (read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope?: Scope, inner?: string, state?: ElementState, media?: string | null, within?: string | null) => Promise<Changes>; note?: string };
+type CssWriter = { write: (read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope?: Scope, inner?: string, state?: ElementState, media?: string | null, within?: string | null, uses?: ClassUses) => Promise<Changes>; note?: string };
 
 const single = (write: typeof scopedRule): CssWriter['write'] => async (read, at, css, viewport, scope, inner, state, media, within) => {
   const out = await write(read, at, css, viewport, scope, inner, state, media, within);
@@ -172,10 +181,15 @@ const noted = (ask: HandoffAsk): Pick<Change, 'was' | 'selector' | 'page' | 'vie
 
 const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
+const BOARD_LAYOUT = /^\.feega\/boards\/[^/]+\/board\.json$/;
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
 const NOTHING_TO_IMPORT = 'Nothing to import: every selected token already matches.';
+
+export type ImportDraft = { path: string; content: string; encoding?: 'base64' };
+
+const importLabel = (tokens: number, files: number, from: DesignTool) => (files === 0 ? `${tokens} from ${from}` : `${tokens} tokens and ${files} files from ${from}`);
 const MOTION_SCOPE = 'motion';
 const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
@@ -183,8 +197,6 @@ const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 export type Begun = { step: Step; what: Omit<Change, 'id' | 'files' | 'time'> };
 
 export type Snapshot = { root?: string; steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
-
-const FIGMA_LABEL = 'Figma';
 
 export type ActiveVariant = () => string | null;
 
@@ -206,7 +218,7 @@ const textOf = (bytes: Buffer | null): { text: string; encoding?: 'base64' } => 
   return Buffer.from(text, 'utf8').equals(bytes) ? { text } : { text: bytes.toString('base64'), encoding: 'base64' };
 };
 
-export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints, begin: (begun: Begun) => Promise<void> = async () => undefined) {
+export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints, begin: (begun: Begun) => Promise<void> = async () => undefined, classUses?: ClassUses) {
   const readNow = (): ReadFile => {
     const id = activeVariant();
     const real = reader(root);
@@ -230,6 +242,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     turn = next.catch(() => undefined);
     return next;
   };
+
+  const unwritten = (out: Written): Written => (out.ok && !out.touched?.length && !out.created ? { ...out, unchanged: true, note: ALREADY_SET } : out);
 
   async function writtenAll(changes: FileChange[], token: string, note?: string, mode = Commit.Write, kind = Kind.Edit, deleted: string[] = []): Promise<Written> {
     const step: Step = [];
@@ -282,6 +296,10 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = readNow()): Promise<Written> {
     meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? ''), ...noted(ask) };
     const written = (changes: FileChange[], token: string, note?: string) => writtenAll([...changes, ...extra.filter((e) => !changes.some((c) => c.path === e.path))], token, note, mode);
+    const bare = bareLength(ask.css);
+    if (bare) {
+      return { ok: false, reason: `${bare} needs a unit, like ${bare === 'font-size' ? '16px' : '8px'}` };
+    }
     const breakpoint = ask.breakpoint === undefined ? undefined : targetOf(await breakpointsOf(root), ask.breakpoint);
     if (breakpoint === null) {
       return { ok: false, reason: `${ask.breakpoint} is not a breakpoint of this project` };
@@ -323,7 +341,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
     if ((await stylingOf(root, choice())) === Styling.Css) {
       const writer = ask.family === ClassFamily.Hidden ? HIDING : cssWriterOf(at.file);
-      const out = await writer.write(view, at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within);
+      const out = await writer.write(view, at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within, classUses);
       return out.ok ? written(out.changes, '', writer.note) : out;
     }
 
@@ -463,14 +481,30 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll([{ path: IGNORED_CONFIG, before, after: withIgnored(before, op, list) }], '');
   }
 
-  async function tokensImported(rows: ImportRow[]): Promise<{ written: Written; skipped: ImportSkipped[] }> {
-    const planned = await planImport(await projectSources(), rows);
-    if (!planned.changes.length) {
-      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped };
-    }
-    meta = { at: '', prop: 'tokens', value: `${rows.length} from Figma`, scope: DESIGN_SCOPE };
+  async function googleFontChanges(families: string[], read: ReadFile): Promise<FileChange[]> {
+    const changes: FileChange[] = [];
 
-    return { written: await writtenAll(planned.changes, ''), skipped: planned.skipped };
+    for (const family of [...new Set(families)].filter(isGoogleFont)) {
+      const wiring = await fontWiring(afterChanges(read, changes), family, true);
+      changes.push(...wiring.changes);
+    }
+
+    return changes;
+  }
+
+  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[], from: DesignTool): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
+    const sources = await projectSources();
+    const planned = rows.length ? await planImport(sources, rows, await homeOf(readNow())) : { changes: [], skipped: [] };
+    const created = planned.changes.find((change) => change.before === '' && change.path.endsWith('.css'))?.path ?? null;
+    const files = await Promise.all(drafts.map(async ({ path, content, encoding }): Promise<FileChange> => ({ path, before: (await readNow()(path)) ?? '', after: content, encoding })));
+    const fontChanges = await googleFontChanges(fonts, afterChanges(readNow(), [...planned.changes, ...files]));
+    const changes = mergedChanges([...planned.changes, ...files], fontChanges);
+    if (!changes.length) {
+      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped, created: null };
+    }
+    meta = { at: '', prop: 'tokens', value: importLabel(rows.length, drafts.length, from), scope: DESIGN_SCOPE };
+
+    return { written: await writtenAll(changes, ''), skipped: planned.skipped, created };
   }
 
   async function motionScanned() {
@@ -743,7 +777,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: empty };
     }
     const now = await Promise.all(step.map(readStep));
-    if (now.some((text, i) => text !== step[i][expect])) {
+    if (now.some((text, i) => text !== step[i][expect] && !BOARD_LAYOUT.test(relative(root, step[i].full)))) {
       return { ok: false, reason: CHANGED_SINCE };
     }
     from.pop();
@@ -859,6 +893,21 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok && written.ok ? { ...written, selected: out.selected } : written;
   }
 
+  async function componentWritten(rawAt: string, place: AddPlace, component: PlacedComponent): Promise<Written> {
+    meta = { at: rawAt, prop: 'component', value: component.name, scope: '' };
+    const at = placed(rawAt);
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+    const out = await componentInsert(readNow(), at, place, component);
+    if (!out.ok) {
+      return out;
+    }
+    const written = await writtenAll(out.changes, '', out.note);
+
+    return written.ok ? { ...written, selected: out.selected } : written;
+  }
+
   async function libraryWritten(rawAt: string, place: AddPlace, item: InsertItem, tokens: string): Promise<Written> {
     meta = { at: rawAt, prop: 'library', value: item.id, scope: '' };
     const at = placed(rawAt);
@@ -889,24 +938,36 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   async function figmaPasted(rawAt: string, html: string, place: OpPlace): Promise<Written> {
     const message = figmaMessage(html);
+    if (!message) {
+      return { ok: false, reason: 'the clipboard holds no Figma layers' };
+    }
+
+    return designPasted(rawAt, place, DesignTool.Figma, (options) => figmaMarkup(message, options));
+  }
+
+  function penpotPasted(rawAt: string, scene: PenpotScene, place: OpPlace): Promise<Written> {
+    return designPasted(rawAt, place, DesignTool.Penpot, (options) => designMarkup(scene.nodes, options, DesignTool.Penpot, scene.sheetId));
+  }
+
+  async function designPasted(rawAt: string, place: OpPlace, tool: DesignTool, markupOf: (options: PasteOptions) => DesignMarkup | null): Promise<Written> {
     const at = liveAtOf(rawAt);
-    if (!message || !at) {
-      return { ok: false, reason: message ? `${rawAt} is not a file:line:col inside the workspace` : 'the clipboard holds no Figma layers' };
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
 
     const style = (await stylingOf(root, choice())) === Styling.Tailwind ? AddStyle.Tailwind : AddStyle.Plain;
-    const pasted = figmaMarkup(message, { file: at.file, style });
+    const pasted = markupOf({ file: at.file, style });
     if (!pasted) {
-      return { ok: false, reason: 'the copied Figma layers have nothing visible to paste' };
+      return { ok: false, reason: `the ${tool} layers have nothing visible to paste` };
     }
 
     const op = { kind: OpKind.Markup as const, at: rawAt, place, markup: pasted.markup };
     const sheet = pasted.sheet;
     if (!sheet || !ownsStyles(at.file)) {
-      return proposed({ label: FIGMA_LABEL, ops: [{ ...op, sheet }] }, '');
+      return proposed({ label: tool, ops: [{ ...op, sheet }] }, '');
     }
 
-    meta = { at: rawAt, prop: 'plugin', value: FIGMA_LABEL, scope: '' };
+    meta = { at: rawAt, prop: 'plugin', value: tool, scope: '' };
     const out = await proposalChanges([op], proposalDeps(''));
     return out.ok ? writtenAll(out.changes.map((c) => (c.path === at.file ? { ...c, after: withComponentRules(c.after, sheet) } : c)), '') : out;
   }
@@ -996,6 +1057,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   return {
     proposal: (proposal: Proposal, appDir: string) => inTurn(() => proposed(proposal, appDir)),
     figma: (at: string, html: string, place: OpPlace) => inTurn(() => figmaPasted(at, html, place)),
+    penpot: (at: string, scene: PenpotScene, place: OpPlace) => inTurn(() => penpotPasted(at, scene, place)),
     agentWrite: (path: string, content: string, agent: string) => inTurn(() => agentWritten(path, content, agent)),
     agentRecord: (path: string, before: string, after: string, agent: string) => inTurn(() => agentRecorded(path, before, after, agent)),
     agentApply: (deltas: AgentDelta[], agent: string, summary: string) => inTurn(() => agentApplied(deltas, agent, summary)),
@@ -1004,10 +1066,11 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     resume: (begun: Begun) => inTurn(() => resumed(begun)),
     detach: (ask: DetachAsk) => inTurn(() => detached(ask.at, ask.usage, ask.which)),
     library: (at: string, place: AddPlace, item: InsertItem, tokens: string) => inTurn(() => libraryWritten(at, place, item, tokens)),
+    component: (at: string, place: AddPlace, component: PlacedComponent) => inTurn(() => componentWritten(at, place, component)),
     page: (route: string, changes: FileChange[]) => inTurn(() => pageWritten(route, changes)),
     structureMany: (ask: ManyAsk) => inTurn(() => restructuredMany(ask)),
     move: (from: string, to: string, place: Place, hand: HandoffAsk = {}) => inTurn(() => moved(from, to, place, hand)),
-    edit: (ask: EditAsk) => inTurn(() => edited(ask)),
+    edit: (ask: EditAsk) => inTurn(async () => unwritten(await edited(ask))),
     editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
     designScan: (): Promise<Item[]> => inTurn(() => scanned('design', scanDesign)),
     designPass: (exceptions: Exception[], signal: AbortSignal) => inTurn(() => designPassed(exceptions, signal)),
@@ -1022,7 +1085,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     textDrift: (exceptions: Exception[]) => inTurn(() => scanned(`text${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedText(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
-    tokensImport: (rows: ImportRow[]) => inTurn(() => tokensImported(rows)),
+    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma) => inTurn(() => tokensImported(rows, drafts, fonts, from)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

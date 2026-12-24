@@ -1,0 +1,637 @@
+<script lang="ts">
+  import Redo2 from '@lucide/svelte/icons/redo-2';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ImageIcon from '@lucide/svelte/icons/image';
+  import LinkIcon from '@lucide/svelte/icons/link';
+  import Maximize from '@lucide/svelte/icons/maximize-2';
+  import Radius from '@lucide/svelte/icons/square-round-corner';
+  import Space from '@lucide/svelte/icons/space';
+  import TypeIcon from '@lucide/svelte/icons/type';
+  import X from '@lucide/svelte/icons/x';
+  import type { Component, Snippet } from 'svelte';
+  import type { Palette, Pick } from '../messages';
+  import ColorPicker from './ColorPicker.svelte';
+  import { ROWS, Control, type Row } from './controls';
+  import PhoneImage from './PhoneImage.svelte';
+  import PhoneLink from './PhoneLink.svelte';
+  import PhoneMore from './PhoneMore.svelte';
+  import PhoneRows from './PhoneRows.svelte';
+  import PhoneAsk from './PhoneAsk.svelte';
+  import { sourceText } from './page-bridge';
+  import type { PhoneAsking } from './preview-gate';
+  import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
+  import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
+
+  type Props = {
+    pick: Pick;
+    palette: Palette;
+    editing: boolean;
+    advanced: Snippet;
+    onfade?: () => void;
+    images: string[];
+    previews: Record<string, string>;
+    onpreview: (row: Row, value: string) => void;
+    onchange: (row: Row, value: string, token?: string) => void;
+    canUndo: boolean;
+    canRedo: boolean;
+    onundo: () => void;
+    onredo: () => void;
+    ontext: (value: string) => void;
+    onask: (text: string) => void;
+    onclose: () => void;
+    ondone: () => void;
+    onheight: (px: number) => void;
+    onlift: (bottom: number) => void;
+    asking?: PhoneAsking | null;
+  };
+
+  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null }: Props = $props();
+
+  const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
+    [Tile.Text]: TypeIcon,
+    [Tile.Size]: Maximize,
+    [Tile.Space]: Space,
+    [Tile.Corners]: Radius,
+    [Tile.Image]: ImageIcon,
+    [Tile.Link]: LinkIcon
+  };
+
+  const DONE_BAR_PX = 76;
+  const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const;
+
+  const rowOf = (name: string) => ROWS.find((row) => row.name === name)!;
+  const kind = $derived(kindOf({ tag: pick.tag, ownText: pick.ownText, elements: pick.elements, display: pick.styles.display ?? '', inlineText: pick.inlineText }));
+  const tiles = $derived(tilesOf(kind));
+  const colourRow = $derived(rowOf(colourRowOf(kind)));
+  const colourNow = $derived(colourRow.control === Control.Colour ? colourRow.read(pick.styles) : '');
+
+  let detent = $state<Detent.Low | Detent.Tall>(Detent.Low);
+  let open = $state<Tile | null>(null);
+  let peeking = $state(false);
+  let from = $state<number | null>(null);
+  let pull = $state(0);
+  let height = $state(0);
+  let lifted = $state(0);
+  let draft = $state('');
+  let sheetEl = $state<HTMLElement | null>(null);
+
+  const key = $derived(sourceText(pick.source));
+
+  $effect(() => {
+    key;
+    open = null;
+    detent = Detent.Low;
+  });
+
+  $effect(() => {
+    draft = pick.rendered ?? '';
+  });
+
+  $effect(() => {
+    onheight(editing ? 0 : height);
+  });
+
+  $effect(() => {
+    if (!editing) {
+      lifted = 0;
+      return;
+    }
+    const view = window.visualViewport;
+    if (!view) {
+      return;
+    }
+    const lift = () => {
+      lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop: view.offsetTop });
+      onlift(view.offsetTop + view.height - DONE_BAR_PX);
+    };
+    lift();
+    view.addEventListener('resize', lift);
+    view.addEventListener('scroll', lift);
+
+    return () => {
+      view.removeEventListener('resize', lift);
+      view.removeEventListener('scroll', lift);
+    };
+  });
+
+  const CONTINUOUS = '.square, input[type="range"]';
+  let phase = Phase.Idle;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let held: HTMLElement | null = null;
+  let origin = { x: 0, y: 0 };
+  let startValue = '';
+
+  const fade = () => {
+    phase = stepHold(phase, { press: Press.Timer });
+    if (phase !== Phase.Faded || !held) {
+      return;
+    }
+    held.setAttribute('data-using', '');
+    peeking = true;
+    onfade();
+  };
+
+  const pressDown = (e: PointerEvent) => {
+    const touched = (e.target as HTMLElement).closest<HTMLElement>(CONTINUOUS);
+    if (!touched) {
+      return;
+    }
+    held = touched;
+    origin = { x: e.clientX, y: e.clientY };
+    startValue = (touched as HTMLInputElement).value;
+    phase = stepHold(Phase.Idle, { press: Press.Down });
+    clearTimeout(timer);
+    timer = setTimeout(fade, HOLD_MS);
+  };
+
+  const keepValue = () => {
+    if (held instanceof HTMLInputElement && held.value !== startValue) {
+      held.value = startValue;
+      held.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+
+  const pressMove = (e: PointerEvent) => {
+    phase = stepHold(phase, { press: Press.Move, dx: e.clientX - origin.x, dy: e.clientY - origin.y });
+    if (phase !== Phase.Scrolling) {
+      return;
+    }
+    clearTimeout(timer);
+    keepValue();
+  };
+
+  const pressEnd = () => {
+    clearTimeout(timer);
+    phase === Phase.Scrolling && keepValue();
+    phase = stepHold(phase, { press: Press.Up });
+    peeking = false;
+    sheetEl?.querySelectorAll('[data-using]').forEach((el) => el.removeAttribute('data-using'));
+  };
+
+  $effect(() => {
+    window.addEventListener('pointermove', pressMove, true);
+    PEEK_END.forEach((name) => window.addEventListener(name, pressEnd, true));
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', pressMove, true);
+      PEEK_END.forEach((name) => window.removeEventListener(name, pressEnd, true));
+    };
+  });
+
+  const grab = (e: PointerEvent) => {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    from = e.clientY;
+  };
+
+  const drag = (e: PointerEvent) => {
+    if (from !== null) {
+      pull = e.clientY - from;
+    }
+  };
+
+  const release = () => {
+    if (from === null) {
+      return;
+    }
+    const next = detentAfter(detent, pull);
+    from = null;
+    pull = 0;
+    if (next === Detent.Closed) {
+      onclose();
+      return;
+    }
+    detent = next;
+  };
+
+  const tapTile = (tile: Tile) => (open = tile);
+</script>
+
+{#if editing}
+  <div class="done-bar" style:bottom="{lifted}px" data-testid="phone-done-bar">
+    <button type="button" class="done" data-testid="phone-done" onclick={ondone}>done</button>
+  </div>
+{:else}
+  <section
+    class="sheet"
+    class:tall={detent === Detent.Tall}
+    class:asked={asking !== null}
+    class:peeking
+    style:transform={pull > 0 ? `translate3d(0, ${pull}px, 0)` : undefined}
+    bind:this={sheetEl}
+    bind:clientHeight={height}
+    role="dialog"
+    aria-label={`${nameOf(kind)} options`}
+    data-testid="phone-element"
+    data-detent={detent}
+    data-peeking={peeking ? '' : undefined}
+  >
+    <div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
+      <button type="button" class="history" aria-label="Undo" data-testid="phone-undo" disabled={!canUndo} onpointerdown={(e) => e.stopPropagation()} onclick={onundo}><Undo2 size={20} /></button>
+      <span class="grip"></span>
+      <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
+    </div>
+
+    <div class="body" role="presentation" onpointerdown={pressDown}>
+      <div class="title-row">
+        {#if open}
+          <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{TILE_LABEL[open]}</span></button>
+        {:else if pick.ownText}
+          <input class="name" type="text" enterkeyhint="done" autocomplete="off" aria-label={`Text of this ${nameOf(kind).toLowerCase()}`} data-testid="phone-text" bind:value={draft} onchange={() => ontext(draft)} />
+        {:else}
+          <h1 data-testid="phone-element-name">{nameOf(kind)}</h1>
+        {/if}
+        <button type="button" class="close" aria-label="Close" data-testid="phone-element-close" onclick={onclose}><X size={18} /></button>
+      </div>
+
+      {#if open === null}
+        <div class="tiles" data-testid="phone-tiles">
+          {#each tiles as tile (tile)}
+            <button type="button" class="tile" data-testid={`phone-tile-${tile}`} onclick={() => tapTile(tile)}>
+              {#if tile === Tile.Colour}
+                <span class="dot" style:background={colourNow || undefined}></span>
+              {:else}
+                {@const Icon = ICONS[tile]}
+                <Icon size={22} />
+              {/if}
+              <span>{TILE_LABEL[tile]}</span>
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <div class="control" data-testid="phone-control">
+          {#if open === Tile.Colour}
+            <div class="picker">
+              <ColorPicker value={colourNow} {palette} onchange={(p) => (onpreview(colourRow, p.css), onchange(colourRow, p.css, p.token))} onpreview={(css) => onpreview(colourRow, css)} />
+            </div>
+          {:else if open === Tile.Image}
+            <PhoneImage {pick} {images} {previews} />
+          {:else if open === Tile.Link}
+            <PhoneLink {pick} />
+          {:else}
+            <PhoneRows {pick} {palette} names={TILE_ROWS[open]} {onpreview} {onchange} />
+          {/if}
+        </div>
+      {/if}
+
+      {#if detent === Detent.Tall}
+        <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} /></div>
+      {/if}
+
+      <PhoneAsk about={nameOf(kind).toLowerCase()} {onask} />
+    </div>
+
+    {#if asking}
+      <div class="asking" role="alertdialog" aria-label="Question about this change" data-testid="phone-asking">
+        <p>{asking.words.sentence}{asking.leaving ? ' It is not saved yet.' : ''}</p>
+        <div class="choices">
+          <button type="button" class="all" data-testid="phone-asking-all" onclick={asking.onall}>{asking.words.all}</button>
+          {#if asking.words.here}<button type="button" data-testid="phone-asking-here" onclick={asking.onhere}>{asking.words.here}</button>{/if}
+          <button type="button" data-testid="phone-asking-cancel" onclick={asking.oncancel}>Cancel</button>
+        </div>
+      </div>
+    {/if}
+  </section>
+{/if}
+
+<style>
+  .sheet {
+    --fade: 180ms;
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 41;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
+    border-top: 1px solid var(--ui-divider);
+    border-radius: 28px 28px 0 0;
+    background: var(--ui-bg);
+    box-shadow: 0 -30px 80px rgb(0 0 0 / 0.5);
+    color: var(--ui-text);
+    font-size: 16px;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    animation: rise 280ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition: background-color var(--fade), border-color var(--fade), box-shadow var(--fade);
+    will-change: transform;
+  }
+
+  .sheet.tall {
+    height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
+  }
+
+  .sheet.tall.asked .body {
+    padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  }
+
+  .sheet :global(.head),
+  .asking,
+  .sheet :global(.body *) {
+    transition: opacity var(--fade);
+  }
+
+  .sheet.peeking {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .sheet.peeking :global(.head),
+  .sheet.peeking .asking,
+  .sheet.peeking :global(.body *:not([data-using]):not(:has([data-using])):not([data-using] *)) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .sheet.peeking :global([data-using]) {
+    border-radius: 22px;
+    background: var(--ui-bg);
+    box-shadow: 0 0 0 8px var(--ui-bg), 0 8px 30px 8px rgb(0 0 0 / 0.4);
+  }
+
+  .head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 12px 0;
+    touch-action: none;
+  }
+
+  .history {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+  }
+
+  .history:disabled {
+    visibility: hidden;
+  }
+
+  .grip {
+    display: block;
+    width: 38px;
+    height: 5px;
+    margin: 0;
+    padding: 0;
+    border-radius: 3px;
+    background: var(--ui-line-strong);
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 20px calc(24px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 54px;
+  }
+
+  h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 30px;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1;
+  }
+
+  .name {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    height: 54px;
+    padding: 0 16px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 16px;
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 16px;
+  }
+
+  .back {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 4px;
+    justify-content: flex-start;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+  }
+
+  .asking {
+    position: absolute;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    box-shadow: 0 0 0 12px var(--ui-bg);
+    color: var(--ui-text);
+  }
+
+  .asking p {
+    margin: 0;
+    font-size: var(--ui-text-sm);
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .choices button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .choices .all {
+    background: var(--ui-accent);
+    color: #fff;
+  }
+
+  .close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: var(--ui-text-2);
+  }
+
+  .tiles {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+
+  .tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    height: 70px;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 12.5px;
+  }
+
+  .dot {
+    width: 22px;
+    height: 22px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--ui-accent);
+  }
+
+  .control {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .picker {
+    display: flex;
+    justify-content: center;
+  }
+
+  .picker :global(.picker) {
+    width: 100%;
+    gap: 14px;
+  }
+
+  .picker :global(.square) {
+    height: 180px;
+  }
+
+  .picker :global(input[type='range']) {
+    height: 28px;
+    background-clip: content-box;
+    padding: 8px 0;
+  }
+
+  .picker :global(input[type='range']::-webkit-slider-thumb) {
+    width: 28px;
+    height: 28px;
+  }
+
+  .picker :global(.save) {
+    display: none;
+  }
+
+  .picker :global(.swatches) {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .picker :global(.swatches .chip) {
+    flex: none;
+    width: 36px;
+    height: 36px;
+  }
+
+  .picker :global(input[type='text']) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .more {
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-divider);
+  }
+
+  .done-bar {
+    position: fixed;
+    right: 0;
+    left: 0;
+    z-index: 41;
+    display: flex;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    height: 76px;
+    padding: 12px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 16px;
+    background: var(--ui-bg);
+    border-top: 1px solid var(--ui-divider);
+  }
+
+  .done {
+    min-width: 96px;
+    height: 44px;
+    padding: 0 24px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--phone-pick);
+    color: #fff;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  @keyframes rise {
+    from {
+      transform: translate3d(0, 100%, 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sheet {
+      animation: none;
+      transition: none;
+    }
+  }
+</style>

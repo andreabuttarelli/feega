@@ -3,6 +3,7 @@ import { canEdit, isGuest } from '../../../../packages/share-protocol/src/visito
 import { ToHost } from '../../messages';
 import { CLIENT_ROLE, kindAllowed } from '../content/content-role';
 import { ALLOWED, refused, type Verdict } from './verdict';
+import { ownerMaySay, Place, Standing, standingOf } from './standing';
 
 export const EDIT_LOCK_MS = 60_000;
 
@@ -127,7 +128,10 @@ export function editGate(now: () => number = Date.now) {
   }
 
   return {
-    check(visitor: VisitorInfo, message: Message): Verdict {
+    check(visitor: VisitorInfo, message: Message, standing: Standing = standingOf(visitor, Place.Computer)): Verdict {
+      if (standing === Standing.Owner && ownerMaySay(message.kind)) {
+        return ALLOWED;
+      }
       if (visitor.role === CLIENT_ROLE) {
         return kindAllowed(message.kind) ? ALLOWED : refused(NOT_SHARED);
       }

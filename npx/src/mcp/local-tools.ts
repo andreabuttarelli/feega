@@ -10,6 +10,12 @@ import { boardTools } from './board-tools';
 import { navTools } from './nav-tools';
 import { teamTools } from './team-tools';
 import { appTools } from './app-tools';
+import { penpotTools } from './penpot-tools';
+import { penpotFile } from '../../../inspect/src/host/penpot/client';
+import { penpotCredentials } from '../../../inspect/src/host/penpot/credentials';
+import { fileAccessKeys } from '../../../inspect/src/host/penpot/access-keys';
+import { fileTrustedHosts } from '../../../inspect/src/host/penpot/hosts';
+import { projectVars } from '../../../inspect/src/host/data/env-file';
 import { editTools } from './edit-tools';
 import { propTools } from './prop-tools';
 import { pluginTools } from './plugin-tools';
@@ -186,6 +192,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
         return reply.data;
       }
     }),
+    ...penpotTools({ credentials: penpotCredentials({ vars: () => projectVars(cwd), keys: fileAccessKeys(), trusted: fileTrustedHosts() }), read: penpotFile }),
     feega_editors: {
       description: 'The Feega editors running on this machine, with the project of each and when it was last used.',
       input: {},

@@ -196,4 +196,67 @@ describe('cssModuleRule', () => {
       expect(out.ok && out.changes[0].after).toBe('.hero{padding:8px}\n.hero .lead{color:red}\n');
     });
   });
+
+  describe('a plain class used by more than one element', () => {
+    const APP = `import './App.css';\n\nexport const App = () => (\n  <div>\n    <a className="App-link" href="a">Learn</a>\n    <a className="App-link" href="b">Other</a>\n  </div>\n);\n`;
+    const SHEET = '.App-link {\n  color: blue;\n}\n';
+    const link = { file: 'src/App.jsx', line: 5, col: 5 };
+    const changedOf = (out: Awaited<ReturnType<typeof cssModuleRule>>) => Object.fromEntries((out.ok ? out.changes : []).map((c) => [c.path, c.after]));
+
+    it('scope element adds its own class next to the shared one and a rule after the shared rule', async () => {
+      const out = await cssModuleRule(files({ 'src/App.jsx': APP, 'src/App.css': SHEET }), link, { 'background-color': '#00ff00' }, undefined, Scope.Element);
+      const changed = changedOf(out);
+
+      expect(changed['src/App.jsx']).toContain('<a className="App-link appA" href="a">Learn</a>');
+      expect(changed['src/App.jsx']).toContain('<a className="App-link" href="b">Other</a>');
+      expect(changed['src/App.css']).toBe(`${SHEET}\n.appA {\n  background-color: #00ff00;\n}\n`);
+    });
+
+    it('writes the rule in the stylesheet that holds the shared rule, not the first one', async () => {
+      const entry = "import './theme.css';\nimport { App } from './App';\n";
+      const page = APP.replace("import './App.css';", "import './App.css';");
+      const out = await cssModuleRule(files({ 'src/App.jsx': page, 'src/main.jsx': entry, 'src/App.css': 'body {\n  margin: 0;\n}\n', 'src/theme.css': SHEET }), link, { color: 'red' }, undefined, Scope.Element);
+
+      expect(changedOf(out)['src/theme.css']).toBe(`${SHEET}\n.appA {\n  color: red;\n}\n`);
+      expect(changedOf(out)['src/App.css']).toBeUndefined();
+    });
+
+    it('a second element edit reuses the class it added', async () => {
+      const owned = APP.replace('className="App-link" href="a"', 'className="App-link appA" href="a"');
+      const sheet = `${SHEET}\n.appA {\n  color: red;\n}\n`;
+      const out = await cssModuleRule(files({ 'src/App.jsx': owned, 'src/App.css': sheet }), link, { color: 'green' }, undefined, Scope.Element);
+
+      expect(out.ok && out.changes).toEqual([{ path: 'src/App.css', before: sheet, after: `${SHEET}\n.appA {\n  color: green;\n}\n` }]);
+    });
+
+    it('scope class still edits the shared rule', async () => {
+      const out = await cssModuleRule(files({ 'src/App.jsx': APP, 'src/App.css': SHEET }), link, { color: 'red' }, undefined, Scope.Class);
+
+      expect(out.ok && out.changes).toEqual([{ path: 'src/App.css', before: SHEET, after: '.App-link {\n  color: red;\n}\n' }]);
+    });
+  });
+
+  describe('a plain class used once in this file and also elsewhere in the project', () => {
+    const ONCE = `import './App.css';\n\nexport const App = () => <a className="App-link" href="a">Learn</a>;\n`;
+    const SHEET = '.App-link {\n  color: blue;\n}\n';
+    const link = { file: 'src/App.jsx', line: 3, col: 26 };
+    const run = (count: number | null) => cssModuleRule(files({ 'src/App.jsx': ONCE, 'src/App.css': SHEET }), link, { color: 'red' }, undefined, Scope.Element, undefined, undefined, undefined, undefined, async () => count);
+    const changedOf = (out: Awaited<ReturnType<typeof cssModuleRule>>) => Object.fromEntries((out.ok ? out.changes : []).map((c) => [c.path, c.after]));
+
+    it('gives the element its own class and leaves the shared rule alone', async () => {
+      const changed = changedOf(await run(3));
+
+      expect(changed['src/App.jsx']).toContain('className="App-link appA"');
+      expect(changed['src/App.css']).toBe(`${SHEET}\n.appA {\n  color: red;\n}\n`);
+    });
+
+    it('an index that is not ready counts as shared, the safe side', async () => {
+      expect(changedOf(await run(null))['src/App.jsx']).toContain('className="App-link appA"');
+    });
+
+    it('a class the index sees only here keeps editing its own rule', async () => {
+      expect((await run(1)).ok && (await run(1)).ok).toBe(true);
+      expect(changedOf(await run(1))['src/App.css']).toBe('.App-link {\n  color: red;\n}\n');
+    });
+  });
 });

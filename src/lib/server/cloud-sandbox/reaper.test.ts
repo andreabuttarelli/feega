@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
-import { IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
+import { CAP_GRACE_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
 import { reap, stopAll } from './reaper';
 import { RunState } from './provider';
 import { Outcome, activity, nameOf, openSandbox, statusOf, type Deps } from './service';
@@ -9,7 +9,7 @@ import { SandboxState } from './states';
 import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import { fakeProvider } from './testing/fake-provider';
-import { memorySaved } from './autosave';
+import { emptySaved, memorySaved } from './autosave';
 import { fakeGithub } from './testing/fake-github-write';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
@@ -34,7 +34,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV, projects: Re
     projectEnv: async () => ({}),
     region: 'fra1',
     shares: {
-      fresh: async () => null, visitors: async () => 0,
+      hosting: async () => null, visitors: async () => 0,
       session: async (sid) => ({ sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
@@ -170,6 +170,26 @@ describe('the reaper', () => {
     expect(world.provider.boxes.get('someone-elses')!.state).toBe(RunState.Running);
   });
 
+  it('stops reaping when its time is up, and counts what it left for the next run', async () => {
+    const world = setup();
+    const names = ['fs-orphan-a', 'fs-orphan-b', 'fs-orphan-c'];
+    for (const name of names) {
+      await world.provider.create({ name, tags: { app: 'feega-sandbox', org: ORG, project: name }, timeoutMs: 1000, networkPolicy: 'deny-all' });
+    }
+    world.clock.nowMs = NOW + 20 * MINUTE;
+    const stop = world.provider.stop;
+    world.provider.stop = async (name) => {
+      world.clock.nowMs += REAP_BUDGET_MS / 2 + 1;
+
+      return stop(name);
+    };
+
+    const tally = await reap(world.deps);
+
+    expect(tally.orphans).toBe(2);
+    expect(tally.late).toBe(1);
+  });
+
   it('does not take a stopped sandbox with a row for an orphan', async () => {
     const world = setup();
     const name = await running(world);
@@ -182,12 +202,42 @@ describe('the reaper', () => {
     expect(world.provider.boxes.has(name)).toBe(true);
   });
 
-  it('deletes a sandbox idle for seven days, with its snapshots', async () => {
+  const DAY = 24 * 60 * MINUTE;
+  const allSaved = () => {
+    const base = emptySaved(ORG, 'abc123', NOW);
+
+    return { ...base, autosave: { ...base.autosave, savedTree: 't1', seenTree: 't1' } };
+  };
+  const notSaved = () => {
+    const base = emptySaved(ORG, 'abc123', NOW);
+
+    return { ...base, autosave: { ...base.autosave, savedTree: 't1', seenTree: 't2' } };
+  };
+  const idleFor = async (saved: ReturnType<typeof allSaved> | null, how: 'stopped' | 'failed' = 'stopped') => {
     const world = setup();
+    world.deps.saved = memorySaved();
+    const alerts: string[] = [];
+    world.deps.alert = async (_row, kind) => void alerts.push(kind);
     const name = await running(world);
+    if (saved) {
+      await world.deps.saved.put(PROJECT, saved);
+    }
+    const live = (await world.store.byProject(PROJECT))!;
+    await world.store.extend(live.id, { readMs: live.deadlineAtMs as number, nextMs: (live.deadlineAtMs as number) + MINUTE, by: 'ada', atMs: NOW });
     world.provider.kill(name);
-    await reap(world.deps);
+    if (how === 'failed') {
+      const row = (await world.store.byProject(PROJECT))!;
+      await world.store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create', stoppedAtMs: NOW });
+    } else {
+      await reap(world.deps);
+    }
     world.clock.nowMs = NOW + IDLE_DELETE_MS + MINUTE;
+
+    return { world, name, alerts };
+  };
+
+  it('deletes a sandbox idle for seven days when its work is saved', async () => {
+    const { world, name } = await idleFor(allSaved());
 
     const tally = await reap(world.deps);
 
@@ -196,28 +246,190 @@ describe('the reaper', () => {
     expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Deleted);
   });
 
-  it('stops the running sandboxes of an org that went over its cap', async () => {
-    const world = setup({ ...READY_ENV, SANDBOX_DAILY_CAP_USD: '0.01' });
+  it('keeps it when the work is not all saved, and tells the owner once', async () => {
+    const { world, alerts } = await idleFor(notSaved());
+
+    const tally = await reap(world.deps);
+    await reap(world.deps);
+
+    expect(tally.deleted).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+    expect(alerts).toEqual(['not-saved']);
+  });
+
+  it('keeps it when nothing says the work is saved', async () => {
+    const { world } = await idleFor(null);
+
+    expect((await reap(world.deps)).deleted).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
+  it('keeps it when the private copy is older than the last use of the machine', async () => {
+    const copy = { path: 'a/b/1.tgz', expiresAtMs: NOW + MINUTE };
+    const { world } = await idleFor({ ...notSaved(), copy });
+
+    expect((await reap(world.deps)).deleted).toBe(0);
+  });
+
+  it('deletes it when a private copy made after the last use holds the work, and says so', async () => {
+    const copy = { path: 'a/b/1.tgz', expiresAtMs: NOW + 30 * DAY };
+    const { world, alerts } = await idleFor({ ...notSaved(), copy });
+
+    expect((await reap(world.deps)).deleted).toBe(1);
+    expect(alerts).toEqual(['removed']);
+  });
+
+  it('says nothing when the work is on GitHub', async () => {
+    const { world, alerts } = await idleFor(allSaved());
+
+    await reap(world.deps);
+
+    expect(alerts).toEqual([]);
+  });
+
+  it('deletes a failed row the same way, and keeps it when the work is not saved', async () => {
+    const saved = await idleFor(allSaved(), 'failed');
+    const unsaved = await idleFor(notSaved(), 'failed');
+
+    expect((await reap(saved.world.deps)).deleted).toBe(1);
+    expect((await saved.world.store.byProject(PROJECT))!.state).toBe(SandboxState.Deleted);
+    expect((await reap(unsaved.world.deps)).deleted).toBe(0);
+    expect((await unsaved.world.store.byProject(PROJECT))!.state).toBe(SandboxState.Failed);
+  });
+
+  describe('the second machine of a project', () => {
+    const withSecond = async (saved: ReturnType<typeof allSaved>, ageMs: number) => {
+      const world = setup();
+      world.deps.saved = memorySaved();
+      const name = await running(world);
+      await world.deps.saved.put(PROJECT, saved);
+      const second = `${name}-b`;
+      await world.provider.create({ name: second, tags: { app: 'feega-sandbox', org: ORG, project: PROJECT }, timeoutMs: 1000, networkPolicy: 'deny-all' });
+      world.provider.boxes.get(second)!.state = RunState.Stopped;
+      world.clock.nowMs = NOW + ageMs;
+      world.provider.boxes.get(name)!.deadlineMs = NOW + ageMs + 3_600_000;
+      const row = (await world.store.byProject(PROJECT))!;
+      await world.store.patch(row.id, [row.state], { startedAtMs: NOW + ageMs, deadlineAtMs: NOW + ageMs + 3_600_000 });
+
+      return { world, name, second };
+    };
+
+    it('is removed after a day when the work is saved, and the current machine stays', async () => {
+      const { world, name, second } = await withSecond(allSaved(), DAY + MINUTE);
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.has(second)).toBe(false);
+      expect(world.provider.boxes.has(name)).toBe(true);
+    });
+
+    it('stays when the work is not saved, or before the day has passed', async () => {
+      const unsaved = await withSecond(notSaved(), DAY + MINUTE);
+      const early = await withSecond(allSaved(), DAY - MINUTE);
+
+      await reap(unsaved.world.deps);
+      await reap(early.world.deps);
+
+      expect(unsaved.world.provider.boxes.has(unsaved.second)).toBe(true);
+      expect(early.world.provider.boxes.has(early.second)).toBe(true);
+    });
+  });
+
+  describe('an org over its cap', () => {
+    const overCap = async (env: Record<string, string | undefined> = { ...READY_ENV, SANDBOX_DAILY_CAP_USD: '0.01' }) => {
+      const world = setup(env);
+      const name = await running(world);
+      world.clock.nowMs = NOW + 2 * 3_600_000;
+      world.provider.boxes.get(name)!.deadlineMs = NOW + 3 * 3_600_000;
+      const row = (await world.store.byProject(PROJECT))!;
+      await world.store.move(row.id, [SandboxState.Running], SandboxState.Running, { deadlineAtMs: NOW + 3 * 3_600_000 });
+
+      return { world, name };
+    };
+
+    it('is warned first: the machine keeps running until the warning is over', async () => {
+      const { world, name } = await overCap();
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(0);
+      expect(tally.warned).toBe(1);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect((await world.store.byProject(PROJECT))!.capStopAtMs).toBe(world.clock.nowMs + CAP_GRACE_MS);
+    });
+
+    it('is stopped at once, as before, when the warning cannot be written', async () => {
+      const { world, name } = await overCap();
+      world.store.patch = async () => {
+        throw new Error('column cap_stop_at does not exist');
+      };
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(1);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    });
+
+    it('has its machine stopped once the warning is over, and the row says why', async () => {
+      const { world, name } = await overCap();
+      await reap(world.deps);
+      world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(1);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+      expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Stopped, stoppedByCap: true });
+    });
+
+    it('tells the editor when the machine will stop', async () => {
+      const { world } = await overCap();
+      await reap(world.deps);
+
+      expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ capStopsAtMs: world.clock.nowMs + CAP_GRACE_MS, stoppedByCap: false });
+    });
+
+    it('is not stopped when the cap goes away during the warning', async () => {
+      const { world, name } = await overCap();
+      await reap(world.deps);
+      world.deps.env = READY_ENV;
+      world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(0);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect((await world.store.byProject(PROJECT))!.capStopAtMs).toBeNull();
+    });
+
+    it('forgets why it was stopped when the person opens the project again', async () => {
+      const { world, name } = await overCap();
+      await reap(world.deps);
+      world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+      await reap(world.deps);
+      world.deps.env = READY_ENV;
+
+      await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+
+      expect(world.provider.boxes.has(name)).toBe(true);
+      expect((await world.store.byProject(PROJECT))!.capStopAtMs).toBeNull();
+    });
+  });
+
+  it('warns every running machine before the global cap stops it', async () => {
+    const world = setup();
     const name = await running(world);
-    world.clock.nowMs = NOW + 2 * 3_600_000;
     world.provider.boxes.get(name)!.deadlineMs = NOW + 3 * 3_600_000;
     const row = (await world.store.byProject(PROJECT))!;
     await world.store.move(row.id, [SandboxState.Running], SandboxState.Running, { deadlineAtMs: NOW + 3 * 3_600_000 });
-
-    const tally = await reap(world.deps);
-
-    expect(tally.capped).toBe(1);
-    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
-  });
-
-  it('stops every running sandbox once the global cap is reached', async () => {
-    const world = setup();
-    const name = await running(world);
     world.deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full, paidDayMicros: 0 }) };
 
-    const tally = await reap(world.deps);
+    const first = await reap(world.deps);
+    world.clock.nowMs += CAP_GRACE_MS + MINUTE;
+    const second = await reap(world.deps);
 
-    expect(tally.capped).toBe(1);
+    expect(first.warned).toBe(1);
+    expect(second.capped).toBe(1);
     expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
   });
 
@@ -424,6 +636,16 @@ describe('reconciling the provider with the ledger', () => {
     expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
   });
 
+  it('closes a row stuck stopping once its sandbox is stopped: a row never stays stopping for good', async () => {
+    const world = setup();
+    const name = await stray(world, SandboxState.Stopping);
+    world.provider.kill(name);
+
+    await reap(world.deps);
+
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
   it('keeps reaping the other rows when one of them fails', async () => {
     const world = setup();
     const first = await running(world);
@@ -568,5 +790,131 @@ describe('a session left open by a machine that no longer exists', () => {
 
     const open = (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === view.sessionId)!;
     expect(open.stoppedAtMs).toBeNull();
+  });
+});
+
+const OPEN_INPUT = { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE };
+
+describe('shares left live by an open that died', () => {
+  it('are closed, except the one a machine is serving', async () => {
+    const world = setup();
+    await running(world);
+    const closed: string[] = [];
+    world.deps.shares.neverHosted = async () => ['empty', 'sid1'];
+    world.deps.shares.close = async (sid) => void closed.push(sid);
+
+    const tally = await reap(world.deps);
+
+    expect(closed).toEqual(['empty']);
+    expect(tally.shares).toBe(1);
+  });
+});
+
+describe('a join and a stop of the same machine', () => {
+  it('the join wins: a machine the reaper judged overdue, then extended, is not stopped', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.clock.nowMs = NOW + SANDBOX_TIMEOUT_MS + REAP_GRACE_MS + 1;
+    const view = world.provider.view;
+    let joined = false;
+    world.provider.view = async (box) => {
+      if (!joined) {
+        joined = true;
+        await activity(world.deps, { projectId: PROJECT, userId: 'ada' });
+      }
+
+      return view(box);
+    };
+
+    const tally = await reap(world.deps);
+
+    expect(tally.stopped).toBe(0);
+    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Running);
+  });
+
+  it('the join wins: a machine the reaper judged idle, then extended, is not stopped', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.clock.nowMs = NOW + IDLE_WINDOW_MS + REAP_GRACE_MS + 1;
+    const view = world.provider.view;
+    let joined = false;
+    world.provider.view = async (box) => {
+      if (!joined) {
+        joined = true;
+        await activity(world.deps, { projectId: PROJECT, userId: 'ada' });
+      }
+
+      return view(box);
+    };
+
+    const tally = await reap(world.deps);
+
+    expect(tally.idle).toBe(0);
+    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+  });
+
+  it('the stop wins: a join that read the row running answers stopping, not joined', async () => {
+    const world = setup();
+    await running(world);
+    const row = (await world.store.byProject(PROJECT))!;
+    world.deps.shares.closed = async () => {
+      await world.store.move(row.id, [SandboxState.Running], SandboxState.Stopping);
+
+      return false;
+    };
+
+    const reply = await openSandbox(world.deps, OPEN_INPUT);
+
+    expect(reply).toMatchObject({ outcome: Outcome.Busy, state: SandboxState.Stopping });
+  });
+
+  it('the stop takes the row only while the deadline is the one it read', async () => {
+    const world = setup();
+    await running(world);
+    const row = (await world.store.byProject(PROJECT))!;
+
+    const parked = await world.store.move(row.id, [SandboxState.Running], SandboxState.Stopping, {}, { deadlineAtMs: (row.deadlineAtMs ?? 0) + 1 });
+
+    expect(parked).toBeNull();
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Running);
+  });
+});
+
+describe('a ghost of a reused machine', () => {
+  it('is booked with the minutes the provider says it ran, not with the time asleep between its first start and its stop', async () => {
+    const world = setup();
+    const name = await running(world);
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.book({ providerSessionId: 'reused', sandboxId: row.id, orgId: ORG, projectId: PROJECT, startedAtMs: NOW - 6 * 60 * MINUTE, stoppedAtMs: null, stopReason: null, durationMs: null, activeCpuMs: null, ingressBytes: null, egressBytes: null, costMicros: 0, costIsWorstCase: true, reconciledAtMs: null });
+    await world.store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create', stoppedAtMs: NOW - 60 * MINUTE });
+    world.provider.kill(name);
+    world.provider.sessionList.set(name, [session({ id: 'reused', startedAtMs: NOW - 6 * 60 * MINUTE, stoppedAtMs: NOW - 60 * MINUTE, durationMs: 40 * MINUTE })]);
+
+    await reap(world.deps);
+
+    const booked = (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === 'reused')!;
+    expect(booked).toMatchObject({ stoppedAtMs: NOW - 60 * MINUTE, durationMs: 40 * MINUTE });
+  });
+});
+
+describe('a tick that lands while a machine is being made', () => {
+  it.each([RunState.Missing, RunState.Stopped])('leaves the row alone while the provider still says %s', async (seen) => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.view = async (name) => ({ name, state: seen, sessionId: null, deadlineMs: null });
+    world.clock.nowMs = NOW + MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Installing);
+  });
+
+  it('closes it once it is older than a boot that stalled', async () => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.kill(nameOf(ORG, PROJECT));
+    world.clock.nowMs = NOW + 2 * MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(1);
   });
 });

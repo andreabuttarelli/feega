@@ -17,4 +17,14 @@ export const WIP_PLACE: Record<Visibility, WipPlace> = {
   [Visibility.Unknown]: PUBLIC_WIP
 };
 
+type Asks = { visibility?: (repo: string) => Promise<Visibility> };
+
+export async function visibilityOf(gh: Asks, repo: string): Promise<Visibility> {
+  try {
+    return (await gh.visibility?.(repo)) ?? Visibility.Unknown;
+  } catch {
+    return Visibility.Unknown;
+  }
+}
+
 export const wipPlaceOf = (visibility: Visibility): WipPlace => WIP_PLACE[visibility];

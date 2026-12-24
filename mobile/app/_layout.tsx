@@ -31,7 +31,7 @@ function Routes() {
       </Stack.Protected>
       <Stack.Screen name="connect" />
       <Stack.Screen name="paywall" />
-      <Stack.Protected guard={gate === Gate.App || gate === Gate.Pick}>
+      <Stack.Protected guard={gate === Gate.App}>
         <Stack.Screen name="settings" />
         <Stack.Screen name="delete-account" />
       </Stack.Protected>
@@ -40,6 +40,7 @@ function Routes() {
         <Stack.Screen name="thread/[id]" />
         <Stack.Screen name="run/[id]" />
         <Stack.Screen name="page" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="editor" options={{ gestureEnabled: true, fullScreenGestureEnabled: false, animation: 'slide_from_right', contentStyle: { backgroundColor: color.panel } }} />
       </Stack.Protected>
     </Stack>
   );

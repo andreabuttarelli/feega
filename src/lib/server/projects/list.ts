@@ -18,6 +18,7 @@ export type ProjectEntry = {
   links: { live: number; viewers: number };
   liveLinkId: string | null;
   sandbox: string | null;
+  carryReadyAt?: string | null;
 };
 
 type ProjectRow = {
@@ -30,11 +31,12 @@ type ProjectRow = {
   last_edited_at: string | null;
   last_edited_by: string | null;
   last_edited_by_name: string | null;
+  carry_ready_at?: string | null;
 };
 
 type PresenceRow = { project_id: string; user_id: string; user_name: string; surface: Surface; device: string | null; since: string; last_seen_at: string };
 
-type SessionRow = { id: string; team_project_id: string };
+type SessionRow = { id: string; team_project_id: string; last_seen_at: string | null };
 
 type SandboxRow = { project_id: string; state: string };
 
@@ -94,14 +96,14 @@ export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = 
   const ids = projects.map((project) => project.id);
   const [presence, sessions, sandboxes] = await Promise.all([
     rowsIn<PresenceRow>('project_presence', ids, (chunk) => db.from('project_presence').select('*').eq('org_id', orgId).in('project_id', chunk)),
-    rowsIn<SessionRow>('share_sessions', ids, (chunk) => db.from('share_sessions').select('id, team_project_id').eq('org_id', orgId).eq('status', LIVE).gte('expires_at', now.toISOString()).in('team_project_id', chunk)),
+    rowsIn<SessionRow>('share_sessions', ids, (chunk) => db.from('share_sessions').select('id, team_project_id, last_seen_at').eq('org_id', orgId).eq('status', LIVE).gte('expires_at', now.toISOString()).in('team_project_id', chunk)),
     rowsIn<SandboxRow>('cloud_sandboxes', ids, (chunk) => db.from('cloud_sandboxes').select('project_id, state').eq('org_id', orgId).in('project_id', chunk))
   ]);
   const members = await rowsIn<MemberRow>('share_members', sessions.map((session) => session.id), (chunk) => db.from('share_members').select('session_id').in('session_id', chunk).is('removed_at', null));
   const known = [...new Set([...presence.map((row) => row.user_id), ...projects.flatMap((project) => (project.last_edited_by ? [project.last_edited_by] : []))])];
   const people = await peopleOf(db, known);
   const activeByProject = group(presence.filter((row) => isFresh(row.last_seen_at, now)), (row) => row.project_id);
-  const sessionsByProject = group(sessions, (session) => session.team_project_id);
+  const sessionsByProject = group(sessions.filter((session) => session.last_seen_at !== null), (session) => session.team_project_id);
   const sandboxByProject = new Map(sandboxes.map((row) => [row.project_id, row.state]));
   const viewersBySession = group(members, (member) => member.session_id);
 
@@ -120,6 +122,7 @@ export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = 
       presence: (activeByProject.get(project.id) ?? []).map(lineOf(people)),
       liveLinkId: live[0]?.id ?? null,
       sandbox: sandboxByProject.get(project.id) ?? null,
+      carryReadyAt: project.carry_ready_at ?? null,
       links: { live: live.length, viewers: live.reduce((total, session) => total + (viewersBySession.get(session.id)?.length ?? 0), 0) }
     };
   });

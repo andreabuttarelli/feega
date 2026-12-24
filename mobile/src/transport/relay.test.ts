@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { HostKind, attachHost, listHosts, relayLinkOf } from './relay';
+import { describe, expect, it, vi } from 'vitest';
+import { HostKind, SEND_LIMIT_MS, attachHost, listHosts, relayLinkOf, webFetch } from './relay';
 
 const api = (replies: Record<string, unknown>) => {
   const calls: { url: string; method: string; auth: string | null }[] = [];
@@ -98,5 +98,19 @@ describe('relayLinkOf', () => {
     const send = async () => ({ ok: false, status: 401, headers: new Headers(), json: async () => ({}) });
 
     await expect(relayLinkOf('https://s-h1.example.app/__feega/auth?token=t', send as never)).rejects.toThrow(/relay/i);
+  });
+});
+
+describe('webFetch', () => {
+  it('gives up on a call that never answers', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', (_url: string, init: { signal: AbortSignal }) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))));
+    const pending = expect(webFetch('https://oh.test/x', { headers: {} })).rejects.toThrow('aborted');
+
+    await vi.advanceTimersByTimeAsync(SEND_LIMIT_MS + 1);
+    await pending;
+
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });

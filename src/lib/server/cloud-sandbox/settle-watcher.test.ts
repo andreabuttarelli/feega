@@ -7,7 +7,8 @@ import { realBox, type RealBox } from './testing/real-box';
 import { settleWatcher } from './settle-watcher';
 
 const FAST = { pollSeconds: 0.2, quietSeconds: 1 };
-const SHARE_URL = 'https://oh.test/s/sid1';
+const SHARE_URL = 'https://sid1.relay.test';
+const WEB = 'https://oh.test';
 const WAIT_MS = 6000;
 const STEP_MS = 100;
 
@@ -38,7 +39,7 @@ async function started() {
   const root = join(box.app, '..');
   mkdirSync(root, { recursive: true });
   writeFileSync(join(root, '.feega-credential'), JSON.stringify({ token: 'fmc_abc', expires_at: 9_999_999_999 }));
-  const script = `export PATH=${shim}:$PATH FEEGA_SHARE_URL=${SHARE_URL}\n${settleWatcher(FAST)}`;
+  const script = `export PATH=${shim}:$PATH FEEGA_SHARE_URL=${SHARE_URL}\n${settleWatcher(WEB, FAST)}`;
   await box.run(script);
   pids.push(readFileSync(join(root, '.feega-settle.pid'), 'utf8').trim());
 
@@ -92,6 +93,6 @@ describe('the machine telling the server its work settled', () => {
   });
 
   it('is a valid script that starts one watcher only', () => {
-    expect(() => execFileSync('bash', ['-n', '-c', settleWatcher()])).not.toThrow();
+    expect(() => execFileSync('bash', ['-n', '-c', settleWatcher(WEB)])).not.toThrow();
   });
 });

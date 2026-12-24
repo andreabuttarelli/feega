@@ -11,6 +11,7 @@ import { LINK_GONE_MESSAGE } from '$lib/cloud/links';
 import { relayKey, relaySecret, relayTickets } from '$lib/server/cloud/relay-key';
 import { stashReturn } from '$lib/server/cloud/return-path';
 import { cameBack, markEntered } from '$lib/server/cloud/enter-bounce';
+import { firstAnswering } from '$lib/server/cloud/hosted';
 import { GUEST_PARAM } from '$lib/server/cloud/guest';
 import { VisitKind, visit, visitAsGuest, type Ended } from '$lib/server/cloud/visit';
 import { visitorDb } from '$lib/server/cloud/visitor-db';
@@ -112,7 +113,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
     throw redirect(SEE_OTHER, outcome.url);
   }
 
-  const successor = await successorOf(visitorDb(), params.id, new Date(nowMs));
+  const successor = await successorOf(visitorDb(), params.id, new Date(nowMs), firstAnswering(secret));
   if (successor) {
     throw redirect(SEE_OTHER, `/s/${successor}`);
   }

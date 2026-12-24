@@ -57,6 +57,24 @@ describe('deciding', () => {
     expect(p.run).not.toHaveBeenCalled();
   });
 
+  it('later on the only card empties the deck instead of keeping it in front', () => {
+    const deck = new Deck([card('a')], port());
+
+    deck.decide(Decision.Later);
+
+    expect(deck.current()).toBeNull();
+    expect(deck.upNext()).toEqual([]);
+  });
+
+  it('undoing a later on the only card brings it back', async () => {
+    const deck = new Deck([card('a')], port());
+
+    deck.decide(Decision.Later);
+    await deck.undo();
+
+    expect(deck.current()?.id).toBe('a');
+  });
+
   it('change opens the agent chat and keeps the card in place', () => {
     const p = port();
     const deck = new Deck([card('a')], p);

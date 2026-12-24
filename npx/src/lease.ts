@@ -30,7 +30,7 @@ export function leasedTransport(transport: Transport, host: LeaseHost): Transpor
   };
 }
 
-type Api = { lease: (mode: LeaseMode) => Promise<{ stopsInMs: number | null }> };
+type Api = { lease: (mode: LeaseMode) => Promise<{ stopsInMs: number | null; because?: 'idle' | 'cap' }> };
 
 type Timers = { every: (run: () => void, ms: number) => unknown };
 
@@ -40,7 +40,7 @@ export function sandboxLeased(transport: Transport, api: Api, timers: Timers = r
   const host = leaseHost({
     now: Date.now,
     report: (mode) => api.lease(mode),
-    warn: (seconds) => void transport.send({ kind: ToView.StillThere, seconds } satisfies ViewMessage)
+    warn: (seconds, because) => void transport.send({ kind: ToView.StillThere, seconds, because } satisfies ViewMessage)
   });
   timers.every(() => void host.tick(), LEASE_TICK_MS);
 

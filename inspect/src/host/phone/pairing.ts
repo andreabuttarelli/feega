@@ -8,6 +8,10 @@ export type PairingPorts = { now: () => number; random: () => string };
 
 export const realPorts: PairingPorts = { now: Date.now, random: () => randomBytes(TOKEN_BYTES).toString('hex') };
 
+const LINK_TOKEN_BYTES = 12;
+
+export const linkPorts: PairingPorts = { now: Date.now, random: () => randomBytes(LINK_TOKEN_BYTES).toString('hex') };
+
 const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export class Pairing {

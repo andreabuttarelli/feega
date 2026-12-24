@@ -10,6 +10,8 @@ const OFFER_CLOSED = 'That question is no longer open';
 const OFFER_GONE = 'That question is gone';
 const CARD_GONE = 'That card is gone';
 const RUN_FAILED = 'The work did not land';
+const RUN_NOT_APPLIED = 'The work was not applied. Try again in a moment';
+const RUN_NOT_DISMISSED = 'The work could not be dismissed right now. Try again in a moment';
 
 const ok: Outcome = { ok: true };
 
@@ -25,12 +27,16 @@ export const runHandler = (runs: RunsPort): SourceHandler => ({
       return refused(`It clashes with your changes in ${after.conflicts.join(', ')}`);
     }
 
-    return after?.status === RunStatus.Failed ? refused(after.note ?? RUN_FAILED) : ok;
+    if (after?.status === RunStatus.Failed) {
+      return refused(after.note ?? RUN_FAILED);
+    }
+
+    return after ? refused(RUN_NOT_APPLIED) : ok;
   },
   no: async (key) => {
     await runs.reject(key);
 
-    return ok;
+    return runs.view(key) ? refused(RUN_NOT_DISMISSED) : ok;
   },
   undo: async () => refused(CANNOT_BE_BROUGHT_BACK)
 });

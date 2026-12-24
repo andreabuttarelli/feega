@@ -1,5 +1,6 @@
-import { APP_DIR, MACHINE_MADE_FILE } from './bootstrap';
-import { isOnMachine, pathspecExcludes } from './project-paths';
+import { APP_DIR, MACHINE_MADE_FILE, NOT_FETCHED, filesGuard } from './bootstrap';
+import { isOnMachine, pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
+import { HeldReason, type Held } from '../../../../packages/carry-on/src/secrets';
 import type { Change, FileMode } from './save-out';
 
 export type Run = (script: string) => Promise<string>;
@@ -8,7 +9,20 @@ export type BaseEntry = { path: string; sha: string; mode: string };
 
 export type TooBig = { path: string; bytes: number };
 
-export type Collected = { changes: Change[]; tooBig: TooBig[] };
+export type Missing = { present: number };
+
+export type Collected = { changes: Change[]; tooBig: TooBig[]; missing?: Missing };
+
+export enum Few {
+  Doubted = 'doubted',
+  Meant = 'meant'
+}
+
+export class NotFetched extends Error {
+  constructor() {
+    super('the files of this machine were not fetched yet');
+  }
+}
 
 export const MAX_FILE_BYTES = 25_000_000;
 export const CHUNK_CHARS = 340_000;
@@ -16,12 +30,13 @@ export const CHUNK_CHARS = 340_000;
 const PAGE_LINES = 2000;
 const SIZE_BATCH = 500;
 const SUBMODULE = '160000';
+const FEW_FILES = 10;
 const LISTED = /^(\d+) ([0-9a-f]+) \d+\t(.*)$/;
 
 type Listed = { path: string; sha: string; mode: string };
 
 const listPage = (from: number, to: number): string =>
-  [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, `git -c core.quotepath=off ls-files -s | sed -n '${from},${to}p'`].join('\n');
+  [`${filesGuard()} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, `git -c core.quotepath=off ls-files -s | sed -n '${from},${to}p'`].join('\n');
 
 const sizesOf = (shas: string[]): string => `cd ${APP_DIR}\nprintf '%s\\n' ${shas.join(' ')} | git cat-file --batch-check='%(objectname) %(objectsize)'`;
 
@@ -38,7 +53,12 @@ async function listAll(run: Run): Promise<Listed[]> {
   const all: Listed[] = [];
 
   for (let from = 1; ; from += PAGE_LINES) {
-    const page = parse(await run(listPage(from, from + PAGE_LINES - 1)));
+    const text = await run(listPage(from, from + PAGE_LINES - 1));
+    if (text.trim() === NOT_FETCHED) {
+      throw new NotFetched();
+    }
+
+    const page = parse(text);
     all.push(...page);
     if (page.length < PAGE_LINES) {
       return all;
@@ -80,8 +100,22 @@ async function contentOf(run: Run, sha: string): Promise<string> {
   }
 }
 
-export async function collectChanges(run: Run, base: BaseEntry[]): Promise<Collected> {
+export const heldBySize = (tooBig: TooBig[]): Held[] => tooBig.map(({ path }) => ({ path, reason: HeldReason.TooBig }));
+
+function missingOf(present: number, base: BaseEntry[], few: Few): Missing | null {
+  const expected = base.filter((entry) => !isOnMachine(entry.path)).length;
+  const gone = expected > 0 && (present === 0 || (few === Few.Doubted && expected >= FEW_FILES && present * 2 < expected));
+
+  return gone ? { present } : null;
+}
+
+export async function collectChanges(run: Run, base: BaseEntry[], few = Few.Doubted): Promise<Collected> {
   const inBox = (await listAll(run)).filter((entry) => entry.mode !== SUBMODULE);
+  const missing = missingOf(inBox.length, base, few);
+  if (missing) {
+    return { changes: [], tooBig: [], missing };
+  }
+
   const known = new Map(base.map((entry) => [entry.path, entry]));
   const present = new Set(inBox.map((entry) => entry.path));
   const made = await machineMade(run);
@@ -89,14 +123,12 @@ export async function collectChanges(run: Run, base: BaseEntry[]): Promise<Colle
   const gone = base.filter((entry) => !present.has(entry.path) && !isOnMachine(entry.path));
   const sizes = await sizeMap(run, [...new Set(changed.map((entry) => entry.sha))]);
   const tooBig = changed.filter((entry) => (sizes.get(entry.sha) ?? 0) > MAX_FILE_BYTES).map((entry) => ({ path: entry.path, bytes: sizes.get(entry.sha)! }));
-  if (tooBig.length > 0) {
-    return { changes: [], tooBig };
-  }
+  const heavy = new Set(tooBig.map((file) => file.path));
 
   const changes: Change[] = [];
-  for (const entry of changed) {
+  for (const entry of changed.filter((one) => !heavy.has(one.path))) {
     changes.push({ path: entry.path, mode: entry.mode as FileMode, base64: await contentOf(run, entry.sha) });
   }
 
-  return { changes: [...changes, ...gone.map((entry): Change => ({ path: entry.path, deleted: true }))], tooBig: [] };
+  return { changes: [...changes, ...gone.map((entry): Change => ({ path: entry.path, deleted: true }))], tooBig };
 }

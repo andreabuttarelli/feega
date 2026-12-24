@@ -824,5 +824,28 @@
     h1 {
       font-size: 34px;
     }
+
+    .round {
+      width: 44px;
+      height: 44px;
+    }
+
+    .x {
+      top: 16px;
+      right: 16px;
+    }
+
+    .more button {
+      min-height: 44px;
+    }
+
+    .need input,
+    .find {
+      font-size: 16px;
+    }
+
+    .find {
+      height: 44px;
+    }
   }
 </style>

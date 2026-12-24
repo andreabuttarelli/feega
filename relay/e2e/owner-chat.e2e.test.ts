@@ -2,7 +2,7 @@ process.env.FEEGA_TELEMETRY = '0';
 process.env.DO_NOT_TRACK = '1';
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -30,7 +30,10 @@ import { Outbox } from '../../mobile/src/transport/outbox';
 import { OwnerRefused } from '../../mobile/src/transport/owner-claim';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from '../../mobile/src/transport/relay';
 import { openSocket } from '../../mobile/src/transport/socket-link';
-import { EventKind, type ThreadEvent } from '../../mobile/src/transport/types';
+import { EventKind, Verdict, type ThreadEvent } from '../../mobile/src/transport/types';
+import { createVariant } from '../../packages/source-map/src/variants-store';
+import { ProposalState } from '../../inspect/src/host/proposals/proposal';
+import { saveProposal } from '../../inspect/src/host/proposals/proposal-store';
 import { BOOT_MS, LOOPBACK, SECRET, bootRelay, sleep, type Relay } from './rig';
 
 const ORG = 'org-1';
@@ -320,6 +323,45 @@ describe('the owner chats with an agent on their computer through the relay', ()
     },
     CLAUDE_TURN_MS * 2
   );
+
+  const proposalState = (id: string): string | null => {
+    const file = join(project, '.feega', 'proposals', `${id}.json`);
+
+    return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).state as string) : null;
+  };
+
+  const dataProposal = (id: string, at: string) => ({ id, agent: 'data', project: 'site', route: '/', line: `Look at ${id}`, variant: '', signal: { kind: 'data-health', fingerprint: id }, state: ProposalState.Ready, at, data: { finding: 'no-view', view: id, files: [{ path: `.feega/views/${id}.json`, content: '{}\n' }] } });
+
+  it('settles a swiped no on the computer, and the card is gone from the list the phone reads', async () => {
+    await saveProposal(project, dataProposal('swipe-one', '2026-12-23T10:00:00.000Z'));
+    await saveProposal(project, dataProposal('swipe-two', '2026-12-23T10:01:00.000Z'));
+    const transport = await ownerLink();
+    expect((await transport.proposals()).map((card) => card.id)).toEqual(expect.arrayContaining(['swipe-one', 'swipe-two']));
+
+    await transport.decide('swipe-one', Verdict.Discard);
+
+    expect(proposalState('swipe-one')).toBe(ProposalState.Discarded);
+    expect(proposalState('swipe-two')).toBe(ProposalState.Ready);
+    expect((await transport.proposals()).map((card) => card.id)).not.toContain('swipe-one');
+    transport.close();
+  });
+
+  it('hands the refusal of a discard back to the phone with its reason, and leaves the card ready', async () => {
+    const made = await createVariant(project, { name: 'Bold', routes: ['/'] });
+    await saveProposal(project, { id: 'stuck', agent: 'Designer', project: 'site', route: '/', line: 'Bolder hero', variant: made.id, signal: { kind: 'manual', fingerprint: made.id }, state: ProposalState.Ready, at: '2026-12-23T10:02:00.000Z' });
+    const variants = join(project, '.feega', 'variants');
+    chmodSync(variants, 0o555);
+    const transport = await ownerLink();
+    await transport.proposals();
+
+    try {
+      await expect(transport.decide('stuck', Verdict.Discard)).rejects.toThrow(/.+/);
+      expect(proposalState('stuck')).toBe(ProposalState.Ready);
+    } finally {
+      chmodSync(variants, 0o755);
+      transport.close();
+    }
+  });
 
   it('cuts the owner at once when remote access is switched off, and refuses a new attach', async () => {
     const transport = await ownerLink();

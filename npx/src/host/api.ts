@@ -18,8 +18,12 @@ export type TokenBody = { version: string; platform: string };
 
 export type TokenReply = { reply: Reply.Token; token: string; origin: string } | { reply: Exclude<Reply, Reply.Token> };
 
+export type Access = { remote?: boolean; shared?: boolean };
+
 export type HostApi = {
   pair: (bearer: string, body: PairBody) => Promise<PairReply>;
+  confirm: (bearer: string, code: string) => Promise<boolean>;
+  access: (bearer: string, id: string, access: Access) => Promise<boolean>;
   token: (id: string, proof: string, body: TokenBody) => Promise<TokenReply>;
   revoke: (bearer: string, id: string) => Promise<boolean>;
   owner: (id: string, proof: string, ask: OwnerAsk) => Promise<OwnerAnswer>;
@@ -57,6 +61,16 @@ export function hostApi(web: string, send: typeof fetch): HostApi {
       const parsed = await jsonOf(response);
 
       return response.ok && typeof parsed.id === 'string' && typeof parsed.code === 'string' ? { id: parsed.id, code: parsed.code } : { refused: String(parsed.error ?? response.status) };
+    },
+    confirm: async (bearer, code) => {
+      const response = await send(`${base}/api/v1/me/hosts/pair/confirm`, { method: 'POST', headers: { ...JSON_HEADERS, authorization: `Bearer ${bearer}` }, body: JSON.stringify({ code, remote: true }) });
+
+      return response.ok;
+    },
+    access: async (bearer, id, access) => {
+      const response = await send(`${base}/api/v1/me/hosts/${id}`, { method: 'PATCH', headers: { ...JSON_HEADERS, authorization: `Bearer ${bearer}` }, body: JSON.stringify(access) });
+
+      return response.ok;
     },
     token: async (id, proof, body) => {
       try {

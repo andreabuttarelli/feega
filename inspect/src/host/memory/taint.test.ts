@@ -21,6 +21,8 @@ describe('runs that read untrusted content', () => {
     ['other', 'mcp__gmail__read_message'],
     ['other', 'mcp__github__get_issue'],
     ['other', 'feega_run_app_tool'],
+    ['other', 'mcp__feega__feega_penpot_board'],
+    ['other', 'feega_penpot_file'],
     ['execute', 'curl -s https://example.com/hook'],
     ['execute', 'gh issue view 12']
   ])('is tainted after %s %s', (kind, title) => {
@@ -29,6 +31,10 @@ describe('runs that read untrusted content', () => {
 
   it('says what it read', () => {
     expect(taintOf([tool('fetch', 'Fetch https://example.com')], clean)).toMatch(/web/i);
+  });
+
+  it('says a Penpot file was read', () => {
+    expect(taintOf([tool('other', 'mcp__feega__feega_penpot_board')], clean)).toMatch(/penpot/i);
   });
 
   it('is not tainted by a read that failed', () => {

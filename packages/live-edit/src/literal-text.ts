@@ -1,4 +1,5 @@
-import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
+import { offsetOf, type LiveAt } from './class-patch';
+import { elementRange } from './element-range';
 import { dataReason, dataSource, stringLiteral, type StringLiteral } from './data-source';
 import type { FileChange, ReadFile } from './files';
 import { loopLiteral } from './loop-field';
@@ -17,7 +18,6 @@ enum Kind {
 
 type Piece = { kind: Kind; raw: string; start: number };
 
-const TAG_NAME = /^<([a-zA-Z][\w.-]*)/;
 const WRAPPED = /^\s*(\{\{[^{}]*\}\}|\{[^{}]*\})\s*$/;
 const PIECE = /\{\{[\s\S]*?\}\}|\{[^{}]*\}|<[^>]*>/g;
 const ANY_EXPRESSION = /\{[^}]*\}/;
@@ -209,9 +209,9 @@ async function segmentText(read: ReadFile, text: string, at: LiveAt, pieces: Pie
 export async function literalText(read: ReadFile, at: LiveAt, value: string, was?: string, instance?: number): Promise<LiteralWritten> {
   const source = await read(at.file);
   const start = source === null ? -1 : offsetOf(source, at);
-  const end = start < 0 || source![start] !== '<' ? -1 : openTagEnd(source!, start);
-  const tag = end < 0 ? null : source!.slice(start).match(TAG_NAME)?.[1];
-  const close = tag ? source!.indexOf(`</${tag}>`, end) : -1;
+  const range = start < 0 || source![start] !== '<' ? null : elementRange(source!, start);
+  const end = range?.openEnd ?? -1;
+  const close = range && source![range.openEnd - 1] !== '/' ? range.closeStart : -1;
   if (close < 0) {
     return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}` };
   }

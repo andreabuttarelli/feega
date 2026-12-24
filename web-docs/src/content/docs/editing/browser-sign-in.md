@@ -30,6 +30,12 @@ If a page redirects to a login while a browser is chosen, the session may have e
 - The preview adds them to requests to your app, and only to your app. Cookies the app sets itself win over the synced ones, so logging out in the app works.
 - Only the `Default` profile of Chromium browsers is read. For Firefox, the default profile from `profiles.ini` is read.
 
+## When the login is not a cookie
+
+Browser sign-in copies cookies only. An app that keeps its login or its data in the page, in `localStorage` or in IndexedDB, is not signed in by it, and the dialog does not open for a login form the page draws itself: it opens on a redirect to a login path, a 401 or 403, or a login path.
+
+Sign in inside the preview instead. Clicks on the canvas select elements, so press P (Play) to type in the form and use the app. Each project previews on its own address, `127.0.0.1` and a port Feega remembers in `.feega-preview-origins.json` in your home folder, so what the app saves in the page is still there after a restart and no other project sees it. If another program holds that port, Feega says so in the log and uses a free one for that run: the page storage of the usual address is not reached until the port is free again.
+
 ## The Keychain prompt
 
 Chrome, Brave, Edge, Arc, Opera, Vivaldi and Chromium encrypt their cookies. macOS asks for permission to read the browser's "Safe Storage" key from your Keychain. Choose **Always Allow**, so it asks only once. Feega then keeps the derived key in VS Code's secret storage, per browser, so later reads do not need the Keychain. If the key stops working, for example after the browser reset its key, Feega drops it and asks the Keychain again. If you refuse, nothing is synced. Firefox and Safari cookies are not encrypted, so there is no prompt.

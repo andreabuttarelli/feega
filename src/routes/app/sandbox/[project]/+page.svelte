@@ -2,22 +2,25 @@
   import { onMount, untrack } from 'svelte';
   import type { AppReport } from '$lib/cloud/client/sandbox-failure';
   import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
+  import { leaveOnPageHide } from '$lib/cloud/leave-beacon';
   import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
+  import LimitScreen from '$lib/cloud/ui/LimitScreen.svelte';
   import KeysChip from '$lib/cloud/ui/KeysChip.svelte';
   import KeysDialog from '$lib/cloud/ui/KeysDialog.svelte';
   import { Alert, keysAlertOf, type KeysAlert } from '$lib/cloud/client/keys-alert';
   import { envPathOf } from '$lib/projects/paths';
-  import { Step, nextStepOf, opensOnArrival } from '$lib/cloud/client/sandbox-open';
+  import { NONE_SPENT, RETRY_WAIT_MS, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend, startsByItself, staysAsleep } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
-  import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; capStopsAtMs?: number | null; stoppedByCap?: boolean; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
 
   const TICK_MS = 1000;
+  const JOINED = 'joined';
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
 
   async function replyOf(response: Response): Promise<Reply> {
@@ -35,14 +38,18 @@
   let now = $state(Date.now());
   let settled = $state(false);
   let tryingAgain = $state(false);
-  let retries = $state(0);
+  let spent = $state(NONE_SPENT);
   let startedHere = $state(false);
+  let reopens = $state(0);
   let phaseSince = $state(Date.now());
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, settled, tryingAgain, phaseMs: now - phaseSince, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
+  const waitsToReopen = $derived(settled && !opening && !problem && staysAsleep({ state: status.state, member: data.member, reopens }));
+  const gaveUp = $derived(settled && !waitsToReopen && startsByItself({ state: status.state, member: data.member }));
+
+  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, settled, tryingAgain: tryingAgain || waitsToReopen, gaveUp, phaseMs: now - phaseSince, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
   const savedView = $derived(savedViewOf(status.saved ?? null, { nowMs: now, member: data.member }));
-  const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: status.saved?.allowUrl ?? 'https://github.com/settings/installations', [BarAction.Retry]: '', [BarAction.Download]: '' };
+  const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: status.saved?.allowUrl ?? 'https://github.com/settings/installations', [BarAction.Retry]: '', [BarAction.Download]: '', [BarAction.Meant]: '' };
 
   async function barClick(action: BarAction) {
     if (action === BarAction.Download) {
@@ -55,8 +62,8 @@
     if (action === BarAction.Allow) {
       await post('asked').catch(() => null);
     }
-    if (action === BarAction.Retry) {
-      await post('save');
+    if (action === BarAction.Retry || action === BarAction.Meant) {
+      await post('save', data.project, { [action]: true });
       await poll();
       return;
     }
@@ -65,6 +72,7 @@
   }
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
+  const capNotice = $derived(capNoticeOf({ state: status.state, capStopsAtMs: status.capStopsAtMs ?? null, stoppedByCap: status.stoppedByCap ?? false, nowMs: now }));
   const creditsNotice = $derived(creditsNoticeOf({ state: status.state, creditsOutUntilMs: status.creditsOutUntilMs ?? null, nowMs: now, savedBranch: branchOf(status.saved?.linkUrl) }));
   const toast = $derived(view.phase === Phase.Warning ? view : null);
 
@@ -133,6 +141,18 @@
     setTimeout(() => (restarting = false), RESTART_LIMIT_MS);
     await poll();
   }
+  const ENTER_AGAIN_MS = 30_000;
+  let entered = { href: '', atMs: 0 };
+
+  function enter(href: string) {
+    if (entered.href === href && Date.now() - entered.atMs < ENTER_AGAIN_MS) {
+      return;
+    }
+
+    entered = { href, atMs: Date.now() };
+    location.replace(`${href}${location.hash}`);
+  }
+
   const EDITOR_LOADER = 'opening the editor';
   const SERVER_STAGES: ReadonlySet<string | null> = new Set(['creating', 'installing', 'starting']);
 
@@ -152,7 +172,7 @@
   });
 
   $effect(() => {
-    const next = nextStepOf({ view, member: data.member, retries, startedHere });
+    const next = nextStepOf({ view, member: data.member, retries: spent[failureOf({ problem, opening })], startedHere });
     untrack(() => {
       if (next.step !== Step.Retry || retryTimer) {
         return;
@@ -165,13 +185,35 @@
 
   $effect(() => {
     if (status.state === 'running' && settled) {
-      untrack(() => ((startedHere = false), (retries = 0)));
+      untrack(() => ((startedHere = false), (spent = NONE_SPENT), (reopens = 0)));
     }
+  });
+
+  $effect(() => {
+    if (!waitsToReopen) {
+      return;
+    }
+
+    const timer = setTimeout(() => ((reopens += 1), void open()), RETRY_WAIT_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  let previousState: string | null = null;
+
+  $effect(() => {
+    const now = status.state;
+    untrack(() => {
+      if (reopensAfterStop({ was: previousState, now, member: data.member })) {
+        void open();
+      }
+      previousState = now;
+    });
   });
 
   async function retryNow() {
     retryTimer = null;
-    retries += 1;
+    spent = spend(spent, failureOf({ problem, opening }));
     await open();
     tryingAgain = false;
   }
@@ -180,7 +222,7 @@
     if (dialogOpen) {
       return;
     }
-    enterEditor({ view, sid: status.sid, replace: (href) => location.replace(href) });
+    enterEditor({ view, sid: status.sid, replace: enter });
   });
 
   async function poll() {
@@ -214,7 +256,11 @@
     if (!found && reply) {
       failures = 0;
       notice = noticeOf(reply.body, data.name) ?? notice;
-      const { state, sid } = reply.body as { state?: string | null; sid?: string | null };
+      const { outcome, state, sid } = reply.body as { outcome?: string; state?: string | null; sid?: string | null };
+      if (outcome === JOINED && sid) {
+        enter(`/s/${sid}`);
+        return;
+      }
       status = { ...status, state: state ?? status.state, sid: sid ?? status.sid };
     }
     opening = false;
@@ -229,6 +275,12 @@
     await poll();
   }
 
+  async function stopThenOpen(projectId: string) {
+    await post('stop', projectId);
+    await open();
+    await poll();
+  }
+
   async function act(action: Action) {
     if (action === Action.Swap && view.swap) {
       await post('stop', view.swap.projectId);
@@ -238,7 +290,7 @@
       await post('stay');
     }
     if (action === Action.Wake || action === Action.Retry) {
-      retries = 0;
+      spent = NONE_SPENT;
       if (view.phase === Phase.Slow) {
         await post('stop');
       }
@@ -255,8 +307,9 @@
       settled = true;
     });
     const ticker = setInterval(() => (now = Date.now()), TICK_MS);
+    const stopLeaving = leaveOnPageHide(() => data.project, (url, blob) => navigator.sendBeacon(url, blob));
 
-    return () => clearInterval(ticker);
+    return () => (clearInterval(ticker), stopLeaving());
   });
 
   $effect(() => {
@@ -267,6 +320,10 @@
 </script>
 
 <svelte:head><title>{data.name} - Feega</title></svelte:head>
+
+{#if view.limit}
+  <LimitScreen payload={view.limit} onstop={stopThenOpen} />
+{/if}
 
 <BootStatus opening={openingView} repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} onchoose={choose} log={() => ''} />
 
@@ -305,6 +362,12 @@
 {#if notice}
   <aside class="toast" role="status" data-testid="sandbox-swap-notice">
     <span>{notice}</span>
+  </aside>
+{/if}
+
+{#if capNotice}
+  <aside class="toast credits" role="alert" data-testid="sandbox-cap-notice">
+    <span>{capNotice}</span>
   </aside>
 {/if}
 

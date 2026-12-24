@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { leaseKeeper } from '../../../../inspect/src/lease/keeper';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
@@ -19,7 +20,18 @@ const PROJECT = '33333333-3333-4333-8333-333333333333';
 const SECOND = 1000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const REAP_EVERY_MS = 5 * MINUTE;
+const REAP_ROUTE = '/api/v1/cloud/sandbox/reap';
+const EVERY_N_MINUTES = /^\*\/(\d+) \* \* \* \*$/;
+const LEFT_MACHINE_STOPS_BY_MS = 10 * MINUTE;
+
+function reapEveryMs(): number {
+  const crons = JSON.parse(readFileSync('vercel.json', 'utf8')).crons as { path: string; schedule: string }[];
+  const schedule = crons.find((cron) => cron.path === REAP_ROUTE)!.schedule;
+
+  return Number(EVERY_N_MINUTES.exec(schedule)![1]) * MINUTE;
+}
+
+const REAP_EVERY_MS = reapEveryMs();
 const STOPS_WITHIN_MS = IDLE_WINDOW_MS + REAP_GRACE_MS + REAP_EVERY_MS;
 const READY_ENV = { SANDBOX_ORG_IDS: ORG, VERCEL_SANDBOX_TOKEN: 't', VERCEL_SANDBOX_TEAM_ID: 'team', VERCEL_SANDBOX_PROJECT_ID: 'prj' };
 const UNIQUE = { cloud_sandboxes: ['project_id'], cloud_sandbox_sessions: ['provider_session_id'] };
@@ -38,7 +50,7 @@ function world() {
     projectEnv: async () => ({}),
     region: 'fra1',
     shares: {
-      fresh: async () => null,
+      hosting: async () => null,
       visitors: async () => 0,
       session: async (sid) => ({ sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * HOUR, ended: false }),
       start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * HOUR, ended: false }),
@@ -83,6 +95,12 @@ const polls = (everyMs: number): Minute => async (w) => {
     await statusOf(w.deps, { projectId: PROJECT });
   }
 };
+
+describe('how long a left machine keeps running', () => {
+  it('is stopped within ten minutes of being left, as the cron and the grace allow', () => {
+    expect(STOPS_WITHIN_MS).toBeLessThanOrEqual(LEFT_MACHINE_STOPS_BY_MS);
+  });
+});
 
 describe('a machine left running with nobody working in it', () => {
   it('stops by itself when the only sign of life is a tab in the background polling once a minute', async () => {
@@ -277,7 +295,7 @@ describe('an editor that reports use once a minute through the machine credentia
     const reply = await (await send(LeaseMode.Peek)).json();
 
     expect((await w.store.byProject(PROJECT))!.deadlineAtMs).toBe(before);
-    expect(reply).toEqual({ stopsInMs: before! - w.clock.nowMs });
+    expect(reply).toEqual({ stopsInMs: before! - w.clock.nowMs, because: 'idle' });
   });
 
   it('answers a use with the new time left', async () => {
@@ -288,7 +306,20 @@ describe('an editor that reports use once a minute through the machine credentia
 
     const reply = await (await send(LeaseMode.Use)).json();
 
-    expect(reply).toEqual({ stopsInMs: IDLE_WINDOW_MS });
+    expect(reply).toEqual({ stopsInMs: IDLE_WINDOW_MS, because: 'idle' });
+  });
+
+  it('tells the editor the team limit will stop the machine, and when', async () => {
+    const w = world();
+    await running(w);
+    const { send } = await editorOf(w);
+    const row = (await w.store.byProject(PROJECT))!;
+    await w.store.patch(row.id, [row.state], { capStopAtMs: NOW + 8 * MINUTE });
+    w.clock.nowMs = NOW + MINUTE;
+
+    const reply = await (await send(LeaseMode.Peek)).json();
+
+    expect(reply).toEqual({ stopsInMs: 7 * MINUTE, because: 'cap' });
   });
 
   it('refuses a credential for another sandbox and extends nothing', async () => {

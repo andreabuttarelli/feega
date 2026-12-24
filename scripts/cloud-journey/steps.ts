@@ -1,0 +1,187 @@
+import { execFileSync } from 'node:child_process';
+import { Device, addBoard, editHeading, recolourHeading, editorReady, inEditor, livePage, seenAfter, shot, visit, watchOpening, wordsOfSeen, type Opening } from './browser';
+import { VM_USD_PER_HOUR } from './agent37-world';
+import { boxNamed, exec, runSeconds } from './machines';
+import { sql } from './person';
+import { reapOnProductionSchedule, sandboxOf, sessionsOf, type Done, type Stage, type Step } from './stage';
+
+const MICROS = 1_000_000;
+const COST_TOLERANCE = 0.1;
+const MIN_BAR_STEPS = 3;
+const STOP_TIMEOUT_MS = 20 * 60_000;
+const SAVE_TIMEOUT_MS = 16 * 60_000;
+const EDITED_TEXT = 'Journey edit';
+const ORIGINAL_TEXT = 'Vite + React';
+const APP_FILE = '/vercel/app/src/App.jsx';
+const SECOND_MS = 1000;
+const SECONDS_PER_HOUR = 3600;
+
+export const fail = (message: string): never => {
+  throw new Error(message);
+};
+
+function barProblem({ bars }: Opening): string | null {
+  const values = new Set(bars.map((bar) => bar.value));
+  const labels = new Set(bars.map((bar) => bar.label).filter(Boolean));
+  if (values.size < MIN_BAR_STEPS) {
+    return `the bar moved through only ${values.size} values (${[...values].join(',')})`;
+  }
+
+  return labels.size < 2 ? `the opening said only ${[...labels].join(' / ')}` : null;
+}
+
+const HEADING_ATTEMPTS = 4;
+const HEADING_RETRY_MS = 3000;
+
+export async function textOfLivePage(stage: Stage, page: Parameters<typeof livePage>[0]): Promise<string> {
+  let last = '';
+  for (let attempt = 0; attempt < HEADING_ATTEMPTS; attempt++) {
+    try {
+      const text = await livePage(page).locator('h1').first().innerText({ timeout: 60_000 });
+      if (text) {
+        return text;
+      }
+    } catch (error) {
+      last = error instanceof Error ? error.message.split('\n')[0] : String(error);
+    }
+    await page.waitForTimeout(HEADING_RETRY_MS);
+  }
+
+  return fail(`no heading on the live page of ${stage.repo}: ${last}`);
+}
+
+export const firstOpen: Step = async (stage) => {
+  const person = await visit(Device.Desktop, stage.api.cookies);
+  try {
+    const opening = await watchOpening(person.page, stage.projectId);
+    const problem = barProblem(opening);
+    problem && fail(problem);
+    const seen = await seenAfter(person.page, opening.startedMs);
+    await editorReady(person.page);
+    const heading = await textOfLivePage(stage, person.page);
+    heading === ORIGINAL_TEXT || fail(`the live page shows "${heading}", not "${ORIGINAL_TEXT}"`);
+    const row = sandboxOf(stage.projectId) ?? fail('no sandbox row in the database');
+    ['running', 'warning'].includes(row.state) || fail(`the row says ${row.state}`);
+    const box = (await boxNamed(row.providerName)) ?? fail(`no machine ${row.providerName} on Agent37`);
+
+    return { note: `${wordsOfSeen(seen)}, bar ${opening.bars.length} samples, machine ${box.status}`, shot: await shot(person.page, 'j01-first-open') };
+  } finally {
+    await person.close();
+  }
+};
+
+export async function sourceHas(stage: Stage, text: string): Promise<boolean> {
+  const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
+  const box = (await boxNamed(row.providerName)) ?? fail('no machine');
+
+  return (await exec(box.id, `grep -c ${JSON.stringify(text)} ${APP_FILE}`)).stdout.trim() !== '0';
+}
+
+const savedRowOf = (projectId: string): string => sql(`select coalesce(last_error,''), state from cloud_saved_work where project_id='${projectId}'`).slice(0, 300);
+
+let colourLanded = false;
+
+const COLOUR_HEX = 'ff3300';
+const COLOUR_RGB = 'rgb(255, 51, 0)';
+const COLOUR_SOURCE = 'ff3300|255, ?51, ?0';
+const BOARD_NAME = 'Journey board';
+const BOARD_NOTE = 'Journey note';
+const BOARD_DIR = '/vercel/app/.feega/boards';
+
+async function sourceMatches(stage: Stage, pattern: string): Promise<boolean> {
+  const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
+  const box = (await boxNamed(row.providerName)) ?? fail('no machine');
+
+  return (await exec(box.id, `grep -rliE '${pattern}' /vercel/app --exclude-dir=node_modules --exclude-dir=.git | head -1`)).stdout.trim() !== '';
+}
+
+async function boardFiles(stage: Stage): Promise<string> {
+  const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
+  const box = (await boxNamed(row.providerName)) ?? fail('no machine');
+
+  return (await exec(box.id, `cd ${BOARD_DIR} && ls -R . && cat */*.txt`)).stdout;
+}
+
+const autosaveRefs = (stage: Stage): string => {
+  const repo = stage.github.repos.get(stage.repo) ?? fail('no fake repo');
+
+  return execFileSync('git', ['--git-dir', repo.gitDir, 'for-each-ref', 'refs/feega'], { encoding: 'utf8' }).trim();
+};
+
+export const editAndSave: Step = async (stage) => {
+  const person = await visit(Device.Desktop, stage.api.cookies);
+  try {
+    await watchOpening(person.page, stage.projectId);
+    await editorReady(person.page);
+    await editHeading(person.page, EDITED_TEXT);
+    await person.page.waitForTimeout(3 * SECOND_MS);
+    const onScreen = await textOfLivePage(stage, person.page);
+    onScreen === EDITED_TEXT || fail(`the page shows "${onScreen}" after the edit`);
+    (await sourceHas(stage, EDITED_TEXT)) || fail('the edit is on screen but not in the source on the machine');
+
+    const problems: string[] = [];
+    const colour = await recolourHeading(person.page, COLOUR_HEX);
+    colourLanded = !colour.held && colour.computed === COLOUR_RGB && (await sourceMatches(stage, COLOUR_SOURCE));
+    colour.held && problems.push(`the colour change shows "Waiting for the host to approve this change" and never reaches the source (page colour ${colour.computed})`);
+    !colour.held && !colourLanded && problems.push(`the colour change did not land: page ${colour.computed}`);
+
+    await addBoard(person.page, BOARD_NAME, BOARD_NOTE);
+    const files = (await boardFiles(stage)) || fail('no board files on the machine');
+    files.includes(BOARD_NOTE) || fail(`the board note is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
+    files.includes('.png') || fail(`the board picture is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
+
+    const ticks = await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS);
+    autosaveRefs(stage) !== '' && problems.length === 0 || fail([...problems, autosaveRefs(stage) === '' ? `no saved copy on GitHub after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}` : ''].filter(Boolean).join('; '));
+
+    return { note: `text, colour and board on screen and on the machine, saved on GitHub after ${ticks} reaper ticks`, shot: await shot(person.page, 'j02-edit') };
+  } finally {
+    await person.close();
+  }
+};
+
+const expectedUsd = async (stage: Stage): Promise<number> => {
+  const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
+  const box = (await boxNamed(row.providerName)) ?? fail('no machine');
+
+  return ((await runSeconds(box.id)) / SECONDS_PER_HOUR) * VM_USD_PER_HOUR;
+};
+
+export const leave: Step = async (stage) => {
+  const leftAtMs = Date.now();
+  const ticks = await reapOnProductionSchedule(() => sandboxOf(stage.projectId)?.state === 'stopped', STOP_TIMEOUT_MS);
+  const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
+  row.state === 'stopped' || fail(`after ${((Date.now() - leftAtMs) / 60_000).toFixed(1)} min and ${ticks} reaper ticks the row still says ${row.state}`);
+
+  const box = (await boxNamed(row.providerName)) ?? fail('the machine is gone instead of stopped');
+  box.status === 'stopped' || fail(`the row says stopped but the machine is ${box.status}`);
+
+  const sessions = sessionsOf(stage.projectId);
+  const last = sessions[sessions.length - 1] ?? fail('no booked session');
+  last.stopped || fail('the session is still open');
+
+  const booked = sessions.reduce((sum, one) => sum + one.costMicros, 0) / MICROS;
+  const expected = await expectedUsd(stage);
+  Math.abs(booked - expected) <= expected * COST_TOLERANCE || fail(`booked ${booked.toFixed(5)} USD, machine ran ${expected.toFixed(5)} USD`);
+
+  return { note: `stopped ${((Date.now() - leftAtMs) / 60_000).toFixed(1)} min after leaving (${ticks} ticks), session closed, booked ${booked.toFixed(5)} of ${expected.toFixed(5)} USD`, shot: null } satisfies Done;
+};
+
+export const reopen: Step = async (stage) => {
+  const person = await visit(Device.Desktop, stage.api.cookies);
+  try {
+    const opening = await watchOpening(person.page, stage.projectId);
+    const seen = await seenAfter(person.page, opening.startedMs);
+    await editorReady(person.page);
+    const heading = await textOfLivePage(stage, person.page);
+    heading === EDITED_TEXT || fail(`after the reopen the page shows "${heading}", the edit is gone`);
+    (await sourceHas(stage, EDITED_TEXT)) || fail('the page shows the edit but the source on the machine does not');
+    inEditor(person.page) || fail('not in the editor');
+    const colour = await livePage(person.page).locator('h1').first().evaluate((element) => getComputedStyle(element).color);
+    !colourLanded || colour === COLOUR_RGB || fail(`after the reopen the heading is ${colour}, the colour is gone`);
+    (await boardFiles(stage)).includes(BOARD_NOTE) || fail('after the reopen the board note is gone from the machine');
+
+    return { note: `reopened: ${wordsOfSeen(seen)}, the edit is there`, shot: await shot(person.page, 'j04-reopen') };
+  } finally {
+    await person.close();
+  }
+};

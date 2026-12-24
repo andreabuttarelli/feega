@@ -8,6 +8,8 @@ import { allCloudPriceIds } from '$lib/server/cloud-price-env';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
+import { ADD_ON_PLANS, STORE_PLAN_PRICE, type Entitlement } from '$lib/credit-plans';
+import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
 import { freeWindowOpen } from './free-window';
 import { Visibility } from './sessions';
 
@@ -24,7 +26,9 @@ export enum CloudAction {
   ShareLink = 'share_link',
   ShareOrg = 'share_org',
   AddEditor = 'add_editor',
-  ClientPreview = 'client_preview'
+  ClientPreview = 'client_preview',
+  CarryGithubRef = 'carry_github_ref',
+  CarryPrivateCopy = 'carry_private_copy'
 }
 
 export enum Who {
@@ -44,16 +48,16 @@ export type Plan = { state: PlanState; editors: number; seats: number };
 const { Everyone, Owner, Nobody } = Who;
 
 export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
-  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
-  [PlanState.FreeTeam]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
-  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
-  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
-  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone }
+  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
+  [PlanState.FreeTeam]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
+  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
+  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone },
+  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone }
 };
 
 const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: false };
 const OUT_OF_CREDITS_SANDBOX: Allowance = { ...FREE_SANDBOX, outOfCredits: true };
-const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
+export const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
 
 export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
   [PlanState.SoloFree]: FREE_SANDBOX,
@@ -82,7 +86,7 @@ export enum CreditsSwitch {
 
 export const creditsSwitchOf = (variables: Record<string, string | undefined>): CreditsSwitch => (aiOffered(variables) ? CreditsSwitch.On : CreditsSwitch.Off);
 
-export function allowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch = CreditsSwitch.Off): Allowance {
+function baseAllowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch): Allowance {
   if (credits === CreditsSwitch.On && trial === TrialMode.Off && state !== PlanState.Bypass) {
     return state === PlanState.TeamPaid ? OUT_OF_CREDITS_SANDBOX : FREE_SANDBOX;
   }
@@ -93,12 +97,46 @@ export function allowanceOf(state: PlanState, trial: TrialMode, credits: Credits
   return ALLOWANCE_OF_TRIAL[trial] ?? SANDBOX_ALLOWANCE[state];
 }
 
+const tierAllowance = ({ hoursPerDay, machines }: Entitlement): Allowance => ({
+  ...PAID_SANDBOX,
+  dailyHoursPerUser: hoursPerDay,
+  concurrentPerUser: machines,
+  concurrentPerOrg: Math.max(PAID_SANDBOX.concurrentPerOrg, machines)
+});
+
+const higher = (a: Allowance, b: Allowance): Allowance => ({
+  ...a,
+  dailyHoursPerUser: Math.max(a.dailyHoursPerUser, b.dailyHoursPerUser),
+  concurrentPerUser: Math.max(a.concurrentPerUser, b.concurrentPerUser),
+  concurrentPerOrg: Math.max(a.concurrentPerOrg, b.concurrentPerOrg)
+});
+
+export type TierStep = { allowance: Allowance; priceEur: number; credits: number; creditHours: number; storeProduct: string | null };
+
+const storeProductOf = (price: number): string | null => Object.entries(STORE_PLAN_PRICE).find(([, one]) => one === price)?.[0] ?? null;
+
+export const TIER_LADDER: readonly TierStep[] = ADD_ON_PLANS.map((plan) => ({
+  allowance: tierAllowance(plan.entitlement),
+  priceEur: plan.price,
+  credits: plan.credits,
+  creditHours: Math.floor(plan.credits / MACHINE_HOUR_CREDITS),
+  storeProduct: storeProductOf(plan.price)
+})).sort((a, b) => a.allowance.dailyHoursPerUser - b.allowance.dailyHoursPerUser);
+
+export function allowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch = CreditsSwitch.Off, tier: Entitlement | null = null): Allowance {
+  const base = baseAllowanceOf(state, trial, credits);
+
+  return tier && base.onCloudPlan && !base.outOfCredits ? higher(base, tierAllowance(tier)) : base;
+}
+
 const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {
   [CloudAction.UseCloud]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareLink]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareOrg]: PlanRefusal.TeamRequired,
   [CloudAction.AddEditor]: PlanRefusal.SeatsRequired,
-  [CloudAction.ClientPreview]: PlanRefusal.CloudRequired
+  [CloudAction.ClientPreview]: PlanRefusal.CloudRequired,
+  [CloudAction.CarryGithubRef]: PlanRefusal.CloudRequired,
+  [CloudAction.CarryPrivateCopy]: PlanRefusal.CloudRequired
 };
 
 export const SHARE_ACTION: Record<Visibility, CloudAction> = {

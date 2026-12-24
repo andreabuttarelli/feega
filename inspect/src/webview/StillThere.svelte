@@ -1,51 +1,28 @@
 <script lang="ts">
   import { ToHost } from '../messages';
+  import CornerCard from './CornerCard.svelte';
   import { toHost } from './host';
   import { lease } from './lease-state.svelte';
+  import { stillThereWords } from './still-there-words';
+
+  const words = $derived(lease.seconds === null ? null : stillThereWords(lease.seconds, lease.because));
 
   const stay = () => {
     lease.seconds = null;
     toHost({ kind: ToHost.Stay });
   };
+
+  const touched = () => {
+    if (words?.canStay) {
+      stay();
+    }
+  };
 </script>
 
-{#if lease.seconds !== null}
-  <aside class="still" role="alertdialog" aria-label="Still there?" data-testid="still-there">
-    <p><b>Still there?</b> This machine stops in {lease.seconds} seconds.</p>
-    <button type="button" onclick={stay} data-testid="still-there-stay">Stay</button>
-  </aside>
+<svelte:window onpointerdowncapture={touched} onkeydowncapture={touched} />
+
+{#if words}
+  <CornerCard label={words.title} testid="still-there" button={words.canStay ? { label: 'Stay', testid: 'still-there-stay', onclick: stay } : null}>
+    <b>{words.title}</b> {words.text}
+  </CornerCard>
 {/if}
-
-<style>
-  .still {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 90;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    max-width: calc(100vw - 32px);
-    padding: 12px 14px 12px 16px;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-lg);
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font: inherit;
-  }
-
-  p {
-    margin: 0;
-  }
-
-  button {
-    padding: 8px 18px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--ui-accent);
-    color: #fff;
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-  }
-</style>

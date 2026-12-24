@@ -11,6 +11,7 @@ export enum SettingKey {
   DefaultSize = 'feegaInspect.defaultSize',
   KeepServerAlive = 'feegaInspect.keepServerAlive',
   SyncSelection = 'feegaInspect.syncSelection',
+  CarryOn = 'feegaInspect.carryOn',
   PreviewUnknown = 'feegaInspect.previewUnknown',
   AiPermissions = 'feegaInspect.aiPermissions',
   Notifications = 'feegaInspect.notifications',
@@ -21,6 +22,7 @@ export enum SettingKey {
   RouteGenerators = 'feegaInspect.routeGenerators',
   Motion = 'feegaInspect.motion',
   FigmaComponents = 'feegaInspect.figmaComponents',
+  Penpot = 'feegaInspect.penpot',
   AutoReplayFlows = 'feegaInspect.autoReplayFlows',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
@@ -109,6 +111,12 @@ export const SETTINGS: SettingRow[] = [
     fallback: true
   },
   {
+    key: SettingKey.CarryOn, group: SettingGroup.General,
+    label: 'Carry my work to Cloud and my other computers',
+    hint: 'Keeps a copy of your unsaved work on GitHub, or with Feega for a public repo, so you can carry on from Cloud, your phone or another computer. Your files are never touched, and files with secrets stay here. Each project asks once.',
+    fallback: false
+  },
+  {
     key: SettingKey.PreviewUnknown, group: SettingGroup.General,
     label: 'Preview edits with unknown impact',
     hint: 'When Feega cannot tell where an edit will land (global CSS, a class built from props or a function, a CSS variable), it shows the diff and waits for Apply.',
@@ -191,9 +199,15 @@ export const SETTINGS: SettingRow[] = [
   },
   {
     key: SettingKey.FigmaComponents, group: SettingGroup.General,
-    label: 'Figma components (experimental)',
+    label: 'Figma components',
     hint: 'Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has.',
-    fallback: false
+    fallback: true
+  },
+  {
+    key: SettingKey.Penpot, group: SettingGroup.General,
+    label: 'Penpot import',
+    hint: 'Offer Penpot next to Figma when importing a design.',
+    fallback: true
   }
 ];
 

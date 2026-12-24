@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const CREATED_LONG_AGO = '2026-01-01T00:00:00Z';
 
-const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0 }));
+const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0, tier: null as unknown }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: mocks.user, orgId: 'org-1' } })
@@ -18,6 +18,8 @@ vi.mock('$lib/server/ai-credits/trial-state', async (importActual) => ({
   trialModeFor: async () => (mocks.trialCredits > 0 ? 'on' : 'off')
 }));
 
+vi.mock('$lib/server/cloud/bought-tier', () => ({ boughtTierOf: async () => mocks.tier }));
+
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));
 
 
@@ -30,10 +32,10 @@ import { QUIET_MS, TICK_MS, autosaveTick, emptySaved, freshAutosave, memorySaved
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
 import { COPY_TTL_MS, memoryCopies } from './copy';
-import { askedHandler, copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { askedHandler, copyHandler, leaveHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
-import { WipPlace } from './visibility';
+import { Visibility, WipPlace } from './visibility';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -65,7 +67,7 @@ function world(role = 'developer', env: Record<string, string | undefined> = REA
     host: { spec: 'feega@0.5.9' },
     projectEnv: async () => ({}),
     region: 'fra1',
-    shares: { fresh: async () => null, visitors: async () => 0, session: async () => null, start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 3_600_000, ended: false }), touch: async () => undefined, close: async () => undefined, hostToken: async () => 'host' }
+    shares: { hosting: async () => null, visitors: async () => 0, session: async () => null, start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 3_600_000, ended: false }), touch: async () => undefined, close: async () => undefined, hostToken: async () => 'host' }
   };
   mocks.db = supabase;
   mocks.deps = deps;
@@ -110,7 +112,7 @@ describe('the status the page reads about saving', () => {
     await openHandler(call, { project: PROJECT });
     provider.setStage(nameOf(ORG, PROJECT), 'ready');
     await statusHandler(call, { project: PROJECT });
-    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: { ...freshAutosave(null, NOW), failures: 3 }, ref: 'r', lastSha: 'c0de0001', held: [], lastError: 'no-write', visible: { branch: 'feega/x', sha: 'c0de0002', pullUrl: null }, copy: { path: 'p', expiresAtMs: NOW + 1000 } });
+    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: { ...freshAutosave('tree', NOW), failures: 3 }, ref: 'r', lastSha: 'c0de0001', held: [], lastError: 'no-write', visible: { branch: 'feega/x', sha: 'c0de0002', pullUrl: null }, copy: { path: 'p', expiresAtMs: NOW + 1000 } });
 
     const body = await (await statusHandler(call, { project: PROJECT })).json();
 
@@ -228,6 +230,18 @@ describe('the editor save and pull request buttons', () => {
     expect(body).toMatchObject({ ok: true, branch: expect.stringMatching(/^feega\/shop-/), branchUrl: expect.stringContaining('https://github.com/acme/shop/tree/feega/shop-'), pullUrl: null });
   });
 
+  it('pushes nothing on a retry of a public repository: the work goes to the private copy', async () => {
+    const { gh, deps } = await running();
+    const github = deps.github!;
+    deps.github = async (orgId) => ({ ...(await github(orgId))!, visibility: async () => Visibility.Public });
+    deps.copies = memoryCopies();
+
+    expect(await (await saveHandler(call, { project: PROJECT, retry: true })).json()).toEqual({ ok: true });
+
+    expect([...gh.refs.keys()]).toEqual([]);
+    expect((await deps.saved!.get(PROJECT))!.copy).toBeTruthy();
+  });
+
   it('opens a pull request when asked', async () => {
     const { gh } = await running();
     const body = await (await saveHandler(call, { project: PROJECT, pull: true })).json();
@@ -268,7 +282,7 @@ describe('opening past the per-user limit', () => {
     await openHandler(call, { project: OTHER });
     deps.shares.visitors = async () => 1;
 
-    expect(await (await openHandler(call, { project: THIRD })).json()).toEqual({ outcome: 'refused', why: 'limit_concurrent', retryAtMs: null, rival: { id: PROJECT, name: 'shop' } });
+    expect(await (await openHandler(call, { project: THIRD })).json()).toMatchObject({ outcome: 'refused', why: 'limit_concurrent', retryAtMs: null, rival: { id: PROJECT, name: 'shop' }, limit: { limit: 'machines', offer: { hoursPerDay: 18, machines: 3 } } });
   });
 });
 
@@ -408,6 +422,22 @@ describe('the status, activity, stay and stop handlers', () => {
     expect((await stayHandler(call, { project: PROJECT })).status).toBe(200);
   });
 
+  it('saves on leave only for a running sandbox, and only for someone who can edit', async () => {
+    await open();
+
+    expect((await leaveHandler(call, { project: PROJECT })).status).toBe(409);
+
+    await statusHandler(call, { project: PROJECT });
+
+    expect(await (await leaveHandler(call, { project: PROJECT })).json()).toEqual({ ok: true, saved: null });
+  });
+
+  it('refuses a leave from a viewer', async () => {
+    world('viewer');
+
+    expect((await leaveHandler(call, { project: PROJECT })).status).toBe(403);
+  });
+
   it('answers 502, not ok, when the provider will not stop the sandbox', async () => {
     const { provider } = await open();
     await statusHandler(call, { project: PROJECT });
@@ -533,7 +563,7 @@ describe('telling the person at open that Feega cannot save here', () => {
 
   it('says saved with Feega, and why on hover, when a public repo keeps its work in the private copy', async () => {
     const { store } = await opened(['acme']);
-    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW), wip: WipPlace.PrivateCopy });
+    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW), autosave: freshAutosave('tree', NOW), wip: WipPlace.PrivateCopy });
 
     const body = await (await statusHandler(callOf(['acme']), { project: PROJECT })).json();
 
@@ -568,7 +598,7 @@ describe('telling the person at open that Feega cannot save here', () => {
 });
 
 describe('reopening when the only copy of the work is the private one', () => {
-  const COPY_PATH = 'org/p/1.tgz';
+  const COPY_PATH = `${ORG}/${PROJECT}/1.tgz`;
 
   async function rebuilt(saved: Partial<ReturnType<typeof emptySaved>>) {
     const w = world();
@@ -587,7 +617,7 @@ describe('reopening when the only copy of the work is the private one', () => {
   it('applies the copy on the rebuilt machine, and says it is safe for now, not for days', async () => {
     const { script, store } = await rebuilt({});
 
-    expect(script).toContain('https://memory.invalid/org/p/1.tgz');
+    expect(script).toContain(`https://memory.invalid/${COPY_PATH}`);
     expect((await store.get(PROJECT))?.autosave.savedTree).toBeNull();
     expect((await store.get(PROJECT))?.copy?.path).toBe(COPY_PATH);
   });

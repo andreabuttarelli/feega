@@ -31,6 +31,7 @@ const SAVE_OUT_ON = '1';
 const NO_HOST_PACKAGE = 'Agent37 machines refused: SANDBOX_HOST_PACKAGE must be the host tarball on the template image (/vercel/<name>.tgz), not a version from npm';
 const ARCHIVE_ORIGIN = 'https://oh.feega.app';
 const ARCHIVE_PATH = '/api/v1/cloud/sandbox/tarball';
+const DELTA_PATH = '/api/v1/cloud/sandbox/delta';
 
 export function sandboxDeps(): Deps | null {
   const providers = providersOf();
@@ -60,7 +61,8 @@ export function sandboxDeps(): Deps | null {
     spend: globalGate(),
     credential: async (row) => ({ token: await mintCredential({ sbx: row.id, org: row.orgId, sub: row.createdBy }, secret, Date.now()), expiresAtMs: Date.now() + CREDENTIAL_TTL_MS }),
     ownerAlert: (kind, text) => alertOwner(ownerAlertPort(), kind, text, Date.now()),
-    ...(kind === ProviderKind.Agent37 && { archive: { url: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${ARCHIVE_PATH}`, issue: (ask) => issueTicket({ store: ticketStore(), nowMs: Date.now(), ...ask }) } })
+    webOrigin: env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN,
+    ...(kind === ProviderKind.Agent37 && { archive: { url: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${ARCHIVE_PATH}`, deltaUrl: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${DELTA_PATH}`, issue: (ask) => issueTicket({ store: ticketStore(), nowMs: Date.now(), ...ask }) } })
   };
 
   if (env.SANDBOX_SAVE_OUT === SAVE_OUT_ON) {

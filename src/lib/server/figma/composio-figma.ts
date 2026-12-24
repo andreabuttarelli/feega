@@ -5,6 +5,10 @@ const TOOLKIT = 'figma';
 const FILE_TOOL = 'FIGMA_GET_FILE_JSON';
 const NODES_TOOL = 'FIGMA_GET_FILE_NODES';
 const VARIABLES_TOOL = 'FIGMA_GET_LOCAL_VARIABLES';
+const IMAGE_FILLS_TOOL = 'FIGMA_GET_IMAGE_FILLS';
+
+const OUTLINE_DEPTH = 2;
+const RETRY_AFTER = /retry[-_ ]?after\D{0,12}(\d+)/i;
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -23,43 +27,6 @@ const STATUS_OF_ERROR: [RegExp, number][] = [
 export type ComposioConfig = { apiKey: string; authConfigId?: string; fetcher?: typeof fetch };
 
 type Account = { id: string; alias?: string | null };
-
-type Rgba = { r: number; g: number; b: number; a?: number };
-type Paint = { type?: string; visible?: boolean; opacity?: number; color?: Rgba };
-type StyleNode = { fills?: Paint[]; effects?: unknown[]; style?: { fontFamily?: string; fontSize?: number } };
-type FileStyles = { styles?: Record<string, { name: string; styleType: string }> };
-type StyleNodes = { nodes?: Record<string, { document?: StyleNode } | null> };
-
-const OPAQUE = 1;
-
-function fillOf(node: StyleNode): Rgba | null {
-  const paint = node.fills?.find((p) => p.type === 'SOLID' && p.visible !== false && p.color);
-  if (!paint?.color) {
-    return null;
-  }
-
-  return { ...paint.color, a: (paint.color.a ?? OPAQUE) * (paint.opacity ?? OPAQUE) };
-}
-
-const STYLE_SECTIONS: Record<string, { section: string; row: (name: string, node: StyleNode) => Record<string, unknown> | null }> = {
-  FILL: { section: 'colors', row: (name, node) => (fillOf(node) ? { name, value: fillOf(node) } : null) },
-  TEXT: { section: 'typography', row: (name, node) => (node.style ? { name, font_family: node.style.fontFamily, font_size: node.style.fontSize } : null) },
-  EFFECT: { section: 'shadows', row: (name, node) => (node.effects?.length ? { name, shadows: node.effects } : null) }
-};
-
-function sectionsOf(styles: NonNullable<FileStyles['styles']>, nodes: NonNullable<StyleNodes['nodes']>): Record<string, Record<string, unknown>[]> {
-  const out: Record<string, Record<string, unknown>[]> = {};
-  for (const [id, { name, styleType }] of Object.entries(styles)) {
-    const rule = STYLE_SECTIONS[styleType];
-    const node = nodes[id]?.document;
-    const row = rule && node ? rule.row(name, node) : null;
-    if (row) {
-      (out[rule.section] ??= []).push(row);
-    }
-  }
-
-  return out;
-}
 
 export function composioFigma({ apiKey, authConfigId, fetcher = fetch }: ComposioConfig): FigmaPort {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -106,7 +73,8 @@ export function composioFigma({ apiKey, authConfigId, fetcher = fetch }: Composi
     }
     const text = out.error ?? '';
     const status = STATUS_OF_ERROR.find(([pattern]) => pattern.test(text))?.[1] ?? HTTP_BAD_REQUEST;
-    throw new FigmaPortError(text || 'Figma refused the request', status);
+    const wait = RETRY_AFTER.exec(text)?.[1];
+    throw new FigmaPortError(text || 'Figma refused the request', status, wait ? Number(wait) : undefined);
   }
 
   return {
@@ -126,16 +94,9 @@ export function composioFigma({ apiKey, authConfigId, fetcher = fetch }: Composi
         await call('DELETE', `/connected_accounts/${account.id}`);
       }
     },
-    extractStyles: async (orgId, fileKey) => {
-      const { styles = {} } = (await run(orgId, FILE_TOOL, { file_key: fileKey, response_detail: 'full' })) as FileStyles;
-      const ids = Object.keys(styles);
-      if (!ids.length) {
-        return {};
-      }
-      const { nodes = {} } = (await run(orgId, NODES_TOOL, { file_key: fileKey, ids: ids.join(','), response_detail: 'full' })) as StyleNodes;
-
-      return sectionsOf(styles, nodes);
-    },
-    localVariables: (orgId, fileKey) => run(orgId, VARIABLES_TOOL, { file_key: fileKey })
+    outline: (orgId, fileKey) => run(orgId, FILE_TOOL, { file_key: fileKey, depth: OUTLINE_DEPTH, response_detail: 'full' }),
+    nodes: (orgId, fileKey, ids) => run(orgId, NODES_TOOL, { file_key: fileKey, ids: ids.join(','), geometry: 'paths' }),
+    localVariables: (orgId, fileKey) => run(orgId, VARIABLES_TOOL, { file_key: fileKey }),
+    imageUrls: (orgId, fileKey) => run(orgId, IMAGE_FILLS_TOOL, { file_key: fileKey })
   };
 }

@@ -1,3 +1,4 @@
+import { returnPathOf } from '$lib/return-path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isEnded } from '$lib/cloud/links';
 import { randomUUID } from 'node:crypto';
@@ -46,13 +47,7 @@ function asTicket(claims: TokenClaims, now: Date, tickets: boolean | undefined):
 }
 const DEFAULT_NEXT = '/';
 
-export function safeVisitorPath(value: string | null): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) {
-    return DEFAULT_NEXT;
-  }
-
-  return value;
-}
+export const safeVisitorPath = (value: string | null): string => returnPathOf(value) ?? DEFAULT_NEXT;
 
 async function endedOf(db: SupabaseClient, session: SessionRow, input: { comments: Comment[]; mayDecide: boolean; hostOffline: boolean; now: Date }): Promise<Ended> {
   const revisions = await listRevisions(db, session.id);

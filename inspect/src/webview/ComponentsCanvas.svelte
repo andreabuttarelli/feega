@@ -10,9 +10,9 @@
   import { mountUrlOf } from './component-mount';
   import PropFields from './PropFields.svelte';
 
-  type Props = { rows: ComponentRow[]; base: string; props: ExampleProps; onopen: (row: ComponentRow) => void; onclose: () => void; changed: FilesChange | null };
+  type Props = { rows: ComponentRow[]; base: string; props: ExampleProps; onopen: (row: ComponentRow) => void; onclose: () => void; changed: FilesChange | null; generation?: number };
 
-  let { rows, base, props, onopen, onclose, changed }: Props = $props();
+  let { rows, base, props, onopen, onclose, changed, generation = 0 }: Props = $props();
 
   const ALWAYS_LIVE_WIDTH = 0;
   const LIVE_FRAMES = 40;
@@ -51,6 +51,7 @@
   snug
   liveCap={LIVE_FRAMES}
   reload={props.revision}
+  {generation}
   frameLabel={(f) => f.name}
   frameBadge={(f) => props.badgeOf(rowOf(f))}
   srcOf={(f) => mountUrlOf(base, rowOf(f), props.propsOf(rowOf(f)))}

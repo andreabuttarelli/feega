@@ -51,6 +51,18 @@ describe('attributeWrite', () => {
     expect(out.ok && out.change.after).toBe('const a = <img src="/b.jpg" alt="" />;\n');
   });
 
+  it('replaces an imported image name in src with the literal address', async () => {
+    const files = { 'a.tsx': "import logo from './logo.svg';\nconst a = <img src={logo} alt=\"\" />;\n" };
+    const out = await attributeWrite(reading(files), { file: 'a.tsx', line: 2, col: 11 }, 'src', 'https://example.com/a.png');
+    expect(out.ok && out.change.after).toBe("import logo from './logo.svg';\nconst a = <img src=\"https://example.com/a.png\" alt=\"\" />;\n");
+  });
+
+  it('still refuses a member expression in src', async () => {
+    const files = { 'a.tsx': 'const a = <img src={card.src} />;\n' };
+    const out = await attributeWrite(reading(files), { file: 'a.tsx', line: 1, col: 11 }, 'src', '/b.jpg');
+    expect(out.ok).toBe(false);
+  });
+
   it('refuses a value that comes from an expression', async () => {
     const files = { 'a.tsx': 'const a = <img src={card.src} />;\n' };
     const out = await attributeWrite(reading(files), { file: 'a.tsx', line: 1, col: 11 }, 'src', '/b.jpg');

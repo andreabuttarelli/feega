@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
 const mocks = vi.hoisted(() => ({ call: null as unknown, visitor: null as unknown, env: {} as Record<string, string | undefined> }));
@@ -54,7 +54,14 @@ const takeFrom = (db: FakeDb) => ({
 
 const open = (code: string, db: FakeDb) => enter({ url: new URL(`${APP}/mobile/enter?code=${code}`), locals: { supabase: takeFrom(db) } } as never);
 
+const HOST_OFFLINE = 503;
+
+const relay = (gone: string[] = []) => vi.stubGlobal('fetch', async (url: string) => new Response(null, { status: gone.some((sid) => url.includes(sid)) ? HOST_OFFLINE : 200 }));
+
+afterEach(() => vi.unstubAllGlobals());
+
 beforeEach(() => {
+  relay();
   mocks.call = null;
   for (const key of Object.keys(mocks.env)) {
     delete mocks.env[key];
@@ -99,38 +106,6 @@ describe('POST /api/v1/mobile/session', () => {
   });
 });
 
-const MISSING_TABLE = { message: 'relation "public.mobile_session_codes" does not exist' };
-
-const withoutMigration = (db: FakeDb): FakeDb =>
-  new Proxy(db, {
-    get: (target, key) => {
-      if (key === 'from') {
-        return (table: string) => (table === 'mobile_session_codes' ? { insert: async () => ({ error: MISSING_TABLE }) } : target.from(table));
-      }
-
-      return Reflect.get(target, key);
-    }
-  });
-
-describe('before the migration is applied', () => {
-  it('answers 503 and no link, so the phone app keeps its old way in', async () => {
-    as(ADA, withoutMigration(seed()));
-
-    const reply = await post({ host: HID });
-
-    expect(reply.status).toBe(503);
-    expect(await reply.json()).toEqual({ error: 'mobile_unavailable' });
-  });
-
-  it('says the link is gone when the table is not there to open it', async () => {
-    const failing = { rpc: async () => ({ data: null, error: MISSING_TABLE }) };
-
-    const reply = await enter({ url: new URL(`${APP}/mobile/enter?code=abc`), locals: { supabase: failing } } as never);
-
-    expect(reply.status).toBe(410);
-  });
-});
-
 const SID = 'qrstuvwxyz';
 const LATER = '2099-01-01T00:00:00Z';
 
@@ -172,6 +147,33 @@ describe('POST /api/v1/mobile/session for a running Cloud project', () => {
     expect((db.tables.mobile_session_codes as { target: string }[])[0].target).toContain('//tuvwxyzabc.');
   });
 
+  it('says the session ended when the one that replaced it never had a host (production, 24 December 2026)', async () => {
+    const db = live({ status: 'closed', closed_at: '2026-12-24T09:30:00Z' });
+    (db.tables.share_sessions as unknown[]).push(share({ id: 'tuvwxyzabc', started_at: '2026-12-24T10:00:00Z' }));
+    relay(['tuvwxyzabc']);
+
+    const reply = await post({ sid: SID });
+
+    expect(reply.status).toBe(409);
+    expect(await reply.json()).toMatchObject({ error: 'session_ended' });
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+
+  it('says the session ended when its host is gone, though its row still says live', async () => {
+    const db = live();
+    relay([SID]);
+
+    expect((await post({ sid: SID })).status).toBe(409);
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+
+  it('still hands over the link when the relay does not reply in time', async () => {
+    live();
+    vi.stubGlobal('fetch', async () => Promise.reject(new Error('timed out')));
+
+    expect((await post({ sid: SID })).status).toBe(200);
+  });
+
   it('says the session ended when nothing replaced it', async () => {
     live({ status: 'closed', closed_at: '2026-12-24T09:30:00Z' });
 
@@ -204,6 +206,38 @@ describe('the editor key of an own computer', () => {
 
     expect(row.target).not.toContain('#');
     expect(body.url.endsWith('#hk=KEY123')).toBe(true);
+  });
+});
+
+const MISSING_TABLE = { message: 'relation "public.mobile_session_codes" does not exist' };
+
+const withoutMigration = (db: FakeDb): FakeDb =>
+  new Proxy(db, {
+    get: (target, key) => {
+      if (key === 'from') {
+        return (table: string) => (table === 'mobile_session_codes' ? { insert: async () => ({ error: MISSING_TABLE }) } : target.from(table));
+      }
+
+      return Reflect.get(target, key);
+    }
+  });
+
+describe('before the migration is applied', () => {
+  it('answers 503 and no link, so the phone app keeps its old way in', async () => {
+    as(ADA, withoutMigration(seed()));
+
+    const reply = await post({ host: HID });
+
+    expect(reply.status).toBe(503);
+    expect(await reply.json()).toEqual({ error: 'mobile_unavailable' });
+  });
+
+  it('says the link is gone when the table is not there to open it', async () => {
+    const failing = { rpc: async () => ({ data: null, error: MISSING_TABLE }) };
+
+    const reply = await enter({ url: new URL(`${APP}/mobile/enter?code=abc`), locals: { supabase: failing } } as never);
+
+    expect(reply.status).toBe(410);
   });
 });
 

@@ -3,22 +3,34 @@ import { isFresh } from '$lib/cloud/links';
 import { visitorOrigin } from '$lib/server/cloud/hosts';
 import { sessionById, startSession, Visibility, type SessionRow } from '$lib/server/cloud/sessions';
 import { Audience, signToken } from '$lib/server/cloud/token';
-import { RelayView, relayViewOf } from '$lib/server/cloud/relay-probe';
+import { firstAnswering, hostIsGone, viewOfHost } from '$lib/server/cloud/hosted';
+import { RelayView } from '$lib/server/cloud/relay-probe';
+import { NEVER_HOSTED_MS } from './limits';
 import type { SharePort } from './service';
 
 const MS_PER_SECOND = 1000;
 const LIVE = 'live';
 const CLOSED = 'closed';
+const NEVER_HOSTED_READ = 200;
+const NEVER_HOSTED_CLOSED = 20;
 
 export type RelayClose = (session: SessionRow, now: Date) => Promise<void>;
 
 export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayClose): SharePort {
   return {
-    async fresh(projectId, nowMs) {
+    async hosting(projectId, nowMs, except) {
       const { data } = await db.from('share_sessions').select('id, last_seen_at, expires_at').eq('team_project_id', projectId).eq('status', LIVE).gte('expires_at', new Date(nowMs).toISOString());
-      const live = ((data ?? []) as { id: string; last_seen_at: string | null }[]).find((row) => isFresh(row.last_seen_at, new Date(nowMs)));
+      const seen = ((data ?? []) as { id: string; last_seen_at: string | null }[]).filter((row) => row.id !== except && isFresh(row.last_seen_at, new Date(nowMs)));
 
-      return live?.id ?? null;
+      return firstAnswering(secret)(seen.map((row) => row.id));
+    },
+
+    async neverHosted(nowMs) {
+      const { data } = await db.from('share_sessions').select('id, team_project_id').eq('status', LIVE).is('last_seen_at', null).lt('started_at', new Date(nowMs - NEVER_HOSTED_MS).toISOString()).order('started_at', { ascending: true }).limit(NEVER_HOSTED_READ);
+      const cloud = ((data ?? []) as { id: string; team_project_id: string | null }[]).filter((row) => row.team_project_id !== null).slice(0, NEVER_HOSTED_CLOSED);
+      const gone = await Promise.all(cloud.map((row) => hostIsGone(secret, row.id)));
+
+      return cloud.filter((_row, index) => gone[index]).map((row) => row.id);
     },
 
     async visitors(sid, exceptUserId) {
@@ -57,11 +69,11 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
     },
 
     async closed(sid) {
-      return (await relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch })) === RelayView.Closed;
+      return (await viewOfHost(secret, sid)) === RelayView.Closed;
     },
 
     async hostUp(sid) {
-      return (await relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch })) !== RelayView.HostMissing;
+      return (await viewOfHost(secret, sid)) !== RelayView.HostMissing;
     },
 
     hostToken: ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host }, secret)

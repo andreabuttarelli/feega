@@ -1,3 +1,4 @@
+import { GradientKind, type GradientStop, type SvgGradient } from '../design-paste/design-node';
 import { numberOf } from '@feega/live-edit/known-values';
 import type { Matrix, Paint, Rgba } from './clipboard';
 import type { Vec } from './vector-network';
@@ -47,38 +48,33 @@ function radial(paint: Paint, size: Vec, colour: Colour): string {
   return `radial-gradient(${rx}px ${ry}px at ${rounded(centre.x * size.x, PX_DIGITS)}px ${rounded(centre.y * size.y, PX_DIGITS)}px, ${stops.join(', ')})`;
 }
 
-type Named = (attribute: string) => string;
 type Hex = (c: Rgba) => string;
 
-const OPAQUE = 1;
-
-function stopsOf(paint: Paint, hex: Hex, named: Named): string[] {
-  return (paint.stops ?? []).map((s) => {
-    const alpha = rounded(s.color.a * (paint.opacity ?? OPAQUE), PX_DIGITS);
-    const fade = alpha < OPAQUE ? ` ${named('stop-opacity')}="${alpha}"` : '';
-    return `<stop offset="${rounded(s.position, PX_DIGITS)}" ${named('stop-color')}="${hex(s.color)}"${fade} />`;
-  });
+function stopsOf(paint: Paint, hex: Hex): GradientStop[] {
+  return (paint.stops ?? []).map((s) => ({ offset: rounded(s.position, PX_DIGITS), colour: hex(s.color), opacity: rounded(s.color.a * (paint.opacity ?? 1), PX_DIGITS) }));
 }
 
-function svgLinear(paint: Paint, size: Vec, id: string, hex: Hex, named: Named): string[] {
+function svgLinear(paint: Paint, size: Vec, hex: Hex): SvgGradient {
   const toBox = inverse(paint.transform!);
   const [start, end] = [toBox({ x: 0, y: CENTRE }), toBox({ x: 1, y: CENTRE })].map((p) => ({ x: rounded(p.x * size.x, PX_DIGITS), y: rounded(p.y * size.y, PX_DIGITS) }));
-  return [`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}">`, ...stopsOf(paint, hex, named).map((s) => `  ${s}`), '</linearGradient>'];
+  const attributes: [string, string][] = [['gradientUnits', 'userSpaceOnUse'], ['x1', String(start.x)], ['y1', String(start.y)], ['x2', String(end.x)], ['y2', String(end.y)]];
+  return { kind: GradientKind.Linear, attributes, stops: stopsOf(paint, hex) };
 }
 
-function svgRadial(paint: Paint, size: Vec, id: string, hex: Hex, named: Named): string[] {
+function svgRadial(paint: Paint, size: Vec, hex: Hex): SvgGradient {
   const toBox = inverse(paint.transform!);
   const centre = toBox({ x: CENTRE, y: CENTRE });
   const reach = (p: Point) => Math.hypot((toBox(p).x - centre.x) * size.x, (toBox(p).y - centre.y) * size.y);
   const [rx, ry] = [reach({ x: 1, y: CENTRE }), reach({ x: CENTRE, y: 1 })];
   const [cx, cy] = [rounded(centre.x * size.x, PX_DIGITS), rounded(centre.y * size.y, PX_DIGITS)];
   const squash = rx ? rounded(ry / rx, PX_DIGITS) : 1;
-  return [`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${rounded(rx, PX_DIGITS)}" gradientTransform="translate(${cx} ${cy}) scale(1 ${squash}) translate(${-cx} ${-cy})">`, ...stopsOf(paint, hex, named).map((s) => `  ${s}`), '</radialGradient>'];
+  const attributes: [string, string][] = [['gradientUnits', 'userSpaceOnUse'], ['cx', String(cx)], ['cy', String(cy)], ['r', String(rounded(rx, PX_DIGITS))], ['gradientTransform', `translate(${cx} ${cy}) scale(1 ${squash}) translate(${-cx} ${-cy})`]];
+  return { kind: GradientKind.Radial, attributes, stops: stopsOf(paint, hex) };
 }
 
-const SVG_GRADIENTS: Record<string, (paint: Paint, size: Vec, id: string, hex: Hex, named: Named) => string[]> = { [LINEAR]: svgLinear, [RADIAL]: svgRadial };
+const SVG_GRADIENTS: Record<string, (paint: Paint, size: Vec, hex: Hex) => SvgGradient> = { [LINEAR]: svgLinear, [RADIAL]: svgRadial };
 
-export const svgGradientOf = (paint: Paint, size: Vec, id: string, hex: Hex, named: Named) => SVG_GRADIENTS[paint.type](paint, size, id, hex, named);
+export const svgGradientOf = (paint: Paint, size: Vec, hex: Hex) => SVG_GRADIENTS[paint.type](paint, size, hex);
 
 const GRADIENTS: Record<string, (paint: Paint, size: Vec, colour: Colour) => string> = { [LINEAR]: linear, [RADIAL]: radial };
 

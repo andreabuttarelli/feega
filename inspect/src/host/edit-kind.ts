@@ -8,6 +8,7 @@ const EDIT_KIND_OF: Partial<Record<ToHost, EditKind>> = {
   [ToHost.DesignApply]: EditKind.Style,
   [ToHost.DriftLink]: EditKind.Style,
   [ToHost.FigmaApply]: EditKind.Style,
+  [ToHost.PenpotApply]: EditKind.Style,
   [ToHost.SaveVariable]: EditKind.Style,
   [ToHost.Font]: EditKind.Style,
   [ToHost.FontReplace]: EditKind.Style,

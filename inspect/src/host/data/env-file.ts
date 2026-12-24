@@ -50,8 +50,12 @@ export async function fileVars(root: string): Promise<Record<string, string>> {
   return Object.assign({}, ...files.map(parseEnv));
 }
 
+export async function projectVars(root: string, host: HostEnv = process.env): Promise<Record<string, string>> {
+  return { ...(await fileVars(root)), ...cloudVarsOf(host) };
+}
+
 export async function envOf(root: string, host: HostEnv = process.env): Promise<Env> {
-  const vars = { ...(await fileVars(root)), ...cloudVarsOf(host) } as Record<string, string>;
+  const vars = await projectVars(root, host);
 
   function value(name: string): string {
     const found = vars[name];

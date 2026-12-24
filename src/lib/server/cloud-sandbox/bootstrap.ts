@@ -3,7 +3,7 @@ import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { EDITOR_FIRST, SHARE_FAILED, SHARE_LIVE, SITE_SETTLED } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
-import { findPrunes } from './project-paths';
+import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
 export enum Stage {
   Installing = 'installing',
@@ -18,8 +18,12 @@ export const ADAPTER_DIR = '/vercel/feega-adapters';
 export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 
 export const STAGE_FILE = '/vercel/.feega-stage';
-const BASELINE_FILE = '/vercel/.feega-baseline';
+export const BASELINE_FILE = '/vercel/.feega-baseline';
 export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
+const FILES_FILE = '/vercel/.feega-files';
+export const NOT_FETCHED = 'none';
+export const PRIVATE_FILE = '/vercel/.feega-private.tgz';
+export const PRIVATE_LIST = '/vercel/.feega-private.list';
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -29,6 +33,16 @@ const HOST_MARK = `${HOST_DIR}/.package`;
 const HOST_ENTRY = `${HOST_DIR}/node_modules/feega/cli.cjs`;
 const HOST_PID = '/vercel/feega.pid';
 const HOST_LOG = '/vercel/feega.log';
+export const MARKS_FILE = '/vercel/.feega-marks';
+const USUAL_FILE = '/vercel/.feega-usual';
+const USUAL_KEPT = 5;
+const MARKS_ENV = 'FEEGA_MARKS_FILE';
+const MARK_FN = `mark() { echo "$1 $(( $(date +%s%N) / 1000000 ))" >> ${MARKS_FILE}; }`;
+
+export enum OpenKind {
+  First = 'first',
+  Reopen = 'reopen'
+}
 const BOOT_LOG = '/vercel/boot.log';
 const REPO_ARCHIVE = '/vercel/repo.tgz';
 export const OLD_ARCHIVE = '/vercel/old-base.tgz';
@@ -39,7 +53,7 @@ const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
 const APP_FILE = '/vercel/.feega-app';
 const ENV_REPORT = '/vercel/.feega-env';
-const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
+export const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
 const MAX_ENV_REPORT_BYTES = 400;
 const ENV_SEARCH_DEPTH = 5;
 const STOP_WAIT_HALF_SECONDS = 20;
@@ -166,6 +180,7 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
     `cd ${APP_DIR}`,
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
+    `export ${MARKS_ENV}=${MARKS_FILE}`,
     ...appExport(appDir, hint),
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
     `echo $! > ${HOST_PID}`
@@ -176,7 +191,10 @@ export const lastRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG} ${HOST
 
 export function hostRestart(appDir: string | null, hint: string | null = null): string {
   return [
-    `rm -f ${HOST_LOG}`,
+    MARK_FN,
+    `rm -f ${HOST_LOG} ${MARKS_FILE}`,
+    'mark begin',
+    `mark ${OpenKind.Reopen}`,
     `if [ -f ${HOST_PID} ]; then`,
     `  kill "$(cat ${HOST_PID})" 2>/dev/null || true`,
     `  for i in $(seq 1 ${STOP_WAIT_HALF_SECONDS}); do kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 0.5; done`,
@@ -184,7 +202,8 @@ export function hostRestart(appDir: string | null, hint: string | null = null): 
     '  true',
     'fi',
     `rm -f ${HOST_PID}`,
-    hostScript(appDir, hint)
+    hostScript(appDir, hint),
+    `( trap '' HUP; ${usualScript(OpenKind.Reopen)} ) > /dev/null 2>&1 &`
   ].join('\n');
 }
 
@@ -221,6 +240,15 @@ export function fetchLine(repo: string, sha: string, archive: Archive | null, fi
 
   return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${file} "${url}?repo=${repo}&sha=${sha}"`;
 }
+
+export function deltaFetchLine({ repo, from, to, ticket, url, file }: { repo: string; from: string; to: string; ticket: string; url: string; file: string }): string {
+  const target = plain(ARCHIVE_URL, url, 'delta url');
+  const bearer = plain(TICKET, ticket, 'delta ticket');
+
+  return `curl -fsSL -H "Authorization: Bearer ${bearer}" -o ${file} "${target}?repo=${repo}&from=${from}&to=${to}"`;
+}
+
+export const unpackPrivate = (): string => `if [ -f ${PRIVATE_FILE} ]; then tar xzf ${PRIVATE_FILE} -C ${APP_DIR} || true; rm -f ${PRIVATE_FILE}; fi`;
 
 export function dropLoopLinks(dir: string): string {
   const own = 'case "$(cd "$(dirname "$link")" && pwd -P)/" in "$(readlink -f "$link")"/*) rm -f "$link";; esac';
@@ -325,6 +353,10 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `last_error() { grep -v '^[[:space:]]*$' ${BOOT_LOG} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
     `host_line() { { grep -h 'feega:' ${HOST_LOG} || tail -n 3 ${HOST_LOG}; } 2>/dev/null | ${NO_COLOR} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS}; }`,
     'step() { STEP=$1; echo "boot: $1"; }',
+    MARK_FN,
+    `rm -f ${MARKS_FILE}`,
+    'mark begin',
+    `mark ${OpenKind.First}`,
     `trap 'echo "${FAILED_PREFIX}$STEP:$(last_error)" > ${STAGE_FILE}' ERR`,
     `echo ${Stage.Installing} > ${STAGE_FILE}`,
     `mkdir -p ${APP_DIR} ${HOST_DIR}`,
@@ -335,6 +367,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     fetchLine(name, commit, archive),
     `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
     `rm -f ${REPO_ARCHIVE}`,
+    unpackPrivate(),
     dropLoopLinks(APP_DIR),
     seedEnv(),
     'git init -q',
@@ -345,6 +378,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     bunInstall(),
     `touch ${BASELINE_FILE}`,
     ...restoreOf(name, restore),
+    `touch ${FILES_FILE}`,
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
     hostScript(appDir, appHint),
@@ -352,7 +386,8 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
     `( ${machineMadeScript()} )`,
     `${readyStage()} > ${STAGE_FILE}`,
-    `( trap '' HUP; ${lockfilesMadeScript()} ) > /dev/null 2>&1 &`
+    `( trap '' HUP; ${lockfilesMadeScript()} ) > /dev/null 2>&1 &`,
+    `( trap '' HUP; ${usualScript(OpenKind.First)} ) > /dev/null 2>&1 &`
   ].join('\n');
 }
 
@@ -437,12 +472,22 @@ export function appOf(output: string): AppStatus | null {
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
+const WORKING_PATHS = [APP_DIR, HOST_DIR, '/vercel/boot.log', '/vercel/feega.log', STAGE_FILE];
+const BUSY_WINDOW_MINUTES = 2;
+
+export const busyProbe = (): string => `boot_silence() { if [ -n "$(find ${WORKING_PATHS.join(' ')} -mmin -${BUSY_WINDOW_MINUTES} -print -quit 2>/dev/null)" ]; then echo busy; else echo silent; fi; }; boot_silence`;
+
+export const filesGuard = (): string => `{ [ -f ${FILES_FILE} ] || [ -f ${MACHINE_MADE_FILE} ] || grep -q '^boot: ${Step.Start}$' ${BOOT_LOG} 2>/dev/null || grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; }`;
+
+export const filesProbe = (): string => `${filesGuard()} || echo ${NOT_FETCHED}`;
+
 export const holdsWorkProbe = (): string => `git -C ${APP_DIR} rev-parse --is-inside-work-tree`;
 
 export function changesProbe(): string {
   const pruned = findPrunes(APP_DIR);
 
   return [
+    `${filesGuard()} || { echo 0; exit 0; }`,
     `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
     `cd ${APP_DIR}`,
     `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
@@ -462,6 +507,55 @@ export function machineMadeScript(): string {
     `  rel="\${file#${APP_DIR}/}"`,
     `  grep -qxF "$rel" ${RESTORED_FILE} 2>/dev/null || echo "$(git hash-object "$file") $rel"`,
     `done > ${MACHINE_MADE_FILE}`
+  ].join('\n');
+}
+
+const OPEN_FACTS = String.raw`
+const fs = require("fs");
+const [marksFile, usualFile, kind, mode] = process.argv.slice(1);
+const text = (file) => { try { return fs.readFileSync(file, "utf8"); } catch { return ""; } };
+const marks = {};
+let seen = false;
+for (const line of text(marksFile).split("\n")) {
+  const [name, at] = line.split(" ");
+  if (name === "begin") { for (const key of Object.keys(marks)) delete marks[key]; marks.begin = Number(at); continue; }
+  if (name && Number(at) > 0) marks[name] = Number(at);
+}
+if (mode === "record") {
+  const { begin, host, install, installed, site } = marks;
+  if (!begin || !host || !site) process.exit(0);
+  const open = { files: host - begin, starting: site - (installed ?? host) };
+  if (install && installed) open.installing = installed - install;
+  const lines = text(usualFile).split("\n").filter(Boolean);
+  lines.push(JSON.stringify(open));
+  fs.writeFileSync(usualFile, lines.slice(-USUAL_KEPT).join("\n") + "\n");
+}
+`;
+
+export function recordScript(kind: OpenKind): string {
+  const script = OPEN_FACTS.replace('USUAL_KEPT', String(USUAL_KEPT));
+
+  return `node -e '${script}' ${MARKS_FILE} ${USUAL_FILE}-${kind} ${kind} record`;
+}
+
+export function usualScript(kind: OpenKind): string {
+  return [
+    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null && break; sleep ${READY_POLL_SECONDS}; done`,
+    `grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null || exit 0`,
+    'sleep 0.2',
+    recordScript(kind)
+  ].join('\n');
+}
+
+export function openingProbe(): string {
+  return [
+    `if grep -q '^${OpenKind.First} ' ${MARKS_FILE} 2>/dev/null; then KIND=${OpenKind.First}; else KIND=${OpenKind.Reopen}; fi`,
+    `if grep -q 'feega: editing' ${HOST_LOG} 2>/dev/null; then echo host=1; else echo host=0; fi`,
+    `if grep -q 'feega: dependencies installed' ${HOST_LOG} 2>/dev/null; then echo install=done; elif grep -q 'Installing dependencies' ${HOST_LOG} 2>/dev/null; then echo install=active; else echo install=none; fi`,
+    `if grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo site=1; else echo site=0; fi`,
+    `grep -E '^(begin|first|reopen|host|install|installed|site) ' ${MARKS_FILE} 2>/dev/null | sed 's/^/mark /'`,
+    `tail -n ${USUAL_KEPT} ${USUAL_FILE}-$KIND 2>/dev/null | sed 's/^/usual /'`,
+    'true'
   ].join('\n');
 }
 
@@ -525,7 +619,14 @@ export function parseFailure(stored: string): Failure {
   return at < 0 ? { stage: stored, reason: '' } : { stage: stored.slice(0, at), reason: stored.slice(at + 1) };
 }
 
-export const storeFailure = ({ stage, reason }: Failure): string => (reason ? `${stage}:${reason}` : stage);
+const STORED_CHARS = 60;
+const OWN_NAME = /^feega: /;
+
+export function storeFailure({ stage, reason }: Failure): string {
+  const whole = reason ? `${stage}:${reason}` : stage;
+
+  return whole.length <= STORED_CHARS ? whole : `${stage}:${reason.replace(OWN_NAME, '')}`.slice(0, STORED_CHARS);
+}
 
 export function stageOf(output: string): Stage | null {
   const text = output.trim();

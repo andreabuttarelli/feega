@@ -117,6 +117,18 @@
       "start": "Start project",
       "note": "Nothing is created on GitHub until you choose Save to GitHub in the editor."
     },
+    "home": {
+      "ownDevice": "own device",
+      "make": "Make something",
+      "emptyTitle": "nothing here yet",
+      "emptyLead": "Say what you want to make. Feego starts it for you.",
+      "makeButton": "make something",
+      "lockedTitle": "your projects, on your phone",
+      "lockedLead": "Feega Cloud keeps them on, even with your computer closed.",
+      "getCloud": "get Feega Cloud",
+      "useOwnDevice": "use your own device",
+      "openRepo": "open a project from GitHub"
+    },
     "projects": {
       "title": "Projects",
       "empty": "No projects yet. Start with new project.",
@@ -128,7 +140,9 @@
       "desktopOnly": "Opens on your computer",
       "openDesktop": "Open on your computer",
       "envVars": "Keys",
-      "copyLive": "Copy share link"
+      "copyLive": "Copy share link",
+      "carryReady": "Your work is ready here",
+      "carryPro": "Go Pro to open it"
     },
     "download": {
       "title": "Feega runs on your computer",

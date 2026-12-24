@@ -5,18 +5,20 @@ import { dirname, join } from 'node:path';
 import type { BaseEntry } from '../collect';
 import type { GithubSave } from '../github-write';
 import type { Entry } from '../save-out';
+import { Visibility } from '../visibility';
 
 const AUTHOR = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 const NO_SHA = '0'.repeat(40);
 const TRUNK = 'main';
 const MAX_BYTES = 100_000_000;
 
-export type GitHub = GithubSave & {
+export type GitHub = GithubSave & Required<Pick<GithubSave, 'matchingRefs' | 'commitInfo' | 'readBlob'>> & {
   dir: string;
   push: (files: Record<string, string | Buffer | null>, message?: string) => string;
   show: (commit: string, path: string) => Buffer | null;
   paths: (commit: string) => string[];
   head: (ref?: string) => string;
+  branches: () => string[];
   fail: { baseEntries: boolean };
   discard: () => void;
 };
@@ -44,7 +46,7 @@ export function gitGithub(): GitHub {
 
   const fail = { baseEntries: false };
 
-  const api: GithubSave = {
+  const api: GithubSave & Required<Pick<GithubSave, 'matchingRefs' | 'commitInfo' | 'readBlob'>> = {
     baseEntries: async (_repo, commit) => {
       if (fail.baseEntries) {
         throw new Error('GitHub is down');
@@ -67,9 +69,21 @@ export function gitGithub(): GitHub {
     },
     commit: async (_repo, made) => text(['commit-tree', made.tree, '-p', made.parent, '-m', made.message]),
     moveRef: async (_repo, ref, sha) => void git(['update-ref', ref, sha]),
+    matchingRefs: async (_repo, prefix) =>
+      text(['for-each-ref', '--format=%(refname) %(objectname)', `${prefix}*`])
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => ({ ref: line.split(' ')[0], sha: line.split(' ')[1] })),
+    readBlob: async (_repo, sha) => git(['cat-file', 'blob', sha]).toString('base64'),
+    commitInfo: async (_repo, sha) => {
+      const [seconds, parent] = text(['log', '-1', '--format=%ct %P', sha]).split(' ');
+
+      return { atMs: Number(seconds) * 1000, parent: parent || null };
+    },
     defaultBranch: async () => TRUNK,
-    createRef: refused,
-    updateRef: refused,
+    visibility: async () => Visibility.Private,
+    createRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
+    updateRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
     isMerged: refused,
     deleteRef: refused,
     findPull: refused,
@@ -89,6 +103,7 @@ export function gitGithub(): GitHub {
     dir,
     fail,
     discard: () => rmSync(dir, { recursive: true, force: true }),
+    branches: () => text(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n'),
     head: (ref = TRUNK) => text(['rev-parse', ref]),
     show: (commit, path) => {
       try {

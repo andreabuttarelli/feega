@@ -76,7 +76,9 @@ If Feega saves you a trip to the code, a star helps others find it.
 Thanks to everyone who has shipped a fix or a feature:
 
 - [@Francesco215](https://github.com/Francesco215): `.deb` package so the desktop app starts on Ubuntu 24.04 ([#3183](https://github.com/andreabuttarelli/feega/pull/3183))
+- [@ElGaleon](https://github.com/ElGaleon): the first Penpot import ([#4361](https://github.com/andreabuttarelli/feega/pull/4361))
 - [@Jacky-Yeeo](https://github.com/Jacky-Yeeo): Orca plugin on Windows and in Simplified Chinese ([#3238](https://github.com/andreabuttarelli/feega/pull/3238), [#3239](https://github.com/andreabuttarelli/feega/pull/3239))
+- [@efekamak](https://github.com/efekamak): fixes for Windows and for editing ([#4604](https://github.com/andreabuttarelli/feega/pull/4604), [#4602](https://github.com/andreabuttarelli/feega/pull/4602), [#4600](https://github.com/andreabuttarelli/feega/pull/4600), [#4599](https://github.com/andreabuttarelli/feega/pull/4599), [#4596](https://github.com/andreabuttarelli/feega/pull/4596))
 
 And to the people whose feedback shaped Feega:
 
@@ -85,6 +87,7 @@ And to the people whose feedback shaped Feega:
 - [@lestolo](https://github.com/lestolo): hands-on feedback on monorepos, multi-repo workspaces, worktrees and agent setups, which led to workspaces and agent import
 - [@cvqprs](https://github.com/cvqprs): reported the login toggle label, the AI slop checker stuck state and the template preview ([#3559](https://github.com/andreabuttarelli/feega/issues/3559), [#3558](https://github.com/andreabuttarelli/feega/issues/3558), [#3557](https://github.com/andreabuttarelli/feega/issues/3557))
 - [@venx-ecosystem](https://github.com/venx-ecosystem): reported agents missing on Windows and proposed the session handoff prompt ([#3429](https://github.com/andreabuttarelli/feega/issues/3429), [#3430](https://github.com/andreabuttarelli/feega/issues/3430))
+- [@dev_exe_mv](https://x.com/dev_exe_mv): tested Feega in depth and privately reported a reflected XSS, an unchecked Host header and the start regressions of 0.8 ([#3987](https://github.com/andreabuttarelli/feega/pull/3987), [#3990](https://github.com/andreabuttarelli/feega/pull/3990), [#3988](https://github.com/andreabuttarelli/feega/pull/3988), [#3997](https://github.com/andreabuttarelli/feega/pull/3997))
 
 ## License
 

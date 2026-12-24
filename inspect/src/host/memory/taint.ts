@@ -7,6 +7,7 @@ const SOURCES: Source[] = [
   { kind: 'fetch', read: 'the web' },
   { title: /\bmcp__(?!feega__)/, read: 'an app through MCP' },
   { title: /feega_(run_app_tool|app_tools)/, read: 'a connected app' },
+  { title: /feega_penpot/, read: 'a Penpot file' },
   { kind: 'execute', title: /\b(curl|wget|http)|\bgh (issue|pr|api|run)\b/, read: 'the network from a shell' }
 ];
 

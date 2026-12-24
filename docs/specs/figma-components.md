@@ -5,10 +5,11 @@ Importing from Figma brings real components, not flattened markup. Tokens import
 ## Status
 - Core: `packages/figma-components`, framework free, no app imports. Reads the Figma REST file JSON
   into a tree that keeps components, emits React (tsx) and Svelte 5, matches existing components.
-- Host: `inspect/src/host/figma-components.ts`, behind `feegaInspect.figmaComponents` (default off).
-  Not yet reachable from a command or the UI. Vectors are inline SVG, gradients are CSS, Link maps
-  property names and values (proposed, confirmed by the person, stored in the link). Image fills are
-  reported, not downloaded: that needs the Figma connection (PR 2).
+- Host: `inspect/src/host/figma-components.ts`, behind `feegaInspect.figmaComponents` (default on).
+  Reached from Import from Figma: `/api/v1/figma/components` reads the file through the team connection,
+  the dialog lists Tokens and Components, Link maps property names and values (proposed, edited and
+  confirmed by the person, stored in the link). Image fills are downloaded into the project's public
+  folder. One write, one undo. A component is added to the page from the Components list.
 ## The tree
 `DesignComponent`: props (variant, boolean, text, swap), variants (axis values + root box), nodes
 (box, text, instance with overrides and swaps, slot). Values keep a token reference next to the literal
@@ -35,6 +36,17 @@ the same `[property, value]` declaration shape, so a Penpot reader can produce `
 Each imported component becomes a Board component frame: default variant as the frame, other variants
 in a grid beside it, bound to the emitted file so an edit in either place lands in the same source.
 
+## Screens
+Top-level frames of at least 320x480 are screens, grouped by name without device words (Home / Desktop,
+Home - Phone). Width classes: desktop 1024+, tablet 600+, phone below. One screen can become a page or
+a board, never both. One page tree (`page-read.ts`) feeds both emitters.
+- Page: SvelteKit `src/routes/<slug>/+page.svelte`, Next `app/<slug>/page.tsx`, Vite `src/pages/<Name>`.
+  Sizes of one screen merge by layer name into one responsive page (desktop base, tablet and phone as
+  `max-width` media queries). Frames that do not match are not merged, the largest is used and a warning says so.
+- Board: one frame item per size, fixed size, importing the same component files, plus a component item per
+  generated component. Written as files under `.feega/boards/<slug>`, in the same write as everything else.
+- Known gaps: text overridden in an instance without a text property is lost, absolute layouts stay absolute.
+
 ## UI steps
 1. Import dialog (existing Figma import dialog, new Components tab): list found components with a
    preview, state "Add" or "Link to Button" per row, warnings listed under the row.
@@ -53,8 +65,17 @@ layers) as proposed edits the user accepts. The agent never writes without the r
 4. Boards component frames.
 5. Agent tools for names and clean up. 6. Penpot reader, after #4361 lands.
 
-## What the Penpot PR must provide
+## Penpot
 
-A reader producing `DesignFile` (`src/tree.ts`): components with props, variants as axis values plus a
-root `BoxNode`, instances with props and swaps, `Value` literals with an optional token `ref`, vector
-paths as SVG path data. Whatever Penpot lacks becomes a warning.
+Reader: `inspect/src/host/penpot/penpot-components.ts` turns the `data.components` of a Penpot file
+into a `DesignFile`. Components sharing a `variantId` become one component, each `variantProperties`
+name an axis. Each main board is drawn by `penpot-scene` (the same CSS the board paste writes), then
+mapped to the tree. `planDesign` in `import-plan.ts` takes a `DesignFile`, so Figma and Penpot share
+the emitters, matching and links. Behind the same flag, not yet reachable from the UI.
+
+- Token refs: Penpot values link to project tokens by value, as a Figma value without a variable does.
+- Not yet: instances of other components (drawn inline), boolean, text and swap props, `appliedTokens`.
+- The variant fields are read as Penpot's component schema names them (`variantId`,
+  `variantProperties`); not yet checked against a real Penpot with variants.
+- UI join: after the redesigned import dialog lands, a Penpot Components tab calls
+  `proposePenpotComponents` and `applyComponents` with the file the Penpot host has open.

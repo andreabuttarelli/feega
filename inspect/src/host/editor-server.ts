@@ -11,6 +11,7 @@ import { FeegaServer, feegaHeaders } from './feega-server';
 import { panelHtml, type PanelTheme } from './panel-html';
 import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
+import { approverOf, Place, standingOf as visitorStanding } from './share/standing';
 import { serveLanding, type Landing } from './landing-server';
 import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
 import { fileStorage, openBook, phoneBookPath, type BookStorage } from './phone/device-book';
@@ -84,7 +85,7 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED, place: Place = Place.Computer): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const early: HostMessage[] = [];
@@ -157,7 +158,9 @@ export async function editorServer(webview: string, port: number, origin = Socke
     }
     const { visitor } = known;
 
-    return gate.check(visitor, message as { kind?: string }).ok ? { ...message, by: authorOf(visitor) } : null;
+    const standing = visitorStanding(visitor, place);
+
+    return gate.check(visitor, message as { kind?: string }, standing).ok ? { ...message, by: authorOf(visitor, approverOf(standing)) } : null;
   };
 
   const adopt = (socket: Peer, context: string | string[] | undefined) => {

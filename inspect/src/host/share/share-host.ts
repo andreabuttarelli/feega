@@ -8,6 +8,7 @@ import { snapshotOf } from './snapshot';
 import type { PeerRuntime } from './p2p/runtime';
 import type { Transport } from './p2p/transport';
 import type { HostAnswers } from './host-answers';
+import type { Place } from './standing';
 
 export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'removeMember' | 'cloudPlan' | 'heartbeat' | 'profileName' | 'hostTicket'>;
 
@@ -22,6 +23,7 @@ export type ShareHostDeps = {
   onEnded?: (id: string, why: Ended) => void;
   answers?: HostAnswers;
   peers?: () => Promise<PeerRuntime | null>;
+  place?: Place;
   onTransport?: (id: string, transport: Transport) => void;
 };
 
@@ -42,7 +44,7 @@ const ZIP_TYPE = 'application/zip';
 const TEAM_MEMBER_ROLE = VisitorRole.Editor;
 const API_ROLES: Record<Role, VisitorRole> = { viewer: VisitorRole.Viewer, editor: VisitorRole.Editor, client: VisitorRole.Client };
 
-export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, onPresence, onAgents, onEnded, answers, peers, onTransport }: ShareHostDeps): ShareControl {
+export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT_MS, place, onPresence, onAgents, onEnded, answers, peers, onTransport }: ShareHostDeps): ShareControl {
   const held = new Map<string, ShareClient>();
   const beats = new Map<string, ReturnType<typeof setInterval>>();
 
@@ -72,6 +74,7 @@ export function shareHost({ api, relayUrl, webUrl, send, heartbeatMs = HEARTBEAT
       visitorOrigin: new URL(session.url).origin,
       answers,
       peers: runtime,
+      place,
       onTransport: (transport) => onTransport?.(session.id, transport),
       webUrl,
       hostName,

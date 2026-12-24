@@ -33,6 +33,12 @@ Feega Cloud opens a project in a remote sandbox on every device, a computer or a
 
 When the sandbox is not available, for example because of a usage limit or maintenance, the project opens in the browser as before. To choose, add `?runtime=browser` to the project address to run in the browser, or `?runtime=sandbox` to run in the sandbox.
 
+When your team reaches its usage limit while a machine is running, the editor says so ten minutes ahead and the machine sleeps after Feega saves your work. The project page explains why it stopped when you come back.
+
+If the connection drops, the editor says **You are not connected** and takes no edits until it is back. If the project went to sleep meanwhile, coming back to the tab opens it again on the same page. A tab nobody touches stays asleep and shows **Open again**. Edits that were on their way when the connection dropped are listed, so you can check them.
+
+**Save to GitHub** and **Open pull request** are in the **Changes** tab, and under **more** on a phone. A red bar at the top says when your work is not saved, and why.
+
 ## Restart the app
 
 Click the status dot left of the address bar, the same menu as in the editor on your computer:

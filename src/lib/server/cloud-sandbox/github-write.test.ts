@@ -63,6 +63,27 @@ describe('github write port', () => {
     expect(seen).toHaveLength(1);
   });
 
+  it('moves a carry-on ref the same way, and still never a branch or a pull ref', async () => {
+    const { seen, port } = api(() => ({ status: 200 }));
+    await port.moveRef('acme/site', 'refs/feega/carry/3f2a9c10-b7d1e2f3', 'c1');
+
+    expect(seen[0]).toMatchObject({ method: 'PATCH', path: '/repos/acme/site/git/refs/feega/carry/3f2a9c10-b7d1e2f3', body: { sha: 'c1', force: true } });
+    expect(await refusedWith(port.moveRef('acme/site', 'refs/pull/1/head', 'c1'))).toBe(GithubRefusal.Other);
+  });
+
+  it('lists the refs under a prefix with the commit each points at', async () => {
+    const { seen, port } = api(() => ({ status: 200, body: [{ ref: 'refs/feega/carry/3f2a9c10-b7d1e2f3', object: { sha: 'c1' } }] }));
+
+    expect(await port.matchingRefs!('acme/site', 'refs/feega/carry/3f2a9c10-')).toEqual([{ ref: 'refs/feega/carry/3f2a9c10-b7d1e2f3', sha: 'c1' }]);
+    expect(seen[0]).toMatchObject({ method: 'GET', path: '/repos/acme/site/git/matching-refs/feega/carry/3f2a9c10-' });
+  });
+
+  it('reads when a commit was made and what it sits on', async () => {
+    const { port } = api(() => ({ status: 200, body: { committer: { date: '2026-12-23T18:00:00Z' }, parents: [{ sha: 'b1' }] } }));
+
+    expect(await port.commitInfo!('acme/site', 'c1')).toEqual({ atMs: Date.UTC(2026, 11, 23, 18), parent: 'b1' });
+  });
+
   it('creates the autosave ref when it does not exist yet', async () => {
     const { seen, port } = api((method) => (method === 'PATCH' ? { status: 422, body: { message: 'Reference does not exist' } } : { status: 201 }));
     await port.moveRef('acme/site', 'refs/feega/autosave/x', 'c1');
