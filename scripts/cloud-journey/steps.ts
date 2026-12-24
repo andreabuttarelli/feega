@@ -139,6 +139,22 @@ const autosaveRefs = (stage: Stage): string => {
   return repo.visibility === 'public' ? archiveOf(stage.projectId) : refs;
 };
 
+const SETTLE_PROBE = [
+  'date',
+  'ls -la --time-style=full-iso /vercel/.feega-settled* /vercel/.feega-settle.* /vercel/.feega-credential 2>&1',
+  "ps aux | grep -E 'settle|feega' | grep -v grep | head | sed -E 's/[A-Za-z0-9._~+\\/=-]{28,}/<redacted>/g'",
+  "cd /vercel/app && find . -path ./node_modules -prune -o -type f -newer /vercel/.feega-settled -printf '%TT %p\\n' 2>&1 | grep -v '^[0-9:.]* ./.git/' | head -20",
+  "pid=$(pgrep -f feega-settle.sh | head -1); token=$(sed -n 's/.*\"token\":\"\\([^\"]*\\)\".*/\\1/p' /vercel/.feega-credential); echo \"settle pid $pid, token chars ${#token}\"; tr '\\0' '\\n' < /proc/$pid/environ | grep -c '^FEEGA_SHARE_URL=' | sed 's/^/share url set: /'"
+].join('; ');
+
+async function settleProbe(stage: Stage): Promise<string> {
+  const row = sandboxOf(stage.projectId);
+  const box = row ? await boxNamed(row.providerName).catch(() => null) : null;
+  const probed = box ? await exec(box.id, SETTLE_PROBE).catch(() => null) : null;
+
+  return probed ? `${probed.stdout}${probed.stderr}`.trim() : 'no machine to probe';
+}
+
 export const editAndSave: Step = async (stage) => {
   const person = await visit(Device.Desktop, stage.api.cookies);
   try {
@@ -161,6 +177,7 @@ export const editAndSave: Step = async (stage) => {
     files.includes(BOARD_NOTE) || fail(`the board note is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
     files.includes('.png') || fail(`the board picture is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
 
+    autosaveRefs(stage) === '' && console.log(`settle probe before waiting for a reaper tick:\n${await settleProbe(stage)}`);
     const ticks = await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS);
     autosaveRefs(stage) !== '' && problems.length === 0 || fail([...problems, autosaveRefs(stage) === '' ? `no saved copy (private copy for a public repo, a ref on GitHub for a private one) after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}` : ''].filter(Boolean).join('; '));
 
