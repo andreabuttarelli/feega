@@ -4,7 +4,13 @@ export type Line = { from: 'you' | 'feego'; text: string };
 
 export type OpenAnswer = { ok: true } | { ok: false; reason: string };
 
-export type Arrival = { dir: string; name: string; work: unknown; first: FirstChat | null };
+export type StageSpot = { x: number; y: number; w: number; h: number; left: number; top: number };
+
+export type StageCard = { x: number; y: number; w: number; h: number; src: string };
+
+export type StagePicture = { key: string; cards: StageCard[] };
+
+export type Arrival = { dir: string; name: string; work: unknown; first: FirstChat | null; stage: StagePicture | null };
 
 export type Landing = { coming: boolean; arrival: Arrival | null };
 
@@ -48,4 +54,5 @@ export type HomeBridge = {
   importDesign: (source: DesignSource, link: string) => void;
   onFlush: (handle: () => void) => void;
   flushed: () => void;
+  keepStage: (key: string, spots: StageSpot[]) => void;
 };

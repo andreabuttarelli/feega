@@ -3,11 +3,11 @@ import { QUICK_ASK_SLUG } from '../../../inspect/src/agents/agent-def';
 import { chatFiles } from '../../../inspect/src/host/chats/chat-files';
 import { storedAt } from '../../../inspect/src/host/node-platform';
 import { Stored } from '../../../inspect/src/host/platform';
-import type { Arrival, Line } from '../../../inspect/src/webview/home/home-bridge';
+import type { Arrival, Line, StagePicture } from '../../../inspect/src/webview/home/home-bridge';
 import { draftOf, workOf } from '../../../inspect/src/webview/home/work-memory';
 import { firstChatOf, type FirstChat } from './first-chat';
 
-export type ArrivalAsk = { dir: string; root: string; lines: Line[]; agent: string | null; env: NodeJS.ProcessEnv; now: number };
+export type ArrivalAsk = { dir: string; root: string; lines: Line[]; agent: string | null; env: NodeJS.ProcessEnv; now: number; stage: StagePicture | null };
 
 const lastChatOf = async (root: string, wanted: string | null) => {
   const files = chatFiles(root);
@@ -17,9 +17,9 @@ const lastChatOf = async (root: string, wanted: string | null) => {
   return row ? { row, items: await files.read(row.id) } : null;
 };
 
-export async function arrivalOf({ dir, root, lines, agent, env, now }: ArrivalAsk): Promise<Arrival> {
+export async function arrivalOf({ dir, root, lines, agent, env, now, stage }: ArrivalAsk): Promise<Arrival> {
   const work = storedAt(root, env)[Stored.Work];
-  const seen = { dir, name: basename(root), work: work ?? null };
+  const seen = { dir, name: basename(root), work: work ?? null, stage };
   const brought = await firstChatOf(root, lines, agent, now).catch(() => null);
   if (brought) {
     return { ...seen, first: brought };

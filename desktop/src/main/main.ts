@@ -42,6 +42,7 @@ import { chatLayoutOn, deskState } from './desk';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { cloneRepo as cloneLink } from './clone';
 import { arrivalOf } from './arrival';
+import { stageStore } from './stage-store';
 import type { DesignSource, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
@@ -156,6 +157,7 @@ app.whenReady().then(() => {
   const askingTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
   const heldForNew: string[] = [];
+  const stages = stageStore(userData);
   const linesByDir = new Map<string, Line[]>();
   let threadOfNew: Line[] = [];
   let runtimeFound: () => void = () => undefined;
@@ -263,13 +265,14 @@ app.whenReady().then(() => {
     log,
     home: {
       on: chatNow,
-      arrival: (dir, root) => {
+      arrival: async (dir, root) => {
         const lines = linesByDir.get(dir) ?? [];
         linesByDir.delete(dir);
 
-        return arrivalOf({ dir, root, lines, agent: settings.get().agent, env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now() });
+        return arrivalOf({ dir, root, lines, agent: settings.get().agent, env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now(), stage: await stages.read(root) });
       },
-      runtime: () => runtimeReady
+      runtime: () => runtimeReady,
+      settled: () => stages.settled()
     },
     reloadWanted: async (signal) => {
       const asked = await dialog.showMessageBox(window, { type: 'warning', message: 'The editor stopped answering', detail: 'Your saved edits are in your files. Reload the editor to go on, or wait for it.', buttons: ['Reload the editor', 'Wait'], defaultId: RELOAD_CHOICE, cancelId: WAIT_CHOICE, signal });
@@ -535,6 +538,10 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.PickFolder, (_event, lines: Line[] = []) => pickFolder(lines));
   ipcMain.handle(Channel.HomeState, () => homeView(state()));
   ipcMain.on(Channel.Landing, (event) => (event.returnValue = tabs.landed(event.sender)));
+  ipcMain.on(Channel.KeepStage, (event, key: unknown, spots: unknown) => {
+    const root = tabs.shownRoot(event.sender);
+    root && stages.keep(root, event.sender, key, spots);
+  });
   ipcMain.on(Channel.Arrived, (event) => tabs.arrived(event.sender));
   ipcMain.on(Channel.FlushWork, (event) => tabs.flushed(event.sender));
   ipcMain.on(Channel.HomeRoute, (_event, on: boolean) => tabs.homeRoute(on));

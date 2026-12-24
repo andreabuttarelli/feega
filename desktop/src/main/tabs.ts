@@ -50,7 +50,7 @@ const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
 export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom };
 
-export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown> };
+export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown>; settled: () => Promise<unknown> };
 
 export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFile, config: HostConfig) {
   const tabs = new Map<string, Tab>();
@@ -146,9 +146,9 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     playing.delete(id);
     order.includes(id) && order.splice(order.indexOf(id), 1);
     spare = spare === id ? null : spare;
-    if (active === id) {
+    if (active === id && !quitting) {
       active = null;
-      quitting || activate(order.at(-1) ?? null);
+      activate(order.at(-1) ?? null);
     }
     remember();
     layout();
@@ -171,7 +171,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const { webContents } = tab.view;
 
     return new Promise<void>((resolve) => {
-      const done = () => (flushes.delete(id), clearTimeout(timer), resolve());
+      const done = () => (flushes.delete(id), clearTimeout(timer), void config.home!.settled().then(() => resolve()));
       const timer = setTimeout(done, FLUSH_TIMEOUT_MS);
       flushes.set(id, done);
       webContents.send(Channel.FlushWork);
@@ -476,6 +476,11 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       }
 
       return { coming: Boolean(tab?.info.dir), arrival: tab?.arrival ?? null };
+    },
+    shownRoot: (contents: WebContents) => {
+      const id = tabOf(contents);
+
+      return id !== null && id === shownId() && !overlay ? (tabs.get(id)?.root ?? null) : null;
     },
     arrived: (contents: WebContents) => uncover(tabOf(contents) ?? ''),
     flushed: (contents: WebContents) => flushes.get(tabOf(contents) ?? '')?.(),

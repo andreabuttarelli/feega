@@ -14,13 +14,10 @@ export type WorkMemory = {
   scroll: number | null;
   draft: string;
   locale: string | null;
-  mode: string | null;
-  route: string | null;
   cameras: Record<string, Camera>;
-  firstRun: boolean;
 };
 
-export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, split: null, wide: false, chatWidth: null, chat: null, scroll: null, draft: '', locale: null, mode: null, route: null, cameras: {}, firstRun: false };
+export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, split: null, wide: false, chatWidth: null, chat: null, scroll: null, draft: '', locale: null, cameras: {} };
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -56,10 +53,7 @@ export function workOf(raw: unknown): WorkMemory | null {
     scroll: finite(saved.scroll),
     draft: text(saved.draft) ?? '',
     locale: text(saved.locale),
-    mode: text(saved.mode),
-    route: text(saved.route),
-    cameras: camerasOf(saved.cameras),
-    firstRun: saved.firstRun === true
+    cameras: camerasOf(saved.cameras)
   };
 }
 

@@ -137,6 +137,7 @@ export enum Channel {
   Landing = 'landing',
   Arrival = 'arrival',
   Arrived = 'arrived',
+  KeepStage = 'keep-stage',
   HomeState = 'home-state',
   HomeRoute = 'home-route',
   HomeProduct = 'home-product',

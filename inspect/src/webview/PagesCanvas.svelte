@@ -414,7 +414,9 @@
   const flowsCamera = () => (focus === null ? cameraOf(null) : cameras.reopened(null));
   const stateNow = (): FlowsViewState => prunedView({ ...emptyFlowsView(), view: flowsCamera(), devices: $state.snapshot(devices), open: $state.snapshot(open), navOpen: $state.snapshot(navOpen), removed: $state.snapshot(removed) }, rows.map((r) => r.route));
 
-  const flushState = () => (clearTimeout(saveTimer), (saveTimer = undefined), onstate(stateNow()));
+  const keepCamera = () => camera.steady && cameras.left(focus, cameraOf(focus));
+
+  const flushState = () => (clearTimeout(saveTimer), (saveTimer = undefined), keepCamera(), onstate(stateNow()));
 
   const planSave = () => (clearTimeout(saveTimer), (saveTimer = setTimeout(flushState, SAVE_QUIET_MS)));
 

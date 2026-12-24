@@ -1,11 +1,20 @@
 <script lang="ts">
-  let { line = null }: { line?: string | null } = $props();
+  import type { StageCard } from './home-bridge';
+
+  const LINE_GAP_PX = 14;
+  const LINE_ROOM_PX = 110;
+
+  let { line = null, cards = [] }: { line?: string | null; cards?: StageCard[] } = $props();
+  let height = $state(0);
+
+  const under = $derived(cards.length === 0 ? null : Math.min(cards[0].y + cards[0].h + LINE_GAP_PX, Math.max(0, height - LINE_ROOM_PX)));
 </script>
 
-<div class="wait" data-testid="stage-wait">
+<div class="wait" data-testid="stage-wait" bind:clientHeight={height}>
   {#if line !== null}
-    <div class="cards" aria-hidden="true"><i class="desktop"></i><i class="phone"></i></div>
-    <p role="status" data-testid="stage-wait-line">{line}</p>
+    {#each cards as card (card.x)}<img class="card" src={card.src} alt="" style:left="{card.x}px" style:top="{card.y}px" style:width="{card.w}px" style:height="{card.h}px" data-testid="stage-wait-card" />{/each}
+    {#if cards.length === 0}<i aria-hidden="true"></i>{/if}
+    <p role="status" data-testid="stage-wait-line" style:top={under === null ? null : `${under}px`}>{line}</p>
   {/if}
 </div>
 
@@ -14,43 +23,41 @@
     position: absolute;
     inset: 0;
     z-index: 21;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--sh-pad-l);
+    overflow: hidden;
     background-color: var(--canvas-bg, var(--ui-canvas-bg));
     background-image: radial-gradient(circle, var(--canvas-dot, color-mix(in srgb, var(--ui-text) 14%, transparent)) 1px, transparent 1px);
     background-size: 24px 24px;
   }
 
-  .cards {
-    display: flex;
-    align-items: flex-start;
-    gap: 24px;
-    width: 72%;
+  .card {
+    position: absolute;
   }
 
   i {
-    border-radius: 8px;
-    background: linear-gradient(100deg, var(--sh-card) 40%, var(--sh-hover) 50%, var(--sh-card) 60%) 0 0 / 300% 100%;
+    position: absolute;
+    top: 50%;
+    left: 44px;
+    width: calc(100% - 88px);
+    aspect-ratio: 1.6;
+    border-radius: 4px;
+    background: linear-gradient(100deg, #232323 40%, #2b2b2b 50%, #232323 60%) 0 0 / 300% 100%;
+    transform: translateY(-50%);
     animation: calm 2.4s linear infinite;
   }
 
-  .desktop {
-    flex: 3.2;
-    aspect-ratio: 1.6;
-  }
-
-  .phone {
-    flex: 0.9;
-    aspect-ratio: 0.46;
-  }
-
   p {
+    position: absolute;
+    right: 0;
+    bottom: 84px;
+    left: 0;
     margin: 0;
     color: var(--ui-text-3);
     font-size: var(--sh-t13);
+    text-align: center;
+  }
+
+  p[style*='top'] {
+    bottom: auto;
   }
 
   @keyframes calm {

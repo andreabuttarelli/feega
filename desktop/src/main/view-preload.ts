@@ -31,7 +31,8 @@ const home: HomeBridge = {
   newProduct: (idea, lines) => void ipcRenderer.invoke(Channel.HomeProduct, idea, lines),
   importDesign: (source, link) => void ipcRenderer.invoke(Channel.HomeDesign, source, link),
   onFlush: (handle) => on(Channel.FlushWork, handle),
-  flushed: () => ipcRenderer.send(Channel.FlushWork)
+  flushed: () => ipcRenderer.send(Channel.FlushWork),
+  keepStage: (key, spots) => ipcRenderer.send(Channel.KeepStage, key, spots)
 };
 
 contextBridge.exposeInMainWorld('feegaDesktop', {

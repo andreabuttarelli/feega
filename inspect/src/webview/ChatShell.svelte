@@ -7,6 +7,7 @@
     plan: ShellPlan;
     pieces: Partial<Record<Piece, Snippet>>;
     width: ColumnWidth;
+    dragged: number | null;
     page: Snippet;
     pageHidden: boolean;
     thumbing: boolean;
@@ -16,10 +17,9 @@
     dialogs: Snippet;
   };
 
-  let { plan, pieces, width, page, pageHidden, thumbing, split, tabs, pill, dialogs }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), page, pageHidden, thumbing, split, tabs, pill, dialogs }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
-  let dragged = $state<number | null>(null);
   let dragging = $state(false);
 
   const columnPx = $derived(width === ColumnWidth.Wanted ? (dragged ?? plan.widths[width]) : plan.widths[width]);
