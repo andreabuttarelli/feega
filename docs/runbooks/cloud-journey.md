@@ -6,7 +6,7 @@ A change to Feega Cloud (`src/lib/server/cloud-sandbox/`, `src/routes/api/cloud/
 JOURNEY_TEMPLATE=h npx vite-node scripts/cloud-journey/index.ts
 ```
 
-`JOURNEY_TEMPLATE` is the letter of the template in `feega-base-0-9-1-<letter>`. `JOURNEY_ONLY=1,2,16` runs some journeys. `JOURNEY_HOLD_MIN=30` keeps the rig up after the run, for looking by hand. The exit code is non-zero unless every journey passes. A journey that did not run is never green.
+`JOURNEY_TEMPLATE` is the letter of the template in `feega-base-0-9-1-<letter>`. `JOURNEY_ONLY=1,2,16` runs some journeys. `JOURNEY_HOLD_MIN=30` keeps the rig up after the run, for looking by hand. `JOURNEY_ONLY` also sets the order. `JOURNEY_STOP_ON_SETUP=yes` ends the run at the first journey that failed before testing anything. The table starts with the served commit, the machine host version and the load average. The exit code is non-zero unless every journey passes. A journey that did not run is never green.
 
 ## What it uses
 
@@ -40,3 +40,15 @@ Cost cap 1.50 USD per run, at most 2 machines running at once, both enforced in 
 ## Edit matrix without a machine
 
 `offline-edits.ts` boots a local relay and the built host (`npx/dist/cli.cjs`, run `node build.mjs` in `npx/` first) on a public template clone and runs `DESKTOP_EDITS` (Chromium 1440) and `PHONE_EDITS` (WebKit 390 touch) as a member visitor in Cloud mode. Each edit is checked in the source on disk, and again after the host restarts. `ONLY_EDITS="undo,redo"` runs some, `EDIT_TRACE=1` prints the questions the editor asked. Journey 17 runs the same tables on a real machine.
+
+## The served build
+
+`buildApp()` rebuilds when `git rev-parse HEAD` plus a hash of `git diff HEAD` over the source paths differs from `<scratch>/vercel/built-from`, and prints `app build: source <commit>+<hash>, built|reused`. Before 24/12/2026 it reused any `.vercel/output`, so runs served old code. Do not merge dev while a build runs, and kill a run by its own process id, then check no process path holds the worktree name before starting the next: a leftover app on port 5601 serves old code (the rig refuses to start on a held port).
+
+## Public repositories
+
+Work in progress of a public repository goes to a private copy (`cloud_saved_work.archive_path`), never to `refs/feega`. Journeys 2, 24 and 25 read the copy and the fake GitHub's refs.
+
+## Journeys that wait
+
+Journeys 8, 18 and 36 take five to fourteen minutes: the idle window and the warning lead are constants in `limits.ts`, not settings. Run one rig at a time: runs rebuild `npx/dist` and share ports 5601 to 5603.

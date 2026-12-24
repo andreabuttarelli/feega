@@ -9,7 +9,7 @@ import { fail } from './steps';
 
 const SOURCE_DIRS = 'src index.html';
 
-const machineSource = (stage: Stage): Source => ({
+export const machineSource = (stage: Stage): Source => ({
   count: async (pattern) => {
     const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
     const box = (await boxNamed(row.providerName)) ?? fail('no machine');

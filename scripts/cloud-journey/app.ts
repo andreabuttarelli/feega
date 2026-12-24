@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:net';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { API_URL } from './stack';
@@ -112,7 +113,29 @@ function withExtras(base: Record<string, string>, extra: Record<string, string |
   return merged;
 }
 
+const LOOPBACK = '127.0.0.1';
+const PORT_FREE_WAIT_MS = 15_000;
+const PORT_POLL_MS = 250;
+
+const portIsFree = (port: number): Promise<boolean> =>
+  new Promise((resolve) => {
+    const probe = createServer();
+    probe.once('error', () => resolve(false));
+    probe.listen(port, LOOPBACK, () => probe.close(() => resolve(true)));
+  });
+
+async function freePortOrFail(port: number): Promise<void> {
+  const deadline = Date.now() + PORT_FREE_WAIT_MS;
+  while (!(await portIsFree(port))) {
+    if (Date.now() > deadline) {
+      throw new Error(`port ${port} is held by another program, not starting the app: it would serve old code`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, PORT_POLL_MS));
+  }
+}
+
 export async function startApp(settings: AppSettings): Promise<void> {
+  await freePortOrFail(Port.App);
   const env = withExtras(envOf(settings), settings.extra);
   const here = join(ROOT, 'scripts/cloud-journey');
   startOwned(APP_NAME, 'node', ['--import', join(here, 'preload.mjs'), join(here, 'app-server.mjs')], { cwd: ROOT, env });

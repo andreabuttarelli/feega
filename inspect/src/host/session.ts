@@ -281,6 +281,8 @@ import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './project
 import { carrySession } from './carry-session';
 import { githubHost } from './github-account';
 import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
+import { waitForPage } from './route-answers';
+import { httpPagePorts } from './http-page-ports';
 import { imageDownload } from './figma-download';
 import { figmaProject } from './figma-project';
 import { Styling as FigmaStyling } from '@feega/figma-components/emit-style';
@@ -2246,13 +2248,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
           }
         : null;
 
+  const routeAnswers = async (route: string) => {
+    const origin = running?.url;
+    if (!origin) {
+      return;
+    }
+
+    await waitForPage(route, httpPagePorts(origin));
+    await post({ kind: ToView.PageReady, route });
+  };
+
   const figma = figmaHost({
     ...reviewDeps,
     components: figmaComponents,
     api: platform.teams?.figma,
     signedIn: async () => Boolean(await platform.account.read()),
     shown: (view) => post({ kind: ToView.Figma, view }),
-    openExternal: platform.openExternal
+    openExternal: platform.openExternal,
+    answers: (route) => routeAnswers(route)
   });
   const penpot = penpotHost({
     place: process.env[HOST_ENV] === CLOUD_SANDBOX_HOST ? HostPlace.Cloud : HostPlace.Local,

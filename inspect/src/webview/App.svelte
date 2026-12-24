@@ -2644,6 +2644,16 @@ import { canvasSurface } from './canvas-surface';
     savePrefs();
   }
 
+  function reloadFramesOf(route: string) {
+    for (const frame of document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')) {
+      if (!URL.canParse(frame.src) || new URL(frame.src).pathname !== route) {
+        continue;
+      }
+
+      frame.src = frame.src;
+    }
+  }
+
   function reloadAfterRestart() {
     if (!url || !liveFrame) {
       return;
@@ -3467,6 +3477,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
+    [ToView.PageReady]: (m) => reloadFramesOf(m.route),
     [ToView.PageVariants]: (m) => ((pageVariantView = m.view), (pageVariantRefused = m.refused ?? null)),
     [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null), (proposalOverview = m.overview ?? null)),
     [ToView.Routines]: (m) => ((routineRows = m.routines), (routineProblems = m.problems ?? []), (routineNote = m.note ?? null), backgroundHeard(m)),
