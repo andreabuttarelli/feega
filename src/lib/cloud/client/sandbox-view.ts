@@ -2,6 +2,7 @@ import { Zone, clockOf } from '$lib/credits-clock';
 import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
 import { envPathOf, sandboxPathOf } from '$lib/projects/paths';
 import type { AppChoice } from '../../../../packages/share-protocol/src/apps';
+import type { LimitPayload } from '../../../../packages/cloud-limit/src';
 import { ProblemKind, type Problem } from './boot-view';
 import { appNotice, failureText, type AppReport, type Failure } from './sandbox-failure';
 
@@ -66,7 +67,7 @@ export function capNoticeOf({ state, capStopsAtMs, stoppedByCap, nowMs }: CapInp
 
 export type Swap = { projectId: string; label: string };
 
-export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap; apps?: AppChoice[] };
+export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap; apps?: AppChoice[]; limit?: LimitPayload };
 
 export type Reply = { status: number; body: Record<string, unknown> };
 
@@ -214,6 +215,8 @@ const namedOf = (value: unknown): Named | null => {
   return typeof id === 'string' && typeof name === 'string' ? { id, name } : null;
 };
 
+const isLimit = (value: unknown): value is LimitPayload => typeof value === 'object' && value !== null;
+
 function swapView(rival: Named, openName: string): View {
   return { phase: Phase.Blocked, message: `${rival.name} is running with other people in it.`, action: Action.Swap, swap: { projectId: rival.id, label: `Stop ${rival.name} and open ${openName}` } };
 }
@@ -237,7 +240,9 @@ export function problemOf(reply: Reply | null, projectId: string, openName = '')
       return swapView(rival, openName);
     }
 
-    return blockedView(BY_REFUSAL[why] ?? unknownRefusal(why), projectId, typeof body.detail === 'string' ? body.detail : '');
+    const blocked = blockedView(BY_REFUSAL[why] ?? unknownRefusal(why), projectId, typeof body.detail === 'string' ? body.detail : '');
+
+    return isLimit(body.limit) ? { ...blocked, limit: body.limit } : blocked;
   }
 
   const known = typeof body.error === 'string' ? BY_ERROR[body.error] : undefined;

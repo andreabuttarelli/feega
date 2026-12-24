@@ -58,7 +58,7 @@ describe('opening a sandbox past the abuse gate', () => {
   it('refuses an unconfirmed email without touching the provider', async () => {
     const { deps, provider } = setup();
 
-    expect(await openSandbox(deps, input({ account: { emailConfirmed: false, createdAtMs: NOW - 48 * HOUR_MS } }))).toEqual({ outcome: Outcome.Refused, why: Denial.EmailUnconfirmed, retryAtMs: null });
+    expect(await openSandbox(deps, input({ account: { emailConfirmed: false, createdAtMs: NOW - 48 * HOUR_MS } }))).toMatchObject({ outcome: Outcome.Refused, why: Denial.EmailUnconfirmed, retryAtMs: null });
     expect(untouched(provider)).toEqual([]);
   });
 
@@ -66,7 +66,7 @@ describe('opening a sandbox past the abuse gate', () => {
     const { deps, provider } = setup();
     const createdAtMs = NOW - HOUR_MS;
 
-    expect(await openSandbox(deps, input({ account: { emailConfirmed: true, createdAtMs } }))).toEqual({ outcome: Outcome.Refused, why: Denial.AccountTooNew, retryAtMs: createdAtMs + ELIGIBILITY.minAccountAgeMs });
+    expect(await openSandbox(deps, input({ account: { emailConfirmed: true, createdAtMs } }))).toMatchObject({ outcome: Outcome.Refused, why: Denial.AccountTooNew, retryAtMs: createdAtMs + ELIGIBILITY.minAccountAgeMs });
     expect(untouched(provider)).toEqual([]);
   });
 
@@ -82,7 +82,7 @@ describe('opening a sandbox past the abuse gate', () => {
     await store.flag(Subject.User, 'ada', 'user opens 21 > 20', NOW);
     await store.flag(Subject.Org, ORG, 'org cost 7 > 6', NOW);
 
-    expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Denial.Paused, retryAtMs: null });
+    expect(await openSandbox(deps, input())).toMatchObject({ outcome: Outcome.Refused, why: Denial.Paused, retryAtMs: null });
     expect(await openSandbox(deps, input({ userId: 'bo' }))).toMatchObject({ why: Denial.Paused });
     expect(untouched(provider)).toEqual([]);
   });
@@ -112,7 +112,7 @@ describe('opening a sandbox past the abuse gate', () => {
     await openSandbox(deps, input());
     provider.setChanges(nameOf(ORG, PROJECT), 2);
 
-    expect(await openSandbox(deps, input({ project: OTHER }))).toEqual({ outcome: Outcome.Refused, why: Refusal.UnsavedChanges, retryAtMs: null, rival: PROJECT });
+    expect(await openSandbox(deps, input({ project: OTHER }))).toMatchObject({ outcome: Outcome.Refused, why: Refusal.UnsavedChanges, retryAtMs: null, rival: PROJECT });
     expect((await store.byProject(PROJECT))?.state).toBe(SandboxState.Installing);
     expect(await store.byProject(OTHER_PROJECT)).toBeNull();
   });
@@ -131,7 +131,7 @@ describe('opening a sandbox past the abuse gate', () => {
     await openSandbox(deps, input());
     crowd.sid1 = 1;
 
-    expect(await openSandbox(deps, input({ project: OTHER }))).toEqual({ outcome: Outcome.Refused, why: Denial.LimitConcurrent, retryAtMs: null, rival: PROJECT });
+    expect(await openSandbox(deps, input({ project: OTHER }))).toMatchObject({ outcome: Outcome.Refused, why: Denial.LimitConcurrent, retryAtMs: null, rival: PROJECT });
     expect((await store.byProject(PROJECT))?.state).toBe(SandboxState.Installing);
     expect(await store.byProject(OTHER_PROJECT)).toBeNull();
   });
@@ -166,6 +166,6 @@ describe('opening a sandbox past the abuse gate', () => {
     await store.move(row.id, [SandboxState.Creating], SandboxState.Stopped);
     await store.book({ providerSessionId: 'old', sandboxId: row.id, orgId: ORG, projectId: OTHER_PROJECT, startedAtMs: NOW - 10 * HOUR_MS, stoppedAtMs: NOW - 5 * HOUR_MS, stopReason: null, durationMs: 5 * HOUR_MS, activeCpuMs: 0, ingressBytes: 0, egressBytes: 0, costMicros: 1, costIsWorstCase: false, reconciledAtMs: NOW });
 
-    expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Denial.LimitDaily, retryAtMs: NOW - 10 * HOUR_MS + 24 * HOUR_MS });
+    expect(await openSandbox(deps, input())).toMatchObject({ outcome: Outcome.Refused, why: Denial.LimitDaily, retryAtMs: NOW - 10 * HOUR_MS + 24 * HOUR_MS });
   });
 });

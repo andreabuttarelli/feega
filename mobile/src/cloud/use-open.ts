@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
+import type { LimitPayload } from '../../../packages/cloud-limit/src';
 import { progressOf, type Memory } from '../../../packages/opening-progress/src';
 import { useApp } from '../app-state';
 import type { Opening } from '../editor/opening';
-import { Result, SLOW_LINE, openCloud, realClock } from './open';
+import { Result, SLOW_LINE, openCloud, realClock, stopMachine } from './open';
 import { stepsOfStage } from './steps';
 
 export type Line = { id: string; line: string };
 
-export type Shown = { id: string; name: string; opening: Opening; failure: string | null };
+export type Ready = (sid: string) => void;
+
+export type Shown = { id: string; name: string; opening: Opening; failure: string | null; limit: LimitPayload | null };
 
 const FIRST_WORDS = 'waking it up';
 
@@ -23,7 +26,7 @@ export function useOpenCloud() {
     setShown(null);
   };
 
-  const open = async (project: { id: string; name: string }) => {
+  const open = async (project: { id: string; name: string }, onReady?: Ready) => {
     const current = api();
     if (!current) {
       router.push('/login');
@@ -42,10 +45,10 @@ export function useOpenCloud() {
     let memory: Memory | null = null;
     let slow = false;
 
-    const show = (failure: string | null) => {
+    const show = (failure: string | null, limit: LimitPayload | null = null) => {
       const progress = progressOf({ steps: stepsOfStage(stage, stageSince), nowMs: realClock.now(), memory });
       memory = progress.memory;
-      setShown({ id: project.id, name: project.name, failure, opening: { words: slow ? SLOW_LINE : progress.label || FIRST_WORDS, progress: progress.fraction, percent: progress.percent } });
+      setShown({ id: project.id, name: project.name, failure, limit, opening: { words: slow ? SLOW_LINE : progress.label || FIRST_WORDS, progress: progress.fraction, percent: progress.percent } });
     };
 
     show(null);
@@ -82,16 +85,32 @@ export function useOpenCloud() {
       if (outcome.result === Result.Ready) {
         setShown(null);
         setProject(project.name);
-        router.push({ pathname: '/editor', params: { sid: outcome.sid, name: project.name } });
+        if (onReady) {
+          onReady(outcome.sid);
+
+          return;
+        }
+
+        router.push({ pathname: '/editor', params: { sid: outcome.sid, name: project.name, project: project.id } });
 
         return;
       }
 
-      show(outcome.line);
+      show(outcome.line, 'limit' in outcome ? (outcome.limit ?? null) : null);
     } finally {
       busy.current = false;
     }
   };
 
-  return { open, cancel, shown };
+  const freeUp = async (machineId: string) => {
+    const current = api();
+    if (!current || !shown) {
+      return;
+    }
+
+    await stopMachine(current, machineId);
+    await open({ id: shown.id, name: shown.name });
+  };
+
+  return { open, cancel, freeUp, shown };
 }
