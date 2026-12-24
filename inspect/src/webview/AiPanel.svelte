@@ -1266,7 +1266,7 @@
                 {#if !model && modelsLate}<p class="fm-note" data-testid="fm-failed">{current?.label ?? 'the agent'} did not answer</p><button type="button" class="fm-row" role="menuitem" data-testid="fm-retry" onclick={retryModels}><span class="fm-name">try again</span></button>{/if}
               {:else if fpage === FeegoPage.History}
                 {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
-                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">bring in chats from another tool</span></button>
+                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
                 {#if !menuChatList.length}<p class="fm-note" data-testid="ai-chat-none">{chatQuery ? 'no match' : 'no chats yet'}</p>{/if}
                 {#each menuChatList as chat (chat.id)}
                   <div class="fm-chat" data-testid="ai-chat-row" data-chat={chat.id}>

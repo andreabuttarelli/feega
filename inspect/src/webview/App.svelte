@@ -254,6 +254,7 @@
   import PluginBrowser from './PluginBrowser.svelte';
   import RevertDialog from './RevertDialog.svelte';
   import AppPicker from './AppPicker.svelte';
+  import { appOffers } from './app-offers.svelte';
   import ProjectMenu from './ProjectMenu.svelte';
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
@@ -3912,7 +3913,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.App]: (m) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
-    [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
+    [ToView.Apps]: (m) => ((appOffers.apps = m.apps), (appOffers.current = m.current), (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null)),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Session]: (m) => (sessionView = m.view),
     [ToView.EditDestination]: (m) => (editView = m.view),
@@ -5308,6 +5309,13 @@ import { canvasSurface } from './canvas-surface';
   let libraryOpen = $state(false);
   let workspaceView = $state<{ layout: WorkspaceLayout; projects: Project[]; current: string | null } | null>(null);
   let appChoices = $state<{ apps: AppOffer[]; current: string | null } | null>(null);
+
+  $effect(() => {
+    if (appOffers.asked) {
+      appOffers.asked = false;
+      appChoices = { apps: appOffers.apps, current: appOffers.current };
+    }
+  });
   let revertNeeds = $state<Extract<ViewMessage, { kind: ToView.RevertNeeds }> | null>(null);
   let libraryItems = $state<LibraryEntry[]>([]);
 
