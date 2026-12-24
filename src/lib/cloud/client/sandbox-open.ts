@@ -14,6 +14,19 @@ export enum Step {
 
 export type Next = { step: Step; waitMs: number };
 
+export enum Failure {
+  Request = 'request',
+  Machine = 'machine'
+}
+
+export type Spent = Record<Failure, number>;
+
+export const NONE_SPENT: Spent = { [Failure.Request]: 0, [Failure.Machine]: 0 };
+
+export const spend = (spent: Spent, failure: Failure): Spent => ({ ...spent, [failure]: spent[failure] + 1 });
+
+export const failureOf = ({ problem, opening }: { problem: View | null; opening: boolean }): Failure => (problem && !opening ? Failure.Request : Failure.Machine);
+
 export const startsByItself = ({ state, member }: { state: string | null; member: boolean }): boolean => member && STARTS_FROM.has(state);
 
 export function nextStepOf({ view, member, retries, startedHere }: { view: View; member: boolean; retries: number; startedHere: boolean }): Next {
