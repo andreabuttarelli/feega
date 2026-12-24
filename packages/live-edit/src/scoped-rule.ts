@@ -1,4 +1,4 @@
-import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
+import { offsetOf, openTagEnd, quoted, type LiveAt } from './class-patch';
 import { attributesOf, Delimiter } from './open-tag';
 import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
@@ -275,7 +275,11 @@ export async function scopedRule(read: ReadFile, at: LiveAt, css: Css, viewport?
   if (added) {
     const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
     const current = attributesOf(open, 0).find((attribute) => attribute.name === 'class');
-    open = current ? `${open.slice(0, current.start)}${current.name}="${[...classes, name].join(' ')}"${open.slice(current.end)}` : `${open.slice(0, closing).trimEnd()} class="${name}"${open.slice(closing)}`;
+    const value = quoted([...classes, name].join(' '), Delimiter.Double);
+    if (current && value === null) {
+      return { ok: false, reason: `${at.file}:${at.line}: class holds both quote marks, not written`, at };
+    }
+    open = current ? `${open.slice(0, current.start)}${current.name}=${value}${open.slice(current.end)}` : `${open.slice(0, closing).trimEnd()} class="${name}"${open.slice(closing)}`;
   }
 
   const tagged = source.slice(0, start) + open + source.slice(end + 1);

@@ -10,6 +10,19 @@ describe('file link targets', () => {
     expect(linkRef('file:///D:/tmp/app/src/a.ts')).toEqual({ path: 'D:/tmp/app/src/a.ts' });
   });
 
+  it.each([
+    ['file:///D:/tmp/app/src/a.ts#L3', { path: 'D:/tmp/app/src/a.ts', line: 3 }],
+    ['file:///d%3A/tmp/app/a.ts', { path: 'd:/tmp/app/a.ts' }],
+    ['file:///C:\\Users\\a\\x.ts', { path: 'C:\\Users\\a\\x.ts' }],
+    ['file://localhost/D:/tmp/a.ts', { path: 'D:/tmp/a.ts' }]
+  ])('reads %s', (target, ref) => {
+    expect(linkRef(target)).toEqual(ref);
+  });
+
+  it('keeps reading a unix path whose folder name has a colon', () => {
+    expect(linkRef('file:///Users/a/x:y/b.ts')).toEqual({ path: '/Users/a/x:y/b.ts' });
+  });
+
   it('reads a relative path with a line', () => {
     expect(linkRef('src/lib/x.ts:42')).toEqual({ path: 'src/lib/x.ts', line: 42 });
   });

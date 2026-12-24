@@ -301,6 +301,8 @@ describe('safeVisitorPath', () => {
     expect(safeVisitorPath('//evil.test')).toBe('/');
     expect(safeVisitorPath('/\\evil.test')).toBe('/');
     expect(safeVisitorPath('https://evil.test')).toBe('/');
+    expect(safeVisitorPath('/\t/evil.test')).toBe('/');
+    expect(safeVisitorPath('/\n/evil.test')).toBe('/');
     expect(safeVisitorPath(null)).toBe('/');
   });
 });

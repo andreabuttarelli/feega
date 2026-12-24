@@ -14,6 +14,13 @@ export type LivePatched = { files: FileChange[]; skipped: string[] };
 const EMPTY_ARBITRARY = /\[(?:[\w-]+:)?\]/;
 const CLASS_NAMES = new Set(['class', 'className']);
 const LITERAL_CLASS = new Set([Delimiter.Double, Delimiter.Single]);
+const QUOTE_FALLBACK: Record<string, string> = { [Delimiter.Double]: Delimiter.Single, [Delimiter.Single]: Delimiter.Double };
+
+export function quoted(value: string, preferred: string): string | null {
+  const quote = [preferred, QUOTE_FALLBACK[preferred]].find((candidate) => !value.includes(candidate));
+
+  return quote === undefined ? null : `${quote}${value}${quote}`;
+}
 
 export function offsetOf(text: string, at: LiveAt): number {
   const lines = text.split('\n');
@@ -99,7 +106,7 @@ async function classPatch(read: ReadFile, at: LiveAt, change: LiveChange, rule: 
   const found = attributesOf(source, start).find((attribute) => CLASS_NAMES.has(attribute.name));
   const literal = found !== undefined && LITERAL_CLASS.has(found.delimiter) && found.value !== null && !/[{}]/.test(found.value);
   const slot = literal ? null : classSlot(open);
-  if (!literal && !slot && hasInterpolatedClass(open)) {
+  if (!literal && !slot && (found !== undefined || hasInterpolatedClass(open))) {
     return { files: [], skipped: [`${label(at)}: class is not a literal, not written`] };
   }
 
@@ -120,7 +127,11 @@ async function classPatch(read: ReadFile, at: LiveAt, change: LiveChange, rule: 
 
   const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
   const attr = /\.(t|j)sx$/.test(at.file) ? 'className' : 'class';
-  const next = literal && found ? `${open.slice(0, found.start - start)}${found.name}="${swapped(found.value ?? '', rule, made, side, change.viewport ?? 0, state, change.variant)}"${open.slice(found.end - start)}` : added(open, closing, attr, made, joined(change.variant, variantOfState(state)));
+  const rewritten = literal && found ? quoted(swapped(found.value ?? '', rule, made, side, change.viewport ?? 0, state, change.variant), Delimiter.Double) : null;
+  if (literal && rewritten === null) {
+    return { files: [], skipped: [`${label(at)}: class holds both quote marks, not written`] };
+  }
+  const next = literal && found && rewritten ? `${open.slice(0, found.start - start)}${found.name}=${rewritten}${open.slice(found.end - start)}` : added(open, closing, attr, made, joined(change.variant, variantOfState(state)));
   const after = source.slice(0, start) + next + source.slice(end + 1);
   return { files: after === source ? [] : [{ path: at.file, before: source, after }], skipped: [] };
 }
