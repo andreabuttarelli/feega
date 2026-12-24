@@ -1,3 +1,4 @@
+import { loadavg } from 'node:os';
 import { appendFileSync } from 'node:fs';
 import { agent37World, newLedger, spentUsd, COST_CAP_USD } from './agent37-world';
 import { buildApp, restartApp, sourceStamp, startApp, stopApp, templateOf, type AppSettings } from './app';
@@ -144,11 +145,17 @@ const holdIfAsked = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, HOLD_MIN * 60_000));
 };
 
+const STOP_ON_SETUP = process.env.JOURNEY_STOP_ON_SETUP === 'yes';
+
 const ONLY = (process.env.JOURNEY_ONLY ?? '').split(',').filter(Boolean).map(Number);
 
 const ORDER = [1, 2, 4, 24, 25, 26, 27, 28, 30, 21, 23, 22, 18, 20, 8, 3, 6, 16, 10, 11, 9, 29, 7, 17, 19, 5, 12, 13, 14, 15];
 
-const inOrder = (): Journey[] => ORDER.map((id) => JOURNEYS.find((journey) => journey.id === id) as Journey);
+const inOrder = (): Journey[] => (ONLY.length > 0 ? ONLY : ORDER).map((id) => JOURNEYS.find((journey) => journey.id === id) as Journey);
+
+const SETUP_FAILURE = /nothing tested|no editor after|could not start|is held by another program|no sandbox row|no machine/i;
+
+const loadLine = (): string => `load average ${loadavg().map((value) => value.toFixed(1)).join(' ')}`;
 
 const selected = (id: number): boolean => ONLY.length === 0 || ONLY.includes(id);
 
@@ -161,6 +168,7 @@ export async function run(templateLetter: string): Promise<number> {
   try {
     rig = await rigUp(templateLetter);
     stage = rig.stage;
+    console.log(loadLine());
     console.log(`template ${templateOf(templateLetter)}, repo ${TEST_REPO}, relay build 15/12/2026, tunnels ${stage.appTunnel} ${stage.relayTunnel}`);
     for (const journey of inOrder()) {
       if (!selected(journey.id)) {
@@ -172,11 +180,16 @@ export async function run(templateLetter: string): Promise<number> {
       last.verdict === Verdict.Pass && header.endsWith(sourceStamp()) && (header = await hostLine(stage), console.log(header));
       console.log(`journey ${journey.id}: ${last.verdict} ${(last.ms / 1000).toFixed(0)} s :: ${last.note.replace(/\s+/g, ' ')}`);
       last.verdict === Verdict.Fail && console.log(`FAILURE-LOGS ${journey.id}\n${failures[failures.length - 1]}\nEND-FAILURE-LOGS ${journey.id}`);
+      if (STOP_ON_SETUP && last.verdict === Verdict.Fail && SETUP_FAILURE.test(last.note)) {
+        console.log(`stopping at the first setup failure (journey ${journey.id})`);
+        break;
+      }
     }
   } catch (error) {
     failures.push(`setup: ${messageOf(error)}\n${error instanceof Error ? error.stack : ''}\n${tailOf('app')}\n${LOGS}`);
     JOURNEYS.filter((journey) => !results.some((done) => done.id === journey.id)).forEach((journey) => results.push({ id: journey.id, name: journey.name, verdict: Verdict.NotRun, ms: 0, shot: null, note: `setup failed: ${messageOf(error).slice(0, 160)}` }));
   } finally {
+    JOURNEYS.filter((journey) => !results.some((done) => done.id === journey.id)).forEach((journey) => results.push({ id: journey.id, name: journey.name, verdict: Verdict.NotRun, ms: 0, shot: null, note: 'not run in this run' }));
     const cost = rig ? spentUsd(rig.stage.ledger, Date.now()) : 0;
     rig && (await holdIfAsked());
     await closeBrowsers();
@@ -185,7 +198,7 @@ export async function run(templateLetter: string): Promise<number> {
     await stopAll();
     await rig?.closeWorld().catch(() => undefined);
     const removed = await removeAllJourneyBoxes().catch(() => -1);
-    console.log(`\n${header}\n${tableOf([...results].sort((a, b) => a.id - b.id), cost, COST_CAP_USD)}\nmachines removed at the end: ${removed}`);
+    console.log(`\n${header}\n${loadLine()}\n${tableOf([...results].sort((a, b) => a.id - b.id), cost, COST_CAP_USD)}\nmachines removed at the end: ${removed}`);
     failures.forEach((failure) => console.log(`\nFAILURE ${failure}`));
   }
 
