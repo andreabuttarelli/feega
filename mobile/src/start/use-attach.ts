@@ -16,6 +16,7 @@ export const connectionTo = (host: Host): Connection => ({ kind: KIND_TO[host.ki
 export enum Attempt {
   Idle = 'idle',
   Busy = 'busy',
+  Done = 'done',
   Failed = 'failed',
   Expired = 'expired'
 }
@@ -25,21 +26,20 @@ type Trying = { attempt: Attempt; note: string };
 const IDLE: Trying = { attempt: Attempt.Idle, note: '' };
 
 export function useAttach() {
-  const { use, pairWith } = useApp();
+  const { use, pairWith, pairWithCode } = useApp();
   const [trying, setTrying] = useState(IDLE);
   const busy = useRef(false);
 
-  const attach = async (target: Connection | PairingOffer) => {
+  const run = async (note: string, work: () => Promise<void>, landed: () => void) => {
     if (busy.current) {
       return;
     }
 
     busy.current = true;
-    setTrying({ attempt: Attempt.Busy, note: 'name' in target ? `Connecting to ${target.name}…` : 'Connecting…' });
+    setTrying({ attempt: Attempt.Busy, note });
     try {
-      await ('kind' in target ? use(target) : pairWith(target));
-      'hostId' in target && (await persisted.set(LAST_HOST_KEY, target.hostId));
-      router.replace('/');
+      await work();
+      landed();
     } catch (error) {
       setTrying({ attempt: isExpiredCode(error) ? Attempt.Expired : Attempt.Failed, note: (error as Error).message });
     } finally {
@@ -47,7 +47,15 @@ export function useAttach() {
     }
   };
 
+  const attach = (target: Connection | PairingOffer) =>
+    run('name' in target ? `Connecting to ${target.name}…` : 'Connecting…', async () => {
+      await ('kind' in target ? use(target) : pairWith(target));
+      'hostId' in target && (await persisted.set(LAST_HOST_KEY, target.hostId));
+    }, () => router.replace('/'));
+
+  const attachCode = (text: string) => run('Connecting…', () => pairWithCode(text), () => setTrying({ attempt: Attempt.Done, note: '' }));
+
   const say = (note: string) => setTrying({ attempt: Attempt.Failed, note });
 
-  return { ...trying, attach, say, clear: () => setTrying(IDLE) };
+  return { ...trying, attach, attachCode, say, clear: () => setTrying(IDLE) };
 }

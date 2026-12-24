@@ -11,4 +11,8 @@ describe('app.json ios', () => {
   it('declares that the app uses only the encryption built into iOS', () => {
     expect(ios.infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
   });
+
+  it('opens the pair link from the iPhone Camera in the app', () => {
+    expect(ios.associatedDomains).toEqual(['applinks:oh.feega.app']);
+  });
 });

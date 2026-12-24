@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConnectionKind } from './connect';
+import { OwnerRefused } from './owner-claim';
 import { PairingLost } from './phone-auth';
 import { Keeper, LinkState, MAY_BE_ASLEEP, Recovery, STATE_LINE, recoveryOf, retryDelay, stateAfter } from './reconnect';
 
@@ -69,6 +70,21 @@ describe('the keeper of a paired computer', () => {
 
     expect(k.states).toEqual([[LinkState.Repair, 'This computer removed this phone. Scan its code again.']]);
     expect(k.calls()).toBe(1);
+  });
+
+  it('stops and asks for a new scan when the computer removed this phone from outside', async () => {
+    const k = keeperOf(async () => Promise.reject(new OwnerRefused('unknown-device')));
+    await k.keeper.run();
+
+    expect(k.states).toEqual([[LinkState.Repair, 'This computer removed this phone. Scan its code again.']]);
+    expect(k.calls()).toBe(1);
+  });
+
+  it('keeps trying when the owner check is refused for a reason that may pass', async () => {
+    const k = keeperOf(async (n) => (n < 2 ? Promise.reject(new OwnerRefused('replayed')) : undefined));
+    await k.keeper.run();
+
+    expect(k.states.at(-1)).toEqual([LinkState.Connected, '']);
   });
 
   it('stops when the computer was removed from the phone', async () => {

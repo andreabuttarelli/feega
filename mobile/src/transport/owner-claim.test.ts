@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { OwnerRefused, claimOwner, type OwnerDevice } from './owner-claim';
+import { proofText } from './phone-auth';
+
+const wire = () => {
+  const said: any[] = [];
+  let hear: (message: any) => void = () => undefined;
+
+  return { said, io: { say: (message: any) => void said.push(message), listen: (handle: (message: any) => void) => ((hear = handle), () => undefined) }, hear: (message: any) => hear(message) };
+};
+
+const ENROLL: OwnerDevice = { kind: 'enroll', token: 'tok', name: 'iPhone', publicKey: 'pub' };
+const PROVE: OwnerDevice = { kind: 'prove', deviceId: 'dev', hostId: 'host', sign: (text) => `signed(${text})` };
+
+describe('claiming the owner seat from a phone with a device key', () => {
+  it('enrolls with the code and learns its device id', async () => {
+    const w = wire();
+    const done = claimOwner('grant', w.io, { device: ENROLL });
+    w.hear({ kind: 'owner-enrolled', deviceId: 'dev-1' });
+    w.hear({ kind: 'owner-ready' });
+
+    expect(w.said).toEqual([{ kind: 'owner-enroll', grant: 'grant', token: 'tok', name: 'iPhone', publicKey: 'pub' }]);
+    expect(await done).toEqual({ deviceId: 'dev-1' });
+  });
+
+  it('proves the key on a reconnect, bound to this computer and this device', async () => {
+    const w = wire();
+    const done = claimOwner('grant', w.io, { device: PROVE });
+    w.hear({ kind: 'owner-challenge', challenge: 'c1' });
+    w.hear({ kind: 'owner-ready' });
+
+    expect(w.said).toEqual([{ kind: 'owner-hello', grant: 'grant', device: 'dev' }, { kind: 'owner-proof', signature: `signed(${proofText('host', 'dev', 'c1')})` }]);
+    expect(await done).toEqual({ deviceId: 'dev' });
+  });
+
+  it('says in plain words that the computer removed the phone', async () => {
+    const w = wire();
+    const done = claimOwner('grant', w.io, { device: PROVE });
+    w.hear({ kind: 'owner-refused', reason: 'unknown-device' });
+
+    await expect(done).rejects.toThrow('This computer removed this phone. Scan its code again.');
+  });
+
+  it.each(['device-required', 'bad-token', 'bad-proof'])('asks for a new scan when the computer refuses with %s', async (reason) => {
+    const w = wire();
+    const done = claimOwner('grant', w.io, { device: ENROLL });
+    w.hear({ kind: 'owner-refused', reason });
+
+    const error = await done.catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(OwnerRefused);
+    expect(error.message).toMatch(/scan/i);
+  });
+
+  it('still sends the plain hello without a device', async () => {
+    const w = wire();
+    const done = claimOwner('grant', w.io);
+    w.hear({ kind: 'owner-ready' });
+
+    expect(w.said).toEqual([{ kind: 'owner-hello', grant: 'grant' }]);
+    expect(await done).toEqual({ deviceId: null });
+  });
+});
