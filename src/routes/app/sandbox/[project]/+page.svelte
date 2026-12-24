@@ -56,7 +56,7 @@
       await post('asked').catch(() => null);
     }
     if (action === BarAction.Retry) {
-      await post('save');
+      await post('save', data.project, { retry: true });
       await poll();
       return;
     }

@@ -18,6 +18,8 @@ export type FakeProvider = SandboxProvider & {
   failStart: () => void;
   failCreate: () => void;
   emptyDisks: () => void;
+  stillFetching: () => void;
+  fetched: () => void;
   answer: (when: string, result: RunResult) => void;
 };
 
@@ -34,6 +36,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   let startFails = false;
   let createFails = false;
   let disksEmpty = false;
+  let fetching = false;
   const answers: { when: string; result: RunResult }[] = [];
 
   const log = (op: string, name: string, args?: unknown) => calls.push({ op, name, args });
@@ -61,6 +64,8 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     failStart: () => void (startFails = true),
     failCreate: () => void (createFails = true),
     emptyDisks: () => void (disksEmpty = true),
+    stillFetching: () => void (fetching = true),
+    fetched: () => void (fetching = false),
     answer: (when, result) => void answers.push({ when, result }),
 
     async view(name) {
@@ -152,6 +157,9 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       }
       if (disksEmpty && script.includes('rev-parse --is-inside-work-tree')) {
         return { exitCode: 1, stdout: '', stderr: '' };
+      }
+      if ((fetching || box.stage === 'installing') && script.includes('/vercel/.feega-files')) {
+        return { exitCode: 0, stdout: script.includes('-newer') ? '0' : 'none', stderr: '' };
       }
       const answered = answers.find((one) => script.includes(one.when));
       if (answered) {

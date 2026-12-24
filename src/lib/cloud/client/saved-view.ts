@@ -50,6 +50,7 @@ const REFUSALS: Record<string, Bar> = {
   protected: refused("GitHub's branch rules block Feega's branch. Allow branches named feega/*."),
   moved: refused('The saved branch changed on GitHub, so Feega did not overwrite it.'),
   'too-big': refused('Some files are too big to save to GitHub from here. Remove them or add them to .gitignore.'),
+  'files-missing': { text: () => 'Most files of this project are gone on the machine, so Feega kept your last save as it was.', label: 'Try again', action: BarAction.Retry, copy: Copy.Append },
   failed: refused('GitHub did not accept the save.')
 };
 

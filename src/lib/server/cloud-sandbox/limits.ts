@@ -18,6 +18,7 @@ export const EXTEND_SLACK_MS = MINUTE_MS;
 export const IDLE_DELETE_MS = 7 * DAY_MS;
 export const REAP_GRACE_MS = 2 * MINUTE_MS;
 export const STUCK_MS = 15 * MINUTE_MS;
+export const BOOT_STALL_MS = 90_000;
 export const ORPHAN_STOP_AFTER_MS = STUCK_MS;
 export const ORPHAN_DELETE_AFTER_MS = DAY_MS;
 export const START_WINDOW_MS = STUCK_MS;

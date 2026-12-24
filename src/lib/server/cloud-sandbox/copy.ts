@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SavedWork } from './autosave';
 import { gzipSync } from 'node:zlib';
-import { APP_DIR, CopyKind } from './bootstrap';
-import { collectChanges, type Run } from './collect';
+import { APP_DIR, CopyKind, filesGuard } from './bootstrap';
+import { collectChanges, type Missing, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { pathspecExcludes } from './project-paths';
 import type { Change } from './save-out';
@@ -33,7 +33,7 @@ export type CopyStore = {
   remove: (path: string) => Promise<void>;
 };
 
-export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string; tooBig?: boolean };
+export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string; tooBig?: boolean; missing?: Missing };
 
 export type Delta = { base: string; files: { path: string; mode: string; base64: string }[]; deleted: string[] };
 
@@ -57,6 +57,7 @@ const HELD_FILE = '/tmp/feega-copy.held';
 
 const buildScript = (): string =>
   [
+    `${filesGuard()} || exit 0`,
     `cd ${APP_DIR}`,
     `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`,
     `git -c core.quotepath=off ls-files | grep -vE '${SECRET_PATHS}' > ${LIST_FILE} || true`,
@@ -88,7 +89,10 @@ async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk 
     return null;
   }
 
-  const { changes, tooBig } = await collectChanges(run, base);
+  const { changes, tooBig, missing } = await collectChanges(run, base);
+  if (missing) {
+    return { ok: false, message: 'Most files are gone on the machine.', missing };
+  }
   if (tooBig.length > 0) {
     return failed(`These files are over the size limit: ${tooBig.map((file) => file.path).join(', ')}.`, true);
   }

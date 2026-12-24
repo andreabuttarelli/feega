@@ -28,6 +28,8 @@ import { copyIsNewest, kindOfCopy, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { filesFetched } from './files-fetched';
+import { Holder, holderOf } from './saved-proof';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
 
@@ -307,6 +309,13 @@ async function retreatTo(deps: Deps, row: SandboxRow, old: string): Promise<void
   await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
 }
 
+async function workIsKept(deps: Deps, row: SandboxRow): Promise<boolean> {
+  const saved = (await deps.saved?.get(row.projectId)) ?? null;
+  const untouched = saved === null && row.lastActivityAtMs === null;
+
+  return untouched || holderOf(saved, row.lastActivityAtMs ?? 0) !== Holder.None;
+}
+
 async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
   const old = await rebuiltFrom(deps, row);
   if (!old) {
@@ -315,7 +324,7 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
 
   await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
   const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
-  if (answers?.exitCode !== 0) {
+  if (answers?.exitCode !== 0 || !(await workIsKept(deps, row))) {
     await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
 
     return;
@@ -404,6 +413,12 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
       return false;
     }
   } catch {
+    return false;
+  }
+
+  if (!(await filesFetched(deps.provider, name))) {
+    await deps.provider.stop(name).catch(() => undefined);
+
     return false;
   }
 

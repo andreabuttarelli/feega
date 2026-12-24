@@ -1,7 +1,7 @@
 import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, BOOT_STALL_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { bookSession } from './cost';
 import { NotReady, type SandboxRow, type SessionRecord } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
@@ -43,8 +43,10 @@ const startOf = (row: SandboxRow) => row.startedAtMs ?? row.createdAtMs;
 
 const lastLifeOf = (row: SandboxRow) => Math.max(row.lastActivityAtMs ?? 0, startOf(row));
 
+const beingMade = (row: SandboxRow, nowMs: number): boolean => BUILDING.has(row.state) && nowMs - startOf(row) <= BOOT_STALL_MS;
+
 const RULES: { when: (input: Case) => boolean; verdict: Verdict }[] = [
-  { when: ({ view }) => GONE.has(view.state), verdict: Verdict.Close },
+  { when: ({ row, view, nowMs }) => GONE.has(view.state) && !beingMade(row, nowMs), verdict: Verdict.Close },
   { when: ({ row, nowMs }) => BUILDING.has(row.state) && nowMs - startOf(row) > STUCK_MS, verdict: Verdict.Fail },
   { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs - startOf(row) > MAX_SESSION_MS, verdict: Verdict.Expire },
   { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs > (row.deadlineAtMs ?? 0) + REAP_GRACE_MS, verdict: Verdict.Overdue },

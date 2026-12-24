@@ -570,3 +570,24 @@ describe('a session left open by a machine that no longer exists', () => {
     expect(open.stoppedAtMs).toBeNull();
   });
 });
+
+describe('a tick that lands while a machine is being made', () => {
+  it.each([RunState.Missing, RunState.Stopped])('leaves the row alone while the provider still says %s', async (seen) => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.view = async (name) => ({ name, state: seen, sessionId: null, deadlineMs: null });
+    world.clock.nowMs = NOW + MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Installing);
+  });
+
+  it('closes it once it is older than a boot that stalled', async () => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.kill(nameOf(ORG, PROJECT));
+    world.clock.nowMs = NOW + 2 * MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(1);
+  });
+});

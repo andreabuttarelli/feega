@@ -30,7 +30,8 @@ import { QUIET_MS, TICK_MS, autosaveTick, emptySaved, freshAutosave, memorySaved
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
 import { COPY_TTL_MS, memoryCopies } from './copy';
-import { askedHandler, copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { Visibility } from './visibility';
+import { askedHandler,copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
 import { WipPlace } from './visibility';
@@ -226,6 +227,18 @@ describe('the editor save and pull request buttons', () => {
 
     expect(answer.status).toBe(200);
     expect(body).toMatchObject({ ok: true, branch: expect.stringMatching(/^feega\/shop-/), branchUrl: expect.stringContaining('https://github.com/acme/shop/tree/feega/shop-'), pullUrl: null });
+  });
+
+  it('pushes nothing on a retry of a public repository: the work goes to the private copy', async () => {
+    const { gh, deps } = await running();
+    const github = deps.github!;
+    deps.github = async (orgId) => ({ ...(await github(orgId))!, visibility: async () => Visibility.Public });
+    deps.copies = memoryCopies();
+
+    expect(await (await saveHandler(call, { project: PROJECT, retry: true })).json()).toEqual({ ok: true });
+
+    expect([...gh.refs.keys()]).toEqual([]);
+    expect((await deps.saved!.get(PROJECT))!.copy).toBeTruthy();
   });
 
   it('opens a pull request when asked', async () => {

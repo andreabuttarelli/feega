@@ -17,6 +17,7 @@ export type GitHub = GithubSave & {
   show: (commit: string, path: string) => Buffer | null;
   paths: (commit: string) => string[];
   head: (ref?: string) => string;
+  branches: () => string[];
   fail: { baseEntries: boolean };
   discard: () => void;
 };
@@ -68,8 +69,8 @@ export function gitGithub(): GitHub {
     commit: async (_repo, made) => text(['commit-tree', made.tree, '-p', made.parent, '-m', made.message]),
     moveRef: async (_repo, ref, sha) => void git(['update-ref', ref, sha]),
     defaultBranch: async () => TRUNK,
-    createRef: refused,
-    updateRef: refused,
+    createRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
+    updateRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
     isMerged: refused,
     deleteRef: refused,
     findPull: refused,
@@ -89,6 +90,7 @@ export function gitGithub(): GitHub {
     dir,
     fail,
     discard: () => rmSync(dir, { recursive: true, force: true }),
+    branches: () => text(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n'),
     head: (ref = TRUNK) => text(['rev-parse', ref]),
     show: (commit, path) => {
       try {

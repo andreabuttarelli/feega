@@ -1004,6 +1004,19 @@ describe('starting again after a failed start', () => {
     expect(world.provider.boxes.get(`${old}-b`)?.state).toBe(RunState.Running);
   });
 
+  it('keeps the old machine when its last save failed: it may hold the only copy', async () => {
+    const world = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    const saved = memorySaved();
+    await saved.put(PROJECT, { orgId: ORG, baseSha: 'abc123', autosave: { ...freshAutosave('saved-tree', NOW), seenTree: 'newer-tree', failures: 3 }, ref: '', lastSha: null, held: [], lastError: 'failed' });
+    world.deps.saved = saved;
+    await openSandbox(world.deps, input());
+
+    await ready(world);
+
+    expect(world.provider.boxes.has(old)).toBe(true);
+  });
+
   it('books the sessions of the old machine before it removes it', async () => {
     const world = await failedOnce();
     const old = nameOf(ORG, PROJECT);
@@ -1283,6 +1296,17 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
   });
 
+  it('that never got its files is not woken as it is: a new machine fetches them', async () => {
+    const { deps, provider, store, name } = await stopped(ProviderKind.Agent37);
+    provider.stillFetching();
+
+    await openSandbox(deps, input());
+
+    expect(ops(provider.calls)).toContain('create');
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    expect((await store.byProject(PROJECT))).toMatchObject({ state: SandboxState.Installing, providerName: `${name}-b` });
+  });
+
   it('wipes the last run before the row says starting, so its ready stage and share line are never read as this start (production, 23 December 2026)', async () => {
     const { deps, provider, name } = await stopped(ProviderKind.Agent37);
     provider.setStage(name, 'ready');
@@ -1488,5 +1512,39 @@ describe('reopening a stopped machine that kept its disk', () => {
     await openSandbox(deps, input());
 
     expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'create']));
+  });
+});
+
+const LIVE_STATES = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting, SandboxState.Running, SandboxState.Warning, SandboxState.Stopping];
+
+describe.each(LIVE_STATES)('stopping a machine whose row says %s', (state) => {
+  const inState = async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    const first = (await world.store.byProject(PROJECT))!;
+    await world.store.patch(first.id, [first.state], { state } as never);
+    const saves: string[] = [];
+    world.deps.saveOut = async (row) => (saves.push(row.providerName), true);
+
+    return { ...world, saves, row: { ...(await world.store.byProject(PROJECT))!, state } };
+  };
+
+  it.each(Object.values(StopCause))('never saves before the files were fetched, whatever asked for it: %s', async (cause) => {
+    const { deps, provider, row, saves } = await inState();
+    provider.stillFetching();
+
+    await stopSandbox(deps, row, cause);
+
+    expect(saves).toEqual([]);
+    expect(provider.boxes.get(row.providerName)!.state).toBe(RunState.Stopped);
+  });
+
+  it.each([StopCause.User, StopCause.Confirmed, StopCause.Swap, StopCause.Idle, StopCause.Overdue, StopCause.Expired, StopCause.Capped, StopCause.Forced])('saves first once they were, and stays on when that fails for a person: %s', async (cause) => {
+    const { deps, provider, row, saves } = await inState();
+    provider.setChanges(row.providerName, 2);
+
+    await stopSandbox(deps, row, cause);
+
+    expect(saves).toEqual([row.providerName]);
   });
 });
