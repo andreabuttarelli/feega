@@ -46,6 +46,7 @@ const REFUSAL_TEXT: Record<Refusal | Denial, string> = {
   [Refusal.NotReady]: 'Feega Cloud sandboxes are not ready on this server yet.',
   [Refusal.CapDaily]: "This team used up today's Feega Cloud sandbox hours. They come back tomorrow.",
   [Refusal.CloudFull]: 'Cloud is full for today.',
+  [Refusal.NoMachines]: 'Every Feega Cloud machine is in use right now. The work is saved. Try again in a few minutes.',
   [Refusal.CapMonthly]: "This team used up this month's Feega Cloud sandbox hours.",
   [Refusal.NoCommit]: 'There is nothing to wake yet: open the project once in Feega Cloud (oh.feega.app), then ask again.',
   [Refusal.UnsavedChanges]: 'Another Feega Cloud sandbox has unsaved changes. Save them in Feega, then ask again.',

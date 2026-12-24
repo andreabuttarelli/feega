@@ -21,6 +21,24 @@ const planOf = (folder: string, name = 'Bakery Orders'): BuildPlan => ({ request
 
 const quiet = (install: ScaffoldPorts['install'] = async () => undefined): ScaffoldPorts => ({ ...nodePorts(), install });
 
+const deferred = () => {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => (resolve = done));
+
+  return { promise, resolve };
+};
+
+const installUntilAborted = (signal: AbortSignal, onStart: () => void = () => {}): ScaffoldPorts['install'] => () =>
+  new Promise((_resolve, reject) => {
+    onStart();
+    if (signal.aborted) {
+      reject(new Error('aborted'));
+
+      return;
+    }
+    signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
+
 const setup = (ports: ScaffoldPorts, agent: AcpId | null = AcpId.Claude) => {
   const opened: string[] = [];
   const lines: BuildLine[] = [];
@@ -87,13 +105,24 @@ describe('builder', () => {
   it('stops and cleans up when the person cancels during the install', async () => {
     const folder = fresh();
     const control = new AbortController();
-    const install: ScaffoldPorts['install'] = () => new Promise((_resolve, reject) => control.signal.addEventListener('abort', () => reject(new Error('aborted'))));
-    const { run, opened } = setup(quiet(install));
+    const started = deferred();
+    const { run, opened } = setup(quiet(installUntilAborted(control.signal, started.resolve)));
     const running = run(planOf(folder), control.signal);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await started.promise;
     control.abort();
 
     expect(await running).toEqual({ ok: false, reason: BuildFailure.Cancelled });
+    expect(existsSync(join(folder, 'bakery-orders'))).toBe(false);
+    expect(opened).toEqual([]);
+  });
+
+  it('stops and cleans up when the person cancels before the install starts', async () => {
+    const folder = fresh();
+    const control = new AbortController();
+    const { run, opened } = setup(quiet(installUntilAborted(control.signal)));
+    control.abort();
+
+    expect(await run(planOf(folder), control.signal)).toEqual({ ok: false, reason: BuildFailure.Cancelled });
     expect(existsSync(join(folder, 'bakery-orders'))).toBe(false);
     expect(opened).toEqual([]);
   });

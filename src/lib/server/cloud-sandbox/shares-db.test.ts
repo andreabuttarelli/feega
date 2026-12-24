@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { verifyToken, TokenCheck } from '$lib/server/cloud/token';
 import { sharesDb } from './shares-db';
@@ -33,14 +33,41 @@ const setup = (rows: Record<string, unknown>[] = [], members: Record<string, unk
   return { db, shares: sharesDb(db, SECRET, async () => undefined) };
 };
 
+const relayAnswers = (statusOf: (sid: string) => number) => vi.stubGlobal('fetch', async (url: string) => new Response(null, { status: statusOf(url) }));
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe('the share sessions of a project', () => {
-  it('finds the fresh live one, whoever hosts it', async () => {
+  it('finds the live one that answers, whoever hosts it', async () => {
+    relayAnswers(() => 200);
     const { shares } = setup([session()]);
 
-    expect(await shares.fresh(PROJECT, NOW)).toBe('sid1');
+    expect(await shares.hosting(PROJECT, NOW, null)).toBe('sid1');
+  });
+
+  it('passes over one whose host is gone, even seen a moment ago, for one that answers', async () => {
+    relayAnswers((url) => (url.includes('gone') ? 503 : 200));
+    const { shares } = setup([session({ id: 'gone' }), session({ id: 'laptop' })]);
+
+    expect(await shares.hosting(PROJECT, NOW, null)).toBe('laptop');
+  });
+
+  it('finds none when no relay answers in time', async () => {
+    vi.stubGlobal('fetch', async () => Promise.reject(new Error('timed out')));
+    const { shares } = setup([session()]);
+
+    expect(await shares.hosting(PROJECT, NOW, null)).toBeNull();
+  });
+
+  it('leaves out the share of the machine that is asking', async () => {
+    relayAnswers(() => 200);
+    const { shares } = setup([session()]);
+
+    expect(await shares.hosting(PROJECT, NOW, 'sid1')).toBeNull();
   });
 
   it('ignores a session that went quiet, is closed, expired, or belongs to another project', async () => {
+    relayAnswers(() => 200);
     const { shares } = setup([
       session({ id: 'quiet', last_seen_at: new Date(NOW - 10 * MINUTE).toISOString() }),
       session({ id: 'closed', status: 'closed' }),
@@ -48,7 +75,7 @@ describe('the share sessions of a project', () => {
       session({ id: 'other', team_project_id: 'proj-2' })
     ]);
 
-    expect(await shares.fresh(PROJECT, NOW)).toBeNull();
+    expect(await shares.hosting(PROJECT, NOW, null)).toBeNull();
   });
 
   it('keeps last_seen_at fresh on the server side, which the sandbox cannot do', async () => {
@@ -96,6 +123,24 @@ describe('the share sessions of a project', () => {
 
     expect(await shares.visitors('sid1', 'ada')).toBe(1);
     expect(await shares.visitors('nope', 'ada')).toBe(0);
+  });
+});
+
+describe('the shares that never had a host', () => {
+  const old = { last_seen_at: null, started_at: new Date(NOW - 11 * MINUTE).toISOString() };
+
+  it('are the ones never seen for 10 minutes whose host is not there now', async () => {
+    relayAnswers((url) => (url.includes('hosted') ? 200 : 503));
+    const { shares } = setup([session({ ...old, id: 'empty' }), session({ ...old, id: 'hosted' }), session({ ...old, id: 'young', started_at: new Date(NOW - 5 * MINUTE).toISOString() }), session({ ...old, id: 'desktop', team_project_id: null }), session({ id: 'seen' })]);
+
+    expect(await shares.neverHosted!(NOW)).toEqual(['empty']);
+  });
+
+  it('leave out one the relay did not answer for', async () => {
+    vi.stubGlobal('fetch', async () => Promise.reject(new Error('timed out')));
+    const { shares } = setup([session({ ...old })]);
+
+    expect(await shares.neverHosted!(NOW)).toEqual([]);
   });
 });
 

@@ -8,11 +8,36 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { factsOf, usualOf, InstallPhase } from './opening-steps';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
+import { storeFailure, parseFailure, ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
 const runAsync = async (script: string, dir: string): Promise<string> => (await promisify(execFile)('bash', ['-c', inTmp(script, dir)])).stdout;
+
+describe('the host package already on the template image', () => {
+  const PACK = '/vercel/feega-host-0.9.1-g.tgz';
+  const calledAfter = (marker: string): boolean => {
+    const dir = mkdtempSync(join(tmpdir(), 'host-marker-'));
+    mkdirSync(join(dir, 'feegahost'));
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'feegahost', '.package'), `${inTmp(marker, dir)}\n`);
+    writeFileSync(join(dir, 'feega-host-0.9.1-g.tgz'), 'tgz');
+    writeFileSync(join(dir, 'bin', 'npm'), `#!/bin/sh\ntouch ${join(dir, 'npm-called')}\n`, { mode: 0o755 });
+    execFileSync('bash', ['-c', inTmp(hostUpgradeScript(PACK), dir)], { env: { PATH: `${join(dir, 'bin')}:/usr/bin:/bin` } });
+    const called = existsSync(join(dir, 'npm-called'));
+    rmSync(dir, { recursive: true, force: true });
+
+    return called;
+  };
+
+  it('is not installed again when the marker on the image is the package the server asks for', () => {
+    expect(calledAfter(PACK)).toBe(false);
+  });
+
+  it('is installed when the marker is another package, an old host from npm included', () => {
+    expect(calledAfter('feega@0.6.6')).toBe(true);
+  });
+});
 
 describe('readiness', () => {
   it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
@@ -783,6 +808,7 @@ describe('the unsaved changes probe against a real folder', () => {
     mkdirSync(join(dir, 'app', 'node_modules', 'x'), { recursive: true });
     writeFileSync(join(dir, '.feega-baseline'), '');
     utimesSync(join(dir, '.feega-baseline'), AFTER, AFTER);
+    writeFileSync(join(dir, '.feega-files'), '');
 
     return dir;
   };
@@ -815,6 +841,14 @@ describe('the unsaved changes probe against a real folder', () => {
     expect(count(dir)).toBe(0);
   });
 
+  it('is zero while the files are not fetched: there is no work yet', () => {
+    const dir = world();
+    rmSync(join(dir, '.feega-baseline'));
+    rmSync(join(dir, '.feega-files'));
+
+    expect(count(dir)).toBe(0);
+  });
+
   it('cannot tell without a baseline, so it protects the work', () => {
     const dir = world();
     rmSync(join(dir, '.feega-baseline'));
@@ -833,5 +867,16 @@ describe('the unsaved changes probe against a real folder', () => {
     const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
 
     expect(script.indexOf('.feega-machine-made')).toBeGreaterThan(script.indexOf('nohup node'));
+  });
+});
+
+describe('the reason of a failed start, as the row keeps it', () => {
+  const COLUMN_LIMIT = Number(/failed_stage text check \(char_length\(failed_stage\) <= (\d+)\)/.exec(readFileSync('supabase/migrations/20261205120000_cloud_sandboxes.sql', 'utf8'))![1]);
+
+  it('always fits the column, and still names the step', () => {
+    const stored = storeFailure({ stage: 'start', reason: `feega: ${'Cannot find module '.repeat(20)}` });
+
+    expect(stored.length).toBeLessThanOrEqual(COLUMN_LIMIT);
+    expect(parseFailure(stored)).toMatchObject({ stage: 'start', reason: expect.stringContaining('Cannot find module') });
   });
 });

@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { DASHBOARD_PATH } from '$lib/settings/paths';
-  import { progressOf, restoreMemory, saveMemory, type Memory, type Step } from '../../../../packages/opening-progress/src';
+  import { PIXELS, cellOf, progressOf, restoreMemory, saveMemory, type Memory, type Step } from '../../../../packages/opening-progress/src';
   import { WaveMood } from '../../../../packages/pixel-wave/src/wave';
   import PixelWave from './PixelWave.svelte';
-  import { PIXELS, cellOf } from '../client/pixel-bar';
 
   type Props = { name: string; steps: Step[]; usable: boolean; leaveSafe: boolean; memoryKey: string };
 

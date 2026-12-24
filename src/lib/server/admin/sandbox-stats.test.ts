@@ -10,9 +10,9 @@ const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 6, 12, 0, 0);
 const MIDNIGHT = Date.UTC(2026, 11, 6, 0, 0, 0);
 
-const session = (startedAtMs: number, stoppedAtMs: number | null, costMicros: number) => ({ startedAtMs, stoppedAtMs, costMicros });
+const session = (startedAtMs: number, stoppedAtMs: number | null, costMicros: number) => ({ provider: ProviderKind.Vercel, startedAtMs, stoppedAtMs, costMicros });
 const action = (kind: ReconcileAction, atMs: number) => ({ id: `${kind}-${atMs}`, action: kind, providerName: 'fs-x', reason: 'r', atMs });
-const row = (over: Partial<SandboxRow>): SandboxRow => ({ id: 'row-1', orgId: 'org', projectId: 'p', provider: ProviderKind.Vercel, providerName: 'fs-x', region: 'fra1', repo: 'acme/shop', shareSessionId: null, state: SandboxState.Running, failedStage: null, baseSha: null, lockHash: null, hostVersion: 'feega@1', providerSessionId: null, creditsOutAtMs: null, createdBy: 'ada', createdAtMs: NOW - 3 * HOUR, startedAtMs: NOW - 3 * HOUR, stoppedAtMs: null, lastActivityAtMs: null, lastActivityBy: null, deadlineAtMs: null, snapshotBytes: null, ...over });
+const row = (over: Partial<SandboxRow>): SandboxRow => ({ id: 'row-1', orgId: 'org', projectId: 'p', provider: ProviderKind.Vercel, providerName: 'fs-x', region: 'fra1', repo: 'acme/shop', shareSessionId: null, state: SandboxState.Running, failedStage: null, baseSha: null, lockHash: null, hostVersion: 'feega@1', providerSessionId: null, creditsOutAtMs: null, capStopAtMs: null, createdBy: 'ada', createdAtMs: NOW - 3 * HOUR, startedAtMs: NOW - 3 * HOUR, stoppedAtMs: null, lastActivityAtMs: null, lastActivityBy: null, deadlineAtMs: null, snapshotBytes: null, ...over });
 
 describe('the sandbox stats', () => {
   it('sums the hours and the cost of today since midnight UTC and of the last seven days', () => {
@@ -92,5 +92,13 @@ describe('the snapshot storage stats', () => {
 
   it('is empty and quiet with no snapshot', () => {
     expect(snapshotStatsOf([])).toEqual({ count: 0, gigabytes: 0, monthlyMicros: 0, alert: false });
+  });
+});
+
+describe('the hours of a reused machine', () => {
+  it('count the minutes it ran, not the time between its first start and its last stop', () => {
+    const reused = { ...session(NOW - 20 * HOUR, NOW - HOUR, 100), durationMs: HOUR };
+
+    expect(sandboxStatsOf({ sessions: [reused], reconciles: [], rows: [], nowMs: NOW }).today.hours).toBe(1);
   });
 });

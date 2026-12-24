@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { decodeVisitor, encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
 import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
-import { ToHost, ToView } from '../../messages';
+import { Approver, ToHost, ToView } from '../../messages';
+import { kindAllowed } from '../content/content-role';
 import { editGate } from './gate';
 import { chatLedger } from './chat-ledger';
-import { Place, Standing, standingOf } from './standing';
+import { approverOf, Place, Standing, standingOf } from './standing';
 import { viewForVisitor } from './view-filter';
 
 const ORIGIN = 'https://abcdefghij.sessions.test';
@@ -121,5 +122,46 @@ describe('private chats of the owners of a Cloud machine', () => {
 
     expect(ledger.hears('ada', chat('old'))).not.toBeNull();
     expect(ledger.hears('bo', chat('old'))).not.toBeNull();
+  });
+});
+
+const EDIT_KINDS: string[] = [
+  ToHost.SetMotion, ToHost.Edit, ToHost.Font, ToHost.SaveVariable, ToHost.Move, ToHost.Structure, ToHost.AddImage, ToHost.ImageReplace, ToHost.IconSwap, ToHost.IconMarkup, ToHost.IconGet,
+  ToHost.Link, ToHost.Attribute, ToHost.Go, ToHost.Undo, ToHost.AgentUndo, ToHost.AgentPause, ToHost.Redo, ToHost.Revert, ToHost.ImageUpload, ToHost.ContentSet, ToHost.ContentSubmit,
+  ToHost.ContentMake, ToHost.TranslationWrite, ToHost.SeoWrite, ToHost.SeoUpload, ToHost.FormMessageWrite, ToHost.Entry, ToHost.Boards, ToHost.ContentInsert, ToHost.ContentMedia, ToHost.ContentUpload
+];
+
+const VIEWER: VisitorInfo = member('viewer');
+
+const ASKS_FIRST = { [Standing.Owner]: Approver.Self, [Standing.Editor]: Approver.Host, [Standing.Guest]: Approver.Host, [Standing.Viewer]: Approver.Nobody, [Standing.Client]: Approver.Nobody };
+
+const ROLE_PLACES: [string, VisitorInfo, Place, Standing][] = [
+  ['an editor in a Cloud machine', member('editor'), Place.CloudMachine, Standing.Owner],
+  ['an editor of a computer', member('editor'), Place.Computer, Standing.Editor],
+  ['a guest of a computer', guest, Place.Computer, Standing.Guest],
+  ['a guest of a Cloud machine', guest, Place.CloudMachine, Standing.Guest],
+  ['a viewer of a computer', member('viewer'), Place.Computer, Standing.Viewer],
+  ['a viewer in a Cloud machine', member('viewer'), Place.CloudMachine, Standing.Viewer],
+  ['a client of a computer', member('client'), Place.Computer, Standing.Client]
+];
+
+describe('every edit of the editor, for every role in every place', () => {
+  it('lists every message the gate treats as an edit, so a new kind has to be placed here', () => {
+    const treatedAsEdit = Object.values(ToHost).filter((kind) => {
+      const verdict = editGate().check(VIEWER, { kind }, Standing.Viewer);
+
+      return !verdict.ok && verdict.reason === 'viewers cannot edit';
+    });
+
+    expect(treatedAsEdit.sort()).toEqual([...EDIT_KINDS].sort());
+  });
+
+  it.each(ROLE_PLACES)('%s: who may edit and who answers the question about a change', (_name, visitor, place, standing) => {
+    expect(standingOf(visitor, place)).toBe(standing);
+    expect(approverOf(standing)).toBe(ASKS_FIRST[standing]);
+    for (const kind of EDIT_KINDS) {
+      const allowed = standing === Standing.Client ? kindAllowed(kind) : standing === Standing.Owner || standing === Standing.Editor || standing === Standing.Guest;
+      expect(said(visitor, place, { kind }), kind).toBe(allowed);
+    }
   });
 });

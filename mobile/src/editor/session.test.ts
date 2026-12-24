@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Api } from '../transport/relay';
-import { SessionFailure, allowedOrigins, openEditorSession } from './session';
+import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from './session';
 
 const reply = (status: number, body: unknown) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
 
@@ -34,10 +34,22 @@ describe('opening the editor session', () => {
     expect(JSON.parse(calls[0].init.body!)).toEqual({ host: 'abcdefghij' });
   });
 
-  it('says it was refused when the server says so', async () => {
-    const { api } = apiWith(reply(404, { error: 'host_not_found' }));
+  it.each([401, 403])('says it was refused when the server answers %i', async (status) => {
+    const { api } = apiWith(reply(status, { error: 'session_forbidden' }));
 
-    expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: false, failure: SessionFailure.Refused });
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: false, failure: SessionFailure.Refused });
+  });
+
+  it.each([400, 404, 410, 429, 500, 503])('does not say refused when the server answers %i', async (status) => {
+    const { api } = apiWith(reply(status, {}));
+
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: false, failure: SessionFailure.Server });
+  });
+
+  it('does not say refused when a server that does not know the request answers 404 with a page', async () => {
+    const { api } = apiWith({ ok: false, status: 404, headers: new Headers(), json: async () => Promise.reject(new SyntaxError('Unexpected token <')) });
+
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: false, failure: SessionFailure.Server });
   });
 
   it('says there is no connection when the call cannot be made', async () => {
@@ -86,11 +98,34 @@ describe('when the one-time link is not available on the server', () => {
     expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: false, failure: SessionFailure.Server });
   });
 
+  it('tries the relay ticket when the server does not know the request', async () => {
+    const { api, calls } = answers(reply(404, {}), reply(200, { url: 'https://abcdefghij.feega.cloud/__feega/auth?token=t1&next=%2F' }));
+
+    expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: true, url: 'https://abcdefghij.feega.cloud/__feega/auth?token=t1&next=%2F', editorOrigin: 'https://abcdefghij.feega.cloud' });
+    expect(calls).toHaveLength(2);
+  });
+
   it('does not use the ticket when the person is refused', async () => {
-    const { api, calls } = answers(reply(404, { error: 'host_not_found' }), reply(200, { url: 'https://abcdefghij.feega.cloud/__feega/auth?token=t1&next=%2F' }));
+    const { api, calls } = answers(reply(403, { error: 'session_forbidden' }), reply(200, { url: 'https://abcdefghij.feega.cloud/__feega/auth?token=t1&next=%2F' }));
 
     expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: false, failure: SessionFailure.Refused });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('opening a running Cloud project by its session', () => {
+  it('asks for the session link and never lists hosts', async () => {
+    const { api, calls } = apiWith(reply(200, { url: 'https://oh.feega.app/mobile/enter?code=c1', editorOrigin: 'https://qrstuvwxyz.feega.cloud' }));
+
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: true, url: 'https://oh.feega.app/mobile/enter?code=c1', editorOrigin: 'https://qrstuvwxyz.feega.cloud' });
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0].init.body!)).toEqual({ sid: 'qrstuvwxyz' });
+  });
+
+  it('says the session ended, so the app can open Cloud again', async () => {
+    const { api } = apiWith(reply(409, { error: 'session_ended' }));
+
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: false, failure: SessionFailure.Ended });
   });
 });
 

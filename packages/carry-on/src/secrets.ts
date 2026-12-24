@@ -3,7 +3,8 @@ export type Change = { path: string; deleted: true } | { path: string; mode: str
 export enum HeldReason {
   EnvFile = 'env-file',
   KeyFile = 'key-file',
-  Content = 'secret-looking-content'
+  Content = 'secret-looking-content',
+  TooBig = 'too-big'
 }
 
 export type Held = { path: string; reason: HeldReason };

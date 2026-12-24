@@ -59,7 +59,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
-import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { findFiles } from './find-files';
@@ -155,7 +155,7 @@ import { Direction, nextOf, noteOf, type Reach } from './history-order';
 import { lookOf, patchOf } from './look';
 import { fileEdits, type Change, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
-import { classOf, classesAt, classIndex } from './classes';
+import { classOf, classesAt, classIndex, knownNames, plainUses } from './classes';
 import { classImpactOf, holdReason, impactOf } from './impact';
 import { usageIndex } from './usages';
 import { fsWatch } from './file-watch';
@@ -281,6 +281,8 @@ import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './project
 import { carrySession } from './carry-session';
 import { githubHost } from './github-account';
 import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
+import { waitForPage } from './route-answers';
+import { httpPagePorts } from './http-page-ports';
 import { imageDownload } from './figma-download';
 import { figmaProject } from './figma-project';
 import { Styling as FigmaStyling } from '@feega/figma-components/emit-style';
@@ -538,7 +540,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return kept && (kept.root === undefined || kept.root === dir) ? kept : undefined;
   };
-  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? keptHistory(dir) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book, journal.begin);
+  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? keptHistory(dir) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book, journal.begin, (name) => plainUses(classes, name));
   let pageVariantsNow: ReturnType<typeof pageVariants>;
   const histories = new Map<string, { app: string | null; edits: ReturnType<typeof editsAt> }>();
   const historyHere = (history: History) => {
@@ -800,7 +802,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   });
   const proposalsHeard = () => void asks.deliver().catch(() => undefined);
-  const approvals = new Map<string, Author>();
+  const approvals = new Map<string, Map<string, Author>>();
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
   let usages = usagesOf(root);
@@ -996,13 +998,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function writeHistory() {
-    await platform.store(Stored.History, edits.snapshot());
-    await postSession();
-    await post({ kind: ToView.Ignored, entries: await ignoredProblems(root) });
-    await ledger.shotsLoaded;
+    await ledger.shotsLoaded.catch(() => undefined);
     lastRows = edits.history().map((change) => ({ ...change, ...reviewed(change), project: app ?? undefined, by: ledger.authors.get(change.id), agent: change.prop === AGENT_PROP }));
     const reached = reaches();
     await post({ kind: ToView.History, changes: lastRows, canUndo: reached.some((r) => r.undo !== null), canRedo: reached.some((r) => r.redo !== null) });
+    await Promise.allSettled([platform.store(Stored.History, edits.snapshot()), postSession(), ignoredProblems(root).then((entries) => post({ kind: ToView.Ignored, entries }))]);
   }
 
   async function editDetails(out: Written & { ok: true }, ask: EditAsk | null, replay: Replay): Promise<EditDetails> {
@@ -2088,7 +2088,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (ask.cls) {
       return classImpactOf(classOf(await classes.snapshot(), ask.cls));
     }
-    const found = await impactOf(root, ask, edits.targets, usages);
+    const found = await impactOf(root, ask, edits.targets, usages, () => knownNames(classes));
     const token = found.kind === ImpactKind.Unknown && ask.value ? tokenImpactOf(await edits.designScan(), ask.value) : null;
 
     return token ?? found;
@@ -2121,7 +2121,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!files.length) {
       return { blocked: false, found };
     }
-    author && approvals.set(askKey(ask), author);
+    author && remember(askKey(ask, author), author);
     await post({ kind: ToView.Preview, ask, reason, files, by: author });
     return { blocked: true, found };
   }
@@ -2134,6 +2134,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!plan.ok || !plan.cautions.length) {
       return false;
     }
+    author && remember(askKey(ask, author), author);
     await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change, ...plan.others]), by: author });
     return true;
   }
@@ -2175,6 +2176,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     const blastPending = found ? Promise.resolve(found) : impactFound(ask);
     const out = await edits.edit(ask);
+    if (out.ok && out.unchanged) {
+      await post({ kind: ToView.Edited, ok: true, unchanged: true });
+      return out;
+    }
     blastNext = blastOf(await blastPending);
     return edited(out, ask);
   }
@@ -2243,13 +2248,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
           }
         : null;
 
+  const routeAnswers = async (route: string) => {
+    const origin = running?.url;
+    if (!origin) {
+      return;
+    }
+
+    await waitForPage(route, httpPagePorts(origin));
+    await post({ kind: ToView.PageReady, route });
+  };
+
   const figma = figmaHost({
     ...reviewDeps,
     components: figmaComponents,
     api: platform.teams?.figma,
     signedIn: async () => Boolean(await platform.account.read()),
     shown: (view) => post({ kind: ToView.Figma, view }),
-    openExternal: platform.openExternal
+    openExternal: platform.openExternal,
+    answers: (route) => routeAnswers(route)
   });
   const penpot = penpotHost({
     place: process.env[HOST_ENV] === CLOUD_SANDBOX_HOST ? HostPlace.Cloud : HostPlace.Local,
@@ -3239,25 +3255,44 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 
-  const askKey = (ask: EditAsk) => JSON.stringify(ask);
+  const strictKey = (ask: EditAsk | ApplyAsk) => JSON.stringify(ask);
 
-  const approvedAsk = (message: Authored) => (message.kind === ToHost.Edit && message.gate === Gate.Apply ? message.ask : null);
+  const looseKey = (ask: EditAsk | ApplyAsk) => JSON.stringify({ ...ask, scope: undefined, cls: undefined });
 
-  function authorOf(message: Authored): Author | undefined {
-    const ask = approvedAsk(message);
-    if (!ask) {
-      return message.by;
-    }
-    const approved = approvals.get(askKey(ask));
-    approvals.delete(askKey(ask));
-    return approved;
+  const askKey = (ask: EditAsk | ApplyAsk, by: Author | undefined) => (by?.approver === Approver.Self ? looseKey(ask) : strictKey(ask));
+
+  const approvedAsk = (message: Authored) => ((message.kind === ToHost.Edit || message.kind === ToHost.ApplyProps) && message.gate === Gate.Apply ? message.ask : null);
+
+  function remember(key: string, by: Author) {
+    const asked = approvals.get(key) ?? new Map<string, Author>();
+    asked.set(by.userId, by);
+    approvals.set(key, asked);
+  }
+
+  function forget(key: string, by: Author | undefined): Author | undefined {
+    const asked = approvals.get(key);
+    const found = by ? asked?.get(by.userId) : [...(asked?.values() ?? [])].at(-1);
+    found && asked?.delete(found.userId);
+    asked?.size === 0 && approvals.delete(key);
+
+    return found;
+  }
+
+  const approvesOwn = (message: Authored) => message.by?.approver === Approver.Self;
+
+  function approverOf(message: Authored, ask: EditAsk | ApplyAsk): { author: Author | undefined; allowed: boolean } {
+    const found = forget(askKey(ask, message.by), message.by);
+
+    return { author: found, allowed: !message.by || (approvesOwn(message) && found !== undefined) };
   }
 
   async function apply(message: Authored) {
-    if (message.by && approvedAsk(message)) {
+    const ask = approvedAsk(message);
+    const approval = ask ? approverOf(message, ask) : null;
+    if (approval && !approval.allowed) {
       return;
     }
-    author = authorOf(message);
+    author = approval ? approval.author : message.by;
     try {
       return await (handlers[message.kind] as (m: HostMessage) => unknown)(message);
     } finally {

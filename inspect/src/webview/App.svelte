@@ -21,10 +21,11 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
+  import { Restore, refusalNote, restoreFor } from './edit-refusal';
   import { centerFor, scrollFor } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
-  import { placesOf } from './phone-places';
+  import { barTabOf, headOf, placesOf } from './phone-places';
   import { INK_LIGHT, cornerOf, cssOf, inkOn, type Rgb } from './phone-tone';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { LiveProp, Side as BoxSide } from '@feega/live-edit/live-fields';
@@ -39,10 +40,16 @@
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
-  import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, onWrite, request, toHost } from './host';
+  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { desktopShell, fromHost, hostKind, inCloud, inVscode, onLinkState, onWrite, request, toHost } from './host';
   import { setPendingErrorSink } from './pending';
   import SessionEnded from './SessionEnded.svelte';
+  import CutOff from './CutOff.svelte';
+  import LostEdits from './LostEdits.svelte';
+  import { cutOff, watchSession } from './cut-off.svelte';
+  import { Cut } from './session-watch';
+  import { readBack } from './way-back';
+  import { cloudWork, cloudWorkHeard, watchCloud } from './cloud-work-state.svelte';
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { Hearing, pageBridge, sourceText } from './page-bridge';
@@ -115,7 +122,7 @@
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, PREVIEW_MIN_PX, canTogglePreview, previewFits, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { FormKind, Patch, Viewer, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
-  import { AiState, Hold, type EditAsk, type TreeRow } from '../messages';
+  import { AiState, HOST_WAIT_NOTICE, Hold, type EditAsk, type TreeRow } from '../messages';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import type { Layout as WorkspaceLayout, Project } from '../host/workspace-model';
   import { formMessageEdits, formMessageItems } from './form-message-items';
@@ -426,7 +433,7 @@ import { canvasSurface } from './canvas-surface';
   import StructureMenu from './StructureMenu.svelte';
   import ImpactLabel from './ImpactLabel.svelte';
   import PreviewBar from './PreviewBar.svelte';
-  import { applyMessage, elementMessage, heldOf, muteMessage, type Held } from './preview-gate';
+  import { afterAnswer, allMessage, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, muteMessage, phoneWords, sourceOfHeld, type Held } from './preview-gate';
   import { detachState } from './detach';
   import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
@@ -473,7 +480,7 @@ import { canvasSurface } from './canvas-surface';
   import { ACCOUNT_URL, AGENT_FLASH_MS, AGENT_FLASH_SLOT, LOCAL_AGENT_URL, agentOf, lastStepFlash } from './cloud-agent';
   import { cloudAgent, cloudAgentHeard } from './cloud-agent-state.svelte';
   import { browserAlerts, desktopBridge } from './alerts';
-  import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
+  import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, loadingTextOf, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
@@ -954,7 +961,9 @@ import { canvasSurface } from './canvas-surface';
   const pageBar = $derived(pageBarOf(listedPages, shownRoute));
   let share = $state<Extract<ViewMessage, { kind: ToView.Share }> | null>(null);
   let sessionEnded = $state(false);
-  onSessionEnded(() => (sessionEnded = true));
+  onLinkState({ ended: () => (sessionEnded = true) });
+  const wayBack = readBack(location.hash);
+  let backDue = wayBack;
   let clientPreview = $state<Extract<ViewMessage, { kind: ToView.ClientPreview }> | null>(null);
   let cloud = $state<{ enabled: boolean; comments: CloudComment[]; review: CloudRevisions; error: string }>({ enabled: false, comments: [], review: { status: 'open', revisions: [] }, error: '' });
   let composing = $state(false);
@@ -1456,6 +1465,23 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.GitRefresh });
 
     return startLease(window, () => toHost({ kind: ToHost.Active }));
+  });
+
+  onMount(() => watchSession(() => ({ route: canvasShown === CanvasKind.Pages && pageFocus !== null ? pageFocus : route, board: boardUp ? boards.open : null, boardUnsaved: boards.unsaved })));
+
+  const cloudMember = $derived(account.visitor?.role === 'editor' && account.visitor.kind === VisitorKind.Member);
+
+  $effect(() => (cloudMember ? untrack(watchCloud) : undefined));
+
+  $effect(() => {
+    const due = backDue;
+    if (!due || !url) {
+      return;
+    }
+
+    backDue = null;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    untrack(() => (due.board ? showBoardItem(due.board, undefined) : go(due.route, Arrival.Typed)));
   });
 
   function pickRailAgent(def: AgentDef) {
@@ -2618,6 +2644,16 @@ import { canvasSurface } from './canvas-surface';
     savePrefs();
   }
 
+  function reloadFramesOf(route: string) {
+    for (const frame of document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')) {
+      if (!URL.canParse(frame.src) || new URL(frame.src).pathname !== route) {
+        continue;
+      }
+
+      frame.src = frame.src;
+    }
+  }
+
   function reloadAfterRestart() {
     if (!url || !liveFrame) {
       return;
@@ -3441,12 +3477,13 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
+    [ToView.PageReady]: (m) => reloadFramesOf(m.route),
     [ToView.PageVariants]: (m) => ((pageVariantView = m.view), (pageVariantRefused = m.refused ?? null)),
     [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null), (proposalOverview = m.overview ?? null)),
     [ToView.Routines]: (m) => ((routineRows = m.routines), (routineProblems = m.problems ?? []), (routineNote = m.note ?? null), backgroundHeard(m)),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
-    [ToView.Preview]: (m) => (held = heldOf(m)),
-    [ToView.PropsPreview]: (m) => (held = heldOf(m)),
+    [ToView.Preview]: (m) => heldIn(heldOf(m)),
+    [ToView.PropsPreview]: (m) => heldIn(heldOf(m)),
     [ToView.Variants]: variantsHeard,
     [ToView.MotionProps]: motionHeard,
     [ToView.UsageProps]: (m) => {
@@ -3456,7 +3493,10 @@ import { canvasSurface } from './canvas-surface';
       }
     },
     [ToView.BrowserSignIn]: (m) => (reloadWanted(sign, m.sign) && go(route), (sign = m.sign)),
-    [ToView.Status]: (m) => (problem = { text: m.text }),
+    [ToView.Status]: (m) => {
+      problem = { text: m.text };
+      m.text === HOST_WAIT_NOTICE && waitForHost();
+    },
     [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
     [ToView.Design]: (m) => (design = m.items),
     [ToView.Ignored]: (m) => (ignoredEntries = m.entries),
@@ -3473,16 +3513,21 @@ import { canvasSurface } from './canvas-surface';
       if (!m.ok) {
         visualCapture.refused();
         reloadAfterCell = false;
-        if (unsavedText) {
-          bridge.restoreText(unsavedText);
-        }
-        problem = { text: m.reason ?? 'Not saved', at: m.at };
+        const restore: Record<Restore, () => void> = {
+          [Restore.Text]: () => bridge.restoreText(unsavedText!),
+          [Restore.Page]: reloadPreview
+        };
+        const how = restoreFor(unsavedText);
+        restore[how]();
+        problem = { text: refusalNote(how), at: phone ? undefined : m.at };
         saved = null;
         return;
       }
-      held = null;
       problem = null;
       remoteWrite = null;
+      if (m.unchanged) {
+        return;
+      }
       if (reloadAfterCell) {
         reloadAfterCell = false;
         reloadPreview();
@@ -3591,6 +3636,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentsFound]: agentImportHeard,
     [ToView.AgentPoint]: (m) => heardPoint(m.point),
     [ToView.StillThere]: leaseHeard,
+    [ToView.CloudWork]: cloudWorkHeard,
     [ToView.AgentStep]: cloudAgentHeard,
     [ToView.AgentPause]: cloudAgentHeard,
     [ToView.AgentPresence]: cloudAgentHeard,
@@ -3834,14 +3880,14 @@ import { canvasSurface } from './canvas-surface';
   const phoneFlow = $derived(pickFlow(flows.state.flows, phoneFlowSlug));
   const phoneBoardOn = $derived(phone && boardUp);
   const phoneItem = $derived(phoneBoardOn && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
-  const phoneName = $derived(phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute));
+  const phoneName = $derived(headOf(active, phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute)));
   const phoneHere = $derived(phoneBoardOn ? NavTab.Boards : phoneFlowsOn ? NavTab.Flows : NavTab.Pages);
   const askBoardItem = (text: string) => {
     toChat((store) => aiRun(text, [], boardContext, store));
     PHONE_TAB[NavTab.Feego]();
   };
   const addAndClose = (add: () => void) => (add(), sheetsClose());
-  const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved }));
+  const phoneSaved = $derived(saveLineOf({ problem: problem !== null || cloudWork.work?.bar?.kind === 'bar', pending: boards.unsaved, asking: held !== null }));
 
   let lastSaveLine: string = SaveLine.Saved;
   $effect(() => {
@@ -4973,6 +5019,22 @@ import { canvasSurface } from './canvas-surface';
     classesState.targetKey = null;
   });
   let held = $state<Held | null>(null);
+  let heldRest = $state<Held[]>([]);
+
+  function heldIn(incoming: Held) {
+    const next = lineUp({ current: held, rest: heldRest }, incoming);
+    held = next.current;
+    heldRest = next.rest;
+  }
+
+  function heldNext() {
+    const next = afterAnswer({ current: held, rest: heldRest });
+    held = next.current;
+    heldRest = next.rest;
+  }
+
+  const heldHere = $derived(held !== null && picked !== null && !isElsewhere(held, sourceText(picked.source)));
+  const heldElsewhere = $derived(held !== null && !heldHere);
 
   const impactAsk = $derived(
     picked ? { at: sourceText(picked.source), scope, cls: classTarget ?? undefined, inner: picked.inner, page: picked.page, state: writtenState, breakpoint: target, theme: writtenThemeName } : null
@@ -4980,7 +5042,6 @@ import { canvasSurface } from './canvas-surface';
   const impactKey = $derived(JSON.stringify(impactAsk));
 
   $effect(() => {
-    held = null;
     const ask: ImpactAsk | null = JSON.parse(impactKey);
     if (!ask) {
       impact = null;
@@ -4989,10 +5050,58 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.Impact, id: ++impactId, ask });
   });
 
+  function waitForHost() {
+    const waiting = picked;
+    hostWait({
+      set: (run, ms) => void setTimeout(run, ms),
+      current: () => problem?.text,
+      goBack: () => {
+        if (waiting) {
+          bridge.clear(waiting.source, writtenState);
+          refresh();
+        }
+      },
+      say: (text) => (problem = { text })
+    }).start();
+  }
+
+  let leavingHeld = $state(false);
+
+  const phoneAsking = $derived(held && heldHere ? { words: phoneWords(held, impact), leaving: leavingHeld, onall: allHeld, onhere: elementHeld, oncancel: cancelHeld } : null);
+
+  function closeElementSheet() {
+    if (held && heldHere) {
+      leavingHeld = true;
+      return;
+    }
+    setSingle(null);
+  }
+
+  $effect(() => {
+    held === null && (leavingHeld = false);
+  });
+
+  $effect(() => {
+    if (held === null) {
+      return;
+    }
+    const keep = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', keep);
+
+    return () => window.removeEventListener('beforeunload', keep);
+  });
+
   function applyHeld() {
     if (held) {
       toHost(applyMessage(held));
-      held = null;
+      heldNext();
+    }
+  }
+
+  function allHeld() {
+    if (held) {
+      toHost(allMessage(held));
+      heldNext();
     }
   }
 
@@ -5000,16 +5109,17 @@ import { canvasSurface } from './canvas-surface';
     const message = held && elementMessage(held);
     if (message) {
       toHost(message);
-      held = null;
+      heldNext();
     }
   }
 
   function cancelHeld() {
-    held = null;
-    if (picked) {
-      bridge.clear(picked.source, writtenState);
-      refresh();
+    if (!held) {
+      return;
     }
+    bridge.clear(sourceOfHeld(held), writtenState);
+    heldNext();
+    refresh();
   }
 
   function muteHeld() {
@@ -5662,7 +5772,7 @@ import { canvasSurface } from './canvas-surface';
   {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
 
-{#if git.view?.cloud}<CloudSaveBar project={git.view.cloud} onheight={(px) => (cloudBarPx = px)} />{/if}
+<CloudSaveBar onheight={(px) => (cloudBarPx = px)} onopen={openTab} />
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
@@ -5671,7 +5781,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet feegaBlock()}
-  <FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
+  <FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject ?? cloudWork.work?.project, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && (share?.cloudProject ?? cloudWork.work) ? window.open(envPageUrlOf(share?.cloudProject ?? cloudWork.work!.project), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
 {/snippet}
 
 {#snippet publishBlock()}
@@ -5815,13 +5925,13 @@ import { canvasSurface } from './canvas-surface';
       <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
-      <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />
+      <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onfade={() => inApp?.haptic(Haptic.Select)} onheight={(px) => (elementPx = px)} onlift={reveal} asking={phoneAsking} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if boardUp}{#key `${boards.open}|${boards.tick}`}<BoardCanvas pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{:else if shown === ViewKind.PagesCanvas && url && !phoneFlowsOn}{#key project}<PagesCanvas bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} {activePin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
+    {#if boardUp}{#key `${boards.open}|${boards.tick}`}<BoardCanvas {phone} pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{:else if shown === ViewKind.PagesCanvas && url && !phoneFlowsOn}{#key project}<PagesCanvas bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} {activePin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
@@ -5857,7 +5967,7 @@ import { canvasSurface } from './canvas-surface';
         {#if url && !bare}<AppFrame generation={previewGeneration} bind:frame={liveFrame} mounted={mountLive} loaded={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`} />{/if}
         {#if mode === Mode.Design && bridged && shown !== ViewKind.PagesCanvas}<AgentCursors cursors={agentCursorsScaled} clock={spots.clock} />{/if}
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
-        {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}
+        {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{loadingTextOf({ phase, server })}</span></div>{/if}
         {#if cms && bridged}
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} followed={cmsHover} ontrack={(source) => ((cmsHover = null), bridge.track(CMS_HOVER_SLOT, source))} />
         {:else if mode === Mode.Design && bridged && !editing}
@@ -5931,6 +6041,15 @@ import { canvasSurface } from './canvas-surface';
 
       {#if barClosed && picked}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
+      {/if}
+
+      {#if held && heldElsewhere}
+        <div class="held-bar" role="alertdialog" aria-label="Change not saved yet" data-testid="held-bar">
+          <span>Not saved yet</span>
+          <button type="button" class="link" data-action="held-all" onclick={applyHeld}>{elementMessage(held) ? 'Change all' : 'Apply'}</button>
+          {#if elementMessage(held)}<button type="button" class="link" data-action="held-here" onclick={elementHeld}>Only here</button>{/if}
+          <button type="button" class="link" data-action="held-undo" onclick={cancelHeld}>Undo</button>
+        </div>
       {/if}
 
       <div class="notices" class:expanded={noticesExpanded} class:waiting={!!treesState.compare} role="group" aria-label="Notices" onpointerenter={() => (noticesExpanded = true)} onpointerleave={() => (noticesExpanded = false)} onfocusin={() => (noticesExpanded = true)} onfocusout={() => (noticesExpanded = false)}>
@@ -6105,7 +6224,7 @@ import { canvasSurface } from './canvas-surface';
             <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
           </div>
           {/if}
-          {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
+          {#if held && heldHere}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
           {#if styleLine}<p class="style-note" data-testid="style-note">{styleLine}</p>{/if}
           <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
@@ -6250,14 +6369,16 @@ import { canvasSurface } from './canvas-surface';
   </SwipeOverlay>
 {/if}
 
-{#if sessionEnded}<SessionEnded />{/if}
+{#if sessionEnded && (cutOff.cut === Cut.None || cutOff.cut === Cut.Over)}<SessionEnded />{/if}
+<CutOff />
+<LostEdits lost={wayBack?.lost ?? []} />
 
 
 {#if phone}
   <PhoneTop name={phoneName} line={phoneSaved} {mode} onleave={leave} onname={() => PHONE_TAB[phoneHere]()} onmode={setMode}>
     {#snippet share()}{@render shareBlock(ShareLook.Round)}{/snippet}
   </PhoneTop>
-  {#if sheetOn !== SheetKind.Element}<PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
+  {#if sheetOn !== SheetKind.Element}<PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : barTabOf(active, boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages)} onpick={(tab) => PHONE_TAB[tab]()} />{/if}
   {#if sheetOn === SheetKind.Project}
     <PhoneFrame title="your project" label="Your project" testid="phone-project" full onclose={sheetsClose}>
       <PhoneProject tone={phoneTone} tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} onnew={phoneNew} />
@@ -7434,6 +7555,24 @@ import { canvasSurface } from './canvas-surface';
     cursor: pointer;
   }
 
+  .held-bar {
+    position: absolute;
+    bottom: var(--ui-space-3);
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-float);
+    box-shadow: 0 0 0 1px var(--ui-divider), 0 4px 12px rgb(0 0 0 / 0.15);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    white-space: nowrap;
+  }
+
   .notices {
     position: absolute;
     bottom: var(--ui-space-3);
@@ -8016,6 +8155,7 @@ import { canvasSurface } from './canvas-surface';
   }
   main.phone {
     --phone-top: calc(52px + env(safe-area-inset-top));
+    --phone-nav-room: 124px;
     display: flex;
     box-sizing: border-box;
     height: calc(100dvh - var(--row, 0px) - var(--cloud-bar, 0px));
@@ -8043,7 +8183,6 @@ import { canvasSurface } from './canvas-surface';
     background: var(--ui-panel);
   }
 
-  main.phone :global([data-testid='canvas-zoom']),
   main.phone :global([data-testid='board-empty'] span) {
     display: none;
   }

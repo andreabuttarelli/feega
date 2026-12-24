@@ -1,12 +1,41 @@
 # Changelog
 
+## 0.10.0
+
+### Import
+- Figma components and screens come into your code, with their borders, dividers and dashes
+- Penpot boards, components, screens and tokens come into your code too, from Penpot cloud or one you host
+
+### Phone
+- On a phone the live page fills the screen, with pages, boards, Feego and more one tap away
+- Open a project from your phone's browser and its Cloud machine starts and opens
+
+### Cloud
+- A Cloud project that went to sleep opens again when you return
+- Cloud warns you ten minutes before a team limit stops your machine, and says why afterwards
+
+### Windows and editing
+- On Windows links open reliably, and Publish runs your deploy script with Git sh
+- Edits rewrite the real class attribute, single quotes included, and match nested closing tags
+
+### Thanks
+- @dev_exe_mv tested Feega in depth and reported problems privately
+- @efekamak fixed Windows and editing
+- @ElGaleon wrote the first Penpot import
+- @cvqprs reported the login toggle label, the slop checker stuck state and the template preview
+
 ## 0.9.1
 
 ### Editing
 - Apps built with Tauri, Electron and Capacitor open and edit like any web project
+- Expo apps open with their screens listed, and text edits land in your code
+- The preview never shows a stale page after you reopen a project
 
 ### First opening
 - Feega asks where your design lives, and the Figma question comes right after your first answer
+
+### Phone
+- Ready for the new iPhone app, with messages sealed by Apple's own encryption
 
 ### Removed
 - The Figma Sites import is gone

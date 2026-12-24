@@ -1,3 +1,4 @@
+import type { CloudAct, CloudWork } from './cloud-work';
 import type { TalkEvent } from './talk/timeline';
 import type { SessionRow } from './host/import-chat/list';
 import type { Origin } from './host/import-chat/plan';
@@ -162,7 +163,17 @@ export type TaskCard = { title: string; rows: TaskRow[]; queued: number };
 
 export type Sender = { origin: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true };
 
-export type Author = { userId: string; name: string; role?: string };
+export const HOST_WAIT_NOTICE = 'Waiting for the host to approve this change';
+export const HOST_WAIT_GAVE_UP = 'The host has not answered. Nothing was saved.';
+export const HOST_WAIT_MS = 5000;
+
+export enum Approver {
+  Self = 'self',
+  Host = 'host',
+  Nobody = 'nobody'
+}
+
+export type Author = { userId: string; name: string; role?: string; approver?: Approver };
 
 export enum ImpactKind {
   Local = 'local',
@@ -411,6 +422,7 @@ export enum FileShow {
 export enum ToHost {
   Active = 'active',
   Stay = 'stay',
+  CloudWork = 'cloud-work',
   Publish = 'publish',
   PublishInfo = 'publish-info',
   FieldHold = 'field-hold',
@@ -1005,6 +1017,7 @@ export enum TabRow {
 
 export enum ToView {
   StillThere = 'still-there',
+  CloudWork = 'cloud-work',
   FieldHolds = 'field-holds',
   Publish = 'publish',
   Motion = 'motion',
@@ -1067,6 +1080,7 @@ export enum ToView {
   Plugins = 'plugins',
   PluginDryRun = 'plugin-dry-run',
   Reload = 'reload',
+  PageReady = 'page-ready',
   DevStopped = 'dev-stopped',
   Impact = 'impact',
   Preview = 'preview',
@@ -1280,6 +1294,7 @@ export type HostMessage =
   | { kind: ToHost.Undo }
   | { kind: ToHost.Active }
   | { kind: ToHost.Stay }
+  | { kind: ToHost.CloudWork; act: CloudAct }
   | { kind: ToHost.AgentPause; on: boolean }
   | { kind: ToHost.AgentUndo; id: string }
   | { kind: ToHost.AgentRunApprove; id: string }
@@ -1614,7 +1629,7 @@ export type ViewMessage =
   | { kind: ToView.Buttons; report: ButtonReport }
   | { kind: ToView.Typography; rows: TypeRow[] }
   | { kind: ToView.Visual; change: number; before: string | null; after: string | null }
-  | { kind: ToView.Edited; ok: boolean; change?: number; fromHistory?: boolean; reason?: string; written?: string; at?: Source; saved?: Source; note?: string; select?: Source; inject?: Record<string, string> }
+  | { kind: ToView.Edited; ok: boolean; unchanged?: boolean; change?: number; fromHistory?: boolean; reason?: string; written?: string; at?: Source; saved?: Source; note?: string; select?: Source; inject?: Record<string, string> }
   | { kind: ToView.Change; row: string; value: string }
   | { kind: ToView.Pick; id: number; x: number; y: number }
   | { kind: ToView.IconResults; id: number; library: string | null; hits: IconHit[]; error?: string }
@@ -1692,6 +1707,7 @@ export type ViewMessage =
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.PluginDryRun; request: number; manifest: Manifest; code: string }
   | { kind: ToView.Reload }
+  | { kind: ToView.PageReady; route: string }
   | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
@@ -1717,7 +1733,8 @@ export type ViewMessage =
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
-  | { kind: ToView.StillThere; seconds: number | null }
+  | { kind: ToView.CloudWork; act: CloudAct; work: CloudWork | null; for?: string }
+  | { kind: ToView.StillThere; seconds: number | null; because?: 'idle' | 'cap' }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }

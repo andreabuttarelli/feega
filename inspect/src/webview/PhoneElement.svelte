@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -18,8 +17,10 @@
   import PhoneLink from './PhoneLink.svelte';
   import PhoneMore from './PhoneMore.svelte';
   import PhoneRows from './PhoneRows.svelte';
-  import FeegoMark from './FeegoMark.svelte';
+  import PhoneAsk from './PhoneAsk.svelte';
   import { sourceText } from './page-bridge';
+  import type { PhoneAsking } from './preview-gate';
+  import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
 
   type Props = {
@@ -27,6 +28,7 @@
     palette: Palette;
     editing: boolean;
     advanced: Snippet;
+    onfade?: () => void;
     images: string[];
     previews: Record<string, string>;
     onpreview: (row: Row, value: string) => void;
@@ -41,9 +43,10 @@
     ondone: () => void;
     onheight: (px: number) => void;
     onlift: (bottom: number) => void;
+    asking?: PhoneAsking | null;
   };
 
-  let { pick, palette, editing, advanced, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
+  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null }: Props = $props();
 
   const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
     [Tile.Text]: TypeIcon,
@@ -55,7 +58,7 @@
   };
 
   const DONE_BAR_PX = 76;
-  const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup'] as const;
+  const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const;
 
   const rowOf = (name: string) => ROWS.find((row) => row.name === name)!;
   const kind = $derived(kindOf({ tag: pick.tag, ownText: pick.ownText, elements: pick.elements, display: pick.styles.display ?? '', inlineText: pick.inlineText }));
@@ -72,7 +75,6 @@
   let lifted = $state(0);
   let draft = $state('');
   let sheetEl = $state<HTMLElement | null>(null);
-  let question = $state('');
 
   const key = $derived(sourceText(pick.source));
 
@@ -113,25 +115,70 @@
     };
   });
 
-  $effect(() => {
-    const end = () => {
-      peeking = false;
-      sheetEl?.querySelectorAll('[data-using]').forEach((el) => el.removeAttribute('data-using'));
-    };
-    PEEK_END.forEach((name) => window.addEventListener(name, end, true));
+  const CONTINUOUS = '.square, input[type="range"]';
+  let phase = Phase.Idle;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let held: HTMLElement | null = null;
+  let origin = { x: 0, y: 0 };
+  let startValue = '';
 
-    return () => PEEK_END.forEach((name) => window.removeEventListener(name, end, true));
-  });
+  const fade = () => {
+    phase = stepHold(phase, { press: Press.Timer });
+    if (phase !== Phase.Faded || !held) {
+      return;
+    }
+    held.setAttribute('data-using', '');
+    peeking = true;
+    onfade();
+  };
 
-  const USING = '.square, input[type="range"], .chips, .num';
-  const usingOf = (e: Event) => {
-    const touched = (e.target as HTMLElement).closest(USING);
+  const pressDown = (e: PointerEvent) => {
+    const touched = (e.target as HTMLElement).closest<HTMLElement>(CONTINUOUS);
     if (!touched) {
       return;
     }
-    touched.setAttribute('data-using', '');
-    peeking = true;
+    held = touched;
+    origin = { x: e.clientX, y: e.clientY };
+    startValue = (touched as HTMLInputElement).value;
+    phase = stepHold(Phase.Idle, { press: Press.Down });
+    clearTimeout(timer);
+    timer = setTimeout(fade, HOLD_MS);
   };
+
+  const keepValue = () => {
+    if (held instanceof HTMLInputElement && held.value !== startValue) {
+      held.value = startValue;
+      held.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+
+  const pressMove = (e: PointerEvent) => {
+    phase = stepHold(phase, { press: Press.Move, dx: e.clientX - origin.x, dy: e.clientY - origin.y });
+    if (phase !== Phase.Scrolling) {
+      return;
+    }
+    clearTimeout(timer);
+    keepValue();
+  };
+
+  const pressEnd = () => {
+    clearTimeout(timer);
+    phase === Phase.Scrolling && keepValue();
+    phase = stepHold(phase, { press: Press.Up });
+    peeking = false;
+    sheetEl?.querySelectorAll('[data-using]').forEach((el) => el.removeAttribute('data-using'));
+  };
+
+  $effect(() => {
+    window.addEventListener('pointermove', pressMove, true);
+    PEEK_END.forEach((name) => window.addEventListener(name, pressEnd, true));
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', pressMove, true);
+      PEEK_END.forEach((name) => window.removeEventListener(name, pressEnd, true));
+    };
+  });
 
   const grab = (e: PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -159,16 +206,6 @@
   };
 
   const tapTile = (tile: Tile) => (open = tile);
-
-
-  const ask = () => {
-    const text = question.trim();
-    if (!text) {
-      return;
-    }
-    question = '';
-    onask(text);
-  };
 </script>
 
 {#if editing}
@@ -179,7 +216,7 @@
   <section
     class="sheet"
     class:tall={detent === Detent.Tall}
-    class:pulling={from !== null}
+    class:asked={asking !== null}
     class:peeking
     style:transform={pull > 0 ? `translate3d(0, ${pull}px, 0)` : undefined}
     bind:this={sheetEl}
@@ -196,7 +233,7 @@
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
     </div>
 
-    <div class="body" role="presentation" onpointerdown={usingOf} ontouchstart={usingOf}>
+    <div class="body" role="presentation" onpointerdown={pressDown}>
       <div class="title-row">
         {#if open}
           <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{TILE_LABEL[open]}</span></button>
@@ -242,17 +279,25 @@
         <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} /></div>
       {/if}
 
-      <form class="ask" onsubmit={(e) => (e.preventDefault(), ask())}>
-        <FeegoMark size={34} />
-        <input type="text" placeholder={`ask Feego about this ${nameOf(kind).toLowerCase()}`} aria-label="Ask Feego" bind:value={question} />
-        <button type="submit" class="send" aria-label="Send" data-testid="phone-ask-send"><ArrowUp size={18} /></button>
-      </form>
+      <PhoneAsk about={nameOf(kind).toLowerCase()} {onask} />
     </div>
+
+    {#if asking}
+      <div class="asking" role="alertdialog" aria-label="Question about this change" data-testid="phone-asking">
+        <p>{asking.words.sentence}{asking.leaving ? ' It is not saved yet.' : ''}</p>
+        <div class="choices">
+          <button type="button" class="all" data-testid="phone-asking-all" onclick={asking.onall}>{asking.words.all}</button>
+          {#if asking.words.here}<button type="button" data-testid="phone-asking-here" onclick={asking.onhere}>{asking.words.here}</button>{/if}
+          <button type="button" data-testid="phone-asking-cancel" onclick={asking.oncancel}>Cancel</button>
+        </div>
+      </div>
+    {/if}
   </section>
 {/if}
 
 <style>
   .sheet {
+    --fade: 180ms;
     position: fixed;
     right: 0;
     bottom: 0;
@@ -272,7 +317,7 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     animation: rise 280ms cubic-bezier(0.16, 1, 0.3, 1);
-    transition: opacity 160ms ease-out;
+    transition: background-color var(--fade), border-color var(--fade), box-shadow var(--fade);
     will-change: transform;
   }
 
@@ -280,8 +325,14 @@
     height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
   }
 
-  .sheet.pulling {
-    animation: none;
+  .sheet.tall.asked .body {
+    padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  }
+
+  .sheet :global(.head),
+  .asking,
+  .sheet :global(.body *) {
+    transition: opacity var(--fade);
   }
 
   .sheet.peeking {
@@ -291,15 +342,16 @@
   }
 
   .sheet.peeking :global(.head),
+  .sheet.peeking .asking,
   .sheet.peeking :global(.body *:not([data-using]):not(:has([data-using])):not([data-using] *)) {
-    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .sheet.peeking :global([data-using]) {
-    padding: 8px;
     border-radius: 22px;
     background: var(--ui-bg);
-    box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+    box-shadow: 0 0 0 8px var(--ui-bg), 0 8px 30px 8px rgb(0 0 0 / 0.4);
   }
 
   .head {
@@ -363,8 +415,7 @@
     line-height: 1;
   }
 
-  .name,
-  .ask input {
+  .name {
     user-select: text;
     -webkit-user-select: text;
   }
@@ -397,6 +448,47 @@
     font-size: 22px;
     font-weight: 500;
     letter-spacing: -0.03em;
+  }
+
+  .asking {
+    position: absolute;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+    box-shadow: 0 0 0 12px var(--ui-bg);
+    color: var(--ui-text);
+  }
+
+  .asking p {
+    margin: 0;
+    font-size: var(--ui-text-sm);
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .choices button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .choices .all {
+    background: var(--ui-accent);
+    color: #fff;
   }
 
   .close {
@@ -501,43 +593,6 @@
     margin-top: 4px;
     padding-top: 10px;
     border-top: 1px solid var(--ui-divider);
-  }
-
-  .ask {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 54px;
-    padding: 0 8px;
-    border-radius: 27px;
-    background: var(--ui-input);
-  }
-
-  .ask input {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--ui-text);
-    font: inherit;
-    font-size: 16px;
-    outline: none;
-  }
-
-  .send {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: var(--phone-pick);
-    color: #fff;
   }
 
   .done-bar {

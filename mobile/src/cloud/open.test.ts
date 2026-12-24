@@ -1,15 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { HostKind, type Api, type Host } from '../transport/relay';
-import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, SLOW_AFTER_MS, SLOW_LINE, OFFLINE_LINE, Result, openCloud, type Clock } from './open';
+import { describe, expect, it, vi } from 'vitest';
+import type { Api } from '../transport/relay';
+import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, SLOW_AFTER_MS, SLOW_LINE, OFFLINE_LINE, CALL_LIMIT_MS, Result, openCloud, type Clock } from './open';
 
 type Answer = { status: number; body?: unknown } | 'offline';
 
 const PROJECT = 'p-1';
-const HOST: Host = { id: 'h-1', name: 'shop', kind: HostKind.Cloud, online: true, projectId: PROJECT, lastSeenAt: null, platform: null };
 
-function rig(script: { open?: Answer[]; status?: Answer[]; hosts?: Host[][] }) {
+function rig(script: { open?: Answer[]; status?: Answer[] }) {
   const calls: { method: string; path: string; authorization: string | undefined }[] = [];
-  const queues = { open: [...(script.open ?? [])], status: [...(script.status ?? [])], hosts: [...(script.hosts ?? [])] };
+  const queues = { open: [...(script.open ?? [])], status: [...(script.status ?? [])] };
   const pick = (queue: Answer[]): Answer => (queue.length > 1 ? queue.shift()! : (queue[0] ?? { status: 404 }));
 
   const api: Api = {
@@ -18,12 +17,6 @@ function rig(script: { open?: Answer[]; status?: Answer[]; hosts?: Host[][] }) {
     send: async (url, init) => {
       const path = url.replace('https://oh.test', '');
       calls.push({ method: init.method ?? 'GET', path, authorization: init.headers.authorization });
-      if (path.startsWith('/api/v1/hosts')) {
-        const machines = queues.hosts.length > 1 ? queues.hosts.shift()! : (queues.hosts[0] ?? []);
-
-        return { ok: true, status: 200, headers: new Headers(), json: async () => ({ machines }) };
-      }
-
       const key = path.startsWith('/api/cloud/sandbox/open') ? 'open' : path.startsWith('/api/cloud/sandbox/status') ? 'status' : 'stop';
       const answer = key === 'stop' ? { status: 200, body: { ok: true } } : pick(queues[key]);
       if (answer === 'offline') {
@@ -51,23 +44,43 @@ const callsTo = (r: ReturnType<typeof rig>, part: string) => r.calls.filter((cal
 
 describe('opening a project in Feega Cloud from the phone', () => {
   it('starts a stopped machine, shows each real stage, and returns the machine once it is on', async () => {
-    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')], hosts: [[], [HOST]] });
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')] });
 
     const outcome = await r.run();
 
-    expect(outcome).toEqual({ result: Result.Ready, host: HOST });
+    expect(outcome).toEqual({ result: Result.Ready, sid: 's-1' });
     expect(r.said).toEqual(expect.arrayContaining(['Creating the machine', 'Fetching your repository', 'Installing and starting']));
     expect(callsTo(r, 'sandbox/open')).toHaveLength(1);
     expect(r.calls.every((call) => call.authorization === 'Bearer phone-token')).toBe(true);
   });
 
+  it('goes into the session of a computer that shares the project, instead of waiting for a machine', async () => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'joined', sid: 'laptop', state: null } }], status: [state(null, { sid: null })] });
+
+    expect(await r.run()).toEqual({ result: Result.Ready, sid: 'laptop' });
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
+  });
+
   it('never says paused while a machine that was off is starting', async () => {
-    const r = rig({ open: [started], status: [state('stopped'), state('stopped'), state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [started], status: [state('stopped'), state('stopped'), state('running')] });
 
     await r.run();
 
     expect(r.said.some((line) => /paused/i.test(line))).toBe(false);
     expect(r.said).toContain('Starting the machine');
+  });
+
+  it('waits while the last machine is stopping, then opens again by itself without spending a retry', async () => {
+    const busy = { status: 200, body: { outcome: 'busy', sid: null, state: 'stopping' } };
+    const r = rig({ open: [busy, started], status: [state('stopping'), state('stopping'), state('stopped'), state('creating'), state('running')] });
+
+    const outcome = await r.run();
+
+    expect(outcome).toEqual({ result: Result.Ready, sid: 's-1' });
+    expect(callsTo(r, 'sandbox/open')).toHaveLength(2);
+    expect(r.said).toContain('Saving your last changes, then opening');
+    expect(r.said).not.toContain('Trying again');
+    expect(r.said.some((line) => /paused/i.test(line))).toBe(false);
   });
 
   it('sends a team with no plan to the paywall, without polling', async () => {
@@ -80,7 +93,23 @@ describe('opening a project in Feega Cloud from the phone', () => {
   it('stops with a plain reason when the server refuses', async () => {
     const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'cap_daily' } }] });
 
-    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily sandbox limit. Try again tomorrow.' });
+    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily Cloud limit. Try again tomorrow.' });
+  });
+
+  it.each([
+    ['no_machines', 'Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.'],
+    ['out_of_credits', "You used this month's credits."]
+  ])('says %s in plain words', async (why, line) => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why } }] });
+
+    expect(await r.run()).toEqual({ result: Result.Blocked, line });
+  });
+
+  it('hands the limit recap to the screen, with the refusal', async () => {
+    const limit = { limit: 'day', usedMs: 1, allowedMs: 2, machines: null, freesAtMs: 3, top: [], offer: null, viewer: { canBuy: true, askNames: [] } };
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'limit_daily', limit } }] });
+
+    expect(await r.run()).toMatchObject({ result: Result.Blocked, limit });
   });
 
   it('answers a known error with its sentence, not a status code', async () => {
@@ -90,7 +119,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it('retries by itself when the server fails, within the same cap as the site', async () => {
-    const r = rig({ open: [{ status: 500 }, 'offline', started], status: [state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [{ status: 500 }, 'offline', started], status: [state('running')] });
 
     expect(await r.run()).toMatchObject({ result: Result.Ready });
     expect(callsTo(r, 'sandbox/open')).toHaveLength(AUTO_RETRIES + 1);
@@ -115,13 +144,27 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(callsTo(r, 'sandbox/open')).toHaveLength(AUTO_RETRIES + 1);
   });
 
-  it('stops the machine and says so when it is not on within the time limit', async () => {
+  it('keeps waiting past the time limit while the stages keep moving', async () => {
+    const stages = ['creating', 'installing', 'starting'].flatMap((stage) => Array.from({ length: 60 }, () => state(stage)));
+    const r = rig({ open: [started], status: [...stages, state('running')] });
+
+    expect(await r.run()).toEqual({ result: Result.Ready, sid: 's-1' });
+    expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(OPEN_LIMIT_MS);
+  });
+
+  it('says plain words, never sandbox, for a reason it has no line for', async () => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'too_many_new_starts' } }] });
+
+    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Not available right now (too many new starts).' });
+  });
+
+  it('never stops a machine that is still starting, it asks the person when the time limit passes', async () => {
     const r = rig({ open: [started], status: [state('starting')] });
 
     const outcome = await r.run();
 
-    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking too long, so the machine was stopped. Try again in a minute.' });
-    expect(callsTo(r, 'sandbox/stop')).toHaveLength(1);
+    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking longer than expected. The machine is still starting, nothing was stopped. Try again to keep waiting.' });
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
     expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(OPEN_LIMIT_MS);
   });
 
@@ -135,7 +178,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it('does not say it is slow while the stages keep moving', async () => {
-    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')] });
 
     await r.run();
 
@@ -159,7 +202,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it('reports each stage it sees so the bar can follow the server', async () => {
-    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('running')] });
 
     await r.run();
 
@@ -175,12 +218,31 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
   });
 
-  it('keeps the machine on when it is up but its link is slow to appear', async () => {
-    const r = rig({ open: [started], status: [state('running')], hosts: [[]] });
+  it('waits for the share session to exist after the machine runs, without stopping it', async () => {
+    const r = rig({ open: [started], status: [state('running', { sid: null }), state('running', { sid: null }), state('running')] });
 
-    const outcome = await r.run();
-
-    expect(outcome).toMatchObject({ result: Result.Failed });
+    expect(await r.run()).toEqual({ result: Result.Ready, sid: 's-1' });
     expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
+  });
+
+  it('never wins a session id it was not given', async () => {
+    const r = rig({ open: [started], status: [state('running', { sid: null })] });
+
+    expect(await r.run()).toMatchObject({ result: Result.Failed });
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
+  });
+});
+
+describe('a reply that never comes', () => {
+  it('counts as a failed try after the limit of one call, instead of waiting for ever', async () => {
+    vi.useFakeTimers();
+    const hang: Api = { base: 'https://oh.test', token: 't', send: () => new Promise(() => undefined) };
+    const clock: Clock = { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
+    const run = openCloud({ api: hang, projectId: PROJECT, say: () => undefined, clock });
+
+    await vi.advanceTimersByTimeAsync(CALL_LIMIT_MS * 10);
+
+    expect(await run).toEqual({ result: Result.Failed, line: OFFLINE_LINE });
+    vi.useRealTimers();
   });
 });

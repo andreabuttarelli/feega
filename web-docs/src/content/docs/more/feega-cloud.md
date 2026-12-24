@@ -33,6 +33,12 @@ Feega Cloud opens a project in a remote sandbox on every device, a computer or a
 
 When the sandbox is not available, for example because of a usage limit or maintenance, the project opens in the browser as before. To choose, add `?runtime=browser` to the project address to run in the browser, or `?runtime=sandbox` to run in the sandbox.
 
+When your team reaches its usage limit while a machine is running, the editor says so ten minutes ahead and the machine sleeps after Feega saves your work. The project page explains why it stopped when you come back.
+
+If the connection drops, the editor says **You are not connected** and takes no edits until it is back. If the project went to sleep meanwhile, coming back to the tab opens it again. A tab nobody touches stays asleep and shows **Open again**. Edits that were on their way when the connection dropped are listed, so you can check them.
+
+**Save to GitHub** and **Open pull request** are in the **Changes** tab, and under **more** on a phone. A red bar at the top says when your work is not saved, and why.
+
 ## Restart the app
 
 Click the status dot left of the address bar, the same menu as in the editor on your computer:
@@ -48,16 +54,6 @@ The preview says **Restarting dev server…** until the app is back. If the VM i
 A site that needs keys (a `.env` file next to your code) shows a dialog when the app cannot start without them. Drop the `.env` file on it, choose the file, type the keys in, ask a teammate with a link, or ask your agent. Secret keys, such as a Stripe secret key, are left out unless you add them. Keys are saved encrypted and never shown again.
 
 To see, replace, remove or add a key later, open **Keys** in the **...** menu of the project card. Set and missing keys are listed, secret keys sit in a folded row, and **save and restart the site** is enabled only when something changed. Dropping a `.env` file there lists what it would replace before anything is written. Only owners and admins of the team see this page.
-
-### Send the keys from your computer
-
-The dialog's **ask your agent** gives your coding agent a command that sends the keys without you opening the file:
-
-```
-npx feega keys send --code <code>
-```
-
-Run it in the project's folder, signed in with `npx feega sign-in`. It reads the `.env` files, keeps only the keys the site needs and prints their names, never their values. Secret keys stay out unless you name them, for example `--include STRIPE_SECRET_KEY`. In a terminal it asks before it sends. The code works for that one project for ten minutes, once, and only from a folder whose git remote is that project.
 
 ## Unsaved changes
 

@@ -2667,3 +2667,20 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 
 ## A rebuild proved the new machine before it had booted, and every reopen failed
 **Signal:** a project that already had a row fails to reopen with `failed_stage create`, no error in the logs, the new session stays open in `cloud_sandbox_sessions` and the old machine is the only one listed (2026-12-23, the owner's landing project). **Cause:** `create()` ran the work probe (`git rev-parse` in `/vercel/app`) right after `bootstrap()` launched the detached script, before the archive was fetched; it failed, the new machine was removed and the row failed. Tests passed because the fake provider answered the probe at once and the real proof had uploaded the sources by hand. **Move:** `create()` returns when the machine boots; the old machine is removed from the status path only when the new one is ready (`retireOld`), a failed boot puts the row back on the old name (`backToOld`), and every failure in `create()` is logged with its reason. A proof of a rebuild goes through the real open handler and a real fetch, never uploaded sources.
+
+## A phone page that scrolls sideways passes the document check
+
+Signal: a page is wider than the phone, yet document.scrollWidth equals the viewport, because an inner overflow auto panel scrolls instead. Move: audit every visible element for sideways scroll and for a right edge past the screen, on every page reachable from more and your project (inspect/test/phone-overflow.mts). Fixed widths (360px columns, 200px labels, nowrap button rows) are the usual cause.
+
+
+## The phone sheet blinks or jumps on a tap
+**Signal:** on the phone the sheet of an element vanishes for about 100 ms on every tap of a value, or slides up again after a touch on its grip, or jumps by a hundred px when a question appears. **Cause:** the sheet was hidden on pointer down, `animation: none` while dragging made the opening animation start over on release, and the question sat in the flow of the sheet. **Move:** run `scripts/cloud-journey/sheet-still.ts`: it reads the sheet at every frame through taps, edits and reloads, and fails if it hides, moves or mounts again. Nothing that comes and goes may take room in the sheet, and an opening animation is never switched off and on.
+
+## The journey rig served an old build for a day
+**Signal:** a journey fails on a defect that the merged code already fixed, and `.vercel/output` is older than the commit (2026-12-24). **Cause:** the rig reused any existing build output. **Move:** the build is stamped with the commit and a hash of the source diff and rebuilt when the stamp differs, the table starts with `served app <stamp>`, and a held port stops the run. Read the stamp before trusting a table.
+
+## `pkill -f` with a pattern that names the script ended the shell that ran it
+**Signal:** a command that stops a process by pattern returns nothing and the rest of the command line never runs (2026-12-24). **Move:** list the pids with `pgrep`, check the command of each, and kill by pid.
+
+## A cancel test waited 30 ms and hung for 120 s on a slow runner
+**Signal:** `builder.test.ts` "cancels during the install" times out at 120 s on windows and on a loaded mac, and blocks the desktop release job (2026-12-24). **Cause:** the test aborted after a fixed 30 ms sleep. When writing the files took longer, the abort came before the fake install attached its listener, which never fires for a signal already aborted, so the install never settled. The product was fine: a real `spawn` with an aborted signal fails at once. **Move:** a test waits for the event it needs (the install has started), never for a clock, and a fake that listens to a signal also settles when the signal is already aborted.

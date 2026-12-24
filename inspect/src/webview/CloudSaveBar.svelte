@@ -1,46 +1,29 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { act, barOf, type CloudStatus } from './cloud-bar';
+  import { act } from './cloud-bar';
+  import { askCloud, cloudWork } from './cloud-work-state.svelte';
 
-  type Props = { project: string; onheight: (px: number) => void };
+  type Props = { onheight: (px: number) => void; onopen: (url: string) => void };
 
-  let { project, onheight }: Props = $props();
+  let { onheight, onopen }: Props = $props();
 
-  const POLL_MS = 10_000;
-  
-
-  let status = $state<CloudStatus | null>(null);
   let height = $state(0);
-  const bar = $derived(status?.bar ?? null);
-
-  async function load() {
-    status = await barOf(project);
-  }
+  const work = $derived(cloudWork.work);
+  const bar = $derived(work?.bar?.kind === 'bar' ? work.bar : null);
+  const buttons = $derived(bar ? [{ button: bar.button, testid: 'cloud-save-bar-button' }, { button: bar.extra, testid: 'cloud-save-bar-download' }] : []);
 
   $effect(() => {
-    onheight(bar?.kind === 'bar' ? height : 0);
+    onheight(bar ? height : 0);
+    document.documentElement.style.setProperty('--cloud-bar', `${bar ? height : 0}px`);
   });
-
-  onMount(() => {
-    void load();
-    const timer = setInterval(load, POLL_MS);
-
-    return () => clearInterval(timer);
-  });
-
-  const click = async (action: Parameters<typeof act>[0]) => {
-    if (status) {
-      await act(action, project, status, { open: (url) => window.open(url, '_blank'), here: location.pathname });
-      await load();
-    }
-  };
 </script>
 
-{#if bar?.kind === 'bar'}
+{#if work && bar}
   <div class="bar" role="alert" data-testid="cloud-save-bar" bind:offsetHeight={height}>
     <span>{bar.text}</span>
-    {#if bar.button}<button type="button" data-testid="cloud-save-bar-button" onclick={() => click(bar.button!.action)}>{bar.button.label}</button>{/if}
-    {#if bar.extra}<button type="button" data-testid="cloud-save-bar-download" onclick={() => click(bar.extra!.action)}>{bar.extra.label}</button>{/if}
+    {#each buttons as { button, testid } (testid)}
+      {#if button}<button type="button" data-testid={testid} disabled={cloudWork.pending !== null} onclick={() => act(button.action, work, { ask: askCloud, open: onopen })}>{button.label}</button>{/if}
+    {/each}
+    {#if cloudWork.said?.url}<a href={cloudWork.said.url} target="_blank" rel="noreferrer">Open it</a>{/if}
   </div>
 {/if}
 
@@ -54,7 +37,7 @@
     gap: 6px 12px;
     min-height: 36px;
     width: 100%;
-    padding: 4px 16px;
+    padding: calc(4px + env(safe-area-inset-top)) 16px 4px;
     background: #d92d20;
     color: #fff;
     font-size: var(--ui-text-sm, 13px);
@@ -70,5 +53,14 @@
     color: #fff;
     font: inherit;
     cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  a {
+    color: #fff;
   }
 </style>

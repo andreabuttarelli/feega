@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Agent37Error, Agent37Region, CannotBroker, Unsupported, agent37Provider, commandLine, networkOf } from './agent37-provider';
 import { networkPolicyOf } from './policy';
-import { NotRunning, RunState, type CreateSpec } from './provider';
+import { NoRoom, NotRunning, RunState, type CreateSpec } from './provider';
 import { AGENT37_IDLE_SECONDS } from './limits';
 import { fakeAgent37 } from './testing/fake-agent37';
 
@@ -20,6 +20,20 @@ const open = () => {
 const spec = (over: Partial<CreateSpec> = {}): CreateSpec => ({ name: 'fs-a', tags: TAGS, timeoutMs: TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: null }), ...over });
 
 describe('the Agent37 provider, create', () => {
+  it('says there is no room when Agent37 refuses another machine for its memory limit', async () => {
+    const { fake, provider } = open();
+    fake.failNext = { status: 409, code: 'instance_limit_reached' };
+
+    await expect(provider.create(spec())).rejects.toBeInstanceOf(NoRoom);
+  });
+
+  it('keeps any other failure of create as it is', async () => {
+    const { fake, provider } = open();
+    fake.failNext = { status: 500, code: 'internal' };
+
+    await expect(provider.create(spec())).rejects.toBeInstanceOf(Agent37Error);
+  });
+
   it('blanks the platform managed token, so the agent user cannot read a credential that spends our wallet', async () => {
     const { fake, provider } = open();
 
@@ -162,9 +176,31 @@ describe('the Agent37 provider, lifecycle', () => {
 
     const view = await provider.extend('fs-a', TIMEOUT_MS);
 
-    expect(view.deadlineMs).toBe(fake.clock.nowMs + TIMEOUT_MS);
+    const deadlineMs = fake.clock.nowMs - 60_000 + 2 * TIMEOUT_MS;
+    expect(view.deadlineMs).toBe(deadlineMs);
     expect(fake.execs.at(-1)?.command).toBe('true');
-    expect([...fake.boxes.values()][0].metadata).toMatchObject({ ...TAGS, feega_deadline_ms: String(fake.clock.nowMs + TIMEOUT_MS) });
+    expect([...fake.boxes.values()][0].metadata).toMatchObject({ ...TAGS, feega_deadline_ms: String(deadlineMs) });
+  });
+
+  it('adds to the time left, so a person who keeps working never ends up with less', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    const deadlineMs = fake.clock.nowMs + TIMEOUT_MS;
+    fake.clock.nowMs += 60_000;
+
+    const view = await provider.extend('fs-a', 60_000);
+
+    expect(view.deadlineMs).toBe(deadlineMs + 60_000);
+  });
+
+  it('counts from now once the deadline is past', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    fake.clock.nowMs += 2 * TIMEOUT_MS;
+
+    const view = await provider.extend('fs-a', TIMEOUT_MS);
+
+    expect(view.deadlineMs).toBe(fake.clock.nowMs + TIMEOUT_MS);
   });
 
   it('keeps its own idle sleep far beyond the lease, because a person working through the relay moves no bytes on the instance URLs', async () => {

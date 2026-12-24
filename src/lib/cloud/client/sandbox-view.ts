@@ -2,6 +2,7 @@ import { Zone, clockOf } from '$lib/credits-clock';
 import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
 import { envPathOf, sandboxPathOf } from '$lib/projects/paths';
 import type { AppChoice } from '../../../../packages/share-protocol/src/apps';
+import type { LimitPayload } from '../../../../packages/cloud-limit/src';
 import { ProblemKind, type Problem } from './boot-view';
 import { appNotice, failureText, type AppReport, type Failure } from './sandbox-failure';
 
@@ -30,7 +31,7 @@ export enum Action {
   BuyCredits = 'buy_credits'
 }
 
-export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; settled?: boolean; tryingAgain?: boolean; phaseMs?: number; failure?: Failure; app?: AppReport; sid?: string | null };
+export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; settled?: boolean; tryingAgain?: boolean; gaveUp?: boolean; phaseMs?: number; failure?: Failure; app?: AppReport; sid?: string | null };
 
 export type CreditsInput = { state: string | null; creditsOutUntilMs: number | null; nowMs: number; savedBranch?: string | null };
 
@@ -51,9 +52,22 @@ export function creditsNoticeOf({ state, creditsOutUntilMs, nowMs, savedBranch =
   return `Your credits are out. This machine stays on until ${clockOf(creditsOutUntilMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Please top up to keep working.${where}`;
 }
 
+export type CapInput = { state: string | null; capStopsAtMs: number | null; stoppedByCap: boolean; nowMs: number };
+
+export function capNoticeOf({ state, capStopsAtMs, stoppedByCap, nowMs }: CapInput): string | null {
+  if (state !== null && SERVING.has(state) && capStopsAtMs !== null) {
+    return `Your team reached its usage limit. This machine stays on until ${clockOf(capStopsAtMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Ask a team admin to raise the limit to keep working.`;
+  }
+  if (state === 'stopped' && stoppedByCap) {
+    return 'This machine was stopped because your team reached its usage limit. Your work was saved first. Ask a team admin to raise the limit, then open it again.';
+  }
+
+  return null;
+}
+
 export type Swap = { projectId: string; label: string };
 
-export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap; apps?: AppChoice[] };
+export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap; apps?: AppChoice[]; limit?: LimitPayload };
 
 export type Reply = { status: number; body: Record<string, unknown> };
 
@@ -74,6 +88,8 @@ const BACKOFF_BASE_MS = 2000;
 const BACKOFF_MAX_MS = 30_000;
 
 export const SLOW_PHASE_MS = 90 * MS_PER_SECOND;
+export const STOPPING_SLOW_MS = 180 * MS_PER_SECOND;
+const NOT_OPENED = 'This did not open.';
 const TRYING_AGAIN = 'trying again';
 const BOOT_POLL_MS = 1500;
 const STEADY_POLL_MS = 4000;
@@ -81,7 +97,8 @@ const STEADY_POLL_MS = 4000;
 const STAGE_MESSAGE: Record<string, string> = {
   creating: 'creating the sandbox',
   installing: 'fetching the repository',
-  starting: 'installing and starting'
+  starting: 'installing and starting',
+  stopping: 'saving your last changes, then opening'
 };
 
 export const pollMsOf = (state: string | null): number => (state && state in STAGE_MESSAGE ? BOOT_POLL_MS : STEADY_POLL_MS);
@@ -111,6 +128,7 @@ const BY_REFUSAL: Record<string, Entry> = {
   unconfigured: blocked('Feega Cloud sandboxes are not set up yet, so none can start.'),
   cap_daily: blocked('Your team reached its daily sandbox limit. Try again tomorrow.'),
   cloud_full: blocked('Cloud is full for today.'),
+  no_machines: blocked('Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.'),
   cap_monthly: blocked('Your team reached its monthly sandbox limit.'),
   email_unconfirmed: blocked('Confirm your email to open a sandbox.'),
   account_too_new: blocked('Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.'),
@@ -129,7 +147,7 @@ const TRANSIENT: Entry = { message: 'That did not work.', action: Action.Retry }
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
-function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAgain, failure, app = null, sid = null }: ViewInput): View {
+function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAgain, gaveUp = false, failure, app = null, sid = null }: ViewInput): View {
   if (state !== null && state in STAGE_MESSAGE) {
     return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
   }
@@ -139,8 +157,8 @@ function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAg
   if (opening || !settled) {
     return { phase: Phase.Opening, message: OPENING_MESSAGE, action: Action.None };
   }
-  if (state === 'failed') {
-    return { phase: Phase.Failed, message: failure ? failureText(failure) : 'This did not open.', action: member ? Action.Retry : Action.None };
+  if (state === 'failed' || gaveUp) {
+    return { phase: Phase.Failed, message: failure ? failureText(failure) : NOT_OPENED, action: member ? Action.Retry : Action.None };
   }
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
@@ -162,7 +180,8 @@ function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAg
 
 export function viewOf(input: ViewInput): View {
   const view = baseViewOf(input);
-  if (view.phase !== Phase.Opening || view.message === TRYING_AGAIN || (input.phaseMs ?? 0) <= SLOW_PHASE_MS) {
+  const slowAfterMs = input.state === 'stopping' ? STOPPING_SLOW_MS : SLOW_PHASE_MS;
+  if (view.phase !== Phase.Opening || view.message === TRYING_AGAIN || (input.phaseMs ?? 0) <= slowAfterMs) {
     return view;
   }
 
@@ -196,6 +215,8 @@ const namedOf = (value: unknown): Named | null => {
   return typeof id === 'string' && typeof name === 'string' ? { id, name } : null;
 };
 
+const isLimit = (value: unknown): value is LimitPayload => typeof value === 'object' && value !== null;
+
 function swapView(rival: Named, openName: string): View {
   return { phase: Phase.Blocked, message: `${rival.name} is running with other people in it.`, action: Action.Swap, swap: { projectId: rival.id, label: `Stop ${rival.name} and open ${openName}` } };
 }
@@ -219,7 +240,9 @@ export function problemOf(reply: Reply | null, projectId: string, openName = '')
       return swapView(rival, openName);
     }
 
-    return blockedView(BY_REFUSAL[why] ?? unknownRefusal(why), projectId, typeof body.detail === 'string' ? body.detail : '');
+    const blocked = blockedView(BY_REFUSAL[why] ?? unknownRefusal(why), projectId, typeof body.detail === 'string' ? body.detail : '');
+
+    return isLimit(body.limit) ? { ...blocked, limit: body.limit } : blocked;
   }
 
   const known = typeof body.error === 'string' ? BY_ERROR[body.error] : undefined;
@@ -310,10 +333,12 @@ export function bootOf(view: View, waitMs: number): Boot | null {
   return { phase: FAILED_PHASE, problem: { title, cause: view.message, errorId: view.errorId, action: actionOf(view, waitMs), ...(view.apps?.length && { choices: view.apps }) } };
 }
 
+const ENTERS: ReadonlySet<Phase> = new Set([Phase.Ready, Phase.Warning]);
+
 export type EnterInput = { view: View; sid: string | null; replace: (href: string) => void };
 
 export function enterEditor({ view, sid, replace }: EnterInput): boolean {
-  if (view.phase !== Phase.Ready || !sid) {
+  if (!ENTERS.has(view.phase) || !sid) {
     return false;
   }
 

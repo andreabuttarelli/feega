@@ -1,5 +1,6 @@
 import { runningCost } from './cost';
 import { DAY_WINDOW_MS, HOUR_MS } from './limits';
+import { ranInMs } from './time-ran';
 
 export enum Subject {
   User = 'user',
@@ -19,7 +20,9 @@ export const THRESHOLDS: Record<Subject, Record<Metric, number>> = {
   [Subject.Org]: { [Metric.Hours]: 32, [Metric.Opens]: 40, [Metric.Cost]: 6 * MICROS_PER_DOLLAR }
 };
 
-export type Use = { userId: string; orgId: string; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+import type { ProviderKind } from './provider';
+
+export type Use = { provider: ProviderKind; userId: string; orgId: string; startedAtMs: number; stoppedAtMs: number | null; durationMs?: number | null; costMicros: number };
 
 export type Anomaly = { subject: Subject; id: string; metric: Metric; reason: string };
 
@@ -30,7 +33,7 @@ type Totals = Record<Metric, number>;
 const SUBJECT_ID: Record<Subject, (use: Use) => string> = { [Subject.User]: (use) => use.userId, [Subject.Org]: (use) => use.orgId };
 
 const MEASURE: Record<Metric, (use: Use, fromMs: number, nowMs: number) => number> = {
-  [Metric.Hours]: (use, fromMs, nowMs) => Math.max(0, (use.stoppedAtMs ?? nowMs) - Math.max(use.startedAtMs, fromMs)) / HOUR_MS,
+  [Metric.Hours]: (use, fromMs, nowMs) => ranInMs(use, fromMs, nowMs) / HOUR_MS,
   [Metric.Opens]: () => 1,
   [Metric.Cost]: (use, _fromMs, nowMs) => (use.stoppedAtMs === null ? runningCost(use, nowMs) : use.costMicros)
 };

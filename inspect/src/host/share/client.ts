@@ -12,7 +12,7 @@ import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
 import { chatLedger } from './chat-ledger';
-import { Place, Standing, standingOf } from './standing';
+import { approverOf, Place, Standing, standingOf } from './standing';
 import type { HostAnswers } from './host-answers';
 import { localHeaders, localRequest } from './local';
 import { viewForVisitor } from './view-filter';
@@ -461,7 +461,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       return;
     }
     if (verdict.ok) {
-      const by = authorOf(visitor);
+      const by = authorOf(visitor, approverOf(standing));
       forward(JSON.stringify({ ...message, by }));
       return;
     }

@@ -18,7 +18,18 @@ export type Send = (url: string, init: { method?: string; headers: Record<string
 
 export type Api = { base: string; token: string; send: Send };
 
-export const webFetch: Send = (url, init) => fetch(url, init) as unknown as ReturnType<Send>;
+export const SEND_LIMIT_MS = 10_000;
+
+export const webFetch: Send = async (url, init) => {
+  const control = new AbortController();
+  const timer = setTimeout(() => control.abort(), SEND_LIMIT_MS);
+
+  try {
+    return (await fetch(url, { ...init, signal: control.signal })) as unknown as Awaited<ReturnType<Send>>;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const HOST_KIND: Record<string, HostKind> = { own: HostKind.Own, cloud: HostKind.Cloud };
 const SOCKET_PATH = '/feega-host';

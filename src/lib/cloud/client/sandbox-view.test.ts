@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, SLOW_PHASE_MS, bootOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
-import { AUTO_RETRIES, Step, RETRY_WAIT_MS, nextStepOf, opensOnArrival, startsByItself } from './sandbox-open';
+import { Action, Phase, SLOW_PHASE_MS, STOPPING_SLOW_MS, bootOf, pollMsOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
+import { AUTO_RETRIES, Failure, NONE_SPENT, reopensAfterStop, Step, RETRY_WAIT_MS, failureOf, nextStepOf, opensOnArrival, spend, startsByItself } from './sandbox-open';
 
 const MEMBER = { warnInMs: null, member: true } as const;
 const SECOND = 1000;
+
+describe('the limit a refusal carries', () => {
+  const limit = { limit: 'day', usedMs: 1, allowedMs: 2, machines: null, freesAtMs: 3, top: [], offer: null, viewer: { canBuy: true, askNames: [] } };
+
+  it('turns a limit refusal into the limit screen, keeping its figures', () => {
+    const view = problemOf({ status: 200, body: { outcome: 'refused', why: 'limit_daily', limit } }, 'p1', 'shop')!;
+
+    expect(view.phase).toBe(Phase.Blocked);
+    expect(view.limit).toEqual(limit);
+  });
+
+  it('ignores a limit that is not an object', () => {
+    expect(problemOf({ status: 200, body: { outcome: 'refused', why: 'limit_daily', limit: 'x' } }, 'p1', 'shop')!.limit).toBeUndefined();
+  });
+});
 
 describe('the first render of the sandbox page', () => {
   it.each([null, 'stopped', 'failed', 'deleted', 'running', 'warning'])('shows the opening screen, never paused, while the status of a %s machine is not known', (state) => {
@@ -64,6 +79,38 @@ describe('which machines are checked on arrival', () => {
   });
 });
 
+describe('a machine that is still stopping when the person comes back', () => {
+  const stopping = { ...MEMBER, state: 'stopping', settled: true } as const;
+
+  it('says it saves the last changes then opens, never paused, with no tap for a member', () => {
+    expect(viewOf(stopping)).toEqual({ phase: Phase.Opening, message: 'saving your last changes, then opening', action: Action.None });
+  });
+
+  it('polls as fast as the other steps', () => {
+    expect(pollMsOf('stopping')).toBe(pollMsOf('starting'));
+  });
+
+  it('keeps waiting past the usual slow time, then says so plainly after three minutes and offers to try again', () => {
+    expect(viewOf({ ...stopping, phaseMs: SLOW_PHASE_MS + 1 }).phase).toBe(Phase.Opening);
+    expect(viewOf({ ...stopping, phaseMs: STOPPING_SLOW_MS + 1 })).toMatchObject({ phase: Phase.Slow, message: 'Still saving your last changes, then opening. This is taking longer than usual.', action: Action.Retry });
+  });
+
+  it.each(['stopped', 'failed', 'deleted', null])('opens by itself once it turns %s, for a member who was waiting', (now) => {
+    expect(reopensAfterStop({ was: 'stopping', now, member: true })).toBe(true);
+  });
+
+  it('does not open by itself for a viewer, nor when it was not stopping, nor while still stopping or already running', () => {
+    expect(reopensAfterStop({ was: 'stopping', now: 'stopped', member: false })).toBe(false);
+    expect(reopensAfterStop({ was: 'running', now: 'stopped', member: true })).toBe(false);
+    expect(reopensAfterStop({ was: 'stopping', now: 'stopping', member: true })).toBe(false);
+    expect(reopensAfterStop({ was: 'stopping', now: 'running', member: true })).toBe(false);
+  });
+
+  it('counts the answer busy as waiting: no try is spent', () => {
+    expect(nextStepOf({ view: viewOf(stopping), member: true, retries: 0, startedHere: true })).toEqual({ step: Step.Show, waitMs: 0 });
+  });
+});
+
 describe('trying again by itself after a failed start', () => {
   const failed = viewOf({ ...MEMBER, state: 'failed', settled: true });
 
@@ -108,6 +155,23 @@ describe('trying again by itself after a failed start', () => {
     expect(nextStepOf({ view: failed, member: true, retries: 0, startedHere: false })).toEqual({ step: Step.Show, waitMs: 0 });
   });
 
+  it('a request cut by a server restart does not use the try kept for the machine failing', () => {
+    const cut = failureOf({ problem: problemOf(null, 'p1')!, opening: false });
+    const spent = spend(NONE_SPENT, cut);
+    const machine = failureOf({ problem: null, opening: false });
+
+    expect(cut).toBe(Failure.Request);
+    expect(machine).toBe(Failure.Machine);
+    expect(nextStepOf({ view: failed, member: true, retries: spent[machine], startedHere: true }).step).toBe(Step.Retry);
+  });
+
+  it('shows the error after one try for each kind of failure', () => {
+    const spent = spend(spend(NONE_SPENT, Failure.Request), Failure.Machine);
+
+    expect(nextStepOf({ view: failed, member: true, retries: spent[Failure.Machine], startedHere: true }).step).toBe(Step.Show);
+    expect(nextStepOf({ view: failed, member: true, retries: spent[Failure.Request], startedHere: true }).step).toBe(Step.Show);
+  });
+
   it('never tries again for someone who is not a member', () => {
     expect(nextStepOf({ view: failed, member: false, retries: 0, startedHere: true }).step).toBe(Step.Show);
   });
@@ -143,5 +207,28 @@ describe('a phase that takes too long', () => {
 
     expect(view.phase).toBe(Phase.Slow);
     expect(view.message).toContain('starting the app');
+  });
+});
+
+describe('telling the person their team reached its limit', () => {
+  const NOW = Date.UTC(2026, 11, 24, 10, 0, 0);
+
+  it('warns a running machine with the time it will sleep', () => {
+    const notice = capNoticeOf({ state: 'running', capStopsAtMs: NOW + 8 * 60_000, stoppedByCap: false, nowMs: NOW });
+
+    expect(notice).toContain('Your team reached its usage limit');
+    expect(notice).toContain('stays on until');
+    expect(notice).toContain('once your work is safe');
+  });
+
+  it('says why a stopped machine is stopped', () => {
+    const notice = capNoticeOf({ state: 'stopped', capStopsAtMs: null, stoppedByCap: true, nowMs: NOW });
+
+    expect(notice).toContain('stopped because your team reached its usage limit');
+  });
+
+  it('says nothing about a machine the limit did not touch', () => {
+    expect(capNoticeOf({ state: 'running', capStopsAtMs: null, stoppedByCap: false, nowMs: NOW })).toBeNull();
+    expect(capNoticeOf({ state: 'stopped', capStopsAtMs: null, stoppedByCap: false, nowMs: NOW })).toBeNull();
   });
 });

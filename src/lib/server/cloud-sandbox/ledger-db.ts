@@ -34,17 +34,19 @@ export type SandboxRow = {
   deadlineAtMs: number | null;
   snapshotBytes: number | null;
   creditsOutAtMs: number | null;
+  capStopAtMs: number | null;
 };
 
 export type NewSandbox = { orgId: string; projectId: string; provider?: ProviderKind; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
 
-export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'shareSessionId' | 'hostVersion' | 'providerName'>> & { chargedMinutes?: number };
+export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'capStopAtMs' | 'shareSessionId' | 'hostVersion' | 'providerName'>> & { chargedMinutes?: number };
 
 export type FlagRow = { id: string; subject: Subject; subjectId: string; reason: string; createdAtMs: number };
 
 export type Extension = { readMs: number; nextMs: number; by: string; atMs: number };
 
 export type SessionRecord = {
+  provider: ProviderKind;
   providerSessionId: string;
   sandboxId: string;
   orgId: string;
@@ -61,11 +63,13 @@ export type SessionRecord = {
   reconciledAtMs: number | null;
 };
 
+export type Unchanged = { deadlineAtMs: number | null };
+
 export interface SandboxStore {
   byProject(projectId: string): Promise<SandboxRow | null>;
   byShare(sid: string): Promise<SandboxRow | null>;
   insert(row: NewSandbox, nowMs: number): Promise<SandboxRow | null>;
-  move(id: string, from: SandboxState[], to: SandboxState, patch?: Patch): Promise<SandboxRow | null>;
+  move(id: string, from: SandboxState[], to: SandboxState, patch?: Patch, unchanged?: Unchanged): Promise<SandboxRow | null>;
   patch(id: string, within: SandboxState[], patch: Patch): Promise<SandboxRow | null>;
   recordReconcile(record: ReconcileRecord, nowMs: number): Promise<void>;
   reconcilesSince(sinceMs: number): Promise<ReconcileRow[]>;
@@ -74,8 +78,9 @@ export interface SandboxStore {
   byName(providerName: string): Promise<SandboxRow | null>;
   projectIdsOf(orgId: string): Promise<string[]>;
   idle(beforeMs: number): Promise<SandboxRow[]>;
-  book(session: SessionRecord): Promise<void>;
+  book(session: Omit<SessionRecord, 'provider'>): Promise<void>;
   sessionsSince(orgId: string, sinceMs: number): Promise<SessionRecord[]>;
+  openSessions(): Promise<SessionRecord[]>;
   allSessionsSince(sinceMs: number): Promise<SessionRecord[]>;
   snapshotBytesOf(orgId: string): Promise<number>;
   userSessionsSince(userId: string, sinceMs: number): Promise<SessionRecord[]>;
@@ -93,6 +98,7 @@ type Raw = Record<string, unknown>;
 const MISSING_TABLE_CODES: readonly string[] = ['42P01', 'PGRST205'];
 const UNIQUE_VIOLATION = '23505';
 const REASON_CHARS = 200;
+const UNKNOWN_PROVIDER = ProviderKind.Agent37;
 
 const iso = (ms: number | null | undefined) => (ms === null || ms === undefined ? null : new Date(ms).toISOString());
 const ms = (value: unknown) => (typeof value === 'string' ? Date.parse(value) : null);
@@ -110,13 +116,14 @@ const COLUMNS_OF_PATCH: Record<keyof Patch, string> = {
   deadlineAtMs: 'deadline_at',
   snapshotBytes: 'snapshot_bytes',
   creditsOutAtMs: 'credits_out_at',
+  capStopAtMs: 'cap_stop_at',
   shareSessionId: 'share_session_id',
   hostVersion: 'host_version',
   providerName: 'provider_name',
   chargedMinutes: 'charged_minutes'
 };
 
-const TIME_PATCHES: ReadonlySet<keyof Patch> = new Set(['startedAtMs', 'stoppedAtMs', 'deadlineAtMs', 'creditsOutAtMs']);
+const TIME_PATCHES: ReadonlySet<keyof Patch> = new Set(['startedAtMs', 'stoppedAtMs', 'deadlineAtMs', 'creditsOutAtMs', 'capStopAtMs']);
 
 function columnsOf(patch: Patch): Raw {
   return Object.fromEntries(
@@ -149,11 +156,13 @@ function rowOf(raw: Raw): SandboxRow {
     deadlineAtMs: ms(raw.deadline_at),
     snapshotBytes: count(raw.snapshot_bytes),
     creditsOutAtMs: ms(raw.credits_out_at),
+    capStopAtMs: ms(raw.cap_stop_at),
   };
 }
 
-function sessionOf(raw: Raw): SessionRecord {
+function sessionOf(raw: Raw, provider: ProviderKind): SessionRecord {
   return {
+    provider,
     providerSessionId: raw.provider_session_id as string,
     sandboxId: raw.sandbox_id as string,
     orgId: raw.org_id as string,
@@ -209,6 +218,14 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
     return first ? rowOf(first) : null;
   };
 
+  const withProviders = async (raws: Raw[]): Promise<SessionRecord[]> => {
+    const ids = [...new Set(raws.map((raw) => raw.sandbox_id as string))];
+    const owners = ids.length ? await many(sandboxes().select('id, provider').in('id', ids)) : [];
+    const providerOf = new Map(owners.map((row) => [row.id as string, row.provider as ProviderKind]));
+
+    return raws.map((raw) => sessionOf(raw, providerOf.get(raw.sandbox_id as string) ?? UNKNOWN_PROVIDER));
+  };
+
   const many = async (query: PromiseLike<{ data: unknown; error: Failure | null }>): Promise<Raw[]> => {
     const { data, error } = await query;
     check(error);
@@ -247,7 +264,12 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
       return data ? rowOf(data as Raw) : null;
     },
 
-    move: (id, from, to, patch = {}) => one(sandboxes().update({ state: to, ...columnsOf(patch) }).eq('id', id).in('state', from).select('*').maybeSingle()),
+    move(id, from, to, patch = {}, unchanged) {
+      const claim = sandboxes().update({ state: to, ...columnsOf(patch) }).eq('id', id).in('state', from);
+      const guarded = unchanged ? (unchanged.deadlineAtMs === null ? claim.is('deadline_at', null) : claim.eq('deadline_at', iso(unchanged.deadlineAtMs))) : claim;
+
+      return one(guarded.select('*').maybeSingle());
+    },
 
     patch: (id, within, patch) => one(sandboxes().update(columnsOf(patch)).eq('id', id).in('state', within).select('*').maybeSingle()),
 
@@ -297,7 +319,7 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
     },
 
     async idle(beforeMs) {
-      const rows = await many(sandboxes().select('*').eq('state', SandboxState.Stopped).lt('stopped_at', iso(beforeMs)));
+      const rows = await many(sandboxes().select('*').in('state', [SandboxState.Stopped, SandboxState.Failed]).lt('stopped_at', iso(beforeMs)));
 
       return rows.map(rowOf);
     },
@@ -325,17 +347,21 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
     async sessionsSince(orgId, sinceMs) {
       const rows = await many(sessions().select('*').eq('org_id', orgId).gte('started_at', iso(sinceMs) as string));
 
-      return rows.map(sessionOf);
+      return withProviders(rows);
+    },
+
+    async openSessions() {
+      return withProviders(await many(sessions().select('*').is('stopped_at', null)));
     },
 
     async allSessionsSince(sinceMs) {
       const rows = await many(sessions().select('*').gte('started_at', iso(sinceMs) as string));
 
-      return rows.map(sessionOf);
+      return withProviders(rows);
     },
 
     async snapshotBytesOf(orgId) {
-      const rows = await many(sandboxes().select('snapshot_bytes').eq('org_id', orgId));
+      const rows = await many(sandboxes().select('snapshot_bytes').eq('org_id', orgId).neq('state', SandboxState.Deleted));
 
       return rows.reduce((sum, row) => sum + (count(row.snapshot_bytes) ?? 0), 0);
     },
@@ -348,15 +374,15 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
 
       const rows = await many(sessions().select('*').in('sandbox_id', owned.map((row) => row.id)).gte('started_at', iso(sinceMs) as string));
 
-      return rows.map(sessionOf);
+      return withProviders(rows);
     },
 
     async usageSince(sinceMs) {
-      const rows = (await many(sessions().select('*').gte('started_at', iso(sinceMs) as string))).map(sessionOf);
+      const rows = await withProviders(await many(sessions().select('*').gte('started_at', iso(sinceMs) as string)));
       const owners = await many(sandboxes().select('id, created_by').in('id', [...new Set(rows.map((row) => row.sandboxId))]));
       const ownerOf = new Map(owners.map((row) => [row.id as string, row.created_by as string]));
 
-      return rows.filter((row) => ownerOf.has(row.sandboxId)).map((row) => ({ userId: ownerOf.get(row.sandboxId) as string, orgId: row.orgId, startedAtMs: row.startedAtMs, stoppedAtMs: row.stoppedAtMs, costMicros: row.costMicros }));
+      return rows.filter((row) => ownerOf.has(row.sandboxId)).map((row) => ({ userId: ownerOf.get(row.sandboxId) as string, orgId: row.orgId, provider: row.provider, startedAtMs: row.startedAtMs, stoppedAtMs: row.stoppedAtMs, durationMs: row.durationMs, costMicros: row.costMicros }));
     },
 
     async recent(limit) {

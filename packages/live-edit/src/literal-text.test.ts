@@ -127,6 +127,13 @@ describe('literalText', () => {
 
     expect(out.ok && out.changes[0].after).toBe(`<h1>Fish only</h1>\n`);
   });
+
+  it('rewrites text after a nested tag of the same name', async () => {
+    const page = '<div>Hello<div>x</div>World</div>\n';
+    const out = await literalText(async () => page, { file: 'a.svelte', line: 1, col: 1 }, 'HelloxWORLD', 'HelloxWorld');
+
+    expect(out.ok && out.changes[0].after).toBe('<div>Hello<div>x</div>WORLD</div>\n');
+  });
 });
 
 describe('React Native elements', () => {

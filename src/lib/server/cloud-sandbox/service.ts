@@ -3,9 +3,10 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { PRIVATE_FILE, PRIVATE_LIST, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
+import { recapOf, type Recap } from './limit-recap';
 import { deliverCredential } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import type { SpendGate } from '../spend/global-gate';
@@ -13,7 +14,7 @@ import { AlertKind } from '../spend/owner-alert';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
-import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, BOOT_STALL_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
@@ -28,17 +29,23 @@ import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
 import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
-import { copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
+import { change } from './saved-claim';
+import { baseOfCopy, storedCopyOf, copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
-import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { DUE, Due } from './due';
+import { filesFetched } from './files-fetched';
+import { Holder, holderOf } from './saved-proof';
+import { carriedAll, carriedProbe, privateOf, type Private } from './machine-private';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
+import type { Held } from '../../../../packages/carry-on/src/secrets';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
 
 export type SharePort = {
-  fresh: (projectId: string, nowMs: number) => Promise<string | null>;
+  hosting: (projectId: string, nowMs: number, except: string | null) => Promise<string | null>;
   session: (sid: string) => Promise<SharedSession | null>;
   visitors: (sid: string, exceptUserId: string) => Promise<number>;
   start: (request: { orgId: string; hostId: string; projectName: string; projectId: string }, nowMs: number) => Promise<SharedSession>;
@@ -46,6 +53,7 @@ export type SharePort = {
   close: (sid: string, nowMs: number) => Promise<void>;
   closed?: (sid: string) => Promise<boolean>;
   hostUp?: (sid: string) => Promise<boolean>;
+  neverHosted?: (nowMs: number) => Promise<string[]>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 
@@ -55,6 +63,7 @@ export type Deps = {
   store: SandboxStore;
   shares: SharePort;
   env: Env;
+  webOrigin?: string;
   projectEnv: (projectId: string) => Promise<Record<string, string>>;
   nowMs: () => number;
   host: { spec: string; bytes?: Uint8Array };
@@ -93,6 +102,7 @@ export enum Refusal {
   CapDaily = 'cap_daily',
   CapMonthly = 'cap_monthly',
   CloudFull = 'cloud_full',
+  NoMachines = 'no_machines',
   NoCommit = 'no_commit',
   UnsavedChanges = 'unsaved_changes',
   TooManyStarts = 'too_many_starts',
@@ -105,14 +115,14 @@ const ENV_REFUSAL: Record<EnvProblemKind, Refusal> = {
 
 const APP_ENV_NAMES = 'FEEGA_APP_ENV_NAMES';
 
-export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null; rival?: string } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null; paused?: string };
+export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null; rival?: string; recap?: Recap } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null; paused?: string };
 
 export enum Readiness {
   Live = 'live',
   NoApp = 'ready-no-app'
 }
 
-export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null; opening: Opening | null };
+export type Status = { capStopsAtMs: number | null; stoppedByCap: boolean; saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null; opening: Opening | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -120,10 +130,11 @@ const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
+const FAILED_STAGE_STALLED = 'stalled';
+const STALLED_REASON = 'The machine stopped making progress. Try again.';
 const ERROR_CHARS = 300;
 const STAGE_STOP_FAILED = 'stop_failed';
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
-const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
 
 const REFUSAL_OF: Record<Availability, Refusal | null> = {
   [Availability.Open]: null,
@@ -154,7 +165,7 @@ const successorOf = (orgId: string, projectId: string, current: string): string 
 
 type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
-const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }) });
+const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string, recap?: Recap): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }), ...(recap && { recap }) });
 
 const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Started => ({ outcome, sid, state: row?.state ?? null });
 
@@ -193,7 +204,7 @@ async function sharedFor(deps: Deps, input: OpenInput): Promise<SharedSession> {
 
 type Hosted = Pick<OpenInput, 'userId' | 'orgId'> & { projectId: string };
 
-const hostedOf = ({ userId, orgId, project }: OpenInput): Hosted => ({ userId, orgId, projectId: project.id });
+const hostedOf = ({ userId, orgId, project }: Pick<OpenInput, 'userId' | 'orgId' | 'project'>): Hosted => ({ userId, orgId, projectId: project.id });
 
 async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
   const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
@@ -219,13 +230,15 @@ async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
   return exitCode !== HOST_FILE_MISSING;
 }
 
-const fetchShaOf = ({ resumeSha, sha }: Starting): string | null => resumeSha ?? sha;
+const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?? sha;
 
 const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
 
-const archiveOf = async (deps: Deps, input: OpenInput, sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
+const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>, sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
 
-async function bootstrap(deps: Deps, name: string, share: SharedSession, input: Starting): Promise<void> {
+type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
+
+async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
 
@@ -240,8 +253,10 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
   await watchSettling(deps, name, env);
 }
 
+const WEB_ORIGIN = 'https://oh.feega.app';
+
 async function watchSettling(deps: Deps, name: string, env: Record<string, string>): Promise<void> {
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', settleWatcher()], env }).catch(() => undefined);
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', settleWatcher(deps.webOrigin ?? WEB_ORIGIN)], env }).catch(() => undefined);
 }
 
 export enum Switched {
@@ -287,7 +302,7 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   await bookSessions(deps, row);
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
   if (rebuiltOver) {
-    await retreatTo(deps, row, rebuiltOver);
+    await retreatTo(deps, row, rebuiltOver, SandboxState.Failed);
   }
 }
 
@@ -297,40 +312,89 @@ const isThere = async (deps: Deps, name: string): Promise<boolean> => {
   return view !== null && view.state !== RunState.Missing;
 };
 
-async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<string | null> {
+type Old = { name: string; baseSha: string | null };
+
+const markOf = (row: SandboxRow): string => `${row.providerName} ${row.baseSha ?? ''}`.trim();
+
+async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<Old | null> {
   const answer = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', rebuildMarkProbe()] }).catch(() => null);
-  const old = answer?.stdout.trim() ?? '';
+  const [old, baseSha = null] = (answer?.stdout.trim() ?? '').split(' ');
   const known = namesOf(row.orgId, row.projectId).includes(old) && old !== row.providerName;
 
-  return known && (await isThere(deps, old)) ? old : null;
+  return known && (await isThere(deps, old)) ? { name: old, baseSha } : null;
 }
 
-async function retreatTo(deps: Deps, row: SandboxRow, old: string): Promise<void> {
+async function retreatTo(deps: Deps, row: SandboxRow, old: Old, state: SandboxState): Promise<void> {
   await deps.provider.remove(row.providerName).catch(() => undefined);
-  await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
+  await deps.store.patch(row.id, [state], { providerName: old.name, ...(old.baseSha && { baseSha: old.baseSha }) });
+}
+
+export async function carriedOver(deps: Deps, name: string): Promise<boolean> {
+  const answer = await deps.provider.run(name, { cmd: 'bash', args: ['-c', carriedProbe()] }).catch(() => null);
+
+  return answer !== null && carriedAll(answer.stdout);
+}
+
+const NO_PRIVATE: Private = { list: '', bytes: null };
+
+async function privateOn(deps: Deps, name: string): Promise<Private | null> {
+  try {
+    const { state } = await deps.provider.view(name);
+    if (state === RunState.Stopped) {
+      await deps.provider.start(name);
+    }
+    if (state === RunState.Missing || !(await runningAgain(deps, name))) {
+      return null;
+    }
+
+    return await privateOf(async (script) => (await deps.provider.run(name, { cmd: 'bash', args: ['-c', script] })).stdout);
+  } catch {
+    return null;
+  } finally {
+    await deps.provider.stop(name).catch(() => undefined);
+  }
+}
+
+async function handOver(deps: Deps, name: string, kept: Private | null): Promise<void> {
+  if (!kept) {
+    return;
+  }
+  if (kept.bytes) {
+    await deps.provider.write(name, PRIVATE_FILE, kept.bytes);
+  }
+
+  await deps.provider.write(name, PRIVATE_LIST, kept.list);
+}
+
+async function workIsKept(deps: Deps, row: SandboxRow): Promise<boolean> {
+  const saved = (await deps.saved?.get(row.projectId)) ?? null;
+  const untouched = saved === null && row.lastActivityAtMs === null;
+
+  return untouched || holderOf(saved, row.lastActivityAtMs ?? 0) !== Holder.None;
 }
 
 async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
-  const old = await rebuiltFrom(deps, row);
+  const old = (await rebuiltFrom(deps, row))?.name;
   if (!old) {
     return;
   }
 
   await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
   const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
-  if (answers?.exitCode !== 0) {
+  if (answers?.exitCode !== 0 || !(await workIsKept(deps, row)) || !(await carriedOver(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
 
     return;
   }
 
+  await bookSessions(deps, { ...row, providerName: old }).catch(() => []);
   await deps.provider.remove(old).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, `old machine not removed: ${String(error)}`));
 }
 
 async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: { path: string; baseSha: string }): Promise<Starting> {
   const head = input.sha ?? copy.baseSha;
   const link = await (deps.copies as CopyStore).link(copy.path);
-  await deps.saved?.put(input.project.id, { ...saved, baseSha: head, autosave: { ...saved.autosave, savedTree: null, seenTree: null } });
+  await (deps.saved && change(deps.saved, input.project.id, (now) => ({ ...(now ?? saved), baseSha: head, autosave: { ...(now ?? saved).autosave, savedTree: null, seenTree: null } })));
 
   return { ...input, sha: head, resumeSha: null, restore: { link, kind: kindOfCopy(copy.path), oldSha: head === copy.baseSha ? null : copy.baseSha } };
 }
@@ -358,7 +422,10 @@ async function carriedCopy(deps: Deps, input: OpenInput, saved: SavedWork | null
 async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   const saved = (await deps.saved?.get(input.project.id)) ?? null;
   if (saved?.copy && deps.copies && copyIsNewest(saved)) {
-    return restoring(deps, input, saved, { path: saved.copy.path, baseSha: saved.baseSha });
+    const stored = await storedCopyOf(deps.copies, { orgId: input.orgId, projectId: input.project.id }, saved);
+    if (stored) {
+      return restoring(deps, input, saved, { path: stored, baseSha: await baseOfCopy(deps.copies, stored, saved.baseSha) });
+    }
   }
 
   const carried = await carriedCopy(deps, input, saved);
@@ -435,10 +502,12 @@ async function noteUpdate(deps: Deps, input: OpenInput, clashes: Clash[], movedT
     return;
   }
 
-  const saved = (await deps.saved.get(input.project.id)) ?? emptySaved(input.orgId, movedTo ?? (input.sha as string), deps.nowMs());
-  const rebased = movedTo === null ? saved.autosave : { ...saved.autosave, savedTree: null, seenTree: null };
+  await change(deps.saved, input.project.id, (now) => {
+    const saved = now ?? emptySaved(input.orgId, movedTo ?? (input.sha as string), deps.nowMs());
+    const rebased = movedTo === null ? saved.autosave : { ...saved.autosave, savedTree: null, seenTree: null };
 
-  await deps.saved.put(input.project.id, { ...saved, baseSha: movedTo ?? saved.baseSha, autosave: rebased, clashes: [...(saved.clashes ?? []), ...clashes] });
+    return { ...saved, baseSha: movedTo ?? saved.baseSha, autosave: rebased, clashes: [...(saved.clashes ?? []), ...clashes] };
+  });
 }
 
 async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: OpenInput): Promise<boolean> {
@@ -456,6 +525,12 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     return false;
   }
 
+  if (!(await filesFetched(deps.provider, name))) {
+    await deps.provider.stop(name).catch(() => undefined);
+
+    return false;
+  }
+
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', lastRunWipe()] });
   if (!(await upgradeHost(deps, name))) {
     return false;
@@ -468,9 +543,15 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);
   const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
-  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
-  await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
-  await deliverCredential(deps, moved ?? claimed);
+  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
+  if (!moved) {
+    await deps.provider.stop(name).catch(() => undefined);
+
+    return true;
+  }
+
+  await recordStart(deps, moved, view.sessionId, nowMs);
+  await deliverCredential(deps, moved);
   const env = await envOf(deps, share, hostedOf(input));
   const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
@@ -479,17 +560,20 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   return true;
 }
 
-async function clearLeftover(deps: Deps, name: string): Promise<void> {
+async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise<void> {
   if ((await deps.provider.view(name)).state !== RunState.Missing) {
+    await bookSessions(deps, { ...row, providerName: name }).catch(() => []);
     await deps.provider.remove(name);
   }
 }
+
+const STOPPED_BY_SOMEONE: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped]);
 
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
   const nowMs = deps.nowMs();
   const name = row ? successorOf(input.orgId, input.project.id, row.providerName) : nameOf(input.orgId, input.project.id);
   const claimed = row
-    ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0 })
+    ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0, capStopAtMs: null })
     : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
@@ -503,25 +587,38 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const starting = await startingFrom(deps, input);
     if (row) {
-      await clearLeftover(deps, name);
+      await clearLeftover(deps, name, claimed);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
-    const [share, view] = await Promise.all([
+    const [kept, share, view] = await Promise.all([
+      row && KEEPS_DISK[row.provider] ? privateOn(deps, row.providerName) : NO_PRIVATE,
       sharedFor(deps, input),
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
     if (row) {
-      await deps.provider.write(name, REBUILD_MARK, row.providerName);
+      await deps.provider.write(name, REBUILD_MARK, markOf(row));
+      await handOver(deps, name, kept);
     }
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
-    await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
-    await deliverCredential(deps, moved ?? claimed);
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
+    if (!moved) {
+      await deps.provider.remove(name);
+
+      return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
+    }
+
+    await recordStart(deps, moved, view.sessionId, nowMs);
+    await deliverCredential(deps, moved);
     await bootstrap(deps, name, share, starting);
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
+    const now = await deps.store.byProject(input.project.id);
+    if (made && now && STOPPED_BY_SOMEONE.has(now.state)) {
+      return opened(Outcome.Busy, now);
+    }
+
     console.error(JSON.stringify({ event: 'sandbox_create_failed', project: input.project.id, machine: name, rebuild: Boolean(row), made, reason: String(error).slice(0, ERROR_CHARS) }));
     await fail(deps, made ? { ...claimed, providerName: name } : claimed, FAILED_STAGE_CREATE);
     throw error;
@@ -536,7 +633,10 @@ async function recordStart(deps: Deps, row: SandboxRow, sessionId: string | null
   await deps.store.book({ providerSessionId: sessionId, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs: nowMs, stoppedAtMs: null, stopReason: null, durationMs: null, activeCpuMs: null, ingressBytes: null, egressBytes: null, costMicros: 0, costIsWorstCase: true, reconciledAtMs: null });
 }
 
-export async function openSandbox(deps: Deps, input: OpenInput): Promise<Opened> {
+const lowercased = (input: OpenInput): OpenInput => ({ ...input, project: { ...input.project, repo: input.project.repo.toLowerCase() } });
+
+export async function openSandbox(deps: Deps, opening: OpenInput): Promise<Opened> {
+  const input = lowercased(opening);
   const why = REFUSAL_OF[availabilityOf(input.orgId, deps.env)];
   if (why) {
     return refused(why);
@@ -547,6 +647,9 @@ export async function openSandbox(deps: Deps, input: OpenInput): Promise<Opened>
   } catch (error) {
     if (error instanceof NotReady) {
       return refused(Refusal.NotReady);
+    }
+    if (error instanceof NoRoom) {
+      return refused(Refusal.NoMachines);
     }
     throw error;
   }
@@ -564,10 +667,10 @@ async function passOf(deps: Deps, input: OpenInput): Promise<Pass> {
 
   const swap = gate.why === Denial.LimitConcurrent ? swapOf(facts, await rivalsOf(deps, input, live)) : { takeover: Takeover.Refuse as const };
   if (swap.takeover === Takeover.Refuse) {
-    return { refusal: refused(gate.why, gate.retryAtMs) };
+    return { refusal: refused(gate.why, gate.retryAtMs, undefined, recapOf(facts)) };
   }
   if (swap.takeover === Takeover.Ask) {
-    return { refusal: refused(gate.why, gate.retryAtMs, swap.rival.projectId) };
+    return { refusal: refused(gate.why, gate.retryAtMs, swap.rival.projectId, recapOf(facts)) };
   }
 
   return { rival: live.find((row) => row.id === swap.rival.id) ?? null };
@@ -579,8 +682,18 @@ async function pause(deps: Deps, row: SandboxRow): Promise<{ projectId: string; 
 
 const SERVING_STATES: SandboxState[] = [SandboxState.Running, SandboxState.Warning];
 
+async function leaseKept(deps: Deps, input: OpenInput): Promise<SandboxRow | null> {
+  await activity(deps, { projectId: input.project.id, userId: input.userId });
+  const kept = await deps.store.byProject(input.project.id);
+
+  return kept && SERVING_STATES.includes(kept.state) ? kept : null;
+}
+
 async function reshare(deps: Deps, row: SandboxRow, input: OpenInput): Promise<Opened> {
   const share = await restartOnNewShare(deps, row, { projectId: input.project.id, projectName: input.project.name, orgId: input.orgId, userId: input.userId, appDir: input.appDir ?? null });
+  if (!(await leaseKept(deps, input))) {
+    return open(deps, input);
+  }
 
   return opened(Outcome.Running, { ...row, shareSessionId: share.sid }, share.sid);
 }
@@ -605,15 +718,18 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return reshare(deps, row, input);
   }
 
-  const live = await deps.shares.fresh(input.project.id, deps.nowMs());
-  if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
-    return { outcome: Outcome.Joined, sid: live, state: null };
-  }
-  if (row && [SandboxState.Running, SandboxState.Warning].includes(row.state)) {
-    return opened(Outcome.Running, row);
+  if (row && SERVING_STATES.includes(row.state)) {
+    const kept = await leaseKept(deps, input);
+
+    return kept ? opened(Outcome.Running, kept) : open(deps, input);
   }
   if (row && isLive(row.state)) {
     return opened(Outcome.Busy, row);
+  }
+
+  const elsewhere = await deps.shares.hosting(input.project.id, deps.nowMs(), row?.shareSessionId ?? null);
+  if (elsewhere) {
+    return opened(Outcome.Joined, null, elsewhere);
   }
 
   if (row?.state === SandboxState.Failed && (await startedTooOften(deps, row))) {
@@ -692,6 +808,7 @@ export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
 }
 
 export enum StopResult {
+  Kept = 'kept',
   Stopped = 'stopped',
   Unverified = 'unverified',
   Unsaved = 'unsaved'
@@ -761,16 +878,15 @@ async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<
   return mode === SaveMode.Once || saved;
 }
 
+const MAYBE_CHANGED = 1;
+
 export async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
   try {
     const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
 
     return Number.parseInt(stdout.trim(), 10) || 0;
   } catch (error) {
-    if (error instanceof NotRunning) {
-      return 0;
-    }
-    throw error;
+    return error instanceof NotRunning ? 0 : MAYBE_CHANGED;
   }
 }
 
@@ -800,7 +916,17 @@ async function refuseToStop(deps: Deps, row: SandboxRow): Promise<void> {
   await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops`);
 }
 
-export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed): Promise<StopResult> {
+async function claimOf(deps: Deps, row: SandboxRow, due: Due | null): Promise<SandboxRow | null> {
+  if (due === null) {
+    return row;
+  }
+
+  const fresh = await deps.store.byProject(row.projectId);
+
+  return fresh && DUE[due](fresh, deps.nowMs()) ? fresh : null;
+}
+
+export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed, due: Due | null = null): Promise<StopResult> {
   if (deps.saveOut) {
     if (!(await savedOut(deps, row, cause))) {
       return StopResult.Unsaved;
@@ -809,7 +935,16 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
     return StopResult.Unsaved;
   }
 
-  const parked = await deps.store.move(row.id, [...statesFrom(SandboxState.Stopping), SandboxState.Stopping], SandboxState.Stopping);
+  const replaced = BUILDING_STATES.has(row.state) ? await rebuiltFrom(deps, row) : null;
+  const claim = await claimOf(deps, row, due);
+  if (claim === null) {
+    return StopResult.Kept;
+  }
+
+  const parked = await deps.store.move(row.id, [...statesFrom(SandboxState.Stopping), SandboxState.Stopping], SandboxState.Stopping, {}, due ? { deadlineAtMs: claim.deadlineAtMs } : undefined);
+  if (due && parked === null) {
+    return StopResult.Kept;
+  }
   if (!(await confirmedStopped(deps, row.providerName))) {
     await refuseToStop(deps, parked ?? row);
 
@@ -817,6 +952,9 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
   }
 
   await (parked ? closeRow(deps, parked) : bookSessions(deps, row));
+  if (replaced) {
+    await retreatTo(deps, row, replaced, SandboxState.Stopped);
+  }
 
   return StopResult.Stopped;
 }
@@ -902,6 +1040,36 @@ async function hostMissing(deps: Deps, row: SandboxRow): Promise<boolean> {
   return !(await deps.shares.hostUp(row.shareSessionId));
 }
 
+const RELAUNCH_MARK = '/vercel/.feega-relaunched';
+
+const relaunchMarkProbe = (): string => `if [ -e ${RELAUNCH_MARK} ]; then echo marked; else touch ${RELAUNCH_MARK}; echo fresh; fi`;
+
+async function relaunched(deps: Deps, row: SandboxRow): Promise<boolean> {
+  const share = row.shareSessionId ? await deps.shares.session(row.shareSessionId) : null;
+  if (!share || !row.baseSha || (await deps.saved?.get(row.projectId))) {
+    return false;
+  }
+
+  const mark = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', relaunchMarkProbe()] }).catch(() => null);
+  if (mark?.stdout.trim() !== 'fresh') {
+    return false;
+  }
+
+  await bootstrap(deps, row.providerName, share, { userId: row.createdBy, orgId: row.orgId, project: { id: row.projectId, name: '', repo: row.repo }, sha: row.baseSha, resumeSha: null, appDir: null, restore: null });
+
+  return true;
+}
+
+async function stalled(deps: Deps, row: SandboxRow): Promise<boolean> {
+  if (deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) <= BOOT_STALL_MS) {
+    return false;
+  }
+
+  const answer = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', busyProbe()] }).catch(() => null);
+
+  return answer?.stdout.trim() !== 'busy';
+}
+
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
   const stage = output === null ? null : stageOf(output);
@@ -909,6 +1077,15 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   if (stage === Stage.Failed && failure) {
     const reason = failure.reason ? hide(failure.reason, await secretsOf(deps, row.projectId)) : failure.reason;
     await fail(deps, row, storeFailure({ ...failure, reason }));
+
+    return (await deps.store.byProject(row.projectId)) ?? row;
+  }
+  if (!READY_STAGES.has(stage) && (await stalled(deps, row))) {
+    if (output !== null && stage === null && (await relaunched(deps, row))) {
+      return row;
+    }
+
+    await fail(deps, row, storeFailure({ stage: FAILED_STAGE_STALLED, reason: STALLED_REASON }));
 
     return (await deps.store.byProject(row.projectId)) ?? row;
   }
@@ -943,6 +1120,19 @@ async function logTiming(deps: Deps, row: SandboxRow): Promise<void> {
   console.info(JSON.stringify(timingOf({ projectId: row.projectId, startedAtMs: row.startedAtMs, nowMs: deps.nowMs(), marks: facts?.marks ?? {} })));
 }
 
+const HELD_SHOWN = 5;
+
+function heldSentence(held: Held[]): string[] {
+  if (held.length === 0) {
+    return [];
+  }
+
+  const names = held.slice(0, HELD_SHOWN).map((file) => file.path).join(', ');
+  const more = held.length > HELD_SHOWN ? ` and ${held.length - HELD_SHOWN} more` : '';
+
+  return [`Not saved, only on this machine: ${names}${more}.`];
+}
+
 async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
   const saved = await deps.saved?.get(row.projectId);
   if (!saved) {
@@ -959,7 +1149,8 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     error: saved.lastError,
     copyUntilMs: copyIsNewest(saved) ? null : (saved.copy?.expiresAtMs ?? null),
     hasCopy: Boolean(saved.copy),
-    notes: (saved.clashes ?? []).map(sentenceOf),
+    notes: [...(saved.clashes ?? []).map(sentenceOf), ...heldSentence(saved.held)],
+    heldFiles: saved.held.map((file) => file.path),
     privateOnly: saved.wip === WipPlace.PrivateCopy,
     owner: row.repo.split('/')[0],
     allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
@@ -992,13 +1183,13 @@ async function openingOf(deps: Deps, row: SandboxRow, app: AppStatus | null): Pr
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
+    return { capStopsAtMs: null, stoppedByCap: false, state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
   const running = row.state === SandboxState.Running;
   if (running && (await hostMissing(deps, row))) {
-    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
+    return { capStopsAtMs: null, stoppedByCap: false, state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
   if (running && row.shareSessionId) {
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
@@ -1008,7 +1199,7 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   const app = running ? await readApp(deps, row) : null;
   const opening = await openingOf(deps, row, app);
 
-  return { opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
+  return { capStopsAtMs: SERVING_STATES.includes(row.state) ? row.capStopAtMs : null, stoppedByCap: row.state === SandboxState.Stopped && row.capStopAtMs !== null, opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

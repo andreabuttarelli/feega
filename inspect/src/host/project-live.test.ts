@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToView, type ViewMessage } from '../messages';
 import { listComponents } from './component-list';
 import { projectLive } from './project-live';
@@ -11,12 +11,16 @@ const DEBOUNCE_MS = 60;
 const SETTLE_MS = 700;
 const FIXTURE_SETTLE_MS = 400;
 const ARM_MS = 300;
+const UNTIL_MS = 20_000;
+const UNTIL_POLL_MS = 50;
 
 const closers: (() => void)[] = [];
 
 afterEach(() => closers.splice(0).forEach((close) => close()));
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const until = (check: () => void) => vi.waitFor(check, { timeout: UNTIL_MS, interval: UNTIL_POLL_MS });
 
 const write = (root: string, path: string, text = '<div />') => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -58,9 +62,8 @@ describe('projectLive', () => {
     const { root, posted } = await live(['src/routes/+page.svelte']);
 
     write(root, 'src/lib/Hero.svelte');
-    await pause(SETTLE_MS);
 
-    expect(changedOf(posted)).toContain('src/lib/Hero.svelte');
+    await until(() => expect(changedOf(posted)).toContain('src/lib/Hero.svelte'));
   });
 
   it('tells the canvas every page changed when the git HEAD moves', async () => {
@@ -68,8 +71,8 @@ describe('projectLive', () => {
 
     writeFileSync(join(root, '.git/HEAD.lock'), 'ref: refs/heads/b\n');
     renameSync(join(root, '.git/HEAD.lock'), join(root, '.git/HEAD'));
-    await pause(SETTLE_MS);
 
+    await until(() => expect(changedOf(posted)).toContain('.git/HEAD'));
     expect(changedOf(posted)).toEqual(['.git/HEAD']);
   });
 
@@ -77,44 +80,40 @@ describe('projectLive', () => {
     const { root, posted } = await live(['src/routes/+page.svelte']);
 
     write(root, 'src/routes/pricing/+page.svelte');
-    await pause(SETTLE_MS);
 
-    expect(routesOf(posted).at(-1)).toEqual(['/', '/pricing']);
+    await until(() => expect(routesOf(posted).at(-1)).toEqual(['/', '/pricing']));
   });
 
   it('pushes the routes when a page is deleted', async () => {
     const { root, posted } = await live(['src/routes/+page.svelte', 'src/routes/about/+page.svelte']);
 
     rmSync(join(root, 'src/routes/about'), { recursive: true });
-    await pause(SETTLE_MS);
 
-    expect(routesOf(posted).at(-1)).toEqual(['/']);
+    await until(() => expect(routesOf(posted).at(-1)).toEqual(['/']));
   });
 
   it('pushes the routes when a link to a dynamic page is added to a file', async () => {
     const { root, posted } = await live(['src/routes/+page.svelte', 'src/routes/blog/[slug]/+page.svelte']);
 
     write(root, 'src/routes/+page.svelte', '<a href="/blog/hello">Hello</a>');
-    await pause(SETTLE_MS);
 
-    const last = posted.filter((m) => m.kind === ToView.Routes).at(-1);
-    expect(last?.kind === ToView.Routes && last.routes.find((r) => r.dynamic)?.sourced).toEqual(['/blog/hello']);
+    await until(() => {
+      const last = posted.filter((m) => m.kind === ToView.Routes).at(-1);
+      expect(last?.kind === ToView.Routes && last.routes.find((r) => r.dynamic)?.sourced).toEqual(['/blog/hello']);
+    });
   });
 
   it('pushes the components when one is created, deleted or renamed', async () => {
     const { root, posted } = await live(['src/lib/Card.svelte']);
 
     write(root, 'src/lib/Badge.svelte');
-    await pause(SETTLE_MS);
-    expect(componentsOf(posted).at(-1)).toEqual(['Badge', 'Card']);
+    await until(() => expect(componentsOf(posted).at(-1)).toEqual(['Badge', 'Card']));
 
     renameSync(join(root, 'src/lib/Card.svelte'), join(root, 'src/lib/Tile.svelte'));
-    await pause(SETTLE_MS);
-    expect(componentsOf(posted).at(-1)).toEqual(['Badge', 'Tile']);
+    await until(() => expect(componentsOf(posted).at(-1)).toEqual(['Badge', 'Tile']));
 
     rmSync(join(root, 'src/lib/Badge.svelte'));
-    await pause(SETTLE_MS);
-    expect(componentsOf(posted).at(-1)).toEqual(['Tile']);
+    await until(() => expect(componentsOf(posted).at(-1)).toEqual(['Tile']));
   });
 
   it('does not push a list that did not change', async () => {
@@ -130,8 +129,8 @@ describe('projectLive', () => {
     const { root, posted } = await live(['src/lib/Card.svelte']);
 
     write(root, 'src/lib/Card.svelte', '<div>edited</div>');
-    await pause(SETTLE_MS);
 
+    await until(() => expect(changedOf(posted)).toContain('src/lib/Card.svelte'));
     expect(changedOf(posted)).toEqual(['src/lib/Card.svelte']);
     expect(posted.filter((m) => m.kind !== ToView.FilesChanged)).toEqual([]);
   });

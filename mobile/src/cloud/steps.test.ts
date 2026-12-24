@@ -15,6 +15,16 @@ describe('steps of a server stage', () => {
     expect(steps[1].startedAtMs).toBe(1000);
   });
 
+  it('puts saving the last changes first while the last machine stops', () => {
+    expect(stepsOfStage('stopping', 0).map((step) => [step.id, step.state])).toEqual([
+      [StepId.Saving, StepState.Active],
+      [StepId.Waking, StepState.Todo],
+      [StepId.Files, StepState.Todo],
+      [StepId.Starting, StepState.Todo],
+      [StepId.Ready, StepState.Todo]
+    ]);
+  });
+
   it('is all done once the machine runs', () => {
     expect(stepsOfStage('running', 0).every((step) => step.state === StepState.Done)).toBe(true);
   });

@@ -6,6 +6,7 @@
   import TypeIcon from '@lucide/svelte/icons/type';
   import type { PageChoice } from './board-tools.svelte';
   import PhoneFrame from './PhoneFrame.svelte';
+  import { pageNameOf } from './phone';
   import { AddStep as Step, addressOf } from './phone-board';
 
   type Props = { pages: PageChoice[]; onnote: () => void; onpicture: (file: File) => void; onlink: (address: string) => void; onpage: (route: string) => void; onclose: () => void };
@@ -47,7 +48,7 @@
       </form>
     {:else}
       {#each pages as page (page.route)}
-        <button type="button" class="row" data-testid="board-add-page-row" onclick={() => onpage(page.route)}><span>{page.label}</span></button>
+        <button type="button" class="row" data-testid="board-add-page-row" onclick={() => onpage(page.route)}><span>{pageNameOf(page.route)}</span></button>
       {/each}
     {/if}
   </div>

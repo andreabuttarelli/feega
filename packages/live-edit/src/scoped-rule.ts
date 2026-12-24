@@ -1,12 +1,12 @@
-import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
+import { offsetOf, openTagEnd, quoted, type LiveAt } from './class-patch';
+import { attributesOf, Delimiter } from './open-tag';
 import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
 import type { Css } from './style-attr';
 import { ElementState, pseudoOf } from './element-state';
 import { UNTRACKED_ELEMENT } from './refusal';
 
-const CLASS_LITERAL = /\sclass="([^"{}]*)"/;
-const CLASS_ANY = /\sclass=/;
+const LITERAL_CLASS = new Set([Delimiter.Double, Delimiter.Single]);
 const STYLE_LITERAL = /\sstyle="([^"{}]*)"/;
 const TAG_NAME = /^<([a-zA-Z][\w-]*)/;
 const STYLE_BLOCK = /<style[^>]*>([\s\S]*?)<\/style>/;
@@ -256,8 +256,9 @@ export async function scopedRule(read: ReadFile, at: LiveAt, css: Css, viewport?
 
   const source = text!;
   let open = source.slice(start, end + 1);
-  const literal = open.match(CLASS_LITERAL);
-  if (!literal && CLASS_ANY.test(open)) {
+  const classAttr = attributesOf(source, start).find((attribute) => attribute.name === 'class');
+  const literal = classAttr !== undefined && LITERAL_CLASS.has(classAttr.delimiter) && classAttr.value !== null && !/[{}]/.test(classAttr.value);
+  if (classAttr && !literal) {
     return { ok: false, reason: `${at.file}:${at.line}: class is an expression, not written`, at };
   }
 
@@ -269,11 +270,16 @@ export async function scopedRule(read: ReadFile, at: LiveAt, css: Css, viewport?
   }
   Object.entries(css).forEach(([prop, value]) => declared.set(prop, value));
 
-  const classes = literal?.[1].split(/\s+/).filter(Boolean) ?? [];
+  const classes = literal && classAttr?.value ? classAttr.value.split(/\s+/).filter(Boolean) : [];
   const { name, added } = classFor(classes, source, `${componentOf(at.file)}-${open.match(TAG_NAME)![1].toLowerCase()}`, scope);
   if (added) {
     const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
-    open = literal ? open.replace(CLASS_LITERAL, ` class="${[...classes, name].join(' ')}"`) : `${open.slice(0, closing).trimEnd()} class="${name}"${open.slice(closing)}`;
+    const current = attributesOf(open, 0).find((attribute) => attribute.name === 'class');
+    const value = quoted([...classes, name].join(' '), Delimiter.Double);
+    if (current && value === null) {
+      return { ok: false, reason: `${at.file}:${at.line}: class holds both quote marks, not written`, at };
+    }
+    open = current ? `${open.slice(0, current.start)}${current.name}=${value}${open.slice(current.end)}` : `${open.slice(0, closing).trimEnd()} class="${name}"${open.slice(closing)}`;
   }
 
   const tagged = source.slice(0, start) + open + source.slice(end + 1);

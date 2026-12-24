@@ -118,7 +118,7 @@ describe('the autosave tick', () => {
     box.edit('a.txt', 'x');
     busy.add('p1');
 
-    expect(await autosaveTick(ctx(T0 + QUIET_MS + TICK_MS))).toBe(Verdict.Wait);
+    expect(await autosaveTick(ctx(T0 + QUIET_MS + TICK_MS))).toBe(Verdict.Busy);
   });
 
   it('holds back an env file and says so in the saved state', async () => {

@@ -1,3 +1,4 @@
+import { COLUMNS, ROWS } from '../../../packages/opening-progress/src';
 import { Phase } from './lines';
 
 export type Opening = { words: string; progress: number; percent: number | null };
@@ -12,8 +13,20 @@ const STEPS: Record<Exclude<Phase, Phase.Ready | Phase.Failed>, Opening> = {
 
 export const openingOf = (phase: Exclude<Phase, Phase.Ready | Phase.Failed>): Opening => STEPS[phase];
 
-export const barCells = (progress: number, cells: number): number => Math.round(Math.min(1, Math.max(0, progress)) * cells);
-
 export const titleOf = (name: string): string => `opening ${name}`.trim();
 
 export const percentLine = (percent: number | null): string => (percent === null ? '' : `${percent}%`);
+
+const STAGE_HEIGHT = 520;
+const FACE_CENTRE_Y = 254;
+
+export const stageOf = (width: number) => ({ width, height: STAGE_HEIGHT, cx: width / 2, cy: FACE_CENTRE_Y });
+
+const BAR_MARGIN = 24;
+const CELL_GAP = 2;
+
+export const barLayout = (width: number) => {
+  const cell = (width - 2 * BAR_MARGIN - (COLUMNS - 1) * CELL_GAP) / COLUMNS;
+
+  return { cell, gap: CELL_GAP, left: BAR_MARGIN, height: ROWS * cell + (ROWS - 1) * CELL_GAP };
+};

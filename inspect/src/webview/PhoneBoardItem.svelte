@@ -1,9 +1,9 @@
 <script lang="ts">
-  import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Copy from '@lucide/svelte/icons/copy';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
   import type { Item } from '../../../packages/boards/src/model';
+  import PhoneAsk from './PhoneAsk.svelte';
   import { Edit, ITEM_SHEET } from './phone-board';
 
   type Props = { item: Item; onwrite: (content: string) => void; onask: (text: string) => void; onduplicate: () => void; onremove: () => void; onclose: () => void };
@@ -11,14 +11,6 @@
   let { item, onwrite, onask, onduplicate, onremove, onclose }: Props = $props();
 
   const spec = $derived(ITEM_SHEET[item.kind]);
-  let question = $state('');
-
-  function ask(e: SubmitEvent) {
-    e.preventDefault();
-    const text = question.trim();
-    question = '';
-    onask(text);
-  }
 </script>
 
 <section class="card" aria-label={`Selected ${spec.name}`} data-testid="phone-board-item">
@@ -33,10 +25,7 @@
   {#if spec.edit === Edit.Text}
     <textarea rows="3" aria-label="Text" value={item.content} oninput={(e) => onwrite(e.currentTarget.value)} data-testid="board-item-text"></textarea>
   {/if}
-  <form class="ask" onsubmit={ask}>
-    <input type="text" placeholder={`ask Feego about this ${spec.name}`} aria-label="Ask Feego" bind:value={question} />
-    <button type="submit" class="send" aria-label="Send" data-testid="board-item-ask"><ArrowUp size={18} /></button>
-  </form>
+  <PhoneAsk about={spec.name} {onask} />
 </section>
 
 <style>
@@ -77,8 +66,7 @@
     gap: 6px;
   }
 
-  .actions button,
-  .send {
+  .actions button {
     display: grid;
     place-items: center;
     width: 44px;
@@ -90,8 +78,7 @@
     color: var(--ui-text-2);
   }
 
-  textarea,
-  .ask input {
+  textarea {
     box-sizing: border-box;
     width: 100%;
     border: 1px solid var(--ui-divider);
@@ -105,22 +92,5 @@
   textarea {
     padding: 12px;
     resize: none;
-  }
-
-  .ask {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .ask input {
-    height: 44px;
-    padding: 0 14px;
-  }
-
-  .send {
-    flex: none;
-    background: var(--phone-feego);
-    color: #fff;
   }
 </style>

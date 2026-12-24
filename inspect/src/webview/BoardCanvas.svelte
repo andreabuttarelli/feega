@@ -25,7 +25,7 @@
   import { naturalOf, visibleBox } from './board-picture';
   import { firstSize } from '../../../packages/boards/src/picture';
   import { resizedBox } from './board-area';
-  import { GRIP_AT } from './board-grips';
+  import { GRIP_AT, gripsFor } from './board-grips';
   import { beginResize, endResize, heardSize, hugArea } from './board-area.svelte';
   import { sidesOf } from './board-area';
   import ComponentHandles from './ComponentHandles.svelte';
@@ -50,12 +50,13 @@
   import { lookBook } from './look-book.svelte';
   import { roster } from './roster.svelte';
   import { boardTools, type PageChoice } from './board-tools.svelte';
+  import { PHONE_FIT_INSETS, PHONE_ITEM_INSETS, closeUp } from './phone-board';
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
 
-  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number };
+  type Props = { phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number };
 
-  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0 }: Props = $props();
+  let { phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0 }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
   const APP_BACK_STEADY_MS = 2500;
@@ -63,12 +64,14 @@
   const FOCUS_PAD = 220;
   const NAMED_KINDS = new Set([ItemKind.Frame, ItemKind.View, ItemKind.Component]);
   const FIT_PAD = 80;
-  const FIT_INSETS = { top: 56, right: 48, bottom: 100, left: 48 };
+  const fitPad = $derived(phone ? 0 : FIT_PAD);
+  const DESKTOP_INSETS = { top: 56, right: 48, bottom: 100, left: 48 };
+  const FIT_INSETS = $derived(phone ? PHONE_FIT_INSETS : DESKTOP_INSETS);
   const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
   const MOVE_THRESHOLD_PX = 3;
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
+  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -94,13 +97,13 @@
   const shown = $derived(board.items.filter((one) => !one.hidden).map(shape));
   const spread = $derived(hull(shown));
   const pad = (box: Box, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.w + 2 * by, height: box.h + 2 * by });
-  const whole = $derived<Bounds>(spread ? pad(spread, FIT_PAD) : EMPTY_WORLD);
+  const whole = $derived<Bounds>(spread ? pad(spread, fitPad) : EMPTY_WORLD);
   const start = $derived.by<Bounds>(() => {
     const one = board.items.find((it) => it.id === untrack(() => focus));
 
     const shown = untrack(() => boards.shown);
     if (shown?.board === board.id) {
-      return pad(shown.box, FIT_PAD);
+      return pad(shown.box, fitPad);
     }
 
     return one ? pad(shape(one), FOCUS_PAD) : whole;
@@ -136,6 +139,15 @@
     selected.has(id) || (boards.selected = [id]);
   }
 
+  let touched: string | null = null;
+
+  function tapped(item: Item) {
+    const tap = touched === item.id;
+    tap && choose(item.id, false);
+    tap && phone && revealItem(item.id);
+    touched = null;
+  }
+
   function grab(item: Item, grip: Grip, e: PointerEvent) {
     if (e.button !== PRIMARY_BUTTON || editingId === item.id) {
       return;
@@ -144,6 +156,10 @@
       e.stopPropagation();
       choose(item.id, e.shiftKey);
 
+      return;
+    }
+    if (e.pointerType === 'touch' && grip === Grip.Move) {
+      touched = item.id;
       return;
     }
     e.stopPropagation();
@@ -539,7 +555,7 @@
     const one = target && untrack(() => board.items.find((it) => it.id === target.id));
     const box = target?.rect ?? one;
     const canvas = shell;
-    box && canvas && untrack(() => (target?.mode === Reveal.Fit ? canvas.focusOn(pad(box, 0)) : canvas.revealOn(pad(box, 0))));
+    box && canvas && untrack(() => (target?.mode === Reveal.Fit ? canvas.focusOn(pad(box, 0)) : phone ? canvas.glideBy((view, size) => closeUp(view, size, pad(box, 0), PHONE_ITEM_INSETS)) : canvas.revealOn(pad(box, 0))));
   });
 
   const CURSOR_EDGE_PX = 12;
@@ -621,12 +637,13 @@
   frames={tiles}
   bounds={whole}
   startBounds={start}
-  startView={resume.views[board.id] ?? null}
+  startView={phone ? null : (resume.views[board.id] ?? null)}
+  zoombar={!phone}
   insets={FIT_INSETS}
   keeps={(view, size) => (focused ? isWhole(view, size, pad(shape(focused), 0), FIT_INSETS) : showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h }))))}
   onuser={() => (cameraMoved = true)}
   onmoving={(moving, view, size) => (camera = { moving, view, w: size.w, h: size.h })}
-  onview={(view, size, touched) => ((boards.hover = null), touched && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
+  onview={(view, size, touched) => ((boards.hover = null), touched && !phone && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
   label={`Board ${board.title}`}
   testid="board-canvas"
   frameLabel={(tile) => VIEWS[tile.item.kind].name(tile.item)}
@@ -736,13 +753,14 @@
           data-kind={item.kind}
           style={`left:${shape(item).x}px;top:${shape(item).y}px;width:${shape(item).w}px;height:${shape(item).h}px`}
           onpointerdown={(e) => grab(item, Grip.Move, e)}
+          onclick={() => tapped(item)}
           onpointerenter={() => (boards.hover = item.id)}
           onpointerleave={() => (boards.hover = null)}
           ondblclick={(e) => (e.metaKey || e.ctrlKey ? open(item) : edit(item))}
         >
           <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
           {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame && item.kind !== ItemKind.Component}
-            {#each GRIPS as grip (grip)}
+            {#each phone ? gripsFor(item.w * camera.view.scale) : GRIPS as grip (grip)}
               <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
             {/each}
           {/if}
@@ -778,7 +796,7 @@
     {#if board.items.length === 0}
       <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar below.</span><span>Paste an image or a link, or add a page of your app.</span></div>
     {/if}
-    {#if screenBox && selectedItems.length > 0}
+    {#if !phone && screenBox && selectedItems.length > 0}
       {#snippet soleActions()}{#if soleTile}{@render itemActions(soleTile)}{/if}{/snippet}
       <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={stack} actions={soleTile ? soleActions : undefined} />
     {/if}

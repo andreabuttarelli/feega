@@ -3,6 +3,7 @@ import { autosaveRefOf, emptySaved, type SavedStore, type SavedWork } from './au
 import { Clashed, copyNameOf, type Clash } from './clash';
 import type { BaseEntry } from './collect';
 import type { GithubSave } from './github-write';
+import { change } from './saved-claim';
 import type { Entry } from './save-out';
 
 export type StartPoint = { sha: string | null; resumeSha: string | null; clashes: Clash[] };
@@ -65,6 +66,8 @@ export function threeWay(base: BaseEntry[], ours: BaseEntry[], theirs: BaseEntry
 
 const unmerged = (saved: SavedWork | null, headSha: string | null): StartPoint => ({ sha: saved?.lastSha ? saved.baseSha : (headSha ?? saved?.baseSha ?? null), resumeSha: saved?.lastSha ?? null, clashes: [] });
 
+const restarted = (now: SavedWork, fields: Partial<SavedWork>): SavedWork => ({ ...now, ...fields, lastError: null, autosave: { ...now.autosave, savedTree: null, seenTree: null } });
+
 async function mergeOnto(gh: GithubSave, { project, saved, headSha, store }: StartAsk & { saved: SavedWork; headSha: string }): Promise<StartPoint> {
   const { repo } = project;
   const [base, ours, theirs] = await Promise.all([gh.baseEntries(repo, saved.baseSha), gh.baseEntries(repo, saved.lastSha as string), gh.baseEntries(repo, headSha)]);
@@ -74,7 +77,7 @@ async function mergeOnto(gh: GithubSave, { project, saved, headSha, store }: Sta
     await gh.moveRef(repo, saved.ref, resumeSha);
   }
 
-  await store.put(project.id, { ...saved, baseSha: headSha, lastSha: resumeSha, clashes, lastError: null, autosave: { ...saved.autosave, savedTree: null, seenTree: null } });
+  await change(store, project.id, (now) => restarted(now ?? saved, { baseSha: headSha, lastSha: resumeSha, clashes }));
 
   return { sha: headSha, resumeSha, clashes };
 }
@@ -125,7 +128,7 @@ async function mergeCarry(gh: GithubSave, ask: StartAsk & { headSha: string }, c
     await gh.moveRef(project.repo, ref, resumeSha);
   }
 
-  await store.put(project.id, { ...row, ref, baseSha: headSha, lastSha: resumeSha, clashes, lastError: null, autosave: { ...row.autosave, savedTree: null, seenTree: null } });
+  await change(store, project.id, (now) => restarted(now ?? row, { ref, baseSha: headSha, lastSha: resumeSha, clashes }));
 
   return { sha: headSha, resumeSha, clashes };
 }

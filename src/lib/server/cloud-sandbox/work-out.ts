@@ -1,10 +1,12 @@
-import { emptySaved, freshAutosave, type SavedStore, type SavedWork } from './autosave';
-import { collectChanges, MAX_FILE_BYTES, type Run } from './collect';
+import { change, changeAs, type Claim } from './saved-claim';
+import { emptySaved, fewOf, type SavedStore, type SavedWork } from './autosave';
+import { collectChanges, heldBySize, MAX_FILE_BYTES, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
 import { holdBack } from '../../../../packages/carry-on/src/secrets';
+import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSaved, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
 
 export type WorkOutContext = {
+  claim?: Claim;
   run: Run;
   gh: GithubSave;
   store: SavedStore;
@@ -18,15 +20,26 @@ const MEGABYTE = 1_000_000;
 const tooBigMessage = (files: { path: string; bytes: number }[]): string =>
   `These files are over ${MAX_FILE_BYTES / MEGABYTE} MB and cannot be saved to GitHub from here: ${files.map((file) => `${file.path} (${Math.round(file.bytes / MEGABYTE)} MB)`).join(', ')}. Remove them or add them to .gitignore.`;
 
+async function keep({ claim, store, project, nowMs }: WorkOutContext, fields: (now: SavedWork) => Partial<SavedWork>): Promise<void> {
+  if (claim) {
+    return changeAs(store, project.id, claim, (now) => ({ ...now, ...fields(now) }));
+  }
+
+  await change(store, project.id, (row) => {
+    const now = row ?? emptySaved(project.orgId, project.baseSha, nowMs);
+
+    return { ...now, ...fields(now) };
+  });
+}
+
 async function remember(ctx: WorkOutContext, result: NotSaved): Promise<void> {
   const error = errorCodeOf(result);
   if (!error) {
     return;
   }
 
-  const { project, store, nowMs } = ctx;
-  logRefused(project, error);
-  await store.put(project.id, { ...((await store.get(project.id)) ?? emptySaved(project.orgId, project.baseSha, nowMs)), lastError: error });
+  logRefused(ctx.project, error);
+  await keep(ctx, () => ({ lastError: error }));
 }
 
 export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
@@ -46,25 +59,30 @@ export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
 async function workOut(ctx: WorkOutContext): Promise<SaveResult> {
   const { project, gh, store, run, nowMs } = ctx;
   const previous = await store.get(project.id);
-  const { changes, tooBig } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
-  if (tooBig.length > 0) {
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
+  if (missing) {
+    return notSaved(SaveOutcome.FilesMissing);
+  }
+
+  const { sent, held: secret } = holdBack(changes);
+  const held = [...secret, ...heldBySize(tooBig)];
+  if (sent.length === 0 && tooBig.length > 0) {
     return { outcome: SaveOutcome.TooBig, message: tooBigMessage(tooBig) };
   }
 
-  const { sent, held } = holdBack(changes);
   const result = await saveWork(gh, { repo: project.repo, baseSha: project.baseSha, name: project.name, changes: sent, existing: previous?.visible ?? null, pull: ctx.pull, nowMs });
   if (result.outcome !== SaveOutcome.Saved) {
     return result;
   }
 
   if (previous?.visible && result.sha === previous.visible.sha) {
-    await store.put(project.id, { ...previous, visible: { ...previous.visible, pullUrl: result.pullUrl ?? previous.visible.pullUrl } });
+    const visible = previous.visible;
+    await keep(ctx, () => ({ visible: { ...visible, pullUrl: result.pullUrl ?? visible.pullUrl } }));
 
     return result;
   }
 
-  const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: freshAutosave(null, nowMs), ref: '', lastSha: null, held: [], lastError: null };
-  await store.put(project.id, { ...base, held, lastError: null, lastSha: result.sha, visible: { branch: result.branch, sha: result.sha, pullUrl: result.pullUrl ?? previous?.visible?.pullUrl ?? null } });
+  await keep(ctx, (now) => ({ autosave: { ...now.autosave, savedAtMs: nowMs }, held, lastError: null, lastSha: result.sha, visible: { branch: result.branch, sha: result.sha, pullUrl: result.pullUrl ?? previous?.visible?.pullUrl ?? null } }));
 
   return result;
 }

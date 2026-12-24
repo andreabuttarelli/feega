@@ -86,16 +86,52 @@ const square = page.locator('[data-testid="phone-control"] .square');
 const squareBox = (await square.boundingBox())!;
 const was = titleRule();
 assert.ok(!/(^|\s)color:/.test(was), 'the title has no colour of its own yet');
+const peekAttr = () => page.evaluate(() => document.querySelector('[data-testid="phone-element"]')?.hasAttribute('data-peeking') ?? false);
+async function neverPeeks(ms: number, what: string) {
+  for (let waited = 0; waited < ms; waited += 50) {
+    assert.equal(await peekAttr(), false, `${what}: the sheet never fades`);
+    await page.waitForTimeout(50);
+  }
+}
+
+await touchTap(squareBox.x + squareBox.width * 0.3, squareBox.y + squareBox.height * 0.4);
+await neverPeeks(600, 'a tap on the colour area');
+await shot('3a-tap-kept');
+
+await press(squareBox.x + squareBox.width * 0.4, squareBox.y + squareBox.height * 0.4);
+await slide(squareBox.x + squareBox.width * 0.7, squareBox.y + squareBox.height * 0.5);
+await lift();
+await neverPeeks(500, 'a quick drag');
+
+const hue = page.locator('[data-testid="phone-control"] input[type=range]').first();
+const hueBox = (await hue.boundingBox())!;
+const hueWas = await hue.inputValue();
+const ruleBefore = titleRule();
+await press(hueBox.x + hueBox.width * 0.5, hueBox.y + hueBox.height / 2);
+await slide(hueBox.x + hueBox.width * 0.5 + 2, hueBox.y + hueBox.height / 2 - 40);
+await neverPeeks(500, 'a vertical scroll that starts on a slider');
+await lift();
+await page.waitForTimeout(600);
+const hueNow = await hue.inputValue();
+assert.equal(hueNow, hueWas, `a scroll does not change the value: ${hueWas} then ${hueNow}`);
+assert.equal(titleRule(), ruleBefore, 'a scroll writes nothing');
+
+for (let tries = 0; tries < 6 && titleRule() !== was; tries++) {
+  await clear('phone-undo').tap();
+  await page.waitForTimeout(1200);
+}
+assert.equal(titleRule(), was, 'the gesture checks leave the source as it was');
+
 await press(squareBox.x + squareBox.width * 0.8, squareBox.y + squareBox.height * 0.3);
 await slide(squareBox.x + squareBox.width * 0.5, squareBox.y + squareBox.height * 0.6);
 await page.waitForFunction(() => document.querySelector('[data-testid="phone-element"]')?.hasAttribute('data-peeking'));
 assert.equal(await clear('phone-tab-pages').count() ? await clear('phone-tab-pages').isVisible() : false, false, 'the floating bar is gone while a sheet is open');
-assert.equal(await sheet.locator('.title-row').evaluate((el) => getComputedStyle(el).visibility), 'hidden', 'only the control in use stays while it is dragged');
+await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="phone-element"] .title-row')!).opacity === '0');
 await shot('3-peek');
 await lift();
 await page.waitForFunction(() => !document.querySelector('[data-testid="phone-element"]')?.hasAttribute('data-peeking'));
 await waitFor(() => /(^|\s)color:/.test(titleRule()), 'the colour in the source');
-assert.equal(await sheet.locator('.title-row').evaluate((el) => getComputedStyle(el).visibility), 'visible', 'the sheet is back after release');
+await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="phone-element"] .title-row')!).opacity === '1');
 const coloured = titleRule();
 
 await clear('phone-back').tap();
@@ -112,6 +148,11 @@ await lift();
 await waitFor(() => !/font-size:\s*48px/.test(titleRule()), 'the new size in the source');
 assert.match(titleRule(), /font-size:\s*\d+px/, 'the size is written as a length');
 
+const typed = page.locator('[data-testid="phone-control"] [data-row="font-size"] .field input');
+await typed.fill('33');
+await typed.press('Enter');
+await waitFor(() => /font-size:\s*33px/.test(titleRule()), 'the typed size with its unit');
+
 await clear('phone-back').tap();
 const text = clear('phone-text');
 await text.fill('Ship it today');
@@ -119,7 +160,7 @@ await text.blur();
 await waitFor(() => written().includes('Ship it today'), 'the new text in the source');
 assert.ok(!written().includes('Plan your launch in an afternoon'), 'the old text is gone from the source');
 
-for (const [done, step] of [[() => written().includes('Ship it today'), 'text'], [() => /font-size:\s*\d+px/.test(titleRule()) && !/font-size:\s*48px/.test(titleRule()), 'size'], [() => titleRule() === coloured, 'colour']] as const) {
+for (const [done, step] of [[() => written().includes('Ship it today'), 'text'], [() => /font-size:\s*33px/.test(titleRule()), 'typed size'], [() => /font-size:\s*\d+px/.test(titleRule()) && !/font-size:\s*48px/.test(titleRule()), 'size'], [() => titleRule() === coloured, 'colour']] as const) {
   assert.ok(done(), `before undoing the ${step}`);
   await page.waitForFunction(() => !(document.querySelector('[data-testid="phone-undo"]') as HTMLButtonElement | null)?.disabled);
   await clear('phone-undo').tap();

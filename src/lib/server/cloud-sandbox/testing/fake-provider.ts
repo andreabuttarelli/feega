@@ -19,6 +19,8 @@ export type FakeProvider = SandboxProvider & {
   answer: (when: string, result: RunResult) => void;
   failCreate: () => void;
   emptyDisks: () => void;
+  stillFetching: () => void;
+  fetched: () => void;
 };
 
 const view = (name: string, box: Box): ProviderView => ({ name, state: box.state, sessionId: `sess_${name}_${box.sessionSeq}`, deadlineMs: box.deadlineMs });
@@ -35,6 +37,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   const answers: { when: string; result: RunResult }[] = [];
   let createFails = false;
   let disksEmpty = false;
+  let fetching = false;
 
   const log = (op: string, name: string, args?: unknown) => calls.push({ op, name, args });
 
@@ -62,6 +65,8 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     answer: (when, result) => void answers.push({ when, result }),
     failCreate: () => void (createFails = true),
     emptyDisks: () => void (disksEmpty = true),
+    stillFetching: () => void (fetching = true),
+    fetched: () => void (fetching = false),
 
     async view(name) {
       log('view', name);
@@ -147,8 +152,17 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
         return { exitCode: 0, stdout: '', stderr: '' };
       }
+      if (script.includes('/vercel/.feega-relaunched')) {
+        const marked = box.files.has('/vercel/.feega-relaunched');
+        box.files.set('/vercel/.feega-relaunched', '');
+
+        return { exitCode: 0, stdout: marked ? 'marked' : 'fresh', stderr: '' };
+      }
       if (script.includes('rm -f /vercel/.feega-stage')) {
         box.stage = null;
+      }
+      if ((fetching || box.stage === 'installing') && script.includes('/vercel/.feega-files')) {
+        return { exitCode: 0, stdout: script.includes('-newer') ? '0' : 'none', stderr: '' };
       }
       const answered = answers.find((one) => script.includes(one.when));
       if (answered) {

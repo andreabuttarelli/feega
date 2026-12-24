@@ -3,7 +3,8 @@ import { dirname, join, relative } from 'node:path';
 import { sourceCache } from './source-cache';
 import { isGoogleFont } from './google-font';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
-import { cssModuleRule } from '@feega/live-edit/css-module';
+import { bareLength } from '@feega/live-edit/bare-length';
+import { cssModuleRule, type ClassUses } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
@@ -93,13 +94,15 @@ export type DetachAsk = { at: string; usage: string; which: Which };
 
 export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag } & HandoffAsk;
 
-export type Written = { ok: true; path: string; written: string; note?: string; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
+export const ALREADY_SET = 'Already set';
+
+export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
 export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
 
 type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
-type CssWriter = { write: (read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope?: Scope, inner?: string, state?: ElementState, media?: string | null, within?: string | null) => Promise<Changes>; note?: string };
+type CssWriter = { write: (read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope?: Scope, inner?: string, state?: ElementState, media?: string | null, within?: string | null, uses?: ClassUses) => Promise<Changes>; note?: string };
 
 const single = (write: typeof scopedRule): CssWriter['write'] => async (read, at, css, viewport, scope, inner, state, media, within) => {
   const out = await write(read, at, css, viewport, scope, inner, state, media, within);
@@ -215,7 +218,7 @@ const textOf = (bytes: Buffer | null): { text: string; encoding?: 'base64' } => 
   return Buffer.from(text, 'utf8').equals(bytes) ? { text } : { text: bytes.toString('base64'), encoding: 'base64' };
 };
 
-export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints, begin: (begun: Begun) => Promise<void> = async () => undefined) {
+export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints, begin: (begun: Begun) => Promise<void> = async () => undefined, classUses?: ClassUses) {
   const readNow = (): ReadFile => {
     const id = activeVariant();
     const real = reader(root);
@@ -239,6 +242,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     turn = next.catch(() => undefined);
     return next;
   };
+
+  const unwritten = (out: Written): Written => (out.ok && !out.touched?.length && !out.created ? { ...out, unchanged: true, note: ALREADY_SET } : out);
 
   async function writtenAll(changes: FileChange[], token: string, note?: string, mode = Commit.Write, kind = Kind.Edit, deleted: string[] = []): Promise<Written> {
     const step: Step = [];
@@ -291,6 +296,10 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = readNow()): Promise<Written> {
     meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? ''), ...noted(ask) };
     const written = (changes: FileChange[], token: string, note?: string) => writtenAll([...changes, ...extra.filter((e) => !changes.some((c) => c.path === e.path))], token, note, mode);
+    const bare = bareLength(ask.css);
+    if (bare) {
+      return { ok: false, reason: `${bare} needs a unit, like ${bare === 'font-size' ? '16px' : '8px'}` };
+    }
     const breakpoint = ask.breakpoint === undefined ? undefined : targetOf(await breakpointsOf(root), ask.breakpoint);
     if (breakpoint === null) {
       return { ok: false, reason: `${ask.breakpoint} is not a breakpoint of this project` };
@@ -332,7 +341,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
     if ((await stylingOf(root, choice())) === Styling.Css) {
       const writer = ask.family === ClassFamily.Hidden ? HIDING : cssWriterOf(at.file);
-      const out = await writer.write(view, at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within);
+      const out = await writer.write(view, at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within, classUses);
       return out.ok ? written(out.changes, '', writer.note) : out;
     }
 
@@ -1061,7 +1070,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     page: (route: string, changes: FileChange[]) => inTurn(() => pageWritten(route, changes)),
     structureMany: (ask: ManyAsk) => inTurn(() => restructuredMany(ask)),
     move: (from: string, to: string, place: Place, hand: HandoffAsk = {}) => inTurn(() => moved(from, to, place, hand)),
-    edit: (ask: EditAsk) => inTurn(() => edited(ask)),
+    edit: (ask: EditAsk) => inTurn(async () => unwritten(await edited(ask))),
     editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
     designScan: (): Promise<Item[]> => inTurn(() => scanned('design', scanDesign)),
     designPass: (exceptions: Exception[], signal: AbortSignal) => inTurn(() => designPassed(exceptions, signal)),

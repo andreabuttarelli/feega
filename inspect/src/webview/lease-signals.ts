@@ -5,7 +5,7 @@ export const LEASE_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as
 
 export function bindLeaseSignals(target: EventTarget, keeper: LeaseKeeper): () => void {
   const names = [...LEASE_EVENTS, USE_EVENT];
-  names.forEach((name) => target.addEventListener(name, keeper.use, { passive: true }));
+  names.forEach((name) => target.addEventListener(name, keeper.use, { passive: true, capture: true }));
 
-  return () => names.forEach((name) => target.removeEventListener(name, keeper.use));
+  return () => names.forEach((name) => target.removeEventListener(name, keeper.use, { capture: true }));
 }

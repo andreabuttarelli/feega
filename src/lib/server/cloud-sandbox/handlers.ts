@@ -4,7 +4,8 @@ import { OrgAction } from '$lib/org-roles';
 import type { Signed } from '$lib/server/cli-auth';
 import { Http, reject } from '$lib/server/cloud/access';
 import { openProject } from '$lib/server/cloud/project-access';
-import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf } from '$lib/server/cloud/plan';
+import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf, TIER_LADDER } from '$lib/server/cloud/plan';
+import { boughtTierOf } from '$lib/server/cloud/bought-tier';
 import { env } from '$env/dynamic/private';
 import { grantProTry } from '$lib/server/subscription/pro-credits';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
@@ -12,11 +13,15 @@ import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
+import { limitReplyOf } from './limit-reply';
 import { githubFactsOf } from './github-facts';
 import { savedViewOf } from '$lib/cloud/client/saved-view';
+import { saveOrCopy } from './backstop';
+import { Few } from './collect';
 import { Pull, saveRow } from './save-row';
 import { SaveOutcome } from './save-out';
 import { chosenAppOf } from './bootstrap';
+import { change } from './saved-claim';
 import { settle } from './settled';
 import { Access, type AccessPort } from './write-access';
 import { checkWrite, markAsked, NO_WRITE, NO_WRITE_ASKED } from './write-check';
@@ -24,6 +29,7 @@ import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopS
 import { SandboxState } from './states';
 
 const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null> = {
+  [StopResult.Kept]: null,
   [StopResult.Stopped]: null,
   [StopResult.Unverified]: { error: 'stop_unverified', status: Http.BadGateway },
   [StopResult.Unsaved]: { error: 'unsaved_changes', status: Http.Conflict }
@@ -98,6 +104,7 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     await checkWrite({ port: portOf(call.hub as Installations | null), repo: project.repo, store: deps.saved, project, baseSha: facts?.sha ?? null, nowMs: deps.nowMs() });
   }
   const saved = (await deps.saved?.get(project.id)) ?? null;
+  const allowance = allowanceOf(state, await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, creditsSwitchOf(env)), creditsSwitchOf(env), await boughtTierOf(supabase, project.orgId));
   const opened = await openSandbox(deps, {
     userId,
     orgId: project.orgId,
@@ -105,10 +112,13 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     sha: facts?.sha ?? saved?.baseSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
-    allowance: allowanceOf(state, await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, creditsSwitchOf(env)), creditsSwitchOf(env))
+    allowance
   });
+  const limit = await limitReplyOf({ db: supabase, opened, orgId: project.orgId, userId, current: allowance, ladder: TIER_LADDER });
 
-  return json(await withNames(supabase, opened));
+  const { recap: _recap, ...reply } = (await withNames(supabase, opened)) as Opened & { recap?: unknown };
+
+  return json({ ...reply, ...(limit && { limit }) });
 }
 
 export async function appHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
@@ -245,7 +255,8 @@ export async function copyHandler(call: Call, body: Record<string, unknown>): Pr
   }
 
   const url = await deps.copies.link(saved.copy.path);
-  await deps.saved.put(found.project.id, { ...saved, copy: { ...saved.copy, downloadedAtMs: deps.nowMs() } });
+  const copy = saved.copy;
+  await change(deps.saved, found.project.id, (now) => (now?.copy?.path === copy.path ? { ...now, copy: { ...now.copy, downloadedAtMs: deps.nowMs() } } : null));
 
   return json({ ok: true, url });
 }
@@ -262,6 +273,10 @@ export async function saveHandler(call: Call, body: Record<string, unknown>): Pr
   const row = await deps.store.byProject(project.id);
   if (row?.state !== SandboxState.Running) {
     return reject('not_running', Http.Conflict);
+  }
+
+  if (body.retry === true || body.meant === true) {
+    return json({ ok: (await saveOrCopy(deps, row, body.meant === true ? Few.Meant : Few.Doubted)).stop });
   }
 
   const result = await saveRow(deps, row, body.pull === true ? Pull.Open : Pull.Skip);

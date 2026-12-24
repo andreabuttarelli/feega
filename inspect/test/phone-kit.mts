@@ -13,7 +13,7 @@ const ANIMATION_MS = 500;
 
 export type Screen = { width: number; height: number };
 
-export const SCREENS: Record<string, Screen> = { '390x844': { width: 390, height: 844 }, '360x740': { width: 360, height: 740 } };
+export const SCREENS: Record<string, Screen> = { '390x844': { width: 390, height: 844 }, '360x740': { width: 360, height: 740 }, '440x956': { width: 440, height: 956 } };
 
 export async function openPhone(ai?: AiOverride, prepare?: (root: string) => void) {
   const key = process.env.SCREEN ?? '390x844';

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../inspect/src/messages';
 import type { LeaseHost } from '../../inspect/src/lease/host';
 import type { Transport } from '../../inspect/src/host/platform';
-import { leasedTransport } from './lease';
+import { leasedTransport, sandboxLeased } from './lease';
 
 function rig() {
   const events: string[] = [];
@@ -74,5 +74,21 @@ describe('the editor channel seen by the machine lease', () => {
     transport.send({ kind: ToView.AgentPause, paused: true });
 
     expect(sent).toEqual([{ kind: ToView.AgentPause, paused: true }]);
+  });
+});
+
+describe('the warning the machine sends to the editor', () => {
+  it('carries the reason when the team limit will stop the machine', async () => {
+    const sent: ViewMessage[] = [];
+    const ticks: (() => void)[] = [];
+    const base: Transport = { send: (message) => void sent.push(message), receive: () => undefined };
+    sandboxLeased(base, { lease: async () => ({ stopsInMs: 420_000, because: 'cap' }) }, { every: (run) => void ticks.push(run) });
+
+    ticks[0]();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    ticks[0]();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sent).toContainEqual({ kind: ToView.StillThere, seconds: 420, because: 'cap' });
   });
 });
