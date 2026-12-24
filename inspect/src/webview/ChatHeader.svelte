@@ -1,64 +1,37 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import AgentAvatar from './AgentAvatar.svelte';
-  import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
-  import { Badge } from './agent-badge';
-  import { Doer, hasFace, type Folder } from './who-working';
+  import type { Folder } from './who-working';
   import { report } from './desk-state.svelte';
   import Layers from '@lucide/svelte/icons/layers';
   import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
   import { onMount } from 'svelte';
   import PeerAvatars from './PeerAvatars.svelte';
   import { presence } from './header-presence.svelte';
+  import { floatBar } from './float-bar.svelte';
+  import Minus from '@lucide/svelte/icons/minus';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
 
   type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]> };
 
-  const FEEGO_PROVIDER = 'feega';
-  const FACES_SHOWN = 2;
-  const WHO: Record<Doer, (name: string) => string> = {
-    [Doer.Feego]: () => 'Feego',
-    [Doer.You]: () => 'You',
-    [Doer.Agent]: (name) => name,
-    [Doer.Outside]: () => 'Someone'
-  };
-
   let { project, folders, logo }: Props = $props();
-  let open = $state(false);
   onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
-  const faces = $derived(working.filter((folder) => hasFace(folder.doing!.worker)).slice(0, FACES_SHOWN));
 
   $effect(() => report({ working: working.length > 0, waiting: count() }));
 </script>
 
-<header class="head" data-testid="chat-header">
+<header class="head" class:floating={floatBar.on} data-testid="chat-header">
   {#if logo}<span class="mark-slot" data-testid="header-logo">{@render logo(LogoPlace.Header)}</span>{/if}
   <h1 class="name" data-testid="project-name">{project}</h1>
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
   {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   <span class="grow"></span>
-  {#if faces.length}
-    <button type="button" class="faces" aria-label="Who is working" aria-expanded={open} data-testid="who-faces" onclick={() => (open = !open)}>
-      {#each faces as folder (folder.key)}
-        {@const doing = folder.doing!}
-        {#if doing.worker === Doer.Feego}
-          <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={22} badge={Badge.Hidden} still />
-        {:else}
-          <PersonFace name={doing.name} />
-        {/if}
-      {/each}
-    </button>
-  {/if}
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
-  {#if open && working.length}
-    <div class="pop" data-testid="who-pop">
-      {#each working as folder (folder.key)}
-        {@const doing = folder.doing!}
-        <p><b>{WHO[doing.worker](doing.name)}</b> {doing.what} in {folder.title ?? folder.label}</p>
-      {/each}
-    </div>
+  {#if floatBar.on}
+    <button type="button" class="bar-button" aria-label="Shrink chat" data-testid="float-shrink" onclick={floatBar.onshrink}><Minus size={14} /></button>
+    <button type="button" class="bar-button" aria-label="Back to the side" data-testid="float-back" onclick={floatBar.onback}><PanelLeft size={14} /></button>
   {/if}
 </header>
 
@@ -83,6 +56,37 @@
     padding: 0 14px 0 var(--head-left, 22px);
     background: var(--chat-surface);
     -webkit-app-region: drag;
+  }
+
+  .head.floating {
+    gap: 6px;
+  }
+
+  .head > :global(*) {
+    flex-shrink: 0;
+  }
+
+  .head > .name {
+    flex-shrink: 1;
+  }
+
+  .bar-button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--sh-h28);
+    height: var(--sh-h28);
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .bar-button:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
   }
 
   .head > :global(*) {
@@ -116,42 +120,6 @@
     line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .faces {
-    display: flex;
-    padding: 1px 4px;
-    border: 0;
-    border-radius: var(--sh-r-card);
-    background: var(--sh-card);
-    cursor: pointer;
-  }
-
-  .faces > :global(*) + :global(*) {
-    margin-left: -8px;
-  }
-
-  .pop {
-    position: absolute;
-    z-index: 5;
-    top: calc(var(--sh-head) + 4px);
-    right: 20px;
-    left: 20px;
-    padding: 10px 14px;
-    border-radius: var(--sh-r-card);
-    background: var(--sh-card);
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.6);
-  }
-
-  .pop p {
-    margin: 6px 0;
-    font-size: var(--sh-t15);
-    color: var(--ui-text-2);
-  }
-
-  .pop b {
-    color: var(--ui-text);
-    font-weight: 600;
   }
 
   .stack {

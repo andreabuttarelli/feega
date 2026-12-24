@@ -10,6 +10,7 @@
   import { FLOAT_MIN, defaultFloat, raisedRect, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
   import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
+  import { floatBar } from './float-bar.svelte';
 
   type Props = {
     plan: ShellPlan;
@@ -132,6 +133,14 @@
     gesture(event, (dx, dy) => resizeRect(start, edge, dx, dy, areaOf(), FLOAT_MIN));
   }
 
+  $effect(() => {
+    floatBar.on = floating && (!float.shrunk || raised);
+    floatBar.onshrink = shrink;
+    floatBar.onback = onback;
+
+    return () => (floatBar.on = false);
+  });
+
   const shrink = () => {
     float = { ...float, shrunk: !float.shrunk };
     saveFloat(floatKey, float);
@@ -168,11 +177,13 @@
   {#if floating}
     <div class="float-frame" data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
       {#if !float.shrunk || raised}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
-      <div class="float-actions">
-        {#if float.shrunk}<button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>{/if}
-        <button type="button" aria-label={float.shrunk ? 'Open chat' : 'Shrink chat'} data-testid="float-shrink" onclick={shrink}>{#if float.shrunk}<Maximize2 size={14} />{:else}<Minus size={14} />{/if}</button>
-        <button type="button" aria-label="Back to the side" data-testid="float-back" onclick={onback}><PanelLeft size={14} /></button>
-      </div>
+      {#if float.shrunk && !raised}
+        <div class="float-actions">
+          <button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>
+          <button type="button" aria-label="Open chat" data-testid="float-shrink" onclick={shrink}><Maximize2 size={14} /></button>
+          <button type="button" aria-label="Back to the side" data-testid="float-back" onclick={onback}><PanelLeft size={14} /></button>
+        </div>
+      {/if}
     </div>
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
