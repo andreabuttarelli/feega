@@ -115,10 +115,10 @@ describe('tabsOfSwitch', () => {
 });
 
 describe('the top bar', () => {
-  it('is full on every mode and git-only on the design system and data pages, never absent', () => {
+  it('is full on every mode and git-only on the design system, data and designs pages, never absent', () => {
     const slim = Object.values(SwitchMode).filter((mode) => MODES[mode].topBar === TopBar.Git);
 
-    expect(slim).toEqual([SwitchMode.DesignSystem, SwitchMode.Data]);
+    expect(slim).toEqual([SwitchMode.DesignSystem, SwitchMode.Data, SwitchMode.Designs]);
     expect(Object.values(SwitchMode).every((mode) => Object.values(TopBar).includes(MODES[mode].topBar))).toBe(true);
   });
 });

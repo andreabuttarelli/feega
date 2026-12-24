@@ -769,6 +769,7 @@
   }
 
   .done-bar.column {
+    background: none;
     position: static;
     height: auto;
     border-top: 0;

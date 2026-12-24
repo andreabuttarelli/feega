@@ -189,6 +189,7 @@
   import { firstStep, nextStep } from './swipes/choice-stub';
   import { ColumnWidth, SideTab, Skin, inChatLayout, skinOf } from './chat-layout';
   import ChatShell from './ChatShell.svelte';
+  import { ProblemAction as StartAction, type StartProblem } from '../host/start-problem';
   import { countOf as alertsCountOf } from './canvas-alerts';
   import { Piece, SHELL, Zone } from './shell-plan';
   import { firstChatOf, firstStoreOf } from './first-chat.svelte';
@@ -776,7 +777,7 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.Edit, ask: { ...handoff(picked), at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, instance: picked.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
   }
 
-  const finishText = () => liveFrame?.blur();
+  const finishText = () => (pageFrame() ?? liveFrame)?.blur();
 
   function askFromSheet(text: string) {
     void askAgentAboutSelection(text);
@@ -1881,7 +1882,7 @@ import { canvasSurface } from './canvas-surface';
     }
   };
   let railHidden = $state(readRailHidden());
-  const railOn = $derived(chatLayout && !wide && !railHidden && deskNow.state !== null);
+  const railOn = $derived(chatLayout && !desktopShell?.ownsRail && !wide && !railHidden && deskNow.state !== null);
 
   function railShortcut(event: KeyboardEvent) {
     if (!chatLayout || !(event.metaKey || event.ctrlKey) || event.key !== '.') {
@@ -4121,7 +4122,7 @@ import { canvasSurface } from './canvas-surface';
         size = preset;
       }
     },
-    [ToView.Server]: (m) => ((server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
+    [ToView.Server]: (m) => ((startProblem = m.problem ?? null), (server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
     [ToView.Logs]: logsHeard,
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
@@ -5433,6 +5434,19 @@ import { canvasSurface } from './canvas-surface';
 
   let pillMenu = $state(false);
 
+  let startProblem = $state<StartProblem | null>(null);
+
+  const START_FIX: Record<StartAction, (problem: StartProblem) => void> = {
+    [StartAction.Install]: () => toHost({ kind: ToHost.Server, action: ServerAction.ReinstallDeps }),
+    [StartAction.Open]: ({ action }) => action.at && toHost({ kind: ToHost.Open, at: action.at }),
+    [StartAction.OtherPort]: () => toHost({ kind: ToHost.Server, action: ServerAction.ChangeCommand }),
+    [StartAction.Retry]: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }),
+    [StartAction.Logs]: () => openLogs(true),
+    [StartAction.Link]: ({ action }) => action.url && external.link(action.url)
+  };
+
+  const fixStart = (problem: StartProblem) => START_FIX[problem.action.do](problem);
+
   function syncAsk(id: string, ask: Parameters<typeof askFromApp> | null) {
     untrack(() => (ask ? askFromApp(...ask) : withdrawAsk(id)));
   }
@@ -5447,7 +5461,11 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    syncAsk('server', chatLayout && server === ServerState.Stopped ? [{ id: 'server', text: 'The project does not start.', actions: [{ label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) }, { label: 'show logs', run: () => openLogs(true) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
+    const text = startProblem?.sentence ?? 'the project does not start.';
+    const showLogs = { label: 'show logs', run: () => openLogs(true) };
+    const first = startProblem ? { label: startProblem.action.label, run: () => startProblem && fixStart(startProblem) } : { label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) };
+    const actions = startProblem?.action.do === StartAction.Logs ? [showLogs] : [first, showLogs];
+    syncAsk('server', chatLayout && server === ServerState.Stopped ? [{ id: 'server', text, actions, dismiss: { label: 'not now', run: () => undefined } }] : null);
   });
 
   $effect(() => {

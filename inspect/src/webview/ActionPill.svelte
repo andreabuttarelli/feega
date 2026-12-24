@@ -73,7 +73,7 @@
     {@const tool = TOOLS[id]}
     {#if tool}
       {@const Icon = tool.icon}
-      <button type="button" class="btn" class:on={tool.on?.()} class:faint={tool.faint?.()} aria-label={tool.label} aria-pressed={tool.on?.()} title={tool.title} data-testid={tool.testid} onclick={() => (close(), tool.run())}><Icon size={16} /></button>
+      <button type="button" class="btn" class:on={tool.on?.()} disabled={tool.faint?.()} aria-label={tool.label} aria-pressed={tool.on?.()} title={tool.title} data-testid={tool.testid} onclick={() => (close(), tool.run())}><Icon size={16} /></button>
     {:else if id === Piece.Language && language}
       <button type="button" class="btn code" aria-label="language" title="language" data-testid="pill-language" onclick={() => (open && direct ? close() : openAt(LANGUAGE_PAGE))}>{language}</button>
     {:else if id === Piece.More}
@@ -127,7 +127,8 @@
     background: var(--ui-input-hover);
   }
 
-  .faint {
+  .btn:disabled {
+    cursor: default;
     opacity: 0.35;
   }
 

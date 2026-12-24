@@ -7,9 +7,11 @@ export const asks: { list: Ask[] } = $state({ list: [] });
 export const FEEGO_CAN_ASK_MAX_ACTIONS = 2;
 
 export function askFromApp(ask: Ask) {
-  if (asks.list.some((one) => one.id === ask.id)) {
+  const known = asks.list.find((one) => one.id === ask.id);
+  if (known?.text === ask.text) {
     return;
   }
+  known && withdrawAsk(ask.id);
   asks.list.push({ ...ask, actions: ask.actions.slice(0, FEEGO_CAN_ASK_MAX_ACTIONS) });
 }
 
