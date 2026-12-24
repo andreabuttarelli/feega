@@ -27,6 +27,7 @@ await seedTeam(root, 'claude');
 const panel = await openPanel(root, DARK, undefined, { env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }), open: idleAgent }, {});
 const { page } = panel;
 page.setDefaultTimeout(60_000);
+page.on('console', (m) => m.text().includes('MAPLOG') && console.log(m.text()));
 page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForTimeout(20_000);
@@ -40,7 +41,11 @@ while (Date.now() < until && (await page.locator('[data-testid="map-screen"] img
   await page.waitForTimeout(3000);
 }
 console.log('screens', await page.locator('[data-testid="map-screen"]').count(), 'pictures', await page.locator('[data-testid="map-screen"] img').count(), 'rings', await page.locator('svg.over rect').count());
-await page.waitForTimeout(2000);
+for (let i = 0; i < 3; i++) {
+  await page.getByText('+', { exact: true }).last().click();
+  await page.waitForTimeout(300);
+}
+await page.waitForTimeout(1500);
 await page.screenshot({ path: join(SHOTS, 'real-1440.png') });
 
 await panel.close();

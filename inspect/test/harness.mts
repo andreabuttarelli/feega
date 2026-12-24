@@ -12,6 +12,7 @@ import { watchUnder } from '../src/host/variants-watch.ts';
 import { projectLive } from '../src/host/project-live.ts';
 import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
+import { flowMapHost } from '../src/host/flow-map-host.ts';
 import { browserTargets, externalShot } from '../src/host/external-shot.ts';
 import { bundledLauncher } from '../src/host/bundled-launcher.ts';
 import { replayVia } from '../src/host/flow-agent.ts';
@@ -978,6 +979,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.FlowsShow) {
       await flows.show();
+    }
+    if (m.kind === ToHost.FlowMapShow) {
+      await flowMapHost({ root: () => appRoot, post: async (view) => void reply(view), cacheDir: undefined }).show();
     }
     if (m.kind === ToHost.AgentAnswer) {
       viewAsks.answer(m as never);
