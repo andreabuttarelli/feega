@@ -348,16 +348,17 @@
     fitted = true;
   });
 
-  let seenViewport = { w: 0, h: 0 };
+  let seenViewport = { w: 0, h: 0, left: 0, top: 0 };
 
   $effect(() => {
-    const now = { w: viewport.w, h: viewport.h };
+    const box = root?.getBoundingClientRect();
+    const now = { w: viewport.w, h: viewport.h, left: box?.left ?? 0, top: box?.top ?? 0 };
     const was = seenViewport;
     seenViewport = now;
     if (!camera.steady || !fitted || was.w === 0 || was.h === 0 || now.w === 0 || now.h === 0) {
       return;
     }
-    untrack(() => (view = { ...view, x: view.x + (now.w - was.w) / 2, y: view.y + (now.h - was.h) / 2 }));
+    untrack(() => (view = { ...view, x: view.x + was.left - now.left, y: view.y + was.top - now.top }));
   });
 
   const taken: Record<string, Shot> = {};
@@ -1002,6 +1003,10 @@
     if (still !== null) {
       return;
     }
+    if (panMode && camera.steady && !held && e.button === PRIMARY_BUTTON && !(e.target as Element).closest('[data-over-page]')) {
+      pendingDrag(e);
+      return;
+    }
     if (e.button === MIDDLE_BUTTON || ((held || panMode) && e.button === PRIMARY_BUTTON)) {
       e.preventDefault();
       e.stopPropagation();
@@ -1105,7 +1110,7 @@
         {/if}
         {#if flash?.key === frame.key}{#key flash.id}<AgentFlash rect={flash.rect} selector={flash.selector} {page} />{/key}{/if}
         {#if !snug && still === null}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
-        <button type="button" class="hit" class:passthrough={(panMode && liveShown(frame)) || editing === frame.key || takesInput(frame.key)} disabled={!hit.enabled} aria-label={hit.label} aria-description={hit.description} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
+        <button type="button" class="hit" class:passthrough={(panMode && !camera.steady && liveShown(frame)) || editing === frame.key || takesInput(frame.key)} disabled={!hit.enabled} aria-label={hit.label} aria-description={hit.description} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}

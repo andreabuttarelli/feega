@@ -4,14 +4,22 @@ import { openAgent } from './agent-open';
 import { chatState, claim, forget, type ChatState } from './ai-state.svelte';
 import { MAX_COLUMNS, closeColumn, openColumn } from './chat-columns';
 
-export type DockDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; listed: () => boolean; cap?: () => number; changed?: () => void };
+export type DockDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; listed: () => boolean; cap?: () => number; changed?: () => void; first?: { slug: string; store: ChatState } };
 
-export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, changed = () => undefined }: DockDeps) {
+export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, changed = () => undefined, first }: DockDeps) {
   let slugs = $state<string[]>([]);
   let focus = $state<string | null>(null);
   const stores = new Map<string, ChatState>();
+  let unused = first ?? null;
 
   const claimed = (store: ChatState) => (message: HostMessage) => tohost({ ...message, request: claim(store) } as HostMessage);
+
+  function storeFor(slug: string): ChatState {
+    const ready = unused?.slug === slug ? unused.store : null;
+    ready && (unused = null);
+
+    return ready ?? chatState();
+  }
 
   function release(slug: string) {
     const store = stores.get(slug);
@@ -32,9 +40,10 @@ export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, chang
     const next = openColumn(slugs, def.slug, cap());
     slugs.filter((slug) => !next.slugs.includes(slug)).forEach(release);
     if (!stores.has(def.slug)) {
-      const store = chatState();
+      const store = storeFor(def.slug);
+      const wanted = chat ?? store.chat;
       stores.set(def.slug, store);
-      chat ? claimed(store)({ kind: ToHost.AiOpen, chat }) : openAgent(def, chats(), claimed(store), store);
+      wanted ? claimed(store)({ kind: ToHost.AiOpen, chat: wanted }) : openAgent(def, chats(), claimed(store), store);
     } else if (chat && stores.get(def.slug)!.chat !== chat) {
       claimed(stores.get(def.slug)!)({ kind: ToHost.AiOpen, chat });
     }

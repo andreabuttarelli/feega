@@ -48,14 +48,14 @@
 
   h2 {
     margin: 0 0 12px;
-    font-size: 20px;
+    font-size: var(--sh-t20);
     font-weight: 500;
     letter-spacing: -0.03em;
   }
 
   h3 {
     margin: 18px 0 8px;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     font-weight: 500;
     color: var(--ui-text-3);
   }
@@ -75,7 +75,7 @@
     align-items: baseline;
     padding: 10px 14px;
     border-radius: 14px;
-    background: #1a1a1a;
+    background: var(--sh-card);
   }
 
   b {
@@ -93,7 +93,7 @@
     margin-top: 12px;
     padding: 10px 16px;
     border-radius: 20px;
-    background: #262626;
+    background: var(--sh-hover);
     color: var(--ui-text);
   }
 

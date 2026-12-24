@@ -9,7 +9,9 @@ export type AgentView = { route: string; width: number; breakpoint?: string; the
 
 const place = (s: Source) => `${s.file}:${s.line}:${s.col}`;
 
-export const selectorOf = (pick: Pick) => [pick.tag, ...pick.classes.split(/\s+/).filter(Boolean)].join('.');
+const escaped = (name: string) => name.replace(/[^\w-]/g, '\\$&');
+
+export const selectorOf = (pick: Pick) => [pick.tag, ...pick.classes.split(/\s+/).filter(Boolean).map(escaped)].join('.');
 
 const TEXT_MAX = 120;
 

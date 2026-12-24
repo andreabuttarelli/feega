@@ -110,14 +110,14 @@
 
   h1 {
     margin: 0 0 20px;
-    font-size: 38px;
+    font-size: var(--sh-t38);
     font-weight: 500;
     letter-spacing: -0.045em;
   }
 
   h2 {
     margin: 28px 0 10px;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     font-weight: 500;
     color: var(--ui-text-3);
   }
@@ -139,7 +139,7 @@
     padding: 12px;
     border: 0;
     border-radius: var(--ui-radius-md, 14px);
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: inherit;
     font: inherit;
     text-align: left;
@@ -157,7 +157,7 @@
     height: 110px;
     margin-bottom: 8px;
     border-radius: var(--ui-radius-sm, 10px);
-    background: #141414;
+    background: var(--sh-panel);
     overflow: hidden;
   }
 
@@ -180,9 +180,9 @@
   }
 
   em {
-    color: #ff5100;
+    color: var(--sh-warm);
     font-style: normal;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .changed {
@@ -199,7 +199,7 @@
     padding: 8px 12px;
     border: 0;
     border-radius: var(--ui-radius-sm, 10px);
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: inherit;
     font: inherit;
   }

@@ -177,6 +177,7 @@ export type AiChatDeps = {
   archive?: ChatArchive;
   alerts: AlertSink;
   phone?: (event: PushEvent) => void;
+  hide?: { feed: (chat: string, text: string, now: number) => string; end: (chat: string, now: number) => { rest: string } };
   runs?: ChatRuns;
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
   idleMs: number;
@@ -499,13 +500,39 @@ export function aiChat(deps: AiChatDeps) {
   const restarting = new Set<Chat>();
   let guardSpeaking = false;
 
+  const hidden = (id: string, event: AgentEvent): AgentEvent | null => {
+    if (!deps.hide) {
+      return event;
+    }
+    if (event.kind === AgentEventKind.Text) {
+      const shown = deps.hide.feed(id, event.text, deps.now());
+
+      return shown === '' && event.text !== '' ? null : { ...event, text: shown };
+    }
+    if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
+      const { rest } = deps.hide.end(id, deps.now());
+      const chat = chats.get(id);
+      if (rest && chat) {
+        const tail: AgentEvent = { kind: AgentEventKind.Text, text: rest };
+        chat.record.items = transcribed(chat.record.items, tail);
+        post({ kind: ToView.AiEvent, event: tail, chat: id });
+      }
+    }
+
+    return event;
+  };
+
   const deliver = (chat: Chat, raw: AgentEvent, at?: number) => {
     const { record } = chat;
     if (restarting.has(chat) && (raw.kind === AgentEventKind.Done || raw.kind === AgentEventKind.Failed)) {
       return;
     }
     guardSpeaking || guards.get(chat)?.heard();
-    const event = interruption(chat, explained(record.agent, raw));
+    const unhidden = interruption(chat, explained(record.agent, raw));
+    const event = hidden(record.id, unhidden);
+    if (!event) {
+      return;
+    }
     record.items = transcribed(record.items, event);
     record.logSeen = at ?? record.logSeen;
     if (event.kind === AgentEventKind.Modes) {

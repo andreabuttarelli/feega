@@ -24,6 +24,7 @@
   import SideCard from './SideCard.svelte';
   import MicButton from './MicButton.svelte';
   import FeegoMark from './FeegoMark.svelte';
+  import PillFace from './PillFace.svelte';
   import { Life } from './glance';
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
@@ -1286,7 +1287,7 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || files.length || pictures.length)}<div class="attached">{@render attached()}</div>{/if}
-        <button type="button" class="face" class:open={more} aria-label={PHONE_ADD_LABEL} aria-expanded={more} data-testid="ai-more" onclick={() => (more = !more)}><FeegoMark size={44} life={Life.Alive} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</button>
+        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (more = !more)}><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {@render field()}
         {@render submit()}
       </div>

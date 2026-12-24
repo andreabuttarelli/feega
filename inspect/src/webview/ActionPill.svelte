@@ -6,47 +6,83 @@
   import Play from '@lucide/svelte/icons/play';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
-  import type { Snippet } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import MenuRows from './MenuRows.svelte';
   import type { MenuGroup } from './menu-rows';
+  import { holdOpen } from './open-panels';
+  import { Piece } from './shell-plan';
   import { Mode } from '../messages';
 
   const LANGUAGE_PAGE = 'language';
 
-  type Props = { canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet };
+  type Props = { pieces: Piece[]; canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet };
 
-  let { canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead }: Props = $props();
+  let { pieces, canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead }: Props = $props();
 
-  let shown = $state(false);
+  type Tool = { icon: Component<{ size?: number }>; label: string; title: string; testid: string; run: () => void; on?: () => boolean; faint?: () => boolean };
+
+  const TOOLS: Partial<Record<Piece, Tool>> = {
+    [Piece.Hand]: { icon: Hand, label: 'hand', title: 'hand (H)', testid: 'pill-hand', run: () => onmode(Mode.Navigate), on: () => mode === Mode.Navigate },
+    [Piece.Edit]: { icon: PenTool, label: 'edit', title: 'edit (E)', testid: 'pill-edit', run: () => onmode(Mode.Design), on: () => mode === Mode.Design },
+    [Piece.Undo]: { icon: Undo2, label: 'undo', title: 'undo', testid: 'pill-undo', run: () => onundo(), faint: () => !canUndo },
+    [Piece.Redo]: { icon: Redo2, label: 'redo', title: 'redo', testid: 'pill-redo', run: () => onredo(), faint: () => !canRedo },
+    [Piece.Play]: { icon: Play, label: 'play', title: 'play', testid: 'pill-preview', run: () => onpreview() },
+    [Piece.Comments]: { icon: MessageCircle, label: 'comments', title: 'comments', testid: 'pill-comments', run: () => oncomments() }
+  };
+
+  const BOARD_PIECES = [Piece.More];
+
+  const shown = $derived(lead ? pieces.filter((id) => BOARD_PIECES.includes(id)) : pieces);
+
   let page = $state<string | null>(null);
+  let direct = $state(false);
+  let menuEl = $state<HTMLElement | null>(null);
+  let pillEl = $state<HTMLElement | null>(null);
+
+  function openAt(next: string | null) {
+    page = next;
+    direct = next !== null;
+    open = true;
+  }
+
+  function close() {
+    open = false;
+  }
+
+  function back(): boolean {
+    if (page === null || direct) {
+      return false;
+    }
+    page = null;
+
+    return true;
+  }
 
   $effect(() => {
-    open = shown;
-  });
+    if (!open) {
+      return;
+    }
 
-  function outside(event: PointerEvent) {
-    const inside = (event.target as HTMLElement).closest('[data-testid=pill-menu], [data-testid=pill-more], [data-testid=pill-language]');
-    !inside && (shown = false);
-  }
+    return holdOpen({ close, back, inside: () => menuEl, ignore: () => [pillEl] });
+  });
 </script>
 
-<svelte:window onpointerdown={outside} onkeydown={(event) => event.key === 'Escape' && (shown = false)} />
-
-<div class="pill" data-testid="action-pill">
+<div class="pill" data-testid="action-pill" bind:this={pillEl}>
   {#if lead}{@render lead()}{/if}
-  {#if !lead}
-    <button type="button" class="btn" class:on={mode === Mode.Navigate} aria-label="hand" aria-pressed={mode === Mode.Navigate} title="hand (H)" data-testid="pill-hand" onclick={() => onmode(Mode.Navigate)}><Hand size={16} /></button>
-    <button type="button" class="btn" class:on={mode === Mode.Design} aria-label="edit" aria-pressed={mode === Mode.Design} title="edit (E)" data-testid="pill-edit" onclick={() => onmode(Mode.Design)}><PenTool size={16} /></button>
-  <button type="button" class="btn" class:faint={!canUndo} aria-label="undo" title="undo" data-testid="pill-undo" onclick={onundo}><Undo2 size={16} /></button>
-  <button type="button" class="btn" class:faint={!canRedo} aria-label="redo" title="redo" data-testid="pill-redo" onclick={onredo}><Redo2 size={16} /></button>
-  <button type="button" class="btn" aria-label="preview" title="preview" data-testid="pill-preview" onclick={onpreview}><Play size={16} /></button>
-  <button type="button" class="btn" aria-label="comments" title="comments" data-testid="pill-comments" onclick={oncomments}><MessageCircle size={16} /></button>
-  {#if language}<button type="button" class="btn code" aria-label="language" title="language" data-testid="pill-language" onclick={() => ((page = LANGUAGE_PAGE), (shown = true))}>{language}</button>{/if}
-  {/if}
-  <button type="button" class="btn" aria-label="more" aria-expanded={shown} title="more" data-testid="pill-more" onclick={() => ((page = null), (shown = !shown))}><Ellipsis size={16} /></button>
-  {#if shown}
-    <div class="fmenu menu" role="menu" data-testid="pill-menu">
-      <MenuRows {groups} bind:page onclose={() => (shown = false)} />
+  {#each shown as id (id)}
+    {@const tool = TOOLS[id]}
+    {#if tool}
+      {@const Icon = tool.icon}
+      <button type="button" class="btn" class:on={tool.on?.()} disabled={tool.faint?.()} aria-label={tool.label} aria-pressed={tool.on?.()} title={tool.title} data-testid={tool.testid} onclick={() => (close(), tool.run())}><Icon size={16} /></button>
+    {:else if id === Piece.Language && language}
+      <button type="button" class="btn code" aria-label="language" title="language" data-testid="pill-language" onclick={() => (open && direct ? close() : openAt(LANGUAGE_PAGE))}>{language}</button>
+    {:else if id === Piece.More}
+      <button type="button" class="btn" aria-label="more" aria-expanded={open} title="more" data-testid="pill-more" onclick={() => (open ? close() : openAt(null))}><Ellipsis size={16} /></button>
+    {/if}
+  {/each}
+  {#if open}
+    <div class="fmenu menu" role="menu" data-testid="pill-menu" bind:this={menuEl}>
+      <MenuRows {groups} bind:page onclose={close} onchosen={close} />
     </div>
   {/if}
 </div>
@@ -62,7 +98,7 @@
     gap: 2px;
     padding: 4px;
     transform: translateX(-50%);
-    border-radius: 22px;
+    border-radius: 999px;
     background: #0a0a0a;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   }
@@ -70,8 +106,8 @@
   .btn {
     display: grid;
     place-items: center;
-    min-width: 34px;
-    height: 34px;
+    min-width: var(--sh-h34);
+    height: var(--sh-h34);
     padding: 0;
     border: 0;
     border-radius: 17px;
@@ -83,7 +119,7 @@
   .code {
     padding: 0 10px;
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     text-transform: lowercase;
   }
 
@@ -91,7 +127,8 @@
     background: var(--ui-input-hover);
   }
 
-  .faint {
+  .btn:disabled {
+    cursor: default;
     opacity: 0.35;
   }
 

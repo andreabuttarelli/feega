@@ -11,7 +11,7 @@ const MAX_WINDOWS = 12;
 const LIVE_CAP = 6;
 const STORE_WAIT_MS = 4000;
 
-export type WindowDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; listed: () => boolean; area: () => Rect; avoid: () => number; changed: () => void };
+export type WindowDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; listed: () => boolean; area: () => Rect; avoid: () => number; changed: () => void; first?: { slug: string; store: ChatState } };
 
 export const needsYou = (store: ChatState | null): boolean => {
   const last = store?.items.at(-1);
@@ -21,9 +21,9 @@ export const needsYou = (store: ChatState | null): boolean => {
 
 type Delivery = (store: ChatState) => void;
 
-export function chatWindows({ tohost, chats, listed, area, avoid, changed }: WindowDeps) {
+export function chatWindows({ tohost, chats, listed, area, avoid, changed, first }: WindowDeps) {
   let windows = $state<model.Windows>(model.EMPTY);
-  const chatStores = chatDock({ tohost, chats, listed, cap: () => MAX_WINDOWS });
+  const chatStores = chatDock({ tohost, chats, listed, cap: () => MAX_WINDOWS, first });
   const startedAt = new Map<string, number>();
   let waitingForArea: model.Saved | null = null;
   const deliveries = new Map<string, Delivery[]>();

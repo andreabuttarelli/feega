@@ -2,6 +2,7 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import ContentApp from './ContentApp.svelte';
 import './theme.css';
+import './shell-tokens.css';
 import './chat-layout.css';
 import './desk-frame.css';
 import './panels-chat.css';

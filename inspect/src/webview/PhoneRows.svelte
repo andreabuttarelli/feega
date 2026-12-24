@@ -102,20 +102,20 @@
     grid-template-columns: 1fr 120px;
     align-items: center;
     gap: 4px 12px;
-    min-height: 48px;
+    min-height: var(--sh-h48);
   }
 
   .line {
     display: flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--sh-h44);
   }
 
   .clear {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     background: none;
@@ -124,31 +124,31 @@
 
   .words {
     width: 100%;
-    height: 48px;
+    height: var(--sh-h48);
     padding: 0 12px;
     border: 1px solid var(--ui-field-border);
     border-radius: var(--ui-radius-sm);
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
     user-select: text;
     -webkit-user-select: text;
   }
 
   .label {
     color: var(--ui-text-2);
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .num :global(.field) {
-    height: 48px;
+    height: var(--sh-h48);
     border-radius: 14px;
     padding: 0 12px;
   }
 
   .num :global(.field .value) {
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .num :global(.field .prefix) {
@@ -158,7 +158,7 @@
   .range {
     grid-column: 1 / -1;
     width: 100%;
-    height: 44px;
+    height: var(--sh-h44);
     margin: 0;
     background: transparent;
     appearance: none;
@@ -171,9 +171,9 @@
   }
 
   .range::-webkit-slider-thumb {
-    width: 28px;
-    height: 28px;
-    margin-top: -8px;
+    width: var(--sh-h28);
+    height: var(--sh-h28);
+    margin-top: calc((12px - var(--sh-h28)) / 2);
     border-radius: 50%;
     background: #fff;
     box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4);
@@ -193,14 +193,14 @@
   }
 
   .pill {
-    min-height: 48px;
+    min-height: var(--sh-h48);
     padding: 0 18px;
     border: 0;
     border-radius: 24px;
     background: var(--ui-input);
     color: var(--ui-text-2);
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .each {
@@ -223,7 +223,7 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    min-height: 48px;
+    min-height: var(--sh-h48);
     padding: 0;
     border: 0;
     background: none;
@@ -231,8 +231,8 @@
   }
 
   .dot {
-    width: 32px;
-    height: 32px;
+    width: var(--sh-h32);
+    height: var(--sh-h32);
     border: 2px solid #fff;
     border-radius: 50%;
     background: var(--ui-accent);
@@ -249,12 +249,12 @@
   }
 
   .picker :global(input[type='range']) {
-    height: 28px;
+    height: var(--sh-h28);
   }
 
   .picker :global(input[type='range']::-webkit-slider-thumb) {
-    width: 28px;
-    height: 28px;
+    width: var(--sh-h28);
+    height: var(--sh-h28);
   }
 
   .picker :global(.save) {
@@ -270,14 +270,14 @@
 
   .picker :global(.swatches .chip) {
     flex: none;
-    width: 36px;
-    min-height: 36px;
-    height: 36px;
+    width: var(--sh-h36);
+    min-height: var(--sh-h36);
+    height: var(--sh-h36);
     padding: 0;
   }
 
   .picker :global(input[type='text']) {
-    min-height: 48px;
-    font-size: 16px;
+    min-height: var(--sh-h48);
+    font-size: var(--sh-t16);
   }
 </style>

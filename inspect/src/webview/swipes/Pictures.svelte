@@ -86,7 +86,7 @@
 
   .switch .on {
     background: #f1efe9;
-    color: #0e0e0e;
+    color: var(--sh-bg);
   }
 
   .only {

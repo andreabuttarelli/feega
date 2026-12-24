@@ -2,32 +2,21 @@
   import Check from '@lucide/svelte/icons/check';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Segmented from './Segmented.svelte';
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
 
   type Many = Extract<MenuRow, { kind: RowKind.Many }>;
   type Page = Extract<MenuRow, { kind: RowKind.Page }>;
 
-  type Props = { groups: MenuGroup[]; onclose: () => void; page?: string | null };
+  type Props = { groups: MenuGroup[]; onclose: () => void; onchosen?: () => void; page?: string | null };
 
-  let { groups, onclose, page = $bindable(null) }: Props = $props();
+  let { groups, onclose, onchosen = () => undefined, page = $bindable(null) }: Props = $props();
 
   const rows = $derived(groups.flat());
   const opened = $derived(rows.find((row): row is Many | Page => (row.kind === RowKind.Many || row.kind === RowKind.Page) && row.id === page) ?? null);
 
   function labelOf(row: Many): string {
     return row.options.find((one) => one.value === row.value)?.label ?? row.value;
-  }
-
-  function arrows(event: KeyboardEvent, row: Extract<MenuRow, { kind: RowKind.Few }>) {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) {
-      return;
-    }
-    event.preventDefault();
-    const at = row.options.findIndex((one) => one.value === row.value);
-    const next = row.options[(at + step + row.options.length) % row.options.length];
-    row.set(next.value);
-    queueMicrotask(() => (event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>('[aria-checked=true]')?.focus());
   }
 </script>
 
@@ -56,12 +45,8 @@
           </button>
         {:else if row.kind === RowKind.Few}
           <div class="fm-row few" data-testid="menu-row-{row.id}">
-            {#if Icon}<Icon size={20} />{/if}<span class="fm-name" id="label-{row.id}">{row.label}</span>
-            <div class="seg" role="radiogroup" aria-labelledby="label-{row.id}">
-              {#each row.options as option (option.value)}
-                <button type="button" role="radio" class="seg-option" class:on={option.value === row.value} aria-checked={option.value === row.value} tabindex={option.value === row.value ? 0 : -1} data-testid="menu-option-{row.id}-{option.value}" onclick={() => row.set(option.value)} onkeydown={(event) => arrows(event, row)}>{option.label}</button>
-              {/each}
-            </div>
+            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>
+            <Segmented options={row.options} value={row.value} label={row.label} testid="menu-option-{row.id}" onpick={row.set} />
           </div>
         {:else}
           <button type="button" class="fm-row" aria-haspopup="menu" data-testid="menu-row-{row.id}" onclick={() => (page = row.id)}>
@@ -82,7 +67,7 @@
       {@render list(opened.groups)}
     {:else}
       {#each opened.options as option (option.value)}
-        <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null))}>
+        <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null), onchosen())}>
           <span class="fm-name">{option.label}</span>
           {#if option.value === opened.value}<Check size={16} />{/if}
         </button>
@@ -97,9 +82,9 @@
 <style>
   .fm-sub,
   .fm-note {
-    margin: 8px 14px 4px;
+    margin: 6px var(--sh-row-pad) 4px;
     color: var(--ui-text-3);
-    font-size: 15px;
+    font-size: var(--sh-t15);
   }
 
   .fm-group {
@@ -108,8 +93,8 @@
   }
 
   .fm-group + .fm-group {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top: var(--sh-menu-pad);
+    padding-top: var(--sh-menu-pad);
   }
 
   .fm-row {
@@ -123,8 +108,8 @@
   .track {
     position: relative;
     flex: none;
-    width: 36px;
-    height: 22px;
+    width: calc(var(--sh-switch) * 1.64);
+    height: var(--sh-switch);
     border-radius: 11px;
     background: #3a3a3a;
     transition: background 120ms;
@@ -138,44 +123,18 @@
     position: absolute;
     top: 3px;
     left: 3px;
-    width: 16px;
-    height: 16px;
+    width: calc(var(--sh-switch) - 6px);
+    height: calc(var(--sh-switch) - 6px);
     border-radius: 50%;
     background: #fff;
     transition: transform 120ms;
   }
 
   .track.on .thumb {
-    transform: translateX(14px);
+    transform: translateX(calc(var(--sh-switch) * 0.64));
   }
 
   .fm-row:has(:focus-visible) {
-    background: #262626;
-  }
-
-  .seg {
-    display: flex;
-    flex: none;
-    gap: 2px;
-    padding: 2px;
-    border-radius: 16px;
-    background: #2a2a2a;
-  }
-
-  .seg-option {
-    height: 28px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 14px;
-    background: none;
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: 14px;
-    cursor: pointer;
-  }
-
-  .seg-option.on {
-    background: #fff;
-    color: #111;
+    background: var(--sh-hover);
   }
 </style>

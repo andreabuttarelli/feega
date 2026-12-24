@@ -374,7 +374,7 @@
     background: var(--ui-bg);
     box-shadow: 0 -30px 80px rgb(0 0 0 / 0.5);
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--sh-t16);
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
@@ -428,8 +428,8 @@
   .history {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     background: none;
@@ -444,23 +444,23 @@
     display: grid;
     grid-template-columns: 1fr 180px;
     align-items: center;
-    min-height: 48px;
+    min-height: var(--sh-h48);
     color: var(--ui-text-2);
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .font :global(.font-field) {
-    height: 48px;
+    height: var(--sh-h48);
   }
 
   .font :global(.font-input) {
-    height: 48px;
-    font-size: 16px;
+    height: var(--sh-h48);
+    font-size: var(--sh-t16);
   }
 
   .grip {
     display: block;
-    width: 38px;
+    width: var(--sh-h38);
     height: 5px;
     margin: 0;
     padding: 0;
@@ -483,13 +483,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 54px;
+    min-height: var(--sh-h54);
   }
 
   h1 {
     flex: 1;
     margin: 0;
-    font-size: 30px;
+    font-size: var(--sh-t30);
     font-weight: 500;
     letter-spacing: -0.045em;
     line-height: 1;
@@ -503,14 +503,14 @@
   .name {
     flex: 1;
     min-width: 0;
-    height: 54px;
+    height: var(--sh-h54);
     padding: 0 16px;
     border: 1px solid var(--ui-field-border);
     border-radius: 16px;
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .back {
@@ -519,13 +519,13 @@
     align-items: center;
     gap: 4px;
     justify-content: flex-start;
-    height: 44px;
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     background: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: 22px;
+    font-size: var(--sh-t22);
     font-weight: 500;
     letter-spacing: -0.03em;
   }
@@ -557,7 +557,7 @@
   }
 
   .choices button {
-    min-height: 44px;
+    min-height: var(--sh-h44);
     padding: 0 16px;
     border: 0;
     border-radius: var(--ui-radius-full);
@@ -575,8 +575,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-full);
@@ -603,7 +603,7 @@
     background: var(--ui-input);
     color: var(--ui-text-2);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--sh-t12-5);
   }
 
   .dot {
@@ -635,14 +635,14 @@
   }
 
   .picker :global(input[type='range']) {
-    height: 28px;
+    height: var(--sh-h28);
     background-clip: content-box;
     padding: 8px 0;
   }
 
   .picker :global(input[type='range']::-webkit-slider-thumb) {
-    width: 28px;
-    height: 28px;
+    width: var(--sh-h28);
+    height: var(--sh-h28);
   }
 
   .picker :global(.save) {
@@ -658,13 +658,13 @@
 
   .picker :global(.swatches .chip) {
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: var(--sh-h36);
+    height: var(--sh-h36);
   }
 
   .picker :global(input[type='text']) {
-    min-height: 44px;
-    font-size: 16px;
+    min-height: var(--sh-h44);
+    font-size: var(--sh-t16);
   }
 
   .more {
@@ -689,14 +689,14 @@
 
   .done {
     min-width: 96px;
-    height: 44px;
+    height: var(--sh-h44);
     padding: 0 24px;
     border: 0;
     border-radius: 22px;
     background: var(--phone-pick);
     color: #fff;
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
     font-weight: 500;
   }
 
@@ -721,12 +721,12 @@
   }
 
   .sheet.column .tile {
-    height: 84px;
-    font-size: 13px;
+    height: var(--sh-h84);
+    font-size: var(--sh-t13);
   }
 
   .sheet.column h1 {
-    font-size: 36px;
+    font-size: var(--sh-t36);
   }
 
   .sheet.column .name.text {
@@ -748,14 +748,14 @@
   }
 
   .scope button {
-    height: 36px;
+    height: var(--sh-h36);
     padding: 0 14px;
     border: 0;
     border-radius: 18px;
     background: var(--ui-input);
     color: var(--ui-text-2);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--sh-t13-5);
   }
 
   .scope button.on {
@@ -765,10 +765,11 @@
 
   .scope span {
     color: var(--ui-text-2);
-    font-size: 12.5px;
+    font-size: var(--sh-t12-5);
   }
 
   .done-bar.column {
+    background: none;
     position: static;
     height: auto;
     border-top: 0;

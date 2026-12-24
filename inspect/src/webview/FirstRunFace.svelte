@@ -108,7 +108,7 @@
 
   h2 {
     margin: 0;
-    font-size: 38px;
+    font-size: var(--sh-t38);
     font-weight: 500;
     letter-spacing: -0.045em;
     line-height: 1;
@@ -130,7 +130,7 @@
     padding: 12px 20px;
     border: 0;
     border-radius: 24px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: var(--ui-text);
     font: inherit;
     font-weight: 500;
@@ -155,7 +155,7 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 42px;
+    height: var(--sh-h42);
     padding: 0 12px;
     border: 0;
     outline: 0;
@@ -165,7 +165,7 @@
   }
 
   .go {
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
   }
 

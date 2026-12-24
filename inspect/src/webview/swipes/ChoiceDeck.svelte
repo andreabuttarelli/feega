@@ -106,14 +106,14 @@
 
   h2 {
     margin: 0 auto 0 0;
-    font-size: 26px;
+    font-size: var(--sh-t26);
     font-weight: 600;
     letter-spacing: -0.05em;
   }
 
   span {
     color: var(--ui-text-dim, #9a9a9a);
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .stage {
@@ -160,7 +160,7 @@
   .label {
     margin: 0;
     text-align: center;
-    font-size: 14px;
+    font-size: var(--sh-t14);
   }
 
   .actions {
@@ -169,7 +169,7 @@
   }
 
   button {
-    height: 44px;
+    height: var(--sh-h44);
     border: 0;
     border-radius: 999px;
     font: inherit;
@@ -180,20 +180,20 @@
   .x,
   .round {
     display: grid;
-    width: 44px;
+    width: var(--sh-h44);
     place-items: center;
-    background: #2a2a2a;
+    background: var(--sh-raised);
     color: var(--ui-text, #f5f5f5);
   }
 
   .x {
-    width: 34px;
-    height: 34px;
+    width: var(--sh-h34);
+    height: var(--sh-h34);
   }
 
   .yes {
     flex: 1;
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
   }
 </style>

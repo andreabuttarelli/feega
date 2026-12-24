@@ -27,7 +27,7 @@ function fromLang(lang: string | undefined, locales: string[]): string | null {
   return locales.find((locale) => same(locale, lang)) ?? locales.find((locale) => primary(locale) === primary(lang)) ?? null;
 }
 
-const DEFAULT_PATTERNS = [/(?:defaultLocale|defaultLanguage|fallbackLng|baseLocale|sourceLanguageTag)\s*[:=]\s*['"]([\w-]+)['"]/];
+const DEFAULT_PATTERNS = [/(?:defaultLocale|defaultLanguage|fallbackLng|baseLocale|sourceLanguageTag)['"]?\s*[:=]\s*['"]([\w-]+)['"]/];
 const DEFAULT_FILES = ['src/routing.ts', 'routing.ts', 'src/i18n/routing.ts', 'i18n/routing.ts', 'src/i18n/routing.js', 'i18n/routing.js', 'src/i18n/settings.ts', 'src/i18n/index.ts', 'src/i18n.ts', 'i18n.ts', 'next.config.js', 'next.config.mjs', 'nuxt.config.ts', 'nuxt.config.js', 'src/lib/i18n.ts', 'src/lib/i18n/index.ts', 'vite.config.ts', 'svelte.config.js'];
 
 export const configPaths = (): string[] => [...new Set([INLANG_SETTINGS, ...DEFAULT_FILES, ...RULES.flatMap((rule) => rule.evidence.flatMap((evidence) => evidence.files))])];

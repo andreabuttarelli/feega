@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -164,5 +165,51 @@ describe('segreti e ignorati', () => {
     }
     expect(list).toContain('apps/web/.env.example');
     expect(readFileSync(join(dir, '.env'), 'utf8')).toBe('secret2');
+  });
+});
+
+describe('private index e concorrenza', () => {
+  it('prende un file cambiato nello stesso secondo, anche a parità di dimensione', async () => {
+    writeFileSync(join(dir, 'a.txt'), 'aaa\n');
+    await makeCheckpoint(git, dir, WORDS);
+    for (const letter of ['b', 'c', 'd', 'e', 'f']) {
+      writeFileSync(join(dir, 'a.txt'), `${letter.repeat(3)}\n`);
+      const made = await makeCheckpoint(git, dir, WORDS);
+      expect(made?.created).toBe(true);
+      expect(sh(dir, 'show', `${made!.checkpoint.tree}:a.txt`)).toBe(`${letter.repeat(3)}\n`);
+    }
+  });
+
+  it('toglie dal checkpoint un file cancellato o diventato segreto', async () => {
+    writeFileSync(join(dir, 'gone.txt'), 'g');
+    await makeCheckpoint(git, dir, WORDS);
+    rmSync(join(dir, 'gone.txt'));
+    const made = await makeCheckpoint(git, dir, WORDS);
+    expect(files(made!.checkpoint.tree)).not.toContain('gone.txt');
+  });
+
+  it('più checkpoint insieme: nessun ref rotto, nessun index.lock nel repo', async () => {
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const made = await Promise.all([1, 2, 3, 4].map(() => makeCheckpoint(git, dir, WORDS)));
+    expect(made.every((one) => one !== null)).toBe(true);
+    const refs = sh(dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/feega/checkpoints').split('\n').filter(Boolean);
+    expect(refs.length).toBeGreaterThanOrEqual(1);
+    for (const row of refs) {
+      sh(dir, 'cat-file', '-e', row.split(' ')[1]);
+    }
+    expect(existsSync(join(dir, '.git', 'index.lock'))).toBe(false);
+    expect(sh(dir, 'fsck', '--no-dangling', '--no-progress')).not.toMatch(/error|broken/i);
+  });
+
+  it('un altro processo che tiene il lock del private index: aspetta e riesce', async () => {
+    const real = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).trim();
+    const lock = `${join(tmpdir(), 'feega-checkpoint-index', `${createHash('sha1').update(real).digest('hex')}.index`)}.lock`;
+    mkdirSync(join(tmpdir(), 'feega-checkpoint-index'), { recursive: true });
+    writeFileSync(lock, '');
+    setTimeout(() => rmSync(lock, { force: true }), 300);
+    writeFileSync(join(dir, 'a.txt'), 'locked\n');
+    const made = await makeCheckpoint(git, dir, WORDS);
+    expect(made?.created).toBe(true);
+    expect(existsSync(join(dir, '.git', 'index.lock'))).toBe(false);
   });
 });

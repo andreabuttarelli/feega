@@ -18,7 +18,6 @@ export type Facts = { pages: Page[]; marks: Mark[]; seen: Touched[]; titles: Rec
 export const ACTIVE_MS = 120_000;
 export const WORK_TICK_MS = 5_000;
 export const WORK_LOG_CAP = 200;
-export const FIRST_FOCUS_TRIES = [900, 2000, 3500, 5500, 8000];
 export const WIDE_SETTLE_MS = 700;
 export const EXPLAINED_MS = 6_000;
 export const EMPTY_LINE = 'Ask Feego to change your app.';

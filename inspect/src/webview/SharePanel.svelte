@@ -385,8 +385,8 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-full);
@@ -396,17 +396,17 @@
 
   .share-layer {
     --ui-input: #1f1f1f;
-    --ui-input-hover: #2a2a2a;
+    --ui-input-hover: var(--sh-raised);
     --ui-text: #f1efe9;
     --ui-text-2: #b9b4aa;
     --ui-text-3: #8b877f;
-    --ui-orange: #ff5100;
+    --ui-orange: var(--sh-warm);
     --ui-blue: #1f5eff;
     position: fixed;
     inset: 0;
     z-index: 2000;
     font-family: 'Feega Layout', system-ui, sans-serif;
-    font-size: 16px;
+    font-size: var(--sh-t16);
     text-transform: lowercase;
   }
 
@@ -431,9 +431,9 @@
     max-height: calc(100vh - 64px);
     overflow-y: auto;
     padding: 10px;
-    border-radius: 28px;
-    background: #1c1c1c;
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+    border-radius: var(--sh-r-menu);
+    background: var(--sh-card);
+    box-shadow: var(--sh-shadow);
     color: var(--ui-text);
   }
 
@@ -442,7 +442,7 @@
     width: auto;
     max-height: 88vh;
     padding: 10px 10px max(10px, env(safe-area-inset-bottom));
-    border-radius: 28px 28px 0 0;
+    border-radius: var(--sh-r-menu) 28px 0 0;
   }
 
   section {
@@ -458,7 +458,7 @@
   h2 {
     margin: 0;
     padding: 4px 36px 0 8px;
-    font-size: 20px;
+    font-size: var(--sh-t20);
     font-weight: 500;
   }
 
@@ -466,7 +466,7 @@
     margin: 4px 0 0;
     padding: 0 8px;
     color: var(--ui-text-3);
-    font-size: 16px;
+    font-size: var(--sh-t16);
     font-weight: 500;
   }
 
@@ -477,8 +477,8 @@
     z-index: 1;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: var(--sh-h32);
+    height: var(--sh-h32);
     padding: 0;
     border: 0;
     border-radius: 16px;
@@ -491,7 +491,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 40px;
+    min-height: var(--sh-h40);
   }
 
   .head h2 {
@@ -501,8 +501,8 @@
   .back {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: var(--sh-h36);
+    height: var(--sh-h36);
     padding: 0;
     border: 0;
     border-radius: 18px;
@@ -542,7 +542,7 @@
     margin: 0;
     padding: 0 8px;
     color: var(--ui-text-2);
-    font-size: 16px;
+    font-size: var(--sh-t16);
     line-height: 1.3;
   }
 
@@ -573,20 +573,20 @@
   .under .line {
     flex: 1;
     padding-right: 0;
-    font-size: 13px;
+    font-size: var(--sh-t13);
     white-space: nowrap;
   }
 
   .quiet {
     flex: none;
-    height: 28px;
+    height: var(--sh-h28);
     padding: 0 10px;
     border: 0;
     border-radius: 16px;
     background: none;
     color: var(--ui-text-3);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     text-transform: lowercase;
     cursor: pointer;
   }
@@ -596,7 +596,7 @@
   }
 
   .main {
-    height: 42px;
+    height: var(--sh-h42);
     border: 0;
     border-radius: 21px;
     background: var(--ui-orange);
@@ -626,10 +626,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 44px;
+    height: var(--sh-h44);
     padding: 0 8px;
     border: 0;
-    border-radius: 22px;
+    border-radius: var(--sh-r-card);
     background: none;
     color: var(--ui-text);
     font: inherit;
@@ -670,7 +670,7 @@
   }
 
   .seg button {
-    height: 36px;
+    height: var(--sh-h36);
     border: 0;
     border-radius: 18px;
     background: none;
@@ -693,10 +693,10 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 44px;
+    height: var(--sh-h44);
     padding: 0 16px;
     border: 0;
-    border-radius: 22px;
+    border-radius: var(--sh-r-card);
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
@@ -724,7 +724,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 48px;
+    min-height: var(--sh-h48);
     padding: 0 4px;
   }
 
@@ -738,9 +738,9 @@
   }
 
   .list :global(.face) {
-    width: 32px;
-    height: 32px;
-    font-size: 14px;
+    width: var(--sh-h32);
+    height: var(--sh-h32);
+    font-size: var(--sh-t14);
   }
 
   .who {
@@ -755,7 +755,7 @@
 
   small {
     color: var(--ui-text-3);
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .right {
@@ -765,7 +765,7 @@
   .pill,
   .menu {
     flex: none;
-    height: 36px;
+    height: var(--sh-h36);
     padding: 0 14px;
     border: 0;
     border-radius: 18px;
