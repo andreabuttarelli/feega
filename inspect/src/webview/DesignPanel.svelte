@@ -8,7 +8,6 @@
   import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
   import { groupsOf, placesLabel, Section, tokenEditOf, type TokenChange } from './design-groups';
   import { HAND_PROMPT, handLabel, shadesOf } from './design-calm';
-  import PanelMenu from './PanelMenu.svelte';
   import { modeOfTheme, valueIn } from './design-controls';
   import { resolveColour } from './design-colour';
   import { CARD_SWATCH_PX, Layout, layoutOf } from './design-look';
@@ -117,7 +116,7 @@
     <div class="hero">
       <h1>design system</h1>
       {#if calm}
-        <PanelMenu label="Design system menu" rows={[{ id: 'bring-in', label: 'bring in a design', sub: [{ id: 'figma-open', label: 'Figma', run: onfigma }, { id: 'penpot-open', label: 'Penpot', run: onpenpot }] }]} />
+        <button type="button" class="bring" data-testid="bring-in-design" onclick={onfigma}>bring in a design</button>
       {/if}
       <div class="imports">
         {#each IMPORTS as entry (entry.tool)}
@@ -216,6 +215,16 @@
 </div>
 
 <style>
+  .bring {
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: #ff5100;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+
   .design {
     display: flex;
     height: 100%;
