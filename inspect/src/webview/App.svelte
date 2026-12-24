@@ -159,7 +159,11 @@
   import { DeskAct } from './project-menu';
   import TabActionsFeed from './TabActionsFeed.svelte';
   import ActionPill from './ActionPill.svelte';
+  import { RowKind, languageName, type MenuGroup } from './menu-rows';
+  import { playBar } from './play-bar.svelte';
+  import { playNav } from './play-nav.svelte';
   import NoticeLine from './NoticeLine.svelte';
+  import { askFromApp, withdrawAsk } from './feego-asks.svelte';
   import { bindWork, work } from './work-tabs.svelte';
   import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
   import { bestOf, fillRoute, paramsOf } from '../route-match';
@@ -5170,22 +5174,31 @@ import { canvasSurface } from './canvas-surface';
     askAiAbout(`Fix these problems:\n${lines.join('\n')}`);
   }
 
-  const pillRows = $derived<{ id: string; label: string; run: () => void }[]>([
-    { id: 'theme', label: shownScheme === Scheme.Dark ? 'light theme' : 'dark theme', run: () => switchScheme(shownScheme === Scheme.Dark ? Scheme.Light : Scheme.Dark) },
-    { id: 'browser', label: 'open in browser', run: openInBrowser },
-    { id: 'refresh', label: 'refresh', run: () => go(route) },
-    ...(allProblems.length ? [{ id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
-    { id: 'motion', label: motionOn ? 'motion off' : 'motion on', run: toggleMotion },
-    { id: 'logs', label: logs.open ? 'hide logs' : 'show logs', run: () => openLogs(!logs.open) }
+  const SCHEME_CHOICES = [
+    { value: Scheme.Light, label: 'light' },
+    { value: Scheme.Dark, label: 'dark' },
+    { value: Scheme.Device, label: 'auto' }
+  ];
+
+  const pillGroups = $derived<MenuGroup[]>([
+    [
+      { kind: RowKind.Action, id: 'browser', label: 'open in browser', run: openInBrowser },
+      { kind: RowKind.Action, id: 'refresh', label: 'refresh', run: () => go(route) },
+      ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
+      ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
+    ],
+    [
+      { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
+      { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
+      { kind: RowKind.Toggle, id: 'badges', label: 'problem badges', on: badgeVisibility === BadgeVisibility.Shown, set: toggleBadges },
+      { kind: RowKind.Few, id: 'theme', label: 'theme', value: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : Scheme.Device, options: SCHEME_CHOICES, set: (value) => switchScheme(value as Scheme) },
+      ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeInfo?.active ?? localeInfo?.defaultLocale ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
+    ]
   ]);
 
+  const translateMissingPrompt = (codes: string[]) => `Translate every missing text of this project into ${codes.join(', ')}. Write them in the translations file and keep the existing ones.`;
+
   const noticeLine = $derived.by(() => {
-    if (problem) {
-      return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: () => (problem = null) };
-    }
-    if (noSource && !noSourceDismissed) {
-      return { id: 'nosource', text: 'Feega cannot edit this app yet', sticky: true, label: 'let Feega start the server', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }), close: () => (noSourceDismissed = true) };
-    }
     if (remoteWrite) {
       return { id: `r:${remoteWrite.path}`, text: `${remoteWrite.agent} changed ${remoteWrite.path}`, sticky: false, label: 'undo', run: undoRemoteWrite, close: () => (remoteWrite = null) };
     }
@@ -5196,6 +5209,38 @@ import { canvasSurface } from './canvas-surface';
       return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
     }
     return null;
+  });
+
+  let pillMenu = $state(false);
+
+  function syncAsk(id: string, ask: Parameters<typeof askFromApp> | null) {
+    ask ? askFromApp(...ask) : withdrawAsk(id);
+  }
+
+  $effect(() => {
+    syncAsk('nosource', chatLayout && noSource && !noSourceDismissed ? [{ id: 'nosource', text: 'Feega cannot edit this app yet.', actions: matchedGuess ? [{ label: 'ask Feego', run: openAgents }] : [{ label: 'let Feega start the server', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) }], dismiss: { label: 'not now', run: () => (noSourceDismissed = true) } }] : null);
+  });
+
+  $effect(() => {
+    const text = problem?.text;
+    syncAsk('problem', chatLayout && text ? [{ id: 'problem', text, actions: problem?.at ? [{ label: 'open it', run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }) }] : [], dismiss: { label: 'ok', run: () => (problem = null) } }] : null);
+  });
+
+  $effect(() => {
+    const refs = agentImport.found.map((each) => each.ref);
+    syncAsk('agents', chatLayout && refs.length > 0 && !agentImport.asked ? [{ id: 'agents', text: `I found ${refs.length} ${refs.length === 1 ? 'agent' : 'agents'} on this computer. Bring ${refs.length === 1 ? 'it' : 'them'} in?`, actions: [{ label: 'add', run: () => importAgents(refs) }, { label: 'ignore', run: () => ignoreAgents(refs) }], dismiss: { label: 'later', run: () => toHost({ kind: ToHost.AgentImportAsked }) } }] : null);
+  });
+
+  $effect(() => {
+    syncAsk('server', chatLayout && server === ServerState.Stopped ? [{ id: 'server', text: 'The project does not start.', actions: [{ label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) }, { label: 'show logs', run: () => openLogs(true) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
+  });
+
+  $effect(() => {
+    playBar.chat = chatLayout;
+    playBar.locales = localeCodes;
+    playBar.active = localeInfo?.active ?? localeInfo?.defaultLocale ?? null;
+    playBar.pick = pickLocale;
+    playBar.browser = openInBrowser;
   });
 
   let pendingSelect: Source | null = null;
@@ -6682,8 +6727,8 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </div>
     {/if}
-    {#if chatLayout && !phone && noticeLine}<NoticeLine line={noticeLine} />{/if}
-    {#if chatLayout && !phone}<ActionPill {canUndo} {canRedo} rows={pillRows} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
+    {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
+    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeCodes.length > 1 ? (localeInfo?.active ?? localeInfo?.defaultLocale ?? '--') : null} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
