@@ -32,3 +32,11 @@ Cost cap 1.50 USD per run, at most 2 machines running at once, both enforced in 
 - Production runs the relay build of 15/12/2026 (`988982ce6`). `origin/main` has more (fallback traffic cap, p2p signalling, seal by default, operator signing keys, visitor assets, host attach). Deploying the relay changes what the journeys prove.
 - The repository migrations do not allow `agent37` in `cloud_sandboxes_provider_check`. A database built from them refuses every open. Production has the switch-on SQL applied by hand.
 - GitHub is a fake. Private repositories and write permission are the fake's, not GitHub's.
+
+## Tunnels between runs
+
+`openTunnel` keeps one cloudflared quick tunnel per name in `tunnels.json` and reuses it while its process lives. A run never opens a tunnel per journey: trycloudflare answers 429 after a burst of new ones from one address. `tunnels-up.ts` opens the three and retries every 15 minutes for two hours. `JOURNEY_CLOSE_TUNNELS=yes` closes them at the end of a run, and `tunnels-down.ts` closes them by their own process ids.
+
+## Edit matrix without a machine
+
+`offline-edits.ts` boots a local relay and the built host (`npx/dist/cli.cjs`, run `node build.mjs` in `npx/` first) on a public template clone and runs `DESKTOP_EDITS` (Chromium 1440) and `PHONE_EDITS` (WebKit 390 touch) as a member visitor in Cloud mode. Each edit is checked in the source on disk, and again after the host restarts. `ONLY_EDITS="undo,redo"` runs some, `EDIT_TRACE=1` prints the questions the editor asked. Journey 17 runs the same tables on a real machine.

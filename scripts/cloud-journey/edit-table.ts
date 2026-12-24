@@ -95,7 +95,7 @@ export const DESKTOP_EDITS: Edit[] = [
   },
   {
     name: 'shared colour: only here',
-    run: (page, pointer) => recolourLink(page, pointer, SECOND_LINK, /^This element$/, '#0000ff', Answer.ElementOnly),
+    run: (page, pointer) => recolourLink(page, pointer, SECOND_LINK, /^This element$/, '#0000ff', Answer.Apply),
     expect: [present(OWN_RULE), times(SHARED_RULE, 1)]
   }
 ];

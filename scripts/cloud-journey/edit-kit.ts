@@ -46,7 +46,24 @@ async function pointAt(page: Page, pointer: Pointer, x: number, y: number): Prom
   pointer === Pointer.Touch ? await page.touchscreen.tap(x, y) : await page.mouse.click(x, y);
 }
 
+const LIVE_READY_MS = 60_000;
+const LIVE_POLL_MS = 500;
+
+export async function liveReady(page: Page): Promise<void> {
+  const startedMs = Date.now();
+  while (Date.now() - startedMs < LIVE_READY_MS) {
+    const frame = livePage(page);
+    const text = frame ? await frame.locator('body').innerText({ timeout: BLANK_PROBE_MS }).catch(() => '') : '';
+    if (text.trim() !== '') {
+      return;
+    }
+    await sleep(LIVE_POLL_MS);
+  }
+  throw new Error('the live page never showed');
+}
+
 export async function pick(page: Page, pointer: Pointer, selector: string): Promise<void> {
+  await liveReady(page);
   const box = await livePage(page).locator(selector).first().boundingBox({ timeout: PICK_TIMEOUT_MS });
   if (!box) {
     throw new Error(`the ${selector} of the live page has no box`);
@@ -113,6 +130,7 @@ const holds = async (source: Source, expect: Expect[]): Promise<boolean> => {
 export async function tryEdit(page: Page, pointer: Pointer, source: Source, edit: Edit): Promise<Outcome> {
   try {
     await edit.run(page, pointer);
+    process.env.EDIT_TRACE && console.log(`TRACE after ${edit.name}: ${(await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 700)}`);
     const blank = await pageIsBlank(page);
     const waiting = await stillWaiting(page);
     const there = await holds(source, edit.expect);

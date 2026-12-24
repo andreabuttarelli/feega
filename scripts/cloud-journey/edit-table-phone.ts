@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import { livePage } from './browser';
-import { Answer, absent, answer, present, settle, times, type Edit } from './edit-kit';
+import { Answer, absent, answer, liveReady, present, settle, times, type Edit } from './edit-kit';
 
 const HEADING = 'h1';
 const BUTTON = 'button';
@@ -38,6 +38,7 @@ async function closeSheet(page: Page): Promise<void> {
 async function select(page: Page, selector: string): Promise<void> {
   await useEditMode(page);
   await closeSheet(page);
+  await liveReady(page);
   const box = await livePage(page).locator(selector).first().boundingBox({ timeout: PICK_TIMEOUT_MS });
   if (!box) {
     throw new Error(`the ${selector} of the live page has no box`);
@@ -97,6 +98,7 @@ async function replacePicture(page: Page): Promise<void> {
 }
 
 async function undoOnce(page: Page): Promise<void> {
+  process.env.EDIT_TRACE && console.log(`TRACE undo button: ${await page.getByTestId('phone-undo').evaluate((el) => `disabled=${(el as HTMLButtonElement).disabled}`).catch(() => 'missing')}`);
   await page.getByTestId('phone-undo').click();
   await settle();
 }
@@ -109,7 +111,17 @@ async function redoOnce(page: Page): Promise<void> {
 const SHARED_RULE = 'color: #00ff00';
 const OWN_RULE = 'color: #0000ff';
 
-export const PHONE_EDITS: Edit[] = [
+const EDITOR_READY_MS = 90_000;
+
+async function afresh(page: Page): Promise<void> {
+  await page.reload();
+  await page.locator('iframe').first().waitFor({ timeout: EDITOR_READY_MS });
+  await settle();
+}
+
+const fresh = (edit: Edit): Edit => ({ ...edit, run: async (page, pointer) => (await afresh(page), edit.run(page, pointer)) });
+
+const EACH_ON_ITS_OWN: Edit[] = [
   { name: 'colour', run: (page) => recolour(page, HEADING, '#ff3300', Answer.Apply), expect: [present('color: #ff3300')] },
   { name: 'font size', run: (page) => withRows(page, HEADING, Tile.Text, 'font-size', '44'), expect: [present('font-size: 44px')] },
   { name: 'weight', run: (page) => chooseIn(page, HEADING, Tile.Text, '300'), expect: [present('font-weight: 300')] },
@@ -131,26 +143,22 @@ export const PHONE_EDITS: Edit[] = [
   {
     name: 'undo',
     run: async (page) => {
-      await select(page, HEADING);
-      await openTile(page, Tile.Text);
-      await typeIn(page, 'font-size', '31');
-      await answer(page, Answer.Apply);
+      await chooseIn(page, HEADING, Tile.Text, '800');
       await undoOnce(page);
     },
-    expect: [absent('font-size: 31px')]
+    expect: [absent('font-weight: 800')]
   },
   {
     name: 'redo',
     run: async (page) => {
-      await select(page, HEADING);
-      await openTile(page, Tile.Text);
-      await typeIn(page, 'font-size', '33');
-      await answer(page, Answer.Apply);
+      await chooseIn(page, HEADING, Tile.Text, '800');
       await undoOnce(page);
       await redoOnce(page);
     },
-    expect: [present('font-size: 33px')]
+    expect: [present('font-weight: 800')]
   },
-  { name: 'shared colour: change all', run: (page) => recolour(page, FIRST_LINK, '#00ff00', Answer.Apply), expect: [present(SHARED_RULE)] },
+  { name: 'shared colour: change all', run: (page) => recolour(page, FIRST_LINK, '#00ff00', Answer.Apply), expect: [present(SHARED_RULE), absent('61dafb')] },
   { name: 'shared colour: only here', run: (page) => recolour(page, SECOND_LINK, '#0000ff', Answer.ElementOnly), expect: [present(OWN_RULE), times(SHARED_RULE, 1)] }
 ];
+
+export const PHONE_EDITS: Edit[] = EACH_ON_ITS_OWN.map(fresh);
