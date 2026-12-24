@@ -154,6 +154,9 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import WorkTabs from './WorkTabs.svelte';
+  import SideRail from './SideRail.svelte';
+  import { bridge as deskBridge, desk as deskNow, frameClasses, startDesk } from './desk-state.svelte';
+  import { DeskAct } from './project-menu';
   import { closed as tabClosed, moved as tabMoved, newTab, pinned as pinToggled, type Entry as TabEntry, type Tab as WorkTab } from './tab-bar';
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
@@ -1467,6 +1470,47 @@ import { canvasSurface } from './canvas-surface';
   });
 
   let wide = $state(false);
+  const RAIL_KEY = 'feega.rail.hidden';
+  const readRailHidden = () => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  let railHidden = $state(readRailHidden());
+  const railOn = $derived(chatLayout && !phone && !wide && !railHidden);
+  const railKinds = $derived((Object.keys(TABS) as SideTab[]).filter((kind) => kind !== SideTab.Changes && (kind !== SideTab.Data || dataLists.tables.length > 0 || dataLists.views.length > 0)));
+
+  function railKind(kind: SideTab) {
+    const open = workTabs.find((tab) => tab.kind === kind);
+    open ? activateWork(open) : void openWork(kind, null);
+  }
+
+  function railShortcut(event: KeyboardEvent) {
+    if (!chatLayout || !(event.metaKey || event.ctrlKey) || event.key !== '.') {
+      return;
+    }
+    event.preventDefault();
+    railHidden = !railHidden;
+    try {
+      localStorage.setItem(RAIL_KEY, railHidden ? '1' : '0');
+    } catch {
+      return;
+    }
+  }
+
+  $effect(startDesk);
+
+  let asksTaken = false;
+
+  $effect(() => {
+    if (!chatLayout || !chatLead || asksTaken || !deskBridge) {
+      return;
+    }
+    asksTaken = true;
+    void deskBridge.takeAsks().then((asks) => asks.forEach((ask) => draftForAgent(ask)));
+  });
   let chatPx = $state(CHAT_DEFAULT_PX);
   let sidebarOpen = $state(false);
   let sideDevice = $state<string>(Size.Desktop);
@@ -6103,7 +6147,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 
-<svelte:window bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={noteLoader} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={onKey} onpaste={pasted} onfocusout={fieldBlurred} />
+<svelte:window bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={noteLoader} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={(e) => (railShortcut(e), onKey(e))} onpaste={pasted} onfocusout={fieldBlurred} />
 <StillThere />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
@@ -6138,7 +6182,7 @@ import { canvasSurface } from './canvas-surface';
   {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} />{/if}
 {/snippet}
 
-<div class="shell" class:phone class:chat-layout={chatLayout} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
+<div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if !chatLayout}<AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
   <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={swipe.cards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open ? (swipe.open = false) : openSwipe())} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
@@ -6149,6 +6193,8 @@ import { canvasSurface } from './canvas-surface';
   <BranchesButton open={worktrees.open} ontoggle={() => (worktrees.open = !worktrees.open)} />
   <ConnectorsButton />
 </ModeRail></AreaBoundary>{/if}
+{#if chatLayout && deskNow.state?.updateReady}<button type="button" class="desk-update" data-testid="desk-update" onclick={() => deskBridge?.act(DeskAct.InstallUpdate)}>update ready, restart</button>{/if}
+{#if chatLayout && !phone}<AreaBoundary><SideRail kinds={railKinds} active={sideTab} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} pins={railPins} activePin={pinActive} changes={changes.length} onkind={railKind} onpin={openNavPin} onstore={deskBridge ? () => deskBridge.act(DeskAct.Store) : undefined} logo={feegaBlock} lights={deskNow.state?.platform === 'darwin' && !deskNow.state.fullScreen} /></AreaBoundary>{/if}
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
 <main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:side-open={sidebarOpen} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}
