@@ -40,7 +40,7 @@ export enum Place {
 
 export type Scope = { label: string; all: boolean; onall: () => void; onthis: () => void };
 
-export const scopeLabel = (device: string | undefined) => `${(device ?? 'this size').toLowerCase()} only`;
+export const scopeLabel = (device: string | undefined) => (!device || /px$/.test(device) ? 'this size only' : `${device.toLowerCase()} only`);
 
 export enum Detent {
   Low = 'low',

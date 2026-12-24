@@ -39,7 +39,7 @@ const at = (id: string) => page.locator(`[data-testid="${id}"]`);
 let frame = page.frameLocator('iframe').nth(0);
 
 await page.waitForTimeout(10_000);
-for (let n = 0; n < 75 && !(await Promise.all(page.frames().map((f) => f.locator('#title').count()))).some(Boolean); n++) {
+for (let n = 0; n < 75 && !(await Promise.all(page.frames().map((f) => f.locator('#title').count().catch(() => 0)))).some(Boolean); n++) {
   await page.waitForTimeout(2000);
 }
 await shot('0-chat');
