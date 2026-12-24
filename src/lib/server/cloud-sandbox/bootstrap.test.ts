@@ -808,6 +808,7 @@ describe('the unsaved changes probe against a real folder', () => {
     mkdirSync(join(dir, 'app', 'node_modules', 'x'), { recursive: true });
     writeFileSync(join(dir, '.feega-baseline'), '');
     utimesSync(join(dir, '.feega-baseline'), AFTER, AFTER);
+    writeFileSync(join(dir, '.feega-files'), '');
 
     return dir;
   };
@@ -836,6 +837,14 @@ describe('the unsaved changes probe against a real folder', () => {
   it('ignores generated folders such as node_modules', () => {
     const dir = world();
     write(join(dir, 'app', 'node_modules', 'x', 'i.js'), new Date(AFTER.getTime() + 1000));
+
+    expect(count(dir)).toBe(0);
+  });
+
+  it('is zero while the files are not fetched: there is no work yet', () => {
+    const dir = world();
+    rmSync(join(dir, '.feega-baseline'));
+    rmSync(join(dir, '.feega-files'));
 
     expect(count(dir)).toBe(0);
   });

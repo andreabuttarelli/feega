@@ -14,6 +14,8 @@ import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
 import { savedViewOf } from '$lib/cloud/client/saved-view';
+import { saveOrCopy } from './backstop';
+import { Few } from './collect';
 import { Pull, saveRow } from './save-row';
 import { SaveOutcome } from './save-out';
 import { chosenAppOf } from './bootstrap';
@@ -263,6 +265,10 @@ export async function saveHandler(call: Call, body: Record<string, unknown>): Pr
   const row = await deps.store.byProject(project.id);
   if (row?.state !== SandboxState.Running) {
     return reject('not_running', Http.Conflict);
+  }
+
+  if (body.retry === true || body.meant === true) {
+    return json({ ok: (await saveOrCopy(deps, row, body.meant === true ? Few.Meant : Few.Doubted)).stop });
   }
 
   const result = await saveRow(deps, row, body.pull === true ? Pull.Open : Pull.Skip);
