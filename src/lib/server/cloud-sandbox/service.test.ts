@@ -60,8 +60,8 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
     shares: {
       hosting: async (_project, _nowMs, except) => (fresh !== null && fresh !== except && !silent.has(fresh) ? fresh : null),
       visitors: async () => 0,
-      session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
-      start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://oh.feega.app/s/sid${started.length}`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
+      session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://sid1.feega.cloud', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
+      start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://sid${started.length}.feega.cloud`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
       close: async (sid) => void closed.push(sid),
       closed: async (sid) => relayClosed.has(sid),
@@ -135,7 +135,7 @@ describe('opening a sandbox', () => {
     await openSandbox(deps, input());
 
     const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
-    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
+    expect(scripts.some((script) => script.includes('https://oh.feega.app/api/v1/cloud/sandbox/settled'))).toBe(true);
   });
 
   it('creates 2 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
