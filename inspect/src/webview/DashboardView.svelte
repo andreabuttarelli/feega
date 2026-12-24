@@ -18,6 +18,12 @@
   import type { Display } from '../host/data/display-spec';
   import { CellView, EditorKind, cellView, editorOf } from './display-cell';
   import { snapshotOf } from './page-snapshot';
+  import type { Snippet } from 'svelte';
+  import CardTools from './CardTools.svelte';
+  import InteractiveCard from './InteractiveCard.svelte';
+  import { reportText } from './report-markdown';
+  import { openLink } from './chat-links';
+  import { EditOp, type ViewEdit } from '../host/data/view-edit-types';
 
   type Props = {
     result: DashboardResult;
@@ -38,13 +44,40 @@
     onunshare?: () => void;
     onauto?: (on: boolean) => void;
     oncopy?: (text: string) => void;
+    header?: Snippet;
+    cards?: CardEdit;
+  };
+
+  type CardEdit = {
+    base: string | null;
+    state: Record<string, unknown>;
+    onedit: (edit: ViewEdit) => void;
+    onchange: (index: number) => void;
+    onstate: (key: string, value: unknown) => void;
+    onask: (text: string) => void;
   };
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing, header, cards }: Props = $props();
 
   let view = $state<HTMLElement>();
+  let dragged = $state<number | null>(null);
+  let over = $state<number | null>(null);
+
+  function dropOn(index: number) {
+    const from = dragged;
+    dragged = null;
+    over = null;
+    from !== null && from !== index && cards?.onedit({ op: EditOp.Move, from, to: index });
+  }
+
+  function openReportLink(event: MouseEvent) {
+    const chip = (event.target as Element).closest<HTMLElement>('.link-chip');
+    chip?.dataset.kind && chip.dataset.id && openLink(chip.dataset.kind, chip.dataset.id, chip.dataset.item);
+  }
+
+  const markdownOf = (text: string) => markdown(cards ? reportText(text, cards.base) : text);
 
   let typed = $state<Record<number, Record<string, string>>>({});
 
@@ -115,7 +148,16 @@
   {/if}
 {/snippet}
 
+{#snippet tools(index: number, span: number)}
+  {#if cards}
+    <CardTools {span} ondragstart={(event) => ((dragged = index), event.dataTransfer?.setData('text/plain', String(index)))} ondragend={() => ((dragged = null), (over = null))} onsize={(columns) => cards.onedit({ op: EditOp.Resize, at: index, columns })} onchange={() => cards.onchange(index)} onremove={() => cards.onedit({ op: EditOp.Remove, at: index })} />
+  {/if}
+{/snippet}
+
 <div class="dash" data-testid="dashboard-view" data-page={result.page ? 'true' : undefined} bind:this={view}>
+  {#if header}
+    {@render header()}
+  {:else}
   <header>
     <div class="titles">
       <h2 data-testid="dashboard-title">{result.title}</h2>
@@ -123,6 +165,7 @@
     </div>
     <button type="button" class="refresh" title="Refresh" aria-label="Refresh" data-testid="dashboard-refresh" onclick={onrefresh}><RefreshCw size={14} /></button>
   </header>
+  {/if}
 
   {#if result.page}
     <div class="page-bar" data-testid="page-bar">
@@ -166,7 +209,8 @@
     {#each entries as { block, index, heading } (index)}
       {#if heading}<h3 class="section" data-testid="dashboard-section">{heading}</h3>{/if}
       {#if block.kind === ResultKind.Metric}
-        <section class="tile" style={`--span: ${block.span}`} data-testid="block-metric">
+        <section class="tile" class:target={over === index} style={`--span: ${block.span}`} data-testid="block-metric" ondragover={(event) => cards && dragged !== null && (event.preventDefault(), (over = index))} ondragleave={() => (over = null)} ondrop={() => dropOn(index)}>
+          {@render tools(index, block.span)}
           <span class="cap">{block.title}</span>
           <span class="value">{numberOf(block.value)}</span>
           {#if block.delta !== null}
@@ -177,12 +221,16 @@
           {/if}
         </section>
       {:else}
-        <section class="card" class:prose={block.kind === ResultKind.Markdown} style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
+        <section class="card" class:prose={block.kind === ResultKind.Markdown} class:target={over === index} style={`--span: ${block.span}`} data-testid={`block-${block.kind}`} ondragover={(event) => cards && dragged !== null && (event.preventDefault(), (over = index))} ondragleave={() => (over = null)} ondrop={() => dropOn(index)}>
+          {@render tools(index, block.span)}
           {#if block.title}<h3>{block.title}</h3>{/if}
           {#if block.kind === ResultKind.Error}
             <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
+          {:else if block.kind === ResultKind.Interactive}
+            <InteractiveCard card={block} state={cards?.state[block.key]} onstate={(value) => cards?.onstate(block.key, value)} onask={(text) => cards?.onask(text)} onopen={(kind, id) => openLink(kind, id, undefined)} />
           {:else if block.kind === ResultKind.Markdown}
-            <div class="md">{@html markdown(block.text)}</div>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="md" onclick={openReportLink}>{@html markdownOf(block.text)}</div>
           {:else if block.kind === ResultKind.Button}
             <button type="button" class="act" data-testid="block-action" onclick={() => onact({ block: index })}>{block.label}</button>
           {:else if block.kind === ResultKind.Form}
@@ -444,6 +492,16 @@
   }
 
   .tile,
+  .card,
+  .tile {
+    position: relative;
+  }
+
+  .target {
+    outline: 2px solid var(--sh-warm, #ff5100);
+    outline-offset: -2px;
+  }
+
   .card {
     box-sizing: border-box;
     min-width: 0;

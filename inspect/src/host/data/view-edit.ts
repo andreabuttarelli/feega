@@ -2,25 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { addCard, moveCard, removeCard, resizeCard, updateCard, type Card, type Edited, type Spec } from './dashboard-cards';
 import { dashboardStore } from './dashboard-store';
 import { tabIconOf } from './view-icon';
+import { EditOp, type ViewEdit } from './view-edit-types';
 
-export enum EditOp {
-  Update = 'update',
-  Move = 'move',
-  Resize = 'resize',
-  Remove = 'remove',
-  Add = 'add',
-  Rename = 'rename',
-  Icon = 'icon'
-}
-
-export type ViewEdit =
-  | { op: EditOp.Update; at: number; patch: Card }
-  | { op: EditOp.Move; from: number; to: number }
-  | { op: EditOp.Resize; at: number; columns: number }
-  | { op: EditOp.Remove; at: number }
-  | { op: EditOp.Add; card: Card; at?: number }
-  | { op: EditOp.Rename; title: string }
-  | { op: EditOp.Icon; icon: string };
+export { EditOp, type ViewEdit };
 
 export type Applied = { ok: true; removed?: Card } | { ok: false; problem: string };
 

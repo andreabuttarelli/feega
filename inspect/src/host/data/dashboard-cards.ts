@@ -1,15 +1,10 @@
-import { GRID_COLUMNS } from './dashboard-spec';
+import { spanOfColumns } from './card-columns';
+
+export { CARD_COLUMNS_MAX, columnsOfSpan, spanOfColumns } from './card-columns';
 
 export type Spec = { title?: unknown; blocks: unknown[]; [key: string]: unknown };
 export type Card = Record<string, unknown>;
 export type Edited = { ok: true; spec: Spec; removed?: Card } | { ok: false; problem: string };
-
-export const CARD_COLUMNS_MAX = 4;
-const SPAN_PER_COLUMN = GRID_COLUMNS / CARD_COLUMNS_MAX;
-
-export const spanOfColumns = (columns: number): number => Math.min(CARD_COLUMNS_MAX, Math.max(1, Math.round(columns))) * SPAN_PER_COLUMN;
-
-export const columnsOfSpan = (span: number): number => Math.min(CARD_COLUMNS_MAX, Math.max(1, Math.round(span / SPAN_PER_COLUMN)));
 
 const outside = (spec: Spec, at: number): Edited | null => (Number.isInteger(at) && at >= 0 && at < spec.blocks.length ? null : { ok: false, problem: `There is no card ${at}. The view has ${spec.blocks.length} cards, numbered from 0` });
 

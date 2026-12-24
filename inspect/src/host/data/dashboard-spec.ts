@@ -6,6 +6,7 @@ import { FileFormat } from './data-model';
 import { parseAnyAction, parseFnSource, parseFunctions, parseWritable, readsOf, type AnyAction, type FnConfig, type FnSource, type Writable } from './fn-spec';
 import { parseRemote, type Remote } from './remote-spec';
 import { BlockSourceKind, insideRepository } from './spec-kit';
+import { GRID_COLUMNS } from './card-columns';
 import { tabIconOf, type TabIcon } from './view-icon';
 import { INTERACTIVE_HEIGHT, INTERACTIVE_PART_MAX, INTERACTIVE_SOURCES_MAX } from './interactive-limits';
 
@@ -95,7 +96,7 @@ export type ParsedDashboard = { ok: true; dashboard: Dashboard } | { ok: false; 
 type Raw = Record<string, unknown>;
 type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string };
 
-export const GRID_COLUMNS = 12;
+export { GRID_COLUMNS };
 const SORT = /^[\w ]+( asc| desc)?$/;
 const TABULAR = [FileFormat.Json, FileFormat.Csv];
 const MIN_STEPS = 2;

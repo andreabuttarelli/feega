@@ -56,7 +56,7 @@ import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-m
 import type { FnOp } from './host/data/fn-spec';
 import type { DashboardResult } from './host/data/dashboard-run';
 import type { DashboardRow, Version as ViewVersion } from './host/data/dashboard-store';
-import type { ViewEdit } from './host/data/view-edit';
+import type { ViewEdit } from './host/data/view-edit-types';
 import type { ControlState } from './host/data/dashboard-controls';
 import type { Ignored as NavIgnored, Nav } from './host/nav/nav-spec';
 import type { ExternalShot } from './host/external-shot';
