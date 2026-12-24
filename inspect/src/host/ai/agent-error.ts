@@ -22,14 +22,12 @@ const ROWS: [RegExp, AgentErrorClass][] = [
   [/EACCES|EPERM|spawn \S+ E[A-Z]+/i, AgentErrorClass.SpawnFailed],
   [/the agent exited/i, AgentErrorClass.Crashed],
   [/json-?rpc|handshake|\bACP\b|unexpected token|invalid json|JSON at position/i, AgentErrorClass.Protocol],
-  [/ENOTFOUND|ECONNRESET|ECONNREFUSED|EAI_AGAIN|network|fetch failed|socket hang up/i, AgentErrorClass.Network]
+  [/could not reach|ENOTFOUND|ECONNRESET|ECONNREFUSED|EAI_AGAIN|network|fetch failed|socket hang up/i, AgentErrorClass.Network]
 ];
 
 export const agentErrorClass = (reason: string): AgentErrorClass => ROWS.find(([pattern]) => pattern.test(reason))?.[1] ?? AgentErrorClass.Failed;
 
 export type AgentHelp = { label: string; install: string; login: string };
-
-const capitalized = (text: string): string => `${text[0].toUpperCase()}${text.slice(1)}`;
 
 const EXITED = /^the agent exited \(([^)]*)\)(?:: (.+))?$/s;
 
@@ -46,16 +44,25 @@ const crashed = (reason: string, { label }: AgentHelp): string => {
   return detail ? `${label} exited: ${detail}` : `${label} exited with code ${code}.`;
 };
 
+const withDetails = (sentence: string, reason: string): string => (reason.trim() === '' ? sentence : `${sentence}\n${reason.trim()}`);
+
 const TEXTS: Partial<Record<AgentErrorClass, (agent: AgentHelp) => string>> = {
-  [AgentErrorClass.OutOfCredits]: () => 'Out of Feega credits. Buy more to continue. Your message is kept.',
-  [AgentErrorClass.NotInstalled]: ({ label, install }) => `${label} is not installed. Install it with \`${install}\`, then try again.`,
-  [AgentErrorClass.Network]: ({ label }) => `${label} could not reach the network. Check your connection, then try again.`,
-  [AgentErrorClass.NotLoggedIn]: ({ label, login }) => `${label} is not signed in. ${capitalized(login)}, then try again.`
+  [AgentErrorClass.OutOfCredits]: () => 'Out of Feega credits: buy more to continue, your message is kept.',
+  [AgentErrorClass.NotInstalled]: ({ label, install }) => `${label} is not installed: install it with \`${install}\` and try again.`,
+  [AgentErrorClass.Network]: ({ label }) => `${label} could not reach the network: check your connection and try again.`,
+  [AgentErrorClass.NotLoggedIn]: ({ label, login }) => `${label} is not signed in: ${login}, then try again.`,
+  [AgentErrorClass.RateLimited]: ({ label }) => `${label} reached its usage limit: switch to another provider or try again later.`,
+  [AgentErrorClass.Timeout]: ({ label }) => `${label} took too long to answer: try again.`,
+  [AgentErrorClass.ContextLimit]: () => 'This chat is too long for this chat: start a new chat to continue.',
+  [AgentErrorClass.Failed]: ({ label }) => `${label} could not answer: try again, or switch provider.`
 };
 
 const REASONS: Partial<Record<AgentErrorClass, (reason: string, agent: AgentHelp) => string>> = {
-  [AgentErrorClass.Crashed]: crashed,
-  [AgentErrorClass.RateLimited]: (reason, { label }) => `${label} reached its usage limit (${reason}). Switch to another provider to continue.`
+  [AgentErrorClass.Crashed]: crashed
 };
 
-export const agentErrorText = (cls: AgentErrorClass, reason: string, agent: AgentHelp): string => TEXTS[cls]?.(agent) ?? REASONS[cls]?.(reason, agent) ?? reason;
+export const agentErrorText = (cls: AgentErrorClass, reason: string, agent: AgentHelp): string => {
+  const sentence = TEXTS[cls]?.(agent);
+
+  return sentence ? withDetails(sentence, reason) : (REASONS[cls]?.(reason, agent) ?? reason);
+};

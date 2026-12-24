@@ -804,7 +804,7 @@ describe('the adapter in the chat', () => {
 
     expect(t.opened).toEqual([]);
     expect(t.rows()).toMatchObject([{ id: 'chat-1', agent: AcpId.Claude }]);
-    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Could not reach npm. Check your connection, then retry.' }]);
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code could not reach the network: check your connection and try again.\nCould not reach npm. Check your connection, then retry.' }]);
 
     t.recover();
     await t.chat.retry();
@@ -1020,7 +1020,7 @@ describe('the AI chats', () => {
 
     await t.chat.start(AcpId.Claude);
 
-    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not signed in. Run `claude`, then /login, then try again.' }]);
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not signed in: run `claude`, then /login, then try again.\nNot authenticated. Please run /login' }]);
     t.chat.close();
   });
 
@@ -1029,7 +1029,7 @@ describe('the AI chats', () => {
 
     await t.chat.start(AcpId.Claude);
 
-    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not installed. Install it with `npm i -g @anthropic-ai/claude-code`, then try again.' }]);
+    expect(t.snapshot()?.items).toEqual([{ kind: ItemKind.Error, text: 'Claude Code is not installed: install it with `npm i -g @anthropic-ai/claude-code` and try again.\nspawn claude ENOENT' }]);
     t.chat.close();
   });
 

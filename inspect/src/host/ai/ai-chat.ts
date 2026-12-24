@@ -25,7 +25,7 @@ import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
-import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
@@ -470,7 +470,7 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   const explained = (agent: AcpId, event: AgentEvent): AgentEvent => {
-    if (event.kind !== AgentEventKind.Failed) {
+    if (event.kind !== AgentEventKind.Failed || event.reason === INTERRUPTED_LINE) {
       return event;
     }
     const info = acpAgents(deps.env()).find((a) => a.id === agent);
