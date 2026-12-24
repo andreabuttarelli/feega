@@ -3,5 +3,6 @@ export enum FeegoPage {
   Agent = 'agent',
   Model = 'model',
   Mode = 'mode',
-  Policy = 'policy'
+  Policy = 'policy',
+  History = 'history'
 }
