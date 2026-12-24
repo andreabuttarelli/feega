@@ -57,7 +57,7 @@ export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
-  [SideTab.Data]: { label: 'own views', icon: Database, mode: SwitchMode.Data, view: null },
+  [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
   [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab },
   [SideTab.Components]: { label: 'components', icon: Boxes, mode: SwitchMode.Design, view: null },

@@ -167,7 +167,8 @@
   import NoticeLine from './NoticeLine.svelte';
   import { askFromApp, withdrawAsk } from './feego-asks.svelte';
   import { bindWork, work } from './work-tabs.svelte';
-  import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
+  import { camera } from './camera-policy.svelte';
+  import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type TabList, Pick as TabPick, type Tab as WorkTab } from './tab-bar';
   import { bestOf, fillRoute, paramsOf } from '../route-match';
   import type { PageRow } from './pages';
   import WhoWorking from './WhoWorking.svelte';
@@ -1434,6 +1435,7 @@ import { canvasSurface } from './canvas-surface';
   const active = $derived(switchOf(editorMode));
   const row = $derived(MODES[active]);
   const chatLayout = $derived(inChatLayout(settings));
+  camera.steady = untrack(() => chatLayout);
   let sideTab = $state<SideTab>(SideTab.Page);
   let chatBarOpen = $state(false);
   let workNow = $state(Date.now());
@@ -1450,6 +1452,10 @@ import { canvasSurface } from './canvas-surface';
   let workTabs = $state<WorkTab[]>([newTab(SideTab.Page, null, 'page')]);
   let workTab = $state(workTabs[0].id);
   let closedTabs = $state<WorkTab[]>([]);
+  let splitTab = $state<string | null>(null);
+  const activeWorkKind = $derived(workTabs.find((tab) => tab.id === workTab)?.kind ?? null);
+  const canSplit = (tab: WorkTab) => tab.id !== workTab && TABS[tab.kind].view !== null && activeWorkKind !== null && activeWorkKind !== tab.kind && TABS[activeWorkKind].view === null;
+  const SplitView = $derived((workTabs.find((tab) => tab.id === splitTab) && TABS[workTabs.find((tab) => tab.id === splitTab)!.kind].view) || null);
   let tabsLoaded = $state(false);
 
   const TABS_RESTORE_MS = 600;
@@ -1473,6 +1479,11 @@ import { canvasSurface } from './canvas-surface';
     if (kind === SideTab.Page) {
       return listedPages.filter((row) => row.route !== NOT_FOUND_PATH).flatMap(tabPageEntries);
     }
+    if (kind === SideTab.Data) {
+      const own = [...dataLists.tables.map((one) => ({ key: viewKey(DataKind.Table, one.id), label: one.title })), ...dataLists.views.map((one) => ({ key: viewKey(one.kind, one.id), label: one.title }))];
+
+      return own.length === 0 ? null : [...own, { key: NEW_VIEW, label: 'New view' }];
+    }
     if (kind === SideTab.Boards) {
       return chatLayout ? null : [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
     }
@@ -1490,24 +1501,56 @@ import { canvasSurface } from './canvas-surface';
     return listedPages.find((row) => row.route === best) ?? null;
   };
 
-  const tabSlugs = (tab: WorkTab): TabSlugs | null => {
-    const row = tab.kind === SideTab.Page ? patternOf(tab.arg) : null;
+  const slugList = (tab: WorkTab): TabList | null => {
+    const row = patternOf(tab.arg);
 
-    return row ? { pattern: row.route, examples: row.examples.map((example) => ({ path: localized(example.path, tab.locale ?? localeNow ?? undefined).path, label: example.label })) } : null;
+    return row ? { name: slugPrefixOf(row.route) || row.route, items: row.examples.map((example) => ({ key: localized(example.path, tab.locale ?? localeNow ?? undefined).path, label: example.label })), typed: true, extra: null } : null;
+  };
+
+  const ownList = (): TabList => ({
+    name: 'views',
+    items: [...dataLists.tables.map((one) => ({ key: viewKey(DataKind.Table, one.id), label: one.title })), ...dataLists.views.map((one) => ({ key: viewKey(one.kind, one.id), label: one.title }))],
+    typed: false,
+    extra: { key: NEW_VIEW, label: 'new view' }
+  });
+
+  const boardsList = (): TabList => ({ name: 'boards', items: boards.list.map((one) => ({ key: one.id, label: one.title })), typed: false, extra: { key: NEW_BOARD, label: 'new board' } });
+
+  const TAB_LISTS: Record<SideTab, (tab: WorkTab) => TabList | null> = {
+    [SideTab.Page]: slugList,
+    [SideTab.Map]: () => null,
+    [SideTab.Boards]: boardsList,
+    [SideTab.DesignSystem]: () => null,
+    [SideTab.Data]: ownList,
+    [SideTab.Changes]: () => null
+  };
+
+  const tabLists = (tab: WorkTab): TabList | null => {
+    const list = TAB_LISTS[tab.kind](tab);
+
+    return list && (list.items.length > 0 || list.typed) ? list : null;
   };
 
   const slugPrefixOf = (pattern: string): string => pattern.split('/').find((part) => part !== '' && !part.startsWith('[') && !part.startsWith('(')) ?? '';
 
   const tabTitleOf = (path: string): string => {
-    const text = titleByRoute[path] ?? labelOfRoute(path);
     const row = patternOf(path);
-    const prefix = row ? slugPrefixOf(row.route) : '';
+    if (!row) {
+      return titleByRoute[path] ?? labelOfRoute(path);
+    }
 
-    return prefix ? `${prefix}: ${text}` : text;
+    return row.examples.find((example) => example.path === path)?.label ?? path.split('/').filter(Boolean).pop() ?? path;
+  };
+
+  const dataTitleOf = (key: string): string | null => {
+    const own = viewOfKey(key);
+
+    return own ? ([...dataLists.tables, ...dataLists.views].find((one) => one.id === own.id)?.title ?? null) : null;
   };
 
   function activateWork(tab: WorkTab) {
     workTab = tab.id;
+    (tab.id === splitTab || TABS[tab.kind].view) && (splitTab = null);
     pickSideTab(tab.kind);
     tab.kind === SideTab.Page && tab.arg && workOpenIn(tab);
     tab.kind === SideTab.Boards && openBoard(tab.arg);
@@ -1522,6 +1565,11 @@ import { canvasSurface } from './canvas-surface';
   }
 
   async function openWork(kind: SideTab, entry: TabEntry | null) {
+    const open = entry === null ? workTabs.find((tab) => tab.kind === kind) : entry.key !== NEW_VIEW && entry.key !== NEW_BOARD ? workTabs.find((tab) => tab.kind === kind && tab.arg === entry.key) : null;
+    if (open) {
+      activateWork(open);
+      return;
+    }
     if (entry?.key === NEW_VIEW) {
       draftForAgent(NEW_VIEW_REQUEST);
       return;
@@ -1531,7 +1579,8 @@ import { canvasSurface } from './canvas-surface';
       id && openWork(kind, { key: id, label: boardOf(id)?.title ?? 'board' });
       return;
     }
-    const tab = newTab(kind, entry?.key ?? null, entry?.label ?? TABS[kind].label);
+    const title = kind === SideTab.Page && entry ? tabTitleOf(entry.key) : (entry?.label ?? TABS[kind].label);
+    const tab = newTab(kind, entry?.key ?? null, title);
     workTabs = [...workTabs, tab];
     activateWork(tab);
   }
@@ -1547,6 +1596,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function closeWork(id: string) {
+    id === splitTab && (splitTab = null);
     const next = tabClosed(workTabs, id, workTab);
     workTabs = next.tabs;
     next.gone && (closedTabs = tabRemembered(closedTabs, next.gone));
@@ -1561,6 +1611,17 @@ import { canvasSurface } from './canvas-surface';
     next.back && activateWork(next.back);
   }
 
+  function restoreWork(id: string) {
+    const old = closedTabs.find((tab) => tab.id === id);
+    if (!old) {
+      return;
+    }
+    closedTabs = closedTabs.filter((tab) => tab.id !== id);
+    const back = newTab(old.kind, old.arg, old.title);
+    workTabs = [...workTabs, back];
+    activateWork(back);
+  }
+
   function duplicateWork(id: string) {
     const next = tabDuplicated(workTabs, id);
     workTabs = next.tabs;
@@ -1573,12 +1634,23 @@ import { canvasSurface } from './canvas-surface';
     here && activateWork(here);
   }
 
-  function slugWork(tab: WorkTab, value: string, typed: boolean) {
-    const row = patternOf(tab.arg);
+  async function listWork(tab: WorkTab, key: string, how: TabPick) {
+    if (key === NEW_VIEW) {
+      draftForAgent(NEW_VIEW_REQUEST);
+      return;
+    }
+    const row = tab.kind === SideTab.Page ? patternOf(tab.arg) : null;
     const param = row ? paramsOf(row.route)[0]?.name : undefined;
-    const filled = typed && row && param ? (fillRoute(row.route, { [param]: value }) ?? value) : value;
-    const path = localized(filled, tab.locale).path;
-    const next = { ...tab, arg: path, title: tabTitleOf(path) };
+    const typed = how === TabPick.Typed && row && param ? (fillRoute(row.route, { [param]: key }) ?? key) : key;
+    const made = key === NEW_BOARD ? await newBoard() : null;
+    const arg = made ?? (tab.kind === SideTab.Page ? localized(typed, tab.locale).path : typed);
+    const found = tabLists(tab)?.items.find((one) => one.key === arg);
+    const title = tab.kind === SideTab.Page ? tabTitleOf(arg) : (found?.label ?? (made ? (boardOf(made)?.title ?? 'board') : tab.title));
+    if (how === TabPick.New) {
+      openWork(tab.kind, { key: arg, label: title });
+      return;
+    }
+    const next = { ...tab, arg, title };
     workTabs = workTabs.map((one) => (one.id === tab.id ? next : one));
     activateWork(next);
   }
@@ -1618,6 +1690,24 @@ import { canvasSurface } from './canvas-surface';
     }
   });
 
+  $effect(() => {
+    if (!chatLayout || sideTab !== SideTab.Data || !dataAt) {
+      return;
+    }
+    const key = viewKey(dataAt.kind, dataAt.id);
+    const title = dataTitleOf(key);
+    if (!title) {
+      return;
+    }
+    untrack(() => {
+      const here = workTabs.find((tab) => tab.id === workTab);
+      if (!here || here.kind !== SideTab.Data || (here.arg === key && here.title === title)) {
+        return;
+      }
+      workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, arg: key, title } : tab));
+    });
+  });
+
   let lastShown = '';
 
   $effect(() => {
@@ -1636,6 +1726,21 @@ import { canvasSurface } from './canvas-surface';
         return;
       }
       workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, arg: route, title } : tab));
+    });
+  });
+
+  $effect(() => {
+    camera.steady = chatLayout;
+  });
+
+  $effect(() => {
+    if (!chatLayout || sideTab !== SideTab.Page) {
+      return;
+    }
+    const title = tabTitleOf(playNav.active ? playNav.route : shownRoute);
+    untrack(() => {
+      const here = workTabs.find((tab) => tab.id === workTab);
+      here && here.kind === SideTab.Page && here.title !== title && (workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, title } : tab)));
     });
   });
 
@@ -1744,7 +1849,7 @@ import { canvasSurface } from './canvas-surface';
 
   function toggleWide() {
     wide = !wide;
-    setTimeout(() => pickDevice(wide ? ALL_DEVICES : Size.Desktop), WIDE_SETTLE_MS);
+    chatLayout || setTimeout(() => pickDevice(wide ? ALL_DEVICES : Size.Desktop), WIDE_SETTLE_MS);
   }
 
   function dragChat(event: PointerEvent) {
@@ -6770,7 +6875,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout}<TabActionsFeed share={shareBlock} publish={publishBlock} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn controls={elementColumn} logo={railOn ? undefined : logoBlock} project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} slugs={tabSlugs} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onslug={slugWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />
+    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={(id) => (splitTab = id)} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
@@ -6787,7 +6892,7 @@ import { canvasSurface } from './canvas-surface';
       <button type="button" class="boards-back" data-testid="boards-back" onclick={boardsBack}><ArrowLeft size={16} />boards</button>
     {/if}
     {#if chatLayout && sideTab === SideTab.Changes}
-      <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
+      <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
     {/if}
     {#if chatLayout && !phone && CANVAS_TABS.includes(sideTab)}
       <div class="side-panels" data-testid="side-panels">
@@ -6799,6 +6904,12 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
     {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
+    {#if chatLayout && SplitView}
+      <div class="split-pane" data-testid="split-pane">
+        <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
+        <SplitView />
+      </div>
+    {/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
@@ -7422,10 +7533,34 @@ import { canvasSurface } from './canvas-surface';
     cursor: pointer;
   }
 
+  .split-pane {
+    position: absolute;
+    inset: 0 0 0 50%;
+    z-index: 40;
+    overflow: auto;
+    border-left: 1px solid #262626;
+    background: var(--ui-bg);
+  }
+
+  .split-x {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 50;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #262626;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
   .tab-view {
     position: absolute;
     inset: 0;
-    z-index: 4;
+    z-index: 21;
     overflow: auto;
     background: var(--ui-bg);
   }

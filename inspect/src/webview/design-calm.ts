@@ -60,25 +60,51 @@ const familyOf = (base: string): Family => {
   return SURFACE_WORDS.test(base) ? Family.Surfaces : Family.Main;
 };
 
-export const nameOf = (token: string): string => KNOWN[baseOf(token)]?.label ?? baseOf(token).replace(/-/g, ' ');
+const sharedPrefixOf = (bases: string[]): string => {
+  const first = bases[0]?.split('-')[0] ?? '';
+
+  return first && bases.length > 1 && bases.every((base) => base.startsWith(`${first}-`)) ? `${first}-` : '';
+};
+
+const strip = (base: string, prefix: string): string => base.slice(prefix.length);
+
+export const nameOf = (token: string, prefix = ''): string => {
+  const base = strip(baseOf(token), prefix);
+
+  return KNOWN[base]?.label ?? base.replace(/-/g, ' ');
+};
+
+const TRANSLUCENT = /^#[0-9a-f]{3}[0-8a-e]$|^#[0-9a-f]{6}[0-8a-e][0-9a-f]$|^transparent$|^(rgba|hsla)\(.*(,|\/)\s*(0?\.\d+|0)%?\s*\)$|^(rgb|hsl)\(.*\/\s*(0?\.\d+|\d{1,2}%)\s*\)$/i;
+
+export const seeThrough = (value: string): boolean => TRANSLUCENT.test(value.trim());
+
+export const FALLBACK_BEHIND = '#0e0e0e';
+
+export const behindOf = (items: DesignItem[], mode: string, paint: (item: DesignItem) => string): string => {
+  const own = items.find((item) => /^(background|bg)$/.test(strip(baseOf(item.token ?? ''), sharedPrefixOf(items.map((one) => baseOf(one.token ?? ''))))));
+  const value = own ? paint(own) : FALLBACK_BEHIND;
+
+  return seeThrough(value) || value.startsWith('var(') ? FALLBACK_BEHIND : value;
+};
 
 export type Shade = { item: DesignItem; name: string; tokens: string[] };
 export type Shades = { family: Family; shades: Shade[] };
 
 export const shadesOf = (items: DesignItem[], mode: string): Shades[] => {
   const merged = new Map<string, Shade>();
+  const prefix = sharedPrefixOf(items.map((item) => baseOf(item.token ?? item.value)));
   for (const item of items) {
     const token = item.token ?? item.value;
-    const key = `${baseOf(token)}|${valueIn(item, mode)}`;
+    const key = `${strip(baseOf(token), prefix)}|${valueIn(item, mode)}`;
     const seen = merged.get(key);
     if (seen) {
       seen.tokens.push(token);
       continue;
     }
-    merged.set(key, { item, name: nameOf(token), tokens: [token] });
+    merged.set(key, { item, name: nameOf(token, prefix), tokens: [token] });
   }
 
-  return FAMILY_ORDER.map((family) => ({ family, shades: [...merged.values()].filter((shade) => familyOf(baseOf(shade.tokens[0])) === family) })).filter((one) => one.shades.length);
+  return FAMILY_ORDER.map((family) => ({ family, shades: [...merged.values()].filter((shade) => familyOf(strip(baseOf(shade.tokens[0]), prefix)) === family) })).filter((one) => one.shades.length);
 };
 
 export const handLabel = (count: number): string => (count === 1 ? 'one colour is written by hand, use one of yours?' : `${count} colours are written by hand, use ones of yours?`);

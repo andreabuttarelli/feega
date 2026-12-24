@@ -4,7 +4,15 @@ export type Tab = { id: string; kind: SideTab; arg: string | null; title: string
 
 export type Entry = { key: string; label: string; hint?: string };
 
-export type Slugs = { pattern: string; examples: { path: string; label: string }[] };
+export type ListItem = { key: string; label: string };
+
+export type TabList = { name: string; items: ListItem[]; typed: boolean; extra: ListItem | null };
+
+export enum Pick {
+  Same = 'same',
+  New = 'new',
+  Typed = 'typed'
+}
 
 export type Saved = { tabs: Tab[]; active: string; closed: Tab[] };
 

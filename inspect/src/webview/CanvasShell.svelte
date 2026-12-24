@@ -33,6 +33,7 @@
   import { guardTouch, panStartsOn } from './canvas-touch';
   import { flickStep, velocityOf, type Sample as FlickSample, type Speed } from './canvas-flick';
   import { onDestroy, onMount, untrack } from 'svelte';
+  import { camera } from './camera-policy.svelte';
 
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
 
@@ -255,6 +256,9 @@
   }
 
   export function follow(point: Point, scale: number) {
+    if (camera.steady) {
+      return;
+    }
     const goal = cameraFor(view, viewport, point, scale);
     if (!goal) {
       return;
@@ -264,6 +268,9 @@
   }
 
   export function track(point: Point, scale: number) {
+    if (camera.steady) {
+      return;
+    }
     cancelAnimationFrame(glide);
     touched = true;
     view = trackView(view, viewport, point, scale);
@@ -329,10 +336,28 @@
     if (touched && !fitted && keeps && !untrack(() => keeps(view, viewport))) {
       touched = false;
     }
+    if (camera.steady) {
+      const first = !touched && !fitted && bounds.width > 0 && bounds.height > 0;
+      first && (view = fitView(startBounds ?? bounds, viewport, insets));
+      fitted = fitted || first || touched;
+      return;
+    }
     if (!touched && (!fitted || snapshots)) {
       view = fitView(startBounds ?? bounds, viewport, insets);
     }
     fitted = true;
+  });
+
+  let seenViewport = { w: 0, h: 0 };
+
+  $effect(() => {
+    const now = { w: viewport.w, h: viewport.h };
+    const was = seenViewport;
+    seenViewport = now;
+    if (!camera.steady || !fitted || was.w === 0 || was.h === 0 || now.w === 0 || now.h === 0) {
+      return;
+    }
+    untrack(() => (view = { ...view, x: view.x + (now.w - was.w) / 2, y: view.y + (now.h - was.h) / 2 }));
   });
 
   const taken: Record<string, Shot> = {};
