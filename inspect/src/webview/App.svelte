@@ -157,7 +157,8 @@
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
-  import { TABS } from './chat-registry.svelte';
+  import { Face, TABS, showFace } from './chat-registry.svelte';
+  import { Opens as FirstOpens, firstRun, firstRunDone } from './first-run.svelte';
   import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
   import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
@@ -4124,6 +4125,30 @@ import { canvasSurface } from './canvas-surface';
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
 
   const railPins = $derived(livePins(nav, { views: dataLists.views.map((v) => v.id), tables: dataLists.tables.map((t) => t.id), pages: listedPages.map((page) => page.route) }));
+  let firstRunStarted = false;
+
+  $effect(() => {
+    if (!chatLayout || !chatLead || firstRunStarted || !prefsHeard || firstRunDone(project || 'project')) {
+      return;
+    }
+    firstRunStarted = true;
+    const FIRST_OPEN: Record<FirstOpens, () => void> = {
+      [FirstOpens.Deck]: () => undefined,
+      [FirstOpens.Canvas]: () => pickSideTab(SideTab.Page),
+      [FirstOpens.OwnView]: () => undefined
+    };
+    firstRun.context = {
+      project: project || 'project',
+      findings: mismatch ? [`${mismatch}. Make them one`] : [],
+      examples: [...dataLists.tables.map((table) => `your ${table.title} table`), ...listedPages.filter((page) => !page.dynamic).map((page) => `the ${page.route} page`)].slice(0, 3),
+      newProjectOn: false,
+      ask: draftForAgent,
+      open: (opens) => FIRST_OPEN[opens](),
+      leave: () => ((firstRun.context = null), showFace(Face.Chat))
+    };
+    showFace(Face.FirstRun);
+  });
+
   const pinActive = $derived<NavTarget | null>(editorMode === EditorMode.Data && dataAt ? { kind: dataAt.kind === DataKind.Table ? NavTargetKind.Table : NavTargetKind.View, id: dataAt.id } : null);
 
   const writeNav = (next: Nav) => toHost({ kind: ToHost.NavWrite, nav: next });

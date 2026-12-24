@@ -28,7 +28,7 @@ function titlesOf(doc) {
     const text = textOf(title);
     const style = doc.defaultView.getComputedStyle(title);
 
-    return { src: sourceOf(title), words: text.split(' ').filter(Boolean).length, text: clipped(text), size: Math.round(parseFloat(style.fontSize)), weight: Number(style.fontWeight) };
+    return { src: sourceOf(title), words: text.split(' ').filter(Boolean).length, text: clipped(text), size: Math.round(parseFloat(style.fontSize)), weight: Number(style.fontWeight), color: style.color };
   });
 }
 
