@@ -47,7 +47,17 @@ export type ShowStep = {
   label?: string;
 };
 
-export type ShowRequest = { steps: ShowStep[]; why: string; source: ShowSource };
+export enum Outcome {
+  Done = 'done',
+  Offered = 'offered',
+  NotPossible = 'not-possible'
+}
+
+export type StepResult = { action: ShowAction; outcome: Outcome; note?: string };
+
+export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: ShowSource; askedAgoMs: number | null };
+
+export type Who = { source: ShowSource; askedAgoMs: number | null };
 
 export type Seeing = {
   tabs: { id: string; kind: string; title: string; mine: boolean }[];
@@ -78,10 +88,6 @@ export function parseSteps(raw: string | null): ShowStep[] {
   }
 }
 
-export function requestOf(query: URLSearchParams): ShowRequest {
-  return {
-    steps: parseSteps(query.get('steps')),
-    why: (query.get('why') ?? '').slice(0, 120),
-    source: query.get('chat') ? ShowSource.Feego : ShowSource.Outside
-  };
+export function requestOf(query: URLSearchParams, id: string, who: Who): ShowRequest {
+  return { id, steps: parseSteps(query.get('steps')), why: (query.get('why') ?? '').slice(0, 120), ...who };
 }

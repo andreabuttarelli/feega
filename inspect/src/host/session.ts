@@ -65,7 +65,9 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
-import type { Seeing } from '../agents/show-steps';
+import { ShowSource, type Seeing, type StepResult, type Who } from '../agents/show-steps';
+
+const SHOW_ANSWER_MS = 5000;
 import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { AgentEventKind } from './ai/agent-session';
 import { LayoutChoice, SettingKey, StylingChoice } from '../settings';
@@ -603,7 +605,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const agents = await withTeam(root, firstProvider(), team);
     const agent = slug ? agents.find((each) => each.slug === slug) : undefined;
 
-    return agent ? { slug: agent.slug, name: agent.name, prompt: rolePrompt(agent, agents), team: teamRoster(agents, agent.slug) } : null;
+    return agent ? { slug: agent.slug, name: agent.name, prompt: rolePrompt(agent, agents, seeingNow !== null), team: teamRoster(agents, agent.slug) } : null;
   };
 
   const worktreesAt = (project: string): Worktrees => {
@@ -772,6 +774,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     workspace: async (dir) => [await workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })), ARTIFACT_NOTE, checkpointsOn() ? TITLE_CLOSING : null].filter(Boolean).join('\n\n'),
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
+    showing: () => seeingNow !== null,
     archive: chatsOnDisk,
     skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
     mcp: async (chat, agent, onlyFeega) => {
@@ -2052,6 +2055,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let agentContext: string | null = null;
   let viewNow: ViewContext | null = null;
   let seeingNow: Seeing | null = null;
+  const askedAt = new Map<string, number>();
+  let lastAsk = 0;
+  const showAnswers = new Map<string, (results: StepResult[]) => void>();
+  const noteAsk = (chat: string | undefined) => {
+    lastAsk = Date.now();
+    chat && askedAt.set(chat, lastAsk);
+  };
+  async function whoAsks(chat: string | null): Promise<Who> {
+    const known = chat !== null && (await ai.nameOf(chat)) !== null;
+    const at = chat ? (askedAt.get(chat) ?? lastAsk) : 0;
+
+    return known && at > 0 ? { source: ShowSource.Feego, askedAgoMs: Date.now() - at } : { source: ShowSource.Outside, askedAgoMs: null };
+  }
   const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
   const designScore = scoreHost({
     audit: () => auditRecorded(root, withScore(impeccableAudit(root), pageGrader(__dirname))),
@@ -2106,7 +2122,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       props: propsBridge(root, (ask) => applyProps(ask, Gate.Apply)),
       ...(pluginList ? { plugins: { status: (name: string) => pluginList.status(name), check: (name: string) => pluginList.check(name), refresh: async () => (await pluginList.restart(), { ok: true }) } } : {}),
       point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) },
-      show: { show: (request) => void post({ kind: ToView.Show, request }), seeing: () => seeingNow }
+      show: {
+        who: whoAsks,
+        seeing: () => seeingNow,
+        show: (request) =>
+          new Promise((resolve) => {
+            showAnswers.set(request.id, resolve as (results: StepResult[]) => void);
+            void post({ kind: ToView.Show, request });
+            setTimeout(() => showAnswers.delete(request.id) && resolve(null), SHOW_ANSWER_MS);
+          })
+      }
     })
     ?.catch(() => null);
 
@@ -3017,6 +3042,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Context]: (m) => void (agentContext = m.text),
     [ToHost.Where]: (m) => void (viewNow = m.where),
     [ToHost.Seeing]: (m) => void (seeingNow = m.seeing),
+    [ToHost.ShowResult]: (m) => void (showAnswers.get(m.id)?.(m.results), showAnswers.delete(m.id)),
     [ToHost.Copy]: (m) => (m.text === MCP_COMMAND && usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Agents, outcome: 'completed', choice: ONBOARDING_MCP_CHOICE }), platform.copyText?.(m.text)),
     [ToHost.GitRefresh]: () => refreshGit(),
     [ToHost.GitCommit]: (m) => gitChanges.commit(m.message, m.scope, m.after),
@@ -3220,7 +3246,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
     [ToHost.Propose]: (m) => void (startedFromRequest || asks.propose(fixesOffer(m))),
     [ToHost.ConnectApp]: connectApp,
-    [ToHost.AiSend]: async (m) => (recentWords.push(m.text), recentWords.splice(0, Math.max(0, recentWords.length - 3)), await checkpointsNow.make(CheckpointReason.BigTurn), aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
+    [ToHost.AiSend]: async (m) => (noteAsk(m.chat), recentWords.push(m.text), recentWords.splice(0, Math.max(0, recentWords.length - 3)), await checkpointsNow.make(CheckpointReason.BigTurn), aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
     [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),
     [ToHost.AgentRunLeave]: () => entry.leave(),

@@ -9,7 +9,7 @@ import type { AgentDef } from './agents/agent-def';
 import type { AgentState } from './agents/agent-state';
 import type { FoundView } from './agents/agent-import/found';
 import type { AgentPoint } from './agents/agent-point';
-import type { Seeing, ShowRequest } from './agents/show-steps';
+import type { Seeing, ShowRequest, StepResult } from './agents/show-steps';
 import type { Welcome } from './welcome/welcome';
 import type { SetupAsk } from './host/welcome-host';
 import type { CanvasShotAsk } from './agents/canvas-shot';
@@ -704,6 +704,7 @@ export enum ToHost {
   ConnectApp = 'connect-app',
   Where = 'where',
   Seeing = 'seeing',
+  ShowResult = 'show-result',
   AiPickImage = 'ai-pick-image',
   AiImageGet = 'ai-image-get',
   AiCancel = 'ai-cancel',
@@ -1558,6 +1559,7 @@ export type HostMessage =
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.Seeing; seeing: Seeing }
+  | { kind: ToHost.ShowResult; id: string; results: StepResult[] }
   | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }
   | { kind: ToHost.ConnectApp; toolkit: string }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard }

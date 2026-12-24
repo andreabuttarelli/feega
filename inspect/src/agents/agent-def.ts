@@ -89,8 +89,8 @@ export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
   return { slug, name: fields.name, role: fields.role ?? '', provider: fields.provider || DEFAULT_PROVIDER, instructions: match[2].trim(), ...(face && { face }), ...(color && { color }), ...(fields.source && { source: fields.source }), ...(fields.synced && { synced: fields.synced }), ...(fields.note && { note: fields.note }), ...(state !== AgentState.Active && { state }) };
 }
 
-export function rolePrompt(agent: AgentDef, team: Teammate[] = []): string {
-  const base = `You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}\n\n${WORK_RULE}\n\n${POINT_RULE}\n\n${SHOW_RULE}`;
+export function rolePrompt(agent: AgentDef, team: Teammate[] = [], showing = false): string {
+  const base = [`You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}`, WORK_RULE, POINT_RULE, ...(showing ? [SHOW_RULE] : [])].join('\n\n');
   const roster = teamRoster(team, agent.slug);
 
   return roster ? `${base}\n\n${roster}` : base;

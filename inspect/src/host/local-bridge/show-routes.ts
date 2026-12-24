@@ -1,24 +1,31 @@
-import { requestOf, ShowAction, type Seeing, type ShowRequest } from '../../agents/show-steps';
+import { randomUUID } from 'node:crypto';
+import { requestOf, ShowAction, type Seeing, type ShowRequest, type StepResult, type Who } from '../../agents/show-steps';
 
-export type ShowState = { show: (request: ShowRequest) => void; seeing: () => Seeing | null };
+export type ShowState = {
+  who: (chat: string | null) => Promise<Who>;
+  show: (request: ShowRequest) => Promise<StepResult[] | null>;
+  seeing: () => Seeing | null;
+};
 
 const NO_STEPS = 'Give at least one step: open, focus, side, element, device, theme, language, play, stop, panel, close or now.';
-const NOT_OPEN = 'The Feega editor has not reported what it shows yet. Try again in a moment.';
+const NOT_HERE = 'This editor does not take view moves: only the chat layout does. Describe it in words instead.';
+const NO_ANSWER = 'Sent to the editor, which did not say what it did. Do not tell the user it was shown.';
 
 export const showRoutes = (state: ShowState): Record<string, (query: URLSearchParams) => Promise<unknown>> => ({
   '/show': async (query) => {
-    const request = requestOf(query);
+    const seeing = state.seeing();
+    if (!seeing) {
+      return { ok: false, error: NOT_HERE };
+    }
+    const request = requestOf(query, randomUUID(), await state.who(query.get('chat')));
     if (request.steps.length === 0) {
       return { ok: false, error: NO_STEPS };
     }
-    const asksNow = request.steps.every((step) => step.action === ShowAction.Now);
-    if (asksNow) {
-      const seeing = state.seeing();
-
-      return seeing ? { ok: true, seeing } : { ok: false, error: NOT_OPEN };
+    if (request.steps.every((step) => step.action === ShowAction.Now)) {
+      return { ok: true, seeing };
     }
-    state.show(request);
+    const results = await state.show(request);
 
-    return { ok: true, seeing: state.seeing() };
+    return results ? { ok: true, results, seeing: state.seeing() } : { ok: true, results: [], note: NO_ANSWER };
   }
 });

@@ -1,4 +1,4 @@
-import { ElementMode, ShowAction, ShowKind, ShowSource, type Seeing, type ShowRequest, type ShowStep } from '../agents/show-steps';
+import { ElementMode, Outcome, ShowAction, ShowKind, ShowSource, type Seeing, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
 import { ToHost, ToView } from '../messages';
 import { SideTab } from './chat-layout';
 import { DataKind } from './data-mode';
@@ -30,6 +30,7 @@ export const view = $state<{ offer: { text: string; request: ShowRequest } | nul
 
 const SETTING_KEY = 'feega.show.move.v1';
 const BACK_MS = 8000;
+const SAME_TURN_MS = 1000;
 const KIND_TAB: Record<ShowKind, SideTab | null> = {
   [ShowKind.Page]: SideTab.Page,
   [ShowKind.Board]: SideTab.Boards,
@@ -47,9 +48,8 @@ let before: Before | null = null;
 let backTimer: ReturnType<typeof setTimeout> | undefined;
 let mine: string[] = [];
 let openedThisTurn = 0;
-let turnAskedAt = 0;
-let applying = false;
-const at = { typing: 0, moved: 0, asked: 0 };
+let turnAt = 0;
+const at = { typing: 0, moved: 0 };
 let dragging = false;
 
 const ago = (stamp: number) => (stamp === 0 ? null : Date.now() - stamp);
@@ -60,10 +60,10 @@ const editable = (target: EventTarget | null) => {
   return !!element && (element.isContentEditable || ['INPUT', 'TEXTAREA'].includes(element.tagName));
 };
 
-const moment = (): Moment => ({
+const moment = (askedAgoMs: number | null): Moment => ({
   typingAgoMs: ago(at.typing),
   movedAgoMs: ago(at.moved),
-  askedAgoMs: ago(at.asked),
+  askedAgoMs,
   dragging,
   playing: playNav.active,
   handEditing: !!document.activeElement && (document.activeElement as HTMLElement).isContentEditable === true
@@ -74,8 +74,6 @@ function listen() {
     'keydown',
     (event) => {
       editable(event.target) && (at.typing = Date.now());
-      const sends = event.key === 'Enter' && !event.shiftKey && (event.target as HTMLElement | null)?.tagName === 'TEXTAREA';
-      sends && (at.asked = Date.now());
       (event.metaKey || event.ctrlKey) && event.key === '[' && view.back !== null && (event.preventDefault(), goBack());
     },
     true
@@ -84,7 +82,6 @@ function listen() {
     'pointerdown',
     (event) => {
       dragging = true;
-      (event.target as HTMLElement | null)?.closest('[data-testid=ai-send]') && (at.asked = Date.now());
       const tab = driver?.active();
       tab && view.fresh.includes(tab) && (event.target as HTMLElement | null)?.closest('.view') && (view.fresh = view.fresh.filter((id) => id !== tab));
     },
@@ -119,14 +116,13 @@ export function seeing(): Seeing | null {
   if (!driver) {
     return null;
   }
-  const now = driver.facts();
-  const busy = decide({ source: ShowSource.Feego, setting: MoveSetting.Always, moment: moment() }) === Say.Offer;
+  const busy = decide({ source: ShowSource.Feego, setting: MoveSetting.Always, moment: moment(null) }) === Say.Offer;
 
   return {
     tabs: driver.tabs().map((tab) => ({ id: tab.id, kind: tab.kind, title: tab.title, mine: mine.includes(tab.id) })),
     active: driver.active(),
     beside: driver.beside(),
-    ...now,
+    ...driver.facts(),
     busy
   };
 }
@@ -147,66 +143,87 @@ async function openStep(step: ShowStep): Promise<string | null> {
     return null;
   }
   const had = driver.tabs().map((tab) => tab.id);
-  if (turnAskedAt !== at.asked) {
-    turnAskedAt = at.asked;
-    openedThisTurn = 0;
-  }
-  const room = tabRoom(openedThisTurn);
   const reusable = mine.filter((id) => driver!.tabs().some((tab) => tab.id === id)).at(-1);
-  room === TabRoom.Reuse && reusable && driver.close(reusable);
+  tabRoom(openedThisTurn) === TabRoom.Reuse && reusable && driver.close(reusable);
   await driver.open(kind, entryOf(step));
-  const added = driver.tabs().find((tab) => !had.includes(tab.id) || tab.id === driver!.active());
-  const fresh = driver.tabs().filter((tab) => !had.includes(tab.id));
-  fresh.forEach((tab) => {
+  const added = driver.tabs().filter((tab) => !had.includes(tab.id));
+  added.forEach((tab) => {
     mine = [...mine, tab.id];
     view.fresh = [...view.fresh, tab.id];
     openedThisTurn += 1;
   });
   step.language && driver.language(step.language);
 
-  return added?.id ?? driver.active();
+  return added[0]?.id ?? driver.active();
 }
 
-async function run(step: ShowStep) {
+const done = (action: ShowAction, note?: string): StepResult => ({ action, outcome: Outcome.Done, ...(note && { note }) });
+const no = (action: ShowAction, note: string): StepResult => ({ action, outcome: Outcome.NotPossible, note });
+
+const LEFT_OUT: Partial<Record<ShowKind, string>> = {
+  [ShowKind.Flow]: 'opened the flows map; lighting a path is not possible yet'
+};
+
+async function run(step: ShowStep): Promise<StepResult> {
+  const action = step.action;
   if (!driver) {
-    return;
+    return no(action, 'the editor is not ready');
   }
-  const actions: Record<ShowAction, () => Promise<void> | void> = {
-    [ShowAction.Open]: async () => void (await openStep(step)),
-    [ShowAction.Focus]: async () => void (await openStep(step)),
+  const opens = step.kind ? KIND_TAB[step.kind] : null;
+  const missing = action === ShowAction.Open || action === ShowAction.Focus || action === ShowAction.Side;
+  if (missing && !opens) {
+    return no(action, 'this kind cannot be opened yet');
+  }
+  const actions: Record<ShowAction, () => Promise<StepResult> | StepResult> = {
+    [ShowAction.Open]: async () => ((await openStep(step)), done(action, step.kind && LEFT_OUT[step.kind])),
+    [ShowAction.Focus]: async () => ((await openStep(step)), done(action)),
     [ShowAction.Side]: async () => {
       const keep = driver!.active();
       const id = await openStep(step);
       driver!.activate(keep);
       id && id !== keep && driver!.split(id);
+
+      return id && id !== keep ? done(action) : no(action, 'it is the tab already shown, so there is nothing to put beside');
     },
-    [ShowAction.Element]: () => driver!.outline(step.route ?? driver!.facts().page ?? '/', step.selector ?? '', step.label ?? (step.mode === ElementMode.Select ? 'selected' : 'look here')),
-    [ShowAction.Device]: () => step.value && driver!.device(step.value),
-    [ShowAction.Theme]: () => step.value && driver!.theme(step.value),
-    [ShowAction.Language]: () => (step.value ?? step.language) && driver!.language((step.value ?? step.language)!),
-    [ShowAction.Play]: () => driver!.play(),
-    [ShowAction.Stop]: () => playNav.active && driver!.play(),
-    [ShowAction.Panel]: () => undefined,
-    [ShowAction.Close]: () => step.target && mine.includes(step.target) && driver!.close(step.target),
-    [ShowAction.Now]: () => undefined
+    [ShowAction.Element]: () => {
+      driver!.outline(step.route ?? driver!.facts().page ?? '/', step.selector ?? '', step.label ?? 'look here');
+
+      return done(action, step.mode === ElementMode.Select ? 'outlined; selecting is not possible yet' : undefined);
+    },
+    [ShowAction.Device]: () => (step.value ? (driver!.device(step.value), done(action)) : no(action, 'give the device in value')),
+    [ShowAction.Theme]: () => (step.value ? (driver!.theme(step.value), done(action)) : no(action, 'give the theme in value')),
+    [ShowAction.Language]: () => {
+      const code = step.value ?? step.language;
+
+      return code ? (driver!.language(code), done(action)) : no(action, 'give the language code in value');
+    },
+    [ShowAction.Play]: () => (driver!.play(), done(action)),
+    [ShowAction.Stop]: () => (playNav.active ? (driver!.play(), done(action)) : no(action, 'the page is not playing')),
+    [ShowAction.Panel]: () => no(action, 'panels cannot be switched yet'),
+    [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab Feego opened can be closed')),
+    [ShowAction.Now]: () => done(action)
   };
-  await actions[step.action]();
+
+  return actions[action]();
 }
 
-async function apply(request: ShowRequest) {
+async function apply(request: ShowRequest): Promise<StepResult[]> {
   if (!driver) {
-    return;
+    return [];
   }
   const now = driver.facts();
   before = { active: driver.active(), beside: driver.beside(), device: now.device, theme: now.theme, language: now.language };
-  applying = true;
+  const stamp = request.askedAgoMs === null ? 0 : Date.now() - request.askedAgoMs;
+  Math.abs(stamp - turnAt) > SAME_TURN_MS && ((turnAt = stamp), (openedThisTurn = 0));
+  const results: StepResult[] = [];
   for (const step of request.steps) {
-    await run(step);
+    results.push(await run(step));
   }
-  applying = false;
   view.back = 'back to where I was';
   clearTimeout(backTimer);
   backTimer = setTimeout(() => (view.back = null), BACK_MS);
+
+  return results;
 }
 
 export function goBack() {
@@ -238,17 +255,19 @@ export function wordsOf(request: ShowRequest): string {
   return request.why || [first?.kind, first?.target ?? first?.value].filter(Boolean).join(' ') || 'something';
 }
 
-function heard(request: ShowRequest) {
-  const asks = request.steps.every((step) => step.action === ShowAction.Now);
-  if (asks || !driver) {
+const offered = (request: ShowRequest): StepResult[] => request.steps.map((step) => ({ action: step.action, outcome: Outcome.Offered, note: 'offered with a button, not shown: the person is busy or the move needs their ok' }));
+
+async function heard(request: ShowRequest) {
+  if (!driver) {
     return;
   }
-  const say = decide({ source: request.source, setting: view.setting, moment: moment() });
+  const say = decide({ source: request.source, setting: view.setting, moment: moment(request.askedAgoMs) });
   if (say === Say.Move) {
-    void apply(request);
+    toHost({ kind: ToHost.ShowResult, id: request.id, results: await apply(request) });
     return;
   }
   view.offer = { text: wordsOf(request), request };
+  toHost({ kind: ToHost.ShowResult, id: request.id, results: offered(request) });
 }
 
 export function mountShow(next: ViewDriver) {
@@ -259,7 +278,7 @@ export function mountShow(next: ViewDriver) {
   }
   readSetting();
   listen();
-  fromHost((message) => message.kind === ToView.Show && heard(message.request));
+  fromHost((message) => message.kind === ToView.Show && void heard(message.request));
   let sent = '';
   $effect.root(() => {
     $effect(() => {

@@ -173,6 +173,7 @@ export type AiChatDeps = {
   reviewSkills?: () => void;
   skills?: (agent: AcpId, project: string) => Promise<string | null>;
   memory?: (slug: string | null) => Promise<string | null>;
+  showing?: () => boolean;
   archive?: ChatArchive;
   alerts: AlertSink;
   phone?: (event: PushEvent) => void;
@@ -1217,7 +1218,7 @@ export function aiChat(deps: AiChatDeps) {
   const latestOf = (slug: string): Chat | undefined => [...chats.values()].filter((c) => c.record.slug === slug).sort((a, b) => b.record.updatedAt - a.record.updatedAt)[0];
 
   async function hired(def: AgentDef, agents: AgentDef[]): Promise<Chat | string> {
-    const chat = created(def.provider as AcpId, { slug: def.slug, prompt: rolePrompt(def, agents), team: teamRoster(agents, def.slug) });
+    const chat = created(def.provider as AcpId, { slug: def.slug, prompt: rolePrompt(def, agents, deps.showing?.() === true), team: teamRoster(agents, def.slug) });
     if (!(await connect(chat))) {
       chats.delete(chat.record.id);
       switcher.forget(chat.record.id);
@@ -1231,7 +1232,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   function quiet(def: AgentDef, agents: AgentDef[]): Chat {
-    const chat = created(def.provider as AcpId, { slug: def.slug, prompt: rolePrompt(def, agents), team: teamRoster(agents, def.slug) });
+    const chat = created(def.provider as AcpId, { slug: def.slug, prompt: rolePrompt(def, agents, deps.showing?.() === true), team: teamRoster(agents, def.slug) });
     chat.opening = false;
 
     return chat;
