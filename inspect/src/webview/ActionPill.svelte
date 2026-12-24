@@ -91,7 +91,7 @@
   .pill {
     position: absolute;
     bottom: 18px;
-    left: 50%;
+    left: var(--pill-x, 50%);
     z-index: 100;
     display: flex;
     align-items: center;

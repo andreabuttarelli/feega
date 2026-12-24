@@ -189,6 +189,9 @@
   import { firstStep, nextStep } from './swipes/choice-stub';
   import { ColumnWidth, SideTab, Skin, inChatLayout, skinOf } from './chat-layout';
   import ChatShell from './ChatShell.svelte';
+  import ViewLine from './ViewLine.svelte';
+  import { backHeard, checkpointsHeard, titleHeard, undoneHeard } from './checkpoints.svelte';
+  import { mountShow } from './view-actions.svelte';
   import { ProblemAction as StartAction, type StartProblem } from '../host/start-problem';
   import { countOf as alertsCountOf } from './canvas-alerts';
   import { Piece, SHELL, Zone } from './shell-plan';
@@ -303,7 +306,8 @@
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
-  import SharePanel, { type SharePanelProps } from './SharePanel.svelte';
+  import SharePanel from './SharePanel.svelte';
+  import type { SharePanelProps } from './share-panel-props';
   import PhoneDialog from './PhoneDialog.svelte';
   import { PhoneState } from '../host/phone-port';
   import PublishButton from './PublishButton.svelte';
@@ -1812,6 +1816,53 @@ import { canvasSurface } from './canvas-surface';
       open ? activateWork(open) : void openWork(SideTab.Page, { key: route, label: route });
     },
     widen: () => toggleWide()
+  });
+
+  async function pointOut(selector: string): Promise<Pick | null> {
+    const found = await bridge.find(selector);
+    if (!found) {
+      return null;
+    }
+    bridge.reveal(found.source);
+    clearTimeout(flashTimer);
+    agentFlash = { rect: found.rect, id: `show-${Date.now()}` };
+    flashTimer = setTimeout(() => (agentFlash = null), AGENT_FLASH_MS);
+
+    return found;
+  }
+
+  mountShow({
+    tabs: () => workTabs,
+    active: () => workTab,
+    beside: () => splitTab,
+    open: openWork,
+    activate: (id) => {
+      const tab = workTabs.find((one) => one.id === id);
+      tab && activateWork(tab);
+    },
+    split: (id) => (id ? splitWork(id) : (splitTab = null)),
+    close: closeWork,
+    device: pickDevice,
+    theme: chooseTheme,
+    language: pickLocale,
+    outline: async (_route, selector) => (await pointOut(selector)) !== null,
+    select: async (_route, selector) => {
+      const found = await pointOut(selector);
+      found && ((picked = found), select(found.source));
+
+      return found !== null;
+    },
+    compare: async () => {
+      if (!mainTarget) {
+        return false;
+      }
+      await openCompare(mainTarget);
+
+      return true;
+    },
+    known: (route) => route === '/' || listedPages.some((page) => page.route === route || page.examples.some((example) => example.path === route)),
+    play: () => pageCommand.play++,
+    facts: () => ({ page: route, device: pageCommand.device?.size ?? null, theme: themeName, language: localeNow, selection: picked?.name ?? null })
   });
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
@@ -4129,6 +4180,10 @@ import { canvasSurface } from './canvas-surface';
     },
     [ToView.Server]: (m) => ((startProblem = m.problem ?? null), (server = m.state), (restarting = restarting ? m.state !== ServerState.Stopped : m.state === ServerState.Restarting), (serverReason = m.reason ?? ''), (serverReach = m.reach ?? ServerReach.Any), (serverInfo = m.info ?? serverInfo)),
     [ToView.Logs]: logsHeard,
+    [ToView.Checkpoints]: checkpointsHeard,
+    [ToView.TitleUpdated]: titleHeard,
+    [ToView.CheckpointBack]: backHeard,
+    [ToView.ChangeUndone]: undoneHeard,
     [ToView.Phase]: (m) => (phase = m.text),
     [ToView.Reload]: () => reloadAfterRestart(),
     [ToView.PageCreated]: (m) => go(m.route),
@@ -5452,6 +5507,15 @@ import { canvasSurface } from './canvas-surface';
 
   const fixStart = (problem: StartProblem) => START_FIX[problem.action.do](problem);
 
+  const SHOW_LOGS = { label: 'show logs', run: () => openLogs(true) };
+  const TRY_AGAIN = { label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) };
+
+  const startHelp = $derived.by(() => {
+    const known = startProblem;
+
+    return known ? { line: known.sentence, fix: { label: known.action.label, run: () => fixStart(known) } } : { line: 'the project does not start.', fix: TRY_AGAIN };
+  });
+
   function syncAsk(id: string, ask: Parameters<typeof askFromApp> | null) {
     untrack(() => (ask ? askFromApp(...ask) : withdrawAsk(id)));
   }
@@ -5466,11 +5530,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    const text = startProblem?.sentence ?? 'the project does not start.';
-    const showLogs = { label: 'show logs', run: () => openLogs(true) };
-    const first = startProblem ? { label: startProblem.action.label, run: () => startProblem && fixStart(startProblem) } : { label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) };
-    const actions = startProblem?.action.do === StartAction.Logs ? [showLogs] : [first, showLogs];
-    syncAsk('server', chatLayout && server === ServerState.Stopped ? [{ id: 'server', text, actions, dismiss: { label: 'not now', run: () => undefined } }] : null);
+    syncAsk('server', chatLayout && url && server === ServerState.Stopped ? [{ id: 'server', text: startHelp.line, actions: [startHelp.fix, SHOW_LOGS].filter((one, at, all) => all.findIndex((other) => other.label === one.label) === at), dismiss: { label: 'not now', run: () => undefined } }] : null);
   });
 
   $effect(() => {
@@ -6731,6 +6791,10 @@ import { canvasSurface } from './canvas-surface';
     }
     if (isFlowsKey(e) && !typing(e) && !editing) {
       e.preventDefault();
+      if (chatLayout) {
+        void openWork(SideTab.Map, null);
+        return;
+      }
       pickSwitch(editorMode === EditorMode.Flows ? SwitchMode.Design : SwitchMode.Flows);
       return;
     }
@@ -7052,7 +7116,7 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </div>
 
-      {#if !url}
+      {#if !url && !chatLayout}
         <div class="server-card" data-testid="server-card" data-state={server}>
           <p class="server-label"><span class="server-dot-inline {serverLook(server).dot}"></span>{serverLook(server).label}</p>
           {#if phase}<p class="server-phase">{phase}</p>{/if}
@@ -7265,6 +7329,15 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet workArea()}
+  {#if !url && sideTab === SideTab.Page}
+    <div class="tab-view" data-testid="project-start">
+      {#if server === ServerState.Stopped}
+        <EmptyState line={startHelp.line} action={startHelp.fix.label} onaction={startHelp.fix.run}>{#if startHelp.fix.label !== SHOW_LOGS.label}<button type="button" class="link" data-testid="project-start-logs" onclick={SHOW_LOGS.run}>show logs</button>{/if}</EmptyState>
+      {:else}
+        <EmptyState line={loadingTextOf({ phase, server }).toLowerCase()} testid="project-starting" />
+      {/if}
+    </div>
+  {/if}
   {@render centreBody()}
     {#if TABS[sideTab].view && !(sideTab === SideTab.Studio && studio.editing)}
       {@const TabView = TABS[sideTab].view!}
@@ -7311,14 +7384,14 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet pill()}
-    {#if noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
-    {#if !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill pieces={SHELL.zones[Zone.Pill]} bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} {mode} onmode={chooseTool} lead={sideTab === SideTab.Boards ? boardLead : undefined} />{/if}
+    <div class="over-pill">{#if noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}{#if !pillMenu}<ViewLine />{/if}</div>
+    {#if url && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill pieces={SHELL.zones[Zone.Pill]} bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} {mode} onmode={chooseTool} lead={sideTab === SideTab.Boards ? boardLead : undefined} />{/if}
 {/snippet}
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
 {#if deskNow.state?.updateReady}<button type="button" class="desk-update" data-testid="desk-update" onclick={() => deskBridge?.act(DeskAct.InstallUpdate)}>update ready, restart</button>{/if}
-<ChatShell plan={SHELL} width={columnWidth} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} tabs={chatTabs} {pill} {dialogs} />
+<ChatShell split={splitKind !== null} plan={SHELL} width={columnWidth} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} tabs={chatTabs} {pill} {dialogs} />
 {:else}
 <AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}

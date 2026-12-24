@@ -13,7 +13,6 @@
   import { TABS } from './chat-registry.svelte';
   import { holdOpen } from './open-panels';
   import { view } from './view-actions.svelte';
-  import ViewLine from './ViewLine.svelte';
   import { Piece } from './shell-plan';
   import { studio } from './studio-state.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
@@ -172,7 +171,6 @@
 </script>
 
 <svelte:window onkeydown={keys} />
-<ViewLine />
 
 <div class="bar" data-testid="tab-bar">
   <div class="wt-strip" role="group" aria-label="Open views">

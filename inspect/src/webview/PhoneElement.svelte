@@ -97,6 +97,7 @@
   let height = $state(0);
   let lifted = $state(0);
   let draft = $state('');
+  const COLUMN_TILES = 3;
   let sheetEl = $state<HTMLElement | null>(null);
 
   const key = $derived(sourceText(pick.source));
@@ -299,7 +300,7 @@
       {/if}
 
       {#if open === null}
-        <div class="tiles" style:grid-template-columns={`repeat(${Math.ceil(tiles.length / 2)}, minmax(0, 1fr))`} data-testid="phone-tiles">
+        <div class="tiles" style:grid-template-columns={`repeat(${column ? COLUMN_TILES : Math.ceil(tiles.length / 2)}, minmax(0, 1fr))`} data-testid="phone-tiles">
           {#each tilesShown as tile (tile)}
             <button type="button" class="tile" data-testid={`phone-tile-${tile}`} onclick={() => tapTile(tile)}>
               {#if tile === Tile.Colour}

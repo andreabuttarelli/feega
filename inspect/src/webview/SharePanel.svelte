@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { SharePanelProps } from './share-panel-props';
   import { onDestroy, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
@@ -24,30 +25,6 @@
   import { CopyState, PopoverState, copyFlash, popoverOf } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
-
-  export type SharePanelProps = {
-    look?: ShareLook;
-    testid?: string | null;
-    share: ShareView | null;
-    account: AccountState;
-    pairing: { state: PhoneState; link?: string; phones: PhoneRow[] } | null;
-    canInvite: boolean;
-    roles: readonly OrgRole[];
-    invited: readonly InviteResult[] | null;
-    teams: readonly Team[];
-    onchooseteam: (id: string) => void;
-    onmanageteam: () => void;
-    anchor?: HTMLElement | null;
-    onshow: () => void;
-    onpair: () => void;
-    onpairremove: (id: string) => void;
-    onstart: (name: string) => Promise<unknown>;
-    onstop: () => Promise<unknown>;
-    onkick: (userId: string) => void;
-    onrole: (userId: string, role: VisitorRole) => void;
-    oninvite: (emails: string, role: string) => void;
-    onsignin: () => void;
-  };
 
   let { look = ShareLook.Label, testid = 'share-button', share, account, pairing, canInvite, roles, invited, teams, onchooseteam, onmanageteam, anchor = $bindable(null), onshow, onpair, onpairremove, onstart, onstop, onkick, onrole, oninvite, onsignin }: SharePanelProps = $props();
 

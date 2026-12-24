@@ -10,12 +10,13 @@
     page: Snippet;
     pageHidden: boolean;
     thumbing: boolean;
+    split: boolean;
     tabs: Snippet;
     pill: Snippet;
     dialogs: Snippet;
   };
 
-  let { plan, pieces, width, page, pageHidden, thumbing, tabs, pill, dialogs }: Props = $props();
+  let { plan, pieces, width, page, pageHidden, thumbing, split, tabs, pill, dialogs }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragged = $state<number | null>(null);
@@ -45,7 +46,7 @@
   {@render zone(Zone.Column)}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}></div>
   {@render tabs()}
-  <section class="chat-stage" data-testid="chat-stage">
+  <section class="chat-stage" class:split data-testid="chat-stage">
     <div class="chat-page" class:hidden={pageHidden} class:thumbing>{@render page()}</div>
     {@render zone(Zone.Stage)}
     {@render pill()}
@@ -95,6 +96,10 @@
     overflow: hidden;
     border-radius: 22px;
     background: var(--cl-stage);
+  }
+
+  .chat-stage.split {
+    --pill-x: 25%;
   }
 
   .chat-page {

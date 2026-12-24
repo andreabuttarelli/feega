@@ -4,7 +4,8 @@ import { encode } from 'uqr';
 import { OrgRoleName } from '../../../src/lib/org-roles';
 import { PhoneState } from '../host/phone-port';
 import { AccountState, ShareState, ToView } from '../messages';
-import SharePanel, { type SharePanelProps } from './SharePanel.svelte';
+import SharePanel from './SharePanel.svelte';
+import type { SharePanelProps } from './share-panel-props';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -17,8 +18,8 @@ afterEach(() => {
 const LINK = 'https://share.example.test/s/stub';
 const CODE = 'https://oh.example.test/pair#stub.code.token';
 
-const liveShare = { kind: ToView.Share, state: ShareState.Live, available: true, name: 'site', visibility: 'link', orgSharing: false, linkSharing: true, teamUrl: '', upgradeUrl: '', url: LINK, visitors: [{ userId: 'u1', name: 'Ada', role: 'viewer' }], notice: false } as const;
-const idleShare = { ...liveShare, state: ShareState.Idle, url: undefined, visitors: [] } as const;
+const liveShare: NonNullable<SharePanelProps['share']> = { kind: ToView.Share, state: ShareState.Live, available: true, name: 'site', visibility: 'link', orgSharing: false, linkSharing: true, teamUrl: '', upgradeUrl: '', url: LINK, visitors: [{ userId: 'u1', name: 'Ada', role: 'viewer' }], notice: false };
+const idleShare: NonNullable<SharePanelProps['share']> = { ...liveShare, state: ShareState.Idle, url: undefined, visitors: [] };
 
 function panel(props: Partial<SharePanelProps> = {}) {
   const calls = { start: vi.fn(async () => undefined), stop: vi.fn(async () => undefined), invite: vi.fn(), role: vi.fn(), kick: vi.fn(), pair: vi.fn(), pairRemove: vi.fn(), choose: vi.fn(), manage: vi.fn() };
