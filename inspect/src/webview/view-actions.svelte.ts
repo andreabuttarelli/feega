@@ -21,8 +21,8 @@ export type ViewDriver = {
   device: (size: string) => void;
   theme: (name: string) => void;
   language: (code: string) => void;
-  outline: (route: string, selector: string, label: string) => Promise<boolean>;
-  select: (route: string, selector: string) => Promise<boolean>;
+  outline: (route: string, selector: string, size: string | null, ms: number) => Promise<boolean>;
+  select: (route: string, selector: string, size: string | null) => Promise<boolean>;
   compare?: () => Promise<boolean>;
   known?: (route: string) => boolean;
   play: () => void;
@@ -36,6 +36,7 @@ export const view = $state<{ offer: { text: string; request: ShowRequest } | nul
 const SETTING_KEY = 'feega.show.move.v1';
 const BACK_MS = 8000;
 const ELEMENT_WAIT_MS = 3000;
+const OUTLINE_MS = 4000;
 
 const within = (wait: Promise<boolean>): Promise<boolean> => Promise.race([wait, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ELEMENT_WAIT_MS))]);
 const SAME_TURN_MS = 1000;
@@ -204,7 +205,7 @@ async function run(step: ShowStep): Promise<StepResult> {
     },
     [ShowAction.Element]: async () => {
       const route = step.route ?? driver!.facts().page ?? '/';
-      const shown = step.mode === ElementMode.Select ? await within(driver!.select(route, step.selector ?? '')) : await within(driver!.outline(route, step.selector ?? '', step.label ?? 'look here'));
+      const shown = step.mode === ElementMode.Select ? await within(driver!.select(route, step.selector ?? '', step.value ?? null)) : await within(driver!.outline(route, step.selector ?? '', step.value ?? null, OUTLINE_MS));
 
       return shown ? done(action) : no(action, `could not find ${step.selector} in the page shown (${route}) within ${ELEMENT_WAIT_MS / 1000} s`);
     },

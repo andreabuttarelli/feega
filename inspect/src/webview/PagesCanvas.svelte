@@ -466,7 +466,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => ((devices = toggleDevice(devices, route, size)), planLayout());
-  let shell = $state<{ locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean; fitStart: () => void; returnTo: (kept: CanvasView | null) => void }>();
+  let shell = $state<{ whereIs: (selector: string, keyPrefix: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean; fitStart: () => void; returnTo: (kept: CanvasView | null) => void }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -510,6 +510,18 @@
 
   export function locate(selector: string) {
     return shell?.locate(selector) ?? Promise.resolve(null);
+  }
+
+  export function whereIs(selector: string, keyPrefix: string) {
+    return shell?.whereIs(selector, keyPrefix) ?? Promise.resolve(null);
+  }
+
+  export async function pickSelector(selector: string, keyPrefix = ''): Promise<boolean> {
+    const card = picks.list[0]?.card ?? (focus === null ? cardFrames.find((frame) => frame.key.startsWith(keyPrefix))?.key : focusKey());
+    const found = card ? await bridge.find(card, selector) : null;
+    found && card && picks.adopt([{ card, pick: found }]);
+
+    return found !== null;
   }
 
   export function shotWorld(): ShotWorld {

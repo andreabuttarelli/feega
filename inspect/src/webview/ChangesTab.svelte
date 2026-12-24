@@ -1,104 +1,165 @@
 <script lang="ts">
-  import type { ChangeRow, FileDiff } from '../messages';
-  import DiffView from './DiffView.svelte';
+  import { onMount } from 'svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ChangesStage from './ChangesStage.svelte';
   import EmptyState from './EmptyState.svelte';
-  import { filesOf, plural, titleOf } from './changes-tab';
+  import { byLine, sectionsOf } from './changes-log';
+  import { checkpoints } from './checkpoints.svelte';
+  import { toHost } from './host';
   import { visual } from './visual-state.svelte';
-  import { cropChange } from './swipes/crop-change';
+  import { ToHost, type ChangeEntryRow } from '../messages';
 
-  type Props = { changes: ChangeRow[]; onundo: (ids: number[]) => void; onpublish: () => void; onvisual: (id: number) => void };
-
-  let { changes, onundo, onpublish, onvisual }: Props = $props();
-
+  const NARROW_PX = 640;
+  const REFRESH_MS = 3000;
+  const THUMBS_ASKED = 12;
   const PNG_PREFIX = 'data:image/png;base64,';
-  let framed = $state<Record<number, { before: string; after: string } | null>>({});
+  const TODAY = 'today';
 
-  function show(path: string, ids: number[]) {
-    open = open === path ? null : path;
-    if (open === null) {
-      return;
-    }
-    for (const id of ids) {
-      visual.shots[id] === undefined && onvisual(id);
-    }
+  let width = $state(0);
+  let picked = $state<string | null>(null);
+  let codeOf = $state<string | null>(null);
+
+  const narrow = $derived(width > 0 && width < NARROW_PX);
+  const sections = $derived(sectionsOf(checkpoints.list, checkpoints.entries));
+  const current = $derived(checkpoints.entries.find((one) => one.id === picked) ?? null);
+  const showStage = $derived(current !== null);
+  const showList = $derived(!narrow || !showStage);
+
+  const ask = (entry: ChangeEntryRow) => entry.shotIds.slice(0, 1).forEach((id) => visual.shots[id] === undefined && toHost({ kind: ToHost.VisualGet, change: id }));
+
+  const pairOf = (entry: ChangeEntryRow) => {
+    const id = entry.shotIds[0];
+
+    return id === undefined ? null : visual.shots[id];
+  };
+
+  const thumbOf = (entry: ChangeEntryRow) => {
+    const after = pairOf(entry)?.after;
+
+    return after ? `${PNG_PREFIX}${after}` : null;
+  };
+
+  const whenOf = (at: number) => {
+    const day = new Date(at);
+    const time = day.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const same = day.toDateString() === new Date().toDateString();
+
+    return same ? `${TODAY}, ${time}` : `${day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`;
+  };
+
+  function open(entry: ChangeEntryRow) {
+    picked = entry.id;
+    ask(entry);
   }
 
   $effect(() => {
-    for (const [id, pair] of Object.entries(visual.shots)) {
-      if (!pair?.before || !pair.after || framed[Number(id)] !== undefined) {
-        continue;
-      }
-      framed[Number(id)] = null;
-      void cropChange(pair.before, pair.after).then((one) => (framed[Number(id)] = one)).catch(() => undefined);
-    }
+    checkpoints.entries.slice(0, THUMBS_ASKED).forEach(ask);
   });
 
-  const pictureOf = (ids: number[]) => {
-    const id = ids.find((one) => visual.shots[one]?.before && visual.shots[one]?.after);
-    if (id === undefined) {
-      return null;
-    }
-    const pair = visual.shots[id]!;
+  onMount(() => {
+    const ask = () => toHost({ kind: ToHost.Checkpoints });
+    ask();
+    const timer = setInterval(ask, REFRESH_MS);
 
-    return framed[id] ?? { before: `${PNG_PREFIX}${pair.before}`, after: `${PNG_PREFIX}${pair.after}` };
-  };
-
-  let open = $state<string | null>(null);
-
-  const files = $derived(filesOf(changes));
-
-  const diffsOf = (path: string): FileDiff[] => changes.flatMap((change) => (change.diffs ?? []).filter((diff) => diff.path === path));
+    return () => clearInterval(timer);
+  });
 </script>
 
-<section class="tab" data-testid="changes-tab-view">
-  <header>
-    <div class="titles">
-      <h1>changes</h1>
-      {#if files.length}<p>{plural(files.length)} since the last publish</p>{/if}
-    </div>
-    {#if files.length}<button type="button" class="publish" data-testid="changes-publish" onclick={onpublish}>publish</button>{/if}
-  </header>
-  {#if files.length}
-    <ul>
-      {#each files as file (file.path)}
-        <li>
-          <div class="row">
-            <button type="button" class="name" title={file.path} data-testid="changes-file" aria-expanded={open === file.path} onclick={() => show(file.path, file.ids)}>{titleOf(file)}</button>
-            <span class="who">{file.who}</span>
-            <button type="button" class="undo" data-testid="changes-undo" onclick={() => onundo(file.ids)}>undo this</button>
+<section class="tab" bind:clientWidth={width} data-testid="changes-tab-view">
+  {#if showList}
+    <div class="list" data-testid="changes-list">
+      <header>
+        <h1>changes</h1>
+        {#if checkpoints.possible}<button type="button" class="fm-row now" data-testid="checkpoint-now" onclick={() => toHost({ kind: ToHost.CheckpointNow })}>save a checkpoint</button>{/if}
+      </header>
+
+      {#if checkpoints.said}
+        <p class="said" data-testid="changes-said">
+          {checkpoints.said.text}
+          {#if checkpoints.said.undo}{@const undo = checkpoints.said.undo}<button type="button" class="link" data-testid="changes-said-undo" onclick={() => toHost({ kind: ToHost.CheckpointBack, ref: undo })}>undo</button>{/if}
+        </p>
+      {/if}
+
+      {#if !checkpoints.possible && checkpoints.say}
+        <p class="said" data-testid="changes-say">{checkpoints.say}</p>
+      {/if}
+
+      {#each sections as section (section.key)}
+        <div class="point" data-testid="checkpoint">
+          <div class="head">
+            <b data-testid="checkpoint-title">{section.checkpoint?.title ?? 'since the last checkpoint'}</b>
+            <span class="when">{section.checkpoint ? whenOf(section.checkpoint.at) : 'now'}</span>
+            {#if section.checkpoint}{@const ref = section.checkpoint.ref}<button type="button" class="link" data-testid="checkpoint-back" onclick={() => toHost({ kind: ToHost.CheckpointBack, ref })}>go back here</button>{/if}
           </div>
-          {#if open === file.path}
-            {@const picture = pictureOf(file.ids)}
-            {#if picture}
-              <div class="pair" data-testid="changes-pictures"><figure><img src={picture.before} alt="before" /><figcaption>before</figcaption></figure><figure><img src={picture.after} alt="after" /><figcaption>after</figcaption></figure></div>
-            {/if}
-            <div class="diff"><DiffView diffs={diffsOf(file.path)} /></div>
-          {/if}
-        </li>
+          {#if section.checkpoint?.line}<p class="line">{section.checkpoint.line}</p>{/if}
+
+          {#each section.entries as entry (entry.id)}
+            {@const thumb = thumbOf(entry)}
+            <div class="fm-row change" class:on={picked === entry.id} data-testid="change-row">
+              <button type="button" class="what" data-testid="change-open" onclick={() => open(entry)}>
+                {#if thumb}<img src={thumb} alt="" />{/if}
+                <span class="words">
+                  <b data-testid="change-title">{entry.title}</b>
+                  <span>{byLine(entry)}</span>
+                  {#if entry.line}<span>{entry.line}</span>{/if}
+                </span>
+              </button>
+              {#if entry.undo}<button type="button" class="link" data-testid="change-undo" onclick={() => toHost({ kind: ToHost.ChangeUndoOne, id: entry.id })}>undo this</button>{/if}
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <EmptyState line="nothing changed yet" testid="changes-empty" />
       {/each}
-    </ul>
-  {:else}
-    <EmptyState line="nothing changed since you published" />
+    </div>
+  {/if}
+
+  {#if showStage && current}
+    <div class="right">
+      {#if narrow}<button type="button" class="fm-row back" data-testid="changes-back" onclick={() => (picked = null)}><ArrowLeft size={16} /><span>changes</span></button>{/if}
+      <ChangesStage pair={pairOf(current)} title={current.title} />
+      <button type="button" class="fm-row code" aria-expanded={codeOf === current.id} data-testid="changes-code" onclick={() => (codeOf = codeOf === current.id ? null : current.id)}>code</button>
+      {#if codeOf === current.id}<pre class="files" data-testid="changes-files">{current.files.join('\n')}</pre>{/if}
+    </div>
+  {:else if !narrow && sections.length}
+    <div class="right hint"><EmptyState line="pick a change to see it before and after" /></div>
   {/if}
 </section>
 
 <style>
   .tab {
     display: flex;
-    flex-direction: column;
     height: 100%;
-    overflow: auto;
-    background: var(--sh-panel);
+    min-width: 0;
+    background: var(--sh-stage);
     color: var(--ui-text);
-    font-size: var(--sh-t16);
+    font-size: var(--sh-text);
+  }
+
+  .list {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--sh-gap);
+    width: min(360px, 100%);
+    padding: var(--sh-pad-l);
+    overflow: auto;
+  }
+
+  .tab:has(.right) .list {
+    border-right: 1px solid var(--sh-hover);
+  }
+
+  .list:only-child {
+    flex: 1;
+    width: 100%;
   }
 
   header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 56px 24px 24px;
+    gap: var(--sh-gap);
   }
 
   h1 {
@@ -108,107 +169,141 @@
     letter-spacing: -0.045em;
   }
 
-  p {
-    margin: 6px 0 0;
-    color: var(--ui-text-2);
-    font-size: var(--sh-t15);
-  }
-
-  .publish {
-    height: var(--sh-h44);
-    padding: 0 24px;
-    border: 0;
-    border-radius: var(--sh-r-card);
-    background: var(--sh-warm);
-    color: #fff;
-    font: inherit;
-    font-size: var(--sh-t15);
-    cursor: pointer;
-  }
-
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0;
-    padding: 0 24px 48px;
-    list-style: none;
-  }
-
-  li {
-    border-radius: 18px;
+  .now {
+    width: auto;
     background: var(--sh-card);
   }
 
-  .row {
-    display: flex;
-    align-items: center;
-    min-height: var(--sh-h48);
-    padding: 0 8px 0 20px;
+  .said {
+    margin: 0;
+    color: var(--ui-text-2);
+    font-size: var(--sh-small);
   }
 
-  .name {
+  .point {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: var(--sh-pad);
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sh-gap);
+    padding: 0 var(--sh-row-pad);
+  }
+
+  .head b {
     flex: 1;
     min-width: 0;
-    min-height: var(--sh-h48);
-    padding: 0;
-    overflow: hidden;
+    font-weight: 600;
+  }
+
+  .when,
+  .line {
+    color: var(--ui-text-3);
+    font-size: var(--sh-small);
+  }
+
+  .line {
+    margin: 0;
+    padding: 0 var(--sh-row-pad);
+  }
+
+  .link {
+    padding: 0 var(--sh-gap);
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: var(--sh-small);
+    cursor: pointer;
+  }
+
+  .link:hover {
+    color: var(--sh-warm);
+  }
+
+  .change {
+    gap: var(--sh-gap);
+    padding-right: var(--sh-gap);
+  }
+
+  .change.on {
+    background: var(--sh-hover);
+  }
+
+  .what {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--sh-row-gap);
+    min-width: 0;
+    padding: var(--sh-gap) 0;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
     text-align: left;
+    cursor: pointer;
+  }
+
+  .what img {
+    flex: none;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
+    border-radius: var(--sh-r-row);
+    background: var(--sh-panel);
+    object-fit: cover;
+  }
+
+  .words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .words b {
+    font-weight: 500;
+  }
+
+  .words span {
+    overflow: hidden;
+    color: var(--ui-text-3);
+    font-size: var(--sh-small);
     text-overflow: ellipsis;
     white-space: nowrap;
-    cursor: pointer;
   }
 
-  .who {
-    padding: 0 8px;
-    color: var(--ui-text-3);
-    font-size: var(--sh-t14);
+  .right {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding-bottom: var(--sh-pad);
+    overflow: auto;
   }
 
-  .pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    padding: 0 20px 16px;
+  .hint {
+    justify-content: center;
   }
 
-  figure {
-    margin: 0;
+  .back,
+  .code {
+    flex: none;
+    width: auto;
+    margin: 0 var(--sh-pad-l);
+    color: var(--ui-text-2);
   }
 
-  img {
-    display: block;
-    width: 100%;
-    border-radius: 12px;
+  .files {
+    margin: 0 var(--sh-pad-l);
+    padding: var(--sh-pad);
+    border-radius: var(--sh-r-row);
     background: var(--sh-panel);
-  }
-
-  figcaption {
-    margin-top: 6px;
-    color: var(--ui-text-3);
-    font-size: var(--sh-t13);
-  }
-
-  .undo {
-    padding: 0 12px;
-    border: 0;
-    background: none;
-    color: var(--ui-text-3);
-    font: inherit;
-    font-size: var(--sh-t14);
-    cursor: pointer;
-  }
-
-  .undo:hover {
-    color: var(--ui-text);
-  }
-
-  .diff {
-    padding: 0 12px 16px;
-    overflow-x: auto;
+    color: var(--ui-text-2);
+    font-size: var(--sh-small);
   }
 </style>
