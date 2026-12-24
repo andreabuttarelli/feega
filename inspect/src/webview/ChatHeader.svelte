@@ -4,6 +4,9 @@
   import PersonFace from './PersonFace.svelte';
   import { Badge } from './agent-badge';
   import { Doer, type Folder } from './who-working';
+  import { Face, showFace } from './chat-registry.svelte';
+  import { count, start } from './swipes/swipe-deck.svelte';
+  import { onMount } from 'svelte';
 
   type Props = { project: string; folders: Folder[]; account: string };
 
@@ -18,6 +21,7 @@
 
   let { project, folders, account }: Props = $props();
   let open = $state(false);
+  onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
   const faces = $derived(working.slice(0, FACES_SHOWN));
@@ -25,6 +29,7 @@
 
 <header class="head" data-testid="chat-header">
   <h1>{project}<ChevronDown size={18} /></h1>
+  {#if count() > 1}<button type="button" class="waiting" data-testid="swipes-count" aria-label="{count()} waiting" onclick={() => showFace(Face.Swipes)}>{count()}</button>{/if}
   {#if working.length}
     <button type="button" class="faces" aria-label="Who is working" aria-expanded={open} data-testid="who-faces" onclick={() => (open = !open)}>
       {#each faces as folder (folder.key)}
@@ -116,5 +121,21 @@
   .pop b {
     color: var(--ui-text);
     font-weight: 600;
+  }
+
+  .waiting {
+    margin-right: auto;
+    margin-left: 10px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 999px;
+    background: #ff5100;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
   }
 </style>
