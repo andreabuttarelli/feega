@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { isDashboardText, parseDashboard, type Dashboard } from './dashboard-spec';
+import type { TabIcon } from './view-icon';
 
 export const VIEWS_DIR = '.feega/views';
 export const HISTORY_KEPT = 20;
@@ -14,7 +15,7 @@ const VIEW_FILE = '.json';
 const SAFE_ID = /^[A-Za-z0-9][\w-]*$/;
 const JSON_INDENT = 2;
 
-export type DashboardRow = { id: string; title: string; description: string; blocks: number; problem?: string; page?: true; autoUpdate?: boolean };
+export type DashboardRow = { id: string; title: string; description: string; icon?: TabIcon; blocks: number; problem?: string; page?: true; autoUpdate?: boolean };
 
 export type Saved = { ok: true; id: string } | { ok: false; problem: string };
 export type Version = { version: number; title: string; cards: number; at: number };
@@ -38,7 +39,7 @@ export function dashboardStore(root: string) {
         }
         const parsed = parseDashboard(text);
 
-        return parsed.ok ? { id, title: parsed.dashboard.title, description: parsed.dashboard.description, blocks: parsed.dashboard.blocks.length, ...(parsed.dashboard.page && { page: true as const, autoUpdate: parsed.dashboard.autoUpdate }) } : { id, title: id, description: '', blocks: 0, problem: parsed.problem };
+        return parsed.ok ? { id, title: parsed.dashboard.title, description: parsed.dashboard.description, ...(parsed.dashboard.icon && { icon: parsed.dashboard.icon }), blocks: parsed.dashboard.blocks.length, ...(parsed.dashboard.page && { page: true as const, autoUpdate: parsed.dashboard.autoUpdate }) } : { id, title: id, description: '', blocks: 0, problem: parsed.problem };
       })
     );
 
@@ -59,6 +60,15 @@ export function dashboardStore(root: string) {
     const parsed = parseDashboard(text);
 
     return parsed.ok ? { ok: true, dashboard: parsed.dashboard } : { ok: false, problem: parsed.problem };
+  }
+
+  async function raw(id: string): Promise<{ ok: true; spec: unknown } | { ok: false; problem: string }> {
+    const text = SAFE_ID.test(id) ? await textOf(id) : null;
+    if (text === null || !isDashboardText(text)) {
+      return missing(id);
+    }
+
+    return { ok: true, spec: JSON.parse(text) };
   }
 
   async function save(id: string, raw: unknown): Promise<Saved> {
@@ -166,5 +176,5 @@ export function dashboardStore(root: string) {
     return save(id, { ...(JSON.parse(text) as Record<string, unknown>), autoUpdate: on });
   }
 
-  return { list, has, read, save, remove, setAutoUpdate, versions, revert, stateOf, setState };
+  return { list, has, read, raw, save, remove, setAutoUpdate, versions, revert, stateOf, setState };
 }

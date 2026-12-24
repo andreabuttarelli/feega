@@ -3144,6 +3144,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PageShare]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageUnshare]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.PageAuto]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ViewEdit]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ViewState]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ViewVersions]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ViewRevert]: (m) => dataNow.handle(m, audienceOf(m)),
+    [ToHost.ViewRemove]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ContentProbe]: async (m) => post({ kind: ToView.ContentProbed, id: m.id, probe: await agencyNow().probe(m.at, m.instances, m.locale, m.rendered) }),
     [ToHost.TranslationsList]: async (m) => post({ kind: ToView.Translations, table: await translationTable(root, m.locale) }),
     [ToHost.TranslationWrite]: async (m) => {

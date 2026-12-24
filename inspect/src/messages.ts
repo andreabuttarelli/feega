@@ -55,7 +55,8 @@ import type { Layout, Project } from './host/workspace-model';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
 import type { FnOp } from './host/data/fn-spec';
 import type { DashboardResult } from './host/data/dashboard-run';
-import type { DashboardRow } from './host/data/dashboard-store';
+import type { DashboardRow, Version as ViewVersion } from './host/data/dashboard-store';
+import type { ViewEdit } from './host/data/view-edit';
 import type { ControlState } from './host/data/dashboard-controls';
 import type { Ignored as NavIgnored, Nav } from './host/nav/nav-spec';
 import type { ExternalShot } from './host/external-shot';
@@ -619,6 +620,11 @@ export enum ToHost {
   PageShare = 'page-share',
   PageUnshare = 'page-unshare',
   PageAuto = 'page-auto',
+  ViewEdit = 'view-edit',
+  ViewState = 'view-state',
+  ViewVersions = 'view-versions',
+  ViewRevert = 'view-revert',
+  ViewRemove = 'view-remove',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
   LocaleList = 'locale-list',
@@ -1239,6 +1245,9 @@ export enum ToView {
   DashboardList = 'dashboard-list',
   NavState = 'nav-state',
   DashboardResult = 'dashboard-result',
+  ViewEdited = 'view-edited',
+  ViewVersionList = 'view-version-list',
+  ViewGone = 'view-gone',
   ActionPreview = 'action-preview',
   ActionDone = 'action-done',
   DataWritten = 'data-written',
@@ -1508,6 +1517,11 @@ export type HostMessage =
   | { kind: ToHost.PageShare; id: string; html: string }
   | { kind: ToHost.PageUnshare; id: string }
   | { kind: ToHost.PageAuto; id: string; on: boolean }
+  | { kind: ToHost.ViewEdit; id: string; edit: ViewEdit }
+  | { kind: ToHost.ViewState; id: string; key: string; value: unknown }
+  | { kind: ToHost.ViewVersions; id: string }
+  | { kind: ToHost.ViewRevert; id: string; version: number }
+  | { kind: ToHost.ViewRemove; id: string }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
@@ -1763,6 +1777,9 @@ export type ViewMessage =
   | { kind: ToView.DashboardList; dashboards: DashboardRow[] }
   | { kind: ToView.NavState; nav: Nav; ignored: NavIgnored[]; problem?: string }
   | { kind: ToView.DashboardResult; result: DashboardResult }
+  | { kind: ToView.ViewEdited; id: string; edit: ViewEdit; ok: boolean; problem?: string; removed?: Record<string, unknown> }
+  | { kind: ToView.ViewVersionList; id: string; versions: ViewVersion[] }
+  | { kind: ToView.ViewGone; id: string }
   | { kind: ToView.ActionPreview; token: string; id: string; block: number; label: string; target: string; payload: unknown; enabled: boolean; muteFn?: string }
   | { kind: ToView.ActionDone; id: string; block: number; ok: boolean; message: string }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }

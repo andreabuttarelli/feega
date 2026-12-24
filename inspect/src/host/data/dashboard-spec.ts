@@ -6,6 +6,7 @@ import { FileFormat } from './data-model';
 import { parseAnyAction, parseFnSource, parseFunctions, parseWritable, readsOf, type AnyAction, type FnConfig, type FnSource, type Writable } from './fn-spec';
 import { parseRemote, type Remote } from './remote-spec';
 import { BlockSourceKind, insideRepository } from './spec-kit';
+import { tabIconOf, type TabIcon } from './view-icon';
 import { INTERACTIVE_HEIGHT, INTERACTIVE_PART_MAX, INTERACTIVE_SOURCES_MAX } from './interactive-limits';
 
 export { BlockSourceKind };
@@ -83,11 +84,11 @@ export type Block =
   | (Layout & { kind: BlockKind.Markdown; text?: string; path?: string })
   | (Layout & { kind: BlockKind.Button; label: string; action: AnyAction })
   | (Layout & { kind: BlockKind.Form; fields: Field[]; submit: string; action: AnyAction })
-  | (Layout & { kind: BlockKind.Interactive; html: string; css?: string; js?: string; sources?: Record<string, BlockSource>; height?: number });
+  | (Layout & { kind: BlockKind.Interactive; id?: string; html: string; css?: string; js?: string; sources?: Record<string, BlockSource>; height?: number });
 
 export const PAGE_KIND = 'page';
 
-export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[]; functions?: FnConfig; page?: true; autoUpdate?: boolean };
+export type Dashboard = { title: string; description: string; icon?: TabIcon; controls: ControlsSpec | null; blocks: Block[]; functions?: FnConfig; page?: true; autoUpdate?: boolean };
 
 export type ParsedDashboard = { ok: true; dashboard: Dashboard } | { ok: false; problem: string };
 
@@ -426,7 +427,12 @@ function parseInteractive(raw: Raw, at: string, layout: Layout): Parsed<Block> {
     return bad(`${at}.height must be a whole number from ${INTERACTIVE_HEIGHT.min} to ${INTERACTIVE_HEIGHT.max}`);
   }
 
-  return { ok: true, value: { kind: BlockKind.Interactive, ...layout, html, ...(css && { css }), ...(js && { js }), ...(sources.value && { sources: sources.value }), ...(height !== undefined && { height: height as number }) } };
+  const key = text(raw, 'id');
+  if (key && !SOURCE_NAME.test(key)) {
+    return bad(`${at}.id must be a short word, for example calc`);
+  }
+
+  return { ok: true, value: { kind: BlockKind.Interactive, ...layout, ...(key && { id: key }), html, ...(css && { css }), ...(js && { js }), ...(sources.value && { sources: sources.value }), ...(height !== undefined && { height: height as number }) } };
 }
 
 function parseBlock(raw: unknown, index: number): Parsed<Block> {
@@ -521,7 +527,7 @@ export function parseDashboard(textual: string): ParsedDashboard {
     return bad(`blocks[${unread}].source.fn must be list or named in functions.read. Only read functions load data`);
   }
 
-  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', controls: controls.value, blocks, ...(functions.value && { functions: functions.value }), ...(raw.kind === PAGE_KIND && { page: true as const, autoUpdate: raw.autoUpdate === true }) } };
+  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', ...(tabIconOf(raw.icon) && { icon: tabIconOf(raw.icon) }), controls: controls.value, blocks, ...(functions.value && { functions: functions.value }), ...(raw.kind === PAGE_KIND && { page: true as const, autoUpdate: raw.autoUpdate === true }) } };
 }
 
 export const isDashboardText = (textual: string): boolean => {
