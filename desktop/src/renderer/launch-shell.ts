@@ -4,7 +4,7 @@ import { abbreviations } from '../../../inspect/src/webview/project-menu';
 import { ICON_CLOUD, ICON_FOLDER_OPEN, ICON_NEW, ICON_USER, LOGO_FEEGA, LOGO_FIGMA, LOGO_PENPOT } from './launch-icons';
 import { ACTIONS, candidatesOf, type ActionPorts } from './launch-actions';
 import { agentBrief, parseAgentReply } from './agent-reply';
-import { ActionId, matchIntent, type Step } from './intent';
+import { matchIntent, type Step } from './intent';
 import { Source } from '../../../packages/home-ui/src/new-project/model';
 import { NodeStatus, type RecentInfo, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
@@ -29,6 +29,7 @@ export type LaunchPorts = {
   checkNode: () => void;
   queueAsk: (tab: string, text: string) => void;
   forget: (dir: string) => void;
+  leave: () => void;
   act: ActionPorts;
   askAgent?: (text: string, brief: ReturnType<typeof agentBrief>) => Promise<string | null>;
   switchTab: (tab: string) => void;
@@ -39,6 +40,7 @@ export type LaunchPorts = {
 type Line = { from: 'feego' | 'you'; text: string };
 
 const RECENTS_SHOWN = 4;
+const UNANSWERED = 'I could not answer that right now. say "open" and a project name, tell me an idea, or paste a link.';
 const STAGE_WIDTH = 300;
 const TICK_MS = 100;
 const SECOND_MS = 1000;
@@ -143,7 +145,7 @@ const stageOf = (title: string, line: string) => {
 
 const MANY_FROM = 2;
 
-const rail = (state: ShellState, ports: LaunchPorts) => {
+export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   const letters = abbreviations(state.tabs.map((tab) => tab.name));
   const tiles =
     state.tabs.length >= MANY_FROM
@@ -197,8 +199,7 @@ const converse = async (state: ShellState, ports: LaunchPorts, text: string, log
     say(log, reply.text);
     return;
   }
-  say(log, 'no agent is connected to answer that. pick a project instead.');
-  pickRows(log, ports, candidates.slice(0, RECENTS_SHOWN).map((one) => ({ action: ActionId.OpenProject, arg: one.key, label: one.name, follow: '' })));
+  say(log, UNANSWERED);
 };
 
 const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situation, ports: LaunchPorts): HTMLElement[] => {
@@ -303,7 +304,7 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
       const chat = el('section', { class: 'launch-chat' }, header, el('div', { class: 'launch-scroll' }, ...sayings(state, tab, situation, ports), log), form);
       const top = el('div', { class: 'launch-top' });
 
-      return el('div', { class: 'launch' }, rail(state, ports), chat, top, stageOf(titleOf(state, tab, situation), stageLine(situation, tab)));
+      return el('div', { class: 'launch' }, launchRail(state, ports), chat, top, stageOf(titleOf(state, tab, situation), stageLine(situation, tab)));
     },
     patch: (root) => {
       flush(state, ports);

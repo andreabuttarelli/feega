@@ -4,6 +4,8 @@ import { openAcpAgent } from '../../../../inspect/src/host/ai/acp-session';
 import { looksFor } from '../../../../packages/home-ui/src/new-project/scripted';
 import { agentLink } from './agent-link';
 import { agentTurn, type AgentTurn } from './agent-turn';
+import { ASK_TIMEOUT_MS, askPrompt } from './ask-prompt';
+import { Channel } from '../types';
 import { builder } from './builder';
 import { registerNewProject, type NewProjectPush } from './ipc';
 import { lookMaker } from './look-maker';
@@ -24,6 +26,16 @@ export function newProjectHost({ env, catalog, open, handle, push }: NewProjectH
   const link = agentLink(env);
 
   const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
+
+  handle(Channel.AskAgent, async (_event, brief: never, text: never) => {
+    try {
+      const launch = await link.launch();
+
+      return await agentTurn({ open: openAcpAgent, launch, timeoutMs: ASK_TIMEOUT_MS })(askPrompt(brief, text), new AbortController().signal);
+    } catch {
+      return null;
+    }
+  });
 
   registerNewProject(handle, {
     maker: lookMaker({ turn, clean: (request) => looksFor(request.text, FIRST_LOOK)[FIRST_LOOK] }),

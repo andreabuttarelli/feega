@@ -21,6 +21,7 @@ import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
 import { launchView, type LaunchPorts } from './launch-shell';
+import { productView } from './product-shell';
 import { ICON_HOME } from './nav-icons';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
@@ -74,6 +75,7 @@ type Bridge = {
   newProject?: HostBridge;
   queueAsk: (id: string, text: string) => Promise<void>;
   cloneRepo: (url: string) => Promise<void>;
+  askAgent: (text: string, brief: unknown) => Promise<string | null>;
   forgetRecent: (dir: string) => Promise<void>;
   newAppSwitch: (on: boolean) => void;
   onRoute: (listener: (route: string) => void) => void;
@@ -643,7 +645,14 @@ const announceFlow = (state: ShellState) => {
   }
 };
 
-const newProjectView = (state: ShellState): View => (newFlowOn(state) && !legacyForm ? inShell(state, flowOf(state).view(), NavItem.Projects) : legacyNewProjectView(state));
+const newProjectView = (state: ShellState): View => {
+  if (!newFlowOn(state) || legacyForm) {
+    return legacyNewProjectView(state);
+  }
+  const flow = flowOf(state);
+
+  return inChatLayout(state.editor) ? productView(state, launchPorts, flow, flow.view()) : inShell(state, flow.view(), NavItem.Projects);
+};
 
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
 
@@ -724,6 +733,8 @@ const launchPorts: LaunchPorts = {
   checkNode: () => void bridge.checkNode(),
   queueAsk: (tab, text) => void bridge.queueAsk(tab, text),
   forget: (dir) => void bridge.forgetRecent(dir),
+  leave: () => showRoute(Route.Home),
+  askAgent: (text, brief) => bridge.askAgent(text, brief),
   act: {
     pickFolder: () => void bridge.pickFolder(),
     openDir: (dir, follow) => void bridge.openDir(dir, follow),
@@ -815,7 +826,7 @@ const stripOf = (state: ShellState, chat: boolean) => {
   if (!chat) {
     return;
   }
-  const away = route !== Route.Home;
+  const away = route !== Route.Home && route !== Route.NewProject;
   const back = el('button', { class: 'back', text: '‹  back', on: () => (showRoute(Route.Home), lastTab && void bridge.activate(lastTab)) });
   const strip = el('div', {}, ...(away ? [back] : []));
   strip.id = 'strip';

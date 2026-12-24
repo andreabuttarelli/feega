@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld('feega', {
     onEvent: (listener: (message: NewProjectPush) => void) => ipcRenderer.on(Channel.NewProjectEvent, (_event, message: NewProjectPush) => listener(message))
   },
   queueAsk: (id: string, text: string) => call(Channel.QueueAsk, id, text),
+  askAgent: (text: string, brief: unknown) => call(Channel.AskAgent, brief, text),
   cloneRepo: (url: string) => call(Channel.CloneRepo, url),
   forgetRecent: (dir: string) => call(Channel.ForgetRecent, dir),
   newAppSwitch: (on: boolean) => ipcRenderer.send(Channel.NewAppSwitch, on),

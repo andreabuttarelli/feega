@@ -22,7 +22,7 @@ export type FlowDeps = {
   leave: () => void;
 };
 
-export type Flow = { view: () => View; state: () => State; pick: (source: Source, link?: string) => void; start: (request: string) => void };
+export type Flow = { view: () => View; state: () => State; watch: (listener: () => void) => void; pick: (source: Source, link?: string) => void; start: (request: string) => void };
 
 const FLOW_KEY = 'new-project-flow';
 
@@ -41,6 +41,7 @@ export function createFlow(deps: FlowDeps): Flow {
   let looks: LooksView = { changing: null, opened: null };
   let link = '';
   let root: HTMLElement | null = null;
+  const listeners: Array<() => void> = [];
   let run = 0;
   let controller = new AbortController();
 
@@ -56,6 +57,7 @@ export function createFlow(deps: FlowDeps): Flow {
       root = null;
     }
     root?.replaceChildren(screen());
+    listeners.forEach((listener) => listener());
   };
 
   const apply = (action: Action) => {
@@ -248,6 +250,7 @@ export function createFlow(deps: FlowDeps): Flow {
 
   return {
     state: () => state,
+    watch: (listener) => void listeners.push(listener),
     pick: (source, link = '') => {
       handlers.source(source);
       link && handlers.link(link);

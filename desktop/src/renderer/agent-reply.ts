@@ -13,7 +13,7 @@ export const agentBrief = (candidates: Candidate[]) => ({ actions: AGENT_ACTIONS
 export const parseAgentReply = (raw: string, candidates: Candidate[]): AgentReply | null => {
   let data: unknown;
   try {
-    data = JSON.parse(raw);
+    data = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
   } catch {
     return null;
   }
