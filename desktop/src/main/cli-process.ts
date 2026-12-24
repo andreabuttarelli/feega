@@ -10,10 +10,12 @@ import { cliEnv, type EnvOptions } from './cli-env';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
 
-const EDITOR_READY = /editor ready on (https?:\/\/\S+)/;
+const EDITOR_URL = /editor (?:up|ready) on (https?:\/\/\S+)/;
 const PREVIEW_OF = /preview of (https?:\/\/\S+) on (https?:\/\/\S+)/;
 const GRACE_MS = 4000;
 const TAIL_LINES = 4;
+
+export const editorUrlIn = (line: string) => EDITOR_URL.exec(line)?.[1];
 
 export type HostExit = { code: number | null; signal: string | null };
 
@@ -80,6 +82,7 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
   const lines: string[] = [];
   let exited = false;
   let buffer = '';
+  let urlHeard = false;
 
   const take = (chunk: Buffer) => {
     buffer += chunk.toString('utf8');
@@ -97,8 +100,9 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
 
       lines.push(line);
       events.onLine(line);
-      const url = EDITOR_READY.exec(line)?.[1];
-      if (url) {
+      const url = editorUrlIn(line);
+      if (url && !urlHeard) {
+        urlHeard = true;
         events.onUrl(url);
       }
       const preview = PREVIEW_OF.exec(line);

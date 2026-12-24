@@ -6,7 +6,7 @@ import { basename, join, relative, sep } from 'node:path';
 import type { ViewMessage } from '../../inspect/src/messages';
 import { feegaHome } from '../../inspect/src/host/feega-home';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
-import { readyLine } from './ready-line';
+import { readyLine, upLine } from './ready-line';
 import { hostHealth } from './host-health';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
 import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
@@ -496,6 +496,7 @@ async function main(): Promise<number> {
     session = editing;
 
     say(`feega: editing ${root}`);
+    say(upLine(editor.url));
     const siteOf = async () => {
       say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
       const result = await (args.url ? editing.attachUrl(args.url) : editing.start());
