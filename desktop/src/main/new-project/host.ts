@@ -2,10 +2,12 @@ import { nodePorts } from '../../../../cli/lib/scaffold/node-ports';
 import type { Catalog } from '../../../../packages/library/src/catalog';
 import { openAcpAgent } from '../../../../inspect/src/host/ai/acp-session';
 import { looksFor } from '../../../../packages/home-ui/src/new-project/scripted';
+import { canSignIn, signIn } from './agent-auth';
 import { agentLink } from './agent-link';
-import { agentTurn, type AgentTurn } from './agent-turn';
+import { agentTurn, reasonOf, type AgentTurn } from './agent-turn';
 import { ASK_TIMEOUT_MS, askPrompt } from './ask-prompt';
-import { Channel } from '../types';
+import { Channel, type AskOutcome } from '../types';
+import { FailReason } from '../../../../packages/home-ui/src/new-project/model';
 import { builder } from './builder';
 import { registerNewProject, type NewProjectPush } from './ipc';
 import { lookMaker } from './look-maker';
@@ -28,14 +30,22 @@ export function newProjectHost({ env, catalog, open, handle, push, preferred }: 
 
   const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
 
-  handle(Channel.AskAgent, async (_event, brief: never, text: never) => {
+  handle(Channel.AskAgent, async (_event, brief: never, text: never): Promise<AskOutcome> => {
     try {
       const launch = await link.launch();
 
-      return await agentTurn({ open: openAcpAgent, launch, timeoutMs: ASK_TIMEOUT_MS })(askPrompt(brief, text), new AbortController().signal);
-    } catch {
-      return null;
+      return { kind: 'reply', text: await agentTurn({ open: openAcpAgent, launch, timeoutMs: ASK_TIMEOUT_MS })(askPrompt(brief, text), new AbortController().signal) };
+    } catch (error) {
+      const agent = link.installed().find((one) => one.id === link.connected());
+
+      return reasonOf(error) === FailReason.NotSignedIn && agent ? { kind: 'signed-out', label: agent.label } : { kind: 'none' };
     }
+  });
+
+  handle(Channel.SignInAgent, async () => {
+    const id = link.connected();
+
+    return id !== null && canSignIn(id) && (await signIn(id, env));
   });
 
   registerNewProject(handle, {

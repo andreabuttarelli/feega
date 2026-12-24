@@ -29,7 +29,7 @@ const openKey = (ports: ActionPorts, step: Step) => {
 };
 
 export const ACTIONS: Record<ActionId, Action> = {
-  [ActionId.OpenProject]: { line: (step) => `opening ${step.label}${step.follow ? ', then your next ask goes in as a draft' : ''}`, run: openKey },
+  [ActionId.OpenProject]: { line: (step) => `opening ${step.label}${step.follow ? ', then I send your ask' : ''}`, run: openKey },
   [ActionId.OpenFolder]: { line: (step) => (step.arg ? `opening ${step.arg}` : 'choose the folder'), run: (ports, step) => (step.arg ? ports.openDir(step.arg, '') : ports.pickFolder()) },
   [ActionId.NewProduct]: { line: () => 'starting a new product with your idea', run: (ports, step) => ports.newProduct(step.arg) },
   [ActionId.BringFigma]: { line: (step) => (step.arg ? 'reading your Figma file' : 'bring in a Figma design'), run: (ports, step) => ports.importDesign(Source.Figma, step.arg) },

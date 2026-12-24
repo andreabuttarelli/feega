@@ -6,7 +6,9 @@ import { ACTIONS, candidatesOf, type ActionPorts } from './launch-actions';
 import { agentBrief, parseAgentReply } from './agent-reply';
 import { matchIntent, type Candidate, type Step } from './intent';
 import { Source } from '../../../packages/home-ui/src/new-project/model';
-import { NodeStatus, type RecentInfo, type ShellState, type TabInfo, TabStatus } from '../main/types';
+import { markOf } from './agent-mark';
+import { remember, threadShown, type Line } from './thread';
+import { NodeStatus, type AskOutcome, type RecentInfo, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
 export enum Situation {
   Opening = 'opening',
@@ -34,16 +36,15 @@ export type LaunchPorts = {
   threadNow: (lines: Line[]) => void;
   chooseAgent: (id: string) => void;
   act: ActionPorts;
-  askAgent?: (text: string, brief: ReturnType<typeof agentBrief>) => Promise<string | null>;
+  askAgent?: (text: string, brief: ReturnType<typeof agentBrief>) => Promise<AskOutcome>;
+  signInAgent: () => Promise<boolean>;
   switchTab: (tab: string) => void;
   signOut: () => void;
   newProduct: (text: string) => void;
 };
 
-type Line = { from: 'feego' | 'you'; text: string };
-
 const RECENTS_SHOWN = 4;
-const NO_AGENT_INSTALLED = 'no coding agent found on this computer. install Claude Code or Codex and I can think with it.';
+const NO_ANSWER: AskOutcome = { kind: 'none' };
 const UNANSWERED = 'I could not answer that right now. say "open" and a project name, tell me an idea, or paste a link.';
 const STAGE_WIDTH = 300;
 const TICK_MS = 100;
@@ -75,27 +76,19 @@ export const situationOf = (state: ShellState, tab: TabInfo | undefined): Situat
 };
 
 const held: string[] = [];
-const thread: Line[] = [];
 
-export const rememberLine = (from: Line['from'], text: string) => void thread.push({ from, text });
+export const rememberLine = (from: Line['from'], text: string) => void remember(from, text);
 
-export const threadBubbles = () => thread.map(bubble);
-
-export const threadLines = (): Line[] => (thread.some((line) => line.from === 'you') ? thread.map((line) => ({ ...line })) : []);
-
-export const takeThread = (): Line[] => {
-  const lines = threadLines();
-  thread.splice(0);
-
-  return lines;
-};
+export const threadBubbles = () => threadShown().map(bubble);
 
 const bubble = (line: Line) => el('div', { class: `bubble ${line.from}`, text: line.text });
 
-const composerWith = (input: HTMLInputElement, send: () => void) => {
+const composerWith = (input: HTMLInputElement, send: () => void, onFace?: () => void) => {
   const arrow = el('button', { class: 'send', html: ARROW, title: 'send' });
   input.addEventListener('input', () => arrow.classList.toggle('ready', input.value.trim().length > 0));
-  const form = el('form', { class: 'launch-composer' }, el('span', { class: 'face' }), input, arrow);
+  const face = onFace ? el('button', { class: 'face', title: 'who I think with', on: onFace }) : el('span', { class: 'face' });
+  face.setAttribute('type', 'button');
+  const form = el('form', { class: 'launch-composer' }, face, input, arrow);
   form.addEventListener('submit', (event) => (event.preventDefault(), send()));
 
   return form;
@@ -202,10 +195,11 @@ export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   return el('nav', { class: 'launch-rail' }, el('div', { class: 'logo', html: LOGO_FEEGA }), el('div', { class: 'tiles' }, ...tiles, ...add), face);
 };
 
+const toEnd = (log: HTMLElement) => log.lastElementChild?.scrollIntoView({ block: 'end' });
+
 const say = (log: HTMLElement, text: string) => {
-  const line: Line = { from: 'feego', text };
-  thread.push(line);
-  log.append(bubble(line));
+  log.append(bubble(remember('feego', text)));
+  toEnd(log);
 };
 
 const run = (log: HTMLElement, ports: LaunchPorts, step: Step) => {
@@ -218,20 +212,53 @@ const pickRows = (log: HTMLElement, ports: LaunchPorts, steps: Step[]) => {
   log.append(el('div', { class: 'recents' }, ...rows));
 };
 
-const offerAgents = (state: ShellState, ports: LaunchPorts, text: string, log: HTMLElement) => {
-  if (state.agents.length === 0) {
-    say(log, NO_AGENT_INSTALLED);
+const CREDITS_ID = 'feega';
+const CREDITS_LABEL = 'Feega credits';
+const MORE_LABEL = 'more';
+
+let agentPicked: string | null = null;
+
+enum Retry {
+  Allowed = 'allowed',
+  Spent = 'spent'
+}
+
+const agentRow = (mark: HTMLElement, label: string, on: () => void, hint = '') =>
+  el('button', { class: 'row pick', on }, mark, el('span', { class: 'name', text: label }), el('span', { class: 'when', text: hint }));
+
+const chooseAgent = (ports: LaunchPorts, agent: { id: string; label: string }, text: string | null, state: ShellState, log: HTMLElement) => {
+  agentPicked = agent.id;
+  ports.chooseAgent(agent.id);
+  say(log, `${agent.label}. I will use it from now on.`);
+  if (text !== null) {
+    void askAgent(ports, text, candidatesOf(state), log, Retry.Allowed);
+  }
+};
+
+const chooseCredits = (ports: LaunchPorts, state: ShellState, log: HTMLElement) => {
+  if (!state.email) {
+    say(log, 'sign in to Feega first, then choose the credits again.');
+    ports.signIn();
     return;
   }
-  say(log, 'who should I think with?');
-  const rows = state.agents.map((agent) =>
-    el('button', { class: 'row pick', on: () => {
-      ports.chooseAgent(agent.id);
-      say(log, `${agent.label}. I will use it from now on.`);
-      void askAgent(ports, text, candidatesOf(state), log);
-    } }, el('span', { class: 'ico', html: ICON_USER }), el('span', { class: 'name', text: agent.label }))
-  );
+  agentPicked = CREDITS_ID;
+  ports.chooseAgent(CREDITS_ID);
+  say(log, `${CREDITS_LABEL}. I will use them inside your projects.`);
+};
+
+const sayMore = (state: ShellState, log: HTMLElement) => {
+  say(log, 'install one in a terminal and I will find it by myself. these work with me:');
+  log.append(el('div', { class: 'recents' }, ...state.moreAgents.map((agent) => el('div', { class: 'row gone' }, markOf(agent.id, agent.label), el('span', { class: 'name', text: agent.label }), el('span', { class: 'when', text: agent.install })))));
+  toEnd(log);
+};
+
+const offerAgents = (state: ShellState, ports: LaunchPorts, text: string | null, log: HTMLElement) => {
+  say(log, state.agents.length === 0 ? 'no coding agent found on this computer. who should I think with?' : 'who should I think with?');
+  const rows = state.agents.map((agent) => agentRow(markOf(agent.id, agent.label), agent.label, () => chooseAgent(ports, agent, text, state, log)));
+  rows.push(agentRow(markOf(CREDITS_ID, CREDITS_LABEL), CREDITS_LABEL, () => chooseCredits(ports, state, log), state.email ? '' : 'sign in'));
+  rows.push(agentRow(el('span', { class: 'mark initial', text: '+' }), MORE_LABEL, () => sayMore(state, log)));
   log.append(el('div', { class: 'recents' }, ...rows));
+  toEnd(log);
 };
 
 const converse = async (state: ShellState, ports: LaunchPorts, text: string, log: HTMLElement) => {
@@ -246,16 +273,26 @@ const converse = async (state: ShellState, ports: LaunchPorts, text: string, log
     pickRows(log, ports, outcome.steps);
     return;
   }
-  if (state.agent === null) {
+  const chosen = state.agent ?? agentPicked;
+  if (chosen === null || (chosen === CREDITS_ID && state.agents.length === 0)) {
     offerAgents(state, ports, text, log);
     return;
   }
-  await askAgent(ports, text, candidates, log);
+  await askAgent(ports, text, candidates, log, Retry.Allowed);
 };
 
-const askAgent = async (ports: LaunchPorts, text: string, candidates: Candidate[], log: HTMLElement) => {
-  const raw = ports.askAgent ? await ports.askAgent(text, agentBrief(candidates)) : null;
-  const reply = raw ? parseAgentReply(raw, candidates) : null;
+const askAgent = async (ports: LaunchPorts, text: string, candidates: Candidate[], log: HTMLElement, retry: Retry): Promise<void> => {
+  const outcome = ports.askAgent ? await ports.askAgent(text, agentBrief(candidates)) : NO_ANSWER;
+  if (outcome.kind === 'signed-out' && retry === Retry.Allowed) {
+    say(log, `${outcome.label} is installed but not signed in. opening its sign in.`);
+    if (await ports.signInAgent()) {
+      say(log, 'signed in.');
+      return askAgent(ports, text, candidates, log, Retry.Spent);
+    }
+    say(log, `${outcome.label} did not sign in. sign in to it in a terminal, then write to me again.`);
+    return;
+  }
+  const reply = outcome.kind === 'reply' ? parseAgentReply(outcome.text, candidates) : null;
   if (reply?.kind === 'do') {
     run(log, ports, reply.step);
     return;
@@ -334,7 +371,7 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
     key: `launch:${situation}:${tab?.id ?? ''}:${state.email ? 'in' : 'out'}:${state.recents.length}`,
     build: () => {
       flush(state, ports);
-      const log = el('div', { class: 'launch-log' }, ...thread.map(bubble));
+      const log = el('div', { class: 'launch-log' }, ...threadBubbles());
       const input = el('input', {}) as HTMLInputElement;
       input.placeholder = situation === Situation.Opening ? `write to Feego while ${tab?.name ?? state.resuming ?? 'it'} opens` : 'ask Feego';
       input.setAttribute('aria-label', 'Write to Feego');
@@ -344,24 +381,19 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
           return;
         }
         input.value = '';
-        thread.push({ from: 'you', text });
-        log.append(bubble({ from: 'you', text }));
+        log.append(bubble(remember('you', text)));
         if (situation === Situation.Opening) {
           tab ? ports.queueAsk(tab.id, text) : held.push(text);
-          const reply: Line = { from: 'feego', text: 'got it. It will be in my chat when the project is open.' };
-          thread.push(reply);
-          log.append(bubble(reply));
+          log.append(bubble(remember('feego', 'got it. It will be in my chat when the project is open.')));
           return;
         }
         if (situation === Situation.Idle) {
           void converse(state, ports, text, log);
           return;
         }
-        const reply: Line = { from: 'feego', text: 'pick a project first, then I can work on it.' };
-        thread.push(reply);
-        log.append(bubble(reply));
+        log.append(bubble(remember('feego', 'pick a project first, then I can work on it.')));
       };
-      const form = composerWith(input, send);
+      const form = composerWith(input, send, situation === Situation.Idle ? () => offerAgents(state, ports, null, log) : undefined);
       const header = el('div', { class: 'launch-head' }, el('span', { class: 'launch-name', text: situation === Situation.Idle ? ASK : titleOf(state, tab, situation) || 'Feega' }));
       const chat = el('section', { class: 'launch-chat' }, header, el('div', { class: 'launch-scroll' }, ...sayings(state, tab, situation, ports), log), form);
       const top = el('div', { class: 'launch-top' });

@@ -25,7 +25,8 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
     onState: (handle: (state: DeskState) => void) => void ipcRenderer.on(Channel.Desk, (_event, state: DeskState) => handle(state)),
     act: (act: DeskAct, key?: string) => void ipcRenderer.invoke(Channel.DeskAct, act, key),
     summary: (summary: DeskSummary) => void ipcRenderer.send(Channel.DeskSummary, summary),
-    takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks)
+    takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks),
+    onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text))
   },
   firstChat: (): FirstChat | null => ipcRenderer.sendSync(Channel.FirstChat),
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),

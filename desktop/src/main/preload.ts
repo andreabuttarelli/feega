@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('feega', {
   threadNow: (lines: unknown) => call(Channel.ThreadNow, lines),
   holdNewAsk: (text: string) => call(Channel.HoldNewAsk, text),
   chooseAgent: (id: string) => call(Channel.ChooseAgent, id),
+  signInAgent: () => call(Channel.SignInAgent),
   cloneRepo: (url: string) => call(Channel.CloneRepo, url),
   forgetRecent: (dir: string) => call(Channel.ForgetRecent, dir),
   newAppSwitch: (on: boolean) => ipcRenderer.send(Channel.NewAppSwitch, on),

@@ -663,3 +663,25 @@ html.chat-frame #main.with-strip {
 .product .np-cta {
   text-transform: lowercase;
 }
+
+.launch .mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: #f1efe9;
+}
+
+.launch .mark.initial {
+  border-radius: 50%;
+  background: #2a2a2a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.launch-composer button.face {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}

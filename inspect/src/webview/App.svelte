@@ -1901,7 +1901,8 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     asksTaken = true;
-    void deskBridge.takeAsks().then((asks) => asks.forEach((ask) => draftForAgent(ask)));
+    void deskBridge.takeAsks().then((asks) => asks.forEach(sendFromHome));
+    deskBridge.onAsk(sendFromHome);
   });
   const columnWidth = $derived(wide ? ColumnWidth.Slim : mode === Mode.Design ? ColumnWidth.Editing : ColumnWidth.Wanted);
 
@@ -2146,6 +2147,16 @@ import { canvasSurface } from './canvas-surface';
   let handoffFacts = $state<HandoffFacts | null>(null);
   function draftForAgent(prompt: string) {
     toChat((store) => aiDraft(prompt, store));
+  }
+  function sendFromHome(prompt: string) {
+    toChat((store) => {
+      if (agentRoute(sendBlock({ agent: store.agent, detected: ai.agents.filter((one) => one.installed).length, state: store.state })) === AgentRoute.Connect) {
+        aiDraft(prompt, store);
+        return;
+      }
+      aiSaid(prompt, null, store);
+      toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [], chat: store.chat ?? undefined });
+    });
   }
   function askAgentToHandoff(prompt: string) {
     toChat((store) => {

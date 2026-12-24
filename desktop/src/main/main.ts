@@ -63,7 +63,7 @@ import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
-import { agentChoices } from './new-project/agent-link';
+import { agentChoices, moreAgents } from './new-project/agent-link';
 import { newProjectHost } from './new-project/host';
 import { cliEnv } from './cli-env';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
@@ -151,6 +151,7 @@ app.whenReady().then(() => {
   let newAppOn = false;
   const summaries = new Map<string, DeskSummary>();
   const queuedAsks = new Map<string, string[]>();
+  const askingTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
   const heldForNew: string[] = [];
   const firstChats = new Map<string, FirstChat>();
@@ -185,7 +186,8 @@ app.whenReady().then(() => {
     resuming: tabs.list().length === 0 ? resumingName : null,
     newApp: newAppOn,
     agent: settings.get().agent,
-    agents: agentChoices()
+    agents: agentChoices(),
+    moreAgents: moreAgents()
   });
 
   const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
@@ -519,6 +521,7 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.TakeAsks, (event) => {
     const id = tabs.tabOf(event.sender);
     const dir = tabs.list().find((info) => info.id === id)?.dir ?? '';
+    id && askingTabs.add(id);
     const asks = [...((id && queuedAsks.get(id)) || []), ...(followsByDir.get(dir) ?? [])];
     id && queuedAsks.delete(id);
     followsByDir.delete(dir);
@@ -539,6 +542,10 @@ app.whenReady().then(() => {
     publish();
   });
   ipcMain.handle(Channel.QueueAsk, (_event, id: string, text: string) => {
+    if (askingTabs.has(id)) {
+      tabs.send(id, Channel.PushAsk, text);
+      return;
+    }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
   ipcMain.on(Channel.NewAppSwitch, (_event, on: boolean) => {

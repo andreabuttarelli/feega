@@ -2,7 +2,8 @@ import { el, type View } from '../../../packages/home-ui/src/dom';
 import type { Flow } from '../../../packages/home-ui/src/new-project/flow';
 import type { ShellState } from '../main/types';
 import { sayOf } from './idea';
-import { composerOf, launchRail, rememberLine, threadBubbles, threadLines, type LaunchPorts } from './launch-shell';
+import { composerOf, launchRail, rememberLine, threadBubbles, type LaunchPorts } from './launch-shell';
+import { threadLines } from './thread';
 import { Order, saidOf } from './product-say';
 
 const TITLE = 'new product';
