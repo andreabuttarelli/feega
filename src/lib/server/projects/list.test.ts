@@ -84,11 +84,12 @@ describe('projectsOf', () => {
     const db = fakeDb({
       team_projects: [project('shop'), project('other')],
       share_sessions: [
-        { id: 's1', org_id: ORG, team_project_id: 'shop', status: 'live', expires_at: future },
-        { id: 's2', org_id: ORG, team_project_id: 'shop', status: 'live', expires_at: future },
-        { id: 's3', org_id: ORG, team_project_id: 'shop', status: 'closed', expires_at: future },
-        { id: 's4', org_id: ORG, team_project_id: 'shop', status: 'live', expires_at: ago(HOUR) },
-        { id: 's5', org_id: ORG, team_project_id: null, status: 'live', expires_at: future }
+        { id: 'empty', org_id: ORG, team_project_id: 'shop', status: 'live', expires_at: future, last_seen_at: null },
+        { id: 's1', org_id: ORG, team_project_id: 'shop', status: 'live', expires_at: future, last_seen_at: ago(HOUR) },
+        { id: 's2', org_id: ORG, team_project_id: 'shop', status: 'live', expires_at: future, last_seen_at: ago(HOUR) },
+        { id: 's3', org_id: ORG, team_project_id: 'shop', status: 'closed', expires_at: future, last_seen_at: ago(HOUR) },
+        { id: 's4', org_id: ORG, team_project_id: 'shop', status: 'live', expires_at: ago(HOUR), last_seen_at: ago(HOUR) },
+        { id: 's5', org_id: ORG, team_project_id: null, status: 'live', expires_at: future, last_seen_at: ago(HOUR) }
       ],
       share_members: [
         { session_id: 's1', user_id: 'a', removed_at: null },

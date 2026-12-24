@@ -795,6 +795,21 @@ describe('a session left open by a machine that no longer exists', () => {
 
 const OPEN_INPUT = { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE };
 
+describe('shares left live by an open that died', () => {
+  it('are closed, except the one a machine is serving', async () => {
+    const world = setup();
+    await running(world);
+    const closed: string[] = [];
+    world.deps.shares.neverHosted = async () => ['empty', 'sid1'];
+    world.deps.shares.close = async (sid) => void closed.push(sid);
+
+    const tally = await reap(world.deps);
+
+    expect(closed).toEqual(['empty']);
+    expect(tally.shares).toBe(1);
+  });
+});
+
 describe('a join and a stop of the same machine', () => {
   it('the join wins: a machine the reaper judged overdue, then extended, is not stopped', async () => {
     const world = setup();

@@ -47,6 +47,7 @@ export type SharePort = {
   close: (sid: string, nowMs: number) => Promise<void>;
   closed?: (sid: string) => Promise<boolean>;
   hostUp?: (sid: string) => Promise<boolean>;
+  neverHosted?: (nowMs: number) => Promise<string[]>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 

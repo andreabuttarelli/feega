@@ -56,7 +56,12 @@ const redirectOf = async (pending: Promise<unknown>): Promise<{ status: number; 
   }
 };
 
+const HOST_OFFLINE = 503;
+
+const relay = (gone: string[] = []) => vi.stubGlobal('fetch', async (url: string) => new Response(null, { status: gone.some((sid) => url.includes(sid)) ? HOST_OFFLINE : 200 }));
+
 beforeEach(() => {
+  relay();
   vi.useFakeTimers();
   vi.setSystemTime(mocks.now.value);
 });
@@ -113,6 +118,15 @@ describe('the session page of a Cloud project while its machine restarts (produc
     const followed = await redirectOf(arrive(new Jar(), '', 'oldsessn2a'));
 
     expect(followed).toEqual(expect.objectContaining({ status: SEE_OTHER, location: '/s/akfw5kfb5f' }));
+  });
+
+  it('goes to the opening screen when the newer session never had a host, never into an empty session', async () => {
+    mocks.db.tables.share_sessions.push({ ...SESSION_BASE, id: 'oldsessn3a', team_project_id: 'tp3', status: 'closed', started_at: '2026-12-23T16:30:00Z', closed_at: '2026-12-23T18:20:57Z', expires_at: '2026-12-24T04:30:00Z' });
+    mocks.db.tables.share_sessions.push({ ...SESSION_BASE, id: 'emptysess2', team_project_id: 'tp3', status: 'live', started_at: '2026-12-23T18:21:24Z', closed_at: null, expires_at: '2026-12-24T06:21:24Z' });
+    relay(['emptysess2']);
+    vi.setSystemTime(Date.parse('2026-12-23T18:21:30Z'));
+
+    expect(await redirectOf(arrive(new Jar(), '', 'oldsessn3a'))).toEqual(expect.objectContaining({ location: '/app/sandbox/tp3' }));
   });
 
   it('tells a guest on the old link the link is resting, with no host, snapshot or revisions to show', async () => {
