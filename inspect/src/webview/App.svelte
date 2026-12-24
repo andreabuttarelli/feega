@@ -262,6 +262,11 @@
   import RevertDialog from './RevertDialog.svelte';
   import AppPicker from './AppPicker.svelte';
   import { appOffers } from './app-offers.svelte';
+  import AgentMemory from './AgentMemory.svelte';
+  import { presence } from './header-presence.svelte';
+  import { pageActions } from './pages-menu.svelte';
+  import Dialog from './Dialog.svelte';
+  import { DialogSize } from './dialog';
   import ProjectMenu from './ProjectMenu.svelte';
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
@@ -4502,6 +4507,11 @@ import { canvasSurface } from './canvas-surface';
     [NavTab.Flows]: (slug) => (pickSwitch(SwitchMode.Flows), (phoneFlowSlug = slug), (landing = { kind: FocusKind.Flow, slug }))
   };
 
+  $effect(() => {
+    pageActions.open = goTyped;
+    pageActions.create = (route) => void createPage(route, null);
+  });
+
   const createPage = (route: string, item: string | null) =>
     request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) });
 
@@ -5489,6 +5499,14 @@ import { canvasSurface } from './canvas-surface';
   let pluginsOpen = $state(false);
   let libraryOpen = $state(false);
   let workspaceView = $state<{ layout: WorkspaceLayout; projects: Project[]; current: string | null } | null>(null);
+  let memoryOpen = $state(false);
+
+  $effect(() => {
+    presence.peers = peers;
+    presence.me = selfAvatar(account.email);
+    presence.viewOnly = isViewOnly(account);
+    presence.jump = jumpToPeer;
+  });
   let appChoices = $state<{ apps: AppOffer[]; current: string | null } | null>(null);
 
   $effect(() => {
@@ -6700,7 +6718,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet feegaBlock()}
-  <FeegaMenu onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject ?? cloudWork.work?.project, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && (share?.cloudProject ?? cloudWork.work) ? window.open(envPageUrlOf(share?.cloudProject ?? cloudWork.work!.project), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
+  <FeegaMenu onmemory={chatLead ? () => (memoryOpen = true) : undefined} onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject ?? cloudWork.work?.project, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && (share?.cloudProject ?? cloudWork.work) ? window.open(envPageUrlOf(share?.cloudProject ?? cloudWork.work!.project), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
 {/snippet}
 
 {#snippet logoBlock(place: LogoPlace)}
@@ -7105,6 +7123,7 @@ import { canvasSurface } from './canvas-surface';
   </AreaBoundary>
   </section>
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
+  {#if memoryOpen && chatLead}<Dialog label="Agent memory" testid="memory-dialog" size={DialogSize.Small} onescape={() => (memoryOpen = false)} onclose={() => (memoryOpen = false)}><AgentMemory slug={chatLead.slug} name={chatLead.name} view={ai.memory[chatLead.slug]} tohost={toHost} /></Dialog>{/if}
   {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
   {#if connectors.open}<ConnectorsDialog view={connectors.view} onsignin={() => toHost({ kind: ToHost.SignIn })} onlist={(filter) => toHost({ kind: ToHost.AppsList, filter })} onconnect={(toolkit) => toHost({ kind: ToHost.AppsConnect, toolkit })} ondisconnect={(toolkit, filter) => toHost({ kind: ToHost.AppsDisconnect, toolkit, filter })} onclose={closeConnectors} />{/if}
   {#if figmaOpen}<FigmaImport start={figmaStart} onsource={(source) => source === ImportSource.Penpot && openPenpot()} withPenpot={settings?.[SettingKey.Penpot] === true} view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => (designSeen(file), toHost({ kind: ToHost.FigmaDiff, file }))} onpaste={(html) => toHost({ kind: ToHost.FigmaImportPaste, html })} onfile={(base64) => toHost({ kind: ToHost.FigmaImportFile, base64 })} onpictures={(files) => toHost({ kind: ToHost.FigmaImportPictures, files })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onpick={(id, edit) => toHost({ kind: ToHost.FigmaPick, id, edit })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onclose={() => (figmaOpen = false)} onundo={() => toHost({ kind: ToHost.Undo })} onopen={openMade} onplace={(name) => ((leftTab = LeftTab.Components), showToast(`Select an element, then press + on ${name} in Components`))} >{#snippet penpotFlow()}<PenpotImport view={penpot} onkey={(instance, key) => toHost({ kind: ToHost.PenpotKey, instance, key })} onread={(file, consent) => toHost({ kind: ToHost.PenpotRead, file, consent })} ontokens={() => toHost({ kind: ToHost.PenpotTokens })} onboard={(board) => toHost({ kind: ToHost.PenpotBoard, board, at: picked ? sourceText(picked.source) : null })} onapply={(keys) => toHost({ kind: ToHost.PenpotApply, keys })} onopen={(url) => toHost({ kind: ToHost.External, url })} onclose={() => (figmaOpen = false)} />{/snippet}</FigmaImport>{/if}
