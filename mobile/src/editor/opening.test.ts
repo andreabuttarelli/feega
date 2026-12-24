@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Phase } from './lines';
-import { barCells, openingOf, percentLine, titleOf } from './opening';
+import { barCells, openingOf, percentLine, stageOf, titleOf } from './opening';
 
 describe('openingOf', () => {
   it('moves forward from asking to loading', () => {
@@ -33,5 +33,15 @@ describe('titleOf and percentLine', () => {
   it('shows a percentage only when known', () => {
     expect(percentLine(null)).toBe('');
     expect(percentLine(42)).toBe('42%');
+  });
+});
+
+describe('stageOf', () => {
+  it('spans the whole screen width', () => {
+    expect(stageOf(440).width).toBe(440);
+  });
+
+  it('keeps the face in the middle', () => {
+    expect(stageOf(375).cx).toBe(187.5);
   });
 });
