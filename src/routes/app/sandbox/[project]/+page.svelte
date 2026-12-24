@@ -9,7 +9,7 @@
   import KeysDialog from '$lib/cloud/ui/KeysDialog.svelte';
   import { Alert, keysAlertOf, type KeysAlert } from '$lib/cloud/client/keys-alert';
   import { envPathOf } from '$lib/projects/paths';
-  import { NONE_SPENT, Step, failureOf, nextStepOf, opensOnArrival, spend } from '$lib/cloud/client/sandbox-open';
+  import { NONE_SPENT, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
   import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
@@ -169,6 +169,18 @@
     if (status.state === 'running' && settled) {
       untrack(() => ((startedHere = false), (spent = NONE_SPENT)));
     }
+  });
+
+  let previousState: string | null = null;
+
+  $effect(() => {
+    const now = status.state;
+    untrack(() => {
+      if (reopensAfterStop({ was: previousState, now, member: data.member })) {
+        void open();
+      }
+      previousState = now;
+    });
   });
 
   async function retryNow() {

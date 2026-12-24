@@ -63,6 +63,19 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(r.said).toContain('Starting the machine');
   });
 
+  it('waits while the last machine is stopping, then opens again by itself without spending a retry', async () => {
+    const busy = { status: 200, body: { outcome: 'busy', sid: null, state: 'stopping' } };
+    const r = rig({ open: [busy, started], status: [state('stopping'), state('stopping'), state('stopped'), state('creating'), state('running')] });
+
+    const outcome = await r.run();
+
+    expect(outcome).toEqual({ result: Result.Ready, sid: 's-1' });
+    expect(callsTo(r, 'sandbox/open')).toHaveLength(2);
+    expect(r.said).toContain('Saving your last changes, then opening');
+    expect(r.said).not.toContain('Trying again');
+    expect(r.said.some((line) => /paused/i.test(line))).toBe(false);
+  });
+
   it('sends a team with no plan to the paywall, without polling', async () => {
     const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'needs_plan' } }] });
 

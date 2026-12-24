@@ -1,4 +1,5 @@
 export enum StepId {
+  Saving = 'saving',
   Waking = 'waking',
   Files = 'files',
   Installing = 'installing',
@@ -23,6 +24,7 @@ export type ProgressInput = { steps: Step[]; nowMs: number; memory: Memory | nul
 const SECOND = 1000;
 
 export const LABEL: Record<StepId, string> = {
+  [StepId.Saving]: 'saving your last changes, then opening',
   [StepId.Waking]: 'waking it up',
   [StepId.Files]: 'getting your files',
   [StepId.Installing]: 'adding what it needs',
@@ -31,6 +33,7 @@ export const LABEL: Record<StepId, string> = {
 };
 
 export const DEFAULT_MS: Record<StepId, number> = {
+  [StepId.Saving]: 15 * SECOND,
   [StepId.Waking]: 4 * SECOND,
   [StepId.Files]: 6 * SECOND,
   [StepId.Installing]: 20 * SECOND,
