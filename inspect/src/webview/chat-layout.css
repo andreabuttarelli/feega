@@ -794,3 +794,6 @@
   overflow: auto;
   white-space: pre-wrap;
 }
+.shell.chat-layout .fm-row.fm-go { justify-content: center; margin-top: 8px; background: #ff5100; color: #fff; }
+.shell.chat-layout .fm-row.fm-go:hover { background: #ff6a26; }
+.shell.chat-layout .fm-row.fm-go:disabled { opacity: 0.4; cursor: default; }

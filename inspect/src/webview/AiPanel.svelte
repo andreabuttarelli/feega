@@ -24,6 +24,7 @@
   import { Life } from './glance';
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
+  import FeegoBranches from './FeegoBranches.svelte';
   import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchModel, modeOf, menuChats, plainModels, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
@@ -107,7 +108,7 @@
   const COLUMN_ONE_LINE_PX = 26;
   const INSTALL_HINTS = 2;
   const PAGE_CHIP_NAME = 'Page';
-  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.Agent]: 'agent', [FeegoPage.Asks]: 'asks me', [FeegoPage.Model]: 'model', [FeegoPage.History]: 'history' };
+  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.Agent]: 'agent', [FeegoPage.Asks]: 'asks me', [FeegoPage.Model]: 'model', [FeegoPage.History]: 'history', [FeegoPage.Branch]: 'branch' };
   const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
@@ -1234,7 +1235,7 @@
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-new" onclick={() => ((more = false), newChat())}><MessageSquarePlus size={20} /><span class="fm-name">new chat</span></button>
             </div>
             <div class="fm-group">
-              <div class="fm-row" data-testid="fm-branch"><GitBranch size={20} /><span class="fm-name">branch</span><span class="fm-value">{placeBranch ?? place}</span></div>
+              <button type="button" class="fm-row" role="menuitem" data-testid="fm-branch" onclick={() => (fpage = FeegoPage.Branch)}><GitBranch size={20} /><span class="fm-name">branch</span><span class="fm-value">{placeBranch ?? place}</span><ChevronRight size={16} /></button>
             </div>
           {:else}
             <div class="fm-head"><button type="button" class="fm-back" aria-label="back" data-testid="fm-back" onclick={() => (fpage = FeegoPage.Root)}><ChevronLeft size={20} /></button><span>{FEEGO_TITLES[fpage]}</span></div>
@@ -1281,6 +1282,8 @@
                     {/if}
                   </div>
                 {/each}
+              {:else if fpage === FeegoPage.Branch}
+                <FeegoBranches onclose={() => ((more = false), (fpage = FeegoPage.Root))} />
               {:else if fpage === FeegoPage.Asks}
                 {#each asksFor(store.modes) as one (one.id)}
                   <button type="button" class="fm-row" role="menuitemradio" aria-checked={one.id === asksNow(store.mode, ai.policy, store.modes)?.id} data-testid="fm-option" onclick={() => (askMe(one), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if one.id === asksNow(store.mode, ai.policy, store.modes)?.id}<Check size={18} />{/if}</button>
