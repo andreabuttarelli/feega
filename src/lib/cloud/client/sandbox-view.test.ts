@@ -177,6 +177,23 @@ describe('trying again by itself after a failed start', () => {
   });
 });
 
+describe('the words a person reads', () => {
+  const WHYS = ['out_of_credits', 'needs_plan', 'not_allowed', 'killed', 'unconfigured', 'cap_daily', 'cloud_full', 'no_machines', 'cap_monthly', 'email_unconfirmed', 'account_too_new', 'too_many_starts', 'unsaved_changes', 'no_commit', 'paused_review', 'limit_concurrent', 'limit_daily', 'env_unreadable'];
+  const ERRORS = ['github_not_connected', 'view_only', 'project_not_found', 'invalid_project', 'project_has_no_repo', 'sandbox_not_configured'];
+
+  it.each(WHYS)('never name a sandbox when refused for %s', (why) => {
+    expect(problemOf({ status: 200, body: { outcome: 'refused', why } }, 'p1', 'shop')!.message).not.toMatch(/sandbox/i);
+  });
+
+  it.each(ERRORS)('never name a sandbox for %s', (error) => {
+    expect(problemOf({ status: 404, body: { error } }, 'p1', 'shop')!.message).not.toMatch(/sandbox/i);
+  });
+
+  it.each([null, 'creating', 'installing', 'starting', 'stopping'])('never name a sandbox while %s', (state) => {
+    expect(viewOf({ ...MEMBER, state, settled: false }).message).not.toMatch(/sandbox|repository/i);
+  });
+});
+
 describe('a phase that takes too long', () => {
   const slow = (state: string, phaseMs: number) => viewOf({ ...MEMBER, state, settled: true, phaseMs });
 
@@ -185,9 +202,9 @@ describe('a phase that takes too long', () => {
   });
 
   it.each([
-    ['creating', 'creating the sandbox'],
-    ['installing', 'fetching the repository'],
-    ['starting', 'installing and starting']
+    ['creating', 'waking it up'],
+    ['installing', 'getting your files'],
+    ['starting', 'starting your site']
   ])('says in plain words what is slow in %s, and offers a retry', (state, doing) => {
     const view = slow(state, SLOW_PHASE_MS + SECOND);
 

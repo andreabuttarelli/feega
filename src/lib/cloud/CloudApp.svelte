@@ -19,6 +19,7 @@
   import { CRASH_EVENT, type Explained } from './client/crash-screen';
   import { EXIT_EVENT, type DevExit } from './client/dev-exit';
   import { FAILURE_EVENT } from './client/boot-error';
+  import { stepsOfPhase } from './client/opening-steps';
   import { branchChoices, openTarget, refetchOnFocus, repoOf } from './client/picker';
   import TeamBanner from './TeamBanner.svelte';
   import type { Currency } from '../../../packages/pricing/src/currency';
@@ -58,6 +59,8 @@
   let lastOpen: { target: string; link?: Link } | null = null;
   let clientReady: Promise<unknown> = Promise.resolve();
 
+  const phaseSince = $derived((void phase, Date.now()));
+  const opening = $derived({ steps: stepsOfPhase(phase, phaseSince), usable: false, leaveSafe: false, memoryKey: `feega-opening:${opened}` });
   const editorOn = $derived(screen === Screen.Boot && bootViewOf(phase) === BootView.Ready);
   const picking = () => screen === Screen.Picker && account?.signIn === SignIn.SignedIn;
   const shellLog = () => host?.shadowRoot?.getElementById('log')?.textContent ?? '';
@@ -189,7 +192,7 @@
   {:else if screen === Screen.Branch && chosen}
     <BranchPicker repo={chosen} {branches} selected={branch} onselect={(next) => (branch = next)} onback={() => (screen = Screen.Picker)} onopen={openChosen} />
   {:else}
-    <BootStatus repo={opened} {phase} {failure} {exit} {refused} {crash} onretry={retry} log={shellLog} />
+    <BootStatus {opening} repo={opened} {phase} {failure} {exit} {refused} {crash} onretry={retry} log={shellLog} />
   {/if}
 {/if}
 

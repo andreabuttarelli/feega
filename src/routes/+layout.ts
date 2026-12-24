@@ -5,6 +5,7 @@ import { browser, dev } from '$app/environment';
 import { injectAnalytics } from '@vercel/analytics/sveltekit';
 import { viewerCall, viewerSession } from '$lib/api/client';
 import type { RootShell } from '$lib/server/root-shell';
+import { openOnFreshBuild } from '$lib/fresh-build-page';
 
 if (import.meta.env.VITE_VERCEL_ANALYTICS) {
   injectAnalytics({ mode: dev ? 'development' : 'production' });
@@ -23,5 +24,10 @@ async function onServer(fetch: typeof globalThis.fetch): Promise<RootShell> {
 
 export const load: LayoutLoad = async ({ fetch }) => {
   await waitLocale();
-  return browser ? inBrowser() : onServer(fetch);
+  if (!browser) {
+    return onServer(fetch);
+  }
+  const [shell] = await Promise.all([inBrowser(), openOnFreshBuild()]);
+
+  return shell;
 };

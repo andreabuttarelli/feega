@@ -15,6 +15,7 @@ import { env as privateEnv } from '$env/dynamic/private';
 import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { isCsrfForbidden } from '$lib/server/csrf';
 import { crossOriginIsolation } from '$lib/server/cloud/isolation';
+import { privatePages } from '$lib/server/private-pages';
 import { redirectFor } from '$lib/server/host-redirects';
 import { corsPreflight, extraOrigins, mobileWebOrigins, withCors } from '$lib/server/api-cors';
 import { SessionSource, bearerSession, bearerTokenOf, sessionSourceOf } from '$lib/server/bearer-session';
@@ -113,7 +114,7 @@ async function refuseSignedOutDashboard(event: RequestEvent): Promise<void> {
   }
 }
 
-export const handle: Handle = sequence(cors, hostRedirect, marketingRedirect, csrf, crossOriginIsolation, Sentry.sentryHandle(), async ({ event, resolve }) => {
+export const handle: Handle = sequence(cors, hostRedirect, marketingRedirect, csrf, privatePages, crossOriginIsolation, Sentry.sentryHandle(), async ({ event, resolve }) => {
   // Per-request Supabase client bound to the request cookies (SSR auth).
   // Marchiato come RLS-scoped: chiave anon, quindi Postgres valuta le policy dell'utente. È la
   // dichiarazione su cui `query` decide di leggere — vedi $lib/server/rls-client.

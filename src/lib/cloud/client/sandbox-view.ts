@@ -3,6 +3,7 @@ import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
 import { envPathOf, sandboxPathOf } from '$lib/projects/paths';
 import type { AppChoice } from '../../../../packages/share-protocol/src/apps';
 import type { LimitPayload } from '../../../../packages/cloud-limit/src';
+import { LABEL, StepId } from '../../../../packages/opening-progress/src';
 import { ProblemKind, type Problem } from './boot-view';
 import { appNotice, failureText, type AppReport, type Failure } from './sandbox-failure';
 
@@ -95,16 +96,16 @@ const BOOT_POLL_MS = 1500;
 const STEADY_POLL_MS = 4000;
 
 const STAGE_MESSAGE: Record<string, string> = {
-  creating: 'creating the sandbox',
-  installing: 'fetching the repository',
-  starting: 'installing and starting',
-  stopping: 'saving your last changes, then opening'
+  creating: LABEL[StepId.Waking],
+  installing: LABEL[StepId.Files],
+  starting: LABEL[StepId.Starting],
+  stopping: LABEL[StepId.Saving]
 };
 
 export const pollMsOf = (state: string | null): number => (state && state in STAGE_MESSAGE ? BOOT_POLL_MS : STEADY_POLL_MS);
 const STARTING_APP = 'starting the app';
 const EDITOR_PHASE = 'opening the editor';
-const OPENING_MESSAGE = 'creating the sandbox';
+const OPENING_MESSAGE = LABEL[StepId.Waking];
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
 type Entry = { message: string; action: Action };
@@ -117,27 +118,27 @@ const BY_ERROR: Record<string, Entry> = {
   project_not_found: blocked('This project does not exist or you cannot see it.', Action.Dashboard),
   invalid_project: blocked('This project link is not valid.', Action.Dashboard),
   project_has_no_repo: blocked('This project has no repository to open.', Action.Dashboard),
-  sandbox_not_configured: blocked('Feega Cloud sandboxes are not set up yet.')
+  sandbox_not_configured: blocked('Feega Cloud is not set up yet.')
 };
 
 const BY_REFUSAL: Record<string, Entry> = {
   out_of_credits: blocked("You used this month's credits.", Action.BuyCredits),
-  needs_plan: blocked('Cloud sandboxes run your app in the browser from any device, part of Feega Cloud.', Action.Upgrade),
+  needs_plan: blocked('Feega Cloud runs your project for you, so you can open it from any device.', Action.Upgrade),
   not_allowed: blocked('Feega Cloud is not enabled for your team.'),
-  killed: blocked('Sandboxes are switched off by Feega right now.'),
-  unconfigured: blocked('Feega Cloud sandboxes are not set up yet, so none can start.'),
-  cap_daily: blocked('Your team reached its daily sandbox limit. Try again tomorrow.'),
+  killed: blocked('Feega Cloud is switched off for now.'),
+  unconfigured: blocked('Feega Cloud is not set up yet, so nothing can open.'),
+  cap_daily: blocked('Your team reached its daily limit. Try again tomorrow.'),
   cloud_full: blocked('Cloud is full for today.'),
   no_machines: blocked('Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.'),
-  cap_monthly: blocked('Your team reached its monthly sandbox limit.'),
-  email_unconfirmed: blocked('Confirm your email to open a sandbox.'),
-  account_too_new: blocked('Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.'),
+  cap_monthly: blocked('Your team reached its monthly limit.'),
+  email_unconfirmed: blocked('Confirm your email to open a project.'),
+  account_too_new: blocked('Projects open 24 hours after sign-up, or right away on Feega Cloud.'),
   too_many_starts: blocked('This project failed to start three times in a row. Try again in a few minutes.'),
-  unsaved_changes: blocked('Another sandbox has unsaved changes. Save them, then try again.'),
+  unsaved_changes: blocked('Another open project has unsaved changes. Save them, then try again.'),
   no_commit: blocked('This project has no commit to open yet.'),
-  paused_review: blocked('Sandboxes are paused for your account while we review its use.'),
-  limit_concurrent: blocked('You have reached the number of sandboxes that can run at once. Stop one first.'),
-  limit_daily: blocked('You used your sandbox hours for today. Try again later.'),
+  paused_review: blocked('Feega Cloud is paused for your account while we review its use.'),
+  limit_concurrent: blocked('You have reached the number of projects that can be open at once. Stop one first.'),
+  limit_daily: blocked('You used your hours for today. Try again later.'),
   env_unreadable: blocked(`${VARIABLE_TOKEN} is unreadable. Replace it in Environment variables.`, Action.EnvVars)
 };
 
