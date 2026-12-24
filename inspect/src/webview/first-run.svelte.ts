@@ -26,6 +26,7 @@ export type FirstRunContext = {
   findings: string[];
   newProjectOn: boolean;
   ask: (text: string) => void;
+  choose: (what: string) => Promise<void>;
   open: (opens: Opens) => void;
   leave: () => void;
 };

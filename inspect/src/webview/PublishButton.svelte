@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdOpen } from './open-panels';
   import Globe from '@lucide/svelte/icons/globe';
   import Clock from '@lucide/svelte/icons/clock';
   import GitCommit from '@lucide/svelte/icons/git-commit-horizontal';
@@ -7,11 +8,22 @@
   import { pending } from './pending';
   import { TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
 
-  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void };
+  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean };
 
-  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen }: Props = $props();
+  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false }: Props = $props();
+  let more = $state(false);
 
   let open = $state(false);
+  let panelEl = $state<HTMLElement | null>(null);
+  let triggerEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!open) {
+      return;
+    }
+
+    return holdOpen({ close: () => (open = false), inside: () => panelEl, ignore: () => [triggerEl] });
+  });
   let tab = $state(DeployTarget.Production);
 
   const facts = $derived(publish.targets.find((one) => one.target === tab) ?? null);
@@ -27,15 +39,28 @@
 </script>
 
 <div class="publish">
-  <button type="button" class="publish-trigger" data-testid="publish-button" aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
+  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
 
   {#if open}
-    <div class="panel" data-testid="publish-panel">
+    <div class="panel" data-testid="publish-panel" bind:this={panelEl}>
+      {#if plain}
+        <div class="plain-head">
+          <strong>put this site online</strong>
+          <button type="button" class="dots" aria-label="more" data-testid="publish-more" onclick={() => (more = !more)}>…</button>
+        </div>
+        {#if more && facts}<button type="button" class="copy" data-testid="publish-copy" onclick={() => (oncopy(facts.prompt), (more = false))}>copy for another agent</button>{/if}
+        <div class="plain-rows" role="tablist">
+          {#each Object.values(DeployTarget) as target (target)}
+            <button type="button" role="tab" class="plain-row" class:on={tab === target} aria-selected={tab === target} data-testid={`publish-tab-${target}`} onclick={() => (tab = target)}>{TAB_LABEL[target].toLowerCase()}</button>
+          {/each}
+        </div>
+      {:else}
       <div class="tabs" role="tablist">
         {#each Object.values(DeployTarget) as target (target)}
           <button type="button" role="tab" class="tab" class:on={tab === target} aria-selected={tab === target} data-testid={`publish-tab-${target}`} onclick={() => (tab = target)}>{TAB_LABEL[target]}</button>
         {/each}
       </div>
+      {/if}
 
       {#if facts?.ready}
         <div class="rows">
@@ -49,9 +74,14 @@
         {/if}
         <button type="button" class="primary" data-testid="publish-deploy" disabled={running} use:pending={() => ondeploy(tab)}>{running ? 'Deploying…' : 'Deploy'}</button>
       {:else if facts}
+        {#if plain}
+          <p class="lead">first time: Feego prepares it once</p>
+          <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>prepare it</button>
+        {:else}
         <p class="lead">An agent writes the {TAB_LABEL[tab].toLowerCase()} deploy script for this site once. Then Deploy is one click.</p>
         <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>Ask your agent</button>
         <button type="button" class="copy" data-testid="publish-copy" onclick={() => oncopy(facts.prompt)}>Copy for your external agent</button>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -192,5 +222,50 @@
     background: rgb(0 0 0 / 0.3);
     font-size: 11px;
     white-space: pre-wrap;
+  }
+
+  .plain-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 16px;
+  }
+
+  .dots {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .dots:hover,
+  .plain-row:hover {
+    background: var(--ui-input-hover, rgb(255 255 255 / 0.08));
+  }
+
+  .plain-rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .plain-row {
+    min-height: 48px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .plain-row.on {
+    background: var(--ui-input, rgb(255 255 255 / 0.06));
   }
 </style>

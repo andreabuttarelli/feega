@@ -74,7 +74,18 @@ export function chatProposals(deps: Deps) {
     return WriteRoute.Propose;
   }
 
-  const settle = (chat: string): boolean => turns.delete(chat);
+  const FIRST_SENTENCE = /^[^.!?\n]+[.!?]?/;
+  const MAX_SEES = 140;
+
+  async function settle(chat: string, said = ''): Promise<boolean> {
+    const turn = turns.get(chat);
+    turns.delete(chat);
+    const sees = FIRST_SENTENCE.exec(said.trim())?.[0].trim().slice(0, MAX_SEES);
+    const current = turn && sees ? (await listProposals(deps.root())).find((p) => p.id === turn.proposal) : undefined;
+    current && (await saveProposal(deps.root(), { ...current, sees }));
+
+    return turn !== undefined;
+  }
 
   return { write, settle };
 }

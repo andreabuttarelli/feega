@@ -1,21 +1,29 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
+  import type { LogoPlace } from './logo-menu';
   import ChatHeader from './ChatHeader.svelte';
   import type { Folder } from './who-working';
   import type { ChatState } from './ai-state.svelte';
-  import type { Snippet } from 'svelte';
   import ChatFace from './ChatFace.svelte';
   import { Face as Kind, FACES, column, type FaceProps } from './chat-registry.svelte';
+  import SwipesOverlay from './swipes/SwipesOverlay.svelte';
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; controls?: Snippet<[Snippet]> };
+  const OVERLAY_GAP_PX = 12;
 
-  let { def, store, project, folders, account, controls, ...shared }: Props = $props();
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]> };
+
+  let { def, store, project, folders, account, logo, controls, ...shared }: Props = $props();
   const keptChat = $derived(column.face === Kind.Chat || column.face === Kind.Controls);
   const Face = $derived(FACES[column.face]);
+  let columnH = $state(0);
+  let headH = $state(0);
+  const room = $derived(Math.max(columnH - headH - OVERLAY_GAP_PX, 0));
 </script>
 
-<section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column">
-  <ChatHeader {project} {folders} {account} />
+<section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
+  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {account} {logo} /></div>
+  <SwipesOverlay {def} {store} {shared} {room} />
   {#if keptChat}
     <div class="pane" hidden={column.face !== Kind.Chat}><ChatFace {def} {store} {shared} /></div>
   {/if}
@@ -36,18 +44,6 @@
     background: var(--chat-surface);
   }
 
-  .pane {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .pane[hidden] {
-    display: none;
-  }
-
-  .pane > :global(.ai),
   .chat-column > :global(.ai) {
     flex: 1;
     min-height: 0;

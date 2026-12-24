@@ -1,0 +1,257 @@
+html.chat-frame {
+  --surface: #0e0e0e;
+  --lights: 0px;
+  --overlay: 0px;
+}
+
+html.chat-frame[data-platform='darwin'] {
+  --lights: 76px;
+}
+
+html.chat-frame[data-platform='win32'],
+html.chat-frame[data-platform='linux'] {
+  --overlay: 150px;
+}
+
+html.chat-frame.full-screen {
+  --lights: 0px;
+}
+
+html.chat-frame body {
+  grid-template-rows: 1fr;
+  background: #0e0e0e;
+}
+
+html.chat-frame #bar {
+  display: none;
+}
+
+#strip {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 var(--overlay) 0 calc(var(--lights) + 12px);
+  -webkit-app-region: drag;
+}
+
+#strip > * {
+  -webkit-app-region: no-drag;
+}
+
+#strip .back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px 0 12px;
+  border-radius: 18px;
+  background: #1c1c1c;
+  color: #f1efe9;
+  font-size: 14px;
+}
+
+#strip .back:hover {
+  background: #262626;
+}
+
+html.chat-frame #main.with-strip {
+  padding-top: 52px;
+}
+
+.launch {
+  display: grid;
+  grid-template-columns: minmax(360px, 560px) minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr);
+  gap: 0 12px;
+  height: 100%;
+  padding: 8px;
+  background: #0e0e0e;
+  color: #f1efe9;
+  font-family: 'BDO Grotesk', system-ui, sans-serif;
+}
+
+.launch-chat {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #141414;
+}
+
+.launch-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 20px 0 calc(var(--lights) + 14px);
+  -webkit-app-region: drag;
+}
+
+.launch-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.launch-top {
+  grid-column: 2;
+  grid-row: 1;
+  -webkit-app-region: drag;
+}
+
+.launch-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 18px 22px;
+  overflow: auto;
+}
+
+.launch .bubble {
+  max-width: 92%;
+  font-size: 16px;
+  line-height: 1.4;
+  color: #f1efe9;
+  user-select: text;
+}
+
+.launch .bubble.you {
+  align-self: flex-end;
+  padding: 10px 16px;
+  border-radius: 22px;
+  background: #262626;
+}
+
+.launch .launch-log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.launch .choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.launch .choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: #1c1c1c;
+  color: #f1efe9;
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.launch .choice:hover {
+  background: #262626;
+}
+
+.launch .choice > :first-child {
+  white-space: nowrap;
+}
+
+.launch .choice .hint {
+  color: #8b877f;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.launch .quiet {
+  color: #8b877f;
+  font-size: 14px;
+}
+
+.launch-composer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0 18px 18px;
+  padding: 6px;
+  border-radius: 30px;
+  background: #1f1f1f;
+}
+
+.launch-composer input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #f1efe9;
+  font: inherit;
+  font-size: 16px;
+  user-select: text;
+}
+
+.launch-composer .send {
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 21px;
+  background: #ff5100;
+  color: #fff;
+  font-weight: 500;
+}
+
+.launch-stage {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  grid-row: 2;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  border-radius: 22px;
+  background: #161616;
+}
+
+.launch-stage canvas {
+  image-rendering: pixelated;
+}
+
+.launch-title {
+  max-width: 80%;
+  overflow: hidden;
+  font-size: 56px;
+  font-weight: 500;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.launch-line {
+  color: #8b877f;
+  font-family: 'Fragment Mono', ui-monospace, monospace;
+  font-size: 13px;
+}

@@ -40,7 +40,7 @@ export type NodeState = { status: NodeStatus; message: string };
 
 export type ProjectState = { name: string; step: string; line: string; error: string; lines?: string[] };
 
-export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings };
+export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings; resuming: string | null; newApp: boolean };
 
 export enum Link {
   Account = 'account',
@@ -112,5 +112,12 @@ export enum Channel {
   NewProjectChange = 'np-change',
   NewProjectBuild = 'np-build',
   NewProjectCancel = 'np-cancel',
-  NewProjectEvent = 'np-event'
+  NewProjectEvent = 'np-event',
+  Desk = 'desk',
+  DeskAct = 'desk-act',
+  DeskSummary = 'desk-summary',
+  TakeAsks = 'take-asks',
+  QueueAsk = 'queue-ask',
+  ShowRoute = 'show-route',
+  NewAppSwitch = 'new-app-switch'
 }

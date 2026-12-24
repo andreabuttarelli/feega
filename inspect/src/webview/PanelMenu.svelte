@@ -4,11 +4,11 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { MenuRow } from './panel-menu';
 
-  let { rows, label = 'More' }: { rows: MenuRow[]; label?: string } = $props();
+  let { rows, label = 'More', text = '' }: { rows: MenuRow[]; label?: string; text?: string } = $props();
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger class="panel-more" aria-label={label} data-testid="panel-more"><Ellipsis size={18} /></DropdownMenu.Trigger>
+  <DropdownMenu.Trigger class={text ? 'panel-more wide' : 'panel-more'} aria-label={label} data-testid="panel-more">{#if text}{text}{:else}<Ellipsis size={18} />{/if}</DropdownMenu.Trigger>
   <DropdownMenu.Portal>
     <DropdownMenu.Content class="dropdown-menu fm-menu" side="bottom" sideOffset={8} align="end" aria-label={label}>
       {#each rows as row (row.label)}

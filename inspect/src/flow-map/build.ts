@@ -111,9 +111,10 @@ function entriesOf(guards: Guard[], pages: PageSource[], endpoints: Endpoint[], 
   return { entries, out };
 }
 
-function depthsOf(entryEdges: MapEdge[], edges: MapEdge[]): Map<string, number> {
-  const depth = new Map<string, number>();
-  let layer = [...new Set(entryEdges.map((edge) => edge.to))];
+const OUTSIDE_ENTRY = /^in:(payment|email|endpoint)/;
+
+function reach(depth: Map<string, number>, seeds: string[], edges: MapEdge[]) {
+  let layer = [...new Set(seeds)].filter((route) => !depth.has(route));
   layer.forEach((route) => depth.set(route, 1));
 
   for (let level = 2; layer.length > 0; level++) {
@@ -121,6 +122,12 @@ function depthsOf(entryEdges: MapEdge[], edges: MapEdge[]): Map<string, number> 
     next.forEach((route) => depth.set(route, level));
     layer = next;
   }
+}
+
+function depthsOf(entryEdges: MapEdge[], edges: MapEdge[]): Map<string, number> {
+  const depth = new Map<string, number>();
+  reach(depth, entryEdges.filter((edge) => !OUTSIDE_ENTRY.test(edge.from)).map((edge) => edge.to), edges);
+  reach(depth, entryEdges.filter((edge) => OUTSIDE_ENTRY.test(edge.from)).map((edge) => edge.to), edges);
 
   return depth;
 }

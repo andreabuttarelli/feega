@@ -18,4 +18,6 @@ export type FigmaPort = {
   nodes: (orgId: string, fileKey: string, ids: string[]) => Promise<unknown>;
   localVariables: (orgId: string, fileKey: string) => Promise<unknown>;
   imageUrls: (orgId: string, fileKey: string) => Promise<unknown>;
+  projectFiles: (orgId: string, projectId: string) => Promise<unknown>;
+  framePictures: (orgId: string, fileKey: string, ids: string[]) => Promise<unknown>;
 };

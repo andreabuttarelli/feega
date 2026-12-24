@@ -16,16 +16,20 @@
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
+  type Props = { start?: ImportSource | null; view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
 
-  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource, start = null }: Props = $props();
 
   const POLL_MS = 3000;
   const SWATCHES_SHOWN = 12;
   const SKELETONS = [0, 1, 2, 3, 4, 5, 6, 7];
 
   const sources = importSources(withPenpot);
-  let source = $state<ImportSource | null>(sources.length === 1 ? sources[0] : null);
+  let source = $state<ImportSource | null>(sources.length === 1 ? sources[0] : start);
+
+  $effect(() => {
+    start === ImportSource.Penpot && untrack(() => onsource?.(ImportSource.Penpot));
+  });
   let file = $state('');
   let chosen = $state<string[]>([]);
   let waiting = $state(false);

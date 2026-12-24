@@ -72,3 +72,35 @@ export const changesAt = (items: Item[]): Map<number, DiffView[]> => {
 
   return turns;
 };
+
+const LOOKING = new Set(['read', 'search', 'fetch']);
+
+export type Steps = { looked: number; changed: number; titles: string[] };
+
+export const stepsAt = (items: Item[]): Map<number, Steps> => {
+  const turns = new Map<number, Steps>();
+  const changed = changesAt(items);
+  let tools: ToolView[] = [];
+
+  items.forEach((item, at) => {
+    if (item.kind === ItemKind.User) {
+      tools = [];
+    }
+    if (item.kind === ItemKind.Tool) {
+      tools.push(item.tool);
+    }
+    const next = items[at + 1];
+    const ends = next === undefined || next.kind === ItemKind.User;
+    if (ends && tools.length) {
+      turns.set(at, { looked: tools.filter((tool) => LOOKING.has(tool.kind)).length, changed: changed.get(at)?.length ?? 0, titles: tools.map((tool) => doingOf(tool.title) ?? tool.title) });
+    }
+  });
+
+  return turns;
+};
+
+export const stepsLine = ({ looked, changed }: Steps): string => {
+  const parts = [looked ? `looked at ${looked} ${looked === 1 ? 'file' : 'files'}` : '', changed ? `changed ${changed}` : ''].filter(Boolean);
+
+  return parts.join(', ');
+};

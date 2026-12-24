@@ -4,9 +4,12 @@
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
+  import TabActions from './TabActions.svelte';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
+  import { holdOpen } from './open-panels';
+  import { studio } from './studio-state.svelte';
   import { ordered, type Entry, type Slugs, type Tab } from './tab-bar';
 
   type Props = {
@@ -25,12 +28,18 @@
     onopen: (kind: SideTab, entry: Entry | null) => void;
     onslug: (tab: Tab, value: string, typed: boolean) => void;
     onwide: () => void;
+    onback?: () => void;
+    onforward?: () => void;
+    onreload?: () => void;
+    canback?: boolean;
+    canforward?: boolean;
   };
 
-  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, onwide }: Props = $props();
+  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, onwide, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
-  const KINDS = Object.values(SideTab);
+
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Studio || studio.present));
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
@@ -52,6 +61,14 @@
     const needle = slugQuery.trim().toLowerCase();
 
     return (slugList?.examples ?? []).filter((one) => !needle || `${one.label} ${one.path}`.toLowerCase().includes(needle));
+  });
+
+  $effect(() => {
+    if (!menu && !slugFor && !context) {
+      return;
+    }
+
+    return holdOpen({ close, back: () => (menu && kind !== null ? ((kind = null), true) : false) });
   });
 
   function close() {
@@ -158,7 +175,7 @@
     {#if menu}
       <div class="menu" data-testid="tab-menu">
         {#if kind === null}
-          {#each KINDS as one (one)}
+          {#each kinds as one (one)}
             {@const Icon = TABS[one].icon}
             <button type="button" class="row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}</button>
           {/each}
@@ -176,6 +193,7 @@
       </div>
     {/if}
   </div>
+  <TabActions />
   <button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>
@@ -196,6 +214,9 @@
   {#if context}
     {@const target = tabs.find((tab) => tab.id === context!.id)}
     <div class="menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context">
+      {#if onback}<button type="button" class="row" data-testid="ctx-back" disabled={!canback} onclick={() => (onback?.(), close())}>back</button>{/if}
+      {#if onforward}<button type="button" class="row" data-testid="ctx-forward" disabled={!canforward} onclick={() => (onforward?.(), close())}>forward</button>{/if}
+      {#if onreload}<button type="button" class="row" data-testid="ctx-reload" onclick={() => (onreload?.(), close())}>reload</button>{/if}
       <button type="button" class="row" data-testid="ctx-duplicate" onclick={() => (onduplicate(context!.id), close())}>duplicate tab</button>
       <button type="button" class="row" data-testid="ctx-pin" onclick={() => (onpin(context!.id), close())}>{target?.pinned ? 'unpin' : 'pin'}</button>
       <button type="button" class="row" data-testid="ctx-others" onclick={() => (onothers(context!.id), close())}>close others</button>
