@@ -3,6 +3,7 @@
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { Folder } from './who-working';
+  import { TABS } from './chat-registry.svelte';
   import { DEVICE_CHOICES, EXTRAS, SIDE_TABS, SideTab, type Extra } from './chat-layout';
 
   type Props = { tab: SideTab; route: string; pageName: string; pages: Folder[]; onpage: (route: string) => void; device: string; wide: boolean; onpick: (tab: SideTab) => void; ondevice: (size: string) => void; onwide: () => void; onextra: (extra: Extra) => void };
@@ -25,7 +26,7 @@
           </div>
         </details>
       {:else}
-        <button type="button" role="tab" aria-selected={tab === one} class:on={tab === one} data-testid="side-tab" onclick={() => onpick(one)}>{one}</button>
+        <button type="button" role="tab" aria-selected={tab === one} class:on={tab === one} data-testid="side-tab" onclick={() => onpick(one)}>{TABS[one].label}</button>
       {/if}
     {/each}
   </div>

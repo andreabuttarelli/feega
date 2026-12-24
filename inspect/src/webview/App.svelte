@@ -157,6 +157,7 @@
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
+  import { TABS } from './chat-registry.svelte';
   import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
   import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
@@ -1378,8 +1379,8 @@ import { canvasSurface } from './canvas-surface';
 
   function pickSideTab(next: SideTab) {
     sideTab = next;
-    next === SideTab.Map && pickSwitch(SwitchMode.Flows);
-    next === SideTab.Page && pickSwitch(SwitchMode.Design);
+    const mode = TABS[next].mode;
+    mode && pickSwitch(mode);
   }
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
