@@ -275,3 +275,153 @@
 .shell.chat-layout > main:not(.side-open) > .left {
   display: none !important;
 }
+
+.shell.chat-layout .fmenu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  order: -1;
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: 320px;
+  max-height: 70vh;
+  margin: 0 0 8px;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 28px;
+  background: #1c1c1c;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+.shell.chat-layout .fmenu .fm-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.shell.chat-layout .fmenu .fm-group + .fm-group {
+  padding-top: 8px;
+}
+
+.shell.chat-layout .fmenu .fm-mic {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.shell.chat-layout .fm-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  outline: none;
+  cursor: pointer;
+}
+
+.shell.chat-layout .fm-row:hover {
+  background: #262626;
+}
+
+.shell.chat-layout .fm-row:focus-visible {
+  background: #262626;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+
+.shell.chat-layout div.fm-row {
+  cursor: default;
+}
+
+.shell.chat-layout div.fm-row:hover {
+  background: none;
+}
+
+.shell.chat-layout .fm-row svg {
+  flex: none;
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout .fm-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell.chat-layout .fm-value {
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--ui-text-3);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell.chat-layout .fm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 6px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.shell.chat-layout .fm-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ui-text);
+  outline: none;
+  cursor: pointer;
+}
+
+.shell.chat-layout .fm-back:hover,
+.shell.chat-layout .fm-back:focus-visible {
+  background: #262626;
+}
+
+.shell.chat-layout .phone-row button,
+.shell.chat-layout .phone-row textarea {
+  outline: none;
+}
+
+.shell.chat-layout .phone-row button:focus-visible {
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+
+.shell.chat-layout > main.controls-face > .right {
+  top: 84px;
+  right: auto;
+  bottom: 12px;
+  left: 12px;
+  display: block !important;
+  width: calc(var(--cl-chat, 560px) - 24px);
+  border-radius: 22px;
+  background: var(--chat-surface);
+  box-shadow: none;
+}
+
+.shell.chat-layout > main > .agents-main {
+  grid-column: 3;
+  grid-row: 2;
+  min-width: 0;
+  margin: 0 12px 12px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #161616;
+}
