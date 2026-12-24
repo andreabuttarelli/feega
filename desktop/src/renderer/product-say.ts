@@ -1,6 +1,6 @@
 import { Moment, Wait, chosenLook, type State } from '../../../packages/home-ui/src/new-project/machine';
 import { SLOTS, Source } from '../../../packages/home-ui/src/new-project/model';
-import { FIGMA_LINK, PENPOT_LINK } from './intent';
+import { FIGMA_LINK, PENPOT_LINK } from '../../../inspect/src/webview/home/intent';
 
 export enum Order {
   More = 'more',

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { HomeChat } from './home/home-chat';
   import { openLink } from './chat-links';
   import FeegoAsks from './FeegoAsks.svelte';
   import MenuRows from './MenuRows.svelte';
@@ -114,7 +115,7 @@
   import { markdownParts, messageArtifacts } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const COLUMN_MAX_PX = 192;
@@ -134,9 +135,13 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
   let text = $state('');
+
+  $effect(() => {
+    store.typed = text;
+  });
   let more = $state(false);
   let menuEl = $state<HTMLElement | null>(null);
 
@@ -287,7 +292,7 @@
   const status = $derived(statusOf(store.state));
   const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
-  const block = $derived(shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
+  const block = $derived(home?.quiet ? null : shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
   const gate = $derived(phone && ai.agents.length > 0 ? phoneGate({ where, noAgent: available.length === 0, outOfCredits }) : null);
   const GATE_ACTIONS: Record<GateAction, () => void> = {
@@ -536,6 +541,11 @@
   function send() {
     const question = text.trim();
     if (!question) {
+      return;
+    }
+    if (home?.send(question)) {
+      text = '';
+      attempted = false;
       return;
     }
     attempted = true;
@@ -905,7 +915,8 @@
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
   <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth>
-    {#if greeting}
+    {@render home?.head()}
+    {#if greeting || home?.quiet}
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
@@ -1071,7 +1082,7 @@
         </span>
       </div>
     {/each}
-    {#if feegoMenu}<FeegoAsks empty={store.items.length === 0} />{/if}
+    {#if feegoMenu && !home?.quiet}<FeegoAsks empty={store.items.length === 0} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
@@ -1320,7 +1331,7 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || files.length || pictures.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (more = !more)} voice={voiceTalk}><VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={voiceTalk}><VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
         {/if}

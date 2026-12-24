@@ -16,6 +16,7 @@ import { logFaults } from './editor-faults';
 import { watchEditor, type Log } from './editor-watch';
 import { Retry, retries } from './retries';
 import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
+import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
@@ -33,15 +34,32 @@ const HANDED_OVER = `new Promise((done) => {
   look();
 })`;
 const NO_APP = 'no web app (package.json) found in this folder';
+const EDITOR_READY = /editor ready on/;
+const SPARE_AFTER_READY_MS = 2500;
+const SPARE_AFTER_OPEN_MS = 15_000;
+const ARRIVED_TIMEOUT_MS = 1200;
+const FLUSH_TIMEOUT_MS = 600;
+const NO_DIR = '';
 
-type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; origins: Origins | null };
+type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null };
+type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null };
+
+const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, arrival: null };
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log; home?: HomeRoom };
+
+export type HomeRoom = { on: () => boolean; arrival: (dir: string, root: string) => Promise<Arrival>; runtime: () => Promise<unknown> };
 
 export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFile, config: HostConfig) {
   const tabs = new Map<string, Tab>();
+  const order: string[] = [];
+  const flushes = new Map<string, () => void>();
+  let spare: string | null = null;
+  let cover: string | null = null;
+  let homeRoute = true;
+  let spareTimer: ReturnType<typeof setTimeout> | undefined;
   let active: string | null = null;
   let next = 0;
   let overlay = false;
@@ -49,18 +67,27 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let quitting = false;
   const playing = new Set<string>();
 
+  const homeOn = () => config.home?.on() === true;
+  const shownId = () => active ?? (homeOn() && homeRoute ? spare : null);
+  const listed = () => order.flatMap((id) => tabs.get(id) ?? []);
+  const canShow = (tab: Tab) => (homeOn() ? tab.loaded && tab.info.status !== TabStatus.Failed : tab.info.status === TabStatus.Ready);
+
   const layout = () => {
+    const shown = shownId();
     const [width, height] = window.getContentSize();
     const top = immersive ? 0 : (config.top?.() ?? CHROME_HEIGHT);
     const left = immersive ? 0 : (config.left?.() ?? 0);
     for (const [id, tab] of tabs) {
-      tab.view.setVisible(!overlay && id === active && tab.info.status === TabStatus.Ready);
+      if (!tab.view) {
+        continue;
+      }
+      tab.view.setVisible(!overlay && (id === shown || id === cover) && canShow(tab));
       tab.view.setBounds({ x: left, y: top, width: Math.max(0, width - left), height: Math.max(0, height - top) });
     }
   };
 
   const painted = async (id: string | null) => {
-    const contents = id ? tabs.get(id)?.view.webContents : undefined;
+    const contents = id ? tabs.get(id)?.view?.webContents : undefined;
     if (!contents) {
       return;
     }
@@ -95,7 +122,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     done(redirectURL ? { redirectURL } : {});
   });
 
-  const tabOf = (contents: WebContents | null) => (contents ? ([...tabs].find(([, tab]) => tab.view.webContents.id === contents.id)?.[0] ?? null) : null);
+  const tabOf = (contents: WebContents | null) => (contents ? ([...tabs].find(([, tab]) => tab.view?.webContents.id === contents.id)?.[0] ?? null) : null);
   const guard = guardPages(session.defaultSession, {
     playing: (contents) => {
       const id = tabOf(contents);
@@ -107,7 +134,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
   const remember = () => {
     if (!quitting) {
-      config.opened([...tabs.values()].map((t) => t.info.dir), (active && tabs.get(active)?.info.dir) || null);
+      config.opened(listed().map((t) => t.info.dir), (active && tabs.get(active)?.info.dir) || null);
     }
   };
 
@@ -116,25 +143,160 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     if (!tab) {
       return;
     }
-    tabs.delete(id);
     playing.delete(id);
-    config.closed(id);
-    window.contentView.removeChildView(tab.view);
-    tab.view.webContents.close();
+    order.includes(id) && order.splice(order.indexOf(id), 1);
+    spare = spare === id ? null : spare;
     if (active === id) {
-      active = [...tabs.keys()].at(-1) ?? null;
+      active = null;
+      quitting || activate(order.at(-1) ?? null);
     }
     remember();
     layout();
     changed();
+    await flushed(id);
+    tabs.delete(id);
+    config.closed(id);
+    if (tab.view) {
+      window.contentView.removeChildView(tab.view);
+      tab.view.webContents.close();
+    }
     await tab.stop();
   };
 
-  const run = async (id: string, root: string, view: WebContentsView, retry = retries()) => {
+  const flushed = (id: string) => {
+    const tab = tabs.get(id);
+    if (!homeOn() || !tab?.view || !tab.loaded || tab.info.dir === NO_DIR) {
+      return Promise.resolve();
+    }
+    const { webContents } = tab.view;
+
+    return new Promise<void>((resolve) => {
+      const done = () => (flushes.delete(id), clearTimeout(timer), resolve());
+      const timer = setTimeout(done, FLUSH_TIMEOUT_MS);
+      flushes.set(id, done);
+      webContents.send(Channel.FlushWork);
+    });
+  };
+
+  const handOver = (id: string) => {
+    const tab = tabs.get(id);
+    const { root, give } = tab ?? EMPTY_SEAT;
+    if (!tab || !root || !give) {
+      return;
+    }
+    tab.give = null;
+    void config.home?.runtime().then(() => give(root));
+  };
+
+  const raise = (): string => {
+    clearTimeout(spareTimer);
+    const id = `tab-${++next}`;
+    const view = viewOf(id);
+    spare = id;
+    tabs.set(id, { ...EMPTY_SEAT, info: { id, dir: NO_DIR, name: '', status: TabStatus.Starting, message: '', log: [], url: '', views: [], view: ViewKind.Editor }, view, stop: async () => undefined, origins: null });
+    window.contentView.addChildView(view);
+    layout();
+    void run(id, null, view);
+
+    return id;
+  };
+
+  const ensureSpare = () => {
+    if (homeOn() && !quitting && spare === null) {
+      raise();
+    }
+  };
+
+  const spareIn = (ms: number) => {
+    clearTimeout(spareTimer);
+    spareTimer = setTimeout(ensureSpare, ms);
+    spareTimer.unref?.();
+  };
+
+  const uncover = (id: string) => {
+    if (cover !== null && active === id) {
+      cover = null;
+      layout();
+    }
+  };
+
+  const seat = (dir: string, root: string, place: (id: string) => void) => {
+    const id = spare ?? raise();
+    const tab = tabs.get(id)!;
+    const before = active === null ? null : (tabs.get(active)?.view ?? null);
+    spare = null;
+    tab.root = root;
+    tab.info = { ...tab.info, dir, name: basename(root), status: tab.info.url ? TabStatus.Ready : TabStatus.Starting, message: 'starting' };
+    place(id);
+    if (before) {
+      cover = active;
+      window.contentView.addChildView(before);
+      setTimeout(() => uncover(id), ARRIVED_TIMEOUT_MS);
+    }
+    active = id;
+    handOver(id);
+    void config.home?.arrival(dir, root).then((arrival) => {
+      tab.arrival = arrival;
+      tab.asked && tab.view?.webContents.send(Channel.Arrival, arrival);
+    });
+    spareIn(SPARE_AFTER_OPEN_MS);
+    remember();
+    layout();
+    changed();
+  };
+
+  const openHere = async (dir: string): Promise<OpenAnswer> => {
+    const focus = () => {
+      const plan = openStep(listed().map((tab) => tab.info), dir);
+
+      return plan.step === OpenStep.Focus ? plan.id : null;
+    };
+    const root = focus() ? null : await chosenApp(dir, dir, diskTree);
+    const open = focus();
+    if (open) {
+      activate(open);
+      return { ok: true };
+    }
+    if (!root) {
+      return { ok: false, reason: NO_APP };
+    }
+    seat(dir, root, (id) => order.push(id));
+
+    return { ok: true };
+  };
+
+  const wake = async (id: string) => {
+    const { dir } = tabs.get(id)!.info;
+    const root = await chosenApp(dir, dir, diskTree);
+    if (!tabs.has(id)) {
+      return;
+    }
+    if (!root) {
+      active = id;
+      patch(id, { status: TabStatus.Failed, message: NO_APP });
+      return;
+    }
+    seat(dir, root, (seated) => {
+      order.splice(order.indexOf(id), 1, seated);
+      tabs.delete(id);
+    });
+  };
+
+  const doze = (dir: string) => {
+    const id = `tab-${++next}`;
+    tabs.set(id, { ...EMPTY_SEAT, info: { id, dir, name: basename(dir), status: TabStatus.Asleep, message: '', log: [], url: '', views: [], view: ViewKind.Editor }, view: null, stop: async () => undefined, origins: null });
+    order.push(id);
+    changed();
+  };
+
+  const run = async (id: string, root: string | null, view: WebContentsView, retry = retries()) => {
     const known = tabs.get(id)?.info.url;
     const options = config.options();
     const cli = await startCli(root, pids, known ? { ...options, editorPort: Number(new URL(known).port) } : options, {
-      onLine: (line) => patch(id, { message: line.replace(/^feega:\s*/, ''), log: [...(tabs.get(id)?.info.log ?? []), line].slice(-MAX_LOG_LINES) }),
+      onLine: (line) => {
+        EDITOR_READY.test(line) && spareIn(SPARE_AFTER_READY_MS);
+        patch(id, { message: line.replace(/^feega:\s*/, ''), log: [...(tabs.get(id)?.info.log ?? []), line].slice(-MAX_LOG_LINES) });
+      },
       onPreview: (app, preview) => {
         const tab = tabs.get(id);
         if (tab) {
@@ -162,6 +324,11 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
           return;
         }
         config.log('host-exit', { status: info.status, ...how });
+        if (info.dir === NO_DIR) {
+          void close(id);
+          retry() === Retry.GiveUp || spareIn(SPARE_AFTER_READY_MS);
+          return;
+        }
         if (info.status !== TabStatus.Ready) {
           patch(id, { status: TabStatus.Failed, message: tail || 'process exited' });
           return;
@@ -171,7 +338,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
           return;
         }
         patch(id, { status: TabStatus.Starting, message: HOST_STOPPED });
-        void run(id, root, view, retry);
+        void run(id, tabs.get(id)?.root ?? root, view, retry);
       }
     }).catch((error: Error) => {
       patch(id, { status: TabStatus.Failed, message: error.message });
@@ -181,19 +348,16 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const tab = tabs.get(id);
     if (tab && cli) {
       tab.stop = cli.stop;
+      if (root === null) {
+        tab.give = cli.give;
+        handOver(id);
+      }
       return;
     }
     await cli?.stop();
   };
 
-  const open = async (dir: string) => {
-    const plan = openStep([...tabs.values()].map((tab) => tab.info), dir);
-    if (plan.step === OpenStep.Focus) {
-      activate(plan.id);
-      return;
-    }
-
-    const id = `tab-${++next}`;
+  const viewOf = (id: string): WebContentsView => {
     const view = new WebContentsView({ webPreferences: { preload: VIEW_PRELOAD, contextIsolation: true, sandbox: true, autoplayPolicy: 'document-user-activation-required' } });
     view.webContents.setWindowOpenHandler((details) => guard.windowOpen(details, view.webContents));
     view.setBackgroundColor(OPAQUE_BACKGROUND);
@@ -238,8 +402,32 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const heard = clickWatch({ log: config.log, stuck: offerReload });
     view.webContents.ipc.on(Channel.ClickHeard, (_event, click: HeardClick) => heard(click));
     logFaults(view.webContents, () => tabs.get(id)?.info.url ?? '', config.log);
+    view.webContents.on('did-finish-load', () => {
+      const tab = tabs.get(id);
+      if (tab) {
+        tab.loaded = true;
+        layout();
+      }
+    });
+
+    return view;
+  };
+
+  const open = async (dir: string): Promise<OpenAnswer> => {
+    if (homeOn()) {
+      return openHere(dir);
+    }
+    const plan = openStep(listed().map((tab) => tab.info), dir);
+    if (plan.step === OpenStep.Focus) {
+      activate(plan.id);
+      return { ok: true };
+    }
+
+    const id = `tab-${++next}`;
+    const view = viewOf(id);
     const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', views: [], view: ViewKind.Editor };
-    tabs.set(id, { info, view, stop: async () => undefined, origins: null });
+    tabs.set(id, { ...EMPTY_SEAT, root: null, info, view, stop: async () => undefined, origins: null });
+    order.push(id);
     window.contentView.addChildView(view);
     active = id;
     remember();
@@ -247,28 +435,56 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     changed();
 
     const root = await chosenApp(dir, dir, diskTree);
-    if (!tabs.has(id)) {
-      return;
+    const tab = tabs.get(id);
+    if (!tab) {
+      return { ok: false, reason: NO_APP };
     }
     if (!root) {
       patch(id, { status: TabStatus.Failed, message: NO_APP });
-      return;
+      return { ok: false, reason: NO_APP };
     }
+    tab.root = root;
     patch(id, { status: TabStatus.Starting, name: basename(root), message: 'starting dev server' });
 
     await run(id, root, view);
+
+    return { ok: true };
   };
 
   const activate = (id: string | null) => {
-    active = id !== null && tabs.has(id) ? id : null;
+    const wanted = id === null ? undefined : tabs.get(id);
+    if (wanted && !wanted.view) {
+      void wake(id!);
+      return;
+    }
+    active = wanted ? id : null;
+    cover = null;
+    active === null && ensureSpare();
     remember();
     layout();
     changed();
   };
 
   return {
-    list: () => [...tabs.values()].map((t) => t.info),
-    idOf: (dir: string) => [...tabs.values()].find((t) => t.info.dir === dir)?.info.id ?? null,
+    list: () => listed().map((t) => t.info),
+    doze,
+    ready: ensureSpare,
+    landed: (contents: WebContents): Landing => {
+      const tab = tabs.get(tabOf(contents) ?? '');
+      if (tab) {
+        tab.asked = true;
+      }
+
+      return { coming: Boolean(tab?.info.dir), arrival: tab?.arrival ?? null };
+    },
+    arrived: (contents: WebContents) => uncover(tabOf(contents) ?? ''),
+    flushed: (contents: WebContents) => flushes.get(tabOf(contents) ?? '')?.(),
+    homeRoute: (on: boolean) => {
+      homeRoute = on;
+      layout();
+    },
+    sendHome: (channel: string, ...args: unknown[]) => spare !== null && tabs.get(spare)?.view?.webContents.send(channel, ...args),
+    idOf: (dir: string) => listed().find((t) => t.info.dir === dir)?.info.id ?? null,
     active: () => active,
     activate,
     tabOf,
@@ -281,14 +497,14 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     },
     pickView: (id: string, view: string) => {
       activate(id);
-      tabs.get(id)?.view.webContents.send(Channel.ShowView, view);
+      tabs.get(id)?.view?.webContents.send(Channel.ShowView, view);
     },
-    dropView: (id: string, view: string) => tabs.get(id)?.view.webContents.send(Channel.CloseView, view),
-    send: (id: string, channel: string, ...args: unknown[]) => tabs.get(id)?.view.webContents.send(channel, ...args),
+    dropView: (id: string, view: string) => tabs.get(id)?.view?.webContents.send(Channel.CloseView, view),
+    send: (id: string, channel: string, ...args: unknown[]) => tabs.get(id)?.view?.webContents.send(channel, ...args),
     open,
     close,
     relayout: layout,
-    reloadAll: () => tabs.forEach((tab) => tab.info.url && void tab.view.webContents.loadURL(tab.info.url)),
+    reloadAll: () => tabs.forEach((tab) => tab.info.url && void tab.view?.webContents.loadURL(tab.info.url)),
     retry: async (id: string) => {
       const dir = tabs.get(id)?.info.dir;
       await close(id);
@@ -305,7 +521,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       overlay = open;
       layout();
       if (!open) {
-        await painted(active);
+        await painted(shownId());
       }
     },
     closeAll: () => {

@@ -40,8 +40,9 @@ import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
 import { chatLayoutOn, deskState } from './desk';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
-import { cloneRepo } from './clone';
-import { firstChatOf, type FirstChat, type ThreadLine } from './first-chat';
+import { cloneRepo as cloneLink } from './clone';
+import { arrivalOf } from './arrival';
+import type { DesignSource, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
 import { firstLaunchWanted } from './first-project';
@@ -155,11 +156,11 @@ app.whenReady().then(() => {
   const askingTabs = new Set<string>();
   const followsByDir = new Map<string, string[]>();
   const heldForNew: string[] = [];
-  const firstChats = new Map<string, FirstChat>();
-  let threadOfNew: ThreadLine[] = [];
+  const linesByDir = new Map<string, Line[]>();
+  let threadOfNew: Line[] = [];
+  let runtimeFound: () => void = () => undefined;
+  const runtimeReady = new Promise<void>((resolve) => (runtimeFound = resolve));
   const chatNow = () => chatLayoutOn({ editor: editor.get() });
-  const resumePlan = settings.get().preferences.reopenOnLaunch && chatNow() ? reopenPlan(settings.get(), existsSync) : null;
-  const resumingName = resumePlan?.active ? basename(resumePlan.active) : null;
   let lastDesk = '';
   const fetchProjects = httpAccountProjects({ base: CLOUD_BASE, token: account.token });
 
@@ -184,7 +185,6 @@ app.whenReady().then(() => {
     documents: app.getPath('documents'),
     fullScreen: fullScreen.on(),
     editor: editor.get(),
-    resuming: tabs.list().length === 0 ? resumingName : null,
     newApp: newAppOn,
     agent: settings.get().agent,
     agents: agentChoices(),
@@ -222,10 +222,21 @@ app.whenReady().then(() => {
     }
   };
 
+  const homeView = (now: ReturnType<typeof state>): HomeView => ({
+    recents: now.recents.map(({ dir, name, at, exists }) => ({ dir, name, at, exists })),
+    open: now.tabs.map(({ id, name }) => ({ key: id, name })),
+    cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
+    email: now.email,
+    agent: now.agent,
+    agents: now.agents,
+    moreAgents: now.moreAgents
+  });
+
   const publish = () => {
     const now = state();
     window.webContents.send(Channel.State, now);
     pushDesk(now);
+    tabs.sendHome(Channel.HomeState, homeView(now));
     if (accountMenu.state() === MenuState.Open) {
       menuView.webContents.send(Channel.State, state());
     }
@@ -250,6 +261,16 @@ app.whenReady().then(() => {
     opened: (dirs, active) => settings.remember(dirs, active),
     closed: (id) => (alerts.closed(id), dock.closed(id)),
     log,
+    home: {
+      on: chatNow,
+      arrival: (dir, root) => {
+        const lines = linesByDir.get(dir) ?? [];
+        linesByDir.delete(dir);
+
+        return arrivalOf({ dir, root, lines, agent: settings.get().agent, env: cliEnv(process.env, { editorPort: 0, cloud: false }, userData), now: Date.now() });
+      },
+      runtime: () => runtimeReady
+    },
     reloadWanted: async (signal) => {
       const asked = await dialog.showMessageBox(window, { type: 'warning', message: 'The editor stopped answering', detail: 'Your saved edits are in your files. Reload the editor to go on, or wait for it.', buttons: ['Reload the editor', 'Wait'], defaultId: RELOAD_CHOICE, cancelId: WAIT_CHOICE, signal });
 
@@ -336,9 +357,11 @@ app.whenReady().then(() => {
     }
   });
 
-  const openDir = (dir: string) => {
-    settings.visit(dir);
-    void tabs.open(dir);
+  const openDir = async (dir: string): Promise<OpenAnswer> => {
+    const answer = await tabs.open(dir);
+    answer.ok && settings.visit(dir);
+
+    return answer;
   };
 
   const wakeDirs = () => tabs.list().map((info) => info.dir);
@@ -504,13 +527,19 @@ app.whenReady().then(() => {
     settings.skip();
     publish();
   });
-  const pickFolder = async () => {
+  const pickFolder = async (lines: Line[] = []): Promise<OpenAnswer | null> => {
     const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
-    if (!picked.canceled && picked.filePaths[0]) {
-      openDir(picked.filePaths[0]);
-    }
+
+    return picked.canceled || !picked.filePaths[0] ? null : openWithThread(picked.filePaths[0], lines);
   };
-  ipcMain.handle(Channel.PickFolder, pickFolder);
+  ipcMain.handle(Channel.PickFolder, (_event, lines: Line[] = []) => pickFolder(lines));
+  ipcMain.handle(Channel.HomeState, () => homeView(state()));
+  ipcMain.on(Channel.Landing, (event) => (event.returnValue = tabs.landed(event.sender)));
+  ipcMain.on(Channel.Arrived, (event) => tabs.arrived(event.sender));
+  ipcMain.on(Channel.FlushWork, (event) => tabs.flushed(event.sender));
+  ipcMain.on(Channel.HomeRoute, (_event, on: boolean) => tabs.homeRoute(on));
+  ipcMain.handle(Channel.HomeProduct, (_event, idea: string) => window.webContents.send(Channel.ShowRoute, 'new-project', { idea }));
+  ipcMain.handle(Channel.HomeDesign, (_event, source: DesignSource, link: string) => window.webContents.send(Channel.ShowRoute, 'new-project', { source, link }));
   ipcMain.handle(Channel.Desk, () => deskState(state(), summaries, process.platform));
   ipcMain.on(Channel.DeskSummary, (event, summary: DeskSummary) => {
     const id = tabs.tabOf(event.sender);
@@ -531,7 +560,7 @@ app.whenReady().then(() => {
     return asks;
   });
   ipcMain.handle(Channel.CloneRepo, async (_event, url: string) => {
-    const cloned = await cloneRepo(url, app.getPath('documents'), (args) => new Promise<void>((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))), existsSync);
+    const cloned = await cloneLink(url, app.getPath('documents'), (args) => new Promise<void>((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))), existsSync);
     cloned.ok && openDir(cloned.dir);
   });
   ipcMain.handle(Channel.HoldNewAsk, (_event, text: string) => void heldForNew.push(text));
@@ -544,6 +573,9 @@ app.whenReady().then(() => {
     publish();
   });
   ipcMain.handle(Channel.QueueAsk, (_event, id: string, text: string) => {
+    if (!text) {
+      return;
+    }
     if (askingTabs.has(id)) {
       tabs.send(id, Channel.PushAsk, text);
       return;
@@ -574,25 +606,20 @@ app.whenReady().then(() => {
     },
     [DeskAct.CloudHome]: () => shell.openExternal(`${CLOUD_BASE}/app`),
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace')),
-    [DeskAct.NewProduct]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'new-project'))
+    [DeskAct.NewProduct]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'new-project', {}))
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
-  const openWithThread = async (dir: string, lines: ThreadLine[]) => {
-    const found = lines.length > 0 ? await firstChatOf(dir, lines, settings.get().agent, Date.now()) : null;
-    found && firstChats.set(dir, found);
-    openDir(dir);
+  const openWithThread = (dir: string, lines: Line[]): Promise<OpenAnswer> => {
+    lines.length > 0 && linesByDir.set(dir, lines);
+
+    return openDir(dir);
   };
-  ipcMain.handle(Channel.OpenDir, (_event, dir: string, follow = '', lines: ThreadLine[] = []) => {
+  ipcMain.handle(Channel.OpenDir, (_event, dir: string, follow = '', lines: Line[] = []) => {
     follow && followsByDir.set(dir, [...(followsByDir.get(dir) ?? []), follow]);
 
     return openWithThread(dir, lines);
   });
-  ipcMain.handle(Channel.ThreadNow, (_event, lines: ThreadLine[]) => void (threadOfNew = lines));
-  ipcMain.on(Channel.FirstChat, (event) => {
-    const dir = tabs.list().find((info) => info.id === tabs.tabOf(event.sender))?.dir ?? '';
-    event.returnValue = firstChats.get(dir) ?? null;
-    firstChats.delete(dir);
-  });
+  ipcMain.handle(Channel.ThreadNow, (_event, lines: Line[]) => void (threadOfNew = lines));
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
   ipcMain.on(Channel.Immersive, (_event, on: boolean) => tabs.immersive(on));
@@ -678,6 +705,7 @@ app.whenReady().then(() => {
     node = { status: NodeStatus.Checking, message: '' };
     publish();
     await readLoginPath({ platform: process.platform, env: process.env, run: runShell });
+    runtimeFound();
     const found = await checkNode(runTool);
     node = found.ok ? { status: NodeStatus.Ready, message: found.node } : { status: NodeStatus.Problem, message: found.message };
     publish();
@@ -697,6 +725,29 @@ app.whenReady().then(() => {
   menu();
   updates.start();
 
+  const reopenLast = () => {
+    const wanted = settings.get().preferences.reopenOnLaunch && (chatNow() || account.email() !== null || settings.get().skipped);
+    if (!wanted) {
+      return 0;
+    }
+
+    const plan = reopenPlan(settings.get(), existsSync);
+    if (chatNow()) {
+      plan.dirs.forEach(tabs.doze);
+      tabs.activate(plan.active && tabs.idOf(plan.active));
+
+      return plan.dirs.length;
+    }
+    for (const dir of plan.dirs) {
+      void tabs.open(dir);
+    }
+    tabs.activate(plan.active && tabs.idOf(plan.active));
+
+    return plan.dirs.length;
+  };
+
+  tabs.ready();
+  const reopenedEarly = chatNow() ? reopenLast() : null;
   void window.loadFile(join(__dirname, 'renderer', 'index.html'));
   void menuView.webContents.loadFile(join(__dirname, 'renderer', 'index.html'), { hash: MENU_HASH });
 
@@ -720,21 +771,6 @@ app.whenReady().then(() => {
     deliverLink(url);
   }
 
-  const reopenLast = () => {
-    const wanted = settings.get().preferences.reopenOnLaunch && (chatNow() || account.email() !== null || settings.get().skipped);
-    if (!wanted) {
-      return 0;
-    }
-
-    const plan = reopenPlan(settings.get(), existsSync);
-    for (const dir of plan.dirs) {
-      void tabs.open(dir);
-    }
-    tabs.activate(plan.active && tabs.idOf(plan.active));
-
-    return plan.dirs.length;
-  };
-
   const openFirstProject = async (reopened: number) => {
     const wanted = firstLaunchWanted({ seen: await fileOnboardingStore().read(), reopened });
     if (!wanted) {
@@ -752,7 +788,7 @@ app.whenReady().then(() => {
     void showTeams();
     void githubLine.show();
     void checkRuntime()
-      .then((ready) => (ready ? openFirstProject(reopenLast()) : undefined));
+      .then((ready) => (ready ? openFirstProject(reopenedEarly ?? reopenLast()) : undefined));
   });
 
   let closing = false;

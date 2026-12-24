@@ -87,6 +87,8 @@ const modifiedAt = (path: string): number => {
 };
 
 
+export const storedAt = (root: string, env: NodeJS.ProcessEnv): Record<string, unknown> => readJson(join(stateDirFor(root, env), STATE_FILE));
+
 export const adapterDirOf = (env: NodeJS.ProcessEnv): string => env.FEEGA_ADAPTER_DIR || join(cacheRoot(env), ADAPTERS_DIR);
 
 const EDIT_JOURNAL_FILE = 'edits.json';

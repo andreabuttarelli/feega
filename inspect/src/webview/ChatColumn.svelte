@@ -14,7 +14,6 @@
   type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]> };
 
   let { def, store, project, folders, account, scroll = null, logo, controls, ...shared }: Props = $props();
-  const keptChat = $derived(column.face === Kind.Chat || column.face === Kind.Controls);
   const Face = $derived(FACES[column.face]);
   let columnH = $state(0);
   let headH = $state(0);
@@ -30,9 +29,7 @@
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
   <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {account} {logo} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
-  {#if keptChat}
-    <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat}><ChatFace {def} {store} {shared} /></div>
-  {/if}
+  <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat}><ChatFace {def} {store} {shared} /></div>
   {#if column.face !== Kind.Chat}<Face {def} {store} {shared} {controls} />{/if}
 </section>
 

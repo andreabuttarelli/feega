@@ -194,7 +194,13 @@
   import { mountShow } from './view-actions.svelte';
   import { ProblemAction as StartAction, type StartProblem } from '../host/start-problem';
   import { Piece, SHELL, Zone } from './shell-plan';
-  import { firstChatOf, firstStoreOf } from './first-chat.svelte';
+  import { firstStoreOf, takeFirst } from './first-chat.svelte';
+  import { Place as HomePlace, hasHome, home, homeTalk, landed } from './home/home.svelte';
+  import type { Arrival as HomeArrival } from './home/home-bridge';
+  import type { HomeChat } from './home/home-chat';
+  import HomeList from './home/HomeList.svelte';
+  import HomeAsks from './home/HomeAsks.svelte';
+  import StageWait from './home/StageWait.svelte';
   import LayersStrip from './LayersStrip.svelte';
   import PickerPanel from './PickerPanel.svelte';
   import { PickKind, type Placing } from './picker';
@@ -2041,8 +2047,16 @@ import { canvasSurface } from './canvas-surface';
   const askDefs = $derived([...roster.defs].sort((a, b) => Number(b.slug === QUICK_ASK_SLUG) - Number(a.slug === QUICK_ASK_SLUG)));
   let settingsSlug = $state<string | null>(null);
   let winArea = $state<Rect>({ x: 0, y: 0, w: 0, h: 0 });
-  const firstChat = firstChatOf(desktopShell);
-  const firstStore = firstStoreOf(firstChat);
+  const firstStore = firstStoreOf(landed?.first ?? null);
+  const greeter = homeTalk(firstStore, takeProject);
+
+  function takeProject(arrival: HomeArrival) {
+    arrival.first && takeFirst(firstStore, arrival.first, home.talked);
+    project = arrival.name;
+  }
+
+  landed && takeProject(landed);
+  greeter.listen();
   const wins = chatWindows({ first: { slug: QUICK_ASK_SLUG, store: firstStore }, tohost: (message) => toHost(message), chats: () => ai.chats, listed: () => ai.listed, area: () => winArea, avoid: () => rightPx, changed: () => savePrefs() });
   $effect(() => {
     roster.defs;
@@ -2223,6 +2237,38 @@ import { canvasSurface } from './canvas-surface';
       toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [], chat: store.chat ?? undefined });
     });
   }
+
+  const HOME_TITLE = 'what are we making?';
+  const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
+  const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.chat !== null && leadStore.agent !== null)));
+  const atHome = $derived(home.place === HomePlace.Home);
+
+  function sendAtHome(text: string): boolean {
+    if (atHome) {
+      greeter.converse(text);
+      return true;
+    }
+    if (chatReady) {
+      return false;
+    }
+    home.held = [...home.held, text];
+
+    return true;
+  }
+
+  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => greeter.offerAgents(null) : null, head: homeHead, quiet: home.place !== HomePlace.Project } : undefined);
+
+  $effect(() => {
+    if (!chatReady || home.held.length === 0) {
+      return;
+    }
+    untrack(() => {
+      const waiting = home.held;
+      home.held = [];
+      waiting.forEach(sendFromHome);
+    });
+  });
+
   function askAgentToHandoff(prompt: string) {
     toChat((store) => {
       if (agentRoute(sendBlock({ agent: store.agent, detected: ai.agents.filter((one) => one.installed).length, state: store.state })) === AgentRoute.Connect) {
@@ -4928,7 +4974,7 @@ import { canvasSurface } from './canvas-surface';
   let firstRunStarted = false;
 
   $effect(() => {
-    if (!chatLayout || !chatLead || firstRunStarted || !prefsHeard || firstRunDone(project || 'project')) {
+    if (hasHome || !chatLayout || !chatLead || firstRunStarted || !prefsHeard || firstRunDone(project || 'project')) {
       return;
     }
     firstRunStarted = true;
@@ -7037,6 +7083,7 @@ import { canvasSurface } from './canvas-surface';
   {#if slug === follows.state.agent && follows.state.mode === Following.Asked}
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
+  {#if hasHome && slug === QUICK_ASK_SLUG}<HomeAsks talk={greeter} />{/if}
   {#if slug === QUICK_ASK_SLUG && !chatLayout}
   <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} agent={setupAgent} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} asks={postAsks(staticRoutes)} onask={(text) => toChat((store) => aiDraft(text, store))} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} onfigma={openFigma} arrived={figma?.step === FigmaStep.Applied ? (figma.applied?.kinds ?? null) : null} />
   <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened && !fromRequest ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
@@ -7343,13 +7390,17 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatColumn()}
-  <ChatColumn scroll={firstChat?.scroll ?? null} controls={elementColumn} logo={railOn ? undefined : logoBlock} project={projectName} folders={workFolders} account={account.email ?? 'you'} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} logo={railOn ? undefined : logoBlock} project={home.place === HomePlace.Home ? HOME_TITLE : projectName} folders={workFolders} account={account.email ?? 'you'} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} />{/snippet}
 
+{#snippet homeHead()}
+  {#if home.place === HomePlace.Home}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
+{/snippet}
+
 {#snippet chatTabs()}
-  <WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />
+  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
 {/snippet}
 
 {#snippet sideRail()}
@@ -7357,13 +7408,13 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet workArea()}
-  {#if !url && sideTab === SideTab.Page}
+  {#if home.place !== HomePlace.Project}
+    <StageWait />
+  {:else if !url && sideTab === SideTab.Page && server !== ServerState.Stopped}
+    <StageWait line={loadingTextOf({ phase, server }).toLowerCase()} />
+  {:else if !url && sideTab === SideTab.Page}
     <div class="tab-view" data-testid="project-start">
-      {#if server === ServerState.Stopped}
         <EmptyState line={startHelp.line} action={startHelp.fix.label} onaction={startHelp.fix.run}>{#if startHelp.fix.label !== SHOW_LOGS.label}<button type="button" class="start-logs" data-testid="project-start-logs" onclick={SHOW_LOGS.run}>show logs</button>{/if}</EmptyState>
-      {:else}
-        <EmptyState line={loadingTextOf({ phase, server }).toLowerCase()} testid="project-starting" />
-      {/if}
     </div>
   {/if}
   {@render centreBody()}
