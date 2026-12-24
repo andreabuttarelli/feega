@@ -1,3 +1,4 @@
+import { runTemplateLetter } from './run-template';
 import { ArchiveMode, pushCommit } from './github-world';
 import { Device, editHeading, editorReady, shot, visit, watchOpening, projectPageUrl } from './browser';
 import { templateOf } from './app';
@@ -5,13 +6,14 @@ import { boxNamed, exec, journeyBoxes } from './machines';
 import { backOnPaidPlan, putOnFreePlan, registerProject } from './person';
 import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
 import { sandboxOf, type Stage, type Step } from './stage';
-import { fail, textOfLivePage } from './steps';
+import { fail, sourceHas, textOfLivePage } from './steps';
 import { TEST_BRANCH } from './repo';
 
 const EDITED_TEXT = 'Journey edit';
 const NEW_FILE = 'journey-note.txt';
 const NEW_FILE_TEXT = 'written by the new commit';
 const OLD_TEMPLATE = 'g';
+const SOURCE_WAIT_MS = 3000;
 const OLD_MACHINE_EDIT = 'Made on the old machine';
 const FAILED_BOOT_LIMIT_MS = 180_000;
 const SECOND_MS = 1000;
@@ -27,7 +29,10 @@ async function openToEditor(stage: Stage, projectId: string = stage.projectId, t
   try {
     const opening = await watchOpening(person.page, projectId);
     await editorReady(person.page);
+    edit && (await textOfLivePage(stage, person.page));
     edit && (await editHeading(person.page, edit));
+    edit && (await person.page.waitForTimeout(SOURCE_WAIT_MS));
+    edit && ((await sourceHas(stage, edit)) || fail(`"${edit}" is not in the source on the machine`));
     const heading = await textOfLivePage(stage, person.page);
 
     return { heading, seconds: opening.seconds, shot: await shot(person.page, tag) };
@@ -60,24 +65,28 @@ export const newCommits: Step = async (stage) => {
 };
 
 export const olderTemplate: Step = async (stage) => {
-  const current = stage.settings.templateLetter;
+  const current = runTemplateLetter();
   await stopViaProduct(stage);
   await resetProject(stage);
   await stage.restart({ template: OLD_TEMPLATE });
-  const first = await openToEditor(stage, stage.projectId, 'j06-old', OLD_MACHINE_EDIT);
-  const oldBox = (await machineOf(stage)) ?? fail('no machine on the old template');
-  oldBox.template === templateOf(OLD_TEMPLATE) || fail(`expected a machine on ${templateOf(OLD_TEMPLATE)}, got ${oldBox.template}`);
-  await stopViaProduct(stage);
+  try {
+    const first = await openToEditor(stage, stage.projectId, 'j06-old', OLD_MACHINE_EDIT);
+    const oldBox = (await machineOf(stage)) ?? fail('no machine on the old template');
+    oldBox.template === templateOf(OLD_TEMPLATE) || fail(`expected a machine on ${templateOf(OLD_TEMPLATE)}, got ${oldBox.template}`);
+    await stopViaProduct(stage);
 
-  await stage.restart({ template: current });
-  const second = await openToEditor(stage, stage.projectId, 'j06-new');
-  const boxes = await journeyBoxes();
-  const now = (await machineOf(stage)) ?? fail('no machine after the reopen');
-  now.template === templateOf(current) || fail(`after the reopen the machine is on ${now.template}, not ${templateOf(current)}`);
-  second.heading === OLD_MACHINE_EDIT || fail(`the work done on the old machine did not come to the new one: the heading is "${second.heading}"`);
-  boxes.length === 1 || fail(`${boxes.length} machines after the reopen: ${boxes.map((box) => `${box.name} ${box.status}`).join(', ')}`);
+    await stage.restart({ template: current });
+    const second = await openToEditor(stage, stage.projectId, 'j06-new');
+    const boxes = await journeyBoxes();
+    const now = (await machineOf(stage)) ?? fail('no machine after the reopen');
+    now.template === templateOf(current) || fail(`after the reopen the machine is on ${now.template}, not ${templateOf(current)}`);
+    second.heading === OLD_MACHINE_EDIT || fail(`the work done on the old machine did not come to the new one: the heading is "${second.heading}"`);
+    boxes.length === 1 || fail(`${boxes.length} machines after the reopen: ${boxes.map((box) => `${box.name} ${box.status}`).join(', ')}`);
 
-  return { note: `old ${first.seconds.toFixed(0)} s, reopened on ${templateOf(current)} in ${second.seconds.toFixed(0)} s, one machine left, heading "${second.heading}" carried over`, shot: second.shot };
+    return { note: `old ${first.seconds.toFixed(0)} s, reopened on ${templateOf(current)} in ${second.seconds.toFixed(0)} s, one machine left, heading "${second.heading}" carried over`, shot: second.shot };
+  } finally {
+    await stage.restart({ template: current });
+  }
 };
 
 export const failedBoot: Step = async (stage) => {

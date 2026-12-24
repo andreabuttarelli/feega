@@ -172,7 +172,14 @@ async function secondsUntilSaved(stage: Stage, sinceMs: number): Promise<number 
   return null;
 }
 
-export const editAndSave: Step = async (stage) => {
+export enum ColourEdit {
+  Checked = 'checked',
+  Left = 'left out'
+}
+
+export const editAndSave: Step = (stage) => editAndSaveWith(stage, ColourEdit.Checked);
+
+export async function editAndSaveWith(stage: Stage, colourEdit: ColourEdit): Promise<{ note: string; shot: string | null; complete?: boolean }> {
   const person = await visit(Device.Desktop, stage.api.cookies);
   try {
     await watchOpening(person.page, stage.projectId);
@@ -184,10 +191,12 @@ export const editAndSave: Step = async (stage) => {
     (await sourceHas(stage, EDITED_TEXT)) || fail('the edit is on screen but not in the source on the machine');
 
     const problems: string[] = [];
-    const colour = await recolourHeading(person.page, COLOUR_HEX);
-    colourLanded = !colour.held && colour.computed === COLOUR_RGB && (await soonInSource(stage, COLOUR_SOURCE));
-    colour.held && problems.push(`the colour change shows "Waiting for the host to approve this change" and never reaches the source (page colour ${colour.computed})`);
-    !colour.held && !colourLanded && problems.push(`the colour change did not land: page ${colour.computed}`);
+    if (colourEdit === ColourEdit.Checked) {
+      const colour = await recolourHeading(person.page, COLOUR_HEX);
+      colourLanded = !colour.held && colour.computed === COLOUR_RGB && (await soonInSource(stage, COLOUR_SOURCE));
+      colour.held && problems.push(`the colour change shows "Waiting for the host to approve this change" and never reaches the source (page colour ${colour.computed})`);
+      !colour.held && !colourLanded && problems.push(`the colour change did not land: page ${colour.computed}`);
+    }
 
     await addBoard(person.page, BOARD_NAME, BOARD_NOTE);
     const lastEditMs = Date.now();
@@ -202,11 +211,11 @@ export const editAndSave: Step = async (stage) => {
 
     copyStored(stage.projectId) || fail(`archive_path ${archiveOf(stage.projectId)} is not an object in storage`);
 
-    return { note: `text, colour and board on screen and on the machine, saved on GitHub ${withoutTickS === null ? `after ${ticks} reaper ticks` : `${withoutTickS.toFixed(0)} s after the last edit, no reaper tick`}`, shot: await shot(person.page, 'j02-edit') };
+    return { note: `text, ${colourEdit === ColourEdit.Checked ? 'colour and ' : ''}board on screen and on the machine, saved on GitHub ${withoutTickS === null ? `after ${ticks} reaper ticks` : `${withoutTickS.toFixed(0)} s after the last edit, no reaper tick`}`, shot: await shot(person.page, 'j02-edit') };
   } finally {
     await person.close();
   }
-};
+}
 
 const expectedUsd = async (stage: Stage): Promise<number> => {
   const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');

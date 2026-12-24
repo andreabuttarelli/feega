@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import { livePage } from './browser';
+import { frameOf } from './browser';
 import { Answer, absent, answer, leaveByBlur, liveReady, noRefusal, present, settle, times, type Edit } from './edit-kit';
 
 const HEADING = 'h1';
@@ -39,7 +39,7 @@ async function select(page: Page, selector: string): Promise<void> {
   await useEditMode(page);
   await closeSheet(page);
   await liveReady(page);
-  const box = await livePage(page).locator(selector).first().boundingBox({ timeout: PICK_TIMEOUT_MS });
+  const box = await (await frameOf(page)).locator(selector).first().boundingBox({ timeout: PICK_TIMEOUT_MS });
   if (!box) {
     throw new Error(`the ${selector} of the live page has no box`);
   }

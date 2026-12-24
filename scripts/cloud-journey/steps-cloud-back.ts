@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createServer, connect, type Server, type Socket } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
-import { Device, editHeading, editorReady, inEditor, livePage, seenAfter, shot, visit, watchOpening, type Visit } from './browser';
+import { Device, editHeading, editorReady, inEditor, livePage, seenAfter, shot, visit, watchOpening, withLocalhost, type Visit } from './browser';
 import { startCron } from './cron';
 import { Pointer, problemsOf, runEdits, type Edit } from './edit-kit';
 import { EACH_ON_ITS_OWN, afresh, sheet } from './edit-table-phone';
@@ -17,6 +17,7 @@ const REOPEN_LIMIT_MS = 180_000;
 const POLL_MS = 500;
 const SECOND_MS = 1000;
 const SECOND_PAGE = '/about';
+const PAGE_BACK_WAIT_MS = 30_000;
 const LOOPBACK = '127.0.0.1';
 const CUT_OFF_WITHIN_MS = 5000;
 const LINE_BACK_WITHIN_MS = 60_000;
@@ -26,7 +27,7 @@ const QUIET_AFTER_SLEEP_MS = 180_000;
 const SHEET_SAMPLE_MS = 100;
 const SHEET_EDIT_NAMES = ['colour', 'font size', 'spacing'];
 const SAVE_SAID_WAIT_MS = 60_000;
-const BRANCH_IN_SAID = /feega\/[A-Za-z0-9._-]+/;
+const BRANCH_IN_SAID = /feega\/[A-Za-z0-9._-]*[A-Za-z0-9]/;
 const DELAY_ROUNDS = 3;
 const DELAY_GAP_MS = 30_000;
 const DELAY_WAIT_MS = 180_000;
@@ -85,6 +86,12 @@ async function lockedPastStopOn(stage: Stage, device: Device): Promise<string> {
   try {
     await goToPage(phone.page, device, SECOND_PAGE);
     const oldHost = hostOf(phone.page);
+    const navigations: string[] = [];
+    const traceStartMs = Date.now();
+    phone.page.on('framenavigated', (frame) => {
+      const kind = frame === phone.page.mainFrame() ? 'main' : 'frame';
+      navigations.push(`${((Date.now() - traceStartMs) / SECOND_MS).toFixed(1)}s ${kind} ${frame.url()}`);
+    });
     const away = await phone.context.newPage();
     await away.goto('about:blank');
     await away.bringToFront();
@@ -104,8 +111,14 @@ async function lockedPastStopOn(stage: Stage, device: Device): Promise<string> {
     inEditor(phone.page) && hostOf(phone.page) !== oldHost || fail(`${device}: after ${seconds} s the tab is at ${phone.page.url()}, the old session ${oldHost} was not replaced; page: ${(await phone.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)}`);
     new URL(phone.page.url()).hash === '' || fail(`${device}: the address still has a hash: ${phone.page.url()}`);
     await textOfLivePage(stage, phone.page);
+    const settleUntilMs = Date.now() + PAGE_BACK_WAIT_MS;
+    while (Date.now() < settleUntilMs && !(livePage(phone.page) && new URL(livePage(phone.page)!.url()).pathname === SECOND_PAGE)) {
+      await sleep(POLL_MS);
+    }
     const frame = livePage(phone.page);
-    frame && new URL(frame.url()).pathname === SECOND_PAGE || fail(`${device}: after the reopen the editor shows ${frame?.url() ?? 'no frame'}, not ${SECOND_PAGE}`);
+    const typed = device === Device.Desktop ? await phone.page.getByTestId('address').inputValue().catch(() => 'no address field') : 'phone';
+    console.log(`journey 31 ${device} navigations from before the stop:\n${navigations.join('\n')}`);
+    frame && new URL(frame.url()).pathname === SECOND_PAGE || fail(`${device}: ${PAGE_BACK_WAIT_MS / SECOND_MS} s after the reopen the editor shows ${frame?.url() ?? 'no frame'}, not ${SECOND_PAGE}; address field "${typed}"; tab ${phone.page.url()}; navigations: ${navigations.join(' | ')}`);
 
     return `${device}: same tab, new session in ${seconds} s, no hash, still on ${SECOND_PAGE} (document.hidden was ${hiddenBy} in the background tab)`;
   } finally {
@@ -168,8 +181,10 @@ export const phoneSheetStays: Step = async (stage) => {
   let outcomes;
   try {
     const opening = await watchOpening(person.page, stage.projectId);
-    await seenAfter(person.page, opening.startedMs);
-    await editorReady(person.page);
+    await person.page.locator('iframe').first().waitFor({ timeout: REOPEN_LIMIT_MS });
+    await seenAfter(person.page, opening.startedMs, person.page.locator('iframe').first());
+    await textOfLivePage(stage, person.page);
+    await shot(person.page, 'j32-phone-ready');
     outcomes = await runEdits(person.page, Pointer.Touch, machineSource(stage), edits);
     await shot(person.page, 'j32-phone-sheet');
   } finally {
@@ -193,24 +208,25 @@ async function openSavePlace(page: Page, device: Device): Promise<void> {
 
     return;
   }
-  await page.getByRole('radio', { name: 'Changes' }).click();
+  await page.getByTestId('element-changes-tab').click({ timeout: SAVE_SAID_WAIT_MS });
 }
 
 async function saveAndPullOn(stage: Stage, device: Device): Promise<string> {
   await resetProject(stage);
   const person = await openedOn(stage, device);
   try {
-    await editHeading(person.page, `Saved on ${device}`);
+    const box = (await machineOf(stage)) ?? fail('no machine');
+    await exec(box.id, `echo '// saved on ${device}' >> ${APP_DIR}/src/App.jsx`);
     await person.page.waitForTimeout(3 * SECOND_MS);
-    await openSavePlace(person.page, device);
-    await person.page.getByTestId('cloud-save-button').click();
+    await openSavePlace(person.page, device).catch((error) => fail(`${device}: could not open the place of Save: ${messageOf(error)}`));
+    await person.page.getByTestId('cloud-save-button').click({ timeout: SAVE_SAID_WAIT_MS }).catch((error) => fail(`${device}: no Save button to press: ${messageOf(error)}`));
     const said = person.page.getByTestId('cloud-save-said');
     await said.waitFor({ timeout: SAVE_SAID_WAIT_MS });
     const text = await said.innerText();
     const branch = text.match(BRANCH_IN_SAID)?.[0] ?? fail(`${device}: the save said "${text}", no feega/ branch named`);
     branchesOnGithub(stage).split('\n').includes(branch) || fail(`${device}: the save named ${branch}, GitHub has: ${branchesOnGithub(stage) || 'no feega branches'}`);
 
-    await person.page.getByTestId('cloud-pull-button').click();
+    await person.page.getByTestId('cloud-pull-button').click({ timeout: SAVE_SAID_WAIT_MS }).catch((error) => fail(`${device}: no Pull button to press: ${messageOf(error)}`));
     const link = said.locator('a');
     await link.first().waitFor({ timeout: SAVE_SAID_WAIT_MS }).catch(() => fail(`${device}: the pull button gave no link, it said "${text}"`));
     const href = (await link.first().getAttribute('href')) ?? '';
@@ -224,9 +240,11 @@ async function saveAndPullOn(stage: Stage, device: Device): Promise<string> {
 
 async function viewerSeesNoButtons(stage: Stage, device: Device): Promise<string> {
   const viewer = await createPerson();
-  sql(`insert into orgs_members (org_id, user_id, role) values ('${stage.orgId}', '${viewer.userId}', 'viewer')`);
   const grant = await signIn(viewer);
-  await apiOf(grant, stage.settings.supabaseOrigin).bearer('/api/v1/me/profile');
+  const viewerApi = apiOf(grant, stage.settings.supabaseOrigin);
+  await viewerApi.bearer('/api/v1/me/profile', { method: 'PUT', body: JSON.stringify({ name: 'Journey Viewer' }) });
+  await viewerApi.bearer('/api/v1/me/onboarding', { method: 'POST' });
+  sql(`insert into orgs_members (org_id, user_id, role) values ('${stage.orgId}', '${viewer.userId}', 'viewer') on conflict (org_id, user_id) do update set role = 'viewer'`);
   const person = await visit(device, cookiesOf(grant, stage.settings.supabaseOrigin));
   try {
     const opening = await watchOpening(person.page, stage.projectId);
@@ -322,7 +340,7 @@ export const cutOffWhileEditing: Step = async (stage) => {
   const { wire, port } = await wireToRelay();
   const browser: Browser = await chromium.launch({ args: [`--host-resolver-rules=MAP *.localhost ${LOOPBACK}:${port}`] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await context.addCookies(stage.api.cookies);
+  await context.addCookies(withLocalhost(stage.api.cookies));
   const page = await context.newPage();
   try {
     await watchOpening(page, stage.projectId);

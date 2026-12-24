@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright';
-import { livePage } from './browser';
+import { frameOf, livePage } from './browser';
 import { pageReport } from './page-trace';
 
 export enum Pointer {
@@ -65,7 +65,7 @@ export async function liveReady(page: Page): Promise<number> {
 
 export async function pick(page: Page, pointer: Pointer, selector: string): Promise<void> {
   await liveReady(page);
-  const box = await livePage(page).locator(selector).first().boundingBox({ timeout: PICK_TIMEOUT_MS });
+  const box = await (await frameOf(page)).locator(selector).first().boundingBox({ timeout: PICK_TIMEOUT_MS });
   if (!box) {
     throw new Error(`the ${selector} of the live page has no box`);
   }

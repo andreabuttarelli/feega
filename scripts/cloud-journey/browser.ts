@@ -36,11 +36,13 @@ const browserOf = (device: Device): Promise<Browser> => {
   return started;
 };
 
+export const withLocalhost = (cookies: Cookie[]): Cookie[] => [...cookies, ...cookies.map((cookie) => ({ ...cookie, url: `http://localhost:${Port.App}` }))];
+
 export async function visit(device: Device, cookies: Cookie[]): Promise<Visit> {
   const browser = await browserOf(device);
   const options = device === Device.Phone ? { ...devices['iPhone 13'], viewport: PHONE, hasTouch: true } : { viewport: DESKTOP };
   const context = await browser.newContext(options);
-  await context.addCookies(cookies);
+  await context.addCookies(withLocalhost(cookies));
   const page = await context.newPage();
   tracePage(page);
 
@@ -146,6 +148,22 @@ export async function seenAfter(page: Page, startedMs: number, ready: Locator = 
 
 const LIVE_FRAME_URL = /\.localhost:\d+\/(?!feega-not-found)/;
 
+const FRAME_WAIT_MS = 60_000;
+const FRAME_POLL_MS = 250;
+
+export async function frameOf(page: Page) {
+  const untilMs = Date.now() + FRAME_WAIT_MS;
+  while (Date.now() < untilMs) {
+    const frame = livePage(page);
+    if (frame) {
+      return frame;
+    }
+    await sleep(FRAME_POLL_MS);
+  }
+
+  throw new Error(`no live page frame in ${FRAME_WAIT_MS / 1000} s, frames: ${page.frames().map((frame) => frame.url()).join(' ')}`);
+}
+
 export const livePage = (page: Page) => page.frames().filter((frame) => frame !== page.mainFrame() && LIVE_FRAME_URL.test(frame.url()))[0];
 
 export async function shot(page: Page, name: string): Promise<string> {
@@ -164,7 +182,7 @@ const EDIT_ATTEMPTS = 3;
 const EDIT_SETTLE_MS = 3000;
 
 async function typeIntoHeading(page: Page, text: string): Promise<void> {
-  const box = await livePage(page).locator('h1').first().boundingBox({ timeout: 30_000 });
+  const box = await (await frameOf(page)).locator('h1').first().boundingBox({ timeout: 30_000 });
   if (!box) {
     throw new Error('the heading of the live page has no box');
   }
@@ -183,7 +201,7 @@ async function typeIntoHeading(page: Page, text: string): Promise<void> {
 export async function editHeading(page: Page, text: string): Promise<void> {
   for (let attempt = 0; attempt < EDIT_ATTEMPTS; attempt++) {
     await typeIntoHeading(page, text).catch(() => undefined);
-    const shown = await livePage(page).locator('h1').first().innerText({ timeout: 5000 }).catch(() => '');
+    const shown = (await livePage(page)?.locator('h1').first().innerText({ timeout: 5000 }).catch(() => '')) ?? '';
     if (shown === text) {
       return;
     }
@@ -197,7 +215,7 @@ const WAITING_FOR_HOST = /waiting for the host to approve/i;
 export type Recoloured = { computed: string; held: boolean };
 
 export async function recolourHeading(page: Page, hex: string): Promise<Recoloured> {
-  const heading = livePage(page).locator('h1').first();
+  const heading = (await frameOf(page)).locator('h1').first();
   const box = await heading.boundingBox({ timeout: 30_000 });
   if (!box) {
     throw new Error('the heading of the live page has no box');

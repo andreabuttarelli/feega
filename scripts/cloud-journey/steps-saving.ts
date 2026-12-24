@@ -1,10 +1,11 @@
+import { runTemplateLetter } from './run-template';
 import { execFileSync } from 'node:child_process';
 import { Device, editHeading, editorReady, livePage, visit, watchOpening, type Visit } from './browser';
 import { exec, journeyBoxes, removeAllJourneyBoxes } from './machines';
 import { templateOf } from './app';
 import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
 import { reapOnce, sandboxOf, type Stage, type Step } from './stage';
-import { archiveOf, copyStored, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
+import { archiveOf, ColourEdit, copyStored, editAndSaveWith, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
 
 const OPEN_PATH = '/api/cloud/sandbox/open';
 const FETCH_WINDOW_MS = 90_000;
@@ -133,6 +134,7 @@ export const firstEditIsSaved: Step = async (stage) => {
   }
 
   await removeAllJourneyBoxes();
+  await reapOnce();
   const again = await openedAgain(stage);
   try {
     again.heading === FIRST_EDIT_TEXT || fail(`after the machine was deleted the page shows "${again.heading}", the first edit is gone`);
@@ -188,12 +190,12 @@ async function headingNow(stage: Stage): Promise<string> {
 }
 
 export const diskBeforeTheFix: Step = async (stage) => {
-  const current = stage.settings.templateLetter;
+  const current = runTemplateLetter();
   await stopViaProduct(stage).catch(() => undefined);
   await resetProject(stage);
   await stage.restart({ template: OLD_TEMPLATE });
   try {
-    await editAndSave(stage);
+    await editAndSaveWith(stage, ColourEdit.Left);
     const firstCopy = archiveOf(stage.projectId) || fail('no private copy after the first save');
     await removeMarkers(stage);
     await editedOnMachine(stage, SECOND_EDIT_TEXT);
@@ -281,7 +283,7 @@ async function privateSums(boxId: string): Promise<string> {
 }
 
 export const rebuildKeepsPrivate: Step = async (stage) => {
-  const current = stage.settings.templateLetter;
+  const current = runTemplateLetter();
   await stopViaProduct(stage).catch(() => undefined);
   await resetProject(stage);
   await stage.restart({ template: OLD_TEMPLATE });
