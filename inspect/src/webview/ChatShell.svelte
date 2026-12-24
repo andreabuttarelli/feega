@@ -1,13 +1,23 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import Layers from '@lucide/svelte/icons/layers';
+  import Minus from '@lucide/svelte/icons/minus';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import { ColumnWidth, clampChat } from './chat-layout';
+  import { clampPanel, saveWidth } from './controls-bar';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
+  import { FLOAT_MIN, defaultFloat, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
+  import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
+  import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
 
   type Props = {
     plan: ShellPlan;
     pieces: Partial<Record<Piece, Snippet>>;
     width: ColumnWidth;
     dragged: number | null;
+    panel: boolean;
+    panelPx: number;
     page: Snippet;
     pageHidden: boolean;
     thumbing: boolean;
@@ -15,14 +25,17 @@
     tabs: Snippet;
     pill: Snippet;
     dialogs: Snippet;
+    floating: boolean;
+    floatKey: string;
+    onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), page, pageHidden, thumbing, split, tabs, pill, dialogs }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), panel, panelPx = $bindable(), page, pageHidden, thumbing, split, tabs, pill, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
 
-  const columnPx = $derived(width === ColumnWidth.Wanted ? (dragged ?? plan.widths[width]) : plan.widths[width]);
+  const columnPx = $derived(floating ? 0 : panel ? panelPx : width === ColumnWidth.Wanted ? (dragged ?? plan.widths[width]) : plan.widths[width]);
 
   function grab(event: PointerEvent) {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -33,8 +46,115 @@
     if (!dragging || !shell) {
       return;
     }
-    dragged = clampChat(event.clientX - shell.getBoundingClientRect().left);
+    const x = event.clientX - shell.getBoundingClientRect().left;
+    if (panel) {
+      panelPx = clampPanel(x);
+      return;
+    }
+    dragged = clampChat(x);
   }
+
+  function release() {
+    dragging && panel && saveWidth(panelPx);
+    dragging = false;
+  }
+
+  const EDGES = Object.values(Edge);
+  const HEAD_DRAG = '.head-slot';
+  const NOT_DRAG = 'button, a, input, textarea, [role="button"]';
+  let float = $state<Float>({ ...defaultFloat({ x: 0, y: 0, w: 1200, h: 800 }) });
+  let holding = $state(false);
+  let settling = $state(false);
+
+  const areaOf = (): Rect => ({ x: 0, y: 0, w: shell?.clientWidth ?? 1200, h: shell?.clientHeight ?? 800 });
+  const shown = $derived(shownRect(float));
+
+  $effect(() => {
+    if (!floating) {
+      return;
+    }
+    float = savedFloat(floatKey, areaOf());
+  });
+
+  $effect(() => {
+    floating;
+    settling = true;
+    const id = setTimeout(() => (settling = false), 260);
+
+    return () => clearTimeout(id);
+  });
+
+  const paint = (rect: Rect) => {
+    shell?.style.setProperty('--fx', `${rect.x}px`);
+    shell?.style.setProperty('--fy', `${rect.y}px`);
+    shell?.style.setProperty('--fw', `${rect.w}px`);
+    shell?.style.setProperty('--fh', `${rect.h}px`);
+  };
+
+  const commit = (rect: Rect) => {
+    float = { ...rect, shrunk: float.shrunk };
+    saveFloat(floatKey, float);
+  };
+
+  function gesture(start: PointerEvent, move: (dx: number, dy: number) => Rect) {
+    const from = { x: start.clientX, y: start.clientY };
+    let last = shown;
+    holding = true;
+    const onmove = (event: PointerEvent) => {
+      last = move(event.clientX - from.x, event.clientY - from.y);
+      paint(last);
+    };
+    const onup = () => {
+      window.removeEventListener('pointermove', onmove);
+      window.removeEventListener('pointerup', onup);
+      window.removeEventListener('pointercancel', onup);
+      holding = false;
+      commit(last);
+    };
+    window.addEventListener('pointermove', onmove);
+    window.addEventListener('pointerup', onup);
+    window.addEventListener('pointercancel', onup);
+  }
+
+  function headDown(event: PointerEvent) {
+    const target = event.target as Element;
+    if (!floating || !target.closest(HEAD_DRAG) || target.closest(NOT_DRAG)) {
+      return;
+    }
+    const start = float;
+    gesture(event, (dx, dy) => moveBy(start, dx, dy, areaOf()));
+  }
+
+  function edgeDown(event: PointerEvent, edge: Edge) {
+    event.preventDefault();
+    const start = float;
+    gesture(event, (dx, dy) => resizeRect(start, edge, dx, dy, areaOf(), FLOAT_MIN));
+  }
+
+  const shrink = () => {
+    float = { ...float, shrunk: !float.shrunk };
+    saveFloat(floatKey, float);
+  };
+
+  $effect(() => {
+    if (floating && !holding) {
+      paint(shown);
+    }
+  });
+
+  let column: HTMLElement | null = null;
+  onMount(() => {
+    const open = () => float.shrunk && shrink();
+    const watch = new MutationObserver(open);
+    column = shell?.querySelector('.chat-column') ?? null;
+    column?.addEventListener('focusin', open);
+    column && watch.observe(column.querySelector('[data-chat-scroller]') ?? column, { childList: true, subtree: true });
+
+    return () => {
+      column?.removeEventListener('focusin', open);
+      watch.disconnect();
+    };
+  });
 </script>
 
 {#snippet zone(id: Zone)}
@@ -42,9 +162,19 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:dragging bind:this={shell} style:--cl-chat="{columnPx}px" data-testid="chat-shell">
+<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} style:--cl-chat="{columnPx}px" data-testid="chat-shell" onpointerdown={headDown}>
   {@render zone(Zone.Column)}
-  <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}></div>
+  {#if floating}
+    <div class="float-frame" data-testid="chat-float" data-shrunk={float.shrunk ? '' : undefined}>
+      {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
+      <div class="float-actions">
+        {#if float.shrunk}<button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>{/if}
+        <button type="button" aria-label={float.shrunk ? 'Open chat' : 'Shrink chat'} data-testid="float-shrink" onclick={shrink}>{#if float.shrunk}<Maximize2 size={14} />{:else}<Minus size={14} />{/if}</button>
+        <button type="button" aria-label="Back to the side" data-testid="float-back" onclick={onback}><PanelLeft size={14} /></button>
+      </div>
+    </div>
+  {/if}
+  <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
   {@render tabs()}
   <section class="chat-stage" class:split data-testid="chat-stage">
     <div class="chat-page" class:hidden={pageHidden} class:thumbing>{@render page()}</div>
@@ -119,6 +249,118 @@
     inset: 0 auto auto -10000px;
     width: 640px;
     height: 480px;
+  }
+
+  .floating .chat-divider {
+    display: none;
+  }
+
+  .chat-shell.floating :global(.chat-column) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 40;
+    width: var(--fw);
+    height: var(--fh);
+    margin: 0;
+    transform: translate3d(var(--fx), var(--fy), 0);
+    box-shadow: 0 18px 60px rgb(0 0 0 / 0.5);
+    will-change: transform;
+  }
+
+  .floating :global(.chat-column .head-slot) {
+    cursor: grab;
+  }
+
+  .floating.holding :global(.chat-column .head-slot) {
+    cursor: grabbing;
+  }
+
+  .floating.shrunk :global(.chat-column .head-slot) {
+    display: none;
+  }
+
+  .floating.shrunk :global(.chat-column .pane) {
+    justify-content: flex-end;
+  }
+
+  .floating.holding :global(.chat-column),
+  .floating.holding .chat-page {
+    pointer-events: none;
+  }
+
+  .float-frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 41;
+    width: var(--fw);
+    height: var(--fh);
+    transform: translate3d(var(--fx), var(--fy), 0);
+    pointer-events: none;
+  }
+
+  .float-actions {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    display: flex;
+    gap: 2px;
+    pointer-events: auto;
+  }
+
+  .float-shrunk .float-actions,
+  [data-shrunk] .float-actions {
+    top: -26px;
+  }
+
+  .float-actions button {
+    display: grid;
+    place-items: center;
+    width: var(--sh-h28);
+    height: var(--sh-h28);
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .float-actions button:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+  }
+
+  .grip {
+    position: absolute;
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  .grip.n, .grip.s { left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+  .grip.e, .grip.w { top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+  .grip.n { top: -4px; }
+  .grip.s { bottom: -4px; }
+  .grip.e { right: -4px; }
+  .grip.w { left: -4px; }
+  .grip.ne, .grip.nw, .grip.se, .grip.sw { width: 14px; height: 14px; }
+  .grip.ne { top: -5px; right: -5px; cursor: nesw-resize; }
+  .grip.nw { top: -5px; left: -5px; cursor: nwse-resize; }
+  .grip.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+  .grip.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+
+  @keyframes settle {
+    from {
+      opacity: 0.6;
+      transform: translate3d(-14px, 8px, 0);
+    }
+  }
+
+  @media not (prefers-reduced-motion: reduce) {
+    .settling :global(.chat-column) {
+      animation: settle 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
   }
 
   .dragging {

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { FLOAT_MARGIN_PX, SHRUNK_PX, defaultFloat, floatFrom, floatRaw, shownRect } from './chat-float';
+
+const area = { x: 0, y: 0, w: 1400, h: 860 };
+
+describe('defaultFloat', () => {
+  it('sits at the bottom left, 360 by 480, inside the margin', () => {
+    expect(defaultFloat(area)).toEqual({ x: FLOAT_MARGIN_PX, y: 860 - 480 - FLOAT_MARGIN_PX, w: 360, h: 480, shrunk: false });
+  });
+
+  it('shrinks to fit a short window', () => {
+    const small = defaultFloat({ x: 0, y: 0, w: 1400, h: 400 });
+
+    expect(small.h).toBeLessThanOrEqual(400 - 2 * FLOAT_MARGIN_PX);
+    expect(small.y).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('floatFrom', () => {
+  it('brings back what was saved', () => {
+    const saved = { x: 100, y: 80, w: 400, h: 500, shrunk: true };
+
+    expect(floatFrom(floatRaw(saved), area)).toEqual(saved);
+  });
+
+  it('never leaves the window, even after the window got smaller', () => {
+    const back = floatFrom(floatRaw({ x: 1300, y: 800, w: 400, h: 500, shrunk: false }), { x: 0, y: 0, w: 900, h: 600 });
+
+    expect(back.x + back.w).toBeLessThanOrEqual(900);
+    expect(back.y + back.h).toBeLessThanOrEqual(600);
+  });
+
+  it('falls back to the first place when nothing usable was saved', () => {
+    expect(floatFrom(null, area)).toEqual(defaultFloat(area));
+    expect(floatFrom('{oops', area)).toEqual(defaultFloat(area));
+    expect(floatFrom(JSON.stringify({ x: 'a' }), area)).toEqual(defaultFloat(area));
+  });
+});
+
+describe('shownRect', () => {
+  it('shrunk keeps the bottom edge and the width, and is only the input pill high', () => {
+    expect(shownRect({ x: 10, y: 300, w: 360, h: 480, shrunk: true })).toEqual({ x: 10, y: 300 + 480 - SHRUNK_PX, w: 360, h: SHRUNK_PX });
+  });
+
+  it('open is the rect itself', () => {
+    expect(shownRect({ x: 10, y: 300, w: 360, h: 480, shrunk: false })).toEqual({ x: 10, y: 300, w: 360, h: 480 });
+  });
+});
