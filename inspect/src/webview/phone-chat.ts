@@ -1,5 +1,6 @@
 import { ChipIcon, type ChipView } from './ai-chip';
 import { pageNameOf } from './phone';
+import { doingOf } from '../host/governance/action-class';
 
 export const PHONE_ASK_LINE = 'what do you want to change?';
 export const PHONE_PLACEHOLDER = 'ask Feego';
@@ -62,6 +63,31 @@ export const phoneFileName = (path: string) => {
 };
 
 export const phonePermissionLine = (diffs: { path: string }[]) => (diffs.length === 0 ? 'Feego needs your ok' : `Feego wants to change ${phoneFileName(diffs[0].path)}`);
+
+const lowered = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+type AskedTool = { title: string; command?: string; paths?: string[]; diffs: { path: string }[] };
+
+export const askedAction = (tool: AskedTool): { title: string; quiet: string } => {
+  if (tool.diffs.length > 0) {
+    const names = tool.diffs.map((diff) => diff.path.split("/").at(-1));
+    const title = names.length === 1 ? `change ${names[0]}` : `change ${names.length} files`;
+
+    return { title, quiet: tool.diffs.map((diff) => diff.path).join(', ') };
+  }
+  const title = doingOf(tool.title)?.toLowerCase() ?? lowered(tool.title);
+  const quiet = tool.command ?? tool.paths?.join(', ') ?? '';
+
+  return { title, quiet: quiet === title ? '' : quiet };
+};
+
+const STANDING = /always/i;
+
+export const splitOptions = <T extends { name: string; allows: boolean }>(options: T[]) => ({
+  allow: options.find((option) => option.allows && !STANDING.test(option.name)),
+  standing: options.find((option) => option.allows && STANDING.test(option.name)),
+  deny: options.find((option) => !option.allows)
+});
 
 const SHOWN_FILE = /\.(svelte|tsx|jsx|vue|html|css)$/;
 

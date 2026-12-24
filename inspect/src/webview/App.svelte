@@ -154,6 +154,9 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import WorkTabs from './WorkTabs.svelte';
+  import TabActionsFeed from './TabActionsFeed.svelte';
+  import ActionPill from './ActionPill.svelte';
+  import NoticeLine from './NoticeLine.svelte';
   import { bindWork, work } from './work-tabs.svelte';
   import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
   import { bestOf, fillRoute, paramsOf } from '../route-match';
@@ -357,6 +360,8 @@ import { canvasSurface } from './canvas-surface';
   import { drawShot } from './canvas-shot-draw';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import BoardsBar from './BoardsBar.svelte';
+  import ChangesTab from './ChangesTab.svelte';
+  import BoardsGrid from './BoardsGrid.svelte';
   import BoardsEmpty from './BoardsEmpty.svelte';
   import { readSeed, writeSeed } from './place-seed';
   import FlowsBar from './FlowsBar.svelte';
@@ -1436,7 +1441,7 @@ import { canvasSurface } from './canvas-surface';
       return listedPages.filter((row) => row.route !== NOT_FOUND_PATH).flatMap(tabPageEntries);
     }
     if (kind === SideTab.Boards) {
-      return [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
+      return chatLayout ? null : [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
     }
 
     return null;
@@ -1472,7 +1477,7 @@ import { canvasSurface } from './canvas-surface';
     workTab = tab.id;
     pickSideTab(tab.kind);
     tab.kind === SideTab.Page && tab.arg && workOpen(tab.arg);
-    tab.kind === SideTab.Boards && tab.arg && openBoard(tab.arg);
+    tab.kind === SideTab.Boards && openBoard(tab.arg);
     const own = tab.kind === SideTab.Data && tab.arg ? viewOfKey(tab.arg) : null;
     own && pickData(own);
   }
@@ -1490,6 +1495,11 @@ import { canvasSurface } from './canvas-surface';
     const tab = newTab(kind, entry?.key ?? null, entry?.label ?? TABS[kind].label);
     workTabs = [...workTabs, tab];
     activateWork(tab);
+  }
+
+  function boardInTab(id: string) {
+    workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: id, title: boardOf(id)?.title ?? 'board' } : tab));
+    openBoard(id);
   }
 
   function closeWork(id: string) {
@@ -1594,6 +1604,10 @@ import { canvasSurface } from './canvas-surface';
     go: (kind) => {
       const open = workTabs.find((tab) => tab.kind === kind);
       open ? activateWork(open) : void openWork(kind, null);
+    },
+    page: (route) => {
+      const open = workTabs.find((tab) => tab.kind === SideTab.Page && tab.arg === route);
+      open ? activateWork(open) : void openWork(SideTab.Page, { key: route, label: route });
     },
     widen: () => toggleWide()
   });
@@ -4089,7 +4103,7 @@ import { canvasSurface } from './canvas-surface';
   const here = () => ({ place: editorMode, board: boards.open });
 
   $effect(() => {
-    if (editorMode !== EditorMode.Boards || !boards.loaded || boards.open !== null || boards.list.length === 0) {
+    if (chatLayout || editorMode !== EditorMode.Boards || !boards.loaded || boards.open !== null || boards.list.length === 0) {
       return;
     }
     const next = boardOf(lastBoard) ? lastBoard : boards.list[0].id;
@@ -5010,6 +5024,50 @@ import { canvasSurface } from './canvas-surface';
 
   const openInBrowser = () =>
     external.link(browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }));
+
+  const previewPage = () => (pageViewShown ? pageCommand.play++ : openInBrowser());
+
+  function openComments() {
+    if (picked && cloud.enabled) {
+      startComment();
+      return;
+    }
+    leftTab = LeftTab.Comments;
+    savePrefs();
+  }
+
+  function askAboutProblems() {
+    const lines = allProblems.slice(0, 30).map((one) => `- ${one.label}: ${one.text}`);
+    askAiAbout(`Fix these problems:\n${lines.join('\n')}`);
+  }
+
+  const pillRows = $derived<{ id: string; label: string; run: () => void }[]>([
+    { id: 'theme', label: shownScheme === Scheme.Dark ? 'light theme' : 'dark theme', run: () => switchScheme(shownScheme === Scheme.Dark ? Scheme.Light : Scheme.Dark) },
+    { id: 'browser', label: 'open in browser', run: openInBrowser },
+    { id: 'refresh', label: 'refresh', run: () => go(route) },
+    ...(allProblems.length ? [{ id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
+    { id: 'motion', label: motionOn ? 'motion off' : 'motion on', run: toggleMotion },
+    { id: 'logs', label: logs.open ? 'hide logs' : 'show logs', run: () => openLogs(!logs.open) }
+  ]);
+
+  const noticeLine = $derived.by(() => {
+    if (problem) {
+      return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: () => (problem = null) };
+    }
+    if (noSource && !noSourceDismissed) {
+      return { id: 'nosource', text: 'Feega cannot edit this app yet', sticky: true, label: 'let Feega start the server', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }), close: () => (noSourceDismissed = true) };
+    }
+    if (remoteWrite) {
+      return { id: `r:${remoteWrite.path}`, text: `${remoteWrite.agent} changed ${remoteWrite.path}`, sticky: false, label: 'undo', run: undoRemoteWrite, close: () => (remoteWrite = null) };
+    }
+    if (warning) {
+      return { id: `w:${warning}`, text: warning, sticky: false, label: null, run: () => undefined, close: () => (warning = '') };
+    }
+    if (saved) {
+      return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
+    }
+    return null;
+  });
 
   let pendingSelect: Source | null = null;
 
@@ -6290,7 +6348,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet publishBlock()}
-  {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} />{/if}
+  {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} />{/if}
 {/snippet}
 
 <div class="shell" class:phone class:chat-layout={chatLayout} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
@@ -6414,6 +6472,7 @@ import { canvasSurface } from './canvas-surface';
   {/snippet}
   {#if chatLayout && proposal && !rolesState.asked}<ProposalCard {proposal} onkeep={keepProposal} ondecline={declineProposal} />{/if}
   {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
+  {#if chatLayout}<TabActionsFeed share={shareBlock} publish={publishBlock} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} slugs={tabSlugs} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onslug={slugWork} onwide={toggleWide} />
@@ -6426,6 +6485,14 @@ import { canvasSurface } from './canvas-surface';
       {@const TabView = TABS[sideTab].view!}
       <div class="tab-view" data-testid="tab-view"><TabView /></div>
     {/if}
+    {#if chatLayout && sideTab === SideTab.Boards && boards.open === null}
+      <div class="tab-view" data-testid="tab-view"><BoardsGrid boards={boards.list} onopen={boardInTab} onnew={async () => { const id = await newBoard(); id && boardInTab(id); }} /></div>
+    {/if}
+    {#if chatLayout && sideTab === SideTab.Changes}
+      <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
+    {/if}
+    {#if chatLayout && !phone && noticeLine}<NoticeLine line={noticeLine} />{/if}
+    {#if chatLayout && !phone}<ActionPill {canUndo} {canRedo} rows={pillRows} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
@@ -6852,7 +6919,7 @@ import { canvasSurface } from './canvas-surface';
   {#if slug === follows.state.agent && follows.state.mode === Following.Asked}
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
-  {#if slug === QUICK_ASK_SLUG}
+  {#if slug === QUICK_ASK_SLUG && !chatLayout}
   <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} agent={setupAgent} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} asks={postAsks(staticRoutes)} onask={(text) => toChat((store) => aiDraft(text, store))} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} onfigma={openFigma} arrived={figma?.step === FigmaStep.Applied ? (figma.applied?.kinds ?? null) : null} />
   <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened && !fromRequest ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
   {/if}

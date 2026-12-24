@@ -5,7 +5,8 @@
   import { Badge } from './agent-badge';
   import { Doer, type Folder } from './who-working';
   import { Face, showFace } from './chat-registry.svelte';
-  import { count, start } from './swipes/swipe-deck.svelte';
+  import Layers from '@lucide/svelte/icons/layers';
+  import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
   import { onMount } from 'svelte';
 
   type Props = { project: string; folders: Folder[]; account: string };
@@ -29,7 +30,7 @@
 
 <header class="head" data-testid="chat-header">
   <h1>{project}<ChevronDown size={18} /></h1>
-  {#if count() > 1}<button type="button" class="waiting" data-testid="swipes-count" aria-label="{count()} waiting" onclick={() => showFace(Face.Swipes)}>{count()}</button>{/if}
+  {#if count() > 0}<button type="button" class="stack" class:on={ui.open} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={17} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if working.length}
     <button type="button" class="faces" aria-label="Who is working" aria-expanded={open} data-testid="who-faces" onclick={() => (open = !open)}>
       {#each faces as folder (folder.key)}
@@ -41,7 +42,7 @@
         {:else if doing.worker === Doer.Agent}
           <PersonFace name={doing.name} />
         {:else}
-          <span class="unknown" aria-hidden="true">?</span>
+          <PersonFace name={account} />
         {/if}
       {/each}
     </button>
@@ -123,19 +124,37 @@
     font-weight: 600;
   }
 
-  .waiting {
-    margin-right: auto;
-    margin-left: 10px;
-    min-width: 28px;
-    height: 28px;
-    padding: 0 9px;
+  .stack {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    margin-right: 8px;
+    margin-left: auto;
+    padding: 0 12px;
     border: 0;
     border-radius: 999px;
+    background: #1c1c1c;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .stack.on {
     background: #ff5100;
     color: #fff;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+  }
+
+  .dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ff5100;
+    box-shadow: 0 0 0 2px #141414;
   }
 </style>
