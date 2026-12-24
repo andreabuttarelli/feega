@@ -4,14 +4,14 @@
   import { CARD_W, CROP_H } from '../flow-map/layout';
   import { aimsOf } from '../flow-map/aims';
   import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
-  import { Goes, cropHeight, ringsOf, type Aim, type Crops, type Ring, type Way } from '../flow-map/rings';
+  import { Goes, ringsOf, type Aim, type Ring, type Way } from '../flow-map/rings';
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
   type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
-  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; crops: Record<string, Crops>; onopen: (route: string) => void; path?: string[] | null };
+  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; path?: string[] | null };
 
-  let { map, snaps, crops, onopen, path = null }: Props = $props();
+  let { map, snaps, onopen, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
@@ -56,12 +56,11 @@
     for (const screen of map?.screens ?? []) {
       const spot = spots.get(screen.route);
       const snap = snaps[screen.route];
-      const group = crops[screen.route];
-      if (!spot || !snap || !group) {
+      if (!spot || !snap) {
         continue;
       }
       const aims = aimsOf(screen.route, snap.ways, map!.edges, routes);
-      for (const ring of ringsOf({ x: spot.box.x, y: spot.box.y }, snap.ways, group, (way) => aims.get(way) as Aim)) {
+      for (const ring of ringsOf({ x: spot.box.x, y: spot.box.y }, snap.ways, CARD_W / snap.width, (way) => aims.get(way) as Aim)) {
         all.push({ route: screen.route, ring });
       }
     }
@@ -103,7 +102,6 @@
   let ringText = $state<string | null>(null);
   const aimText = (ring: Ring) => (ring.aim.goes === Goes.Stays ? 'stays on this page' : ring.aim.goes === Goes.Anchor ? 'further down on this page' : ring.aim.goes === Goes.Outside ? `leaves the site: ${ring.aim.to}` : `goes to ${ring.aim.to}`);
   const nameOf = (ring: Ring) => ring.way.text ?? ring.way.tag;
-  const cropAt = (route: string, index: number) => (crops[route]?.tops[index] ?? 0) * (crops[route]?.scale ?? 0);
   const statesTotal = $derived((map?.screens ?? []).reduce((sum, screen) => sum + screen.states.length + screen.moreStates, 0));
 
   const countOf = (mark: Mark) => (map?.screens ?? []).filter((screen) => screen.marks.includes(mark)).length;
@@ -225,16 +223,10 @@
         {@const spot = spots.get(screen.route)}
         {#if spot}
           <div class="node" class:dim={dimmed(screen.route)} style:left={`${spot.box.x}px`} style:top={`${spot.box.y}px`} style:width={`${CARD_W}px`} data-testid="map-screen" data-route={screen.route}>
-            {#if snaps[screen.route] && crops[screen.route] && !screen.gated}
-              {@const group = crops[screen.route]}
-              <div class="group" data-testid="map-group">
-                {#each group.tops as top, index (index)}
-                  <button class="crop" style:height={`${cropHeight(group)}px`} style:margin-top={index === 0 ? '0' : `${group.gap}px`} onclick={() => onopen(screen.route)} ondblclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
-                    <img src={snaps[screen.route].url} alt="" draggable="false" style:width={`${CARD_W}px`} style:margin-top={`${-top * group.scale}px`} />
-                    {#if index > 0}<span class="cropname">further down</span>{/if}
-                  </button>
-                {/each}
-              </div>
+            {#if snaps[screen.route] && !screen.gated}
+              <button class="whole" onclick={() => onopen(screen.route)} ondblclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
+                <img src={snaps[screen.route].url} alt="" draggable="false" style:width={`${CARD_W}px`} />
+              </button>
             {:else}
               <button class="shot" style:height={`${CROP_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
                 <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
@@ -395,10 +387,7 @@
     font-size: 12px;
     pointer-events: none;
   }
-  .group {
-    display: block;
-  }
-  .crop {
+  .whole {
     position: relative;
     display: block;
     width: 100%;
@@ -412,16 +401,6 @@
   .crop img {
     display: block;
     max-width: none;
-  }
-  .cropname {
-    position: absolute;
-    right: 8px;
-    bottom: 8px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: rgba(14, 14, 14, 0.7);
-    color: #cfcbc2;
-    font-size: 11px;
   }
   .head {
     fill: #2b5cff;

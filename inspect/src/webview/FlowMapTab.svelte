@@ -6,7 +6,6 @@
   import { askFlowMap, flowMapHooks, flowMapView, mapOpened } from './flow-map-state.svelte';
   import { SNAP_CONCURRENCY, snapQueue, type SnapJob, type StoredSnap } from './canvas-snaps';
   import { CARD_W, CROP_H, layoutMap } from '../flow-map/layout';
-  import { cropsOf, groupHeight, type Crops } from '../flow-map/rings';
   import { light } from './flow-light.svelte';
 
   const REFRESH_MS = 1500;
@@ -26,7 +25,6 @@
 
   const DEVICE = { w: 1440, h: 900 };
   const PICTURE_SCALE = 0.6;
-  const CROP_GAP = 10;
   const FIT = { scale: 1, x: 0, y: 0 };
   const mapStore = new Map<string, StoredSnap>();
 
@@ -61,12 +59,12 @@
     }));
   });
 
-  const crops = $derived<Record<string, Crops>>(Object.fromEntries(Object.entries(snaps).map(([route, snap]) => [route, cropsOf(snap.ways, snap.viewport, snap.height, CARD_W / snap.width, CROP_GAP)])));
+  const heights = $derived(Object.fromEntries(Object.entries(snaps).map(([route, snap]) => [route, Math.round((snap.height * CARD_W) / snap.width)])));
 
   const laidOut = $derived.by(() => {
     const raw = flowMapView.map;
 
-    return raw ? { ...raw, layout: layoutMap(raw.entries, raw.screens, raw.edges, Object.fromEntries(Object.entries(crops).map(([route, one]) => [route, groupHeight(one)]))) } : null;
+    return raw ? { ...raw, layout: layoutMap(raw.entries, raw.screens, raw.edges, heights) } : null;
   });
 
   onMount(() => {
@@ -78,5 +76,5 @@
 </script>
 
 <div class="flow-map-tab" data-testid="flow-map-tab">
-  <FlowMap map={laidOut} {snaps} {crops} onopen={mapOpened} {path} />
+  <FlowMap map={laidOut} {snaps} onopen={mapOpened} {path} />
 </div>

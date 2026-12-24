@@ -1,3 +1,4 @@
+process.env.DSF ??= '1';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { AgentEventKind, type AgentSession, type OpenAgent } from '../src/host/ai/agent-session.ts';

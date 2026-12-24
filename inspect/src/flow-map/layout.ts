@@ -74,7 +74,7 @@ function placeScreens(screens: MapScreen[], firstCol: number, pictures: Pictures
       y += folder !== '' && folder !== screen.folder ? FOLDER_GAP : 0;
       const pic = pictures[screen.route] ?? PICTURE_H;
       const height = heightOf(screen, pic);
-      if (y + height - TOP > MAX_COLUMN_H) {
+      if (y > TOP && y + height - TOP > MAX_COLUMN_H) {
         col++;
         y = TOP;
       }
