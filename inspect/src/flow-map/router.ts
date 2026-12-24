@@ -5,6 +5,7 @@ export type RouteLine = { id: string; from: string; to: string; start: Pt };
 export const LANE_PAD = 24;
 export const SLOT = 6;
 export const ENTRY_DROP = 24;
+export const HEADER_CLEAR = 90;
 const CORNER = 8;
 const FIRST_LANE = -1;
 
@@ -33,11 +34,11 @@ export function routeLines(cards: Card[], lines: RouteLine[]): Map<string, Pt[]>
   const needsRow = (use: Use) => use.tc <= use.sc || use.tc - use.sc > 1;
   const spanOf = (use: Use): [number, number] => (use.tc <= use.sc ? [use.tc, use.sc] : [use.sc + 1, use.tc - 1]);
 
-  const gaps = (from: number, to: number) => {
+  const gaps = (from: number, to: number, above: boolean) => {
     const spans = columns.slice(from, to + 1).flat();
     const options = columns.flatMap((one) => one.slice(1).map((card, index) => (one[index].y + one[index].h + card.y) / 2));
 
-    return [top - LANE_PAD, ...options].filter((y) => !spans.some((card) => y > card.y && y < card.y + card.h));
+    return [...(above ? [top - HEADER_CLEAR] : []), ...options].filter((y) => !spans.some((card) => y > card.y && y < card.y + card.h));
   };
 
   const rows = new Map<number, Use[]>();
@@ -47,7 +48,8 @@ export function routeLines(cards: Card[], lines: RouteLine[]): Map<string, Pt[]>
   for (const use of uses) {
     if (needsRow(use)) {
       const [lo, hi] = spanOf(use);
-      const options = gaps(lo, hi);
+      const found = gaps(lo, hi, use.tc < use.sc);
+      const options = found.length > 0 ? found : [top - HEADER_CLEAR];
       const hy = options.reduce((best, y) => (Math.abs(y - use.line.start.y) < Math.abs(best - use.line.start.y) ? y : best), options[0]);
       hyOf.set(use.line.id, hy);
       rows.set(hy, [...(rows.get(hy) ?? []), use]);

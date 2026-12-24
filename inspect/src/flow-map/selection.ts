@@ -35,9 +35,9 @@ export function litBy(selection: Selection, links: Link[]): Lit | null {
     return reach(id, links);
   }
   if (selection.kind === Pick.Page) {
-    const touching = links.filter((link) => link.from === id || link.to === id);
+    const leaving = links.filter((link) => link.from === id && link.to !== id);
 
-    return { lines: new Set(touching.map((link) => link.id)), pages: new Set([id, ...touching.flatMap((link) => [link.from, link.to])]) };
+    return { lines: new Set(leaving.map((link) => link.id)), pages: new Set([id, ...leaving.map((link) => link.to)]) };
   }
   if (selection.kind === Pick.Line) {
     const link = links.find((one) => one.id === id);

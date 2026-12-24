@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENTRY_DROP, routeLines, type Card, type Pt, type RouteLine } from './router';
+import { ENTRY_DROP, HEADER_CLEAR, routeLines, type Card, type Pt, type RouteLine } from './router';
 
 const CARD_W = 425;
 
@@ -99,5 +99,23 @@ describe('routeLines', () => {
     const routes = routeLines(cards, [{ id: 'one', from: 'a', to: 'b', start: { x: 300, y: 150 } }, { id: 'two', from: 'a', to: 'b', start: { x: 300, y: 600 } }]);
 
     expect(routes.get('one')![1].x).not.toBe(routes.get('two')![1].x);
+  });
+});
+
+describe('routeLines lanes', () => {
+  const column = (x: number): Card[] => [{ id: `${x}a`, x, y: 100, w: CARD_W, h: 400 }, { id: `${x}b`, x, y: 560, w: CARD_W, h: 400 }];
+
+  it('a target below in the same column never goes over the top', () => {
+    const cards = column(0);
+    const points = routeLines(cards, [{ id: 'l', from: '0a', to: '0b', start: { x: 300, y: 150 } }]).get('l')!;
+
+    expect(Math.min(...points.map((pt) => pt.y))).toBeGreaterThanOrEqual(100);
+  });
+
+  it('going back to an earlier column runs above the column titles', () => {
+    const cards = [...column(0), ...column(CARD_W + 260)];
+    const points = routeLines(cards, [{ id: 'l', from: `${CARD_W + 260}a`, to: '0a', start: { x: CARD_W + 260 + 300, y: 150 } }]).get('l')!;
+
+    expect(Math.min(...points.map((pt) => pt.y))).toBeLessThanOrEqual(100 - HEADER_CLEAR);
   });
 });

@@ -1949,6 +1949,7 @@ import { canvasSurface } from './canvas-surface';
   const chatOfferHere = $derived(chatOffer ?? { line: EMPTY_LINE, asks: mismatch ? [`${mismatch}. Make them one`] : [] });
   const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
   flowMapHooks.open = pageInTab;
+  flowMapHooks.ask = (route) => toChat((store) => aiDraft(`About the ${route} page: `, store));
   flowMapHooks.capture = (job, signal) => capturer(url, bridge.appearance, desktopShell?.snapPage)(job, signal);
   flowMapHooks.targetOf = (route) => {
     const row = flowsPages.find((page) => page.route === route);

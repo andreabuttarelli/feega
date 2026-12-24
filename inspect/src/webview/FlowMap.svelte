@@ -10,9 +10,9 @@
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
   type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
-  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; path?: string[] | null };
+  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; path?: string[] | null };
 
-  let { map, snaps, onopen, path = null }: Props = $props();
+  let { map, snaps, onopen, onask, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
@@ -70,14 +70,51 @@
     return all;
   });
 
+  let selected = $state<Selection>({ kind: Pick.None });
+  const MENU_ROW = 26;
+  const MENU_HEAD = 36;
+  const MENU_GAP = 40;
+  const SHARED_MIN = 3;
+  const menuKey = (ring: Ring) => `${ring.way.text ?? ring.way.tag}>${ring.aim.to}`;
+  const isLink = (route: string, ring: Ring) => ring.aim.goes === Goes.Screen && ring.aim.to !== route;
+
+  const sharedKeys = $derived.by(() => {
+    const seen = new Map<string, Set<string>>();
+    for (const { route, ring } of rings) {
+      if (isLink(route, ring)) {
+        const k = menuKey(ring);
+        seen.set(k, (seen.get(k) ?? new Set()).add(route));
+      }
+    }
+    const need = Math.max(SHARED_MIN, Math.ceil(Object.keys(snaps).length / 2));
+
+    return [...seen].filter(([, routes]) => routes.size >= need).map(([k]) => k);
+  });
+
+  const menuSpot = $derived.by(() => {
+    const doors = [...spots.values()].filter((one) => one.id.startsWith('in:'));
+    if (doors.length === 0 || sharedKeys.length === 0) {
+      return null;
+    }
+    const x = Math.min(...doors.map((one) => one.box.x));
+    const w = Math.max(...doors.map((one) => one.box.w));
+    const y = Math.max(...doors.map((one) => one.box.y + one.box.h)) + MENU_GAP;
+
+    return { id: 'menu', x, y, w, h: MENU_HEAD + sharedKeys.length * MENU_ROW };
+  });
+
   const lines = $derived.by(() => {
     const found: Line[] = [];
     const first = new Map<string, number>();
     const asked: RouteLine[] = [];
+    const shown = new Set(sharedKeys);
     for (const { route, ring } of rings) {
       const spot = spots.get(route);
       const target = ring.aim.to ? spots.get(ring.aim.to) : undefined;
-      if (ring.aim.goes !== Goes.Screen || ring.way.fixed || !spot || !target || ring.aim.to === route) {
+      if (!isLink(route, ring) || ring.way.fixed || !spot || !target) {
+        continue;
+      }
+      if (menuSpot && shown.has(menuKey(ring)) && !(selected.kind === Pick.Page && selected.id === route)) {
         continue;
       }
       const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`;
@@ -90,24 +127,39 @@
       asked.push({ id: key, from: route, to: ring.aim.to!, start: dot });
       found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1 });
     }
+    if (menuSpot) {
+      sharedKeys.forEach((one, index) => {
+        const sample = rings.find((item) => isLink(item.route, item.ring) && menuKey(item.ring) === one);
+        if (!sample || !spots.get(sample.ring.aim.to!)) {
+          return;
+        }
+        const dot = { x: menuSpot.x + menuSpot.w, y: menuSpot.y + MENU_HEAD + index * MENU_ROW + MENU_ROW / 2 };
+        const id = `menu|${one}`;
+        asked.push({ id, from: 'menu', to: sample.ring.aim.to!, start: dot });
+        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1 });
+      });
+    }
     const cards = [...spots.values()].map((one) => ({ id: one.id, x: one.box.x, y: one.box.y, w: one.box.w, h: one.box.h }));
+    if (menuSpot) {
+      cards.push({ id: 'menu', x: menuSpot.x, y: menuSpot.y, w: menuSpot.w, h: menuSpot.h });
+    }
     const routes = routeLines(cards, asked);
+    const origin = (id: string) => (id === 'menu' && menuSpot ? { x: menuSpot.x, w: menuSpot.w } : (({ box }) => ({ x: box.x, w: box.w }))(spots.get(id)!));
 
     return found.map((line) => {
       const points = routes.get(line.id);
-
-      const card = spots.get(line.from);
-      if (!points || !card) {
+      if (!points || (line.from !== 'menu' && !spots.get(line.from))) {
         return line;
       }
-      const edge = { x: card.box.x + card.box.w, y: points[0].y };
+      const from = origin(line.from);
+      const edge = { x: from.x + from.w, y: points[0].y };
+      const stubbed = line.from === 'menu' ? points : [edge, ...points.slice(1)];
 
-      return { ...line, d: roundedPath([edge, ...points.slice(1)]), full: roundedPath(points), stub: `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points) };
+      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points) };
     });
   });
 
   let ringOn = $state<string | null>(null);
-  let selected = $state<Selection>({ kind: Pick.None });
   const chosen = $derived(litBy(selected, lines.map((line) => ({ id: line.id, from: line.from, to: line.to }))));
   const isDim = (route: string) => chosen !== null && !chosen.pages.has(route);
   const lineDim = (id: string) => chosen !== null && !chosen.lines.has(id);
@@ -194,7 +246,7 @@
   }
 
   function up(event: PointerEvent) {
-    const empty = drag !== null && !drag.moved && !(event.target as Element).closest('.whole, .entry, .dock, .pill-open, rect.ring');
+    const empty = drag !== null && !drag.moved && !(event.target as Element).closest('.whole, .entry, .dock, .pick, rect.ring');
     drag = null;
     if (empty) {
       clearPick();
@@ -235,6 +287,13 @@
         <div class="col" style:left={`${column.x}px`}>{column.title}</div>
       {/each}
 
+      {#if menuSpot}
+        <div class="menu" data-testid="map-menu" style:left={`${menuSpot.x}px`} style:top={`${menuSpot.y}px`} style:width={`${menuSpot.w}px`} style:height={`${menuSpot.h}px`}>
+          <b>menu</b>
+          {#each sharedKeys as one (one)}<span>{one.split('>')[0]}</span>{/each}
+        </div>
+      {/if}
+
       {#each map.entries as entry (entry.id)}
         {@const spot = spots.get(entry.id)}
         {#if spot}
@@ -262,6 +321,9 @@
               <span class="tag">{MARK_TEXT[mark]}</span>
             {/each}
             <b class="title" style:font-size={`${NAME_PX / view.scale}px`}>{screen.title}</b>
+            {#if selected.kind === Pick.Page && selected.id === screen.route}
+              <span class="pick" style:font-size={`${NAME_PX / view.scale}px`}><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask Feego</button></span>
+            {/if}
             <small class="path" style:font-size={`${NAME_PX / view.scale}px`}>{screen.route}</small>
             {#each screen.marks.filter((mark) => !TAG_MARKS.has(mark) && !HIDDEN_MARKS.has(mark)) as mark (mark)}
               <small class="quiet">{MARK_TEXT[mark]}</small>
@@ -306,9 +368,6 @@
       <span class="zoom">{percentOf(view.scale)}</span>
       <button onclick={() => step(1.25)} aria-label="Zoom in">+</button>
     </div>
-    {#if selected.kind === Pick.Page && selected.id}
-      <div class="pill-open"><button onclick={() => onopen(selected.id!)}>open</button></div>
-    {/if}
     {#if ringText || hovered || (path && path.length > 0) || entryOn}
       <p class="caption">{ringText ? ringText : hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : 'click the way in again to show everything'}</p>
     {/if}
@@ -415,24 +474,20 @@
   .ring.out {
     stroke-dasharray: 3 2;
   }
-  .pill-open {
+  .pick {
     position: absolute;
-    left: 50%;
-    top: 12px;
-    transform: translateX(-50%);
+    right: 0;
+    bottom: 0;
     display: flex;
-    gap: 6px;
-    padding: 4px;
-    border-radius: 999px;
-    background: rgba(20, 20, 20, 0.92);
+    gap: 4px;
   }
-  .pill-open button {
-    padding: 4px 12px;
+  .pick button {
+    padding: 2px 10px;
     border: 0;
     border-radius: 999px;
-    background: transparent;
-    color: #f2eee6;
-    font-size: 13px;
+    background: #2b5cff;
+    color: #fff;
+    font: inherit;
     cursor: pointer;
   }
   g.faint,

@@ -79,7 +79,7 @@
 </script>
 
 <div class="flow-map-tab" data-testid="flow-map-tab">
-  <FlowMap map={laidOut} {snaps} onopen={mapOpened} {path} />
+  <FlowMap map={laidOut} {snaps} onopen={mapOpened} onask={(route) => flowMapHooks.ask(route)} {path} />
   <div class="recorded" data-testid="map-flows">
     <button type="button" class="head" onclick={() => (flowsOpen = !flowsOpen)} aria-expanded={flowsOpen}>flows {flowList.rows.length > 0 ? flowList.rows.length : ''}</button>
     {#if flowsOpen}
