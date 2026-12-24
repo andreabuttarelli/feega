@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { Device, editHeading, editorReady, livePage, visit, watchOpening, type Visit } from './browser';
-import { removeAllJourneyBoxes } from './machines';
-import { callProduct, resetProject, stopViaProduct } from './project';
-import { sandboxOf, type Stage, type Step } from './stage';
+import { exec, removeAllJourneyBoxes } from './machines';
+import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
+import { reapOnce, sandboxOf, type Stage, type Step } from './stage';
 import { archiveOf, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
 
 const OPEN_PATH = '/api/cloud/sandbox/open';
@@ -18,19 +18,26 @@ const FEEGA_REFS = ['refs/heads/feega', 'refs/feega'];
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function stopWhileFetching(stage: Stage): Promise<void> {
+enum Moment {
+  Fetching = 'installing',
+  Starting = 'starting'
+}
+
+async function stopWhileOpening(stage: Stage, moment: Moment): Promise<void> {
   void callProduct(stage, OPEN_PATH, { project: stage.projectId }).catch(() => undefined);
   const deadline = Date.now() + FETCH_WINDOW_MS;
-  while (sandboxOf(stage.projectId)?.state !== 'installing') {
+  while (sandboxOf(stage.projectId)?.state !== moment) {
     const state = sandboxOf(stage.projectId)?.state;
-    state === 'running' && fail('the row went past "fetching the repository" before the stop was sent, nothing tested');
-    Date.now() < deadline || fail(`the row never said installing in ${FETCH_WINDOW_MS / 1000} s (row ${state ?? 'missing'}), nothing tested`);
+    state === 'running' && fail(`the row went past "${moment}" before the stop was sent, nothing tested`);
+    Date.now() < deadline || fail(`the row never said ${moment} in ${FETCH_WINDOW_MS / 1000} s (row ${state ?? 'missing'}), nothing tested`);
     await sleep(CATCH_POLL_MS);
   }
 
   const said = await stopViaProduct(stage);
-  sandboxOf(stage.projectId)?.state === 'stopped' || fail(`the stop sent while fetching ended with the row ${sandboxOf(stage.projectId)?.state}: ${said}`);
+  sandboxOf(stage.projectId)?.state === 'stopped' || fail(`the stop sent while the row said ${moment} ended with the row ${sandboxOf(stage.projectId)?.state}: ${said}`);
 }
+
+const stopWhileFetching = (stage: Stage): Promise<void> => stopWhileOpening(stage, Moment.Fetching);
 
 async function openedAgain(stage: Stage): Promise<{ person: Visit; heading: string }> {
   const person = await visit(Device.Desktop, stage.api.cookies);
@@ -144,4 +151,115 @@ export const stoppedFetchingNoSave: Step = async (stage) => {
   } finally {
     await person.close();
   }
+};
+
+const OLD_TEMPLATE = 'g';
+const BEFORE_FIX_FILES = '/vercel/.feega-files /vercel/.feega-machine-made';
+const SECOND_EDIT_TEXT = 'Second edit';
+const THIRD_EDIT_TEXT = 'Third edit';
+
+async function removeMarkers(stage: Stage): Promise<void> {
+  const box = (await machineOf(stage)) ?? fail('no machine to remove the marker files from');
+  await exec(box.id, `rm -rf ${BEFORE_FIX_FILES}`);
+}
+
+async function editedOnMachine(stage: Stage, text: string): Promise<void> {
+  const { person, heading } = await openedAgain(stage);
+  try {
+    heading.length > 0 || fail('no heading before the edit');
+    await editHeading(person.page, text);
+    await person.page.waitForTimeout(SOURCE_SETTLE_MS);
+    (await sourceHas(stage, text)) || fail(`"${text}" is not in the source on the machine`);
+  } finally {
+    await person.close();
+  }
+}
+
+async function headingNow(stage: Stage): Promise<string> {
+  const { person, heading } = await openedAgain(stage);
+  await person.close();
+
+  return heading;
+}
+
+export const diskBeforeTheFix: Step = async (stage) => {
+  const current = stage.settings.templateLetter;
+  await stopViaProduct(stage).catch(() => undefined);
+  await resetProject(stage);
+  await stage.restart({ template: OLD_TEMPLATE });
+  try {
+    await editAndSave(stage);
+    const firstCopy = archiveOf(stage.projectId) || fail('no private copy after the first save');
+    await removeMarkers(stage);
+    await editedOnMachine(stage, SECOND_EDIT_TEXT);
+    await stopViaProduct(stage);
+    const secondCopy = archiveOf(stage.projectId);
+    secondCopy !== firstCopy || fail(`the saved copy did not change at the stop: still ${firstCopy}`);
+    const afterStop = await headingNow(stage);
+    afterStop === SECOND_EDIT_TEXT || fail(`after the stop the page shows "${afterStop}", the second edit is gone`);
+
+    await removeMarkers(stage);
+    await editedOnMachine(stage, THIRD_EDIT_TEXT);
+    await stopViaProduct(stage);
+    await stopWhileOpening(stage, Moment.Starting);
+    const last = await headingNow(stage);
+    last === THIRD_EDIT_TEXT || fail(`after a stop while starting the page shows "${last}", the third edit is gone`);
+
+    return { note: `template ${OLD_TEMPLATE}: copy changed at the stop (${firstCopy.split('/').pop()} to ${secondCopy.split('/').pop()}), second and third edit there, also after a stop while starting`, shot: null };
+  } finally {
+    await stage.restart({ template: current });
+  }
+};
+
+const APP_DIR = '/vercel/app';
+const MIN_FILES = 10;
+const KEPT_FILES = 2;
+const STATUS_PATH = '/api/cloud/sandbox/status';
+const SAVE_PATH = '/api/cloud/sandbox/save';
+const FILES_MISSING = 'files-missing';
+const STATUS_WAIT_MS = 16 * 60_000;
+const STATUS_POLL_MS = 5000;
+const AFTER_FILE = 'journey-after.txt';
+
+type SavedStatus = { saved?: { error?: string | null } | null };
+
+async function savedErrorOf(stage: Stage): Promise<string | null> {
+  const reply = await stage.api.withCookies(`${STATUS_PATH}?project=${stage.projectId}`, { method: 'GET' });
+  const body = (await reply.json().catch(() => ({}))) as SavedStatus;
+
+  return body.saved?.error ?? null;
+}
+
+async function untilSavedError(stage: Stage, wanted: (error: string | null) => boolean): Promise<string | null> {
+  const deadline = Date.now() + STATUS_WAIT_MS;
+  let error = await savedErrorOf(stage);
+  while (!wanted(error) && Date.now() < deadline) {
+    await sleep(STATUS_POLL_MS);
+    await reapOnce();
+    error = await savedErrorOf(stage);
+  }
+
+  return error;
+}
+
+export const removedOnPurpose: Step = async (stage) => {
+  await resetProject(stage);
+  await (await openedAgain(stage)).person.close();
+  const box = (await machineOf(stage)) ?? fail('no machine');
+  const count = Number((await exec(box.id, `cd ${APP_DIR} && git ls-files | wc -l`)).stdout.trim());
+  count >= MIN_FILES || fail(`journey 29 needs a repo with ${MIN_FILES} files or more, this one has ${count}`);
+
+  await exec(box.id, `cd ${APP_DIR} && git ls-files | tail -n +${KEPT_FILES + 1} | xargs rm -f`);
+  const refused = await untilSavedError(stage, (error) => error?.startsWith(FILES_MISSING) ?? false);
+  refused?.startsWith(FILES_MISSING) || fail(`after deleting all but ${KEPT_FILES} of ${count} files /status never said ${FILES_MISSING}, last error ${refused}`);
+
+  const reply = await callProduct(stage, SAVE_PATH, { project: stage.projectId, meant: true });
+  const answer = (await reply.text()).slice(0, 200);
+  reply.ok || fail(`POST /save with meant:true answered ${reply.status} ${answer}`);
+
+  await exec(box.id, `echo journey > ${APP_DIR}/${AFTER_FILE}`);
+  const after = await untilSavedError(stage, (error) => error === null);
+  after === null || fail(`one more edit after the meant save was not saved, /status says ${after}`);
+
+  return { note: `${count} files, ${count - KEPT_FILES} deleted: ${FILES_MISSING} shown, /save meant:true answered ${answer.slice(0, 40)}, the next edit saved with error null`, shot: null };
 };

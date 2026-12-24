@@ -40,5 +40,7 @@ export const JOURNEYS: Journey[] = [
   { id: 25, name: 'normal stop of a public repo: no Feega refs on GitHub, the private copy holds the last edit', needs: OPEN },
   { id: 26, name: 'first edit at once: never Saved before a private copy exists, and it survives a deleted machine', needs: OPEN },
   { id: 27, name: 'stopped while fetching with nothing saved: the site shows, never an empty project', needs: OPEN },
+  { id: 28, name: 'a disk made before the fix (template g): second and third edit kept, copy changes at the stop, also after a stop while starting', needs: OPEN },
+  { id: 29, name: 'a person removes most files on purpose: files-missing shown, meant save accepted, the next edit saves', needs: OPEN },
   { id: 16, name: 'iPhone app: its open code against the same server', needs: [Need.Database, Need.WebApp, Need.Tunnel, Need.Relay, Need.Machines, Need.Repo, Need.Phone] }
 ];

@@ -146,7 +146,7 @@ const holdIfAsked = async (): Promise<void> => {
 
 const ONLY = (process.env.JOURNEY_ONLY ?? '').split(',').filter(Boolean).map(Number);
 
-const ORDER = [1, 2, 4, 21, 22, 23, 24, 25, 26, 27, 18, 20, 8, 3, 6, 16, 10, 11, 9, 7, 17, 19, 5, 12, 13, 14, 15];
+const ORDER = [1, 2, 4, 24, 25, 26, 27, 28, 21, 23, 22, 18, 20, 8, 3, 6, 16, 10, 11, 9, 29, 7, 17, 19, 5, 12, 13, 14, 15];
 
 const inOrder = (): Journey[] => ORDER.map((id) => JOURNEYS.find((journey) => journey.id === id) as Journey);
 
