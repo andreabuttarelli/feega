@@ -55,6 +55,7 @@ type Bridge = {
   openLink: (link: Link) => Promise<void>;
   overlay: (open: boolean) => Promise<void>;
   menu: (state: MenuState) => Promise<void>;
+  logoMenu: () => Promise<void>;
   chooseTeam: (id: string) => Promise<void>;
   manageTeam: () => Promise<void>;
   teamOp: TeamHomeBridge['teamOp'];
@@ -705,7 +706,8 @@ const launchPorts: LaunchPorts = {
   checkNode: () => void bridge.checkNode(),
   switchTab: (tab) => (showRoute(Route.Home), void bridge.activate(tab)),
   home: () => (showRoute(Route.Home), void bridge.activate(null)),
-  account: () => void bridge.menu(MenuState.Open)
+  account: () => void bridge.menu(MenuState.Open),
+  logo: () => void bridge.logoMenu()
 };
 
 const inLaunchShell = (state: ShellState) => inChatLayout(state.editor) && route === Route.Home && !state.project;

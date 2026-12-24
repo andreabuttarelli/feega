@@ -77,6 +77,7 @@ export enum Channel {
   OpenLink = 'open-link',
   Overlay = 'overlay',
   Menu = 'menu',
+  LogoMenu = 'logo-menu',
   ShowSettings = 'show-settings',
   OpenSettings = 'open-settings',
   SetEditorSetting = 'set-editor-setting',

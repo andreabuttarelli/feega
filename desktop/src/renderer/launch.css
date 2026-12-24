@@ -291,3 +291,22 @@ html.chat-frame #main.with-strip {
   line-height: 1.1;
 }
 
+
+.launch-rail button.logo {
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  cursor: pointer;
+}
+
+.launch-rail .ring {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 6px;
+}
+
+.launch-rail .ring svg {
+  width: 20px;
+  height: 20px;
+}

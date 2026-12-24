@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('feega', {
   openLink: (link: Link) => call(Channel.OpenLink, link),
   overlay: (open: boolean) => call(Channel.Overlay, open),
   menu: (state: MenuState) => call(Channel.Menu, state),
+  logoMenu: () => call(Channel.LogoMenu),
   openSettings: () => ipcRenderer.send(Channel.OpenSettings),
   checkUpdates: () => call(Channel.CheckUpdates),
   installUpdate: () => call(Channel.InstallUpdate),

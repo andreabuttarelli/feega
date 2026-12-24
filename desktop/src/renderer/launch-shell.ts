@@ -1,6 +1,6 @@
 import { el, type View } from '../../../packages/home-ui/src/dom';
 import { abbreviations } from '../../../inspect/src/webview/project-menu';
-import { ICON_USER, LOGO_FEEGA } from './launch-icons';
+import { ICON_RING, ICON_USER, LOGO_FEEGA } from './launch-icons';
 import { NodeStatus, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
 export enum Situation {
@@ -18,6 +18,7 @@ export type LaunchPorts = {
   switchTab: (tab: string) => void;
   home: () => void;
   account: () => void;
+  logo: () => void;
 };
 
 const FRIENDLY: [RegExp, string][] = [
@@ -58,7 +59,7 @@ export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   const add = state.tabs.length > 0 ? [el('button', { class: `add${state.active === null ? ' on' : ''}`, text: '+', testid: 'rail-add', title: 'projects and new product', on: ports.home })] : [];
   const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'account and settings', testid: 'rail-account', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: ports.account });
 
-  return el('nav', { class: 'launch-rail' }, el('div', { class: 'logo', html: LOGO_FEEGA }), el('div', { class: 'tiles' }, ...tiles, ...add), face);
+  return el('nav', { class: 'launch-rail' }, el('button', { class: 'logo', title: 'Feega menu', testid: 'rail-logo', html: LOGO_FEEGA, on: ports.logo }), el('div', { class: 'tiles' }, ...tiles, ...add), el('div', { class: 'ring', title: 'Usage', testid: 'rail-usage', html: ICON_RING }), face);
 };
 
 const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situation, ports: LaunchPorts): HTMLElement[] => {

@@ -41,9 +41,11 @@
     updates?: Updates;
     project?: { reveal: () => void; close: () => void };
     place?: LogoPlace;
+    summon?: number;
+    bare?: boolean;
   };
 
-  let { account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail }: Props = $props();
+  let { account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false }: Props = $props();
 
   let open = $state(false);
   let page = $state<LogoPage>(LogoPage.Root);
@@ -111,6 +113,10 @@
     }
   }
 
+  $effect(() => {
+    summon > 0 && (open = true);
+  });
+
   let menuEl = $state<HTMLElement | null>(null);
   let markEl = $state<HTMLElement | null>(null);
 
@@ -130,7 +136,7 @@
   });
 </script>
 
-<button type="button" class="mark" aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" bind:this={markEl} onclick={toggle}>
+<button type="button" class="mark" class:bare aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" bind:this={markEl} onclick={toggle}>
   <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
 </button>
 
@@ -237,6 +243,10 @@
     background: none;
     outline: none;
     cursor: pointer;
+  }
+
+  .mark.bare {
+    display: none;
   }
 
   .mark:focus-visible {

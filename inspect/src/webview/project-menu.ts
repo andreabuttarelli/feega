@@ -118,3 +118,11 @@ export const abbreviations = (names: string[]): string[] => {
     return pick;
   });
 };
+
+const RING_FULL = 100;
+
+export const ringArc = (percent: number | null): string => {
+  const filled = Math.min(RING_FULL, Math.max(0, percent ?? 0));
+
+  return `${filled} ${RING_FULL - filled}`;
+};

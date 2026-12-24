@@ -489,6 +489,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       homeRoute = on;
       layout();
     },
+    sendActive: (channel: string, ...args: unknown[]) => active !== null && tabs.get(active)?.view?.webContents.send(channel, ...args),
     sendHome: (channel: string, ...args: unknown[]) => spare !== null && tabs.get(spare)?.view?.webContents.send(channel, ...args),
     idOf: (dir: string) => listed().find((t) => t.info.dir === dir)?.info.id ?? null,
     active: () => active,
