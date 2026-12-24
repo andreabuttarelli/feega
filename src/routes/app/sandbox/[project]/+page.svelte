@@ -9,7 +9,7 @@
   import KeysDialog from '$lib/cloud/ui/KeysDialog.svelte';
   import { Alert, keysAlertOf, type KeysAlert } from '$lib/cloud/client/keys-alert';
   import { envPathOf } from '$lib/projects/paths';
-  import { NONE_SPENT, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend } from '$lib/cloud/client/sandbox-open';
+  import { NONE_SPENT, RETRY_WAIT_MS, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend, staysAsleep } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
   import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
@@ -38,6 +38,7 @@
   let tryingAgain = $state(false);
   let spent = $state(NONE_SPENT);
   let startedHere = $state(false);
+  let reopens = $state(0);
   let phaseSince = $state(Date.now());
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -167,8 +168,20 @@
 
   $effect(() => {
     if (status.state === 'running' && settled) {
-      untrack(() => ((startedHere = false), (spent = NONE_SPENT)));
+      untrack(() => ((startedHere = false), (spent = NONE_SPENT), (reopens = 0)));
     }
+  });
+
+  const waitsToReopen = $derived(settled && !opening && !problem && staysAsleep({ state: status.state, member: data.member, reopens }));
+
+  $effect(() => {
+    if (!waitsToReopen) {
+      return;
+    }
+
+    const timer = setTimeout(() => ((reopens += 1), void open()), RETRY_WAIT_MS);
+
+    return () => clearTimeout(timer);
   });
 
   let previousState: string | null = null;
