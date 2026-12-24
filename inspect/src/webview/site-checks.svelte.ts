@@ -88,7 +88,7 @@ export function siteChecksState() {
     get gatedCount() {
       return state.gated.length;
     },
-    get heard() {
+    get reports() {
       return state.heard;
     },
     get markers() {

@@ -11,23 +11,34 @@ export enum SideTab {
   Studio = 'studio'
 }
 
-export enum Extra {
-  Boards = 'boards',
-  Components = 'components',
-  Bar = 'full bar'
+export enum Skin {
+  Classic = 'classic',
+  Chat = 'chat',
+  Phone = 'phone'
 }
 
-export const SIDE_TABS = Object.values(SideTab);
-export const EXTRAS = Object.values(Extra);
+export enum ColumnWidth {
+  Wanted = 'wanted',
+  Editing = 'editing',
+  Slim = 'slim'
+}
 
-export const LEFT_PX = 264;
 export const CHAT_DEFAULT_PX = 560;
 export const CHAT_MIN_PX = 300;
 export const CHAT_MAX_PX = 900;
 export const CHAT_SLIM_PX = 340;
+export const CHAT_EDIT_PX = 320;
 
 export const clampChat = (px: number): number => Math.min(CHAT_MAX_PX, Math.max(CHAT_MIN_PX, Math.round(px)));
 
 export const bootedInChat = (): boolean => typeof document !== 'undefined' && document.documentElement.dataset.layout === LayoutChoice.Chat;
 
 export const inChatLayout = (settings: Settings | null): boolean => (settings === null ? bootedInChat() : settings[SettingKey.Layout] === LayoutChoice.Chat);
+
+export const skinOf = (settings: Settings | null, phone: boolean): Skin => {
+  if (phone) {
+    return Skin.Phone;
+  }
+
+  return inChatLayout(settings) ? Skin.Chat : Skin.Classic;
+};

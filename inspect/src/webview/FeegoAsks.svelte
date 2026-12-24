@@ -78,9 +78,8 @@
     flex: 1;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
     gap: 8px;
-    padding-bottom: 16px;
     color: var(--ui-text-2);
     font-size: 18px;
   }

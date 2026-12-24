@@ -25,16 +25,8 @@
   --rail-gap: 0px;
 }
 
-.shell.chat-layout > main > .chat-column {
+.chat-shell > .chat-column {
   margin: 8px 0 8px var(--rail-gap);
-}
-
-.shell.chat-layout > main {
-  grid-template-rows: 60px minmax(0, 1fr) !important;
-}
-
-.shell.chat-layout > main > .view {
-  margin-top: 0;
 }
 
 .shell.chat-layout [data-testid='tab-bar'] {

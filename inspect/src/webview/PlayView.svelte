@@ -42,7 +42,7 @@
   const area = $state({ top: 0, left: 0, right: 0, bottom: 0 });
 
   function measure() {
-    const box = document.querySelector('.shell.chat-layout > main > .view')?.getBoundingClientRect();
+    const box = document.querySelector('.chat-stage')?.getBoundingClientRect();
     if (!box) {
       return;
     }

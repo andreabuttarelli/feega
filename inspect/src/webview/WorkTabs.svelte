@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Boxes from '@lucide/svelte/icons/boxes';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -15,6 +16,8 @@
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
 
   type Props = {
+    share: Snippet;
+    publish: Snippet;
     tabs: Tab[];
     active: string;
     wide: boolean;
@@ -43,7 +46,7 @@
     canforward?: boolean;
   };
 
-  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
+  let { share, publish, tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
 
@@ -247,7 +250,7 @@
       </div>
     {/if}
   </div>
-  <TabActions />
+  <TabActions {share} {publish} />
   <button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>
@@ -290,7 +293,7 @@
     position: relative;
     z-index: 30;
     display: flex;
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 1;
     align-items: center;
     gap: 4px;

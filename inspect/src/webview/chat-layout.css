@@ -17,83 +17,18 @@
   --ui-accent: #1f5eff;
   --ui-orange: #ff5100;
   --chat-surface: #141414;
+  --cl-stage: #161616;
   --ui-divider: transparent;
   background: var(--ui-bg);
   color: var(--ui-text);
   font-family: 'Feega Layout', var(--vscode-font-family, system-ui, sans-serif);
 }
 
-.shell.chat-layout > main {
-  position: relative;
-  grid-template-columns: var(--cl-left, 264px) var(--cl-chat, 560px) minmax(0, 1fr) !important;
-  grid-template-rows: auto minmax(0, 1fr) !important;
-  --top-row: 0px;
-}
-
-.shell.chat-layout > main > .toolbar,
-.shell.chat-layout > main .strip {
-  display: none;
-}
-
-.shell.chat-layout > main > .left {
-  display: flex !important;
-  flex-direction: column;
-  grid-column: 1;
-  grid-row: 1 / -1;
-  width: auto;
-  border: 0;
-  background: transparent;
-}
-
-.shell.chat-layout > main > .left > :global(*) {
-  flex: 1;
-  min-height: 0;
-}
-
-.shell.chat-layout > main > .view {
-  grid-column: 3;
-  grid-row: 2;
-  margin: 0 12px 12px;
-  overflow: hidden;
-  border-radius: 22px;
-  background: #161616;
-}
-
-.shell.chat-layout > main > .right {
+.chat-stage > .agents-main,
+.chat-stage > .cms-main {
   position: absolute;
-  z-index: 40;
-  top: 64px;
-  right: 24px;
-  bottom: 24px;
-  display: none;
-  width: min(340px, 36vw);
-  overflow: auto;
-  border-radius: 22px;
-  background: var(--ui-panel);
-  box-shadow: 0 18px 60px rgb(0 0 0 / 0.55);
-}
-
-.shell.chat-layout > main.bar-open > .right {
-  display: block !important;
-}
-
-.shell.chat-layout > main > .left {
-  overflow: hidden;
-}
-
-.shell.chat-layout > main > .chat-divider {
-  z-index: 6;
-  grid-column: 3;
-  grid-row: 1 / -1;
-  width: 14px;
-  margin-left: -9px;
-  cursor: col-resize;
-  touch-action: none;
-}
-
-.shell.chat-layout > main > .chat-divider:hover {
-  background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
-  border-radius: 7px;
+  inset: 0;
+  background: var(--cl-stage);
 }
 
 .shell.chat-layout [data-testid='ai-history'],
@@ -121,6 +56,7 @@
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .dock {
+  bottom: 0;
   margin-inline: 0;
   padding: 0 var(--edge) 12px;
 }
@@ -331,10 +267,6 @@
   display: none;
 }
 
-.shell.chat-layout > main:not(.side-open) > .left {
-  display: none !important;
-}
-
 .shell.chat-layout .fmenu {
   display: flex;
   flex-direction: column;
@@ -461,28 +393,6 @@
 
 .shell.chat-layout .phone-row button:focus-visible {
   box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
-}
-
-.shell.chat-layout > main.controls-face > .right {
-  top: 84px;
-  right: auto;
-  bottom: 12px;
-  left: 12px;
-  display: block !important;
-  width: calc(var(--cl-chat, 560px) - 24px);
-  border-radius: 22px;
-  background: var(--chat-surface);
-  box-shadow: none;
-}
-
-.shell.chat-layout > main > .agents-main {
-  grid-column: 3;
-  grid-row: 2;
-  min-width: 0;
-  margin: 0 12px 12px;
-  overflow: hidden;
-  border-radius: 22px;
-  background: #161616;
 }
 
 .shell.chat-layout .fm-scroll { max-height: min(60vh, 440px); overflow-y: auto; scrollbar-width: none; }
@@ -836,21 +746,6 @@
   max-height: 100%;
 }
 
-.shell.chat-layout .side-panels > .panel,
-.shell.chat-layout .side-panels > .add-open {
+.shell.chat-layout .side-panels > .panel {
   margin-left: auto;
-}
-
-.shell.chat-layout .side-panels > .add-open {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--ui-orange);
-  color: #fff;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);
-  cursor: pointer;
-  pointer-events: auto;
 }
