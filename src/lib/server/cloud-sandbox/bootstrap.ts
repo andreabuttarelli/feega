@@ -533,7 +533,14 @@ export function parseFailure(stored: string): Failure {
   return at < 0 ? { stage: stored, reason: '' } : { stage: stored.slice(0, at), reason: stored.slice(at + 1) };
 }
 
-export const storeFailure = ({ stage, reason }: Failure): string => (reason ? `${stage}:${reason}` : stage);
+const STORED_CHARS = 60;
+const OWN_NAME = /^feega: /;
+
+export function storeFailure({ stage, reason }: Failure): string {
+  const whole = reason ? `${stage}:${reason}` : stage;
+
+  return whole.length <= STORED_CHARS ? whole : `${stage}:${reason.replace(OWN_NAME, '')}`.slice(0, STORED_CHARS);
+}
 
 export function stageOf(output: string): Stage | null {
   const text = output.trim();
