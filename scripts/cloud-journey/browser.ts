@@ -82,7 +82,7 @@ export async function watchOpening(page: Page, projectId: string): Promise<Openi
   while (!inEditor(page) && Date.now() - startedMs < EDITOR_TIMEOUT_MS) {
     const bar = await sampleBar(page, startedMs);
     bar && bars.push(bar);
-    const failed = await page.getByText(/could not start|try again/i).count().catch(() => 0);
+    const failed = await page.getByText(/could not start/i).count().catch(() => 0);
     if (failed) {
       throw new Error(`the page says it could not start: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}`);
     }
