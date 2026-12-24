@@ -29,7 +29,16 @@ describe('a Cloud machine starts only from a tap', () => {
     const calls = readFileSync(join(ROOT, 'app/(tabs)/projects.tsx'), 'utf8').split('\n').filter((line) => line.includes('cloud.open('));
 
     expect(calls).toHaveLength(1);
-    expect(using('useOpenCloud').sort()).toEqual(['app/(tabs)/projects.tsx', 'src/cloud/use-open.ts'].sort());
+    expect(using('useOpenCloud').sort()).toEqual(['app/(tabs)/projects.tsx', 'app/editor.tsx', 'src/cloud/use-open.ts'].sort());
+  });
+
+  it('opens again from the editor only for the project the person tapped, at most once by itself', () => {
+    const editor = readFileSync(join(ROOT, 'app/editor.tsx'), 'utf8');
+    const starts = editor.split('\n').filter((line) => line.includes('openProject.current('));
+
+    expect(starts).toHaveLength(1);
+    expect(editor.match(/reopened\.current = true/g)).toHaveLength(2);
+    expect(editor).toContain('!reopened.current');
   });
 
   it('does not start from the hook itself on mount', () => {

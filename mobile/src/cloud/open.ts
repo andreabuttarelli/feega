@@ -18,9 +18,8 @@ const REFUSED = 'refused';
 const JOINED = 'joined';
 const NEEDS_PLAN = 'needs_plan';
 const FAILED_STATE = 'failed';
-const OPEN_PATH = '/api/cloud/sandbox/open';
-const STATUS_PATH = '/api/cloud/sandbox/status';
-const STOP_PATH = '/api/cloud/sandbox/stop';
+export const OPEN_PATH = '/api/cloud/sandbox/open';
+export const STATUS_PATH = '/api/cloud/sandbox/status';
 
 export enum Result {
   Ready = 'ready',
@@ -42,7 +41,7 @@ const STARTING = 'Starting the machine';
 const TRYING_AGAIN = 'Trying again';
 const OPENING_EDITOR = 'Opening the project';
 const COULD_NOT_START = 'The machine could not start. Try again in a moment.';
-const TOO_LONG = 'This is taking too long, so the machine was stopped. Try again in a minute.';
+const TOO_LONG = 'This is taking longer than expected. The machine is still starting, nothing was stopped. Try again to keep waiting.';
 
 const STAGE_LINE: Record<string, string> = {
   creating: 'Creating the machine',
@@ -55,7 +54,7 @@ const STOPPING_STATE = 'stopping';
 const STARTABLE: ReadonlySet<string> = new Set(['stopped', 'deleted']);
 
 const BOOTING: ReadonlySet<string> = new Set(Object.keys(STAGE_LINE));
-const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
+export const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
 
 const REFUSAL_LINE: Record<string, string> = {
   not_allowed: 'Feega Cloud is not enabled for your team.',
@@ -63,6 +62,8 @@ const REFUSAL_LINE: Record<string, string> = {
   unconfigured: 'Feega Cloud sandboxes are not set up yet, so none can start.',
   cap_daily: 'Your team reached its daily sandbox limit. Try again tomorrow.',
   cloud_full: 'Cloud is full for today.',
+  no_machines: 'Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.',
+  out_of_credits: "You used this month's credits.",
   cap_monthly: 'Your team reached its monthly sandbox limit.',
   email_unconfirmed: 'Confirm your email to open a sandbox.',
   account_too_new: 'Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.',
@@ -87,7 +88,7 @@ const ERROR_LINE: Record<string, string> = {
 const SIGN_IN_AGAIN = 'Sign in again to open this project.';
 const REFUSED_LINE = 'This request was refused.';
 
-async function call(api: Api, method: string, path: string, body?: Record<string, unknown>): Promise<Reply> {
+export async function call(api: Api, method: string, path: string, body?: Record<string, unknown>): Promise<Reply> {
   const headers: Record<string, string> = { authorization: `Bearer ${api.token}`, ...(body && { 'content-type': 'application/json' }) };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -135,10 +136,6 @@ function refusalOf(reply: NonNullable<Reply>): Outcome | null {
 }
 
 const failedWith = (line: string): Outcome => ({ result: Result.Failed, line });
-
-async function stopQuietly(api: Api, projectId: string): Promise<void> {
-  await call(api, 'POST', STOP_PATH, { project: projectId });
-}
 
 enum Phase {
   Open = 'open',
@@ -246,8 +243,6 @@ export async function openCloud({ api, projectId, say, stage: seen, cancelled, c
     say(clock.now() - movedAt >= SLOW_AFTER_MS ? SLOW_LINE : state && STAGE_LINE[state] ? STAGE_LINE[state] : STARTING);
     await clock.sleep(state && BOOTING.has(state) ? BOOT_POLL_MS : STEADY_POLL_MS);
   }
-
-  await stopQuietly(api, projectId);
 
   return failedWith(TOO_LONG);
 }

@@ -12,18 +12,15 @@ export function CloudOpening({ shown, onRetry, onLeave }: Props) {
 
   return (
     <Modal visible={shown !== null} animationType="fade" presentationStyle="fullScreen" onRequestClose={onLeave}>
-      <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityLabel="opening project">
+      <View style={styles.root} accessibilityLabel="opening project">
         {shown?.failure ? (
-          <View style={styles.center}>
+          <View style={[styles.center, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
             <Text style={styles.line}>{shown.failure}</Text>
             <Button label="Try again" onPress={onRetry} />
             <Button label="Back to projects" look={ButtonLook.Secondary} onPress={onLeave} />
           </View>
         ) : shown ? (
-          <View style={styles.center}>
-            <OpeningScreen name={shown.name} opening={shown.opening} />
-            <Button label="Back to projects" look={ButtonLook.Secondary} onPress={onLeave} />
-          </View>
+          <OpeningScreen name={shown.name} opening={shown.opening} onLeave={onLeave} />
         ) : null}
       </View>
     </Modal>
@@ -31,7 +28,7 @@ export function CloudOpening({ shown, onRetry, onLeave }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.panel, justifyContent: 'center' },
-  center: { alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter },
+  root: { flex: 1, backgroundColor: color.panel },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter },
   line: { ...type.body, textAlign: 'center' }
 });

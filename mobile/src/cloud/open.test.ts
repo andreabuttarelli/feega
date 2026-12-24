@@ -96,6 +96,15 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily sandbox limit. Try again tomorrow.' });
   });
 
+  it.each([
+    ['no_machines', 'Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.'],
+    ['out_of_credits', "You used this month's credits."]
+  ])('says %s in plain words', async (why, line) => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why } }] });
+
+    expect(await r.run()).toEqual({ result: Result.Blocked, line });
+  });
+
   it('answers a known error with its sentence, not a status code', async () => {
     const r = rig({ open: [{ status: 400, body: { error: 'project_has_no_repo' } }] });
 
@@ -128,13 +137,13 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(callsTo(r, 'sandbox/open')).toHaveLength(AUTO_RETRIES + 1);
   });
 
-  it('stops the machine and says so when it is not on within the time limit', async () => {
+  it('never stops a machine that is still starting, it asks the person when the time limit passes', async () => {
     const r = rig({ open: [started], status: [state('starting')] });
 
     const outcome = await r.run();
 
-    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking too long, so the machine was stopped. Try again in a minute.' });
-    expect(callsTo(r, 'sandbox/stop')).toHaveLength(1);
+    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking longer than expected. The machine is still starting, nothing was stopped. Try again to keep waiting.' });
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
     expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(OPEN_LIMIT_MS);
   });
 
@@ -199,7 +208,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
     const r = rig({ open: [started], status: [state('running', { sid: null })] });
 
     expect(await r.run()).toMatchObject({ result: Result.Failed });
-    expect(callsTo(r, 'sandbox/stop')).toHaveLength(1);
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
   });
 });
 
