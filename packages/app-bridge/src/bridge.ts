@@ -142,4 +142,4 @@ window.${APP_FLAG} = { platform: 'ios' };
 true;
 `;
 
-export const ASK_LEAVE_SCRIPT = 'window.feegaAskLeave && window.feegaAskLeave(); true;';
+export const ASK_LEAVE_SCRIPT = `window.feegaAskLeave ? window.feegaAskLeave() : window.ReactNativeWebView.postMessage(JSON.stringify({ type: '${WebKind.Back}' })); true;`;

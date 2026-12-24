@@ -1,5 +1,6 @@
 import { componentAt } from './call-site-text';
-import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
+import { offsetOf, type LiveAt } from './class-patch';
+import { elementRange } from './element-range';
 import type { FileChange, ReadFile } from './files';
 import { literalChange, literalOf, marked, type LiteralWritten } from './literal-text';
 import { attributesOf, Delimiter, locationOf, type Attribute } from './open-tag';
@@ -9,7 +10,6 @@ import { baseOf, escaped, kebab } from './usage-tag';
 type Site = { at: LiveAt; shown: string; change: (value: string) => FileChange };
 
 const SHOWN_NAME = /^\s*(?:\{\{\s*|\{\s*)(props\.)?([A-Za-z_$][\w$]*)\s*(?:\}\}|\})\s*$/;
-const TAG_NAME = /^<([a-zA-Z][\w.-]*)/;
 const REACT_PARAMETERS = /(?:function\s+[A-Z]\w*\s*\(|(?:const|let)\s+[A-Z]\w*\s*(?::[^=]+)?=\s*(?:\w+\()?\(?)\s*\{/g;
 const DESTRUCTURE = /(?:let|const)\s*\{/g;
 const PROPS_SOURCE = /^(?:\s*:[\s\S]{0,400}?)?\s*=\s*(?:\$props\(\)|Astro\.props)/;
@@ -189,9 +189,9 @@ async function sitesIn(read: ReadFile, file: string, tag: string, prop: string, 
 export async function propText(read: ReadFile, usersOf: () => Promise<string[]>, at: LiveAt, value: string, was: string | undefined, instance?: number): Promise<LiteralWritten | null> {
   const source = await read(at.file);
   const start = source === null ? -1 : offsetOf(source, at);
-  const end = start < 0 || source![start] !== '<' ? -1 : openTagEnd(source!, start);
-  const name = end < 0 ? null : source!.slice(start).match(TAG_NAME)?.[1];
-  const close = name ? source!.indexOf(`</${name}>`, end) : -1;
+  const range = start < 0 || source![start] !== '<' ? null : elementRange(source!, start);
+  const end = range?.openEnd ?? -1;
+  const close = range && source![range.openEnd - 1] !== '/' ? range.closeStart : -1;
   const shown = close < 0 ? null : source!.slice(end + 1, close).match(SHOWN_NAME);
   if (!shown) {
     return null;
