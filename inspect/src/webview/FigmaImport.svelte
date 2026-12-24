@@ -12,6 +12,7 @@
   import { CARD_SHARE, sketch } from './sketch';
   import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, questionsLeft, stripLabel } from './figma-components-copy';
   import { titleOf } from './figma-titles';
+  import { newStylesOf } from './design-question';
   import FigmaMade from './FigmaMade.svelte';
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
@@ -32,6 +33,7 @@
   });
   let file = $state('');
   let chosen = $state<string[]>([]);
+  let answered = $state(false);
   let waiting = $state(false);
   let loading = $state(false);
   let showSame = $state(false);
@@ -63,6 +65,7 @@
     chosen = keysOf(untrack(() => rows));
     loading = false;
     showSame = false;
+    answered = false;
   });
 
   $effect(() => {
@@ -75,6 +78,10 @@
     const timer = setInterval(onrecheck, POLL_MS);
     return () => clearInterval(timer);
   });
+
+  const fresh = $derived(newStylesOf(rows));
+  const useMine = () => ((chosen = chosen.filter((key) => !fresh?.keys.includes(key))), (answered = true));
+  const addThese = () => ((chosen = [...new Set([...chosen, ...(fresh?.keys ?? [])])]), (answered = true));
 
   const toggleAll = () => (chosen = allChosen ? [] : keysOf(rows));
 
@@ -233,6 +240,13 @@
         {/if}
         {#if rows.length}
           {#if !parts || tokensOpen}
+          {#if fresh && !answered}
+            <div class="ask" data-testid="new-styles-ask">
+              <p>{fresh.keys.length} new colours and styles. Use your closest ones, or add these?</p>
+              <button type="button" data-testid="new-styles-mine" onclick={useMine}>use my closest</button>
+              <button type="button" class="primary" data-testid="new-styles-add" onclick={addThese}>add these</button>
+            </div>
+          {/if}
           <div class="table" data-testid="figma-diff">
             <div class="row head">
               <input type="checkbox" aria-label="Select all" data-testid="figma-all" checked={allChosen} disabled={!selectable.length} onchange={toggleAll} />
@@ -477,6 +491,21 @@
 
   .strip .label {
     font-weight: 600;
+  }
+
+  .ask {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border-radius: var(--ui-radius-md, 14px);
+    background: #1c1c1c;
+  }
+
+  .ask p {
+    flex: 1;
+    margin: 0;
   }
 
   .strip .swatches {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { bring } from './design-bring.svelte';
+  import { swipe } from './design-swipe.svelte';
   import { ImportSource } from './import-sources';
   import { askPictures, closeFile, reads } from './designs-read.svelte';
 
@@ -20,6 +21,14 @@
 
   const toggle = (id: string) => {
     picked = picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id];
+  };
+
+  const compare = () => {
+    const id = picked[0];
+    const picture = id && detail ? reads.pictures[`${detail.key}|${id}`] : null;
+    if (picture && detail) {
+      swipe.at = { link: { source: ImportSource.Figma, url, name: detail.name }, picture, ids: picked };
+    }
   };
 
   const bringIn = () => detail && bring.link({ source: ImportSource.Figma, url, name: detail.name }, picked);
@@ -53,6 +62,7 @@
       </ul>
     {/if}
     <div class="bar">
+      {#if picked.length > 0}<button type="button" class="compare" data-testid="design-compare" onclick={compare}>compare with your page</button>{/if}
       <button type="button" class="go" data-testid="design-bring" onclick={bringIn}>{picked.length > 0 ? `bring in ${picked.length}` : 'bring in all'}</button>
     </div>
   {/if}
@@ -148,6 +158,17 @@
     display: flex;
     justify-content: flex-end;
     padding: 16px 0 0;
+  }
+
+  .compare {
+    margin-right: 10px;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: 999px;
+    background: #242424;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
   }
 
   .go {
