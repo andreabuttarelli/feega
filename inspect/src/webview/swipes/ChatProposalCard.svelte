@@ -1,19 +1,14 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { Decision } from '../../../../packages/swipe-model/src';
-  import { PictureSide } from '../../host/proposals/pictures';
-  import Shot from './Shot.svelte';
-  import { count, current, decide, failure, pictures, staleOf, start, wantPictures } from './swipe-deck.svelte';
-  import { lowerTitle } from './swipe-words';
+  import CardBody from './CardBody.svelte';
+  import { wordsOf } from './card-words';
+  import { current, decide, failure, shapeOf, wantPictures } from './swipe-deck.svelte';
 
-  const card = $derived(count() === 1 ? current() : null);
-  const shots = $derived(card ? pictures[card.members[0].replace('proposal:', '')] : undefined);
-  const stale = $derived(card ? staleOf(card) : null);
-
-  onMount(start);
-
+  const card = $derived(current());
   const cardId = $derived(card?.id ?? null);
+  const words = $derived(card ? wordsOf(card, shapeOf(card)) : null);
 
   $effect(() => {
     void cardId;
@@ -21,19 +16,13 @@
   });
 </script>
 
-{#if card}
+{#if card && words}
   <article class="card" data-testid="chat-proposal">
-    <h3>{lowerTitle(card.title)}</h3>
-    <p class="why">{card.why}</p>
-    <div class="shots">
-      <Shot picture={shots?.[PictureSide.Before]} label="before" />
-      <Shot picture={shots?.[PictureSide.After]} label="after" />
-    </div>
-    {#if stale}<p class="warn" role="alert">{stale}</p>{/if}
+    <CardBody {card} />
     {#if failure()}<p class="warn" role="alert" data-testid="swipe-failure">{failure()}</p>{/if}
     <div class="actions">
-      <button type="button" class="no" aria-label="Refuse" data-testid="chat-proposal-no" onclick={() => decide(Decision.No)}><X size={16} /></button>
-      <button type="button" class="yes" data-testid="chat-proposal-yes" onclick={() => decide(Decision.Yes)}>bring it into your code</button>
+      <button type="button" class="no" aria-label="Close this card" data-testid="chat-proposal-no" onclick={() => decide(Decision.No)}><X size={16} /></button>
+      <button type="button" class="yes" data-testid="chat-proposal-yes" onclick={() => decide(Decision.Yes)}>{words.yes}</button>
     </div>
   </article>
 {/if}
@@ -41,31 +30,8 @@
 <style>
   .card {
     display: grid;
-    gap: 10px;
-    margin: 6px 14px 10px;
+    gap: 12px;
     padding: 16px;
-    border-radius: 22px;
-    background: #1c1c1c;
-  }
-
-  h3 {
-    margin: 0;
-    color: #f1efe9;
-    font-size: 26px;
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 1.05;
-  }
-
-  .why {
-    margin: 0;
-    color: #b9b4aa;
-    font-size: 14px;
-  }
-
-  .shots {
-    display: flex;
-    gap: 8px;
   }
 
   .warn {

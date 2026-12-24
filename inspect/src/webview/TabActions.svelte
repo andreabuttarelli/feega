@@ -11,8 +11,10 @@
   .actions {
     display: flex;
     align-items: center;
+    flex: 1;
+    justify-content: flex-end;
     gap: 6px;
-    margin-left: auto;
+    margin-right: 8px;
     -webkit-app-region: no-drag;
   }
 
@@ -44,5 +46,25 @@
 
   .actions :global(.publish-trigger:hover) {
     filter: brightness(1.1);
+  }
+
+  .actions :global(.panel),
+  :global(body:has(.chat-layout) .review-popover) {
+    border-radius: 28px;
+    padding: 16px;
+    background: #1c1c1c;
+    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+  }
+
+  .actions :global(.panel .primary),
+  :global(body:has(.chat-layout) .review-popover .primary) {
+    height: 44px;
+    border-radius: 22px;
+    background: var(--ui-orange);
+    color: #fff;
+  }
+
+  :global(body:has(.chat-layout) .review-popover .secondary) {
+    border-radius: 22px;
   }
 </style>

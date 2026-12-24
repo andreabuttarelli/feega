@@ -5,11 +5,12 @@
   import ProjectDropdown from './ProjectDropdown.svelte';
   import { Badge } from './agent-badge';
   import { Doer, type Folder } from './who-working';
-    import { bridge, desk, report } from './desk-state.svelte';
-  import { count, start } from './swipes/swipe-deck.svelte';
-  import { onMount, type Snippet } from 'svelte';
+  import { bridge, desk, report } from './desk-state.svelte';
+  import Layers from '@lucide/svelte/icons/layers';
+  import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
+  import { onMount } from 'svelte';
 
-  type Props = { project: string; folders: Folder[]; account: string; swipes?: Snippet };
+  type Props = { project: string; folders: Folder[]; account: string };
 
   const FEEGO_PROVIDER = 'feega';
   const FACES_SHOWN = 2;
@@ -20,7 +21,7 @@
     [Doer.Outside]: () => 'Someone'
   };
 
-  let { project, folders, account, swipes }: Props = $props();
+  let { project, folders, account }: Props = $props();
   let open = $state(false);
   let menu = $state(false);
   onMount(start);
@@ -62,12 +63,12 @@
         {:else if doing.worker === Doer.Agent}
           <PersonFace name={doing.name} />
         {:else}
-          <span class="unknown" aria-hidden="true">?</span>
+          <PersonFace name={account} />
         {/if}
       {/each}
     </button>
   {/if}
-  {@render swipes?.()}
+  {#if count() > 0}<button type="button" class="stack" class:on={ui.open} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={17} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if open && working.length}
     <div class="pop" data-testid="who-pop">
       {#each working as folder (folder.key)}
@@ -190,5 +191,38 @@
   .pop b {
     color: var(--ui-text);
     font-weight: 600;
+  }
+
+  .stack {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    margin-right: 8px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: #1c1c1c;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .stack.on {
+    background: #ff5100;
+    color: #fff;
+  }
+
+  .dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ff5100;
+    box-shadow: 0 0 0 2px #141414;
   }
 </style>

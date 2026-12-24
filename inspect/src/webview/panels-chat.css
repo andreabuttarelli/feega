@@ -25,3 +25,139 @@
   color: var(--ui-text);
   cursor: pointer;
 }
+
+.shell.chat-layout [data-testid='data-onboarding'] {
+  gap: 20px;
+  padding: 24px;
+}
+
+.shell.chat-layout [data-testid='data-onboarding'] .mark,
+.shell.chat-layout [data-testid='data-onboarding'] h2,
+.shell.chat-layout [data-testid='data-empty-copy'],
+.shell.chat-layout [data-testid='data-empty-docs'] {
+  display: none;
+}
+
+.shell.chat-layout [data-testid='data-onboarding'] p {
+  max-width: 340px;
+  color: var(--ui-text);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.shell.chat-layout [data-testid='data-onboarding'] .solid {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 22px;
+  background: var(--ui-orange);
+  color: #fff;
+  font-size: 15px;
+}
+
+.shell.chat-layout [data-testid='data-home'] {
+  padding: 24px;
+  font-size: 16px;
+}
+
+.shell.chat-layout [data-testid='data-view'] {
+  font-size: 15px;
+}
+
+.shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] {
+  padding: 8px 24px 16px;
+}
+
+.shell.chat-layout [data-testid='data-view'] [data-testid='data-updated'],
+.shell.chat-layout [data-testid='data-view'] [data-testid='data-source'] {
+  display: none;
+}
+
+.shell.chat-layout [data-testid='data-view'] > header {
+  align-items: flex-start;
+  padding: 56px 24px 8px;
+}
+
+.shell.chat-layout [data-testid='data-view'] .titles {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.shell.chat-layout [data-testid='data-view'] .titles h2 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  text-transform: lowercase;
+}
+
+.shell.chat-layout [data-testid='data-view'] .titles .desc {
+  font-size: 15px;
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .search {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: #1c1c1c;
+  font-size: 15px;
+}
+
+.shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .search input {
+  width: 220px;
+}
+
+.shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .sorter {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout [data-testid='data-table'] {
+  font-size: 15px;
+}
+
+.shell.chat-layout [data-testid='data-table'] th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 48px;
+  border: 0;
+  background: #141414;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.shell.chat-layout [data-testid='data-table'] td {
+  height: 48px;
+  padding-block: 0;
+  border: 0;
+}
+
+.shell.chat-layout [data-testid='data-table'] tbody tr:hover {
+  background: #1c1c1c;
+}
+
+.shell.chat-layout [data-testid='data-card'],
+.shell.chat-layout [data-testid='component-card'],
+.shell.chat-layout [data-testid='design-card'] {
+  border: 0;
+  border-radius: 18px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout [data-testid='component-preview'] {
+  border-radius: 14px;
+}
+
+.shell.chat-layout [data-testid='component-card'] .name {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell.chat-layout [data-testid='component-library-count'] {
+  display: none;
+}
