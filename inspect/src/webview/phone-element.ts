@@ -1,4 +1,6 @@
-import { Role, roleOf, type Element } from './roles';
+import { CSS_ROWS, Control, ROWS, Section, type Row } from './controls';
+import { parseShadows, shadowCss } from './shadows';
+import { Role, roleOf, sectionsOf, type Element } from './roles';
 
 export enum Kind {
   Heading = 'heading',
@@ -8,6 +10,7 @@ export enum Kind {
   Image = 'image',
   Icon = 'icon',
   Field = 'field',
+  List = 'list',
   Box = 'box'
 }
 
@@ -18,7 +21,11 @@ export enum Tile {
   Space = 'space',
   Corners = 'corners',
   Image = 'image',
-  Link = 'link'
+  Link = 'link',
+  Background = 'background',
+  Effects = 'effects',
+  Layout = 'layout',
+  More = 'more'
 }
 
 export enum Detent {
@@ -27,23 +34,12 @@ export enum Detent {
   Closed = 'closed'
 }
 
-export enum Fold {
-  Size = 'size',
-  Space = 'space',
-  Text = 'text',
-  Colour = 'colour',
-  Background = 'background',
-  Border = 'border',
-  Effects = 'effects',
-  Link = 'link'
-}
-
 export const PULL_PX = 60;
 export const EDGE_PX = 16;
 
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
-const BY_TAG: Record<string, Kind> = { button: Kind.Button, a: Kind.Link };
+const BY_TAG: Record<string, Kind> = { button: Kind.Button, a: Kind.Link, ul: Kind.List, ol: Kind.List };
 
 const BY_ROLE: Record<Role, Kind> = {
   [Role.Text]: Kind.Text,
@@ -63,18 +59,22 @@ const NAMES: Record<Kind, string> = {
   [Kind.Image]: 'image',
   [Kind.Icon]: 'icon',
   [Kind.Field]: 'field',
+  [Kind.List]: 'list',
   [Kind.Box]: 'section'
 };
 
+const WORDS = [Tile.Colour, Tile.Text, Tile.Space, Tile.Size, Tile.Corners, Tile.Background, Tile.Effects, Tile.More];
+
 const TILES: Record<Kind, Tile[]> = {
-  [Kind.Heading]: [Tile.Colour, Tile.Text, Tile.Space],
-  [Kind.Text]: [Tile.Colour, Tile.Text, Tile.Space],
-  [Kind.Button]: [Tile.Colour, Tile.Text, Tile.Size, Tile.Space, Tile.Corners],
-  [Kind.Link]: [Tile.Colour, Tile.Text, Tile.Link, Tile.Space],
-  [Kind.Image]: [Tile.Image, Tile.Size, Tile.Corners],
-  [Kind.Icon]: [Tile.Colour, Tile.Size],
-  [Kind.Field]: [Tile.Text, Tile.Size, Tile.Space, Tile.Corners],
-  [Kind.Box]: [Tile.Colour, Tile.Size, Tile.Space, Tile.Corners]
+  [Kind.Heading]: WORDS,
+  [Kind.Text]: WORDS,
+  [Kind.List]: WORDS,
+  [Kind.Field]: WORDS,
+  [Kind.Button]: [Tile.Colour, Tile.Text, Tile.Space, Tile.Size, Tile.Corners, Tile.Effects, Tile.Layout, Tile.More],
+  [Kind.Link]: [Tile.Link, Tile.Colour, Tile.Text, Tile.Space, Tile.Size, Tile.Background, Tile.Effects, Tile.More],
+  [Kind.Image]: [Tile.Image, Tile.Size, Tile.Corners, Tile.Space, Tile.Effects, Tile.More],
+  [Kind.Icon]: [Tile.Colour, Tile.Size, Tile.Space, Tile.Background, Tile.Effects, Tile.More],
+  [Kind.Box]: [Tile.Colour, Tile.Layout, Tile.Space, Tile.Size, Tile.Corners, Tile.Text, Tile.Effects, Tile.More]
 };
 
 const COLOUR_ROW: Record<Kind, string> = {
@@ -82,30 +82,41 @@ const COLOUR_ROW: Record<Kind, string> = {
   [Kind.Text]: 'color',
   [Kind.Link]: 'color',
   [Kind.Field]: 'color',
+  [Kind.List]: 'color',
   [Kind.Button]: 'fill',
   [Kind.Box]: 'fill',
   [Kind.Image]: 'fill',
   [Kind.Icon]: 'icon-colour'
 };
 
-export const TILE_ROWS: Record<Tile, string[]> = {
+const TILE_ROWS: Record<Tile, string[]> = {
   [Tile.Colour]: [],
-  [Tile.Text]: ['font-size', 'font-weight', 'text-align'],
-  [Tile.Size]: ['width', 'height'],
-  [Tile.Space]: ['padding-all', 'gap'],
-  [Tile.Corners]: ['radius'],
-  [Tile.Image]: [],
-  [Tile.Link]: []
+  [Tile.Text]: ['font-size', 'font-weight', 'text-align', 'line-height', 'letter-spacing', 'text-transform', 'text-decoration-line'],
+  [Tile.Size]: ['width', 'height', 'min-width', 'max-width', 'min-height', 'max-height'],
+  [Tile.Space]: ['padding-all', 'margin-all'],
+  [Tile.Corners]: ['radius', 'border', 'border-style', 'border-color'],
+  [Tile.Image]: ['object-fit'],
+  [Tile.Link]: [],
+  [Tile.Background]: ['fill'],
+  [Tile.Effects]: ['opacity', 'shadow', 'blur'],
+  [Tile.Layout]: ['display', 'direction', 'align', 'justify', 'gap'],
+  [Tile.More]: []
 };
+
+export const rowsOf = (tile: Tile, kind: Kind): string[] => (tile === Tile.Text && COLOUR_ROW[kind] !== 'color' ? ['color', ...TILE_ROWS[tile]] : TILE_ROWS[tile]);
 
 export const TILE_LABEL: Record<Tile, string> = {
   [Tile.Colour]: 'colour',
   [Tile.Text]: 'text',
   [Tile.Size]: 'size',
   [Tile.Space]: 'space',
-  [Tile.Corners]: 'corners',
+  [Tile.Corners]: 'border',
   [Tile.Image]: 'image',
-  [Tile.Link]: 'link'
+  [Tile.Link]: 'link',
+  [Tile.Background]: 'background',
+  [Tile.Effects]: 'effects',
+  [Tile.Layout]: 'layout',
+  [Tile.More]: 'more'
 };
 
 export const kindOf = (element: Element): Kind => {
@@ -153,33 +164,43 @@ type Screen = { innerHeight: number; viewHeight: number; offsetTop: number };
 
 export const keyboardInset = ({ innerHeight, viewHeight, offsetTop }: Screen) => Math.max(0, innerHeight - viewHeight - offsetTop);
 
-const BOX_FOLDS = [Fold.Size, Fold.Space, Fold.Background, Fold.Border, Fold.Effects];
-
-const FOLDS: Record<Kind, Fold[]> = {
-  [Kind.Heading]: [Fold.Size, Fold.Space, Fold.Text, Fold.Colour, Fold.Effects],
-  [Kind.Text]: [Fold.Size, Fold.Space, Fold.Text, Fold.Colour, Fold.Effects],
-  [Kind.Button]: [Fold.Size, Fold.Space, Fold.Text, Fold.Background, Fold.Border, Fold.Effects],
-  [Kind.Link]: [Fold.Size, Fold.Space, Fold.Text, Fold.Colour, Fold.Link, Fold.Effects],
-  [Kind.Image]: [Fold.Size, Fold.Border, Fold.Effects],
-  [Kind.Icon]: [Fold.Size, Fold.Colour, Fold.Effects],
-  [Kind.Field]: [Fold.Size, Fold.Space, Fold.Text, Fold.Background, Fold.Border, Fold.Effects],
-  [Kind.Box]: BOX_FOLDS
+export const SECTION_TITLE: Partial<Record<Section, string>> = {
+  [Section.Layout]: 'layout',
+  [Section.Size]: 'size',
+  [Section.Typography]: 'text shadow',
+  [Section.Effects]: 'effects',
+  [Section.Position]: 'position',
+  [Section.Display]: 'show and scroll',
+  [Section.Constraints]: 'proportions',
+  [Section.Object]: 'picture place',
+  [Section.Grid]: 'grid',
+  [Section.Child]: 'inside its row',
+  [Section.Stroke]: 'outline and each border',
+  [Section.Filters]: 'blend and blur',
+  [Section.Transform]: 'move, turn, scale',
+  [Section.Transition]: 'smooth changes',
+  [Section.TextOptions]: 'text options',
+  [Section.List]: 'list marks',
+  [Section.Cursor]: 'cursor',
+  [Section.Icon]: 'icon'
 };
 
-export const FOLD_ROWS: Record<Fold, string[]> = {
-  [Fold.Size]: ['width', 'height'],
-  [Fold.Space]: ['padding-all', 'margin-all', 'gap'],
-  [Fold.Text]: ['font-size', 'font-weight', 'text-align', 'line-height', 'letter-spacing'],
-  [Fold.Colour]: [],
-  [Fold.Background]: [],
-  [Fold.Border]: ['border', 'radius'],
-  [Fold.Effects]: ['opacity'],
-  [Fold.Link]: []
-};
+const ELSEWHERE = new Set(['font-family', 'fill-image']);
 
-export const LIMIT_ROWS = ['min-width', 'max-width', 'min-height', 'max-height'];
+export type Fold = { section: Section; names: string[] };
 
-export const foldsOf = (kind: Kind) => FOLDS[kind];
+export function foldsOf(kind: Kind, role: Role): Fold[] {
+  const shown = new Set([colourRowOf(kind), ...tilesOf(kind).flatMap((tile) => rowsOf(tile, kind))]);
+  const left = (row: Row) => !row.hidden && !row.group && !shown.has(row.name) && !ELSEWHERE.has(row.name);
+
+  return sectionsOf(role)
+    .map((section) => ({ section, names: ROWS.filter((row) => row.section === section && left(row)).map((row) => row.name) }))
+    .filter((fold) => fold.names.length > 0);
+}
+
+const CLEARABLE = new Set(CSS_ROWS.map((row) => row.name));
+
+export const clearable = (row: Row) => CLEARABLE.has(row.name) && row.control !== Control.Colour;
 
 export const centerFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
   const middle = (top + bottom) / 2 - (visibleTop + visibleBottom) / 2;
@@ -200,6 +221,14 @@ export const ROW_LABEL: Record<string, string> = {
   'padding-bottom': 'bottom',
   'padding-left': 'left',
   'margin-all': 'outside',
+  'margin-top': 'top',
+  'margin-right': 'right',
+  'margin-bottom': 'bottom',
+  'margin-left': 'left',
+  'radius-tl': 'top left',
+  'radius-tr': 'top right',
+  'radius-br': 'bottom right',
+  'radius-bl': 'bottom left',
   gap: 'between',
   'font-size': 'size',
   'font-weight': 'weight',
@@ -211,13 +240,47 @@ export const ROW_LABEL: Record<string, string> = {
   opacity: 'opacity',
   color: 'text colour',
   fill: 'colour',
-  'icon-colour': 'colour'
+  'icon-colour': 'colour',
+  shadow: 'shadow',
+  'text-shadow': 'text shadow',
+  'text-transform': 'capitals',
+  'text-decoration-line': 'line',
+  'border-style': 'border style',
+  'border-color': 'border colour',
+  'object-fit': 'fit',
+  display: 'arrange',
+  direction: 'direction',
+  align: 'align',
+  justify: 'spread',
+  top: 'top',
+  right: 'right',
+  bottom: 'bottom',
+  left: 'left',
+  'z-index': 'layer'
 };
 
-export const CHOICE_LABEL: Record<string, Record<string, string>> = {
+export const labelOf = (row: Row) => ROW_LABEL[row.name] ?? row.label.toLowerCase();
+
+const CHOICE_LABEL: Record<string, Record<string, string>> = {
   'font-weight': { '300': 'light', '400': 'regular', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extra bold' },
-  'text-align': { 'text-left': 'left', 'text-center': 'center', 'text-right': 'right' }
+  'text-align': { 'text-left': 'left', 'text-center': 'center', 'text-right': 'right', 'text-justify': 'justify' },
+  direction: { 'flex-row': 'side by side', 'flex-col': 'stacked' },
+  align: { 'items-start': 'start', 'items-center': 'center', 'items-end': 'end', 'items-stretch': 'stretch' },
+  justify: { 'justify-start': 'start', 'justify-center': 'center', 'justify-end': 'end', 'justify-between': 'apart' }
 };
+
+export const choiceLabel = (name: string, choice: string) => CHOICE_LABEL[name]?.[choice] ?? choice.replace(/-/g, ' ');
+
+export const SHADOWS: { label: string; css: string }[] = [
+  { label: 'none', css: 'none' },
+  { label: 'small', css: '0px 1px 2px 0px rgba(0, 0, 0, 0.05)' },
+  { label: 'medium', css: '0px 4px 6px -1px rgba(0, 0, 0, 0.1), 0px 2px 4px -2px rgba(0, 0, 0, 0.1)' },
+  { label: 'large', css: '0px 10px 15px -3px rgba(0, 0, 0, 0.1), 0px 4px 6px -4px rgba(0, 0, 0, 0.1)' }
+];
+
+const shadowKey = (css: string) => shadowCss(parseShadows(css));
+
+export const sameShadow = (a: string, b: string) => shadowKey(a) === shadowKey(b);
 
 const SLIDER_MAX_PX = 300;
 const SLIDER_MAX_SIZE_PX = 1200;
@@ -228,8 +291,14 @@ export const sliderMax = (name: string, rowMax: number) => Math.min(rowMax, SIZE
 export const chosenChoice = (name: string, value: string) => (name === 'text-align' && value === '' ? 'text-left' : value);
 
 const HOME_ROUTE = '/';
-const SIDE_ROWS = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'];
+const EACH: Record<string, string[]> = {
+  'padding-all': ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
+  'margin-all': ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
+  radius: ['radius-tl', 'radius-tr', 'radius-br', 'radius-bl']
+};
 
 export const pageName = (route: string) => (route === HOME_ROUTE ? 'home' : route.replace(/^\//, '').replace(/-/g, ' ').split('/').join(' / '));
 
-export const sideRows = (names: string[], each: boolean) => (each ? names.flatMap((name) => (name === 'padding-all' ? SIDE_ROWS : [name])) : names);
+export const splittable = (name: string) => name in EACH;
+
+export const eachOf = (name: string, split: boolean) => (split ? (EACH[name] ?? [name]) : [name]);

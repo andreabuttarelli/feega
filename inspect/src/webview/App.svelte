@@ -5853,6 +5853,12 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
+  const phoneStructure: Partial<Record<StructureOp, () => void>> = {
+    [StructureOp.Wrap]: () => wrapWith(WrapTag.Div),
+    [StructureOp.Delete]: () => (restructure(StructureOp.Delete), showToast('Deleted', { label: 'Undo', run: () => toHost({ kind: ToHost.Undo }) }))
+  };
+  const structureOnPhone = (op: StructureOp) => (phoneStructure[op] ?? (() => restructure(op)))();
+
   function deleteRow(source: Source, instance: number) {
     if (several || (picked && sourceText(picked.source) === sourceText(source) && picked.instanceIndex === instance)) {
       restructure(StructureOp.Delete);
@@ -6288,7 +6294,7 @@ import { canvasSurface } from './canvas-surface';
       <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
-      <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onfade={() => inApp?.haptic(Haptic.Select)} onheight={(px) => (elementPx = px)} onlift={reveal} asking={phoneAsking} />
+      <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onfade={() => inApp?.haptic(Haptic.Select)} onheight={(px) => (elementPx = px)} onlift={reveal} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#snippet structureMenu()}

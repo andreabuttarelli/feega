@@ -1,6 +1,12 @@
 <script lang="ts">
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
+  import Blend from '@lucide/svelte/icons/blend';
+  import Copy from '@lucide/svelte/icons/copy';
+  import LayoutIcon from '@lucide/svelte/icons/layout-grid';
+  import MoreIcon from '@lucide/svelte/icons/ellipsis';
+  import PaintBucket from '@lucide/svelte/icons/paint-bucket';
+  import Trash from '@lucide/svelte/icons/trash-2';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ImageIcon from '@lucide/svelte/icons/image';
   import LinkIcon from '@lucide/svelte/icons/link';
@@ -10,7 +16,9 @@
   import TypeIcon from '@lucide/svelte/icons/type';
   import X from '@lucide/svelte/icons/x';
   import type { Component, Snippet } from 'svelte';
-  import type { Palette, Pick } from '../messages';
+  import { StructureOp } from '@feega/live-edit/structure';
+  import type { FontChoice, Palette, Pick } from '../messages';
+  import FontPicker from './FontPicker.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import { ROWS, Control, type Row } from './controls';
   import PhoneImage from './PhoneImage.svelte';
@@ -21,7 +29,7 @@
   import { sourceText } from './page-bridge';
   import type { PhoneAsking } from './preview-gate';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
-  import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
+  import { Detent, TILE_LABEL, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tilesOf } from './phone-element';
 
   type Props = {
     pick: Pick;
@@ -44,9 +52,11 @@
     onheight: (px: number) => void;
     onlift: (bottom: number) => void;
     asking?: PhoneAsking | null;
+    onfont: (font: FontChoice) => void;
+    onstructure: (op: StructureOp) => void;
   };
 
-  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null }: Props = $props();
+  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null, onfont, onstructure }: Props = $props();
 
   const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
     [Tile.Text]: TypeIcon,
@@ -54,7 +64,11 @@
     [Tile.Space]: Space,
     [Tile.Corners]: Radius,
     [Tile.Image]: ImageIcon,
-    [Tile.Link]: LinkIcon
+    [Tile.Link]: LinkIcon,
+    [Tile.Background]: PaintBucket,
+    [Tile.Effects]: Blend,
+    [Tile.Layout]: LayoutIcon,
+    [Tile.More]: MoreIcon
   };
 
   const DONE_BAR_PX = 76;
@@ -205,7 +219,16 @@
     detent = next;
   };
 
-  const tapTile = (tile: Tile) => (open = tile);
+  const tapTile = (tile: Tile) => {
+    if (tile === Tile.More) {
+      detent = Detent.Tall;
+      return;
+    }
+    open = tile;
+  };
+
+  const tilesShown = $derived(detent === Detent.Tall ? tiles.filter((tile) => tile !== Tile.More) : tiles);
+  const FONT_TILE = Tile.Text;
 </script>
 
 {#if editing}
@@ -229,8 +252,10 @@
   >
     <div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
       <button type="button" class="history" aria-label="Undo" data-testid="phone-undo" disabled={!canUndo} onpointerdown={(e) => e.stopPropagation()} onclick={onundo}><Undo2 size={20} /></button>
-      <span class="grip"></span>
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
+      <span class="grip"></span>
+      <button type="button" class="history" aria-label={`Duplicate this ${nameOf(kind)}`} data-testid="phone-duplicate" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Duplicate)}><Copy size={20} /></button>
+      <button type="button" class="history" aria-label={`Delete this ${nameOf(kind)}`} data-testid="phone-delete" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Delete)}><Trash size={20} /></button>
     </div>
 
     <div class="body" role="presentation" onpointerdown={pressDown}>
@@ -246,8 +271,8 @@
       </div>
 
       {#if open === null}
-        <div class="tiles" data-testid="phone-tiles">
-          {#each tiles as tile (tile)}
+        <div class="tiles" style:grid-template-columns={`repeat(${Math.ceil(tiles.length / 2)}, minmax(0, 1fr))`} data-testid="phone-tiles">
+          {#each tilesShown as tile (tile)}
             <button type="button" class="tile" data-testid={`phone-tile-${tile}`} onclick={() => tapTile(tile)}>
               {#if tile === Tile.Colour}
                 <span class="dot" style:background={colourNow || undefined}></span>
@@ -267,16 +292,18 @@
             </div>
           {:else if open === Tile.Image}
             <PhoneImage {pick} {images} {previews} />
+            <PhoneRows {pick} {palette} names={rowsOf(open, kind)} {onpreview} {onchange} />
           {:else if open === Tile.Link}
             <PhoneLink {pick} />
           {:else}
-            <PhoneRows {pick} {palette} names={TILE_ROWS[open]} {onpreview} {onchange} />
+            {#if open === FONT_TILE}<div class="font" data-row="font-family"><span>font</span><FontPicker family={(pick.styles['font-family'] ?? '').split(',')[0].replace(/["']/g, '').trim()} project={palette.fonts} onpick={onfont} /></div>{/if}
+            {#key open}<PhoneRows {pick} {palette} names={rowsOf(open, kind)} {onpreview} {onchange} />{/key}
           {/if}
         </div>
       {/if}
 
-      {#if detent === Detent.Tall}
-        <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} /></div>
+      {#if detent === Detent.Tall && open === null}
+        <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} {onstructure} /></div>
       {/if}
 
       <PhoneAsk about={nameOf(kind).toLowerCase()} {onask} />
@@ -375,7 +402,25 @@
   }
 
   .history:disabled {
-    visibility: hidden;
+    opacity: 0.3;
+  }
+
+  .font {
+    display: grid;
+    grid-template-columns: 1fr 180px;
+    align-items: center;
+    min-height: 48px;
+    color: var(--ui-text-2);
+    font-size: 16px;
+  }
+
+  .font :global(.font-field) {
+    height: 48px;
+  }
+
+  .font :global(.font-input) {
+    height: 48px;
+    font-size: 16px;
   }
 
   .grip {
@@ -506,8 +551,6 @@
 
   .tiles {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
     gap: 8px;
   }
 

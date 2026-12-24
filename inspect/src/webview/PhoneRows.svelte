@@ -3,7 +3,8 @@
   import ColorPicker from './ColorPicker.svelte';
   import { ROWS, Control, type NumberRow, type Row } from './controls';
   import Field from './Field.svelte';
-  import { CHOICE_LABEL, ROW_LABEL, chosenChoice, sideRows, sliderMax } from './phone-element';
+  import X from '@lucide/svelte/icons/x';
+  import { SHADOWS, choiceLabel, chosenChoice, clearable, eachOf, labelOf, sameShadow, sliderMax, splittable } from './phone-element';
 
   type Props = {
     pick: Pick;
@@ -16,18 +17,23 @@
   let { pick, palette, names, onpreview, onchange }: Props = $props();
 
   let colourOpen = $state<string | null>(null);
-  let each = $state(false);
+  let split = $state<string[]>([]);
 
-  const rows = $derived(sideRows(names, each).map((name) => ROWS.find((row) => row.name === name)!).filter(Boolean));
+  const rows = $derived(names.flatMap((name) => eachOf(name, split.includes(name))).map((name) => ROWS.find((row) => row.name === name)!).filter(Boolean));
   const numberOf = (row: NumberRow) => row.read(pick.styles);
   const cssOf = (row: NumberRow, n: number) => `${n}${row.unit === 'px' ? 'px' : ''}`;
-  const choicesOf = (row: Row & { choices: string[] }) => row.choices.filter((choice) => choice in (CHOICE_LABEL[row.name] ?? {}));
+  const toggle = (name: string) => (split = split.includes(name) ? split.filter((one) => one !== name) : [...split, name]);
 </script>
+
+{#snippet label(row: Row)}
+  <span class="label">{labelOf(row)}</span>
+  {#if clearable(row) && row.read(pick.styles)}<button type="button" class="clear" aria-label={`Clear ${labelOf(row)}`} data-testid={`phone-clear-${row.name}`} onclick={() => onchange(row, '')}><X size={16} /></button>{/if}
+{/snippet}
 
 {#each rows as row (row.name)}
   {#if row.control === Control.Number}
     <div class="num" data-row={row.name}>
-      <span class="label">{ROW_LABEL[row.name] ?? row.label}</span>
+      <div class="line">{@render label(row)}</div>
       <Field name={row.name} px={numberOf(row)} unit={row.unit} units={row.units} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
       <input
         class="range"
@@ -44,11 +50,11 @@
     </div>
   {:else if row.control === Control.Choice}
     <div class="choice" data-row={row.name}>
-      <span class="label">{ROW_LABEL[row.name] ?? row.label}</span>
+      <div class="line">{@render label(row)}</div>
       <div class="chips" role="radiogroup" aria-label={row.name}>
-        {#each choicesOf(row) as choice (choice)}
+        {#each row.choices as choice (choice)}
           {@const on = chosenChoice(row.name, row.read(pick.styles)) === choice}
-          <button type="button" role="radio" aria-checked={on} class="pill" class:on data-testid={`phone-choice-${choice}`} onclick={() => onchange(row, choice)}>{CHOICE_LABEL[row.name][choice]}</button>
+          <button type="button" role="radio" aria-checked={on} class="pill" class:on data-testid={`phone-choice-${choice}`} data-choice={`${row.name}:${choice}`} onclick={() => onchange(row, choice)}>{choiceLabel(row.name, choice)}</button>
         {/each}
       </div>
     </div>
@@ -56,19 +62,34 @@
     {@const now = row.read(pick.styles)}
     <div class="colour" data-row={row.name}>
       <button type="button" class="swatch-row" aria-expanded={colourOpen === row.name} data-testid={`phone-colour-${row.name}`} onclick={() => (colourOpen = colourOpen === row.name ? null : row.name)}>
-        <span class="label">{ROW_LABEL[row.name] ?? row.label}</span>
+        <span class="label">{labelOf(row)}</span>
         <span class="dot" style:background={now || undefined}></span>
       </button>
       {#if colourOpen === row.name}
         <div class="picker"><ColorPicker value={now} {palette} onchange={(p) => (onpreview(row, p.css), onchange(row, p.css, p.token))} onpreview={(css) => onpreview(row, css)} /></div>
       {/if}
     </div>
+  {:else if row.control === Control.Shadows}
+    <div class="choice" data-row={row.name}>
+      <span class="label">{labelOf(row)}</span>
+      <div class="chips" role="radiogroup" aria-label={row.name}>
+        {#each SHADOWS as shadow (shadow.label)}
+          {@const on = sameShadow(row.read(pick.styles), shadow.css)}
+          <button type="button" role="radio" aria-checked={on} class="pill" class:on data-choice={`${row.name}:${shadow.label}`} onclick={() => onchange(row, shadow.css)}>{shadow.label}</button>
+        {/each}
+      </div>
+    </div>
+  {:else if row.control === Control.Text}
+    <div class="num" data-row={row.name}>
+      <div class="line">{@render label(row)}</div>
+      <input class="words" type="text" autocapitalize="off" autocorrect="off" enterkeyhint="done" aria-label={row.name} value={row.read(pick.styles)} onchange={(e) => onchange(row, e.currentTarget.value)} />
+    </div>
   {/if}
 {/each}
 
-{#if names.includes('padding-all')}
-  <button type="button" class="pill each" aria-pressed={each} class:on={each} data-testid="phone-each-side" onclick={() => (each = !each)}>each side</button>
-{/if}
+{#each names.filter(splittable) as name (name)}
+  <button type="button" class="pill each" aria-pressed={split.includes(name)} class:on={split.includes(name)} data-testid={`phone-each-${name}`} onclick={() => toggle(name)}>{name === 'radius' ? 'each corner' : `each side, ${labelOf(ROWS.find((row) => row.name === name)!)}`}</button>
+{/each}
 
 <style>
   .num {
@@ -77,6 +98,37 @@
     align-items: center;
     gap: 4px 12px;
     min-height: 48px;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .clear {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+  }
+
+  .words {
+    width: 100%;
+    height: 48px;
+    padding: 0 12px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 16px;
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .label {
