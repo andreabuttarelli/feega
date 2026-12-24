@@ -28,7 +28,7 @@ function titlesOf(doc) {
     const text = textOf(title);
     const style = doc.defaultView.getComputedStyle(title);
 
-    return { src: sourceOf(title), words: text.split(' ').filter(Boolean).length, text: clipped(text), size: Math.round(parseFloat(style.fontSize)), weight: Number(style.fontWeight) };
+    return { src: sourceOf(title), words: text.split(' ').filter(Boolean).length, text: clipped(text), size: Math.round(parseFloat(style.fontSize)), weight: Number(style.fontWeight), color: style.color };
   });
 }
 
@@ -101,8 +101,39 @@ function smallTargetsOf(win) {
     .slice(0, LIST_CAP);
 }
 
+const lookOf = (win, element) => {
+  const style = win.getComputedStyle(element);
+
+  return { src: sourceOf(element), text: clipped(textOf(element)), size: Math.round(parseFloat(style.fontSize)), weight: Number(style.fontWeight), color: style.color, radius: Math.round(parseFloat(style.borderTopLeftRadius) || 0), fill: UNFILLED.test(style.backgroundColor) ? 'none' : style.backgroundColor, border: parseFloat(style.borderTopWidth) > 0 ? style.borderTopColor : 'none' };
+};
+
+const visible = (element) => {
+  const rect = element.getBoundingClientRect();
+
+  return rect.width > 0 && rect.height > 0 && textOf(element) !== '';
+};
+
+const isFilled = (look) => look.fill !== 'none';
+
+function buttonsOf(win) {
+  const looks = all(win.document, 'button, [role="button"]').filter(visible).map((button) => lookOf(win, button));
+  const filled = looks.filter(isFilled);
+
+  return { mainButton: filled[0], secondButton: looks.find((look) => !isFilled(look)) };
+}
+
+function rolesOf(win) {
+  const doc = win.document;
+  const title = [...all(doc, 'h1')].find(visible);
+  const section = [...all(doc, 'h2')].find(visible);
+  const field = [...all(doc, 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea, select')].find((one) => one.getBoundingClientRect().width > 0);
+  const roles = { pageTitle: title && lookOf(win, title), sectionTitle: section && lookOf(win, section), field: field && lookOf(win, field), ...buttonsOf(win) };
+
+  return Object.fromEntries(Object.entries(roles).filter(([, look]) => look));
+}
+
 export function designFactsOf(win, { tied = true } = {}) {
   const viewportTied = tied ? viewportTiedOf(win) : [];
 
-  return { titles: titlesOf(win.document), crowded: crowdedOf(win), ...typeOf(win), slop: slopOf(win.document), noAlt: noAltOf(win.document), smallTargets: smallTargetsOf(win), viewportTied };
+  return { roles: rolesOf(win), titles: titlesOf(win.document), crowded: crowdedOf(win), ...typeOf(win), slop: slopOf(win.document), noAlt: noAltOf(win.document), smallTargets: smallTargetsOf(win), viewportTied };
 }

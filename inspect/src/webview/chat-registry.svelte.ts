@@ -5,9 +5,16 @@ import type { ChatState } from './ai-state.svelte';
 import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
+import FlowMapTab from './FlowMapTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
 import { SwitchMode } from './editor-mode';
+import Database from '@lucide/svelte/icons/database';
+import File from '@lucide/svelte/icons/file';
+import GitCompare from '@lucide/svelte/icons/git-compare';
+import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
+import Palette from '@lucide/svelte/icons/palette';
+import Workflow from '@lucide/svelte/icons/workflow';
 
 export enum Face {
   Chat = 'chat',
@@ -35,10 +42,13 @@ export const showFace = (face: Face) => {
   column.face = face;
 };
 
-export type TabKind = { label: string; mode: SwitchMode | null; view: Component | null };
+export type TabKind = { label: string; icon: Component<{ size?: number }>; mode: SwitchMode | null; view: Component | null };
 
 export const TABS: Record<SideTab, TabKind> = {
-  [SideTab.Page]: { label: 'page', mode: SwitchMode.Design, view: null },
-  [SideTab.Design]: { label: 'one design', mode: null, view: null },
-  [SideTab.Map]: { label: 'map', mode: SwitchMode.Flows, view: null }
+  [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
+  [SideTab.Map]: { label: 'flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
+  [SideTab.Boards]: { label: 'board', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
+  [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
+  [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
+  [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null }
 };

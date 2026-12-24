@@ -5,6 +5,7 @@ import type { Breakpoints } from '@feega/live-edit/breakpoints';
 import { Styling } from '../../messages';
 import { breakpointsOf } from '../breakpoints';
 import { DESIGN_FILE } from '../design-rule';
+import { readRolesCache } from '../design-roles-file';
 import { scanProject } from '../project-scan';
 import { scalesOf } from '../scales';
 import { StylingChoice } from '../../settings';
@@ -25,6 +26,7 @@ export type DesignBrief = {
   breakpoints: Breakpoints;
   themes: string[];
   rules: string | null;
+  roles: string | null;
 };
 
 const SCAN_FILES = 400;
@@ -44,7 +46,7 @@ export async function sourcesOf(root: string): Promise<{ path: string; text: str
   return files.filter((f): f is { path: string; text: string } => f.text !== null);
 }
 
-export async function designBrief(root: string): Promise<DesignBrief> {
+export async function designBrief(root: string, rolesFile?: string): Promise<DesignBrief> {
   const [items, breakpoints, themes, styling, rules] = await Promise.all([
     sourcesOf(root).then(scanDesign),
     breakpointsOf(root),
@@ -65,6 +67,7 @@ export async function designBrief(root: string): Promise<DesignBrief> {
     shadows: ofKind(items, Kind.Shadow),
     breakpoints,
     themes: themes.map((theme) => theme.name),
-    rules: rules === null ? null : rules.slice(0, RULES_CAP)
+    rules: rules === null ? null : rules.slice(0, RULES_CAP),
+    roles: rolesFile ? await readRolesCache(rolesFile) : null
   };
 }

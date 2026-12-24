@@ -98,7 +98,7 @@
   import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
   import type { DashboardRow } from '../host/data/dashboard-store';
   import type { ControlState } from '../host/data/dashboard-controls';
-  import { EMPTY_NAV, NavTargetKind, type Nav, type NavTarget } from '../host/nav/nav-spec';
+  import { EMPTY_NAV, NavIcon, NavTargetKind, type Nav, type NavTarget } from '../host/nav/nav-spec';
   import { orderedBy } from '../host/nav/nav-ops';
   import { dropPin, livePins, unpinned } from './nav-pins';
   import { highlightSelector } from './data-view';
@@ -153,11 +153,21 @@
   import RailTip from './RailTip.svelte';
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
-  import LayoutTabs from './LayoutTabs.svelte';
+  import WorkTabs from './WorkTabs.svelte';
+  import { closed as tabClosed, moved as tabMoved, newTab, pinned as pinToggled, type Entry as TabEntry, type Tab as WorkTab } from './tab-bar';
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
-  import { TABS } from './chat-registry.svelte';
+  import ProposalCard from './ProposalCard.svelte';
+  import { EMPTY_MEMORY, candidatesOf, loadMemory, nextProposal, saveMemory, targetKey } from './view-proposals';
+  import type { Memory, Proposal as ViewProposal } from './view-proposals';
+  import RoleCard from './RoleCard.svelte';
+  import RolesList from './RolesList.svelte';
+  import { rolesState } from './roles-state.svelte';
+  import { differences, exceptionKey, fixRequest, loadExceptions, looksByRoute, rulesBlock, rulesOf, saveExceptions, type Looks } from './design-roles';
+  import { Face, TABS, column, showFace } from './chat-registry.svelte';
+  import { newProjectFlowOn } from '../../../packages/home-ui/src/new-project/flag';
+  import { Opens as FirstOpens, firstRun, firstRunDone } from './first-run.svelte';
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
   import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
   import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
@@ -404,6 +414,7 @@ import { canvasSurface } from './canvas-surface';
   import ComponentsList from './ComponentsList.svelte';
   import type { FilesChange } from './files-change';
   import { adoptCache } from './canvas-cache';
+  import { adoptFlowMap, flowMapHooks } from './flow-map-state.svelte';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
@@ -1384,6 +1395,55 @@ import { canvasSurface } from './canvas-surface';
     mode && pickSwitch(mode);
   }
 
+  let workTabs = $state<WorkTab[]>([newTab(SideTab.Page, null, 'page')]);
+  let workTab = $state(workTabs[0].id);
+
+  const NEW_BOARD = 'new-board';
+
+  const tabEntries = (kind: SideTab): TabEntry[] | null => {
+    if (kind === SideTab.Page) {
+      return workFolders.flatMap((one) => (one.route === null ? [] : [{ key: one.route, label: one.title ?? one.label, hint: one.route }]));
+    }
+    if (kind === SideTab.Boards) {
+      return [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
+    }
+
+    return null;
+  };
+
+  function activateWork(tab: WorkTab) {
+    workTab = tab.id;
+    pickSideTab(tab.kind);
+    tab.kind === SideTab.Page && tab.arg && workOpen(tab.arg);
+    tab.kind === SideTab.Boards && tab.arg && openBoard(tab.arg);
+  }
+
+  async function openWork(kind: SideTab, entry: TabEntry | null) {
+    if (entry?.key === NEW_BOARD) {
+      const id = await newBoard();
+      id && openWork(kind, { key: id, label: boardOf(id)?.title ?? 'board' });
+      return;
+    }
+    const tab = newTab(kind, entry?.key ?? null, entry?.label ?? TABS[kind].label);
+    workTabs = [...workTabs, tab];
+    activateWork(tab);
+  }
+
+  function closeWork(id: string) {
+    const next = tabClosed(workTabs, id, workTab);
+    workTabs = next.workTabs;
+    next.active !== workTab && activateWork(workTabs.find((tab) => tab.id === next.active)!);
+  }
+
+  $effect(() => {
+    const here = workTabs.find((tab) => tab.id === workTab);
+    if (!chatLayout || !here || here.kind !== SideTab.Page || sideTab !== SideTab.Page) {
+      return;
+    }
+    const title = titleByRoute[shownRoute] ?? labelOfRoute(shownRoute);
+    (here.arg !== shownRoute || here.title !== title) && untrack(() => (workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, arg: shownRoute, title } : tab))));
+  });
+
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
   const workMarks = $derived<Mark[]>([
     ...Object.values(treeActivity.latest).flatMap((one) => (one.file ? [{ worker: Doer.Feega, name: 'Feego', what: one.what, file: one.file, at: one.at }] : [])),
@@ -1396,6 +1456,7 @@ import { canvasSurface } from './canvas-surface';
   const mismatch = $derived(mismatchLine(pageTitles));
   const chatOfferHere = $derived(chatOffer ?? { line: EMPTY_LINE, asks: mismatch ? [`${mismatch}. Make them one`] : [] });
   const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
+  flowMapHooks.open = workOpen;
 
   $effect(() => {
     if (!chatLayout) {
@@ -3710,6 +3771,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => ((seenFiles = [...seenFiles, ...m.files.map((file) => ({ file, at: Date.now() }))].slice(-WORK_LOG_CAP)), m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
+    [ToView.FlowMap]: (m) => adoptFlowMap(m.map),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.layout, m.account), (swarmText = m.swarm)),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
@@ -4125,11 +4187,191 @@ import { canvasSurface } from './canvas-surface';
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
 
   const railPins = $derived(livePins(nav, { views: dataLists.views.map((v) => v.id), tables: dataLists.tables.map((t) => t.id), pages: listedPages.map((page) => page.route) }));
+  const PROPOSAL_TICK_MS = 30000;
+  let proposalMemory = $state<Memory>(EMPTY_MEMORY);
+  let proposalFor = '';
+  let proposal = $state<ViewProposal | null>(null);
+
+  const rememberProposal = (next: Memory) => ((proposalMemory = next), saveMemory(project || 'project', next));
+
+  const countOpen = (target: NavTarget) => {
+    const key = targetKey(target);
+    chatLayout && rememberProposal({ ...proposalMemory, opens: { ...proposalMemory.opens, [key]: (proposalMemory.opens[key] ?? 0) + 1 } });
+  };
+
+  $effect(() => {
+    if (!chatLayout || !project || proposalFor === project) {
+      return;
+    }
+    proposalFor = project;
+    const loaded = loadMemory(project);
+    rememberProposal({ ...loaded, sessions: loaded.sessions + 1 });
+  });
+
+  const proposalLabels = $derived<Record<string, string>>({
+    ...Object.fromEntries(dataLists.tables.map((table) => [`${NavTargetKind.Table}:${table.id}`, table.title])),
+    ...Object.fromEntries(dataLists.views.map((view) => [`${NavTargetKind.View}:${view.id}`, view.title])),
+    ...Object.fromEntries(listedPages.map((page) => [`${NavTargetKind.Page}:${page.route}`, page.route]))
+  });
+
+  function weighProposal() {
+    if (!chatLayout || proposal || rolesState.asked || column.face === Face.FirstRun) {
+      return;
+    }
+    const observed = {
+      opens: candidatesOf(proposalMemory.opens, proposalLabels),
+      tables: collectionSets.filter((set) => set.entries.length > 0).map((set) => ({ target: { kind: NavTargetKind.Table, id: set.id }, label: set.name, count: set.entries.length }))
+    };
+    const working = leadState === AiState.Busy || siteChecks.changedRoutes().length > 0;
+    proposal = nextProposal(observed, proposalMemory, { now: Date.now(), working }, nav.pins.map((pin) => pin.target));
+  }
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    const tick = setInterval(() => untrack(weighProposal), PROPOSAL_TICK_MS);
+    return () => clearInterval(tick);
+  });
+
+  function keepProposal() {
+    const one = proposal;
+    proposal = null;
+    if (!one) {
+      return;
+    }
+    const icon = one.target.kind === NavTargetKind.Table ? NavIcon.Table : NavIcon.Page;
+    writeNav({ ...nav, pins: [...nav.pins, { target: one.target, label: one.label, icon }] });
+    rememberProposal({ ...proposalMemory, lastAt: Date.now(), pinned: [...proposalMemory.pinned, targetKey(one.target)] });
+  }
+
+  function declineProposal() {
+    const one = proposal;
+    proposal = null;
+    one && rememberProposal({ ...proposalMemory, lastAt: Date.now(), declined: [...proposalMemory.declined, one.signal] });
+  }
+
+  const roleLooks = $derived(looksByRoute(siteChecks.heard));
+  const leadState = $derived(chatLead ? wins.store(chatLead.slug)?.state : null);
+  let turnBaseline: Record<string, Looks> | null = null;
+  let turnChanged: string[] = [];
+  let settling = false;
+  let autoFixed = false;
+  let turnStopped = false;
+  const chatToHost = (message: Parameters<typeof toHost>[0]) => (message.kind === ToHost.AiCancel && (turnStopped = true), toHost(message));
+  let writtenBlock = '';
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    rolesState.exceptions = [...loadExceptions(project || 'project')];
+  });
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    rolesState.rules = rulesOf(roleLooks);
+    const block = rulesBlock(rolesState.rules);
+    if (block !== writtenBlock && rolesState.rules.length > 0) {
+      writtenBlock = block;
+      toHost({ kind: ToHost.RolesWrite, block });
+    }
+  });
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    if (leadState === AiState.Busy) {
+      untrack(() => {
+        turnBaseline ??= roleLooks;
+        settling = false;
+        autoFixed || (turnStopped = false);
+      });
+      return;
+    }
+    untrack(() => {
+      if (turnBaseline === null) {
+        return;
+      }
+      turnChanged = turnStopped ? [] : [...siteChecks.changedRoutes()];
+      settling = turnChanged.length > 0;
+      turnChanged.length === 0 && (turnBaseline = null);
+    });
+  });
+
+  $effect(() => {
+    if (!settling || !turnBaseline || !turnChanged.every((route) => route in roleLooks)) {
+      return;
+    }
+    const found = differences(turnBaseline, roleLooks, turnChanged, rolesState.rules, new Set(rolesState.exceptions));
+    settling = false;
+    if (found.length === 0) {
+      turnBaseline = null;
+      autoFixed = false;
+      return;
+    }
+    if (!autoFixed) {
+      autoFixed = true;
+      toChat((store) => aiRun(fixRequest(found[0]), [], null, store));
+      return;
+    }
+    rolesState.asked = found[0];
+    turnBaseline = null;
+    autoFixed = false;
+  });
+
+  function keepDifference() {
+    const one = rolesState.asked;
+    if (!one) {
+      return;
+    }
+    rolesState.exceptions = [...rolesState.exceptions, exceptionKey(one.role, one.route)];
+    saveExceptions(project || 'project', new Set(rolesState.exceptions));
+    rolesState.asked = null;
+  }
+
+  function fixDifference() {
+    const one = rolesState.asked;
+    rolesState.asked = null;
+    one && toChat((store) => aiRun(fixRequest(one), [], null, store));
+  }
+
+  function forgetException(key: string) {
+    rolesState.exceptions = rolesState.exceptions.filter((one) => one !== key);
+    saveExceptions(project || 'project', new Set(rolesState.exceptions));
+  }
+
+  let firstRunStarted = false;
+
+  $effect(() => {
+    if (!chatLayout || !chatLead || firstRunStarted || !prefsHeard || firstRunDone(project || 'project')) {
+      return;
+    }
+    firstRunStarted = true;
+    const FIRST_OPEN: Record<FirstOpens, () => void> = {
+      [FirstOpens.Deck]: () => undefined,
+      [FirstOpens.Canvas]: () => pickSideTab(SideTab.Page)
+    };
+    firstRun.context = {
+      project: project || 'project',
+      findings: mismatch ? [`${mismatch}. Make them one`] : [],
+      newProjectOn: newProjectFlowOn(),
+      ask: draftForAgent,
+      open: (opens) => FIRST_OPEN[opens](),
+      leave: () => ((firstRun.context = null), showFace(Face.Chat))
+    };
+    showFace(Face.FirstRun);
+  });
+
   const pinActive = $derived<NavTarget | null>(editorMode === EditorMode.Data && dataAt ? { kind: dataAt.kind === DataKind.Table ? NavTargetKind.Table : NavTargetKind.View, id: dataAt.id } : null);
 
   const writeNav = (next: Nav) => toHost({ kind: ToHost.NavWrite, nav: next });
 
   function openNavPin(target: NavTarget) {
+    countOpen(target);
     if (target.kind === NavTargetKind.Page) {
       pickSwitch(SwitchMode.Design);
       openPage(target.id);
@@ -4142,6 +4384,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function pickData(next: DataSelection) {
+    countOpen({ kind: next.kind === DataKind.Table ? NavTargetKind.Table : NavTargetKind.View, id: next.id });
     dataAt = next;
     next.kind === DataKind.Dashboard && runDashboard(next.id);
     next.kind === DataKind.View && ((dataOpen = next.id), (dataOutcomes = {}), (dataBusy = true), toHost({ kind: ToHost.DataRun, id: next.id }));
@@ -6014,14 +6257,20 @@ import { canvasSurface } from './canvas-surface';
   {#snippet followPill()}
     <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
   {/snippet}
+  {#if chatLayout && proposal && !rolesState.asked}<ProposalCard {proposal} onkeep={keepProposal} ondecline={declineProposal} />{/if}
+  {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
   {#if chatLayout && chatLead}
-    <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <LayoutTabs tab={sideTab} route={shownRoute} pageName={titleByRoute[shownRoute] ?? labelOfRoute(shownRoute)} pages={workFolders} onpage={workOpen} device={sideDevice} {wide} onpick={pickSideTab} ondevice={pickDevice} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
+    <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onwide={toggleWide} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
   <AreaBoundary>
     {@render followPill()}
+    {#if chatLayout && TABS[sideTab].view}
+      {@const TabView = TABS[sideTab].view!}
+      <div class="tab-view" data-testid="tab-view"><TabView /></div>
+    {/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
@@ -6440,7 +6689,7 @@ import { canvasSurface } from './canvas-surface';
       {/if}
     </div>
   {:else if row.centre === Centre.DesignSystem}
-    <div class="agents-main" data-testid="design-system-main"><DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
+    <div class="agents-main" data-testid="design-system-main">{#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} onwrite={() => toHost({ kind: ToHost.RolesPublish, block: rulesBlock(rolesState.rules) })} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
   {/if}
 </main>
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.right}px" aria-hidden="true"></div>
@@ -6622,6 +6871,14 @@ import { canvasSurface } from './canvas-surface';
   main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .tab-view {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    overflow: auto;
+    background: var(--ui-bg);
   }
 
   .swipes-routines {

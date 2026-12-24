@@ -1,7 +1,9 @@
+import { ROLES_CACHE_FILE, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
 import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
+import { flowMapHost } from './flow-map-host';
 import { loadFlows } from './flow-files';
 import { browserTargets, externalShot } from './external-shot';
 import { bundledLauncher } from './bundled-launcher';
@@ -1200,6 +1202,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await edits.structure({ op: StructureOp.Add, at, add: { kind: AddKind.Image, src: copied.url, place } }).then((out) => edited(out, null));
   }
 
+  const rolesCacheFile = () => join(platform.flowsCacheDir ? dirname(platform.flowsCacheDir) : join(tmpdir(), 'feega-roles'), ROLES_CACHE_FILE);
   const appRootNow = () => plannedRoot(workspace, root, running?.plan.appDir ?? null);
   const variantPreview = variantPreviews({ root: () => root, plan: () => running?.plan ?? null, launcher: () => join(appRootNow(), LAUNCHER_DIR), bridge: () => (running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject) });
   pageVariantsNow = pageVariants({
@@ -1763,6 +1766,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     });
   const EXTERNAL_SHOT_MS = 30000;
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
+  const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
   const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin), rootOf: appRootNow });
@@ -3018,6 +3022,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,
     [ToHost.FlowsShow]: flowsNow.show,
+    [ToHost.FlowMapShow]: flowMapNow.show,
+    [ToHost.FlowMapOpened]: (m) => flowMapNow.opened(m.route),
     [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images, m.store),
     [ToHost.ExternalShot]: async (m) => post({ kind: ToView.ExternalShot, id: m.id, shot: await shootExternal(m.url, m.viewport) }),
     [ToHost.FlowsCacheShow]: flowsNow.showCache,
@@ -3060,6 +3066,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Dashboards]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.Nav]: (m) => navNow.handle(m),
     [ToHost.NavWrite]: (m) => navNow.handle(m),
+    [ToHost.RolesWrite]: (m) => void writeRolesCache(rolesCacheFile(), m.block),
+    [ToHost.RolesPublish]: (m) => void writeRolesBlock(appRootNow(), m.block),
     [ToHost.DashboardRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ActionPrepare]: (m) => dataNow.handle(m, audienceOf(m)),

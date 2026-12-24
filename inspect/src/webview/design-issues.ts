@@ -2,8 +2,11 @@ import { IssueKind, RULES, type Issue } from './site-issues';
 
 type Titled = { src: string | null; text: string };
 
+export type RoleLook = { src: string | null; text: string; size: number; weight: number; color: string; radius: number; fill: string; border: string };
+
 export type DesignFacts = {
-  titles: (Titled & { words: number; size?: number; weight?: number })[];
+  roles?: Record<string, RoleLook>;
+  titles: (Titled & { words: number; size?: number; weight?: number; color?: string })[];
   crowded: { src: string | null; count: number }[];
   fonts: string[];
   sizes: number[];

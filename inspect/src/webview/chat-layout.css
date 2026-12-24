@@ -59,10 +59,6 @@
   background: #161616;
 }
 
-.shell.chat-layout > main[data-side='one design'] > .view {
-  display: none;
-}
-
 .shell.chat-layout > main > .right {
   position: absolute;
   z-index: 40;
@@ -122,9 +118,144 @@
 
 .shell.chat-layout [data-testid='ai-panel'] .composer {
   border: 0;
-  border-radius: 30px;
-  background: #1f1f1f;
+  background: none;
   box-shadow: none;
+}
+
+.shell.chat-layout .phone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 31px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout .phone-row .face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.shell.chat-layout .phone-row .face svg {
+  width: 46px;
+  height: 46px;
+}
+
+.shell.chat-layout .phone-row .face .badge {
+  display: none;
+}
+
+.shell.chat-layout .phone-row textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ui-text);
+  font-size: 16.5px;
+  line-height: 28px;
+  resize: none;
+}
+
+.shell.chat-layout .phone-row .round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #2a2a2a;
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout .phone-row .round.primary {
+  background: #ff5100;
+  color: #fff;
+}
+
+.shell.chat-layout .phone-row .round.primary:disabled {
+  background: #2a2a2a;
+  color: var(--ui-text-3);
+}
+
+.shell.chat-layout .phone-row.wrapped textarea {
+  flex: 1;
+  order: 0;
+  padding: 0;
+}
+
+.shell.chat-layout .composer .chip {
+  align-self: flex-start;
+  height: 26px;
+  margin-bottom: 8px;
+  padding: 0 6px 0 10px;
+  border-radius: 13px;
+  font-size: 13px;
+}
+
+.shell.chat-layout .phone-more {
+  display: flex;
+  flex-direction: column;
+  order: -1;
+  align-self: flex-start;
+  width: 260px;
+  margin: 0 0 8px;
+  padding: 6px 16px;
+  border-radius: 24px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout .more-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shell.chat-layout .more-row.where {
+  min-height: 36px;
+  color: var(--ui-text-3);
+  font-size: 13px;
+}
+
+.shell.chat-layout .more-row .grow {
+  flex: 1;
+}
+
+.shell.chat-layout .more-advanced summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  color: var(--ui-text-2);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.shell.chat-layout .more-advanced [data-testid='ai-plus'] {
+  display: none;
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .composer textarea {
@@ -143,4 +274,132 @@
 
 .shell.chat-layout > main:not(.side-open) > .left {
   display: none !important;
+}
+
+.shell.chat-layout .fmenu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  order: -1;
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: 320px;
+  max-height: 70vh;
+  margin: 0 0 8px;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 28px;
+  background: #1c1c1c;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+.shell.chat-layout .fmenu .fm-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.shell.chat-layout .fmenu .fm-group + .fm-group {
+  padding-top: 8px;
+}
+
+.shell.chat-layout .fmenu .fm-mic {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.shell.chat-layout .fm-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  outline: none;
+  cursor: pointer;
+}
+
+.shell.chat-layout .fm-row:hover {
+  background: #262626;
+}
+
+.shell.chat-layout .fm-row:focus-visible {
+  background: #262626;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+}
+
+.shell.chat-layout div.fm-row {
+  cursor: default;
+}
+
+.shell.chat-layout div.fm-row:hover {
+  background: none;
+}
+
+.shell.chat-layout .fm-row svg {
+  flex: none;
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout .fm-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell.chat-layout .fm-value {
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--ui-text-3);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell.chat-layout .fm-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 6px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.shell.chat-layout .fm-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ui-text);
+  outline: none;
+  cursor: pointer;
+}
+
+.shell.chat-layout .fm-back:hover,
+.shell.chat-layout .fm-back:focus-visible {
+  background: #262626;
+}
+
+.shell.chat-layout .phone-row button,
+.shell.chat-layout .phone-row textarea {
+  outline: none;
+}
+
+.shell.chat-layout .phone-row button:focus-visible {
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
 }

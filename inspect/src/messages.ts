@@ -33,6 +33,7 @@ import type { FlowLayout } from './host/flow-layout-file';
 import type { CachedSnap } from './host/flows-cache';
 import type { ViewEntry } from './host/board-views-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
+import type { FlowMapData } from './flow-map/types';
 import type { ExternalOffer } from './host/external-offers';
 import type { ExternalSync } from './host/external-pages';
 import type { StartCause } from './host/start-cause';
@@ -558,6 +559,8 @@ export enum ToHost {
   Copy = 'copy',
   Comments = 'comments',
   FlowsShow = 'flows-show',
+  FlowMapShow = 'flow-map-show',
+  FlowMapOpened = 'flow-map-opened',
   FlowSave = 'flow-save',
   ExternalShot = 'external-shot',
   FlowsCacheShow = 'flows-cache-show',
@@ -593,6 +596,8 @@ export enum ToHost {
   Dashboards = 'dashboards',
   Nav = 'nav',
   NavWrite = 'nav-write',
+  RolesWrite = 'roles-write',
+  RolesPublish = 'roles-publish',
   DashboardRun = 'dashboard-run',
   ActionPrepare = 'action-prepare',
   ActionEnable = 'action-enable',
@@ -1068,6 +1073,7 @@ export enum ToView {
   Classes = 'classes',
   Comments = 'comments',
   Flows = 'flows',
+  FlowMap = 'flow-map',
   FlowsCache = 'flows-cache',
   FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
@@ -1389,6 +1395,8 @@ export type HostMessage =
   | { kind: ToHost.Copy; text: string }
   | { kind: ToHost.Comments }
   | { kind: ToHost.FlowsShow }
+  | { kind: ToHost.FlowMapShow }
+  | { kind: ToHost.FlowMapOpened; route: string }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[]; store?: PictureStore }
   | { kind: ToHost.ExternalShot; id: number; url: string; viewport: Viewport }
   | { kind: ToHost.FlowsCacheShow }
@@ -1424,6 +1432,8 @@ export type HostMessage =
   | { kind: ToHost.Dashboards }
   | { kind: ToHost.Nav }
   | { kind: ToHost.NavWrite; nav: Nav }
+  | { kind: ToHost.RolesWrite; block: string }
+  | { kind: ToHost.RolesPublish; block: string }
   | { kind: ToHost.DashboardRun; id: string; controls?: ControlState }
   | { kind: ToHost.ActionPrepare; id: string; block: number; rowAction?: number; row?: number; input?: Record<string, string> }
   | { kind: ToHost.ActionEnable; id: string }
@@ -1655,6 +1665,7 @@ export type ViewMessage =
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
+  | { kind: ToView.FlowMap; map: FlowMapData }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
