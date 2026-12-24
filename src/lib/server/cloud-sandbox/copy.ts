@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SavedWork } from './autosave';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { APP_DIR, CopyKind, filesGuard } from './bootstrap';
 import { collectChanges, heldBySize, type Few, type Missing, type Run } from './collect';
 import type { GithubSave } from './github-write';
@@ -59,6 +59,37 @@ const deltaOf = (base: string, changes: Change[]): Delta => ({
   deleted: changes.filter((change) => 'deleted' in change).map((change) => change.path)
 });
 
+const OWN_COPY = /\/(\d+)\.(json\.gz|tgz)$/;
+
+const isStored = async (store: CopyStore, path: string): Promise<boolean> => (await store.list(path)).some((entry) => entry.path === path);
+
+const madeAt = (path: string): number => Number(OWN_COPY.exec(path)?.[1] ?? 0);
+
+export async function baseOfCopy(store: CopyStore, path: string, fallback: string): Promise<string> {
+  if (!isDeltaPath(path)) {
+    return fallback;
+  }
+
+  try {
+    return (JSON.parse(gunzipSync(await store.read(path)).toString()) as Delta).base || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function storedCopyOf(store: CopyStore, where: { orgId: string; projectId: string }, saved: SavedWork): Promise<string | null> {
+  const named = saved.copy?.path ?? null;
+  const listed = await store.list(`${where.orgId}/${where.projectId}/`).then((entries) => entries.map((entry) => entry.path), () => null);
+  if (named && (listed === null || listed.includes(named))) {
+    return named;
+  }
+
+  const newest = (listed ?? []).filter((path) => OWN_COPY.test(path) && path !== saved.aside?.path).sort((a, b) => madeAt(b) - madeAt(a))[0] ?? null;
+  console.error(JSON.stringify({ event: 'saved_copy_missing', projectId: where.projectId, named, used: newest }));
+
+  return newest;
+}
+
 const LIST_FILE = '/tmp/feega-copy.list';
 const HELD_FILE = '/tmp/feega-copy.held';
 
@@ -109,6 +140,9 @@ async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk 
 
   const path = `${orgId}/${projectId}/${nowMs}${DELTA_SUFFIX}`;
   await store.put(path, bytes);
+  if (!(await isStored(store, path))) {
+    return failed('The copy could not be stored.');
+  }
 
   return { ok: true, path, bytes: bytes.length, expiresAtMs: nowMs + COPY_TTL_MS, held: [...held, ...heldBySize(tooBig)] };
 }
@@ -133,6 +167,9 @@ export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
     await run(`rm -f ${ARCHIVE_FILE}`);
     const path = `${orgId}/${projectId}/${nowMs}${TREE_SUFFIX}`;
     await store.put(path, archive);
+    if (!(await isStored(store, path))) {
+      return failed('The copy could not be stored.');
+    }
 
     return { ok: true, path, bytes: archive.length, expiresAtMs: nowMs + COPY_TTL_MS };
   } catch {

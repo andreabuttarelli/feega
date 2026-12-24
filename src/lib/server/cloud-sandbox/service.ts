@@ -29,7 +29,8 @@ import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
 import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
-import { copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
+import { change } from './saved-claim';
+import { baseOfCopy, storedCopyOf, copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -393,7 +394,7 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
 async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: { path: string; baseSha: string }): Promise<Starting> {
   const head = input.sha ?? copy.baseSha;
   const link = await (deps.copies as CopyStore).link(copy.path);
-  await deps.saved?.put(input.project.id, { ...saved, baseSha: head, autosave: { ...saved.autosave, savedTree: null, seenTree: null } });
+  await (deps.saved && change(deps.saved, input.project.id, (now) => ({ ...(now ?? saved), baseSha: head, autosave: { ...(now ?? saved).autosave, savedTree: null, seenTree: null } })));
 
   return { ...input, sha: head, resumeSha: null, restore: { link, kind: kindOfCopy(copy.path), oldSha: head === copy.baseSha ? null : copy.baseSha } };
 }
@@ -421,7 +422,10 @@ async function carriedCopy(deps: Deps, input: OpenInput, saved: SavedWork | null
 async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   const saved = (await deps.saved?.get(input.project.id)) ?? null;
   if (saved?.copy && deps.copies && copyIsNewest(saved)) {
-    return restoring(deps, input, saved, { path: saved.copy.path, baseSha: saved.baseSha });
+    const stored = await storedCopyOf(deps.copies, { orgId: input.orgId, projectId: input.project.id }, saved);
+    if (stored) {
+      return restoring(deps, input, saved, { path: stored, baseSha: await baseOfCopy(deps.copies, stored, saved.baseSha) });
+    }
   }
 
   const carried = await carriedCopy(deps, input, saved);
@@ -498,10 +502,12 @@ async function noteUpdate(deps: Deps, input: OpenInput, clashes: Clash[], movedT
     return;
   }
 
-  const saved = (await deps.saved.get(input.project.id)) ?? emptySaved(input.orgId, movedTo ?? (input.sha as string), deps.nowMs());
-  const rebased = movedTo === null ? saved.autosave : { ...saved.autosave, savedTree: null, seenTree: null };
+  await change(deps.saved, input.project.id, (now) => {
+    const saved = now ?? emptySaved(input.orgId, movedTo ?? (input.sha as string), deps.nowMs());
+    const rebased = movedTo === null ? saved.autosave : { ...saved.autosave, savedTree: null, seenTree: null };
 
-  await deps.saved.put(input.project.id, { ...saved, baseSha: movedTo ?? saved.baseSha, autosave: rebased, clashes: [...(saved.clashes ?? []), ...clashes] });
+    return { ...saved, baseSha: movedTo ?? saved.baseSha, autosave: rebased, clashes: [...(saved.clashes ?? []), ...clashes] };
+  });
 }
 
 async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: OpenInput): Promise<boolean> {

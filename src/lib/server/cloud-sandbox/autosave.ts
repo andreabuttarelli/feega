@@ -6,6 +6,7 @@ import type { GithubSave } from './github-write';
 import { AUTOSAVE_REF_PREFIX, GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
 import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import { holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
+import { ClaimLost, changeAs, underClaim, type Claim } from './saved-claim';
 import { WipPlace, visibilityOf, wipPlaceOf, type Visibility } from './visibility';
 
 export const QUIET_MS = 60_000;
@@ -23,7 +24,8 @@ const SLUG_MAX = 40;
 export enum Verdict {
   Idle = 'idle',
   Wait = 'wait',
-  Save = 'save'
+  Save = 'save',
+  Busy = 'busy'
 }
 
 export enum Urgency {
@@ -56,13 +58,14 @@ export type SavedWork = {
   alertedAtMs?: number | null;
   aside?: { path: string; atMs: number } | null;
   fewMeantAt?: string | null;
+  claim?: Claim | null;
 };
 
 export const fewOf = (saved: SavedWork | null, baseSha: string): Few => (saved?.fewMeantAt === baseSha ? Few.Meant : Few.Doubted);
 
 export type SavedStore = {
   get: (projectId: string) => Promise<SavedWork | null>;
-  put: (projectId: string, saved: SavedWork) => Promise<void>;
+  put: (projectId: string, saved: SavedWork, seen?: SavedWork | null) => Promise<boolean | void>;
   list: () => Promise<{ projectId: string; repo: string; saved: SavedWork }[]>;
 };
 
@@ -75,6 +78,7 @@ export type TickContext = {
   urgency?: Urgency;
   copies?: CopyStore;
   wip?: (visibility: Visibility) => WipPlace;
+  claim?: Claim;
   project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
 };
 
@@ -112,16 +116,28 @@ export const resumeShaOf = (saved: SavedWork | null, fallback: string): string =
 export function memorySaved(): SavedStore {
   const held = new Map<string, SavedWork>();
 
-  return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value), list: async () => [] };
+  const put = async (id: string, value: SavedWork, seen?: SavedWork | null): Promise<boolean> => {
+    if (seen !== undefined && (held.get(id) ?? null) !== seen) {
+      return false;
+    }
+
+    held.set(id, value);
+
+    return true;
+  };
+
+  return { get: async (id) => held.get(id) ?? null, put, list: async () => [] };
 }
 
 const stillClashing = (previous: SavedWork | null, sent: Change[]): Clash[] => (previous?.clashes ?? []).filter((clash) => clash.copy !== null && sent.some((change) => change.path === clash.copy));
 
 export const autosaveRefOf = (project: { id: string; name: string }): string => `${AUTOSAVE_REF_PREFIX}${slugOf(project.name)}-${project.id.slice(0, 8)}`;
 
-async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {
+type Sent = { fields: Partial<SavedWork>; replaces: string | null };
+
+async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork): Promise<Sent> {
   const { gh, project, run, nowMs } = ctx;
-  const ref = previous?.ref || autosaveRefOf(project);
+  const ref = previous.ref || autosaveRefOf(project);
   const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
   if (missing) {
     throw new Error(SaveOutcome.FilesMissing);
@@ -133,10 +149,10 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held: [...held, ...heldBySize(tooBig)], clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null, aside: previous?.aside ?? null, fewMeantAt: previous?.fewMeantAt ?? null };
+  return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held: [...held, ...heldBySize(tooBig)], clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef }, replaces: null };
 }
 
-async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<SavedWork> {
+async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<Sent> {
   const { copies, project, run, nowMs } = ctx;
   if (!copies) {
     throw new Error('no private copy store');
@@ -146,11 +162,8 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
   if (!made.ok) {
     throw new Error(made.missing ? SaveOutcome.FilesMissing : made.tooBig ? TOO_BIG_ERROR : made.message);
   }
-  if (base.copy) {
-    await copies.remove(base.copy.path).catch(() => undefined);
-  }
 
-  return { ...base, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, held: made.held ?? base.held, wip: WipPlace.PrivateCopy, lastError: null };
+  return { fields: { baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, held: made.held ?? base.held, wip: WipPlace.PrivateCopy, lastError: null }, replaces: base.copy?.path ?? null };
 }
 
 async function untouched({ gh, project, run }: TickContext, previous: SavedWork | null): Promise<boolean> {
@@ -179,44 +192,57 @@ function errorOf(project: TickContext['project'], error: unknown): string {
 }
 
 export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
-  const { project, store, busy, nowMs, run } = ctx;
+  const { project, store, busy, nowMs } = ctx;
+  if (ctx.claim) {
+    return saveOnce(ctx, ctx.claim);
+  }
   if (busy.has(project.id)) {
-    return Verdict.Wait;
+    return Verdict.Busy;
   }
 
   busy.add(project.id);
   try {
-    const tree = (await run(treeScript())).trim();
-    if (tree === NOT_FETCHED) {
-      return Verdict.Wait;
-    }
-    if (tree === '') {
-      throw new Error('the machine gave no file tree');
-    }
+    const saving = await underClaim({ store, projectId: project.id, seed: emptySaved(project.orgId, project.baseSha, nowMs), waitMs: 0 }, (claim) => saveOnce(ctx, claim));
 
-    const previous = await store.get(project.id);
-    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(null, nowMs), tree, nowMs, ctx.urgency);
-    const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
-    if (verdict !== Verdict.Save) {
-      await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: state });
-
-      return verdict;
-    }
-
-    try {
-      if (await untouched(ctx, previous)) {
-        await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: { ...saved(state, tree, nowMs), savedAtMs: state.savedAtMs }, lastError: null });
-
-        return Verdict.Idle;
-      }
-
-      await store.put(project.id, (await placeOf(ctx)) === WipPlace.PrivateCopy ? await writePrivate(ctx, state, tree, base) : await write(ctx, state, tree, previous));
-    } catch (error) {
-      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: errorOf(project, error) });
-    }
-
-    return Verdict.Save;
+    return saving ? saving.done : Verdict.Busy;
   } finally {
     busy.delete(project.id);
   }
+}
+
+async function saveOnce(ctx: TickContext, claim: Claim): Promise<Verdict> {
+  const { project, store, nowMs, run, copies } = ctx;
+  const tree = (await run(treeScript())).trim();
+  if (tree === NOT_FETCHED || tree === '') {
+    return Verdict.Wait;
+  }
+
+  const base = (await store.get(project.id)) as SavedWork;
+  const { state, verdict } = observe(base.autosave, tree, nowMs, ctx.urgency);
+  const keep = (fields: Partial<SavedWork>) => changeAs(store, project.id, claim, (now) => ({ ...now, ...fields }));
+  if (verdict !== Verdict.Save) {
+    await keep({ baseSha: project.baseSha, autosave: state });
+
+    return verdict;
+  }
+
+  try {
+    if (await untouched(ctx, base)) {
+      await keep({ baseSha: project.baseSha, autosave: { ...saved(state, tree, nowMs), savedAtMs: state.savedAtMs }, lastError: null });
+
+      return Verdict.Idle;
+    }
+
+    const { fields, replaces } = (await placeOf(ctx)) === WipPlace.PrivateCopy ? await writePrivate(ctx, state, tree, base) : await write(ctx, state, tree, base);
+    await keep(fields);
+    replaces && (await copies?.remove(replaces).catch(() => undefined));
+  } catch (error) {
+    if (error instanceof ClaimLost) {
+      throw error;
+    }
+
+    await keep({ autosave: failed(state, nowMs), lastError: errorOf(project, error) });
+  }
+
+  return Verdict.Save;
 }

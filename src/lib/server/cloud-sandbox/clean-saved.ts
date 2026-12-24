@@ -12,7 +12,7 @@ export type Warning = { kind: WarningKind; deleteOnMs: number };
 
 export type Cleaning = {
   all: () => Promise<SavedRowOf[]>;
-  put: (projectId: string, saved: SavedWork) => Promise<void>;
+  put: (projectId: string, saved: SavedWork, seen: SavedWork) => Promise<boolean | void>;
   copies: CopyStore;
   isMerged: (orgId: string, repo: string, sha: string) => Promise<boolean>;
   removeRef: (orgId: string, repo: string, ref: string) => Promise<void>;
@@ -71,7 +71,7 @@ export async function cleanSaved(cleaning: Cleaning): Promise<void> {
   for (const row of await cleaning.all()) {
     const cleaned = await cleanRef(cleaning, row, await cleanCopy(cleaning, row));
     if (cleaned !== row.saved) {
-      await cleaning.put(row.projectId, cleaned);
+      await cleaning.put(row.projectId, cleaned, row.saved);
     }
   }
 }
