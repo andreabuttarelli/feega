@@ -16,6 +16,12 @@ export const STORE_PLAN_CREDITS: Readonly<Record<string, number>> = {
   'app.feega.mobile.credits.l.monthly': 6500
 };
 
+export const STORE_PLAN_PRICE: Readonly<Record<string, number>> = {
+  'app.feega.mobile.credits.s.monthly': 20,
+  'app.feega.mobile.credits.m.monthly': 50,
+  'app.feega.mobile.credits.l.monthly': 100
+};
+
 export enum StoreOutcome {
   Granted = 'granted',
   Revoked = 'revoked',

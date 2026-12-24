@@ -1,3 +1,4 @@
+import type { LimitPayload } from '../../../packages/cloud-limit/src';
 import type { Api } from '../transport/relay';
 
 export const AUTO_RETRIES = 2;
@@ -30,7 +31,7 @@ export enum Result {
   Failed = 'failed'
 }
 
-export type Outcome = { result: Result.Ready; sid: string } | { result: Exclude<Result, Result.Ready>; line: string };
+export type Outcome = { result: Result.Ready; sid: string } | { result: Exclude<Result, Result.Ready>; line: string; limit?: LimitPayload };
 
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 
@@ -120,7 +121,9 @@ function refusalOf(reply: NonNullable<Reply>): Outcome | null {
   if (body.outcome === REFUSED) {
     const why = String(body.why);
 
-    return { result: Result.Blocked, line: REFUSAL_LINE[why] ?? `Not available right now (${why.replace('_', ' ')}).` };
+    const line = REFUSAL_LINE[why] ?? `Not available right now (${why.replace('_', ' ')}).`;
+
+    return typeof body.limit === 'object' && body.limit !== null ? { result: Result.Blocked, line, limit: body.limit as LimitPayload } : { result: Result.Blocked, line };
   }
 
   if (typeof body.error === 'string' && ERROR_LINE[body.error]) {
@@ -139,6 +142,8 @@ const failedWith = (line: string): Outcome => ({ result: Result.Failed, line });
 async function stopQuietly(api: Api, projectId: string): Promise<void> {
   await call(api, 'POST', STOP_PATH, { project: projectId });
 }
+
+export const stopMachine = stopQuietly;
 
 enum Phase {
   Open = 'open',

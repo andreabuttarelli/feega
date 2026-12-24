@@ -3,17 +3,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpeningScreen } from '../editor/OpeningScreen';
 import { color, space, type } from '../theme';
 import { Button, ButtonLook } from '../ui/Button';
+import { LimitScreen } from './LimitScreen';
 import type { Shown } from './use-open';
 
-type Props = { shown: Shown | null; onRetry: () => void; onLeave: () => void };
+type Props = { shown: Shown | null; onRetry: () => void; onLeave: () => void; onStop: (projectId: string) => void };
 
-export function CloudOpening({ shown, onRetry, onLeave }: Props) {
+export function CloudOpening({ shown, onRetry, onLeave, onStop }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
     <Modal visible={shown !== null} animationType="fade" presentationStyle="fullScreen" onRequestClose={onLeave}>
       <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} accessibilityLabel="opening project">
-        {shown?.failure ? (
+        {shown?.limit ? (
+          <LimitScreen payload={shown.limit} onLeave={onLeave} onStop={onStop} />
+        ) : shown?.failure ? (
           <View style={styles.center}>
             <Text style={styles.line}>{shown.failure}</Text>
             <Button label="Try again" onPress={onRetry} />

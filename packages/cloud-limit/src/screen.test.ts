@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { Limit, Surface, screenOf, type LimitPayload } from './index';
+
+const HOUR = 3_600_000;
+const NOW = Date.UTC(2026, 11, 24, 12, 0);
+const ZONE = 'UTC';
+
+const day: LimitPayload = {
+  limit: Limit.Day,
+  usedMs: 4 * HOUR,
+  allowedMs: 4 * HOUR,
+  machines: null,
+  freesAtMs: Date.UTC(2026, 11, 24, 19, 20),
+  top: [{ name: 'leads', ms: 2 * HOUR }, { name: 'bakery', ms: 70 * 60_000 }],
+  offer: { hoursPerDay: 12, machines: 2 },
+  viewer: { canBuy: true, askNames: [] }
+};
+
+const view = (payload: LimitPayload, surface = Surface.Web) => screenOf({ payload, surface, nowMs: NOW, zone: ZONE });
+
+describe('the limit screen', () => {
+  it('says what was used, when it frees up and what the next plan gives', () => {
+    const screen = view(day);
+
+    expect(screen.bar).toEqual({ fraction: 1, label: '4 h of 4 h today' });
+    expect(screen.frees).toBe('Opens again at 19:20');
+    expect(screen.top).toBe('Most used: leads 2 h, bakery 1 h 10 min');
+    expect(screen.offer).toEqual({ label: 'Raise to 12 hours a day', gives: '12 hours a day and 2 machines at once' });
+  });
+
+  it('sells nothing when no plan lifts the limit, and points to support', () => {
+    const screen = view({ ...day, offer: null });
+
+    expect(screen.offer).toBeNull();
+    expect(screen.support).toBe('Need more? Write to support@feega.app');
+  });
+
+  it('shows who can change the plan to a person who cannot', () => {
+    const screen = view({ ...day, viewer: { canBuy: false, askNames: ['Anna', 'Luca'] } });
+
+    expect(screen.offer).toBeNull();
+    expect(screen.ask).toBe('Only Anna and Luca can change the plan. Ask them.');
+  });
+
+  it('never mentions the web in the app and sends the button to the store plans', () => {
+    const screen = view(day, Surface.App);
+
+    expect(screen.offer?.label).toBe('See plans');
+    expect(JSON.stringify(screen)).not.toMatch(/web|website|browser|computer/i);
+  });
+
+  it('lists the machines on, each with a stop', () => {
+    const screen = view({ ...day, limit: Limit.Machines, usedMs: null, allowedMs: null, machines: { allowed: 1, running: [{ projectId: 'p1', name: 'leads' }] } });
+
+    expect(screen.title).toBe('Too many machines on');
+    expect(screen.running).toEqual([{ projectId: 'p1', name: 'leads' }]);
+    expect(screen.bar).toBeNull();
+  });
+
+  it('tells a spent team that nothing it can buy lifts the money limit', () => {
+    const screen = view({ ...day, limit: Limit.Money, usedMs: null, allowedMs: null, freesAtMs: null, offer: null });
+
+    expect(screen.title).toBe('Your team reached its limit');
+    expect(screen.offer).toBeNull();
+    expect(screen.frees).toBeNull();
+  });
+
+  it('offers credits when they ran out', () => {
+    const screen = view({ ...day, limit: Limit.Credits, usedMs: null, allowedMs: null, freesAtMs: null, offer: { hoursPerDay: 12, machines: 2 } });
+
+    expect(screen.title).toBe('Your credits are used up');
+    expect(screen.offer?.label).toBe('Add credits');
+  });
+
+  it('says tomorrow when it frees up on another day', () => {
+    expect(view({ ...day, freesAtMs: Date.UTC(2026, 11, 25, 3, 10) }).frees).toBe('Opens again tomorrow at 03:10');
+  });
+});

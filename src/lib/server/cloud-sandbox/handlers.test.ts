@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const CREATED_LONG_AGO = '2026-01-01T00:00:00Z';
 
-const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0 }));
+const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0, tier: null as unknown }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: mocks.user, orgId: 'org-1' } })
@@ -17,6 +17,8 @@ vi.mock('$lib/server/ai-credits/trial-state', async (importActual) => ({
   ...(await importActual<typeof import('$lib/server/ai-credits/trial-state')>()),
   trialModeFor: async () => (mocks.trialCredits > 0 ? 'on' : 'off')
 }));
+
+vi.mock('$lib/server/cloud/bought-tier', () => ({ boughtTierOf: async () => mocks.tier }));
 
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));
 
@@ -268,7 +270,7 @@ describe('opening past the per-user limit', () => {
     await openHandler(call, { project: OTHER });
     deps.shares.visitors = async () => 1;
 
-    expect(await (await openHandler(call, { project: THIRD })).json()).toEqual({ outcome: 'refused', why: 'limit_concurrent', retryAtMs: null, rival: { id: PROJECT, name: 'shop' } });
+    expect(await (await openHandler(call, { project: THIRD })).json()).toMatchObject({ outcome: 'refused', why: 'limit_concurrent', retryAtMs: null, rival: { id: PROJECT, name: 'shop' }, limit: { limit: 'machines', offer: { hoursPerDay: 18, machines: 3 } } });
   });
 });
 

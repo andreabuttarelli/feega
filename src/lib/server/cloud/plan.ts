@@ -8,6 +8,7 @@ import { allCloudPriceIds } from '$lib/server/cloud-price-env';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
+import { ADD_ON_PLANS, type Entitlement } from '$lib/credit-plans';
 import { freeWindowOpen } from './free-window';
 import { Visibility } from './sessions';
 
@@ -55,7 +56,7 @@ export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
 
 const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: false };
 const OUT_OF_CREDITS_SANDBOX: Allowance = { ...FREE_SANDBOX, outOfCredits: true };
-const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
+export const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
 
 export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
   [PlanState.SoloFree]: FREE_SANDBOX,
@@ -84,7 +85,7 @@ export enum CreditsSwitch {
 
 export const creditsSwitchOf = (variables: Record<string, string | undefined>): CreditsSwitch => (aiOffered(variables) ? CreditsSwitch.On : CreditsSwitch.Off);
 
-export function allowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch = CreditsSwitch.Off): Allowance {
+function baseAllowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch): Allowance {
   if (credits === CreditsSwitch.On && trial === TrialMode.Off && state !== PlanState.Bypass) {
     return state === PlanState.TeamPaid ? OUT_OF_CREDITS_SANDBOX : FREE_SANDBOX;
   }
@@ -93,6 +94,28 @@ export function allowanceOf(state: PlanState, trial: TrialMode, credits: Credits
   }
 
   return ALLOWANCE_OF_TRIAL[trial] ?? SANDBOX_ALLOWANCE[state];
+}
+
+const tierAllowance = ({ hoursPerDay, machines }: Entitlement): Allowance => ({
+  ...PAID_SANDBOX,
+  dailyHoursPerUser: hoursPerDay,
+  concurrentPerUser: machines,
+  concurrentPerOrg: Math.max(PAID_SANDBOX.concurrentPerOrg, machines)
+});
+
+const higher = (a: Allowance, b: Allowance): Allowance => ({
+  ...a,
+  dailyHoursPerUser: Math.max(a.dailyHoursPerUser, b.dailyHoursPerUser),
+  concurrentPerUser: Math.max(a.concurrentPerUser, b.concurrentPerUser),
+  concurrentPerOrg: Math.max(a.concurrentPerOrg, b.concurrentPerOrg)
+});
+
+export const TIER_LADDER: readonly Allowance[] = ADD_ON_PLANS.map((plan) => tierAllowance(plan.entitlement)).sort((a, b) => a.dailyHoursPerUser - b.dailyHoursPerUser);
+
+export function allowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch = CreditsSwitch.Off, tier: Entitlement | null = null): Allowance {
+  const base = baseAllowanceOf(state, trial, credits);
+
+  return tier && base.onCloudPlan && !base.outOfCredits ? higher(base, tierAllowance(tier)) : base;
 }
 
 const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {

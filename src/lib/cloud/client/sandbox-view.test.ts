@@ -5,6 +5,21 @@ import { AUTO_RETRIES, Failure, NONE_SPENT, reopensAfterStop, Step, RETRY_WAIT_M
 const MEMBER = { warnInMs: null, member: true } as const;
 const SECOND = 1000;
 
+describe('the limit a refusal carries', () => {
+  const limit = { limit: 'day', usedMs: 1, allowedMs: 2, machines: null, freesAtMs: 3, top: [], offer: null, viewer: { canBuy: true, askNames: [] } };
+
+  it('turns a limit refusal into the limit screen, keeping its figures', () => {
+    const view = problemOf({ status: 200, body: { outcome: 'refused', why: 'limit_daily', limit } }, 'p1', 'shop')!;
+
+    expect(view.phase).toBe(Phase.Blocked);
+    expect(view.limit).toEqual(limit);
+  });
+
+  it('ignores a limit that is not an object', () => {
+    expect(problemOf({ status: 200, body: { outcome: 'refused', why: 'limit_daily', limit: 'x' } }, 'p1', 'shop')!.limit).toBeUndefined();
+  });
+});
+
 describe('the first render of the sandbox page', () => {
   it.each([null, 'stopped', 'failed', 'deleted', 'running', 'warning'])('shows the opening screen, never paused, while the status of a %s machine is not known', (state) => {
     const view = viewOf({ ...MEMBER, state, settled: false });

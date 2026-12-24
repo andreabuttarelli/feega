@@ -8,6 +8,7 @@ import { placesOf, type PresenceRow, type SessionRow } from './places';
 import { isOrgRole } from '$lib/org-roles';
 import { env } from '$env/dynamic/private';
 import { allowanceOf, creditsSwitchOf, planOf } from '$lib/server/cloud/plan';
+import { boughtTierOf } from '$lib/server/cloud/bought-tier';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
 import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { Account, Allowance } from '$lib/server/cloud-sandbox/abuse';
@@ -132,7 +133,7 @@ export async function dbAllowanceOf(orgId: string): Promise<Allowance> {
   const credits = creditsSwitchOf(env);
   const trial = await trialModeFor(serviceDb() as unknown as LedgerRpc, orgId, credits);
 
-  return allowanceOf((await planOf(serviceDb(), orgId)).state, trial, credits);
+  return allowanceOf((await planOf(serviceDb(), orgId)).state, trial, credits, await boughtTierOf(serviceDb(), orgId));
 }
 
 export async function dbProjectName(projectId: string): Promise<string> {

@@ -96,6 +96,13 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily sandbox limit. Try again tomorrow.' });
   });
 
+  it('hands the limit recap to the screen, with the refusal', async () => {
+    const limit = { limit: 'day', usedMs: 1, allowedMs: 2, machines: null, freesAtMs: 3, top: [], offer: null, viewer: { canBuy: true, askNames: [] } };
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'limit_daily', limit } }] });
+
+    expect(await r.run()).toMatchObject({ result: Result.Blocked, limit });
+  });
+
   it('answers a known error with its sentence, not a status code', async () => {
     const r = rig({ open: [{ status: 400, body: { error: 'project_has_no_repo' } }] });
 

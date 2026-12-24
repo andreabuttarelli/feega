@@ -6,6 +6,7 @@ import type { AppStatus } from './bootstrap';
 import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
+import { recapOf, type Recap } from './limit-recap';
 import { deliverCredential } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import type { SpendGate } from '../spend/global-gate';
@@ -108,7 +109,7 @@ const ENV_REFUSAL: Record<EnvProblemKind, Refusal> = {
 
 const APP_ENV_NAMES = 'FEEGA_APP_ENV_NAMES';
 
-export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null; rival?: string } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null; paused?: string };
+export type Opened = { outcome: Outcome.Refused; why: Refusal | Denial; retryAtMs?: number | null; rival?: string; recap?: Recap } | { outcome: Exclude<Outcome, Outcome.Refused>; sid: string | null; state: SandboxState | null; paused?: string };
 
 export enum Readiness {
   Live = 'live',
@@ -158,7 +159,7 @@ const successorOf = (orgId: string, projectId: string, current: string): string 
 
 type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
-const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }) });
+const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string, recap?: Recap): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }), ...(recap && { recap }) });
 
 const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Started => ({ outcome, sid, state: row?.state ?? null });
 
@@ -578,10 +579,10 @@ async function passOf(deps: Deps, input: OpenInput): Promise<Pass> {
 
   const swap = gate.why === Denial.LimitConcurrent ? swapOf(facts, await rivalsOf(deps, input, live)) : { takeover: Takeover.Refuse as const };
   if (swap.takeover === Takeover.Refuse) {
-    return { refusal: refused(gate.why, gate.retryAtMs) };
+    return { refusal: refused(gate.why, gate.retryAtMs, undefined, recapOf(facts)) };
   }
   if (swap.takeover === Takeover.Ask) {
-    return { refusal: refused(gate.why, gate.retryAtMs, swap.rival.projectId) };
+    return { refusal: refused(gate.why, gate.retryAtMs, swap.rival.projectId, recapOf(facts)) };
   }
 
   return { rival: live.find((row) => row.id === swap.rival.id) ?? null };
