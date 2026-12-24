@@ -24,7 +24,7 @@
   import { Life } from './glance';
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
-  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, knownModels, menuChats, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, knownModels, matchModel, menuChats, plainModels, rememberModels } from './feego-pages';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -303,6 +303,19 @@
       return;
     }
     tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
+  });
+
+  let early = $state<Record<string, string>>({});
+  const plain = $derived(menuModel ? [] : plainModels(store.agent));
+
+  $effect(() => {
+    const wanted = store.agent ? early[store.agent] : undefined;
+    const hit = wanted && model ? matchModel(model.values, wanted) : undefined;
+    if (!hit || !model || !store.agent) {
+      return;
+    }
+    early = { ...early, [store.agent]: '' };
+    setConfig(model.id, hit.id);
   });
 
   function retryModels() {
@@ -761,7 +774,7 @@
   {#if panelOpen && panel}
     <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
-  {#if chatsOpen}
+  {#if chatsOpen && !feegoMenu}
     <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" anchor={feegoMenu ? '[data-testid=ai-more]' : '[data-testid=ai-history]'} onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
   {/if}
   {@render extra?.()}
@@ -1221,7 +1234,10 @@
                     {/each}
                   {/if}
                 {/if}
-                {#if !model && !modelsLate}<p class="fm-note" data-testid="fm-loading">loading models</p>{/if}
+                {#each plain as one (one.id)}
+                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={store.agent ? early[store.agent] === one.id : false} data-testid="fm-option" onclick={() => (store.agent && (early = { ...early, [store.agent]: one.id }), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if store.agent && early[store.agent] === one.id}<Check size={18} />{/if}</button>
+                {/each}
+                {#if !model && !modelsLate}<p class="fm-note" data-testid="fm-loading">{plain.length ? 'loading the full list' : 'loading models'}</p>{/if}
                 {#if !model && modelsLate}<p class="fm-note" data-testid="fm-failed">{current?.label ?? 'the agent'} did not answer</p><button type="button" class="fm-row" role="menuitem" data-testid="fm-retry" onclick={retryModels}><span class="fm-name">try again</span></button>{/if}
               {:else if fpage === FeegoPage.History}
                 {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
