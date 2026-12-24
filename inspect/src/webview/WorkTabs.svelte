@@ -58,6 +58,7 @@
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
   let query = $state('');
+  let strip = $state<HTMLElement | null>(null);
   let dragging = $state<string | null>(null);
   let slugFor = $state<string | null>(null);
   let slugQuery = $state('');
@@ -70,6 +71,13 @@
     return needle ? list.filter((one) => `${one.label} ${one.hint ?? ''}`.toLowerCase().includes(needle)) : list;
   });
   const RECENT_SHOWN = 5;
+  const ACTIVE_TAB = '[aria-selected="true"]';
+
+  $effect(() => {
+    active;
+    tabs.length;
+    strip?.querySelector(ACTIVE_TAB)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  });
 
   const found = $derived.by(() => {
     const needle = query.trim().toLowerCase();
@@ -173,7 +181,7 @@
 <svelte:window onkeydown={keys} />
 
 <div class="bar" data-testid="tab-bar">
-  <div class="wt-strip" role="group" aria-label="Open views">
+  <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
     {#each ordered(tabs) as tab (tab.id)}
       {@const Icon = TABS[tab.kind].icon}
       {@const slug = lists(tab)}
