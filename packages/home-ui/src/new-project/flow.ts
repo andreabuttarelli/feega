@@ -22,7 +22,7 @@ export type FlowDeps = {
   leave: () => void;
 };
 
-export type Flow = { view: () => View; state: () => State };
+export type Flow = { view: () => View; state: () => State; pick: (source: Source) => void };
 
 const FLOW_KEY = 'new-project-flow';
 
@@ -248,6 +248,7 @@ export function createFlow(deps: FlowDeps): Flow {
 
   return {
     state: () => state,
+    pick: handlers.source,
     view: () => ({
       key: FLOW_KEY,
       build: () => {

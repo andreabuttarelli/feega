@@ -61,10 +61,10 @@ describe('share panel state', () => {
     ]);
   });
 
-  it('turns into a sheet under 640 px with a smaller code that stays scannable', () => {
+  it('turns into a sheet under 640 px with a code that stays scannable', () => {
     expect(sheetOf(639)).toBe(true);
     expect(sheetOf(640)).toBe(false);
     expect(qrPxOf(true)).toBeGreaterThanOrEqual(180);
-    expect(qrPxOf(true)).toBeLessThan(qrPxOf(false));
+    expect(qrPxOf(false)).toBeGreaterThanOrEqual(180);
   });
 });

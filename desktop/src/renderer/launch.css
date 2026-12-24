@@ -191,18 +191,46 @@ html.chat-frame #main.with-strip {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 0 18px 18px;
-  padding: 6px;
-  border-radius: 30px;
-  background: #1f1f1f;
+  padding: 9px;
+  border-radius: 24px;
+  background: #1c1c1c;
+}
+
+.launch-composer .face {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #2f4bff;
+}
+
+.launch-composer .face::before,
+.launch-composer .face::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  width: 4px;
+  height: 6px;
+  border-radius: 2px;
+  background: #fff;
+}
+
+.launch-composer .face::before {
+  left: 11px;
+}
+
+.launch-composer .face::after {
+  right: 11px;
 }
 
 .launch-composer input {
   flex: 1;
   min-width: 0;
-  height: 42px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0;
   border: 0;
   outline: 0;
   background: none;
@@ -212,13 +240,48 @@ html.chat-frame #main.with-strip {
   user-select: text;
 }
 
+.launch-composer input::placeholder {
+  color: #8b877f;
+}
+
 .launch-composer .send {
-  height: 42px;
-  padding: 0 20px;
-  border-radius: 21px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: #262626;
+  color: #8b877f;
+}
+
+.launch-composer .send.ready {
   background: #ff5100;
   color: #fff;
-  font-weight: 500;
+}
+
+.launch .choice.design {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.launch .choice.design > :first-child {
+  flex: 1;
+}
+
+.launch .choice .source {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #262626;
+  color: #f1efe9;
+  font-size: 14px;
+}
+
+.launch .choice .source:hover {
+  background: #333;
 }
 
 .launch-stage {

@@ -8,6 +8,7 @@ import { SOCKET_PATH, type Authored, type HostMessage, type ViewMessage } from '
 import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
+import { bootLayout } from './boot-layout';
 import { panelHtml, type PanelTheme } from './panel-html';
 import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
@@ -137,7 +138,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
       response.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Editor)).end();
       return;
     }
-    const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK });
+    const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK, layout: bootLayout() });
     response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', 'origin-agent-cluster': '?1', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
   });
 

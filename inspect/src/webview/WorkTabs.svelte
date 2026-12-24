@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Boxes from '@lucide/svelte/icons/boxes';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -34,6 +35,7 @@
     cansplit: (tab: Tab) => boolean;
     onsplit: (id: string) => void;
     onwide: () => void;
+    onadd: () => void;
     onback?: () => void;
     onforward?: () => void;
     onreload?: () => void;
@@ -41,7 +43,7 @@
     canforward?: boolean;
   };
 
-  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
+  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
 
@@ -218,6 +220,7 @@
               {#if found.length === 0}<p class="none">Nothing found</p>{/if}
             </div>
           {:else}
+            <button type="button" class="row" data-testid="tab-add" onclick={() => (onadd(), close())}><Boxes size={15} />add</button>
             {#each kinds as one (one)}
               {@const Icon = TABS[one].icon}
               <button type="button" class="row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>

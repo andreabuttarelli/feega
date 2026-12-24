@@ -54,6 +54,13 @@ for (const n of [0, 1]) {
     break;
   }
 }
+await page.mouse.click(756, 327);
+await page.waitForTimeout(1500);
+console.log('hand: nothing selected:', (await at('face-controls').count()) === 0);
+await shot('0b-hand');
+await at('pill-edit').click();
+await page.waitForTimeout(1500);
+console.log('column px in edit:', await at('chat-column').evaluate((el) => el.getBoundingClientRect().width));
 for (let tries = 0; tries < 6 && (await at('face-controls').count()) === 0; tries++) {
   await page.mouse.click(756, 327);
   await page.waitForTimeout(2000);
@@ -81,6 +88,7 @@ console.log('rule after undo:', titleRule());
 
 await page.keyboard.press('Escape');
 await page.waitForTimeout(800);
+console.log('hand after second esc:', await (async () => (await page.keyboard.press('Escape'), await page.waitForTimeout(600), await at('pill-hand').getAttribute('aria-pressed')))());
 console.log('controls gone after esc:', (await at('face-controls').count()) === 0);
 await shot('4-chat-back');
 

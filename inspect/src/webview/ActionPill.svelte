@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Hand from '@lucide/svelte/icons/hand';
+  import PenTool from '@lucide/svelte/icons/pen-tool';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Play from '@lucide/svelte/icons/play';
@@ -7,12 +9,13 @@
   import type { Snippet } from 'svelte';
   import MenuRows from './MenuRows.svelte';
   import type { MenuGroup } from './menu-rows';
+  import { Mode } from '../messages';
 
   const LANGUAGE_PAGE = 'language';
 
-  type Props = { canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; open?: boolean; lead?: Snippet };
+  type Props = { canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet };
 
-  let { canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, open = $bindable(false), lead }: Props = $props();
+  let { canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead }: Props = $props();
 
   let shown = $state(false);
   let page = $state<string | null>(null);
@@ -31,6 +34,10 @@
 
 <div class="pill" data-testid="action-pill">
   {#if lead}{@render lead()}{/if}
+  {#if !lead}
+    <button type="button" class="btn" class:on={mode === Mode.Navigate} aria-label="hand" aria-pressed={mode === Mode.Navigate} title="hand (H)" data-testid="pill-hand" onclick={() => onmode(Mode.Navigate)}><Hand size={16} /></button>
+    <button type="button" class="btn" class:on={mode === Mode.Design} aria-label="edit" aria-pressed={mode === Mode.Design} title="edit (E)" data-testid="pill-edit" onclick={() => onmode(Mode.Design)}><PenTool size={16} /></button>
+  {/if}
   <button type="button" class="btn" class:faint={!canUndo} aria-label="undo" title="undo" data-testid="pill-undo" onclick={onundo}><Undo2 size={16} /></button>
   <button type="button" class="btn" class:faint={!canRedo} aria-label="redo" title="redo" data-testid="pill-redo" onclick={onredo}><Redo2 size={16} /></button>
   <button type="button" class="btn" aria-label="preview" title="preview" data-testid="pill-preview" onclick={onpreview}><Play size={16} /></button>
@@ -93,5 +100,10 @@
     right: 0;
     bottom: calc(100% + 10px);
     margin: 0;
+  }
+
+  .btn.on {
+    background: var(--ui-accent);
+    color: #fff;
   }
 </style>

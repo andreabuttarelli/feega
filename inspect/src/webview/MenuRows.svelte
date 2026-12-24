@@ -5,13 +5,14 @@
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
 
   type Many = Extract<MenuRow, { kind: RowKind.Many }>;
+  type Page = Extract<MenuRow, { kind: RowKind.Page }>;
 
   type Props = { groups: MenuGroup[]; onclose: () => void; page?: string | null };
 
   let { groups, onclose, page = $bindable(null) }: Props = $props();
 
   const rows = $derived(groups.flat());
-  const opened = $derived(rows.find((row): row is Many => row.kind === RowKind.Many && row.id === page) ?? null);
+  const opened = $derived(rows.find((row): row is Many | Page => (row.kind === RowKind.Many || row.kind === RowKind.Page) && row.id === page) ?? null);
 
   function labelOf(row: Many): string {
     return row.options.find((one) => one.value === row.value)?.label ?? row.value;
@@ -30,39 +31,41 @@
   }
 </script>
 
-{#if opened}
-  <div class="fm-group" data-testid="menu-page">
-    <button type="button" class="fm-row back" data-testid="menu-back" onclick={() => (page = null)}><ChevronLeft size={18} /><span class="fm-name">{opened.label}</span></button>
-    {#each opened.options as option (option.value)}
-      <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null))}>
-        <span class="fm-name">{option.label}</span>
-        {#if option.value === opened.value}<Check size={16} />{/if}
-      </button>
-    {/each}
-  </div>
-{:else}
-  {#each groups as group, g (g)}
+{#snippet list(set: MenuGroup[])}
+  {#each set as group, g (g)}
     <div class="fm-group">
       {#each group as row (row.id)}
+        {@const Icon = row.icon}
         {#if row.kind === RowKind.Action}
-          <button type="button" class="fm-row" data-testid="menu-row-{row.id}" onclick={() => (onclose(), row.run())}><span class="fm-name">{row.label}</span></button>
+          <button type="button" class="fm-row" data-testid="menu-row-{row.id}" onclick={() => (onclose(), row.run())}>{#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span></button>
+        {:else if row.kind === RowKind.Pick}
+          <button type="button" class="fm-row" role="menuitemradio" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={row.run}><span class="fm-name">{row.label}</span>{#if row.on}<Check size={16} />{/if}</button>
+        {:else if row.kind === RowKind.Head}
+          <p class="fm-sub">{row.label}</p>
+        {:else if row.kind === RowKind.Note}
+          <p class="fm-note" data-testid="menu-note-{row.id}">{row.label}</p>
+          {#if row.action}{@const action = row.action}<button type="button" class="fm-row" data-testid="menu-row-{row.id}" onclick={action.run}><span class="fm-name">{action.label}</span></button>{/if}
+        {:else if row.kind === RowKind.Page}
+          <button type="button" class="fm-row" aria-haspopup="menu" data-testid="menu-row-{row.id}" onclick={() => (page = row.id)}>
+            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>{#if row.value}<span class="fm-value">{row.value}</span>{/if}<ChevronRight size={16} />
+          </button>
         {:else if row.kind === RowKind.Toggle}
           <button type="button" class="fm-row" role="switch" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={() => row.set(!row.on)}>
-            <span class="fm-name">{row.label}</span>
+            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>
             <span class="track" class:on={row.on} aria-hidden="true"><span class="thumb"></span></span>
           </button>
         {:else if row.kind === RowKind.Few}
           <div class="fm-row few" data-testid="menu-row-{row.id}">
-            <span class="fm-name" id="label-{row.id}">{row.label}</span>
+            {#if Icon}<Icon size={20} />{/if}<span class="fm-name" id="label-{row.id}">{row.label}</span>
             <div class="seg" role="radiogroup" aria-labelledby="label-{row.id}">
               {#each row.options as option (option.value)}
-                <button type="button" role="radio" class="seg-option" class:on={option.value === row.value} aria-checked={option.value === row.value} tabindex={option.value === row.value ? 0 : -1} data-testid="menu-option-{row.id}-{option.value}" onkeydown={(event) => arrows(event, row)} onclick={() => row.set(option.value)}>{option.label}</button>
+                <button type="button" role="radio" class="seg-option" class:on={option.value === row.value} aria-checked={option.value === row.value} tabindex={option.value === row.value ? 0 : -1} data-testid="menu-option-{row.id}-{option.value}" onclick={() => row.set(option.value)} onkeydown={(event) => arrows(event, row)}>{option.label}</button>
               {/each}
             </div>
           </div>
         {:else}
           <button type="button" class="fm-row" aria-haspopup="menu" data-testid="menu-row-{row.id}" onclick={() => (page = row.id)}>
-            <span class="fm-name">{row.label}</span>
+            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>
             <span class="fm-value">{labelOf(row)}</span>
             <ChevronRight size={16} />
           </button>
@@ -70,9 +73,35 @@
       {/each}
     </div>
   {/each}
+{/snippet}
+
+{#if opened}
+  <div class="fm-group" data-testid="menu-page">
+    <button type="button" class="fm-row back" data-testid="menu-back" onclick={() => (page = null)}><ChevronLeft size={18} /><span class="fm-name">{opened.label}</span></button>
+    {#if opened.kind === RowKind.Page}
+      {@render list(opened.groups)}
+    {:else}
+      {#each opened.options as option (option.value)}
+        <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null))}>
+          <span class="fm-name">{option.label}</span>
+          {#if option.value === opened.value}<Check size={16} />{/if}
+        </button>
+        {#if option.hint}<p class="fm-note" data-testid="menu-hint-{option.value}">{option.hint}</p>{/if}
+      {/each}
+    {/if}
+  </div>
+{:else}
+  {@render list(groups)}
 {/if}
 
 <style>
+  .fm-sub,
+  .fm-note {
+    margin: 8px 14px 4px;
+    color: var(--ui-text-3);
+    font-size: 15px;
+  }
+
   .fm-group {
     display: flex;
     flex-direction: column;

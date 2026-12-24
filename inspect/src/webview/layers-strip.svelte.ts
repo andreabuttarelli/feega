@@ -28,4 +28,15 @@ export const showStrip = (open: boolean) => {
 
 export const toggleStrip = () => showStrip(!strip.open);
 
-export const where = $state<{ pick: Pick | null; onselect: (source: Source) => void }>({ pick: null, onselect: () => undefined });
+export enum AddTab {
+  Yours = 'yours',
+  Library = 'library'
+}
+
+export const add = $state({ open: false, tab: AddTab.Yours });
+
+export const showAdd = (open: boolean) => {
+  add.open = open;
+};
+
+export const where =$state<{ pick: Pick | null; onselect: (source: Source) => void }>({ pick: null, onselect: () => undefined });
