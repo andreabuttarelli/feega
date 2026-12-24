@@ -382,7 +382,7 @@ export const untouchedTabSleeps: Step = async (stage) => {
     }
     sandboxOf(stage.projectId)?.state === 'stopped' || fail(`the machine did not stop after ${IDLE_WAIT_MS / 60_000} min idle`);
     const seen = person.page.getByText(SLEEP_WORDS);
-    await seen.first().waitFor({ timeout: REOPEN_LIMIT_MS }).catch(() => fail(`the untouched tab never said "Your project went to sleep"; page: ${(await person.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)}`));
+    await seen.first().waitFor({ timeout: REOPEN_LIMIT_MS }).catch(async () => fail(`the untouched tab never said "Your project went to sleep"; page: ${(await person.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)}`));
 
     const quietFromMs = Date.now();
     while (Date.now() - quietFromMs < QUIET_AFTER_SLEEP_MS) {

@@ -7,6 +7,7 @@ import { comeBackStopping } from './steps-stopping';
 import { tryAgainAfterStop } from './steps-retry';
 import { diskBeforeTheFix, firstEditIsSaved, publicStopLeavesNoRefs, removedOnPurpose, rebuildKeepsPrivate, stopWhileFetchingKeepsCopy, stoppedFetchingNoSave } from './steps-saving';
 import { phoneOpen } from './steps-phone';
+import { cutOffWhileEditing, lockedPastStop, phoneSheetStays, saveDelay, saveInCloud, untouchedTabSleeps } from './steps-cloud-back';
 import { joinElsewhere, lostMachine } from './steps-restore';
 import type { Step } from './stage';
 
