@@ -36,7 +36,7 @@ const CHANGES_CHARS = 8;
 
 const gitOutput = (args: string[]): string => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', env: { ...process.env, PATH: TOOL_PATH } });
 
-function sourceStamp(): string {
+export function sourceStamp(): string {
   const commit = gitOutput(['rev-parse', 'HEAD']).trim().slice(0, COMMIT_CHARS);
   const changes = createHash('sha1').update(gitOutput(['diff', 'HEAD', '--', ...SOURCE_PATHS])).digest('hex').slice(0, CHANGES_CHARS);
 

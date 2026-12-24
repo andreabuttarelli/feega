@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { agent37World, newLedger, spentUsd, COST_CAP_USD } from './agent37-world';
-import { buildApp, restartApp, startApp, stopApp, templateOf, type AppSettings } from './app';
+import { buildApp, restartApp, sourceStamp, startApp, stopApp, templateOf, type AppSettings } from './app';
 import { closeBrowsers, skipIntro, visit, Device } from './browser';
 import { githubWebWorld, codeloadWorld, githubWorld } from './github-world';
 import { JOURNEYS, type Journey } from './journeys';
@@ -38,6 +38,16 @@ async function machineLogs(stage: Stage): Promise<string> {
   const parts = await Promise.all(MACHINE_LOGS.map(async (file) => `-- ${file}\n${(await exec(box.id, `tail -n ${TAIL_FOR_MACHINE} ${file}`).catch(() => ({ stdout: '(unreadable)' }))).stdout}`));
 
   return parts.join('\n');
+}
+
+const HOST_VERSION_COMMAND = 'cat /vercel/feegahost/node_modules/feega/package.json | grep -m1 version; cat /vercel/feegahost/.package';
+
+async function hostLine(stage: Stage): Promise<string> {
+  const row = sandboxOf(stage.projectId);
+  const box = row ? await boxNamed(row.providerName).catch(() => null) : null;
+  const version = box ? await exec(box.id, HOST_VERSION_COMMAND).catch(() => ({ stdout: '(unreadable)' })) : { stdout: '(no machine)' };
+
+  return `served app ${sourceStamp()}; machine host ${version.stdout.replace(/\s+/g, ' ').trim()}`;
 }
 
 async function logsOnFailure(stage: Stage): Promise<string> {
@@ -136,7 +146,7 @@ const holdIfAsked = async (): Promise<void> => {
 
 const ONLY = (process.env.JOURNEY_ONLY ?? '').split(',').filter(Boolean).map(Number);
 
-const ORDER = [1, 2, 3, 4, 16, 6, 7, 8, 10, 11, 17, 18, 19, 20, 5, 9, 12, 13, 14, 15];
+const ORDER = [1, 2, 4, 18, 20, 3, 6, 16, 7, 8, 10, 11, 17, 19, 5, 9, 12, 13, 14, 15];
 
 const inOrder = (): Journey[] => ORDER.map((id) => JOURNEYS.find((journey) => journey.id === id) as Journey);
 
@@ -147,6 +157,7 @@ export async function run(templateLetter: string): Promise<number> {
   const results: Result[] = [];
   let rig: Rig | null = null;
   let stage: Stage | null = null;
+  let header = `served app ${sourceStamp()}`;
   try {
     rig = await rigUp(templateLetter);
     stage = rig.stage;
@@ -158,6 +169,7 @@ export async function run(templateLetter: string): Promise<number> {
       }
       results.push(await runOne(journey, stage, failures));
       const last = results[results.length - 1];
+      last.verdict === Verdict.Pass && header.endsWith(sourceStamp()) && (header = await hostLine(stage), console.log(header));
       console.log(`journey ${journey.id}: ${last.verdict} ${(last.ms / 1000).toFixed(0)} s :: ${last.note.replace(/\s+/g, ' ')}`);
       last.verdict === Verdict.Fail && console.log(`FAILURE-LOGS ${journey.id}\n${failures[failures.length - 1]}\nEND-FAILURE-LOGS ${journey.id}`);
     }
@@ -173,7 +185,7 @@ export async function run(templateLetter: string): Promise<number> {
     await stopAll();
     await rig?.closeWorld().catch(() => undefined);
     const removed = await removeAllJourneyBoxes().catch(() => -1);
-    console.log(`\n${tableOf([...results].sort((a, b) => a.id - b.id), cost, COST_CAP_USD)}\nmachines removed at the end: ${removed}`);
+    console.log(`\n${header}\n${tableOf([...results].sort((a, b) => a.id - b.id), cost, COST_CAP_USD)}\nmachines removed at the end: ${removed}`);
     failures.forEach((failure) => console.log(`\nFAILURE ${failure}`));
   }
 
