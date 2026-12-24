@@ -3,42 +3,22 @@
   import CloudOffer from './CloudOffer.svelte';
   import OpeningScreen from './OpeningScreen.svelte';
   import type { Step } from '../../../../packages/opening-progress/src';
-  import FeegaMark from '$lib/components/FeegaMark.svelte';
   import AppHead from '$lib/components/app/AppHead.svelte';
   import { DASHBOARD_PATH } from '$lib/settings/paths';
   import type { Refusal } from '../client/account';
-  import { BootView, ProblemKind, bootViewOf, elapsedOf, type Problem } from '../client/boot-view';
+  import { BootView, ProblemKind, bootViewOf, type Problem } from '../client/boot-view';
   import { tailOf, type DevExit } from '../client/dev-exit';
   import { CrashAction, crashScreenOf, type Explained } from '../client/crash-screen';
   import { frameworkIconPath } from '../../../../packages/desktop-ui/src/framework-logo';
 
   type OpeningView = { steps: Step[]; usable: boolean; leaveSafe: boolean; memoryKey: string };
 
-  type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; crash: Explained | null; onretry: () => void; log: () => string; problem?: Problem | null; onchoose?: (dir: string) => void; opening?: OpeningView | null };
+  type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; crash: Explained | null; onretry: () => void; log: () => string; problem?: Problem | null; onchoose?: (dir: string) => void; opening: OpeningView };
 
-  let { repo, phase, failure, exit, refused, crash, onretry, log, problem = null, onchoose = () => undefined, opening = null }: Props = $props();
+  let { repo, phase, failure, exit, refused, crash, onretry, log, problem = null, onchoose = () => undefined, opening }: Props = $props();
 
   const view = $derived(bootViewOf(phase));
   const name = $derived(repo.split('/').pop() ?? repo);
-  const TICK_MS = 1000;
-
-  let stepStart = $state(Date.now());
-  let now = $state(stepStart);
-
-  const elapsed = $derived(elapsedOf(now - stepStart));
-
-  $effect(() => {
-    phase;
-    stepStart = Date.now();
-    now = stepStart;
-  });
-
-  $effect(() => {
-    const timer = setInterval(() => (now = Date.now()), TICK_MS);
-
-    return () => clearInterval(timer);
-  });
-
   const here = typeof location === 'undefined' ? '' : `${location.pathname}${location.search}`;
 </script>
 
@@ -120,16 +100,8 @@
       <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
     </div>
   </section>
-{:else if opening}
-  <OpeningScreen {name} {...opening} />
 {:else}
-  <section class="loader" data-testid="boot-starting">
-    <FeegaMark size={28} />
-    <p class="name">{name}</p>
-    <div class="track" aria-hidden="true"></div>
-    <p class="phase" data-testid="boot-phase" aria-live="polite">{phase}</p>
-    <p class="elapsed" data-testid="boot-elapsed">{elapsed}</p>
-  </section>
+  <OpeningScreen {name} {...opening} />
 {/if}
 
 <style>
@@ -137,22 +109,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-  }
-
-  .loader {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    width: min(320px, 100%);
-    margin: 0 auto;
-    color: var(--sx-ink-2);
-  }
-
-  .name {
-    margin: 0;
-    color: #fff;
-    font-size: 17px;
   }
 
   .cause {
@@ -209,32 +165,6 @@
     cursor: pointer;
   }
 
-  .track {
-    position: relative;
-    width: 100%;
-    height: 4px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--sx-pill);
-  }
-
-  .track::after {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 30%;
-    border-radius: inherit;
-    background: var(--sx-accent);
-    content: '';
-    animation: slide 1.4s var(--fd-ease) infinite;
-  }
-
-  .phase {
-    min-height: 1.5em;
-    font-family: var(--sx-mono);
-    font-size: var(--sx-fs-mono);
-  }
-
-  .elapsed,
   .error-id {
     margin: 0;
     font-family: var(--sx-mono);
@@ -246,23 +176,5 @@
   .fd-pill:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-
-  @keyframes slide {
-    from {
-      transform: translateX(-100%);
-    }
-
-    to {
-      transform: translateX(340%);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .track::after {
-      animation: none;
-      width: 100%;
-      opacity: 0.4;
-    }
   }
 </style>

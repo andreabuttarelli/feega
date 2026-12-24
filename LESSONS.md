@@ -2677,3 +2677,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## `pkill -f` with a pattern that names the script ended the shell that ran it
 **Signal:** a command that stops a process by pattern returns nothing and the rest of the command line never runs (2026-12-24). **Move:** list the pids with `pgrep`, check the command of each, and kill by pid.
+
+## An old tab shows a screen the code online cannot draw
+**Signal:** a person sees a screen removed days ago, while the calls of the same tab reach the new deployment. **Cause:** two at once. Safari takes a page back from its history and disk cache without asking when it is sent `public, max-age=0, must-revalidate`. And every production build was named `0.3.0+dev`: `vercel pull` leaves `VERCEL_GIT_COMMIT_SHA` empty and `??` keeps an empty string, so SvelteKit never saw a newer build. **Move:** `curl https://oh.feega.app/_app/version.json` must change at every deploy; app pages are `private, no-store`; `fresh-build.ts` reloads once at the start and on return. A cache test needs a WebKit context with a disk cache (`launchPersistentContext`), a plain one hides it, and a response faked with `page.route` stays in memory.

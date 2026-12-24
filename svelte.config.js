@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import vercelAdapter from '@sveltejs/adapter-vercel';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+import { buildNameOf } from './scripts/build-name.js';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
-const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? '').slice(0, 12);
-const releaseName = `${pkg.version}+${commit || 'dev'}`;
+const releaseName = buildNameOf(pkg.version, process.env);
 const VERSION_POLL_MS = 60_000;
 
 /** @type {import('@sveltejs/kit').Config} */

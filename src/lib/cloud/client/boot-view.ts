@@ -39,16 +39,6 @@ export type Offer = { upgradeHref: string; computerHref: string };
 
 export type Problem = { title: string; cause: string; errorId?: string; action: ProblemAction | null; choices?: AppChoice[]; offer?: Offer };
 
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-
-export function elapsedOf(ms: number): string {
-  const seconds = Math.floor(ms / MS_PER_SECOND);
-  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
-
-  return minutes > 0 ? `${minutes} min ${seconds % SECONDS_PER_MINUTE} s` : `${seconds} s`;
-}
-
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 

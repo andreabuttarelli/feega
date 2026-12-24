@@ -12,7 +12,7 @@ const HEADLINE: Record<string, string> = {
   start: 'The project did not start.',
   share: 'The project started but never went live.',
   create: FALLBACK,
-  wake: 'The sandbox could not wake.',
+  wake: 'Your project could not wake.',
   bootstrap: FALLBACK
 };
 
