@@ -1,0 +1,148 @@
+<script lang="ts">
+  import X from '@lucide/svelte/icons/x';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { CardKind } from '../../../../packages/swipe-model/src';
+  import { choiceCard, closeChoices, pickOption } from './choices.svelte';
+
+  const SWIPE_PX = 60;
+
+  const card = $derived(choiceCard());
+  const preview = $derived(card?.preview.kind === CardKind.Choice ? card.preview : null);
+  const options = $derived(preview?.options ?? []);
+
+  let at = $state(0);
+  let from = $state<number | null>(null);
+
+  const option = $derived(options[at] ?? null);
+
+  $effect(() => {
+    void card?.id;
+    at = 0;
+  });
+
+  const step = (by: number) => (at = (at + by + options.length) % options.length);
+
+  function release(event: PointerEvent) {
+    const moved = from === null ? 0 : event.clientX - from;
+    from = null;
+    Math.abs(moved) >= SWIPE_PX && step(moved < 0 ? 1 : -1);
+  }
+
+  function keys(event: KeyboardEvent) {
+    event.key === 'ArrowRight' && step(1);
+    event.key === 'ArrowLeft' && step(-1);
+    event.key === 'Enter' && option && pickOption(option.id);
+  }
+</script>
+
+<svelte:window onkeydown={keys} />
+
+{#if preview && option}
+  <article class="choice" data-testid="choice-deck">
+    <header>
+      <h2>{preview.question}</h2>
+      <span data-testid="choice-progress">{at + 1} of {options.length}</span>
+      <button type="button" class="x" aria-label="Close" data-testid="choice-close" onclick={closeChoices}><X size={16} /></button>
+    </header>
+
+    <div class="stage" role="presentation" onpointerdown={(event) => (from = event.clientX)} onpointerup={release} onpointercancel={() => (from = null)}>
+      <img src={option.picture} alt={option.label} draggable="false" data-testid="choice-picture" />
+    </div>
+    <p class="label" data-testid="choice-label">{option.label}</p>
+
+    <div class="actions">
+      <button type="button" class="round" aria-label="Previous" data-testid="choice-prev" onclick={() => step(-1)}><ChevronLeft size={18} /></button>
+      <button type="button" class="yes" data-testid="choice-pick" onclick={() => pickOption(option.id)}>this one</button>
+      <button type="button" class="round" aria-label="Next" data-testid="choice-next" onclick={() => step(1)}><ChevronRight size={18} /></button>
+    </div>
+  </article>
+{/if}
+
+<style>
+  .choice {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    padding: 16px;
+  }
+
+  header {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  h2 {
+    margin: 0 auto 0 0;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.05em;
+  }
+
+  span {
+    color: var(--ui-text-dim, #9a9a9a);
+    font-size: 13px;
+  }
+
+  .stage {
+    display: grid;
+    flex: 1;
+    min-height: 140px;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 16px;
+    background: #111;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    user-select: none;
+  }
+
+  .label {
+    margin: 0;
+    text-align: center;
+    font-size: 14px;
+  }
+
+  .actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  button {
+    height: 44px;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .x,
+  .round {
+    display: grid;
+    width: 44px;
+    place-items: center;
+    background: #2a2a2a;
+    color: var(--ui-text, #f5f5f5);
+  }
+
+  .x {
+    width: 34px;
+    height: 34px;
+  }
+
+  .yes {
+    flex: 1;
+    background: #ff5100;
+    color: #fff;
+  }
+</style>

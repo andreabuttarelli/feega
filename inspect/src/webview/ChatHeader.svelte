@@ -71,7 +71,7 @@
       {/each}
     </button>
   {/if}
-  {#if count() > 0}<button type="button" class="stack" class:on={ui.open} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={17} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
+  {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={17} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if open && working.length}
     <div class="pop" data-testid="who-pop">
       {#each working as folder (folder.key)}

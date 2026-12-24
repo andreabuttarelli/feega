@@ -36,6 +36,7 @@ const YES: Record<CardKind, string> = {
   [CardKind.AgentWork]: 'Bring it into your code',
   [CardKind.Problem]: 'Ask the agent to fix it',
   [CardKind.Offer]: 'Yes, go ahead',
+  [CardKind.Choice]: 'This one',
   [CardKind.Outside]: 'Send'
 };
 
@@ -56,6 +57,7 @@ const FALLBACK_TITLE: Record<CardKind, string> = {
   [CardKind.AgentWork]: 'Work your agent finished',
   [CardKind.Problem]: 'Something needs fixing',
   [CardKind.Offer]: 'Your agent has a question',
+  [CardKind.Choice]: 'Pick one',
   [CardKind.Outside]: 'A message is ready'
 };
 
