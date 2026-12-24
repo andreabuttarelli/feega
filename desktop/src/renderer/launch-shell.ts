@@ -1,5 +1,7 @@
 import { el, type View } from '../../../packages/home-ui/src/dom';
 import { canvasSize, drawFeego, gridFor } from '../../../inspect/src/webview/pixel-feego';
+import { abbreviations } from '../../../inspect/src/webview/project-menu';
+import { ICON_CLOUD, ICON_FOLDER_OPEN, ICON_NEW, LOGO_FEEGA, LOGO_FIGMA, LOGO_PENPOT } from './launch-icons';
 import { Source } from '../../../packages/home-ui/src/new-project/model';
 import { NodeStatus, type RecentInfo, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
@@ -23,6 +25,10 @@ export type LaunchPorts = {
   installNode: () => void;
   checkNode: () => void;
   queueAsk: (tab: string, text: string) => void;
+  forget: (dir: string) => void;
+  switchTab: (tab: string) => void;
+  signOut: () => void;
+  newProduct: (text: string) => void;
 };
 
 type Line = { from: 'feego' | 'you'; text: string };
@@ -63,14 +69,54 @@ const bubble = (line: Line) => el('div', { class: `bubble ${line.from}`, text: l
 
 const choice = (text: string, on: () => void, hint = '') => el('button', { class: 'choice', on }, el('span', { text }), el('span', { class: 'hint', text: hint }));
 
-const designChoice = (ports: LaunchPorts) =>
-  el(
-    'div',
-    { class: 'choice design' },
-    el('span', { text: 'bring in a design' }),
-    el('button', { class: 'source', text: 'figma', on: () => ports.importDesign(Source.Figma) }),
-    el('button', { class: 'source', text: 'penpot', on: () => ports.importDesign(Source.Penpot) })
-  );
+const DAY_MS = 86_400_000;
+const RECENT_FIRST = 6;
+
+const agoOf = (at: number): string => {
+  const days = Math.floor((Date.now() - at) / DAY_MS);
+  if (days < 1) {
+    return 'today';
+  }
+  if (days === 1) {
+    return 'yesterday';
+  }
+
+  return days < 14 ? `${days} days ago` : `${Math.floor(days / 7)} weeks ago`;
+};
+
+const actionRow = (kind: 'new' | 'open', icon: string, name: string, line: string, on: () => void) =>
+  el('button', { class: `action ${kind}`, on }, el('span', { class: 'ico', html: icon }), el('span', { class: 'name', text: name }), el('span', { class: 'sub', text: line }));
+
+const chip = (logo: string, name: string, on: () => void) => el('button', { class: 'chip', on }, el('span', { class: 'logo', html: logo }), el('span', { text: name }));
+
+const designChips = (ports: LaunchPorts) =>
+  el('div', { class: 'design' }, el('span', { class: 'label', text: 'bring in a design' }), el('div', { class: 'chips' }, chip(LOGO_FIGMA, 'figma', () => ports.importDesign(Source.Figma)), chip(LOGO_PENPOT, 'penpot', () => ports.importDesign(Source.Penpot))));
+
+const forgetMenu = (event: MouseEvent, dir: string, ports: LaunchPorts) => {
+  event.preventDefault();
+  document.querySelector('.forget-menu')?.remove();
+  const menu = el('div', { class: 'forget-menu', style: `left:${event.clientX}px;top:${event.clientY}px` }, el('button', { text: 'remove from the list', on: () => (menu.remove(), ports.forget(dir)) }));
+  document.body.append(menu);
+  const away = () => (menu.remove(), document.removeEventListener('pointerdown', away, true));
+  setTimeout(() => document.addEventListener('pointerdown', away, true));
+};
+
+const recentRows = (recents: RecentInfo[], ports: LaunchPorts) => {
+  const letters = abbreviations(recents.map((recent) => recent.name));
+  const rows = recents.map((recent, at) => {
+    const row = el('button', { class: `row${recent.exists ? '' : ' gone'}`, on: () => recent.exists && ports.openDir(recent.dir) }, el('span', { class: 'ico', html: ICON_FOLDER_OPEN }), el('span', { class: 'name', text: recent.name }), el('span', { class: 'when', text: recent.exists ? agoOf(recent.at) : 'not found' }));
+    row.title = letters[at];
+    row.addEventListener('contextmenu', (event) => forgetMenu(event, recent.dir, ports));
+    if (at >= RECENT_FIRST) {
+      row.classList.add('extra');
+    }
+
+    return row;
+  });
+  const more = recents.length > RECENT_FIRST ? [el('button', { class: 'more', text: 'all projects', on: () => document.querySelector('.recents')?.classList.add('all') })] : [];
+
+  return el('div', { class: 'recents' }, ...rows, ...more);
+};
 
 const recentChoices = (recents: RecentInfo[], ports: LaunchPorts) => recents.slice(0, RECENTS_SHOWN).map((recent) => choice(recent.name, () => ports.openDir(recent.dir), 'recent'));
 
@@ -87,6 +133,24 @@ const stageOf = (title: string, line: string) => {
   drawFeego(canvas, 0, grid);
 
   return el('div', { class: 'launch-stage' }, canvas, el('div', { class: TITLE_ROW, text: title }), el('div', { class: 'launch-line', text: line }));
+};
+
+const MANY_FROM = 2;
+
+const rail = (state: ShellState, ports: LaunchPorts) => {
+  const letters = abbreviations(state.tabs.map((tab) => tab.name));
+  const tiles =
+    state.tabs.length >= MANY_FROM
+      ? state.tabs.map((tab, at) => {
+          const dot = tab.status === TabStatus.Failed ? [el('span', { class: 'dot failed' })] : [];
+
+          return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
+        })
+      : [];
+  const add = state.tabs.length >= MANY_FROM ? [el('button', { class: 'add', text: '+', title: 'open a folder', on: ports.pickFolder })] : [];
+  const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'sign in', text: state.email ? state.email[0].toUpperCase() : '', on: () => (state.email ? ports.signOut() : ports.signIn()) });
+
+  return el('nav', { class: 'launch-rail' }, el('div', { class: 'logo', html: LOGO_FEEGA }), el('div', { class: 'tiles' }, ...tiles, ...add), face);
 };
 
 const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situation, ports: LaunchPorts): HTMLElement[] => {
@@ -106,16 +170,23 @@ const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situati
   if (situation === Situation.Checking) {
     return [el('div', { class: 'bubble feego', text: 'one moment, checking that node.js is here.' })];
   }
-  const choices = [choice('open a folder', ports.pickFolder, 'a project on this computer')];
+  const lines: HTMLElement[] = [el('h2', { class: 'ask', text: 'what are we making?' })];
+  const actions = [];
   if (state.newApp) {
-    choices.push(choice('make a new app', ports.newApp));
+    actions.push(actionRow('new', ICON_NEW, 'new product', 'tell me the idea', ports.newApp));
   }
-  choices.push(designChoice(ports));
+  actions.push(actionRow('open', ICON_FOLDER_OPEN, 'open a folder', 'on this computer', ports.pickFolder));
+  lines.push(el('div', { class: 'actions' }, ...actions), designChips(ports));
+  const shown = state.recents;
+  if (shown.length > 0 || state.email) {
+    lines.push(el('div', { class: 'recent-label', text: 'recent' }));
+  }
   if (state.email) {
-    choices.push(choice('a cloud project', ports.cloud));
+    lines.push(el('button', { class: 'row', on: ports.cloud }, el('span', { class: 'ico', html: ICON_CLOUD }), el('span', { class: 'name', text: 'cloud projects' }), el('span', { class: 'when', text: 'on feega.app' })));
   }
-  choices.push(...recentChoices(state.recents, ports));
-  const lines = [el('div', { class: 'bubble feego', text: 'hi, i am feego. what do you want to open?' }), el('div', { class: 'choices' }, ...choices)];
+  if (shown.length > 0) {
+    lines.push(recentRows(shown, ports));
+  }
   if (!state.email) {
     lines.push(el('div', { class: 'quiet', text: 'signing in is optional. it adds cloud projects and sync.' }));
   }
@@ -168,6 +239,10 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
           log.append(bubble(reply));
           return;
         }
+        if (situation === Situation.Idle && state.newApp) {
+          ports.newProduct(text);
+          return;
+        }
         const reply: Line = { from: 'feego', text: 'pick a project first, then i can work on it.' };
         thread.push(reply);
         log.append(bubble(reply));
@@ -180,7 +255,7 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
       const chat = el('section', { class: 'launch-chat' }, header, el('div', { class: 'launch-scroll' }, ...sayings(state, tab, situation, ports), log), form);
       const top = el('div', { class: 'launch-top' });
 
-      return el('div', { class: 'launch' }, chat, top, stageOf(titleOf(state, tab, situation), stageLine(situation, tab)));
+      return el('div', { class: 'launch' }, rail(state, ports), chat, top, stageOf(titleOf(state, tab, situation), stageLine(situation, tab)));
     },
     patch: (root) => {
       flush(state, ports);

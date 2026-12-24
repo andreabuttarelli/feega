@@ -43,6 +43,7 @@ export function settingsStore(userData: string) {
     get: () => current,
     legacyTelemetryOff: () => telemetryOff,
     visit: (dir: string) => save({ ...current, recents: [{ dir, at: Date.now() }, ...current.recents.filter((r) => r.dir !== dir)].slice(0, MAX_RECENTS) }),
+    forget: (dir: string) => save({ ...current, recents: current.recents.filter((r) => r.dir !== dir) }),
     skip: () => save({ ...current, skipped: true }),
     unskip: () => save({ ...current, skipped: false }),
     created: () => save({ ...current, createdProject: true }),

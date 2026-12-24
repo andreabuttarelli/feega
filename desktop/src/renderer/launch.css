@@ -1,11 +1,11 @@
 html.chat-frame {
   --surface: #0e0e0e;
-  --lights: 0px;
+  --strip: 0px;
   --overlay: 0px;
 }
 
 html.chat-frame[data-platform='darwin'] {
-  --lights: 76px;
+  --strip: 28px;
 }
 
 html.chat-frame[data-platform='win32'],
@@ -14,12 +14,23 @@ html.chat-frame[data-platform='linux'] {
 }
 
 html.chat-frame.full-screen {
-  --lights: 0px;
+  --strip: 0px;
 }
 
 html.chat-frame body {
   grid-template-rows: 1fr;
   background: #0e0e0e;
+}
+
+html.chat-frame body::before {
+  content: '';
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--strip);
+  -webkit-app-region: drag;
 }
 
 html.chat-frame #bar {
@@ -29,13 +40,13 @@ html.chat-frame #bar {
 #strip {
   position: fixed;
   z-index: 20;
-  top: 0;
+  top: var(--strip);
   right: 0;
-  left: 0;
+  left: 52px;
   display: flex;
   align-items: center;
   height: 52px;
-  padding: 0 var(--overlay) 0 calc(var(--lights) + 12px);
+  padding: 0 var(--overlay) 0 12px;
   -webkit-app-region: drag;
 }
 
@@ -65,11 +76,12 @@ html.chat-frame #main.with-strip {
 
 .launch {
   display: grid;
-  grid-template-columns: minmax(360px, 560px) minmax(0, 1fr);
+  grid-template-columns: 52px minmax(360px, 560px) minmax(0, 1fr);
   grid-template-rows: 52px minmax(0, 1fr);
-  gap: 0 12px;
+  gap: 0;
   height: 100%;
-  padding: 8px;
+  box-sizing: border-box;
+  padding: calc(var(--strip) + 8px) 8px 8px 0;
   background: #0e0e0e;
   color: #f1efe9;
   font-family: 'BDO Grotesk', system-ui, sans-serif;
@@ -78,9 +90,10 @@ html.chat-frame #main.with-strip {
 .launch-chat {
   display: flex;
   flex-direction: column;
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 1 / -1;
   min-height: 0;
+  margin-right: 12px;
   overflow: hidden;
   border-radius: 26px;
   background: #141414;
@@ -91,7 +104,7 @@ html.chat-frame #main.with-strip {
   flex: none;
   align-items: center;
   height: 52px;
-  padding: 0 20px 0 calc(var(--lights) + 14px);
+  padding: 0 20px 0 22px;
   -webkit-app-region: drag;
 }
 
@@ -108,7 +121,7 @@ html.chat-frame #main.with-strip {
 }
 
 .launch-top {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
   -webkit-app-region: drag;
 }
@@ -287,7 +300,7 @@ html.chat-frame #main.with-strip {
 .launch-stage {
   display: flex;
   flex-direction: column;
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 2;
   align-items: center;
   justify-content: center;
@@ -317,4 +330,246 @@ html.chat-frame #main.with-strip {
   color: #8b877f;
   font-family: 'Fragment Mono', ui-monospace, monospace;
   font-size: 13px;
+}
+
+.launch-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  margin-top: calc(var(--strip) * -1 - 8px);
+  padding: calc(var(--strip) + 16px) 0 12px;
+}
+
+.launch-rail .logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 6px;
+}
+
+.launch-rail .tiles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.launch-rail .tile,
+.launch-rail .add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  color: #8b877f;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.launch-rail .tile.on {
+  background: #262626;
+  color: #f1efe9;
+}
+
+.launch-rail .add {
+  color: #6b675f;
+  font-size: 20px;
+  font-weight: 300;
+}
+
+.launch-rail .dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 8px;
+  height: 8px;
+  box-sizing: content-box;
+  border: 2px solid #0e0e0e;
+  border-radius: 50%;
+  background: #ff3b30;
+}
+
+.launch-rail .me {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: #262626;
+  color: #f1efe9;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.launch-rail .me.quiet {
+  background: none;
+  border: 1.5px solid #6b675f;
+}
+
+.launch .ask {
+  margin: 0 0 4px;
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+.launch .actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.launch .action,
+.launch .row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border-radius: 20px;
+  color: #f1efe9;
+  font-size: 16.5px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.launch .action {
+  min-height: 56px;
+  background: #1f1f1f;
+}
+
+.launch .action.new {
+  background: #ff5100;
+  color: #fff;
+}
+
+.launch .action .sub,
+.launch .row .when {
+  margin-left: auto;
+  color: #8b877f;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.launch .action.new .sub {
+  color: rgb(255 255 255 / 0.8);
+}
+
+.launch .ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.launch .design {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.launch .design .label,
+.launch .recent-label {
+  color: #8b877f;
+  font-size: 14px;
+}
+
+.launch .design .chips {
+  display: flex;
+  gap: 8px;
+}
+
+.launch .chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px 0 12px;
+  border-radius: 18px;
+  background: #1f1f1f;
+  color: #f1efe9;
+  font-size: 14px;
+}
+
+.launch .chip .logo {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.launch .recent-label {
+  margin-top: 28px;
+}
+
+.launch .recents {
+  display: flex;
+  flex-direction: column;
+}
+
+.launch .row {
+  min-height: 48px;
+  border-radius: 16px;
+  font-weight: 400;
+}
+
+.launch .row:hover {
+  background: #1c1c1c;
+}
+
+.launch .row.gone {
+  color: #6b675f;
+  cursor: default;
+}
+
+.launch .recents:not(.all) .row.extra {
+  display: none;
+}
+
+.launch .recents .more {
+  align-self: flex-start;
+  padding: 8px 18px;
+  color: #8b877f;
+  font-size: 14px;
+}
+
+.launch .recents.all .more {
+  display: none;
+}
+
+.launch .quiet {
+  margin-top: auto;
+}
+
+.forget-menu {
+  position: fixed;
+  z-index: 99;
+  padding: 6px;
+  border-radius: 16px;
+  background: #1c1c1c;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+.forget-menu button {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: #f1efe9;
+  font-size: 15px;
+}
+
+.forget-menu button:hover {
+  background: #262626;
 }

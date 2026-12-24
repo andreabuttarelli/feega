@@ -59,3 +59,7 @@ export const CHAT_LIGHTS = { x: 9, y: 9 };
 
 export const chatChrome = (platform: string): Record<string, unknown> =>
   platform === 'darwin' ? { trafficLightPosition: CHAT_LIGHTS } : { titleBarOverlay: { ...OVERLAY, height: CHAT_ROW_HEIGHT } };
+
+export const CHAT_STRIP = 28;
+
+export const chatTop = (platform: string, fullScreen: boolean): number => (platform === 'darwin' && !fullScreen ? CHAT_STRIP : 0);
