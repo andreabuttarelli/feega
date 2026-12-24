@@ -130,6 +130,8 @@ export async function boardFiles(stage: Stage): Promise<string> {
   return (await exec(box.id, `cd ${BOARD_DIR} && ls -R . && cat */*.txt`)).stdout;
 }
 
+export const copyStored = (projectId: string): boolean => sql(`select count(*) from storage.objects where name = (select archive_path from cloud_saved_work where project_id='${projectId}')`) === '1';
+
 export const archiveOf = (projectId: string): string => sql(`select coalesce(archive_path,'') from cloud_saved_work where project_id='${projectId}'`).trim();
 
 const autosaveRefs = (stage: Stage): string => {
@@ -197,6 +199,8 @@ export const editAndSave: Step = async (stage) => {
     withoutTickS === null && console.log(`settle probe before waiting for a reaper tick:\n${await settleProbe(stage)}`);
     const ticks = withoutTickS === null ? await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS) : 0;
     autosaveRefs(stage) !== '' && problems.length === 0 || fail([...problems, autosaveRefs(stage) === '' ? `no saved copy (private copy for a public repo, a ref on GitHub for a private one) after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}` : ''].filter(Boolean).join('; '));
+
+    copyStored(stage.projectId) || fail(`archive_path ${archiveOf(stage.projectId)} is not an object in storage`);
 
     return { note: `text, colour and board on screen and on the machine, saved on GitHub ${withoutTickS === null ? `after ${ticks} reaper ticks` : `${withoutTickS.toFixed(0)} s after the last edit, no reaper tick`}`, shot: await shot(person.page, 'j02-edit') };
   } finally {

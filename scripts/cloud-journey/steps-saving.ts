@@ -4,7 +4,7 @@ import { exec, journeyBoxes, removeAllJourneyBoxes } from './machines';
 import { templateOf } from './app';
 import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
 import { reapOnce, sandboxOf, type Stage, type Step } from './stage';
-import { archiveOf, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
+import { archiveOf, copyStored, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
 
 const OPEN_PATH = '/api/cloud/sandbox/open';
 const FETCH_WINDOW_MS = 90_000;
@@ -64,6 +64,7 @@ export const stopWhileFetchingKeepsCopy: Step = async (stage) => {
   const running = (await journeyBoxes()).filter((box) => box.status === 'running');
   running.length === 0 || fail(`after the stop while fetching ${running.length} journey machines are running: ${running.map((box) => box.name).join(', ')}`);
   const copyAfter = archiveOf(stage.projectId);
+  copyStored(stage.projectId) || fail(`archive_path ${copyAfter} is not an object in storage`);
   copyAfter === copyBefore || fail(`the saved copy was ${copyBefore} before the stop while fetching and "${copyAfter}" after`);
 
   const { person, heading } = await openedAgain(stage);
@@ -99,6 +100,7 @@ export const publicStopLeavesNoRefs: Step = async (stage) => {
   const refs = feegaRefsOf(stage);
   refs === '' || fail(`after a normal stop the fake GitHub holds ${refs.split('\n').length} Feega refs: ${refs.slice(0, 200)}`);
   archiveOf(stage.projectId) || fail('no private copy after the stop');
+  copyStored(stage.projectId) || fail(`archive_path ${archiveOf(stage.projectId)} is not an object in storage after the stop`);
 
   await removeAllJourneyBoxes();
   const again = await openedAgain(stage);

@@ -128,10 +128,10 @@ export async function seenAfter(page: Page, startedMs: number, ready: Locator = 
   const editorAtMs = Date.now();
   let loadingAtMs: number | null = null;
   let loadingEndMs: number | null = null;
-  while (Date.now() - editorAtMs < LIVE_TIMEOUT_MS && loadingEndMs === null) {
+  while (Date.now() - editorAtMs < LIVE_TIMEOUT_MS) {
     const showing = (await page.getByTestId('preview-loading').count().catch(() => 0)) > 0;
     showing && loadingAtMs === null && (loadingAtMs = Date.now());
-    !showing && loadingAtMs !== null && (loadingEndMs = Date.now());
+    !showing && loadingAtMs !== null && loadingEndMs === null && (loadingEndMs = Date.now());
     const frame = livePage(page);
     const live = frame ? await frame.locator('h1').first().isVisible().catch(() => false) : false;
     if (live && !showing) {
