@@ -68,8 +68,15 @@ async function sampleBar(page: Page, startedMs: number): Promise<Bar | null> {
   return { at: Date.now() - startedMs, value, label };
 }
 
+const CLOUD_API = '/api/cloud/sandbox/';
+
 export async function watchOpening(page: Page, projectId: string): Promise<Opening> {
   const startedMs = Date.now();
+  const calls: string[] = [];
+  page.on('response', async (response) => {
+    const path = new URL(response.url()).pathname;
+    path.startsWith(CLOUD_API) && !path.endsWith('/status') && calls.push(`${response.request().method()} ${path} ${response.status()} ${(await response.text().catch(() => '')).slice(0, 160)}`);
+  });
   await page.goto(projectPageUrl(projectId));
   const bars: Bar[] = [];
   while (!inEditor(page) && Date.now() - startedMs < EDITOR_TIMEOUT_MS) {
@@ -82,7 +89,7 @@ export async function watchOpening(page: Page, projectId: string): Promise<Openi
     await sleep(SAMPLE_MS);
   }
   if (!inEditor(page)) {
-    throw new Error(`no editor after ${EDITOR_TIMEOUT_MS / 1000} s, page shows: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}`);
+    throw new Error(`no editor after ${EDITOR_TIMEOUT_MS / 1000} s, page shows: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}; calls: ${calls.slice(-6).join(' | ') || 'none'}`);
   }
 
   return { bars, seconds: (Date.now() - startedMs) / 1000, startedMs };

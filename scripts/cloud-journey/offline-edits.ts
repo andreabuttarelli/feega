@@ -14,6 +14,7 @@ const DESKTOP_SIZE = { width: 1440, height: 900 };
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const projectSource = (state: OfflineState): Source => ({
+  changes: () => diffOf(state),
   count: async (pattern) => {
     try {
       return execFileSync('grep', ['-rhoE', pattern, ...SOURCE_DIRS], { cwd: state.project, encoding: 'utf8', env: { ...process.env, PATH: TOOL_PATH } }).split('\n').filter(Boolean).length;

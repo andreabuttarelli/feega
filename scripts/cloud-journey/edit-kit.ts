@@ -16,7 +16,7 @@ const ANSWER_BUTTON: Record<Answer, string> = {
   [Answer.ElementOnly]: '[data-action=preview-element], [data-testid=phone-asking-here]'
 };
 
-export type Source = { count: (pattern: string) => Promise<number> };
+export type Source = { count: (pattern: string) => Promise<number>; changes?: () => string };
 
 export type Expect = { pattern: string; min: number; max: number };
 
@@ -131,6 +131,7 @@ export async function tryEdit(page: Page, pointer: Pointer, source: Source, edit
   try {
     await edit.run(page, pointer);
     process.env.EDIT_TRACE && console.log(`TRACE after ${edit.name}: ${(await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 700)}`);
+    process.env.EDIT_TRACE && source.changes && console.log(`TRACE source after ${edit.name}:\n${source.changes()}`);
     const blank = await pageIsBlank(page);
     const waiting = await stillWaiting(page);
     const there = await holds(source, edit.expect);
