@@ -2,7 +2,7 @@ import { chromium, devices, webkit, type Browser, type BrowserContext, type Loca
 import { join } from 'node:path';
 import type { Cookie } from './person';
 import { Port, SHOTS, urlOf } from './paths';
-import { tracePage } from './page-trace';
+import { pageReport, tracePage } from './page-trace';
 
 export enum Device {
   Desktop = 'desktop',
@@ -71,13 +71,21 @@ async function sampleBar(page: Page, startedMs: number): Promise<Bar | null> {
 }
 
 const CLOUD_API = '/api/cloud/sandbox/';
+const STATUS_SHOWN = 2;
+
+const callsShown = (calls: string[]): string => {
+  const others = calls.filter((call) => !call.includes(' status '));
+  const statuses = calls.filter((call) => call.includes(' status '));
+
+  return [...others, ...statuses.slice(0, 1), ...statuses.slice(-STATUS_SHOWN)].join(' | ') || 'none';
+};
 
 export async function watchOpening(page: Page, projectId: string): Promise<Opening> {
   const startedMs = Date.now();
   const calls: string[] = [];
   page.on('response', async (response) => {
     const path = new URL(response.url()).pathname;
-    path.startsWith(CLOUD_API) && calls.push(`${response.request().method()} ${path} ${response.status()} ${(await response.text().catch(() => '')).slice(0, 120)}`);
+    path.startsWith(CLOUD_API) && calls.push(`${((Date.now() - startedMs) / 1000).toFixed(1)}s ${response.request().method()} ${path.replace(CLOUD_API, '')} ${response.status()} ${(await response.text().catch(() => '')).slice(0, 120)}`);
   });
   await page.goto(projectPageUrl(projectId));
   const bars: Bar[] = [];
@@ -91,7 +99,7 @@ export async function watchOpening(page: Page, projectId: string): Promise<Openi
     await sleep(SAMPLE_MS);
   }
   if (!inEditor(page)) {
-    throw new Error(`no editor after ${EDITOR_TIMEOUT_MS / 1000} s, page shows: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}; calls: ${calls.slice(-8).join(' | ') || 'none'}`);
+    throw new Error(`no editor after ${EDITOR_TIMEOUT_MS / 1000} s, page shows: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}; calls: ${callsShown(calls)}; ${await pageReport(page)}`);
   }
 
   return { bars, seconds: (Date.now() - startedMs) / 1000, startedMs };
