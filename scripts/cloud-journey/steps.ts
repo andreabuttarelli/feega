@@ -149,7 +149,23 @@ const expectedUsd = async (stage: Stage): Promise<number> => {
   return ((await runSeconds(box.id)) / SECONDS_PER_HOUR) * VM_USD_PER_HOUR;
 };
 
+async function openThenLeave(stage: Stage): Promise<void> {
+  const serving = ['running', 'warning'].includes(sandboxOf(stage.projectId)?.state ?? '');
+  if (serving) {
+    return;
+  }
+
+  const person = await visit(Device.Desktop, stage.api.cookies);
+  try {
+    await watchOpening(person.page, stage.projectId);
+    await editorReady(person.page);
+  } finally {
+    await person.close();
+  }
+}
+
 export const leave: Step = async (stage) => {
+  await openThenLeave(stage);
   const leftAtMs = Date.now();
   const ticks = await reapOnProductionSchedule(() => sandboxOf(stage.projectId)?.state === 'stopped', STOP_TIMEOUT_MS);
   const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
