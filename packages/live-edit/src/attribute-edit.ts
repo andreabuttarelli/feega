@@ -27,6 +27,14 @@ function isLiteral(attribute: Attribute): boolean {
   return attribute.delimiter !== Delimiter.Brace || PLAIN_LITERAL.test(attribute.value ?? '');
 }
 
+const IDENTIFIER = /^\s*([A-Za-z_$][\w$]*)\s*$/;
+
+function isImportedName(text: string, attribute: Attribute): boolean {
+  const name = attribute.delimiter === Delimiter.Brace ? attribute.value?.match(IDENTIFIER)?.[1] : undefined;
+
+  return name !== undefined && new RegExp(`import\\s+${name.replace(/\$/g, '\\$')}\\s+from\\s`).test(text);
+}
+
 function withoutAttributes(text: string, start: number, names: string[]): string {
   return names.reduce((current, name) => named(attributesOf(current, start), name).reduceRight(removeAttribute, current), text);
 }
@@ -44,7 +52,7 @@ export async function attributeWrite(read: ReadFile, at: LiveAt, name: string, v
   if (text === null || start < 0 || text[start] !== '<' || !tagNameAt(text, start)) {
     return { ok: false, reason: `${at.file}:${at.line}: ${UNTRACKED_ELEMENT}`, at };
   }
-  if (!named(attributesOf(text, start), name).every(isLiteral)) {
+  if (!named(attributesOf(text, start), name).every((attribute) => isLiteral(attribute) || (name === IMAGE_SOURCE && isImportedName(text, attribute)))) {
     return { ok: false, reason: `${name} comes from an expression: edit it where it is declared`, at };
   }
   if (name !== IMAGE_SOURCE) {

@@ -996,13 +996,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function writeHistory() {
-    await platform.store(Stored.History, edits.snapshot());
-    await postSession();
-    await post({ kind: ToView.Ignored, entries: await ignoredProblems(root) });
-    await ledger.shotsLoaded;
+    await ledger.shotsLoaded.catch(() => undefined);
     lastRows = edits.history().map((change) => ({ ...change, ...reviewed(change), project: app ?? undefined, by: ledger.authors.get(change.id), agent: change.prop === AGENT_PROP }));
     const reached = reaches();
     await post({ kind: ToView.History, changes: lastRows, canUndo: reached.some((r) => r.undo !== null), canRedo: reached.some((r) => r.redo !== null) });
+    await Promise.allSettled([platform.store(Stored.History, edits.snapshot()), postSession(), ignoredProblems(root).then((entries) => post({ kind: ToView.Ignored, entries }))]);
   }
 
   async function editDetails(out: Written & { ok: true }, ask: EditAsk | null, replay: Replay): Promise<EditDetails> {
