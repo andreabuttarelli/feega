@@ -2876,7 +2876,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.DesignsFile]: (m) => designs.file(m.file),
     [ToHost.DesignsPictures]: (m) => designs.pictures(m.file, m.ids),
     [ToHost.FigmaConnect]: figma.connect,
-    [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
+    [ToHost.FigmaDiff]: (m) => figma.diff(m.file, m.ids),
     [ToHost.FigmaImportPaste]: (m) => figma.paste(m.html),
     [ToHost.FigmaImportFile]: (m) => figma.file(m.base64),
     [ToHost.FigmaImportPictures]: (m) => figma.pictures(m.files),

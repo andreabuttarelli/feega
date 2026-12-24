@@ -8,7 +8,8 @@ export enum EditorMode {
   DesignSystem = 'design-system',
   Data = 'data',
   Cms = 'cms',
-  Changes = 'changes'
+  Changes = 'changes',
+  Designs = 'designs'
 }
 
 export const DEFAULT_EDITOR_MODE = EditorMode.Design;
@@ -24,7 +25,8 @@ export enum SwitchMode {
   DesignSystem = 'design-system',
   Data = 'data',
   Cms = 'cms',
-  Changes = 'changes'
+  Changes = 'changes',
+  Designs = 'designs'
 }
 
 export enum RailIcon {
@@ -34,7 +36,8 @@ export enum RailIcon {
   DesignSystem = 'design-system',
   Data = 'data',
   Cms = 'cms',
-  Changes = 'changes'
+  Changes = 'changes',
+  Designs = 'designs'
 }
 
 export enum LeftPanel {
@@ -57,7 +60,8 @@ export enum Centre {
   Page = 'page',
   Cms = 'cms',
   Data = 'data',
-  DesignSystem = 'design-system'
+  DesignSystem = 'design-system',
+  Designs = 'designs'
 }
 
 export enum ViewRole {
@@ -92,13 +96,14 @@ export const MODES: Record<SwitchMode, ModeSpec> = {
   [SwitchMode.Data]: { topBar: TopBar.Git, where: [WhereField.Collection], label: 'Data', icon: RailIcon.Data, lands: ViewKind.Editor, left: LeftPanel.Tables, centre: Centre.Data, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], boards: false, released: true },
   [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Entry], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], boards: false, released: false },
   [SwitchMode.Changes]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Changes', icon: RailIcon.Changes, lands: ViewKind.Editor, left: LeftPanel.Changes, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], boards: false, released: false }
+  [SwitchMode.Designs]: { topBar: TopBar.Git, where: [], label: 'Designs', icon: RailIcon.Designs, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.Designs, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], boards: false, released: false }
 };
 
 export const SWITCH_LABEL: Record<SwitchMode, string> = Object.fromEntries(Object.entries(MODES).map(([mode, spec]) => [mode, spec.label])) as Record<SwitchMode, string>;
 
 export const SWITCH_SHOWN: SwitchMode[] = Object.values(SwitchMode).filter((mode) => MODES[mode].released);
 
-const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.DesignSystem]: SwitchMode.DesignSystem, [EditorMode.Flows]: SwitchMode.Flows, [EditorMode.Boards]: SwitchMode.Boards, [EditorMode.Data]: SwitchMode.Data, [EditorMode.Cms]: SwitchMode.Cms, [EditorMode.Changes]: SwitchMode.Changes };
+const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.DesignSystem]: SwitchMode.DesignSystem, [EditorMode.Flows]: SwitchMode.Flows, [EditorMode.Boards]: SwitchMode.Boards, [EditorMode.Data]: SwitchMode.Data, [EditorMode.Cms]: SwitchMode.Cms, [EditorMode.Changes]: SwitchMode.Changes, [EditorMode.Designs]: SwitchMode.Designs };
 
 export const showsBoard = (mode: EditorMode): boolean => MODES[switchOf(mode)].boards;
 
@@ -106,7 +111,7 @@ export const boardUpAt = (mode: EditorMode, open: string | null): boolean => ope
 
 export const switchOf = (mode: EditorMode): SwitchMode => SWITCH_OF[mode];
 
-export const EDITOR_OF: Record<SwitchMode, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.DesignSystem]: EditorMode.DesignSystem, [SwitchMode.Flows]: EditorMode.Flows, [SwitchMode.Boards]: EditorMode.Boards, [SwitchMode.Data]: EditorMode.Data, [SwitchMode.Cms]: EditorMode.Cms, [SwitchMode.Changes]: EditorMode.Changes };
+export const EDITOR_OF: Record<SwitchMode, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.DesignSystem]: EditorMode.DesignSystem, [SwitchMode.Flows]: EditorMode.Flows, [SwitchMode.Boards]: EditorMode.Boards, [SwitchMode.Data]: EditorMode.Data, [SwitchMode.Cms]: EditorMode.Cms, [SwitchMode.Changes]: EditorMode.Changes, [SwitchMode.Designs]: EditorMode.Designs };
 
 const MODE_AFTER_VIEW: Record<ViewKind, (mode: EditorMode, paged: boolean) => EditorMode> = {
   [ViewKind.Editor]: (mode) => (mode === EditorMode.Flows ? EditorMode.Design : mode),

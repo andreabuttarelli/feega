@@ -142,7 +142,7 @@ import type { PhoneFileReply } from './host/phone/phone-file';
 import type { AppShell } from './app-shell';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
-export type DesignsAnswer = { files?: { key: string; name: string; thumbnail: string | null; modified: string | null }[]; detail?: { key: string; name: string; version: string | null; pages: { id: string; name: string; frames: { id: string; name: string }[] }[]; components: { id: string; name: string }[] }; pictures?: Record<string, string | null>; error?: string };
+export type DesignsAnswer = { files?: { key: string; name: string; thumbnail: string | null; modified: string | null }[]; detail?: { key: string; name: string; version: string | null; pages: { id: string; name: string; frames: { id: string; name: string }[] }[]; components: { id: string; name: string }[] }; pictures?: Record<string, string | null>; file?: string; error?: string };
 
 export enum IconSource {
   Library = 'library',
@@ -1290,7 +1290,7 @@ export type HostMessage =
   | { kind: ToHost.DesignsFile; file: string }
   | { kind: ToHost.DesignsPictures; file: string; ids: string[] }
   | { kind: ToHost.FigmaConnect }
-  | { kind: ToHost.FigmaDiff; file: string }
+  | { kind: ToHost.FigmaDiff; file: string; ids?: string[] }
   | { kind: ToHost.FigmaImportPaste; html: string }
   | { kind: ToHost.FigmaImportFile; base64: string }
   | { kind: ToHost.FigmaImportPictures; files: { name: string; base64: string }[] }

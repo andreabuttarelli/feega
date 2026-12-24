@@ -29,7 +29,7 @@ export type FigmaApi = {
   status: () => Promise<FigmaStatus>;
   connect: () => Promise<{ redirectUrl: string }>;
   tokens: (file: string) => Promise<ImportedTokens>;
-  components?: (file: string) => Promise<ImportedComponents>;
+  components?: (file: string, ids?: string[]) => Promise<ImportedComponents>;
   files?: (project: string) => Promise<{ files: NonNullable<DesignsAnswer['files']> }>;
   file?: (file: string) => Promise<NonNullable<DesignsAnswer['detail']>>;
   pictures?: (file: string, ids: string[]) => Promise<{ pictures: NonNullable<DesignsAnswer['pictures']> }>;
@@ -187,14 +187,14 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, ans
     await shown(diffView());
   }
 
-  async function diff(file: string): Promise<void> {
+  async function diff(file: string, ids?: string[]): Promise<void> {
     if (!api) {
       return;
     }
     try {
       const imported = await api.tokens(file);
       const parts = api.components;
-      await present(DesignTool.Figma, imported.tokens, parts ? async () => figmaSource(await parts(file)) : null, imported.note);
+      await present(DesignTool.Figma, imported.tokens, parts ? async () => figmaSource(await parts(file, ids)) : null, imported.note);
     } catch (error) {
       const message = (error as Error).message;
       if (message === Failure.NotConnected) {

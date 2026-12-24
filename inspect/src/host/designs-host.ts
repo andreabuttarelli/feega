@@ -21,6 +21,6 @@ export function designsHost({ api, post }: Deps) {
   return {
     files: (project: string) => answer(async (one) => ({ files: (await one.files?.(project))?.files ?? [] })),
     file: (file: string) => answer(async (one) => ({ detail: await one.file?.(file) })),
-    pictures: (file: string, ids: string[]) => answer(async (one) => ({ pictures: (await one.pictures?.(file, ids))?.pictures ?? {} }))
+    pictures: (file: string, ids: string[]) => answer(async (one) => ({ file, pictures: (await one.pictures?.(file, ids))?.pictures ?? {} }))
   };
 }
