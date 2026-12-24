@@ -309,7 +309,7 @@ describe('the reaper', () => {
       world.clock.nowMs = NOW + ageMs;
       world.provider.boxes.get(name)!.deadlineMs = NOW + ageMs + 3_600_000;
       const row = (await world.store.byProject(PROJECT))!;
-      await world.store.patch(row.id, [row.state], { deadlineAtMs: NOW + ageMs + 3_600_000 });
+      await world.store.patch(row.id, [row.state], { startedAtMs: NOW + ageMs, deadlineAtMs: NOW + ageMs + 3_600_000 });
 
       return { world, name, second };
     };
@@ -895,5 +895,26 @@ describe('a ghost of a reused machine', () => {
 
     const booked = (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === 'reused')!;
     expect(booked).toMatchObject({ stoppedAtMs: NOW - 60 * MINUTE, durationMs: 40 * MINUTE });
+  });
+});
+
+describe('a tick that lands while a machine is being made', () => {
+  it.each([RunState.Missing, RunState.Stopped])('leaves the row alone while the provider still says %s', async (seen) => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.view = async (name) => ({ name, state: seen, sessionId: null, deadlineMs: null });
+    world.clock.nowMs = NOW + MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Installing);
+  });
+
+  it('closes it once it is older than a boot that stalled', async () => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.kill(nameOf(ORG, PROJECT));
+    world.clock.nowMs = NOW + 2 * MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(1);
   });
 });

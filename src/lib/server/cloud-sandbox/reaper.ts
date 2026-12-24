@@ -1,7 +1,7 @@
 import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, CAP_GRACE_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, BOOT_STALL_MS, CAP_GRACE_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { bookSession } from './cost';
 import { NotReady, type SandboxRow, type SessionRecord } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
@@ -12,7 +12,7 @@ import { Alert, tell } from './backstop';
 import { Holder, holderOf } from './saved-proof';
 import { DUE, Due, lastLifeOf, startOf } from './due';
 import { ranInMs } from './time-ran';
-import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
+import { carriedOver, StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number; shares: number };
@@ -49,8 +49,10 @@ const SERVING: ReadonlySet<SandboxState> = new Set([SandboxState.Running, Sandbo
 
 type Case = { row: SandboxRow; view: ProviderView; nowMs: number; overCap: boolean };
 
+const beingMade = (row: SandboxRow, nowMs: number): boolean => BUILDING.has(row.state) && nowMs - startOf(row) <= BOOT_STALL_MS;
+
 const RULES: { when: (input: Case) => boolean; verdict: Verdict }[] = [
-  { when: ({ view }) => GONE.has(view.state), verdict: Verdict.Close },
+  { when: ({ row, view, nowMs }) => GONE.has(view.state) && !beingMade(row, nowMs), verdict: Verdict.Close },
   { when: ({ row, nowMs }) => BUILDING.has(row.state) && nowMs - startOf(row) > STUCK_MS, verdict: Verdict.Fail },
   { when: ({ row, nowMs }) => DUE[Due.Expired](row, nowMs), verdict: Verdict.Expire },
   { when: ({ row, nowMs }) => DUE[Due.Overdue](row, nowMs), verdict: Verdict.Overdue },
@@ -242,7 +244,9 @@ async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: stri
     return { second: false, proven: false };
   }
 
-  return { second: true, proven: holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None };
+  const workKept = holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None;
+
+  return { second: true, proven: workKept && (await carriedOver(deps, owner.providerName)) };
 }
 
 async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number, inTime: InTime): Promise<void> {

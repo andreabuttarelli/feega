@@ -49,7 +49,7 @@
 
   const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, settled, tryingAgain: tryingAgain || waitsToReopen, gaveUp, phaseMs: now - phaseSince, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
   const savedView = $derived(savedViewOf(status.saved ?? null, { nowMs: now, member: data.member }));
-  const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: status.saved?.allowUrl ?? 'https://github.com/settings/installations', [BarAction.Retry]: '', [BarAction.Download]: '' };
+  const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: status.saved?.allowUrl ?? 'https://github.com/settings/installations', [BarAction.Retry]: '', [BarAction.Download]: '', [BarAction.Meant]: '' };
 
   async function barClick(action: BarAction) {
     if (action === BarAction.Download) {
@@ -62,8 +62,8 @@
     if (action === BarAction.Allow) {
       await post('asked').catch(() => null);
     }
-    if (action === BarAction.Retry) {
-      await post('save');
+    if (action === BarAction.Retry || action === BarAction.Meant) {
+      await post('save', data.project, { [action]: true });
       await poll();
       return;
     }
@@ -150,7 +150,7 @@
     }
 
     entered = { href, atMs: Date.now() };
-    location.replace(href);
+    location.replace(`${href}${location.hash}`);
   }
 
   const EDITOR_LOADER = 'opening the editor';

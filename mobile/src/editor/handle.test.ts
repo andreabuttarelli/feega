@@ -14,7 +14,9 @@ function ports() {
     share: (url) => seen.push(`share:${url}`),
     outside: (url) => seen.push(`outside:${url}`),
     statusBar: (style) => seen.push(`bar:${style}`),
-    purchase: () => seen.push('purchase')
+    purchase: () => seen.push('purchase'),
+    sessionEnded: (back) => seen.push(`ended:${back}`),
+    leaveAsked: () => seen.push('asked')
   };
 
   return { seen, port };
@@ -36,6 +38,8 @@ describe('the editor talks to the app', () => {
     expect(say({ type: 'feega:open-external', url: 'https://docs.feega.app' })).toEqual(['outside:https://docs.feega.app']);
     expect(say({ type: 'feega:status-bar', style: StatusBar.Dark })).toEqual(['bar:dark']);
     expect(say({ type: 'feega:purchase' })).toEqual(['purchase']);
+    expect(say({ type: 'feega:session-ended', back: 'p=home' })).toEqual(['ended:p=home']);
+    expect(say({ type: 'feega:leave-asked' })).toEqual(['asked']);
   });
 
   it('ignores a page that is not ours', () => {

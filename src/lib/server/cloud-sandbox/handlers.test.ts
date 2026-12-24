@@ -35,7 +35,7 @@ import { COPY_TTL_MS, memoryCopies } from './copy';
 import { askedHandler, copyHandler, leaveHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
-import { WipPlace } from './visibility';
+import { Visibility, WipPlace } from './visibility';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -112,7 +112,7 @@ describe('the status the page reads about saving', () => {
     await openHandler(call, { project: PROJECT });
     provider.setStage(nameOf(ORG, PROJECT), 'ready');
     await statusHandler(call, { project: PROJECT });
-    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: { ...freshAutosave(null, NOW), failures: 3 }, ref: 'r', lastSha: 'c0de0001', held: [], lastError: 'no-write', visible: { branch: 'feega/x', sha: 'c0de0002', pullUrl: null }, copy: { path: 'p', expiresAtMs: NOW + 1000 } });
+    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: { ...freshAutosave('tree', NOW), failures: 3 }, ref: 'r', lastSha: 'c0de0001', held: [], lastError: 'no-write', visible: { branch: 'feega/x', sha: 'c0de0002', pullUrl: null }, copy: { path: 'p', expiresAtMs: NOW + 1000 } });
 
     const body = await (await statusHandler(call, { project: PROJECT })).json();
 
@@ -228,6 +228,18 @@ describe('the editor save and pull request buttons', () => {
 
     expect(answer.status).toBe(200);
     expect(body).toMatchObject({ ok: true, branch: expect.stringMatching(/^feega\/shop-/), branchUrl: expect.stringContaining('https://github.com/acme/shop/tree/feega/shop-'), pullUrl: null });
+  });
+
+  it('pushes nothing on a retry of a public repository: the work goes to the private copy', async () => {
+    const { gh, deps } = await running();
+    const github = deps.github!;
+    deps.github = async (orgId) => ({ ...(await github(orgId))!, visibility: async () => Visibility.Public });
+    deps.copies = memoryCopies();
+
+    expect(await (await saveHandler(call, { project: PROJECT, retry: true })).json()).toEqual({ ok: true });
+
+    expect([...gh.refs.keys()]).toEqual([]);
+    expect((await deps.saved!.get(PROJECT))!.copy).toBeTruthy();
   });
 
   it('opens a pull request when asked', async () => {
@@ -551,7 +563,7 @@ describe('telling the person at open that Feega cannot save here', () => {
 
   it('says saved with Feega, and why on hover, when a public repo keeps its work in the private copy', async () => {
     const { store } = await opened(['acme']);
-    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW), wip: WipPlace.PrivateCopy });
+    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW), autosave: freshAutosave('tree', NOW), wip: WipPlace.PrivateCopy });
 
     const body = await (await statusHandler(callOf(['acme']), { project: PROJECT })).json();
 

@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { factsOf, usualOf, InstallPhase } from './opening-steps';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
+import { storeFailure, parseFailure, ADAPTER_DIR, BROWSERS_DIR, OpenKind, lockfilesMadeScript, openingProbe, recordScript, usualScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -808,6 +808,7 @@ describe('the unsaved changes probe against a real folder', () => {
     mkdirSync(join(dir, 'app', 'node_modules', 'x'), { recursive: true });
     writeFileSync(join(dir, '.feega-baseline'), '');
     utimesSync(join(dir, '.feega-baseline'), AFTER, AFTER);
+    writeFileSync(join(dir, '.feega-files'), '');
 
     return dir;
   };
@@ -840,6 +841,14 @@ describe('the unsaved changes probe against a real folder', () => {
     expect(count(dir)).toBe(0);
   });
 
+  it('is zero while the files are not fetched: there is no work yet', () => {
+    const dir = world();
+    rmSync(join(dir, '.feega-baseline'));
+    rmSync(join(dir, '.feega-files'));
+
+    expect(count(dir)).toBe(0);
+  });
+
   it('cannot tell without a baseline, so it protects the work', () => {
     const dir = world();
     rmSync(join(dir, '.feega-baseline'));
@@ -858,5 +867,16 @@ describe('the unsaved changes probe against a real folder', () => {
     const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9' });
 
     expect(script.indexOf('.feega-machine-made')).toBeGreaterThan(script.indexOf('nohup node'));
+  });
+});
+
+describe('the reason of a failed start, as the row keeps it', () => {
+  const COLUMN_LIMIT = Number(/failed_stage text check \(char_length\(failed_stage\) <= (\d+)\)/.exec(readFileSync('supabase/migrations/20261205120000_cloud_sandboxes.sql', 'utf8'))![1]);
+
+  it('always fits the column, and still names the step', () => {
+    const stored = storeFailure({ stage: 'start', reason: `feega: ${'Cannot find module '.repeat(20)}` });
+
+    expect(stored.length).toBeLessThanOrEqual(COLUMN_LIMIT);
+    expect(parseFailure(stored)).toMatchObject({ stage: 'start', reason: expect.stringContaining('Cannot find module') });
   });
 });

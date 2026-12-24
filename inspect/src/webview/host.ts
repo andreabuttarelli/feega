@@ -2,7 +2,7 @@ import { SOCKET_PATH, ToHost, type HostMessage, type ViewMessage } from '../mess
 import { plain } from './plain';
 import { HostKind } from './views';
 import { activityAnnouncer } from './activity';
-import { Sent, reconnectingLink, type Receipts } from './socket-link';
+import { Sent, reconnectingLink, type LinkState, type Receipts } from './socket-link';
 import { EDIT_ANSWERED, isTracked, type Receipt } from '../edit-receipts';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 import { requester } from './host-request';
@@ -24,7 +24,9 @@ function postMessageLink(post: (message: HostMessage) => void): Link {
   };
 }
 
-const endedHandlers: (() => void)[] = [];
+export type SocketLink = Link & { hurry: () => void; end: () => void; waiting: () => HostMessage[] };
+
+const stateHandlers: Partial<Record<LinkState, () => void>>[] = [];
 
 const RECEIPTS: Receipts<HostMessage, ViewMessage> = {
   idOf: (message) => (isTracked(message) ? crypto.randomUUID() : null),
@@ -36,7 +38,7 @@ const RECEIPTS: Receipts<HostMessage, ViewMessage> = {
   }
 };
 
-function socketLink(): Link {
+function socketLink(): SocketLink {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
 
   const link = reconnectingLink<HostMessage, ViewMessage>({
@@ -50,7 +52,7 @@ function socketLink(): Link {
     after: (run, ms) => void setTimeout(run, ms),
     onState: (state) => {
       document.body.setAttribute('data-host', state);
-      state === 'ended' && endedHandlers.forEach((handle) => handle());
+      stateHandlers.forEach((handlers) => handlers[state]?.());
     }
   });
   window.addEventListener('online', link.hurry);
@@ -74,7 +76,7 @@ export const inCloud = !inVscode && embedderOf(window) !== null;
 
 export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostKind.Desktop : HostKind.Browser;
 
-export const onSessionEnded = (handle: () => void) => void endedHandlers.push(handle);
+export const onLinkState = (handlers: Partial<Record<LinkState, () => void>>) => void stateHandlers.push(handlers);
 
 function linkOf(): Link {
   if (!inVscode) {
@@ -85,7 +87,7 @@ function linkOf(): Link {
   return postMessageLink((message) => api.postMessage(plain(message)));
 }
 
-const link = linkOf();
+export const link = linkOf();
 
 const announce = activityAnnouncer({ post: (signal) => window.parent !== window && window.parent.postMessage({ feega: signal }, '*'), now: Date.now });
 

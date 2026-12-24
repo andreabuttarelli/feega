@@ -1,0 +1,50 @@
+import { APP_DIR, BASELINE_FILE, ENV_EXAMPLES, MACHINE_MADE_FILE, PRIVATE_FILE, PRIVATE_LIST, filesGuard } from './bootstrap';
+import type { Run } from './collect';
+import { readBase64 } from './copy';
+import { FEEGA_DIR, findPrunes } from '../../../../packages/carry-on/src/project-paths';
+
+export type Private = { list: string; bytes: Uint8Array | null };
+
+const PRIVATE_DIRS = ['chats', 'attachments', 'talks'];
+const MAX_PRIVATE_BYTES = 40_000_000;
+const NOTHING = '0';
+const MISSED = 'missed';
+
+const listScript = (): string => {
+  const dirs = PRIVATE_DIRS.map((dir) => `-path '*/${FEEGA_DIR}/${dir}/*'`).join(' -o ');
+  const examples = ENV_EXAMPLES.map((name) => `! -name '${name}'`).join(' ');
+
+  return [
+    `cd ${APP_DIR}`,
+    `: > ${PRIVATE_LIST}`,
+    `${filesGuard()} || { echo ${NOTHING}; exit 0; }`,
+    `{ find . -name node_modules -prune -o -type f \\( ${dirs} \\) -print; find . \\( ${findPrunes('.')} \\) -prune -o -type f \\( -name '.env' -o -name '.env.*' \\) ${examples} -newer ${BASELINE_FILE} -print; } | sed 's|^[.]/||' | sort -u | while IFS= read -r file; do`,
+    `  grep -qxF "$(git hash-object "$file") $file" ${MACHINE_MADE_FILE} 2>/dev/null || echo "$(stat -c %s "$file") $file"`,
+    `done > ${PRIVATE_LIST}`,
+    `[ -s ${PRIVATE_LIST} ] || { echo ${NOTHING}; exit 0; }`,
+    `cut -d' ' -f2- ${PRIVATE_LIST} | tar czf ${PRIVATE_FILE} -T - || exit 1`,
+    `stat -c %s ${PRIVATE_FILE}`
+  ].join('\n');
+};
+
+export async function privateOf(run: Run): Promise<Private | null> {
+  const size = Number((await run(listScript())).trim() || NaN);
+  if (!Number.isFinite(size) || size > MAX_PRIVATE_BYTES) {
+    return null;
+  }
+
+  const list = await run(`cat ${PRIVATE_LIST}`);
+  const bytes = size === 0 ? null : Buffer.from(await readBase64(run, PRIVATE_FILE), 'base64');
+  await run(`rm -f ${PRIVATE_FILE}`);
+
+  return bytes === null || bytes.length === size ? { list, bytes } : null;
+}
+
+export const carriedProbe = (): string =>
+  [
+    `cd ${APP_DIR}`,
+    `[ -f ${PRIVATE_LIST} ] || { echo ${MISSED}; exit 0; }`,
+    `while IFS=' ' read -r size file; do [ -f "$file" ] && [ "$(stat -c %s "$file")" -ge "$size" ] || echo ${MISSED}; done < ${PRIVATE_LIST} | head -n 1`
+  ].join('\n');
+
+export const carriedAll = (stdout: string): boolean => stdout.trim() !== MISSED;

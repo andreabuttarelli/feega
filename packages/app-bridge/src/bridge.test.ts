@@ -12,6 +12,7 @@ describe('messages from the editor', () => {
     expect(parseWebMessage('{"type":"feega:open-external","url":"https://docs.feega.app/x"}')).toEqual({ type: WebKind.Outside, url: 'https://docs.feega.app/x' });
     expect(parseWebMessage('{"type":"feega:status-bar","style":"dark"}')).toEqual({ type: WebKind.StatusBar, style: StatusBar.Dark });
     expect(parseWebMessage('{"type":"feega:purchase"}')).toEqual({ type: WebKind.Purchase });
+    expect(parseWebMessage('{"type":"feega:leave-asked"}')).toEqual({ type: WebKind.LeaveAsked });
   });
 
   it('drops anything it does not know or that is badly shaped', () => {

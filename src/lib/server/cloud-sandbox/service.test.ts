@@ -60,8 +60,8 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
     shares: {
       hosting: async (_project, _nowMs, except) => (fresh !== null && fresh !== except && !silent.has(fresh) ? fresh : null),
       visitors: async () => 0,
-      session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
-      start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://oh.feega.app/s/sid${started.length}`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
+      session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://sid1.feega.cloud', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
+      start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://sid${started.length}.feega.cloud`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
       close: async (sid) => void closed.push(sid),
       closed: async (sid) => relayClosed.has(sid),
@@ -135,7 +135,7 @@ describe('opening a sandbox', () => {
     await openSandbox(deps, input());
 
     const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
-    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
+    expect(scripts.some((script) => script.includes('https://oh.feega.app/api/v1/cloud/sandbox/settled'))).toBe(true);
   });
 
   it('creates 2 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
@@ -908,7 +908,7 @@ describe('the status', () => {
     await world.store.move(row.id, [SandboxState.Installing], SandboxState.Starting);
     world.provider.setStage(name, 'failed:share:feega: share failed: the relay refused the connection (410)');
 
-    expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'feega: share failed: the relay refused the connection (410)' });
+    expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'share failed: the relay refused the connection (410)' });
   });
 
   it.each([SandboxState.Installing, SandboxState.Starting])('fails a sandbox that stays %s past the ceiling', async (state) => {
@@ -1593,6 +1593,30 @@ describe('starting again after a failed start', () => {
     expect(world.provider.boxes.get(`${old}-b`)?.state).toBe(RunState.Running);
   });
 
+  it('keeps the old machine when its last save failed: it may hold the only copy', async () => {
+    const world = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    const saved = memorySaved();
+    await saved.put(PROJECT, { orgId: ORG, baseSha: 'abc123', autosave: { ...freshAutosave('saved-tree', NOW), seenTree: 'newer-tree', failures: 3 }, ref: '', lastSha: null, held: [], lastError: 'failed' });
+    world.deps.saved = saved;
+    await openSandbox(world.deps, input());
+
+    await ready(world);
+
+    expect(world.provider.boxes.has(old)).toBe(true);
+  });
+
+  it('keeps the old machine until its private files are counted on the new one', async () => {
+    const world = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    world.provider.answer('-ge "$size"', { exitCode: 0, stdout: 'missed\n', stderr: '' });
+    await openSandbox(world.deps, input());
+
+    await ready(world);
+
+    expect(world.provider.boxes.has(old)).toBe(true);
+  });
+
   it('books the sessions of the old machine before it removes it', async () => {
     const world = await failedOnce();
     const old = nameOf(ORG, PROJECT);
@@ -1872,6 +1896,29 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
   });
 
+  it('that never got its files is not woken as it is: a new machine fetches them', async () => {
+    const { deps, provider, store, name } = await stopped(ProviderKind.Agent37);
+    provider.stillFetching();
+
+    await openSandbox(deps, input());
+
+    expect(ops(provider.calls)).toContain('create');
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    expect((await store.byProject(PROJECT))).toMatchObject({ state: SandboxState.Installing, providerName: `${name}-b` });
+  });
+
+  it('that a newer image replaces hands its private files over and goes to sleep again', async () => {
+    const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+    deps.host = { spec: '/vercel/feega-host-new.tgz' };
+    provider.answer('cat /vercel/.feega-private.list', { exitCode: 0, stdout: '5 .feega/chats/a.json\n', stderr: '' });
+    provider.answer('.feega/chats', { exitCode: 0, stdout: '0\n', stderr: '' });
+
+    await openSandbox(deps, input());
+
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    expect(provider.boxes.get(`${name}-b`)!.files.get('/vercel/.feega-private.list')).toBe('5 .feega/chats/a.json\n');
+  });
+
   it('wipes the last run before the row says starting, so its ready stage and share line are never read as this start (production, 23 December 2026)', async () => {
     const { deps, provider, name } = await stopped(ProviderKind.Agent37);
     provider.setStage(name, 'ready');
@@ -2116,5 +2163,108 @@ describe('reopening a stopped machine that kept its disk', () => {
     await openSandbox(deps, input());
 
     expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'create']));
+  });
+});
+
+describe('stopping a machine that does not answer', () => {
+  const silent = async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    world.provider.run = async () => Promise.reject(new Error('no answer'));
+    world.deps.saveOut = async () => false;
+
+    return { ...world, row: (await world.store.byProject(PROJECT))! };
+  };
+
+  it('is refused to a person while the work may be on it', async () => {
+    const { deps, row } = await silent();
+
+    expect(await stopSandbox(deps, row, StopCause.User)).toBe(StopResult.Unsaved);
+  });
+
+  it('goes through when it was held long enough', async () => {
+    const { deps, provider, row } = await silent();
+
+    expect(await stopSandbox(deps, row, StopCause.Forced)).toBe(StopResult.Stopped);
+    expect(provider.boxes.get(row.providerName)!.state).toBe(RunState.Stopped);
+  });
+});
+
+describe('a stop that arrives while the machine is being made', () => {
+  type World = ReturnType<typeof setup>;
+
+  const stopAt = (world: World, moment: 'create' | 'run') => {
+    const act = world.provider[moment].bind(world.provider) as (...args: unknown[]) => Promise<never>;
+    let sent = false;
+    (world.provider as unknown as Record<string, unknown>)[moment] = async (...args: unknown[]) => {
+      const command = args[1] as { detached?: boolean } | undefined;
+      if (sent || (moment === 'run' && !command?.detached)) {
+        return act(...args);
+      }
+
+      sent = true;
+      const made = moment === 'create' ? await act(...args) : null;
+      await stopSandbox(world.deps, (await world.store.byProject(PROJECT))!, StopCause.User);
+
+      return made ?? act(...args);
+    };
+  };
+
+  it.each(['create', 'run'] as const)('ends stopped, never failed, with no machine left on: during %s', async (moment) => {
+    const world = setup();
+    stopAt(world, moment);
+
+    const opened = await openSandbox(world.deps, input());
+
+    expect(opened.outcome).toBe(Outcome.Busy);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+    expect([...world.provider.boxes.values()].filter((box) => box.state === RunState.Running)).toEqual([]);
+  });
+
+  it('goes back to the old machine when it was replacing one, and keeps it', async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    const first = (await world.store.byProject(PROJECT))!;
+    await world.store.move(first.id, [first.state], SandboxState.Failed, { failedStage: 'starting', stoppedAtMs: NOW });
+    stopAt(world, 'run');
+
+    await openSandbox(world.deps, input({ sha: 'def456' }));
+
+    expect(await world.store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Stopped, providerName: first.providerName, baseSha: first.baseSha });
+    expect([...world.provider.boxes.keys()]).toEqual([first.providerName]);
+  });
+});
+
+const LIVE_STATES = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting, SandboxState.Running, SandboxState.Warning, SandboxState.Stopping];
+
+describe.each(LIVE_STATES)('stopping a machine whose row says %s', (state) => {
+  const inState = async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    const first = (await world.store.byProject(PROJECT))!;
+    await world.store.patch(first.id, [first.state], { state } as never);
+    const saves: string[] = [];
+    world.deps.saveOut = async (row) => (saves.push(row.providerName), true);
+
+    return { ...world, saves, row: { ...(await world.store.byProject(PROJECT))!, state } };
+  };
+
+  it.each(Object.values(StopCause))('never saves before the files were fetched, whatever asked for it: %s', async (cause) => {
+    const { deps, provider, row, saves } = await inState();
+    provider.stillFetching();
+
+    await stopSandbox(deps, row, cause);
+
+    expect(saves).toEqual([]);
+    expect(provider.boxes.get(row.providerName)!.state).toBe(RunState.Stopped);
+  });
+
+  it.each([StopCause.User, StopCause.Confirmed, StopCause.Swap, StopCause.Idle, StopCause.Overdue, StopCause.Expired, StopCause.Capped, StopCause.Forced])('saves first once they were, and stays on when that fails for a person: %s', async (cause) => {
+    const { deps, provider, row, saves } = await inState();
+    provider.setChanges(row.providerName, 2);
+
+    await stopSandbox(deps, row, cause);
+
+    expect(saves).toEqual([row.providerName]);
   });
 });

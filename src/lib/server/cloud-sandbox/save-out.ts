@@ -56,6 +56,7 @@ export enum SaveOutcome {
   Protected = 'protected',
   Moved = 'moved',
   TooBig = 'too-big',
+  FilesMissing = 'files-missing',
   Failed = 'failed'
 }
 
@@ -74,6 +75,7 @@ const MESSAGES: Record<Exclude<SaveOutcome, SaveOutcome.Saved>, string> = {
   [SaveOutcome.Protected]: 'GitHub refused the branch because it is protected by a rule. Allow branches named feega/* in the rules, then save again.',
   [SaveOutcome.Moved]: 'The saved branch changed on GitHub since the last save, so Feega did not overwrite it. Open the branch on GitHub and merge it, or save to a new branch.',
   [SaveOutcome.TooBig]: 'Some files are too big to save to GitHub from here.',
+  [SaveOutcome.FilesMissing]: 'Most files of this project are gone on the machine, so Feega kept the last save as it was.',
   [SaveOutcome.Failed]: 'GitHub did not accept the save. Nothing was changed on GitHub.'
 };
 
@@ -93,7 +95,7 @@ const REFUSAL_OUTCOME: Record<GithubRefusal, Exclude<SaveOutcome, SaveOutcome.Sa
 
 export const refusalMessage = (refusal: GithubRefusal): string => MESSAGES[REFUSAL_OUTCOME[refusal]];
 
-const notSaved = (outcome: NotSaved['outcome'], status?: number): NotSaved => ({ outcome, message: MESSAGES[outcome], ...(status !== undefined && { status }) });
+export const notSaved = (outcome: NotSaved['outcome'], status?: number): NotSaved => ({ outcome, message: MESSAGES[outcome], ...(status !== undefined && { status }) });
 
 export const notSavedBy = (error: GithubRefused): NotSaved => notSaved(REFUSAL_OUTCOME[error.refusal], error.status);
 
