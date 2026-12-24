@@ -97,6 +97,13 @@ async function plainRule(ask: Ask): Promise<ModuleWritten> {
     }
   }
 
+  const shared = classes.length > 0 && owned.length === 0;
+  if (shared) {
+    const holder = sheets.find(({ before }) => classes.some((c) => ruleSelector(before, c)));
+
+    return plainNewClass(ask, (holder ?? sheets[0])?.path, classes);
+  }
+
   const first = sheets[0];
   if (first && owned.length) {
     return { ok: true, changes: [{ path: first.path, before: first.before, after: ruleInBody(first.before, ruleName(owned[0]), declared, viewport, NO_INDENT, media, within) }] };
@@ -110,14 +117,18 @@ const importEnd = (text: string): string => {
   return ends.length > 0 && ends.every((end) => end === '') ? '' : ';';
 };
 
-async function plainNewClass(ask: Ask, sheetPath: string): Promise<ModuleWritten> {
+async function plainNewClass(ask: Ask, sheetPath: string | undefined, kept: string[] = []): Promise<ModuleWritten> {
   const { read, at, text, open, start, end, css, viewport, ruleName, media, within } = ask;
+  if (sheetPath === undefined) {
+    return { ok: false, reason: `${at.file}:${at.line}: className has no stylesheet to write to, not written`, at };
+  }
   const before = (await read(sheetPath)) ?? '';
   const tag = open.match(TAG_NAME)![1];
   const base = `${camelBase(at.file)}${tag.charAt(0).toUpperCase()}${tag.slice(1)}`;
   const name = freeName(before, base);
   const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
-  const tagged = `${open.slice(0, closing).trimEnd()} className="${name}"${open.slice(closing)}`;
+  const classAttr = ` className="${[...kept, name].join(' ')}"`;
+  const tagged = kept.length ? open.replace(PLAIN_CLASS, classAttr) : `${open.slice(0, closing).trimEnd()}${classAttr}${open.slice(closing)}`;
 
   return {
     ok: true,
