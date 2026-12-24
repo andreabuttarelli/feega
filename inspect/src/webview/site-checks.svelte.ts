@@ -11,8 +11,19 @@ const canOpen = (row: PageRow) => !row.dynamic || row.examples.length > 0;
 
 const routeOfKey = (key: string) => key.slice(0, key.lastIndexOf('::'));
 
+const LEFT_KEY = 'feega.alerts.left';
+const LEFT_KEPT = 500;
+
+function leftBefore(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(LEFT_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+
 export function siteChecksState() {
-  const state = $state({ gated: [] as string[], heard: {} as Record<string, Heard>, statuses: {} as Record<string, number | null>, changed: [] as string[], silent: [] as string[], asking: {} as Record<string, number>, ignored: [] as string[], markers: true, order: PageOrder.Canvas, quiet: false });
+  const state = $state({ gated: [] as string[], heard: {} as Record<string, Heard>, statuses: {} as Record<string, number | null>, changed: [] as string[], silent: [] as string[], asking: {} as Record<string, number>, ignored: leftBefore(), markers: true, order: PageOrder.Canvas, quiet: false });
 
   const issuesOf = (report: CheckReport) => issuesOfReport(report, { statuses: state.statuses }).filter((issue) => !state.ignored.includes(issueKey(issue)));
 
@@ -83,6 +94,15 @@ export function siteChecksState() {
     state.ignored = [...state.ignored, issueKey(issue)];
   }
 
+  function leave(issue: Issue) {
+    ignore(issue);
+    try {
+      localStorage.setItem(LEFT_KEY, JSON.stringify(state.ignored.slice(-LEFT_KEPT)));
+    } catch {
+      return;
+    }
+  }
+
   return {
     gated,
     get gatedCount() {
@@ -99,6 +119,7 @@ export function siteChecksState() {
     },
     marksFor,
     ignore,
+    leave,
     get quiet() {
       return state.quiet;
     },

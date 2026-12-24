@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ChangeRow, FileDiff } from '../messages';
   import DiffView from './DiffView.svelte';
+  import EmptyState from './EmptyState.svelte';
   import { filesOf, plural, titleOf } from './changes-tab';
   import { visual } from './visual-state.svelte';
   import { cropChange } from './swipes/crop-change';
@@ -53,7 +54,7 @@
   <header>
     <div class="titles">
       <h1>changes</h1>
-      <p>{files.length ? `${plural(files.length)} since the last publish` : 'nothing changed since you published'}</p>
+      {#if files.length}<p>{plural(files.length)} since the last publish</p>{/if}
     </div>
     {#if files.length}<button type="button" class="publish" data-testid="changes-publish" onclick={onpublish}>publish</button>{/if}
   </header>
@@ -76,16 +77,20 @@
         </li>
       {/each}
     </ul>
+  {:else}
+    <EmptyState line="nothing changed since you published" />
   {/if}
 </section>
 
 <style>
   .tab {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     overflow: auto;
-    background: #141414;
+    background: var(--sh-panel);
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   header {
@@ -98,7 +103,7 @@
 
   h1 {
     margin: 0;
-    font-size: 28px;
+    font-size: var(--sh-t28);
     font-weight: 600;
     letter-spacing: -0.045em;
   }
@@ -106,18 +111,18 @@
   p {
     margin: 6px 0 0;
     color: var(--ui-text-2);
-    font-size: 15px;
+    font-size: var(--sh-t15);
   }
 
   .publish {
-    height: 44px;
+    height: var(--sh-h44);
     padding: 0 24px;
     border: 0;
-    border-radius: 22px;
-    background: #ff5100;
+    border-radius: var(--sh-r-card);
+    background: var(--sh-warm);
     color: #fff;
     font: inherit;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     cursor: pointer;
   }
 
@@ -132,20 +137,20 @@
 
   li {
     border-radius: 18px;
-    background: #1c1c1c;
+    background: var(--sh-card);
   }
 
   .row {
     display: flex;
     align-items: center;
-    min-height: 48px;
+    min-height: var(--sh-h48);
     padding: 0 8px 0 20px;
   }
 
   .name {
     flex: 1;
     min-width: 0;
-    min-height: 48px;
+    min-height: var(--sh-h48);
     padding: 0;
     overflow: hidden;
     border: 0;
@@ -161,7 +166,7 @@
   .who {
     padding: 0 8px;
     color: var(--ui-text-3);
-    font-size: 14px;
+    font-size: var(--sh-t14);
   }
 
   .pair {
@@ -179,13 +184,13 @@
     display: block;
     width: 100%;
     border-radius: 12px;
-    background: #141414;
+    background: var(--sh-panel);
   }
 
   figcaption {
     margin-top: 6px;
     color: var(--ui-text-3);
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .undo {
@@ -194,7 +199,7 @@
     background: none;
     color: var(--ui-text-3);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     cursor: pointer;
   }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
   import type { LogoPlace } from './logo-menu';
   import ChatHeader from './ChatHeader.svelte';
@@ -11,13 +11,19 @@
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]> };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]> };
 
-  let { def, store, project, folders, account, logo, controls, ...shared }: Props = $props();
+  let { def, store, project, folders, account, scroll = null, logo, controls, ...shared }: Props = $props();
   const keptChat = $derived(column.face === Kind.Chat || column.face === Kind.Controls);
   const Face = $derived(FACES[column.face]);
   let columnH = $state(0);
   let headH = $state(0);
+  let pane = $state<HTMLElement | null>(null);
+
+  onMount(() => {
+    scroll !== null && pane?.querySelector('[data-chat-scroller]')?.scrollTo(0, scroll);
+  });
+
   const room = $derived(Math.max(columnH - headH - OVERLAY_GAP_PX, 0));
 </script>
 
@@ -25,7 +31,7 @@
   <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {account} {logo} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
   {#if keptChat}
-    <div class="pane" hidden={column.face !== Kind.Chat}><ChatFace {def} {store} {shared} /></div>
+    <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat}><ChatFace {def} {store} {shared} /></div>
   {/if}
   {#if column.face !== Kind.Chat}<Face {def} {store} {shared} {controls} />{/if}
 </section>

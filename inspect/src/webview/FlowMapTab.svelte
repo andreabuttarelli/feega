@@ -7,6 +7,7 @@
   import { sessionSnaps } from './canvas-session';
   import { Size } from './sizes';
   import { askFlowMap, flowMapView, mapOpened } from './flow-map-state.svelte';
+  import { light } from './flow-light.svelte';
 
   const REFRESH_MS = 1500;
 
@@ -17,6 +18,10 @@
     const row = flowList.rows.find((one) => one.slug === picked);
 
     return row && flowMapView.map ? routesOf(row.urls, flowMapView.map.screens.map((screen) => screen.route)) : null;
+  });
+
+  $effect(() => {
+    light.slug && (picked = light.slug);
   });
 
   const pick = (slug: string) => (picked = picked === slug ? null : slug);

@@ -28,21 +28,17 @@
 
 <style>
   .line {
-    position: absolute;
-    bottom: 70px;
-    left: 50%;
-    z-index: 100;
     display: flex;
     align-items: center;
     gap: 10px;
     max-width: min(520px, 90%);
     padding: 6px 8px 6px 16px;
-    transform: translateX(-50%);
     border-radius: 20px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: var(--ui-text);
-    font-size: 14px;
+    font-size: var(--sh-t14);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
   }
 
   .text {
@@ -54,7 +50,7 @@
 
   .act {
     flex: none;
-    height: 28px;
+    height: var(--sh-h28);
     padding: 0 12px;
     border: 0;
     border-radius: 14px;
@@ -68,8 +64,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--sh-h28);
+    height: var(--sh-h28);
     padding: 0;
     border: 0;
     border-radius: 14px;

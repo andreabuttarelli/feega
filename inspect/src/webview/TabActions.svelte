@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  let { share, publish }: { share: Snippet; publish: Snippet } = $props();
+  import { Piece } from './shell-plan';
+
+  let { pieces, share, publish }: { pieces: Piece[]; share: Snippet; publish: Snippet } = $props();
+
+  const ACTIONS: Partial<Record<Piece, () => Snippet>> = { [Piece.Share]: () => share, [Piece.Publish]: () => publish };
 </script>
 
 <div class="actions" data-testid="tab-actions">
-  {@render share()}
-  {@render publish()}
+  {#each pieces as id (id)}{@render ACTIONS[id]?.()()}{/each}
 </div>
 
 <style>
@@ -22,12 +25,12 @@
 
   .actions :global(.review-trigger),
   .actions :global(.publish-trigger) {
-    height: 32px;
+    height: var(--sh-h32);
     padding: 0 14px;
     border: 0;
     border-radius: 16px;
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     text-transform: lowercase;
     cursor: pointer;
   }
@@ -52,21 +55,21 @@
 
   .actions :global(.panel),
   :global(body:has(.chat-layout) .review-popover) {
-    border-radius: 28px;
+    border-radius: var(--sh-r-menu);
     padding: 16px;
-    background: #1c1c1c;
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+    background: var(--sh-card);
+    box-shadow: var(--sh-shadow);
   }
 
   .actions :global(.panel .primary),
   :global(body:has(.chat-layout) .review-popover .primary) {
-    height: 44px;
-    border-radius: 22px;
+    height: var(--sh-h44);
+    border-radius: var(--sh-r-card);
     background: var(--ui-orange);
     color: #fff;
   }
 
   :global(body:has(.chat-layout) .review-popover .secondary) {
-    border-radius: 22px;
+    border-radius: var(--sh-r-card);
   }
 </style>

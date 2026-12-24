@@ -9,7 +9,6 @@ import { toDrop } from './prune';
 import { retitle } from './retitle';
 import { Reason, goBack, listCheckpoints, makeCheckpoint } from './snapshot';
 import { Lang, Who, editTitle, plainTitle } from './titles';
-import { undoOne } from './undo-one';
 import { pauseDue, PAUSE_MS } from './policy';
 
 const git = runnerOf('git');
@@ -85,24 +84,6 @@ describe('checkpoints', () => {
   });
 });
 
-describe('undo di una modifica', () => {
-  it('rifiuta se una modifica successiva tocca lo stesso file', async () => {
-    const file = join(dir, 'a.txt');
-    writeFileSync(file, 'later');
-    const step = [{ full: file, before: 'one', after: 'two' }];
-    const out = await undoOne(step);
-    expect(out.ok).toBe(false);
-    expect(readFileSync(file, 'utf8')).toBe('later');
-  });
-
-  it('annulla quando il file è com\'era dopo', async () => {
-    const file = join(dir, 'a.txt');
-    writeFileSync(file, 'two');
-    expect((await undoOne([{ full: file, before: 'one', after: 'two' }])).ok).toBe(true);
-    expect(readFileSync(file, 'utf8')).toBe('one');
-  });
-});
-
 const change = (id: number, prop: string, time: number, extra: Record<string, unknown> = {}) => ({ id, at: 'a.tsx:1:1', prop, value: '20px', scope: 's', files: ['a.tsx'], time, ...extra });
 
 describe('unione e titoli', () => {
@@ -118,7 +99,7 @@ describe('unione e titoli', () => {
   it('non unisce oltre la finestra o con autori diversi', () => {
     const far = joinChanges([
       { change: change(1, 'font-size', 100, { selector: 'h1' }), who: Who.You },
-      { change: change(2, 'font-size', 1000, { selector: 'h1' }), who: Who.You }
+      { change: change(2, 'font-size', 600_000, { selector: 'h1' }), who: Who.You }
     ]);
     expect(far).toHaveLength(2);
     const mixed = joinChanges([

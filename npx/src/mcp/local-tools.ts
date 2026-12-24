@@ -32,6 +32,7 @@ import { proposalTools } from './proposal-tools';
 import { signalTools } from './signal-tools';
 import { routineTools } from './routine-tools';
 import { autoPoint, pointTools } from './point-tools';
+import { showTools } from './show-tools';
 import { CanvasTarget, canvasShotQuery, type CanvasShotAsk } from '../../../inspect/src/agents/canvas-shot';
 import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
 
@@ -97,9 +98,11 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
   }
 
   const show = (query: string, project?: string) => answer(`/point?${query}`, wantOf({ project }));
+  const showView = (query: string, project?: string) => answer(`/show?${query}`, wantOf({ project }));
 
   return autoPoint({
     ...pointTools(show, chat),
+    ...showTools(showView, chat),
     feega_selection: {
       description: 'The element the user selected in the running Feega editor: source file, line, selector, component and view, to edit exactly that element instead of guessing from a description. Same text as Copy for agent. Needs Feega open in this project (npx feega or the VS Code panel); no sign-in.',
       input: { project: PROJECT },

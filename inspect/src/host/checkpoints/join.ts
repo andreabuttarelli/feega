@@ -7,8 +7,6 @@ export type Entry = { id: string; title: string | null; who: Who; pages: string[
 
 export type Source = { change: Change; who: Who; title?: string };
 
-const MS = 1000;
-
 const unique = (list: string[]) => [...new Set(list)];
 
 const entryOf = ({ change, who, title }: Source, lang: Lang): Entry => ({
@@ -17,7 +15,7 @@ const entryOf = ({ change, who, title }: Source, lang: Lang): Entry => ({
   who,
   pages: change.page ? [change.page] : [],
   files: change.files,
-  at: change.time * MS,
+  at: change.time,
   ids: [change.id],
   kind: change.prop,
   selector: change.selector

@@ -1,0 +1,315 @@
+import { ElementMode, Outcome, ShowAction, ShowKind, ShowSource, type Seeing, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
+import { ToHost, ToView } from '../messages';
+import { SideTab } from './chat-layout';
+import { DataKind } from './data-mode';
+import { light } from './flow-light.svelte';
+import { fromHost, toHost } from './host';
+import { showStrip } from './layers-strip.svelte';
+import { viewKey } from './own-views';
+import { playNav } from './play-nav.svelte';
+import type { Entry, Tab } from './tab-bar';
+import { decide, MoveSetting, Say, tabRoom, TabRoom, type Moment } from './view-manners';
+
+export type ViewDriver = {
+  tabs: () => Tab[];
+  active: () => string;
+  beside: () => string | null;
+  open: (kind: SideTab, entry: Entry | null) => Promise<void>;
+  activate: (id: string) => void;
+  split: (id: string | null) => void;
+  close: (id: string) => void;
+  device: (size: string) => void;
+  theme: (name: string) => void;
+  language: (code: string) => void;
+  outline: (route: string, selector: string, label: string) => Promise<boolean>;
+  select: (route: string, selector: string) => Promise<boolean>;
+  compare?: () => Promise<boolean>;
+  known?: (route: string) => boolean;
+  play: () => void;
+  facts: () => { page: string | null; device: string | null; theme: string | null; language: string | null; selection: string | null };
+};
+
+type Before = { active: string; beside: string | null; device: string | null; theme: string | null; language: string | null };
+
+export const view = $state<{ offer: { text: string; request: ShowRequest } | null; back: string | null; fresh: string[]; setting: MoveSetting }>({ offer: null, back: null, fresh: [], setting: MoveSetting.Asked });
+
+const SETTING_KEY = 'feega.show.move.v1';
+const BACK_MS = 8000;
+const ELEMENT_WAIT_MS = 3000;
+
+const within = (wait: Promise<boolean>): Promise<boolean> => Promise.race([wait, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ELEMENT_WAIT_MS))]);
+const SAME_TURN_MS = 1000;
+const KIND_TAB: Record<ShowKind, SideTab | null> = {
+  [ShowKind.Page]: SideTab.Page,
+  [ShowKind.Board]: SideTab.Boards,
+  [ShowKind.View]: SideTab.Data,
+  [ShowKind.Table]: SideTab.Data,
+  [ShowKind.Flow]: SideTab.Map,
+  [ShowKind.DesignSystem]: SideTab.DesignSystem,
+  [ShowKind.Changes]: SideTab.Changes,
+  [ShowKind.Compare]: null
+};
+const OWN_KIND: Partial<Record<ShowKind, DataKind>> = { [ShowKind.View]: DataKind.View, [ShowKind.Table]: DataKind.Table };
+
+let driver: ViewDriver | null = null;
+let before: Before | null = null;
+let backTimer: ReturnType<typeof setTimeout> | undefined;
+let mine: string[] = [];
+let openedThisTurn = 0;
+let turnAt = 0;
+const at = { typing: 0, moved: 0 };
+let dragging = false;
+
+const ago = (stamp: number) => (stamp === 0 ? null : Date.now() - stamp);
+
+const editable = (target: EventTarget | null) => {
+  const element = target as HTMLElement | null;
+
+  return !!element && (element.isContentEditable || ['INPUT', 'TEXTAREA'].includes(element.tagName));
+};
+
+const moment = (askedAgoMs: number | null): Moment => ({
+  typingAgoMs: ago(at.typing),
+  movedAgoMs: ago(at.moved),
+  askedAgoMs,
+  dragging,
+  playing: playNav.active,
+  handEditing: !!document.activeElement && (document.activeElement as HTMLElement).isContentEditable === true
+});
+
+function listen() {
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      editable(event.target) && (at.typing = Date.now());
+      (event.metaKey || event.ctrlKey) && event.key === '[' && view.back !== null && (event.preventDefault(), goBack());
+    },
+    true
+  );
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      dragging = true;
+      const tab = driver?.active();
+      tab && view.fresh.includes(tab) && (event.target as HTMLElement | null)?.closest('.view') && (view.fresh = view.fresh.filter((id) => id !== tab));
+    },
+    true
+  );
+  const release = () => (dragging = false);
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  window.addEventListener('wheel', () => (at.moved = Date.now()), { capture: true, passive: true });
+  window.addEventListener('pointermove', (event) => event.buttons > 0 && (at.moved = Date.now()), true);
+}
+
+function readSetting() {
+  try {
+    const kept = localStorage.getItem(SETTING_KEY);
+    kept && Object.values(MoveSetting).includes(kept as MoveSetting) && (view.setting = kept as MoveSetting);
+  } catch {
+    return;
+  }
+}
+
+export function chooseSetting(next: MoveSetting) {
+  view.setting = next;
+  try {
+    localStorage.setItem(SETTING_KEY, next);
+  } catch {
+    return;
+  }
+}
+
+export function seeing(): Seeing | null {
+  if (!driver) {
+    return null;
+  }
+  const busy = decide({ source: ShowSource.Feego, setting: MoveSetting.Always, moment: moment(null) }) === Say.Offer;
+
+  return {
+    tabs: driver.tabs().map((tab) => ({ id: tab.id, kind: tab.kind, title: tab.title, mine: mine.includes(tab.id) })),
+    active: driver.active(),
+    beside: driver.beside(),
+    ...driver.facts(),
+    busy
+  };
+}
+
+function entryOf(step: ShowStep): Entry | null {
+  const target = step.target;
+  if (!step.kind || !target) {
+    return null;
+  }
+  const own = OWN_KIND[step.kind];
+
+  return { key: own ? viewKey(own, target) : target, label: target };
+}
+
+async function openStep(step: ShowStep): Promise<string | null> {
+  const kind = step.kind ? KIND_TAB[step.kind] : null;
+  if (!driver || !kind) {
+    return null;
+  }
+  const had = driver.tabs().map((tab) => tab.id);
+  const reusable = mine.filter((id) => driver!.tabs().some((tab) => tab.id === id)).at(-1);
+  tabRoom(openedThisTurn) === TabRoom.Reuse && reusable && driver.close(reusable);
+  await driver.open(kind, entryOf(step));
+  const added = driver.tabs().filter((tab) => !had.includes(tab.id));
+  added.forEach((tab) => {
+    mine = [...mine, tab.id];
+    view.fresh = [...view.fresh, tab.id];
+    openedThisTurn += 1;
+  });
+  step.language && driver.language(step.language);
+
+  return added[0]?.id ?? driver.active();
+}
+
+const done = (action: ShowAction, note?: string): StepResult => ({ action, outcome: Outcome.Done, ...(note && { note }) });
+const no = (action: ShowAction, note: string): StepResult => ({ action, outcome: Outcome.NotPossible, note });
+
+const PANELS: Record<string, (on: boolean) => void> = { layers: showStrip };
+
+async function run(step: ShowStep): Promise<StepResult> {
+  const action = step.action;
+  if (!driver) {
+    return no(action, 'the editor is not ready');
+  }
+  const opens = step.kind ? KIND_TAB[step.kind] : null;
+  const missing = action === ShowAction.Open || action === ShowAction.Focus || action === ShowAction.Side;
+  if (missing && step.kind === ShowKind.Compare) {
+    return driver.compare && (await driver.compare()) ? done(action) : no(action, 'there is nothing to compare: the page has no earlier version in this editor');
+  }
+  if (missing && !opens) {
+    return no(action, 'give the kind to open');
+  }
+  if (missing && step.kind === ShowKind.Page && step.target && driver.known && !driver.known(step.target)) {
+    return no(action, `no page ${step.target} in this project`);
+  }
+  const actions: Record<ShowAction, () => Promise<StepResult> | StepResult> = {
+    [ShowAction.Open]: async () => {
+      await openStep(step);
+      step.kind === ShowKind.Flow && step.target && (light.slug = step.target);
+
+      return done(action);
+    },
+    [ShowAction.Focus]: async () => ((await openStep(step)), done(action)),
+    [ShowAction.Side]: async () => {
+      const keep = driver!.active();
+      const id = await openStep(step);
+      driver!.activate(keep);
+      id && id !== keep && driver!.split(id);
+
+      return id && id !== keep ? done(action) : no(action, 'it is the tab already shown, so there is nothing to put beside');
+    },
+    [ShowAction.Element]: async () => {
+      const route = step.route ?? driver!.facts().page ?? '/';
+      const shown = step.mode === ElementMode.Select ? await within(driver!.select(route, step.selector ?? '')) : await within(driver!.outline(route, step.selector ?? '', step.label ?? 'look here'));
+
+      return shown ? done(action) : no(action, `could not find ${step.selector} in the page shown (${route}) within ${ELEMENT_WAIT_MS / 1000} s`);
+    },
+    [ShowAction.Device]: () => (step.value ? (driver!.device(step.value), done(action)) : no(action, 'give the device in value')),
+    [ShowAction.Theme]: () => (step.value ? (driver!.theme(step.value), done(action)) : no(action, 'give the theme in value')),
+    [ShowAction.Language]: () => {
+      const code = step.value ?? step.language;
+
+      return code ? (driver!.language(code), done(action)) : no(action, 'give the language code in value');
+    },
+    [ShowAction.Play]: () => (driver!.play(), done(action)),
+    [ShowAction.Stop]: () => (playNav.active ? (driver!.play(), done(action)) : no(action, 'the page is not playing')),
+    [ShowAction.Panel]: () => {
+      const toggle = PANELS[step.value ?? ''];
+
+      return toggle ? (toggle(step.on ?? true), done(action)) : no(action, `unknown panel, use one of: ${Object.keys(PANELS).join(', ')}`);
+    },
+    [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab Feego opened can be closed')),
+    [ShowAction.Now]: () => done(action)
+  };
+
+  return actions[action]();
+}
+
+async function apply(request: ShowRequest): Promise<StepResult[]> {
+  if (!driver) {
+    return [];
+  }
+  const now = driver.facts();
+  before = { active: driver.active(), beside: driver.beside(), device: now.device, theme: now.theme, language: now.language };
+  const stamp = request.askedAgoMs === null ? 0 : Date.now() - request.askedAgoMs;
+  Math.abs(stamp - turnAt) > SAME_TURN_MS && ((turnAt = stamp), (openedThisTurn = 0));
+  const results: StepResult[] = [];
+  for (const step of request.steps) {
+    results.push(await run(step));
+  }
+  view.back = 'back to where I was';
+  clearTimeout(backTimer);
+  backTimer = setTimeout(() => (view.back = null), BACK_MS);
+
+  return results;
+}
+
+export function goBack() {
+  if (!driver || !before) {
+    return;
+  }
+  const back = before;
+  before = null;
+  view.back = null;
+  driver.tabs().some((tab) => tab.id === back.active) && driver.activate(back.active);
+  driver.split(back.beside);
+  const now = driver.facts();
+  back.device && back.device !== now.device && driver.device(back.device);
+  back.theme && back.theme !== now.theme && driver.theme(back.theme);
+  back.language && back.language !== now.language && driver.language(back.language);
+}
+
+export const acceptOffer = () => {
+  const offer = view.offer;
+  view.offer = null;
+  offer && void apply(offer.request);
+};
+
+export const dismissOffer = () => (view.offer = null);
+
+export function wordsOf(request: ShowRequest): string {
+  const first = request.steps.find((step) => step.target || step.value || step.kind);
+
+  return request.why || [first?.kind, first?.target ?? first?.value].filter(Boolean).join(' ') || 'something';
+}
+
+const offered = (request: ShowRequest): StepResult[] => request.steps.map((step) => ({ action: step.action, outcome: Outcome.Offered, note: 'offered with a button, not shown: the person is busy or the move needs their ok' }));
+
+async function heard(request: ShowRequest) {
+  if (!driver) {
+    return;
+  }
+  const say = decide({ source: request.source, setting: view.setting, moment: moment(request.askedAgoMs) });
+  if (say === Say.Move) {
+    toHost({ kind: ToHost.ShowResult, id: request.id, results: await apply(request) });
+    return;
+  }
+  view.offer = { text: wordsOf(request), request };
+  toHost({ kind: ToHost.ShowResult, id: request.id, results: offered(request) });
+}
+
+export function mountShow(next: ViewDriver) {
+  const first = driver === null;
+  driver = next;
+  if (!first) {
+    return;
+  }
+  readSetting();
+  listen();
+  fromHost((message) => message.kind === ToView.Show && void heard(message.request));
+  let sent = '';
+  $effect.root(() => {
+    $effect(() => {
+      const now = seeing();
+      const text = JSON.stringify(now);
+      if (now && text !== sent) {
+        sent = text;
+        toHost({ kind: ToHost.Seeing, seeing: now });
+      }
+    });
+  });
+}

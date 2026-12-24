@@ -1,6 +1,6 @@
 <script lang="ts">
   import BringInRow from './BringInRow.svelte';
-  import PixelFeego from './PixelFeego.svelte';
+  import EmptyState from './EmptyState.svelte';
   import { answerAsk, asks } from './feego-asks.svelte';
 
   let { empty }: { empty: boolean } = $props();
@@ -19,11 +19,7 @@
 {/each}
 
 {#if empty && asks.list.length === 0}
-  <div class="empty" data-testid="chat-empty">
-    <PixelFeego width={120} />
-    <p>what are we changing?</p>
-    <BringInRow />
-  </div>
+  <EmptyState line="what are we changing?" testid="chat-empty"><BringInRow /></EmptyState>
 {/if}
 
 <style>
@@ -34,9 +30,9 @@
     margin: 8px 16px;
     padding: 16px 18px;
     border-radius: 24px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .ask p {
@@ -50,12 +46,12 @@
   }
 
   button {
-    height: 40px;
+    height: var(--sh-h40);
     padding: 0 18px;
     border: 0;
     border-radius: 20px;
     font: inherit;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     cursor: pointer;
   }
 
@@ -71,20 +67,5 @@
 
   .quiet:hover {
     background: var(--ui-input-hover);
-  }
-
-  .empty {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    color: var(--ui-text-2);
-    font-size: 18px;
-  }
-
-  .empty p {
-    margin: 0;
   }
 </style>

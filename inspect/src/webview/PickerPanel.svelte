@@ -114,13 +114,13 @@
 
   .tabs button {
     flex: 1;
-    height: 40px;
+    height: var(--sh-h40);
     border: 0;
     border-radius: 20px;
     background: none;
     color: var(--ui-text-2);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     cursor: pointer;
   }
 
@@ -133,8 +133,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: var(--sh-h40);
+    height: var(--sh-h40);
     border: 0;
     border-radius: 20px;
     background: var(--ui-input);
@@ -143,14 +143,14 @@
   }
 
   input {
-    height: 48px;
+    height: var(--sh-h48);
     padding: 0 18px;
     border: 0;
     border-radius: 24px;
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
   }
 
   input:focus {
@@ -162,12 +162,12 @@
     flex: none;
     align-items: center;
     gap: 8px;
-    height: 48px;
+    height: var(--sh-h48);
     padding: 0 8px 0 18px;
     border-radius: 24px;
     background: var(--ui-orange);
     color: #fff;
-    font-size: 14px;
+    font-size: var(--sh-t14);
   }
 
   .waiting span {
@@ -177,8 +177,8 @@
   .waiting button {
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: var(--sh-h34);
+    height: var(--sh-h34);
     border: 0;
     border-radius: 17px;
     background: rgb(255 255 255 / 0.2);
@@ -209,7 +209,7 @@
     height: 100%;
     background: var(--ui-input-hover);
     color: var(--ui-text-3);
-    font-size: 28px;
+    font-size: var(--sh-t28);
     text-transform: uppercase;
   }
 
@@ -217,6 +217,6 @@
     margin: 0;
     padding: 12px 6px;
     color: var(--ui-text-3);
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 </style>

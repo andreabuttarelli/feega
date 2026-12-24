@@ -37,7 +37,7 @@ const cached = <T>(store: Map<string, T>, key: string, make: () => T): T => {
 function sitesOf(refs: RawRef[], routes: string[], endpoints: Endpoint[], endpointRefs: (file: string) => RawRef[]): Site[] {
   const endpointRoutes = endpoints.map((one) => one.route);
 
-  return refs.flatMap((raw) => {
+  return refs.flatMap((raw): Site[] => {
     const target = resolve(routes, raw.to);
     if (target !== null) {
       return [{ raw, target, via: null }];

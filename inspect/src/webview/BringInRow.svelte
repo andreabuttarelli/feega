@@ -27,18 +27,18 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
+    height: var(--sh-h36);
     padding: 0 16px 0 12px;
     border: 0;
     border-radius: 18px;
     background: #1f1f1f;
     color: var(--ui-text);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     cursor: pointer;
   }
 
   .chip:hover {
-    background: #2a2a2a;
+    background: var(--sh-raised);
   }
 </style>

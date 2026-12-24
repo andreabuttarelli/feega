@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EmptyState from './EmptyState.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import { ItemKind } from '../../../packages/boards/src/model';
   import type { Board } from '../../../packages/boards/src/model';
@@ -24,10 +25,11 @@
   <header>
     <div>
       <h1>boards</h1>
-      <p>{boards.length ? 'pick one to open it' : 'no boards yet'}</p>
+      {#if boards.length}<p>pick one to open it</p>{/if}
     </div>
     <button type="button" class="plus" aria-label="New board" data-testid="boards-new" onclick={onnew}><Plus size={20} /></button>
   </header>
+  {#if boards.length === 0}<EmptyState line="no boards yet" action="new board" onaction={onnew} />{/if}
   <div class="grid">
     {#each boards as board (board.id)}
       {@const picture = pictureOf(board)}
@@ -41,9 +43,11 @@
 
 <style>
   .boards {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     overflow: auto;
-    background: #141414;
+    background: var(--sh-panel);
     color: var(--ui-text);
   }
 
@@ -56,7 +60,7 @@
 
   h1 {
     margin: 0;
-    font-size: 28px;
+    font-size: var(--sh-t28);
     font-weight: 600;
     letter-spacing: -0.045em;
   }
@@ -64,17 +68,17 @@
   p {
     margin: 6px 0 0;
     color: var(--ui-text-2);
-    font-size: 15px;
+    font-size: var(--sh-t15);
   }
 
   .plus {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     border: 0;
-    border-radius: 22px;
-    background: #ff5100;
+    border-radius: var(--sh-r-card);
+    background: var(--sh-warm);
     color: #fff;
     cursor: pointer;
   }
@@ -93,7 +97,7 @@
     padding: 12px;
     border: 0;
     border-radius: 18px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: inherit;
     font: inherit;
     text-align: left;
@@ -109,7 +113,7 @@
     aspect-ratio: 4 / 3;
     overflow: hidden;
     border-radius: 12px;
-    background: #141414;
+    background: var(--sh-panel);
   }
 
   img {
@@ -122,7 +126,7 @@
 
   .name {
     overflow: hidden;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

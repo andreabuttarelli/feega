@@ -1,6 +1,5 @@
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import Check from '@lucide/svelte/icons/check';
   import Cloud from '@lucide/svelte/icons/cloud';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Folder from '@lucide/svelte/icons/folder';
@@ -8,13 +7,13 @@
   import Search from '@lucide/svelte/icons/search';
   import { onMount } from 'svelte';
   import { appOffers } from './app-offers.svelte';
-  import { DeskAct, DropPage as Page, SEARCH_ABOVE, matching, stateWords, type DeskBridge, type DeskState, type MenuProject } from './project-menu';
+  import { DeskAct, DropPage as Page, SEARCH_ABOVE, ProjectKind, matching, type DeskBridge, type DeskState } from './project-menu';
 
-  type Props = { desk: DeskBridge; snapshot: DeskState; working: boolean; waiting: number; onclose: () => void };
+  type Props = { desk: DeskBridge; snapshot: DeskState; onclose: () => void };
 
   type Row = { key: string; run: () => void };
 
-  let { desk, snapshot, working, waiting, onclose }: Props = $props();
+  let { desk, snapshot, onclose }: Props = $props();
 
   let page = $state<Page>(Page.Root);
   let query = $state('');
@@ -22,14 +21,14 @@
   let box = $state<HTMLDivElement>();
   let search = $state<HTMLInputElement>();
 
-  const searchable = $derived(snapshot.projects.length > SEARCH_ABOVE);
-  const shown = $derived(matching(snapshot.projects, query));
-  const live = (project: MenuProject): MenuProject => (project.current ? { ...project, working, waiting } : project);
+  const recent = $derived(snapshot.projects.filter((one) => one.kind === ProjectKind.Recent));
+  const searchable = $derived(recent.length > SEARCH_ABOVE);
+  const shown = $derived(matching(recent, query));
   const rows = $derived<Row[]>(
     page === Page.Cloud
       ? [...snapshot.cloud.map((one) => ({ key: `cloud:${one.id}`, run: () => choose(() => desk.act(DeskAct.OpenCloud, one.id)) })), { key: 'cloud-all', run: () => choose(() => desk.act(DeskAct.CloudHome)) }]
       : [
-          ...shown.map((one) => ({ key: `project:${one.key}`, run: () => choose(() => !one.current && desk.act(DeskAct.Switch, one.key)) })),
+          ...shown.map((one) => ({ key: `project:${one.key}`, run: () => choose(() => desk.act(DeskAct.Switch, one.key)) })),
           { key: 'folder', run: () => choose(() => desk.act(DeskAct.PickFolder)) },
           { key: 'cloud', run: () => ((page = Page.Cloud), (cursor = 0)) }
         ]
@@ -74,7 +73,7 @@
   onMount(() => (searchable ? search?.focus() : box?.focus()));
 </script>
 
-<svelte:window onpointerdown={(event) => !(event.target as HTMLElement).closest('[data-testid=project-dropdown], [data-testid=project-name]') && onclose()} />
+<svelte:window onpointerdown={(event) => !(event.target as HTMLElement).closest('[data-testid=project-dropdown], [data-testid=rail-add]') && onclose()} />
 
 <div class="fmenu dropdown" role="menu" tabindex="-1" bind:this={box} {onkeydown} data-testid="project-dropdown">
   {#if page === Page.Cloud}
@@ -103,13 +102,11 @@
     {/if}
     <div class="fm-group projects">
       {#each shown as one, at (one.key)}
-        {@const now = live(one)}
-        <button type="button" class="fm-row" role="menuitemradio" aria-checked={one.current} data-testid="project-row" data-cursor={cursor === at} class:cursor={cursor === at} onmouseenter={() => (cursor = at)} onclick={() => rows[at].run()}>
-          <Folder size={18} /><span class="fm-name">{one.name}</span><span class="fm-value">{stateWords(now)}</span>
-          {#if one.current}<Check size={18} />{/if}
+        <button type="button" class="fm-row" role="menuitem" data-testid="project-row" data-cursor={cursor === at} class:cursor={cursor === at} onmouseenter={() => (cursor = at)} onclick={() => rows[at].run()}>
+          <Folder size={18} /><span class="fm-name">{one.name}</span>
         </button>
       {/each}
-      {#if shown.length === 0}<div class="fm-row empty">No project matches</div>{/if}
+      {#if shown.length === 0}<div class="fm-row empty">{query ? 'no project matches' : 'no recent projects'}</div>{/if}
     </div>
     <div class="fm-group">
       <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length} class:cursor={cursor === shown.length} onmouseenter={() => (cursor = shown.length)} onclick={() => rows[shown.length].run()}><FolderOpen size={18} /><span class="fm-name">Open a folder</span></button>
@@ -125,101 +122,20 @@
 
 <style>
   .dropdown {
-    position: absolute;
-    z-index: 60;
+    position: fixed;
+    z-index: 80;
     top: 56px;
-    left: 10px;
-    width: 360px;
-    max-width: calc(100% - 20px);
+    left: 56px;
+    width: 320px;
+    margin: 0;
     box-sizing: border-box;
     max-height: min(70vh, 560px);
-    padding: 8px;
     overflow: auto;
-    border-radius: 28px;
-    background: #1c1c1c;
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
     outline: none;
   }
 
-  .fm-group {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .fm-group + .fm-group {
-    padding-top: 8px;
-  }
-
-  .fm-row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    box-sizing: border-box;
-    min-height: 48px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: 16px;
-    background: none;
-    color: var(--ui-text);
-    font: inherit;
-    font-size: 16px;
-    text-align: left;
-    outline: none;
-    cursor: pointer;
-  }
-
-  .fm-row:hover,
   .fm-row.cursor {
-    background: #262626;
-  }
-
-  .fm-row :global(svg) {
-    flex: none;
-    color: var(--ui-text-2);
-  }
-
-  .fm-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .fm-value {
-    max-width: 48%;
-    overflow: hidden;
-    color: var(--ui-text-3);
-    font-size: 14px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .fm-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 48px;
-    padding: 0 6px;
-    font-size: 16px;
-    font-weight: 500;
-  }
-
-  .fm-back {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    color: var(--ui-text);
-    cursor: pointer;
-  }
-
-  .fm-back:hover {
-    background: #262626;
+    background: var(--sh-hover);
   }
 
   .empty {
@@ -239,7 +155,7 @@
     background: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .find {

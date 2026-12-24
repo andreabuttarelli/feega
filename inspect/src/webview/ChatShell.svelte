@@ -1,30 +1,28 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { CHAT_DEFAULT_PX, CHAT_EDIT_PX, CHAT_SLIM_PX, ColumnWidth, clampChat } from './chat-layout';
+  import { ColumnWidth, clampChat } from './chat-layout';
+  import { Piece, Zone, type ShellPlan } from './shell-plan';
 
   type Props = {
+    plan: ShellPlan;
+    pieces: Partial<Record<Piece, Snippet>>;
     width: ColumnWidth;
     page: Snippet;
     pageHidden: boolean;
     thumbing: boolean;
-    column: Snippet;
+    split: boolean;
     tabs: Snippet;
-    centre: Snippet;
-    panels: Snippet;
+    pill: Snippet;
     dialogs: Snippet;
   };
 
-  let { width, page, pageHidden, thumbing, column, tabs, centre, panels, dialogs }: Props = $props();
+  let { plan, pieces, width, page, pageHidden, thumbing, split, tabs, pill, dialogs }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
-  let wanted = $state(CHAT_DEFAULT_PX);
+  let dragged = $state<number | null>(null);
   let dragging = $state(false);
 
-  const COLUMN_PX: Record<ColumnWidth, () => number> = {
-    [ColumnWidth.Wanted]: () => wanted,
-    [ColumnWidth.Editing]: () => CHAT_EDIT_PX,
-    [ColumnWidth.Slim]: () => CHAT_SLIM_PX
-  };
+  const columnPx = $derived(width === ColumnWidth.Wanted ? (dragged ?? plan.widths[width]) : plan.widths[width]);
 
   function grab(event: PointerEvent) {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -35,18 +33,23 @@
     if (!dragging || !shell) {
       return;
     }
-    wanted = clampChat(event.clientX - shell.getBoundingClientRect().left);
+    dragged = clampChat(event.clientX - shell.getBoundingClientRect().left);
   }
 </script>
 
-<main class="chat-shell" class:dragging bind:this={shell} style:--cl-chat="{COLUMN_PX[width]()}px" data-testid="chat-shell">
-  {@render column()}
+{#snippet zone(id: Zone)}
+  {#each plan.zones[id] as piece (piece)}{@render pieces[piece]?.()}{/each}
+{/snippet}
+
+{@render zone(Zone.Rail)}
+<main class="chat-shell" class:dragging bind:this={shell} style:--cl-chat="{columnPx}px" data-testid="chat-shell">
+  {@render zone(Zone.Column)}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}></div>
   {@render tabs()}
-  <section class="chat-stage" data-testid="chat-stage">
+  <section class="chat-stage" class:split data-testid="chat-stage">
     <div class="chat-page" class:hidden={pageHidden} class:thumbing>{@render page()}</div>
-    {@render centre()}
-    {@render panels()}
+    {@render zone(Zone.Stage)}
+    {@render pill()}
   </section>
   {@render dialogs()}
 </main>
@@ -61,7 +64,7 @@
     display: grid;
     flex: 1 1 0;
     grid-template-columns: var(--cl-chat) minmax(0, 1fr);
-    grid-template-rows: 60px minmax(0, 1fr);
+    grid-template-rows: calc(var(--sh-h52) + 8px) minmax(0, 1fr);
     min-width: 0;
     height: 100%;
     overflow: hidden;
@@ -93,6 +96,10 @@
     overflow: hidden;
     border-radius: 22px;
     background: var(--cl-stage);
+  }
+
+  .chat-stage.split {
+    --pill-x: 25%;
   }
 
   .chat-page {

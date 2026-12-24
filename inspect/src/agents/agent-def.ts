@@ -4,6 +4,8 @@ import { teamRoster, type Teammate } from './team-roster';
 
 export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string; face?: AvatarFace; color?: string; source?: string; synced?: string; note?: string; state?: AgentState };
 
+export const SHOW_RULE = 'When showing beats describing, call feega_show: open the page, board, view or flow you mean, beside what the user has open, and outline the element. At the end of a job, open what changed, one thing at a time. Call it with now first to see what the user has open. If the user is busy the editor only offers the move: do not repeat the call.';
+
 export const POINT_RULE = 'Before you work on a page or element, call feega_point with its route and selector (or file and line) and a few words.';
 
 export const WORK_RULE = [
@@ -87,8 +89,8 @@ export function agentFromMarkdown(slug: string, text: string): AgentDef | null {
   return { slug, name: fields.name, role: fields.role ?? '', provider: fields.provider || DEFAULT_PROVIDER, instructions: match[2].trim(), ...(face && { face }), ...(color && { color }), ...(fields.source && { source: fields.source }), ...(fields.synced && { synced: fields.synced }), ...(fields.note && { note: fields.note }), ...(state !== AgentState.Active && { state }) };
 }
 
-export function rolePrompt(agent: AgentDef, team: Teammate[] = []): string {
-  const base = `You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}\n\n${WORK_RULE}\n\n${POINT_RULE}`;
+export function rolePrompt(agent: AgentDef, team: Teammate[] = [], showing = false): string {
+  const base = [`You are ${agent.name}: ${agent.role}.\n\n${agent.instructions}`, WORK_RULE, POINT_RULE, ...(showing ? [SHOW_RULE] : [])].join('\n\n');
   const roster = teamRoster(team, agent.slug);
 
   return roster ? `${base}\n\n${roster}` : base;

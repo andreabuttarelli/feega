@@ -2,9 +2,11 @@ import tokens from '../../../../packages/library/tokens.css?raw';
 import type { ChoiceOption } from '../../../../packages/swipe-model/src';
 import type { ChoiceStep, Picked } from './choices.svelte';
 
-const MARKUP = import.meta.glob('../../../../packages/library/items/*/html/index.html', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
-const STYLES = import.meta.glob('../../../../packages/library/items/*/html/style.css', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
-const MANIFESTS = import.meta.glob('../../../../packages/library/pages/*/manifest.json', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
+type Files = Partial<Record<string, () => Promise<string>>>;
+
+const MARKUP = import.meta.glob('../../../../packages/library/items/*/html/index.html', { query: '?raw', import: 'default' }) as Files;
+const STYLES = import.meta.glob('../../../../packages/library/items/*/html/style.css', { query: '?raw', import: 'default' }) as Files;
+const MANIFESTS = import.meta.glob('../../../../packages/library/pages/*/manifest.json', { query: '?raw', import: 'default' }) as Files;
 
 const LOOK_PAGES = ['landing', 'glitch-landing', 'retro-web'];
 const ITEMS = '../../../../packages/library/items';

@@ -35,21 +35,21 @@
   h3 {
     margin: 0;
     color: #f1efe9;
-    font-size: 26px;
+    font-size: var(--sh-t26);
     font-weight: 500;
     letter-spacing: -0.04em;
     line-height: 1.05;
   }
 
   .big h3 {
-    font-size: 34px;
+    font-size: var(--sh-t34);
     letter-spacing: -0.05em;
   }
 
   .line {
     margin: 0;
     color: #b9b4aa;
-    font-size: 14px;
+    font-size: var(--sh-t14);
   }
 
   .findings {
@@ -58,12 +58,12 @@
     margin: 0;
     padding-left: 18px;
     color: #b9b4aa;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .warn {
     margin: 0;
     color: #ff8a57;
-    font-size: 12.5px;
+    font-size: var(--sh-t12-5);
   }
 </style>

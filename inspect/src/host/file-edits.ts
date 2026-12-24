@@ -835,6 +835,33 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out;
   }
 
+  async function undoOnlySteps(ids: number[]): Promise<Written> {
+    const found = ids.map((id) => [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0]);
+    if (found.length === 0 || found.some((step) => step === undefined)) {
+      return { ok: false, reason: NOTHING_TO_UNDO };
+    }
+    const latestFirst = (found as Step[]).sort((a, b) => steps.indexOf(b) - steps.indexOf(a));
+    const expected = new Map<string, string>();
+    for (const step of latestFirst) {
+      const now = await Promise.all(step.map((file) => (expected.has(file.full) ? expected.get(file.full)! : readStep(file))));
+      if (now.some((text, i) => text !== step[i].after && !BOARD_LAYOUT.test(relative(root, step[i].full)))) {
+        return { ok: false, reason: CHANGED_SINCE };
+      }
+      step.forEach((file) => expected.set(file.full, file.before));
+    }
+    let out: Written = { ok: true, path: '', written: '' };
+    for (const step of latestFirst) {
+      out = await replay([step], [], 'after', 'before', NOTHING_TO_UNDO, Kind.Undo);
+      if (!out.ok) {
+        return out;
+      }
+      steps.splice(steps.indexOf(step), 1);
+      log.splice(log.indexOf(paths.get(step)!), 1);
+    }
+
+    return out;
+  }
+
   async function undoThroughStep(id: number): Promise<Written> {
     const target = [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0];
     if (!target) {
@@ -1110,6 +1137,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     undoKeepingSettings: () => inTurn(undoKeepingSettings),
     redo: () => inTurn(redoStep),
     undoThrough: (id: number) => inTurn(() => undoThroughStep(id)),
+    undoOnly: (id: number | number[]) => inTurn(() => undoOnlySteps(Array.isArray(id) ? id : [id])),
     later: (id: number): Change[] => {
       const at = log.findIndex((c) => c.id === id);
       return at < 0 ? [] : log.slice(0, at).map((c) => ({ ...c }));

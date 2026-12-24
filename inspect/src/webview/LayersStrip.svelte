@@ -39,10 +39,10 @@
     flex: none;
     align-items: center;
     gap: 8px;
-    height: 48px;
+    height: var(--sh-h48);
     padding: 0 8px 0 16px;
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--sh-t14);
   }
 
   header span {
@@ -58,8 +58,8 @@
   }
 
   header button {
-    width: 32px;
-    height: 32px;
+    width: var(--sh-h32);
+    height: var(--sh-h32);
     border-radius: 16px;
     background: none;
   }
@@ -77,8 +77,8 @@
   }
 
   .handle {
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     border-radius: 22px;
     background: var(--ui-panel);
     box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);

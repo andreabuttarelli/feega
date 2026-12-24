@@ -220,6 +220,16 @@ const handlers = {
     }
     return 'end_turn';
   },
+  titled: async (cx, path) => {
+    process.env.FAKE_STARTED_FILE && writeFileSync(process.env.FAKE_STARTED_FILE, String(Date.now()));
+    await announce(cx, 'disk-1', path);
+    put(join(process.cwd(), path));
+    await finish(cx, 'disk-1');
+    for (const piece of ['Made the heading bigger.\n\n<!-- fee', 'ga-title: Bigger heading | The ', 'heading is larger now. -->']) {
+      await cx.client.notify(methods.client.session.update, chunk(piece));
+    }
+    return 'end_turn';
+  },
   disk: onDisk(put),
   diskRemove: onDisk((full) => rmSync(full)),
   mixed: async (cx, path) => {
