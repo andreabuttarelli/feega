@@ -35,7 +35,8 @@
     [CardKind.AgentWork]: Scene.Tiles,
     [CardKind.Problem]: Scene.Rain,
     [CardKind.Outside]: Scene.Dusk,
-    [CardKind.Offer]: Scene.Windows
+    [CardKind.Offer]: Scene.Windows,
+    [CardKind.Choice]: Scene.Windows
   };
   const TAG_OF: Record<CardKind, string> = {
     [CardKind.PageChange]: 'page change',
@@ -43,7 +44,8 @@
     [CardKind.AgentWork]: 'finished work',
     [CardKind.Problem]: 'problem',
     [CardKind.Outside]: 'message',
-    [CardKind.Offer]: 'question'
+    [CardKind.Offer]: 'question',
+    [CardKind.Choice]: 'choice'
   };
   const KIND_WORDS: Record<CardKind, string> = {
     [CardKind.PageChange]: 'page changes',
@@ -51,7 +53,8 @@
     [CardKind.AgentWork]: 'finished work',
     [CardKind.Problem]: 'problems',
     [CardKind.Outside]: 'messages',
-    [CardKind.Offer]: 'questions'
+    [CardKind.Offer]: 'questions',
+    [CardKind.Choice]: 'choices'
   };
 
   let deck = $state<Deck | null>(null);

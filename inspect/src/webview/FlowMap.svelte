@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { litFrom, type Lit } from '../flow-map/lit';
+  import { litAlong, litFrom, type Lit } from '../flow-map/lit';
   import { CARD_W, PICTURE_H } from '../flow-map/layout';
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
-  type Props = { map: FlowMapData | null; pictures: Record<string, string>; onopen: (route: string) => void };
+  type Props = { map: FlowMapData | null; pictures: Record<string, string>; onopen: (route: string) => void; path?: string[] | null };
 
-  let { map, pictures, onopen }: Props = $props();
+  let { map, pictures, onopen, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
@@ -25,7 +25,9 @@
   let drag: { x: number; y: number; moved: boolean } | null = null;
 
   const spots = $derived(new Map<string, Placement>((map?.layout.placements ?? []).map((one) => [one.id, one])));
-  const lit = $derived<Lit | null>(entryOn && map ? litFrom(entryOn, map.edges) : null);
+  const drawn = $derived(new Set((map?.layout.arrows ?? []).map((arrow) => arrow.id)));
+  const drawnEdges = $derived((map?.edges ?? []).filter((edge) => drawn.has(edge.id)));
+  const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
   const statesTotal = $derived((map?.screens ?? []).reduce((sum, screen) => sum + screen.states.length + screen.moreStates, 0));
 
@@ -172,7 +174,7 @@
       <button onclick={fit} aria-label="Fit the map">{percentOf(view.scale)}</button>
       <button onclick={() => step(1.25)} aria-label="Zoom in">+</button>
     </div>
-    <p class="caption">{hovered ? edgeText(hovered) : entryOn ? 'click the way in again to show everything' : 'pick a way in to light its paths'}</p>
+    <p class="caption">{hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : entryOn ? 'click the way in again to show everything' : 'pick a way in to light its paths'}</p>
   {:else}
     <p class="note">Reading the project</p>
   {/if}

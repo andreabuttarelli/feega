@@ -6,6 +6,8 @@
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import type { Contributed } from '@feega/plugin-api/host';
   import SupportList from './SupportList.svelte';
+  import { SHORTCUTS } from './shortcuts-list';
+  import type { WhatsNew } from '../host/whats-new';
   import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
   import { AccountState, type CloudAction, type CloudState, ToHost } from '../messages';
   import { cloudRowsOf, refusalHintOf } from './cloud-menu';
@@ -16,7 +18,7 @@
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined }: { comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => unknown; onlink: (url: string) => void } = $props();
+  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined, notes = null, onprojectsignin }: { onprojectsignin?: () => void; notes?: { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null } | null; comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => unknown; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
   const team = $derived(teamMenuOf(teams));
@@ -41,6 +43,7 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger class="mark" aria-label="Feega menu" data-testid="feega-menu">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
+      {#if notes?.update || notes?.whatsNew}<span class="news-dot" data-testid="menu-news-dot"></span>{/if}
     </DropdownMenu.Trigger>
 
     <DropdownMenu.Portal>
@@ -148,6 +151,32 @@
           </DropdownMenu.Sub>
         {/if}
 
+        {#if onprojectsignin}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-project-sign-in" onSelect={() => onprojectsignin()}>Sign in to the project</DropdownMenu.Item>{/if}
+        {#if notes?.update || notes?.whatsNew}
+          <DropdownMenu.Sub>
+            {@render sub('Notices')}
+            <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
+              {#if notes.update}
+                <p class="hint" data-testid="notice-update">Feega {notes.update} is out</p>
+                {#if notes.updateHow}<p class="hint">{notes.updateHow}</p>{/if}
+              {/if}
+              {#if notes.whatsNew}
+                <p class="hint" data-testid="notice-whats-new">New in Feega {notes.whatsNew.version}</p>
+                {#each notes.whatsNew.highlights as line (line)}<p class="hint">{line}</p>{/each}
+              {/if}
+            </DropdownMenu.SubContent>
+          </DropdownMenu.Sub>
+        {/if}
+
+        <DropdownMenu.Sub>
+          {@render sub('Keyboard shortcuts')}
+          <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4} data-testid="shortcuts-list">
+            {#each SHORTCUTS as row (row.keys)}
+              <p class="hint shortcut"><span>{row.does}</span><kbd>{row.keys}</kbd></p>
+            {/each}
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Sub>
+
         <DropdownMenu.Sub>
           {@render sub('Plugins')}
           <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
@@ -177,6 +206,27 @@
 </div>
 
 <style>
+  .news-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff5100;
+  }
+
+  .shortcut {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .shortcut kbd {
+    color: var(--ui-text);
+    font: inherit;
+  }
+
   .menu {
     position: relative;
   }

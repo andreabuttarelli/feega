@@ -47,8 +47,8 @@
 
   function decide(how: Decide) {
     rememberHow(how);
-    ctx?.ask(newAppRequest(what, how));
-    leave(Want.NewApp);
+    how === Decide.Swipe ? ctx?.choose(what) : ctx?.ask(newAppRequest(what, how));
+    leave(how === Decide.Swipe ? null : Want.NewApp);
   }
 
   const skipped = (value: string) => value.trim().toLowerCase() === SKIP_WORD;

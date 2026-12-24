@@ -9,6 +9,7 @@
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
+  import { studio } from './studio-state.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
 
   type Props = {
@@ -32,12 +33,18 @@
     cansplit: (tab: Tab) => boolean;
     onsplit: (id: string) => void;
     onwide: () => void;
+    onback?: () => void;
+    onforward?: () => void;
+    onreload?: () => void;
+    canback?: boolean;
+    canforward?: boolean;
   };
 
-  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide }: Props = $props();
+  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
-  const KINDS = Object.values(SideTab);
+
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Studio || studio.present));
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
@@ -60,10 +67,10 @@
     if (kind !== null || !needle) {
       return [];
     }
-    const kinds = KINDS.filter((one) => TABS[one].label.includes(needle)).map((one) => ({ kind: one, entry: null as Entry | null, label: TABS[one].label, where: '' }));
-    const inside = KINDS.flatMap((one) => (entries(one) ?? []).filter((entry) => `${entry.label} ${entry.hint ?? ''}`.toLowerCase().includes(needle)).slice(0, 8).map((entry) => ({ kind: one, entry: entry as Entry | null, label: entry.label, where: TABS[one].label })));
+    const named = kinds.filter((one) => TABS[one].label.includes(needle)).map((one) => ({ kind: one, entry: null as Entry | null, label: TABS[one].label, where: '' }));
+    const inside = kinds.flatMap((one) => (entries(one) ?? []).filter((entry) => `${entry.label} ${entry.hint ?? ''}`.toLowerCase().includes(needle)).slice(0, 8).map((entry) => ({ kind: one, entry: entry as Entry | null, label: entry.label, where: TABS[one].label })));
 
-    return [...kinds, ...inside];
+    return [...named, ...inside];
   });
   const slugTab = $derived(tabs.find((tab) => tab.id === slugFor) ?? null);
   const slugList = $derived(slugTab ? lists(slugTab) : null);
@@ -202,7 +209,7 @@
               {#if found.length === 0}<p class="none">Nothing found</p>{/if}
             </div>
           {:else}
-            {#each KINDS as one (one)}
+            {#each kinds as one (one)}
               {@const Icon = TABS[one].icon}
               <button type="button" class="row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
             {/each}
@@ -254,6 +261,9 @@
   {#if context}
     {@const target = tabs.find((tab) => tab.id === context!.id)}
     <div class="menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context">
+      {#if onback}<button type="button" class="row" data-testid="ctx-back" disabled={!canback} onclick={() => (onback?.(), close())}>back</button>{/if}
+      {#if onforward}<button type="button" class="row" data-testid="ctx-forward" disabled={!canforward} onclick={() => (onforward?.(), close())}>forward</button>{/if}
+      {#if onreload}<button type="button" class="row" data-testid="ctx-reload" onclick={() => (onreload?.(), close())}>reload</button>{/if}
       <button type="button" class="row" data-testid="ctx-duplicate" onclick={() => (onduplicate(context!.id), close())}>duplicate tab</button>
       {#if target && cansplit(target)}<button type="button" class="row" data-testid="ctx-split" onclick={() => (onsplit(context!.id), close())}>open on the right</button>{/if}
       <button type="button" class="row" data-testid="ctx-pin" onclick={() => (onpin(context!.id), close())}>{target?.pinned ? 'unpin' : 'pin'}</button>
