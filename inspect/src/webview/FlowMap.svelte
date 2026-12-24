@@ -1,24 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
-  import { CARD_W, PICTURE_H } from '../flow-map/layout';
+  import { CARD_W, CROP_H } from '../flow-map/layout';
+  import { aimsOf } from '../flow-map/aims';
+  import { Goes, cropHeight, ringsOf, type Aim, type Crops, type Ring, type Way } from '../flow-map/rings';
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
-  import { LinkKind } from '../host/route-links';
-  import { anchorOf } from './flow-anchors';
-  import { THUMB_WIDTH } from './canvas-capture';
-  import type { SnapAnchor } from './canvas-snaps';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
-  type Snapped = { url: string; height: number; anchors: SnapAnchor[] };
-  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; path?: string[] | null };
+  type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
+  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; crops: Record<string, Crops>; onopen: (route: string) => void; path?: string[] | null };
 
-  let { map, snaps, onopen, path = null }: Props = $props();
+  let { map, snaps, crops, onopen, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
-  const COL_FAR = 9999;
-  const SCALE = CARD_W / THUMB_WIDTH;
   const DRAG_SLOP = 4;
   const FAR_SCALE = 0.45;
+  const NAME_PX = 13;
   const MARK_TEXT: Record<Mark, string | null> = { [Mark.Changed]: 'changed', [Mark.Unseen]: 'never opened', [Mark.DeadEnd]: 'we did not find a way on', [Mark.Unreachable]: 'we did not find a link in' };
   const TAG_MARKS = new Set([Mark.Changed]);
   const HIDDEN_MARKS = new Set([Mark.Unseen]);
@@ -38,19 +35,27 @@
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
 
-  type Start = { head: string; dot: { x: number; y: number }; ring: { x: number; y: number; w: number; h: number }; d: string };
+  type Line = { id: string; ring: Ring; from: string; to: string; d: string; head: string; dot: { x: number; y: number }; count: number };
 
   const HEAD = 9;
   const OUT = 28;
   const LANE_STEP = 9;
   const LANES = 8;
+  const REST_OPACITY = 0.32;
 
   function routeOf(dot: { x: number; y: number }, from: Placement['box'], to: Placement['box'], lane: number): { x: number; y: number }[] {
     const slot = (lane % LANES) * LANE_STEP;
-    const targetY = to.y + PICTURE_H / 2;
+    const targetY = to.y + CROP_H / 2;
     const rightOf = to.x >= from.x + from.w;
     const toRight = rightOf || (to.x + to.w > from.x && dot.x > from.x + from.w / 2);
 
+    if (rightOf && dot.x < from.x + from.w / 2) {
+      const gap = to.x - OUT - slot;
+      const left = from.x - OUT - slot;
+      const above = from.y - OUT - slot;
+
+      return [dot, { x: left, y: dot.y }, { x: left, y: above }, { x: gap, y: above }, { x: gap, y: targetY }, { x: to.x, y: targetY }];
+    }
     if (rightOf) {
       const gap = to.x - OUT - slot;
 
@@ -75,32 +80,54 @@
     return `${end.x},${end.y} ${side(0.45)} ${side(-0.45)}`;
   }
 
-  const starts = $derived.by(() => {
-    const found = new Map<string, Start>();
+  const rings = $derived.by(() => {
+    const all: { route: string; ring: Ring }[] = [];
+    const routes = (map?.screens ?? []).map((screen) => screen.route);
+    for (const screen of map?.screens ?? []) {
+      const spot = spots.get(screen.route);
+      const snap = snaps[screen.route];
+      const group = crops[screen.route];
+      if (!spot || !snap || !group) {
+        continue;
+      }
+      const aims = aimsOf(screen.route, snap.ways, map!.edges, routes);
+      for (const ring of ringsOf({ x: spot.box.x, y: spot.box.y }, snap.ways, group, (way) => aims.get(way) as Aim)) {
+        all.push({ route: screen.route, ring });
+      }
+    }
+
+    return all;
+  });
+
+  const lines = $derived.by(() => {
+    const found: Line[] = [];
+    const first = new Map<string, number>();
     let lane = 0;
-    for (const arrow of map?.layout.arrows ?? []) {
-      const edge = edgeById.get(arrow.id);
-      const spot = edge ? spots.get(edge.from) : undefined;
-      const anchors = edge ? snaps[edge.from]?.anchors : undefined;
-      if (!edge || !spot || !anchors || edge.kind === 'redirect') {
+    for (const { route, ring } of rings) {
+      const spot = spots.get(route);
+      const target = ring.aim.to ? spots.get(ring.aim.to) : undefined;
+      if (ring.aim.goes !== Goes.Screen || ring.way.fixed || !spot || !target || ring.aim.to === route) {
         continue;
       }
-      const hit = anchorOf({ file: edge.file, line: edge.line, col: COL_FAR, kind: LinkKind.Attribute, path: edge.path }, anchors);
-      const ring = hit && hit.y * SCALE + hit.h * SCALE <= PICTURE_H ? { x: spot.box.x + hit.x * SCALE, y: spot.box.y + hit.y * SCALE, w: Math.max(hit.w * SCALE, 6), h: Math.max(hit.h * SCALE, 6) } : null;
-      if (!ring) {
-        continue;
-      }
-      const target = spots.get(edge.to);
-      if (!target) {
+      const key = `${route}>${ring.aim.to}|${ring.way.src}`;
+      if (first.has(key)) {
+        found[first.get(key)!].count++;
         continue;
       }
       const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
       const points = routeOf(dot, spot.box, target.box, lane++);
-      found.set(arrow.id, { head: headOf(points), dot, ring, d: `M ${points.map((point) => `${point.x} ${point.y}`).join(' L ')}` });
+      first.set(key, found.length);
+      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: `M ${points.map((point) => `${point.x} ${point.y}`).join(' L ')}`, head: headOf(points), dot, count: 1 });
     }
 
     return found;
   });
+
+  let ringOn = $state<string | null>(null);
+  let ringText = $state<string | null>(null);
+  const aimText = (ring: Ring) => (ring.aim.goes === Goes.Stays ? 'stays on this page' : ring.aim.goes === Goes.Outside ? `leaves the site: ${ring.aim.to}` : `goes to ${ring.aim.to}`);
+  const nameOf = (ring: Ring) => ring.way.text ?? ring.way.tag;
+  const cropAt = (route: string, index: number) => (crops[route]?.tops[index] ?? 0) * (crops[route]?.scale ?? 0);
   const statesTotal = $derived((map?.screens ?? []).reduce((sum, screen) => sum + screen.states.length + screen.moreStates, 0));
 
   const countOf = (mark: Mark) => (map?.screens ?? []).filter((screen) => screen.marks.includes(mark)).length;
@@ -196,11 +223,10 @@
       <p class="sub">{map.entries.length} {map.entries.length === 1 ? 'way' : 'ways'} in, {map.screens.length} screens, {statesTotal} states found in the code</p>
 
       <svg width={map.layout.width} height={map.layout.height}>
-        {#each map.layout.arrows as arrow (arrow.id)}
+        {#each map.layout.arrows.filter((arrow) => arrow.from.startsWith('in:') || view.scale < FAR_SCALE) as arrow (arrow.id)}
           {@const on = lit?.strong.has(arrow.id)}
           {@const side = lit?.weak.has(arrow.id)}
-          {@const start = starts.get(arrow.id)}
-          {#if !start}<path d={arrow.d} class:on class:side class:far={view.scale >= FAR_SCALE} class:dim={lit !== null && !on && !side} />{/if}
+          <path d={arrow.d} class:on class:side class:dim={lit !== null && !on && !side} />
           <path d={arrow.d} class="hit" role="presentation" onpointerenter={() => (hovered = edgeById.get(arrow.id) ?? null)} onpointerleave={() => (hovered = null)} onclick={() => (hovered = edgeById.get(arrow.id) ?? null)}><title>{edgeById.has(arrow.id) ? edgeText(edgeById.get(arrow.id)!) : ''}</title></path>
         {/each}
       </svg>
@@ -223,18 +249,26 @@
         {@const spot = spots.get(screen.route)}
         {#if spot}
           <div class="node" class:dim={dimmed(screen.route)} style:left={`${spot.box.x}px`} style:top={`${spot.box.y}px`} style:width={`${CARD_W}px`} data-testid="map-screen" data-route={screen.route}>
-            <button class="shot" style:height={`${PICTURE_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
-              {#if snaps[screen.route] && !screen.gated}
-                <img src={snaps[screen.route].url} alt="" loading="lazy" draggable="false" />
-              {:else}
+            {#if snaps[screen.route] && crops[screen.route] && !screen.gated}
+              {@const group = crops[screen.route]}
+              <div class="group" data-testid="map-group">
+                {#each group.tops as top, index (index)}
+                  <button class="crop" style:height={`${cropHeight(group)}px`} style:margin-top={index === 0 ? '0' : `${group.gap}px`} onclick={() => onopen(screen.route)} ondblclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
+                    <img src={snaps[screen.route].url} alt="" draggable="false" style:width={`${CARD_W}px`} style:margin-top={`${-top * group.scale}px`} />
+                    {#if index > 0}<span class="cropname">further down</span>{/if}
+                  </button>
+                {/each}
+              </div>
+            {:else}
+              <button class="shot" style:height={`${CROP_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
                 <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
-              {/if}
-            </button>
+              </button>
+            {/if}
             {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}
               <span class="tag">{MARK_TEXT[mark]}</span>
             {/each}
-            <b class="title">{screen.title}</b>
-            <small class="path">{screen.route}</small>
+            <b class="title" style:font-size={`${NAME_PX / view.scale}px`}>{screen.title}</b>
+            <small class="path" style:font-size={`${NAME_PX / view.scale}px`}>{screen.route}</small>
             {#each screen.marks.filter((mark) => !TAG_MARKS.has(mark) && !HIDDEN_MARKS.has(mark)) as mark (mark)}
               <small class="quiet">{MARK_TEXT[mark]}</small>
             {/each}
@@ -247,14 +281,18 @@
         {/if}
       {/each}
       <svg class="over" width={map.layout.width} height={map.layout.height}>
-        {#each map.layout.arrows.filter((arrow) => !starts.has(arrow.id)) as arrow (arrow.id)}
-          <circle class="hollow" cx={arrow.points[0].x} cy={arrow.points[0].y} r="3.5" />
+        {#each lines as line (line.id)}
+          {@const on = line.id === ringOn || (line.ring.aim.edge !== null && lit?.strong.has(line.ring.aim.edge) === true)}
+          <g class:rest={!on}>
+            <path d={line.d} class="blue" />
+            <polygon class="head" points={line.head} />
+          </g>
+          {#if line.count > 1}<text class="times" x={line.dot.x + 8} y={line.dot.y - 8}>×{line.count}</text>{/if}
         {/each}
-        {#each [...starts] as [id, start] (id)}
-          <path d={start.d} class="blue" class:on={lit?.strong.has(id)} class:dim={lit !== null && !lit.strong.has(id) && !lit.weak.has(id)} />
-          <rect class="ring" x={start.ring.x} y={start.ring.y} width={start.ring.w} height={start.ring.h} rx="2" />
-          <polygon class="head" points={start.head} />
-          <circle class="dotstart" cx={start.dot.x} cy={start.dot.y} r="3.5" />
+        {#each rings as { route, ring }, index (`${route}|${index}`)}
+          {@const key = `${route}>${ring.aim.to}|${ring.way.src}`}
+          <rect class="ring" class:stays={ring.aim.goes === Goes.Stays} class:out={ring.aim.goes === Goes.Outside} x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx="2" role="presentation" onpointerenter={() => ((ringOn = key), (ringText = `${nameOf(ring)}: ${aimText(ring)}`))} onpointerleave={() => ((ringOn = null), (ringText = null))} ondblclick={() => onopen(route)} />
+          {#if ring.aim.goes === Goes.Outside}<text class="times" x={ring.x + ring.w + 3} y={ring.y + 10}>↗</text>{/if}
         {/each}
       </svg>
     </div>
@@ -267,7 +305,9 @@
       <span class="zoom">{percentOf(view.scale)}</span>
       <button onclick={() => step(1.25)} aria-label="Zoom in">+</button>
     </div>
-    <p class="caption">{hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : entryOn ? 'click the way in again to show everything' : 'pick a way in to light its paths'}</p>
+    {#if ringText || hovered || (path && path.length > 0) || entryOn}
+      <p class="caption">{ringText ? ringText : hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : 'click the way in again to show everything'}</p>
+    {/if}
   {:else}
     <p class="note">Reading the project</p>
   {/if}
@@ -351,14 +391,61 @@
     opacity: 0;
   }
   .zoom {
+    display: grid;
+    place-items: center;
+    min-width: 52px;
     padding: 0 6px;
     font-size: 12px;
     color: #a09b92;
   }
   .ring {
-    fill: none;
+    fill: transparent;
     stroke: #2b5cff;
-    stroke-width: 1.2;
+    stroke-width: 1.4;
+    pointer-events: all;
+    cursor: pointer;
+  }
+  .ring.stays {
+    stroke: #8a8a86;
+  }
+  .ring.out {
+    stroke-dasharray: 3 2;
+  }
+  g.rest {
+    opacity: 0.32;
+  }
+  .times {
+    fill: #2b5cff;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .group {
+    display: block;
+  }
+  .crop {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .crop img {
+    display: block;
+    max-width: none;
+  }
+  .cropname {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(14, 14, 14, 0.7);
+    color: #cfcbc2;
+    font-size: 11px;
   }
   .head {
     fill: #2b5cff;
@@ -541,6 +628,10 @@
     transform: translateX(-50%);
     color: #8b877f;
     font-size: var(--sh-t13);
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--sh-card);
+    pointer-events: none;
   }
   .note {
     margin: 40px;

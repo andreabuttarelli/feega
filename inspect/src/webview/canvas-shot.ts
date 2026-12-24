@@ -18,7 +18,7 @@ type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 
 type Answer = { inner?: { selector: string; top: number; left: number }[]; origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; geometry?: Geometry; ok?: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
 
-export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[]; paths?: string[]; bare?: boolean };
+export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[]; paths?: string[]; bare?: boolean; all?: boolean };
 
 export type FullShot = { snap: Snap } | { reason: string };
 
@@ -71,8 +71,8 @@ export async function shotOf(frame: HTMLIFrameElement, scale?: number): Promise<
   return answer?.png ? `${PNG_PREFIX}${answer.png}` : null;
 }
 
-export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, sources, paths, bare }: FullShotAsk): Promise<FullShot> {
-  const answer = await ask(frame, { full: true, scale, maxHeight, sources, paths, bare }, FULL_SHOT_TIMEOUT_MS);
+export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, sources, paths, bare, all }: FullShotAsk): Promise<FullShot> {
+  const answer = await ask(frame, { full: true, scale, maxHeight, sources, paths, bare, all }, FULL_SHOT_TIMEOUT_MS);
   if (!answer) {
     return { reason: NO_WINDOW };
   }

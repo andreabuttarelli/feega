@@ -10,6 +10,9 @@ const PICTURE_WAIT_MS = Number(process.env.PICTURE_WAIT_MS ?? 120_000);
 mkdirSync(SHOTS, { recursive: true });
 
 const root = realpathSync(SOURCE);
+if (!root.includes('map-fixture')) {
+  throw new Error('MAP_PROJECT must be the map-fixture copy');
+}
 
 const idleAgent: OpenAgent = async () => {
   const session: AgentSession = { id: 'fake', resumed: false, images: true, send: async () => void AgentEventKind, cancel: async () => undefined, answer: () => undefined, setMode: async () => undefined, setConfig: async () => undefined, close: () => undefined };
@@ -33,8 +36,16 @@ await page.locator('[data-testid="flow-map"]').waitFor();
 const until = Date.now() + PICTURE_WAIT_MS;
 while (Date.now() < until && (await page.locator('[data-testid="map-screen"] img').count()) < Number(process.env.WANT_PICTURES ?? 4)) {
   await page.waitForTimeout(3000);
+  const probe = await page.evaluate(() => [...document.querySelectorAll('iframe[aria-hidden=true]')].map((frame) => `${frame.getBoundingClientRect().width}x${frame.getBoundingClientRect().height} ${(frame as HTMLIFrameElement).contentWindow ? 'win' : 'nowin'}`));
+  probe.length > 0 && console.log('hidden frames', probe.join(' | '));
 }
-console.log('screens', await page.locator('[data-testid="map-screen"]').count(), 'pictures', await page.locator('[data-testid="map-screen"] img').count(), 'rings', await page.locator('svg.over rect').count());
+const widths = await page.evaluate(() => [...document.querySelectorAll('[data-testid="map-screen"] img')].map((img) => (img as HTMLImageElement).naturalWidth));
+console.log('image widths', widths.join(','));
+const html = await (await fetch(panel.url)).text();
+console.log('stamped in served html', (html.match(/data-feega-src=/g) ?? []).length, panel.url);
+const crops = await page.evaluate(() => [...document.querySelectorAll('[data-testid="map-screen"]')].map((node) => `${node.getAttribute('data-route')}:${node.querySelectorAll('.crop').length}`));
+console.log('crops', crops.join(' '));
+console.log('screens', await page.locator('[data-testid="map-screen"]').count(), 'pictures', await page.locator('[data-testid="map-screen"] img').count(), 'rings', await page.locator('svg.over rect.ring').count());
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(SHOTS, 'real-1440.png') });
 
