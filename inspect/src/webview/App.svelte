@@ -154,6 +154,8 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import WorkTabs from './WorkTabs.svelte';
+  import TabActionsFeed from './TabActionsFeed.svelte';
+  import ActionPill from './ActionPill.svelte';
   import { bindWork, work } from './work-tabs.svelte';
   import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
   import { bestOf, fillRoute, paramsOf } from '../route-match';
@@ -5001,6 +5003,31 @@ import { canvasSurface } from './canvas-surface';
   const openInBrowser = () =>
     external.link(browserUrlOf({ where: inCloud ? BrowserWhere.Cloud : BrowserWhere.Local, route, app: url, client: clientPreview?.preview?.url ?? null, link: share?.url ?? null }));
 
+  const previewPage = () => (pageViewShown ? pageCommand.play++ : openInBrowser());
+
+  function openComments() {
+    if (picked && cloud.enabled) {
+      startComment();
+      return;
+    }
+    leftTab = LeftTab.Comments;
+    savePrefs();
+  }
+
+  function askAboutProblems() {
+    const lines = allProblems.slice(0, 30).map((one) => `- ${one.label}: ${one.text}`);
+    askAiAbout(`Fix these problems:\n${lines.join('\n')}`);
+  }
+
+  const pillRows = $derived<{ id: string; label: string; run: () => void }[]>([
+    { id: 'theme', label: shownScheme === Scheme.Dark ? 'light theme' : 'dark theme', run: () => switchScheme(shownScheme === Scheme.Dark ? Scheme.Light : Scheme.Dark) },
+    { id: 'browser', label: 'open in browser', run: openInBrowser },
+    { id: 'refresh', label: 'refresh', run: () => go(route) },
+    ...(allProblems.length ? [{ id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
+    { id: 'motion', label: motionOn ? 'motion off' : 'motion on', run: toggleMotion },
+    { id: 'logs', label: logs.open ? 'hide logs' : 'show logs', run: () => openLogs(!logs.open) }
+  ]);
+
   let pendingSelect: Source | null = null;
 
   const selectPending = () => {
@@ -6404,6 +6431,7 @@ import { canvasSurface } from './canvas-surface';
   {/snippet}
   {#if chatLayout && proposal && !rolesState.asked}<ProposalCard {proposal} onkeep={keepProposal} ondecline={declineProposal} />{/if}
   {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
+  {#if chatLayout}<TabActionsFeed share={shareBlock} publish={publishBlock} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} slugs={tabSlugs} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onslug={slugWork} onwide={toggleWide} />
@@ -6416,6 +6444,7 @@ import { canvasSurface } from './canvas-surface';
       {@const TabView = TABS[sideTab].view!}
       <div class="tab-view" data-testid="tab-view"><TabView /></div>
     {/if}
+    {#if chatLayout && !phone}<ActionPill {canUndo} {canRedo} note={problem?.text ?? null} rows={pillRows} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
