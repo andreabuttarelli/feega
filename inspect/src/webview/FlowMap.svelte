@@ -1,16 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
-  import { CARD_W, PICTURE_H } from '../flow-map/layout';
+  import { Pick, litBy, type Selection } from '../flow-map/selection';
+  import { CARD_W, CROP_H } from '../flow-map/layout';
+  import { aimsOf } from '../flow-map/aims';
+  import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
+  import { Goes, ringsOf, type Aim, type Ring, type Way } from '../flow-map/rings';
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
-  type Props = { map: FlowMapData | null; pictures: Record<string, string>; onopen: (route: string) => void; path?: string[] | null };
+  type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
+  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; path?: string[] | null };
 
-  let { map, pictures, onopen, path = null }: Props = $props();
+  let { map, snaps, onopen, onask, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
+  const FAR_SCALE = 0.45;
+  const NAME_PX = 13;
   const MARK_TEXT: Record<Mark, string | null> = { [Mark.Changed]: 'changed', [Mark.Unseen]: 'never opened', [Mark.DeadEnd]: 'we did not find a way on', [Mark.Unreachable]: 'we did not find a link in' };
   const TAG_MARKS = new Set([Mark.Changed]);
   const HIDDEN_MARKS = new Set([Mark.Unseen]);
@@ -29,11 +36,146 @@
   const drawnEdges = $derived((map?.edges ?? []).filter((edge) => drawn.has(edge.id)));
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
+
+  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number };
+
+  const HEAD = 9;
+  const GROUP_SNAP = 8;
+  const STUB_PX = 24;
+
+  function headOf(points: { x: number; y: number }[]): string {
+    const end = points[points.length - 1];
+    const before = points[points.length - 2] ?? end;
+    const angle = Math.atan2(end.y - before.y, end.x - before.x);
+    const side = (turn: number) => `${end.x - HEAD * Math.cos(angle + turn)},${end.y - HEAD * Math.sin(angle + turn)}`;
+
+    return `${end.x},${end.y} ${side(0.45)} ${side(-0.45)}`;
+  }
+
+  const rings = $derived.by(() => {
+    const all: { route: string; ring: Ring }[] = [];
+    const routes = (map?.screens ?? []).map((screen) => screen.route);
+    for (const screen of map?.screens ?? []) {
+      const spot = spots.get(screen.route);
+      const snap = snaps[screen.route];
+      if (!spot || !snap) {
+        continue;
+      }
+      const aims = aimsOf(screen.route, snap.ways, map!.edges, routes);
+      for (const ring of ringsOf({ x: spot.box.x, y: spot.box.y }, snap.ways, CARD_W / snap.width, (way) => aims.get(way) as Aim)) {
+        all.push({ route: screen.route, ring });
+      }
+    }
+
+    return all;
+  });
+
+  let selected = $state<Selection>({ kind: Pick.None });
+  const MENU_ROW = 26;
+  const MENU_HEAD = 36;
+  const MENU_GAP = 40;
+  const SHARED_MIN = 3;
+  const menuKey = (ring: Ring) => `${ring.way.text ?? ring.way.tag}>${ring.aim.to}`;
+  const isLink = (route: string, ring: Ring) => ring.aim.goes === Goes.Screen && ring.aim.to !== route;
+
+  const sharedKeys = $derived.by(() => {
+    const seen = new Map<string, Set<string>>();
+    for (const { route, ring } of rings) {
+      if (isLink(route, ring)) {
+        const k = menuKey(ring);
+        seen.set(k, (seen.get(k) ?? new Set()).add(route));
+      }
+    }
+    const need = Math.max(SHARED_MIN, Math.ceil(Object.keys(snaps).length / 2));
+
+    return [...seen].filter(([, routes]) => routes.size >= need).map(([k]) => k);
+  });
+
+  const menuSpot = $derived.by(() => {
+    const doors = [...spots.values()].filter((one) => one.id.startsWith('in:'));
+    if (doors.length === 0 || sharedKeys.length === 0) {
+      return null;
+    }
+    const x = Math.min(...doors.map((one) => one.box.x));
+    const w = Math.max(...doors.map((one) => one.box.w));
+    const y = Math.max(...doors.map((one) => one.box.y + one.box.h)) + MENU_GAP;
+
+    return { id: 'menu', x, y, w, h: MENU_HEAD + sharedKeys.length * MENU_ROW };
+  });
+
+  const lines = $derived.by(() => {
+    const found: Line[] = [];
+    const first = new Map<string, number>();
+    const asked: RouteLine[] = [];
+    const shown = new Set(sharedKeys);
+    for (const { route, ring } of rings) {
+      const spot = spots.get(route);
+      const target = ring.aim.to ? spots.get(ring.aim.to) : undefined;
+      if (!isLink(route, ring) || ring.way.fixed || !spot || !target) {
+        continue;
+      }
+      if (menuSpot && shown.has(menuKey(ring)) && !(selected.kind === Pick.Page && selected.id === route)) {
+        continue;
+      }
+      const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`;
+      if (first.has(key)) {
+        found[first.get(key)!].count++;
+        continue;
+      }
+      const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
+      first.set(key, found.length);
+      asked.push({ id: key, from: route, to: ring.aim.to!, start: dot });
+      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1 });
+    }
+    if (menuSpot) {
+      sharedKeys.forEach((one, index) => {
+        const sample = rings.find((item) => isLink(item.route, item.ring) && menuKey(item.ring) === one);
+        if (!sample || !spots.get(sample.ring.aim.to!)) {
+          return;
+        }
+        const dot = { x: menuSpot.x + menuSpot.w, y: menuSpot.y + MENU_HEAD + index * MENU_ROW + MENU_ROW / 2 };
+        const id = `menu|${one}`;
+        asked.push({ id, from: 'menu', to: sample.ring.aim.to!, start: dot });
+        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1 });
+      });
+    }
+    const cards = [...spots.values()].map((one) => ({ id: one.id, x: one.box.x, y: one.box.y, w: one.box.w, h: one.box.h }));
+    if (menuSpot) {
+      cards.push({ id: 'menu', x: menuSpot.x, y: menuSpot.y, w: menuSpot.w, h: menuSpot.h });
+    }
+    const routes = routeLines(cards, asked);
+    const origin = (id: string) => (id === 'menu' && menuSpot ? { x: menuSpot.x, w: menuSpot.w } : (({ box }) => ({ x: box.x, w: box.w }))(spots.get(id)!));
+
+    return found.map((line) => {
+      const points = routes.get(line.id);
+      if (!points || (line.from !== 'menu' && !spots.get(line.from))) {
+        return line;
+      }
+      const from = origin(line.from);
+      const edge = { x: from.x + from.w, y: points[0].y };
+      const stubbed = line.from === 'menu' ? points : [edge, ...points.slice(1)];
+
+      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points) };
+    });
+  });
+
+  let ringOn = $state<string | null>(null);
+  const chosen = $derived(litBy(selected, lines.map((line) => ({ id: line.id, from: line.from, to: line.to }))));
+  const isDim = (route: string) => chosen !== null && !chosen.pages.has(route);
+  const lineDim = (id: string) => chosen !== null && !chosen.lines.has(id);
+  const pick = (kind: Pick, id: string) => (selected = selected.kind === kind && selected.id === id ? { kind: Pick.None } : { kind, id });
+  const clearPick = () => {
+    selected = { kind: Pick.None };
+    entryOn = null;
+  };
+  let ringText = $state<string | null>(null);
+  const aimText = (ring: Ring) => (ring.aim.goes === Goes.Stays ? 'stays on this page' : ring.aim.goes === Goes.Anchor ? 'further down on this page' : ring.aim.goes === Goes.Outside ? `leaves the site: ${ring.aim.to}` : `goes to ${ring.aim.to}`);
+  const nameOf = (ring: Ring) => ring.way.text ?? ring.way.tag;
   const statesTotal = $derived((map?.screens ?? []).reduce((sum, screen) => sum + screen.states.length + screen.moreStates, 0));
 
   const countOf = (mark: Mark) => (map?.screens ?? []).filter((screen) => screen.marks.includes(mark)).length;
   const withMark = $derived(filter === null ? null : new Set((map?.screens ?? []).filter((screen) => screen.marks.includes(filter!)).map((screen) => screen.route)));
-  const dimmed = (id: string) => (lit !== null && !lit.nodes.has(id)) || (withMark !== null && !withMark.has(id) && !id.startsWith('in:'));
+  const dimmed = (id: string) => isDim(id) || (lit !== null && !lit.nodes.has(id)) || (withMark !== null && !withMark.has(id) && !id.startsWith('in:'));
   const toggle = (mark: Mark) => (filter = filter === mark ? null : mark);
 
   function chips(screen: MapScreen): { text: string; hot: boolean }[] {
@@ -46,6 +188,14 @@
   const sourceOf = (state: MapScreen['states'][number]) => `${state.file}:${state.line}`;
   const edgeText = (edge: MapEdge) => `${edge.kind} in ${edge.file}:${edge.line}${edge.text ? ` · ${edge.text}` : ''}${edge.count > 1 ? ` · ${edge.count} places` : ''}${edge.shared > 1 ? ` · on ${edge.shared} screens` : ''}`;
 
+  const OPEN_MARGIN = 60;
+
+  function openingView(): CanvasView {
+    const first = (map?.layout.placements ?? []).filter((one) => !one.id.startsWith('in:')).sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y)[0];
+
+    return first ? { scale: 1, x: OPEN_MARGIN - first.box.x, y: OPEN_MARGIN - first.box.y + 30 } : fitView({ x: 0, y: 0, width: map!.layout.width, height: map!.layout.height }, viewport);
+  }
+
   function measure() {
     if (!box) {
       return;
@@ -54,7 +204,7 @@
     const key = `${map?.project}|${map?.layout.width}x${map?.layout.height}`;
     if (map && fitted !== key && viewport.w > 0) {
       fitted = key;
-      view = fitView({ x: 0, y: 0, width: map.layout.width, height: map.layout.height }, viewport);
+      view = openingView();
     }
   }
 
@@ -95,17 +245,26 @@
     drag = { ...drag, x: event.clientX, y: event.clientY };
   }
 
-  function up() {
+  function up(event: PointerEvent) {
+    const empty = drag !== null && !drag.moved && !(event.target as Element).closest('.whole, .entry, .dock, .pick, rect.ring');
     drag = null;
+    if (empty) {
+      clearPick();
+    }
   }
 
+  const keyed = (event: KeyboardEvent) => event.key === 'Escape' && clearPick();
+
   function pickEntry(id: string) {
+    selected = { kind: Pick.None };
     entryOn = entryOn === id ? null : id;
   }
 
   const fit = () => map && (view = fitView({ x: 0, y: 0, width: map.layout.width, height: map.layout.height }, viewport));
   const step = (factor: number) => (view = zoomAround(view, factor, { x: viewport.w / 2, y: viewport.h / 2 }));
 </script>
+
+<svelte:window onkeydown={keyed} />
 
 <div class="map" bind:this={box} data-testid="flow-map" onwheel={wheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} role="application" aria-label="Map of the whole app">
   {#if map && map.note}
@@ -116,7 +275,7 @@
       <p class="sub">{map.entries.length} {map.entries.length === 1 ? 'way' : 'ways'} in, {map.screens.length} screens, {statesTotal} states found in the code</p>
 
       <svg width={map.layout.width} height={map.layout.height}>
-        {#each map.layout.arrows as arrow (arrow.id)}
+        {#each map.layout.arrows.filter((arrow) => arrow.from.startsWith('in:') || view.scale < FAR_SCALE) as arrow (arrow.id)}
           {@const on = lit?.strong.has(arrow.id)}
           {@const side = lit?.weak.has(arrow.id)}
           <path d={arrow.d} class:on class:side class:dim={lit !== null && !on && !side} />
@@ -127,6 +286,13 @@
       {#each map.layout.columns as column (column.x)}
         <div class="col" style:left={`${column.x}px`}>{column.title}</div>
       {/each}
+
+      {#if menuSpot}
+        <div class="menu" data-testid="map-menu" style:left={`${menuSpot.x}px`} style:top={`${menuSpot.y}px`} style:width={`${menuSpot.w}px`} style:height={`${menuSpot.h}px`}>
+          <b>menu</b>
+          {#each sharedKeys as one (one)}<span>{one.split('>')[0]}</span>{/each}
+        </div>
+      {/if}
 
       {#each map.entries as entry (entry.id)}
         {@const spot = spots.get(entry.id)}
@@ -142,18 +308,23 @@
         {@const spot = spots.get(screen.route)}
         {#if spot}
           <div class="node" class:dim={dimmed(screen.route)} style:left={`${spot.box.x}px`} style:top={`${spot.box.y}px`} style:width={`${CARD_W}px`} data-testid="map-screen" data-route={screen.route}>
-            <button class="shot" style:height={`${PICTURE_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
-              {#if pictures[screen.route]}
-                <img src={pictures[screen.route]} alt="" loading="lazy" draggable="false" />
-              {:else}
-                <span class="skeleton"><strong>{screen.title}</strong><i></i><i class="short"></i><u></u></span>
-              {/if}
-            </button>
+            {#if snaps[screen.route] && !screen.gated}
+              <button class="whole" class:picked={selected.kind === Pick.Page && selected.id === screen.route} onclick={() => pick(Pick.Page, screen.route)} ondblclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
+                <img src={snaps[screen.route].url} alt="" draggable="false" style:width={`${CARD_W}px`} />
+              </button>
+            {:else}
+              <button class="shot" style:height={`${CROP_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
+                <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
+              </button>
+            {/if}
             {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}
               <span class="tag">{MARK_TEXT[mark]}</span>
             {/each}
-            <b class="title">{screen.title}</b>
-            <small class="path">{screen.route}</small>
+            <b class="title" style:font-size={`${NAME_PX / view.scale}px`}>{screen.title}</b>
+            {#if selected.kind === Pick.Page && selected.id === screen.route}
+              <span class="pick" style:font-size={`${NAME_PX / view.scale}px`}><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask Feego</button></span>
+            {/if}
+            <small class="path" style:font-size={`${NAME_PX / view.scale}px`}>{screen.route}</small>
             {#each screen.marks.filter((mark) => !TAG_MARKS.has(mark) && !HIDDEN_MARKS.has(mark)) as mark (mark)}
               <small class="quiet">{MARK_TEXT[mark]}</small>
             {/each}
@@ -165,16 +336,41 @@
           </div>
         {/if}
       {/each}
+      <svg class="over" width={map.layout.width} height={map.layout.height}>
+        {#each lines as line (line.id)}
+          {@const on = line.id === ringOn || (chosen !== null && chosen.lines.has(line.id)) || (line.ring.aim.edge !== null && lit?.strong.has(line.ring.aim.edge) === true)}
+          {@const quiet = chosen !== null && !chosen.lines.has(line.id)}
+          <linearGradient id={`fade-${line.id}`} gradientUnits="userSpaceOnUse" x1={line.dot.x} y1="0" x2={line.fadeTo} y2="0"><stop offset="0" stop-color="#2b5cff" stop-opacity="0.9" /><stop offset="1" stop-color="#2b5cff" stop-opacity="0" /></linearGradient>
+          <g class:rest={!on} class:faint={quiet}>
+            {#if on}
+              <path d={line.full} class="blue" />
+            {:else}
+              <path d={line.stub} class="stubline" stroke={`url(#fade-${line.id})`} />
+              <path d={line.d} class="blue" />
+            {/if}
+            <polygon class="head" points={line.head} />
+          </g>
+          {#if line.count > 1}<text class="times" x={line.dot.x + 8} y={line.dot.y - 8}>×{line.count}</text>{/if}
+        {/each}
+        {#each rings as { route, ring }, index (`${route}|${index}`)}
+          {@const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`}
+          <rect class="ring" class:faint={chosen !== null && !chosen.lines.has(key) && !(selected.kind === Pick.Page && selected.id === route)} class:stays={ring.aim.goes === Goes.Stays || ring.aim.goes === Goes.Anchor} class:out={ring.aim.goes === Goes.Outside} x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx="2" role="presentation" onpointerenter={() => ((ringOn = key), (ringText = `${nameOf(ring)}: ${aimText(ring)}`))} onpointerleave={() => ((ringOn = null), (ringText = null))} onclick={(event) => (event.stopPropagation(), pick(Pick.Line, key))} ondblclick={() => onopen(route)} />
+          {#if ring.aim.goes === Goes.Outside}<text class="times" x={ring.x + ring.w + 3} y={ring.y + 10}>↗</text>{/if}
+        {/each}
+      </svg>
     </div>
 
     <div class="dock">
-      <button class="pill" class:on={filter === Mark.Changed} onclick={() => toggle(Mark.Changed)}>changed <em>{countOf(Mark.Changed)}</em></button>
-      <button class="pill" class:on={filter === Mark.Unseen} onclick={() => toggle(Mark.Unseen)}>never opened <em class="hot">{countOf(Mark.Unseen)}</em></button>
+      {#if countOf(Mark.Changed) > 0}<button class="pill" class:on={filter === Mark.Changed} onclick={() => toggle(Mark.Changed)}>changed <em>{countOf(Mark.Changed)}</em></button>{/if}
+      {#if countOf(Mark.Unseen) > 0}<button class="pill" class:on={filter === Mark.Unseen} onclick={() => toggle(Mark.Unseen)}>never opened <em class="hot">{countOf(Mark.Unseen)}</em></button>{/if}
+      <button onclick={fit} aria-label="Fit the map">fit</button>
       <button onclick={() => step(1 / 1.25)} aria-label="Zoom out">−</button>
-      <button onclick={fit} aria-label="Fit the map">{percentOf(view.scale)}</button>
+      <span class="zoom">{percentOf(view.scale)}</span>
       <button onclick={() => step(1.25)} aria-label="Zoom in">+</button>
     </div>
-    <p class="caption">{hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : entryOn ? 'click the way in again to show everything' : 'pick a way in to light its paths'}</p>
+    {#if ringText || hovered || (path && path.length > 0) || entryOn}
+      <p class="caption">{ringText ? ringText : hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : 'click the way in again to show everything'}</p>
+    {/if}
   {:else}
     <p class="note">Reading the project</p>
   {/if}
@@ -238,6 +434,101 @@
   }
   svg path.dim {
     opacity: 0.18;
+  }
+  svg.over {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+  }
+  .hollow {
+    fill: #0e0e0e;
+    stroke: #6f6c66;
+    stroke-width: 1.2;
+  }
+  svg path.blue {
+    stroke: #2b5cff;
+    stroke-width: 1.6;
+  }
+  svg path.far {
+    opacity: 0;
+  }
+  .zoom {
+    display: grid;
+    place-items: center;
+    min-width: 52px;
+    padding: 0 6px;
+    font-size: 12px;
+    color: #a09b92;
+  }
+  .ring {
+    fill: transparent;
+    stroke: #2b5cff;
+    stroke-width: 1.4;
+    pointer-events: all;
+    cursor: pointer;
+  }
+  .ring.stays {
+    stroke: #8a8a86;
+  }
+  .ring.out {
+    stroke-dasharray: 3 2;
+  }
+  .pick {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    gap: 4px;
+  }
+  .pick button {
+    padding: 2px 10px;
+    border: 0;
+    border-radius: 999px;
+    background: #2b5cff;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+  g.faint,
+  .ring.faint {
+    opacity: 0.25;
+  }
+  .whole.picked {
+    outline: 2px solid #2b5cff;
+  }
+  g.rest {
+    opacity: 0.45;
+  }
+  .stubline {
+    fill: none;
+    stroke-width: 1.4;
+  }
+  .times {
+    fill: #2b5cff;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .whole {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .crop img {
+    display: block;
+    max-width: none;
+  }
+  .head {
+    fill: #2b5cff;
+  }
+  .dotstart {
+    fill: #2b5cff;
   }
   svg path.hit {
     stroke: transparent;
@@ -303,36 +594,13 @@
     object-position: top;
     display: block;
   }
-  .skeleton {
-    display: block;
-    padding: 14px;
-    color: #141414;
-    text-align: left;
-  }
-  .skeleton strong {
-    display: block;
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    margin-bottom: 4px;
-  }
-  .skeleton i {
-    display: block;
-    height: 9px;
-    margin-top: 8px;
-    border-radius: 4px;
-    background: #e4e4e1;
-  }
-  .skeleton i.short {
-    width: 60%;
-  }
-  .skeleton u {
-    display: block;
-    width: 84px;
-    height: 20px;
-    margin-top: 12px;
-    border-radius: 6px;
-    background: #141414;
+  .calm {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    font-size: 12px;
+    color: #8a8a86;
   }
   .tag {
     position: absolute;
@@ -437,6 +705,10 @@
     transform: translateX(-50%);
     color: #8b877f;
     font-size: var(--sh-t13);
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--sh-card);
+    pointer-events: none;
   }
   .note {
     margin: 40px;

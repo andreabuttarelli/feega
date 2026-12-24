@@ -1,14 +1,15 @@
 import { roundedPath } from '../webview/flow-route';
 import type { Arrow, Box, MapColumn, MapEdge, MapEntry, MapLayout, MapScreen, Placement, Point } from './types';
 
-export const CARD_W = 264;
-export const PICTURE_H = 165;
+export const CARD_W = 425;
+export const CROP_H = 266;
+export const PICTURE_H = CROP_H;
 const TITLE_H = 50;
 const CHIP_H = 26;
 const CHIP_GAP = 6;
 const CHIP_PAD = 26;
 const CHAR_W = 7.4;
-const COLUMN_GAP = 190;
+const COLUMN_GAP = 260;
 const ROW_GAP = 64;
 const FOLDER_GAP = 36;
 const TOP = 130;
@@ -46,13 +47,13 @@ export function chipTexts(screen: MapScreen): string[] {
   return rest > 0 ? [...named, `${rest} more ${rest === 1 ? 'state' : 'states'}`] : named;
 }
 
-const heightOf = (screen: MapScreen): number => {
+const heightOf = (screen: MapScreen, picture: number): number => {
   const rows = chipRows(chipTexts(screen));
 
-  return PICTURE_H + TITLE_H + (rows > 0 ? 10 + rows * CHIP_H + (rows - 1) * CHIP_GAP : 0);
+  return picture + TITLE_H + (rows > 0 ? 10 + rows * CHIP_H + (rows - 1) * CHIP_GAP : 0);
 };
 
-type Slot = { id: string; col: number; box: Box };
+type Slot = { id: string; col: number; box: Box; pic: number };
 
 function columnsOf(screens: MapScreen[]): { depth: number; screens: MapScreen[] }[] {
   const depths = [...new Set(screens.map((screen) => (screen.depth < 0 ? Number.MAX_SAFE_INTEGER : screen.depth)))].sort((a, b) => a - b);
@@ -60,7 +61,7 @@ function columnsOf(screens: MapScreen[]): { depth: number; screens: MapScreen[] 
   return depths.map((depth) => ({ depth, screens: screens.filter((screen) => (screen.depth < 0 ? Number.MAX_SAFE_INTEGER : screen.depth) === depth).sort((a, b) => a.folder.localeCompare(b.folder) || a.route.localeCompare(b.route)) }));
 }
 
-function placeScreens(screens: MapScreen[], firstCol: number): { slots: Slot[]; titles: Map<number, string> } {
+function placeScreens(screens: MapScreen[], firstCol: number, pictures: Pictures): { slots: Slot[]; titles: Map<number, string> } {
   const slots: Slot[] = [];
   const titles = new Map<number, string>();
   let col = firstCol;
@@ -71,12 +72,13 @@ function placeScreens(screens: MapScreen[], firstCol: number): { slots: Slot[]; 
     let folder = '';
     for (const screen of group.screens) {
       y += folder !== '' && folder !== screen.folder ? FOLDER_GAP : 0;
-      const height = heightOf(screen);
-      if (y + height - TOP > MAX_COLUMN_H) {
+      const pic = pictures[screen.route] ?? PICTURE_H;
+      const height = heightOf(screen, pic);
+      if (y > TOP && y + height - TOP > MAX_COLUMN_H) {
         col++;
         y = TOP;
       }
-      slots.push({ id: screen.route, col, box: { x: 0, y, w: CARD_W, h: height } });
+      slots.push({ id: screen.route, col, box: { x: 0, y, w: CARD_W, h: height }, pic });
       y += height + ROW_GAP;
       folder = screen.folder;
     }
@@ -91,7 +93,7 @@ function placeEntries(entries: MapEntry[], edges: MapEdge[], at: Map<string, Slo
     const target = edges.find((edge) => edge.from === entry.id);
     const slot = target ? at.get(target.to) : undefined;
 
-    return { entry, y: slot ? slot.box.y + PICTURE_H / 2 - ENTRY_H / 2 : TOP };
+    return { entry, y: slot ? slot.box.y + CROP_H / 2 - ENTRY_H / 2 : TOP };
   });
   wanted.sort((a, b) => a.y - b.y);
   let floor = TOP;
@@ -100,11 +102,11 @@ function placeEntries(entries: MapEntry[], edges: MapEdge[], at: Map<string, Slo
     const top = Math.max(y, floor);
     floor = top + ENTRY_H + ENTRY_GAP;
 
-    return { id: entry.id, col: 0, box: { x: 0, y: top, w: ENTRY_W, h: ENTRY_H } };
+    return { id: entry.id, col: 0, box: { x: 0, y: top, w: ENTRY_W, h: ENTRY_H }, pic: ENTRY_H };
   });
 }
 
-const middleOf = (slot: Slot, entry: boolean): number => slot.box.y + (entry ? ENTRY_H : PICTURE_H) / 2;
+const middleOf = (slot: Slot, entry: boolean): number => slot.box.y + (entry ? ENTRY_H : CROP_H) / 2;
 
 function clearY(blocks: Box[], wanted: number): number {
   const taken = (y: number) => blocks.some((block) => y > block.y - LANE_MARGIN && y < block.y + block.h + LANE_MARGIN);
@@ -116,9 +118,11 @@ function clearY(blocks: Box[], wanted: number): number {
   return options.reduce((best, y) => (Math.abs(y - wanted) < Math.abs(best - wanted) ? y : best), options[0] ?? wanted);
 }
 
-export function layoutMap(entries: MapEntry[], screens: MapScreen[], edges: MapEdge[]): MapLayout {
+export type Pictures = Record<string, number>;
+
+export function layoutMap(entries: MapEntry[], screens: MapScreen[], edges: MapEdge[], pictures: Pictures = {}): MapLayout {
   const entryCols = entries.length > 0 ? 1 : 0;
-  const { slots: screenSlots, titles } = placeScreens(screens, entryCols);
+  const { slots: screenSlots, titles } = placeScreens(screens, entryCols, pictures);
   const byId = new Map(screenSlots.map((slot) => [slot.id, slot]));
   const entrySlots = placeEntries(entries, edges, byId);
   const slots = [...entrySlots, ...screenSlots];
@@ -132,7 +136,7 @@ export function layoutMap(entries: MapEntry[], screens: MapScreen[], edges: MapE
   }
   slots.forEach((slot) => (slot.box.x = xs[slot.col]));
 
-  const placements: Placement[] = slots.map((slot) => ({ id: slot.id, box: slot.box, picture: { x: slot.box.x, y: slot.box.y, w: slot.box.w, h: slot.col === 0 && entryCols === 1 ? ENTRY_H : PICTURE_H } }));
+  const placements: Placement[] = slots.map((slot) => ({ id: slot.id, box: slot.box, picture: { x: slot.box.x, y: slot.box.y, w: slot.box.w, h: slot.pic } }));
   const slotOf = new Map(slots.map((slot) => [slot.id, slot]));
   const spread = new Map<number, number>();
   const arrows: Arrow[] = [];

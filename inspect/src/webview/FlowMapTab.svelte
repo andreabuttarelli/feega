@@ -1,18 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import FlowMap from './FlowMap.svelte';
-  import FlowsBar from './FlowsBar.svelte';
   import { routesOf } from '../flow-map/recorded';
   import { flowList } from './flow-list-state.svelte';
-  import { sessionSnaps } from './canvas-session';
-  import { Size } from './sizes';
-  import { askFlowMap, flowMapView, mapOpened } from './flow-map-state.svelte';
+  import { askFlowMap, flowMapHooks, flowMapView, mapOpened } from './flow-map-state.svelte';
+  import { SNAP_CONCURRENCY, snapQueue, type SnapJob, type StoredSnap } from './canvas-snaps';
+  import { CARD_W, CROP_H, layoutMap } from '../flow-map/layout';
   import { light } from './flow-light.svelte';
 
   const REFRESH_MS = 1500;
 
   let tick = $state(0);
   let picked = $state<string | null>(null);
+  let flowsOpen = $state(false);
+  const rowPicked = $derived(flowList.rows.find((one) => one.slug === picked) ?? null);
+  const pickFlow = (slug: string) => (picked = picked === slug ? null : slug);
 
   const path = $derived.by(() => {
     const row = flowList.rows.find((one) => one.slug === picked);
@@ -24,18 +26,48 @@
     light.slug && (picked = light.slug);
   });
 
-  const pick = (slug: string) => (picked = picked === slug ? null : slug);
+  const DEVICE = { w: 1440, h: 900 };
+  const PICTURE_SCALE = 0.6;
+  const FIT = { scale: 1, x: 0, y: 0 };
+  const mapStore = new Map<string, StoredSnap>();
 
-  const pictures = $derived.by(() => {
+  const queue = snapQueue({ max: SNAP_CONCURRENCY, store: mapStore, capture: (job, signal) => (flowMapHooks.capture ? flowMapHooks.capture(job, signal) : Promise.resolve(null)), changed: () => tick++ });
+
+  const keyOf = (route: string) => `map::${route}`;
+
+  $effect(() => {
+    const map = flowMapView.map;
+    const ready = flowMapHooks.capture;
+    if (!map || !ready) {
+      return;
+    }
+    const spots = new Map(map.layout.placements.map((one) => [one.id, one]));
+    const pathsOf = (route: string) => [...new Set(map.edges.filter((edge) => edge.from === route).map((edge) => edge.path.split(/[?#]/)[0]))];
+    const jobs = map.screens.flatMap((screen): SnapJob[] => {
+      const target = screen.gated ? null : flowMapHooks.targetOf(screen.route);
+      const spot = spots.get(screen.route);
+
+      return target && spot ? [{ key: keyOf(screen.route), target, x: spot.box.x, y: spot.box.y, width: CARD_W, height: CROP_H, device: DEVICE, all: true, sources: [...screen.sources], paths: pathsOf(screen.route), scale: PICTURE_SCALE }] : [];
+    });
+    queue.want(jobs, FIT, { w: map.layout.width, h: map.layout.height });
+  });
+
+  const snaps = $derived.by(() => {
     tick;
 
-    return Object.fromEntries(
-      (flowMapView.map?.screens ?? []).flatMap((screen) => {
-        const url = (sessionSnaps.get(`${screen.route}::${Size.Desktop}`) ?? sessionSnaps.get(`${screen.route}::${Size.Phone}`))?.url;
+    return Object.fromEntries((flowMapView.map?.screens ?? []).flatMap((screen) => {
+      const snap = mapStore.get(keyOf(screen.route));
 
-        return url ? [[screen.route, url]] : [];
-      })
-    );
+      return snap && !screen.gated ? [[screen.route, { url: snap.url, height: snap.height, ways: snap.anchors ?? [], width: snap.geometry?.width ?? DEVICE.w, viewport: snap.geometry?.height ?? DEVICE.h }]] : [];
+    }));
+  });
+
+  const heights = $derived(Object.fromEntries(Object.entries(snaps).map(([route, snap]) => [route, Math.round((snap.height * CARD_W) / snap.width)])));
+
+  const laidOut = $derived.by(() => {
+    const raw = flowMapView.map;
+
+    return raw ? { ...raw, layout: layoutMap(raw.entries, raw.screens, raw.edges, heights) } : null;
   });
 
   onMount(() => {
@@ -47,8 +79,77 @@
 </script>
 
 <div class="flow-map-tab" data-testid="flow-map-tab">
-  <div class="flow-map-list">
-    <FlowsBar rows={flowList.rows} {picked} missing={flowList.missing} onopen={pick} onrecord={flowList.record} onfind={flowList.find} onagents={flowList.agents} onfill={flowList.fill} />
+  <FlowMap map={laidOut} {snaps} onopen={mapOpened} onask={(route) => flowMapHooks.ask(route)} {path} />
+  <div class="recorded" data-testid="map-flows">
+    <button type="button" class="head" onclick={() => (flowsOpen = !flowsOpen)} aria-expanded={flowsOpen}>flows {flowList.rows.length > 0 ? flowList.rows.length : ''}</button>
+    {#if flowsOpen}
+      <div class="list">
+        {#each flowList.rows as row (row.slug)}
+          <button type="button" class="row" class:on={picked === row.slug} onclick={() => pickFlow(row.slug)}>{row.name}</button>
+        {/each}
+        <button type="button" class="row add" data-testid="map-flow-record" onclick={() => flowList.record()}>record a flow</button>
+      </div>
+      {#if rowPicked}
+        <div class="actions">
+          <button type="button" data-testid="map-flow-replay" onclick={() => flowList.replay(rowPicked.slug)}>replay</button>
+          {#each rowPicked.urls as url, index (index)}
+            <span class="step">{index + 1} {url}<button type="button" onclick={() => flowList.retake(rowPicked.slug, index)}>retake</button><button type="button" onclick={() => flowList.branch(rowPicked.slug, index)}>branch</button></span>
+          {/each}
+        </div>
+      {/if}
+    {/if}
   </div>
-  <FlowMap map={flowMapView.map} {pictures} onopen={mapOpened} {path} />
 </div>
+
+<style>
+  .flow-map-tab {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .recorded {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 16px;
+    background: rgba(20, 20, 20, 0.92);
+    color: #f2eee6;
+    font-size: 13px;
+    z-index: 2;
+  }
+  .recorded button {
+    padding: 5px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .recorded .row.on {
+    background: #2b5cff;
+  }
+  .recorded .add {
+    color: #ff5100;
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 200px;
+    overflow: auto;
+  }
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #cfcbc2;
+    font-size: 12px;
+  }
+</style>

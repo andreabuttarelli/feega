@@ -116,12 +116,63 @@ const withoutLocale = (path) => path.replace(LOCALE_PREFIX, '') || HOME;
 
 const goesTo = (path, wanted) => path !== null && (wanted.has(path) || wanted.has(withoutLocale(path)));
 
+const isWanted = (wanted, file) => file !== undefined && (wanted.has(file) || [...wanted].some((one) => file.endsWith(`/${one}`)));
+
+const WAY_SELECTOR = 'a[href], button, summary, form, input[type="submit"], [role="button"], [role="link"]';
+
+const pinned = (win, el) => {
+  for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+    const position = win.getComputedStyle(node).position;
+    if (position === 'fixed' || position === 'sticky') {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const seen = (win, el, box) => {
+  const style = win.getComputedStyle(el);
+
+  return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0;
+};
+
+const samePageAnchor = (win, el) => {
+  const raw = el.tagName === 'A' ? el.getAttribute('href') : null;
+  if (raw === null) {
+    return false;
+  }
+  try {
+    const url = new URL(raw, win.location.href);
+
+    return url.hash !== '' && url.origin === win.location.origin && url.pathname === win.location.pathname;
+  } catch {
+    return false;
+  }
+};
+
+export function waysOut(win) {
+  return [...win.document.querySelectorAll(WAY_SELECTOR)].flatMap((el) => {
+    const box = el.getBoundingClientRect();
+    if (!seen(win, el, box)) {
+      return [];
+    }
+    const href = hrefPathOf(win, el);
+    const external = el.tagName === 'A' && href === null && /^https?:/i.test(el.getAttribute('href') ?? '');
+    const place = { src: el.getAttribute(SOURCE_ATTR) ?? '', tag: el.tagName.toLowerCase(), x: box.left + win.scrollX, y: box.top + win.scrollY, w: box.width, h: box.height };
+    const text = textOf(el);
+    const hash = samePageAnchor(win, el);
+
+    return [{ ...place, ...(hash ? { hash: true } : {}), ...(href === null ? {} : { href }), ...(external ? { outside: el.getAttribute('href') } : {}), ...(text === '' ? {} : { text }), ...(pinned(win, el) ? { fixed: true } : {}) }];
+  });
+}
+
 export function linkAnchors(win, files, paths) {
   const wantedFiles = new Set(files ?? []);
   const wantedPaths = new Set(paths ?? []);
   const found = [...win.document.querySelectorAll(`[${SOURCE_ATTR}]`)]
     .map((el) => ({ el, href: hrefPathOf(win, el) }))
-    .filter(({ el, href }) => LINK_TAGS.has(el.tagName) && (wantedFiles.has(fileOf(el.getAttribute(SOURCE_ATTR))) || goesTo(href, wantedPaths)));
+    .filter(({ el, href }) => LINK_TAGS.has(el.tagName) && (isWanted(wantedFiles, fileOf(el.getAttribute(SOURCE_ATTR))) || goesTo(href, wantedPaths)));
 
   return found.map(({ el, href }) => {
     const box = el.getBoundingClientRect();
@@ -134,14 +185,29 @@ export function linkAnchors(win, files, paths) {
   });
 }
 
+const ANIMATION_WAIT_MS = 1500;
+const FRAMES_AFTER_SETTLE = 2;
+
+const nextFrame = (win) => new Promise((resolve) => win.requestAnimationFrame(resolve));
+
+async function settled(win) {
+  const running = win.document.getAnimations().map((animation) => animation.finished.catch(() => undefined));
+  await Promise.race([Promise.all(running), new Promise((resolve) => setTimeout(resolve, ANIMATION_WAIT_MS))]);
+  for (let frame = 0; frame < FRAMES_AFTER_SETTLE; frame++) {
+    await nextFrame(win);
+  }
+}
+
 export async function captureFull(win, request, render) {
   const doc = win.document;
   await doc.fonts?.ready;
   rebuildLayout(win);
+  await settled(win);
+  const anchors = request.all ? waysOut(win) : linkAnchors(win, request.sources, request.paths);
   const document = doc.documentElement.scrollHeight;
   const height = Math.min(document, request.maxHeight);
   const options = { filter: cloneable, width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
   const url = request.bare ? '' : await withSharpPosts(doc, request.scale ?? NATURAL_SCALE, () => withLoadedMedia(doc, () => render(doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options })));
 
-  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
+  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors, hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
 }

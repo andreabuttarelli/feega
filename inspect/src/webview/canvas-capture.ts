@@ -56,6 +56,21 @@ const tellFrame = (frame: HTMLIFrameElement, message: object) => {
 
 const tell = (frame: HTMLIFrameElement, state: string) => tellFrame(frame, { type: PAGE_STATE, state });
 
+const WIDTH_SLACK = 1.01;
+
+async function trueWidth(frame: HTMLIFrameElement, job: SnapJob): Promise<void> {
+  const probe = await fullShotOf(frame, { scale: 1, maxHeight: 1, bare: true });
+  const got = 'reason' in probe ? 0 : (probe.snap.geometry?.width ?? 0);
+  if (got <= 0 || job.device.w / got < WIDTH_SLACK) {
+    return;
+  }
+  const ratio = job.device.w / got;
+  frame.style.width = `${job.device.w * ratio}px`;
+  frame.style.height = `${job.device.h * ratio}px`;
+  await calm.rest();
+  await pause(SETTLE_MS);
+}
+
 async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>, painted: Promise<unknown>, appearance: Appearance, native?: NativeSnap): Promise<Snap | null> {
   if (!(await ready)) {
     console.warn(`[feega] Pages canvas: ${job.target} did not finish loading`);
@@ -77,9 +92,10 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
   }
   await calm.rest();
   await calm.rest();
-  const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  await trueWidth(frame, job);
+  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const browserPicture = Boolean(native) && !job.state;
-  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, ...(browserPicture ? { bare: true } : {}) });
+  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, all: job.all, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {
     console.warn(`[feega] Pages canvas: could not capture ${job.target}: ${shot.reason}`);
     return null;
@@ -105,12 +121,12 @@ const abandoned = (signal: AbortSignal | undefined) => new Promise<null>((resolv
 
 async function withBrowserPicture(native: NativeSnap, frame: HTMLIFrameElement, job: SnapJob, messages: Record<string, unknown>[], bare: Snap, ask: FullShotAsk): Promise<Snap | null> {
   await calm.rest();
-  const real = await native({ url: frame.src, width: job.device.w, height: job.device.h, scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, messages }).catch(() => null);
+  const real = await native({ url: frame.src, width: job.device.w, height: job.device.h, scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, messages }).catch(() => null);
 
   if (real) {
     return { ...bare, url: `data:image/png;base64,${real.png}`, height: real.height, capped: real.capped };
   }
-  const drawn = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths });
+  const drawn = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, all: job.all });
 
   return 'reason' in drawn ? null : drawn.snap;
 }
@@ -143,9 +159,9 @@ export function capturer(base: string, appearance: Appearance = () => [], native
 
 export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob, appearance: Appearance = () => [], native?: NativeSnap): Promise<Snap | null> {
   await calm.rest();
-  const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const browserPicture = Boolean(native) && !job.state;
-  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, ...(browserPicture ? { bare: true } : {}) });
+  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, all: job.all, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {
     return null;
   }

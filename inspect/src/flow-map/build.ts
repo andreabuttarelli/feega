@@ -49,7 +49,7 @@ function sitesOf(refs: RawRef[], routes: string[], endpoints: Endpoint[], endpoi
   });
 }
 
-const edgeOf = (from: string, site: Site): MapEdge => ({ id: `${from}>${site.target}`, from, to: site.target, kind: site.raw.kind, file: site.raw.file, line: site.raw.line, text: site.via ? `through ${site.via}` : site.raw.text, count: 1, shared: 1 });
+const edgeOf = (from: string, site: Site): MapEdge => ({ id: `${from}>${site.target}`, from, to: site.target, kind: site.raw.kind, file: site.raw.file, line: site.raw.line, path: site.raw.to, text: site.via ? `through ${site.via}` : site.raw.text, count: 1, shared: 1 });
 
 function addEdge(edges: Map<string, MapEdge>, edge: MapEdge) {
   const kept = edges.get(edge.id);
@@ -177,10 +177,12 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
 
   const pageSites: { from: string; site: Site }[] = [];
   const own = new Map<string, string[]>();
+  const markups = new Map<string, string[]>();
   for (const page of pages) {
     const markup = [page.file, ...components(page.file), ...page.layouts.flatMap((layout) => [layout, ...components(layout)])];
     const sources = [...markup, ...page.server.filter((file) => !/\+layout/.test(file))];
     own.set(page.route, [page.file, ...components(page.file)]);
+    markups.set(page.route, [...new Set(markup)]);
     const sites = sitesOf(sources.flatMap(fileRefs), routes, endpoints, endpointRefs).filter((site) => site.target !== page.route);
     sites.forEach((site) => pageSites.push({ from: page.route, site }));
   }
@@ -202,7 +204,7 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
     const changed = lastLook !== null && [...sources, ...page.server].some((file) => (files.mtimes[file] ?? 0) > lastLook);
     const marks = [changed ? Mark.Changed : null, opened !== null && !opened.includes(page.route) ? Mark.Unseen : null, reachable && !leaves ? Mark.DeadEnd : null, reachable ? null : Mark.Unreachable].filter((mark): mark is Mark => mark !== null);
 
-    return { route: page.route, title: titleOf(page.route, sources.map((file) => files.read(file))), folder: page.folder, file: page.file, dynamic: page.dynamic, states: found.states, moreStates: found.more, marks, depth: depth.get(page.route) ?? -1 };
+    return { route: page.route, title: titleOf(page.route, sources.map((file) => files.read(file))), folder: page.folder, file: page.file, dynamic: page.dynamic, states: found.states, moreStates: found.more, marks, depth: depth.get(page.route) ?? -1, sources: markups.get(page.route)!, gated: guards.some((guard) => guard.applies(page)) };
   });
 
   const all = [...pageEdges, ...out];

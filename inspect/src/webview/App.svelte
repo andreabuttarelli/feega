@@ -473,6 +473,7 @@ import { canvasSurface } from './canvas-surface';
   import type { FilesChange } from './files-change';
   import { adoptCache } from './canvas-cache';
   import { adoptFlowMap, flowMapHooks } from './flow-map-state.svelte';
+  import { capturer } from './canvas-capture';
   import { flowList } from './flow-list-state.svelte';
   import { holdOpen, closeAllPanels } from './open-panels';
   import { studio } from './studio-state.svelte';
@@ -1951,6 +1952,13 @@ import { canvasSurface } from './canvas-surface';
   const chatOfferHere = $derived(chatOffer ?? { line: EMPTY_LINE, asks: mismatch ? [`${mismatch}. Make them one`] : [] });
   const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
   flowMapHooks.open = pageInTab;
+  flowMapHooks.ask = (route) => toChat((store) => aiDraft(`About the ${route} page: `, store));
+  flowMapHooks.capture = (job, signal) => capturer(url, bridge.appearance, desktopShell?.snapPage)(job, signal);
+  flowMapHooks.targetOf = (route) => {
+    const row = flowsPages.find((page) => page.route === route);
+
+    return row ? (row.dynamic ? (row.examples[0]?.path ?? null) : row.route) : route;
+  };
 
   $effect(() => {
     if (!chatLayout) {
@@ -3104,6 +3112,9 @@ import { canvasSurface } from './canvas-surface';
     flowList.find = () => askAiAbout(FLOWS_PROMPT);
     flowList.agents = () => askAiAbout(AGENT_FLOWS_PROMPT);
     flowList.fill = () => void pictures.poke();
+    flowList.replay = (slug) => void flows.replay(slug);
+    flowList.retake = (slug, step) => void flows.retake(slug, step);
+    flowList.branch = (slug, step) => void branchFrom(slug, step);
   });
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),
