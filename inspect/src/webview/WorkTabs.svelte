@@ -122,7 +122,7 @@
 <svelte:window onkeydown={keys} onpointerdown={outside} />
 
 <div class="bar" data-testid="tab-bar">
-  <div class="strip" role="tablist" aria-label="Open views">
+  <div class="wt-strip" role="group" aria-label="Open views">
     {#each ordered(tabs) as tab (tab.id)}
       {@const Icon = TABS[tab.kind].icon}
       {@const slug = slugs(tab)}
@@ -221,7 +221,7 @@
     -webkit-app-region: drag;
   }
 
-  .strip {
+  .wt-strip {
     display: flex;
     flex: 0 1 auto;
     gap: 4px;
@@ -230,7 +230,7 @@
     scrollbar-width: none;
   }
 
-  .strip::-webkit-scrollbar {
+  .wt-strip::-webkit-scrollbar {
     display: none;
   }
 
