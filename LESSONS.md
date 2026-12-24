@@ -2668,3 +2668,10 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 
 Signal: a page is wider than the phone, yet document.scrollWidth equals the viewport, because an inner overflow auto panel scrolls instead. Move: audit every visible element for sideways scroll and for a right edge past the screen, on every page reachable from more and your project (inspect/test/phone-overflow.mts). Fixed widths (360px columns, 200px labels, nowrap button rows) are the usual cause.
 
+
+
+## The journey rig served an old build for a day
+**Signal:** a journey fails on a defect that the merged code already fixed, and `.vercel/output` is older than the commit (2026-12-24). **Cause:** the rig reused any existing build output. **Move:** the build is stamped with the commit and a hash of the source diff and rebuilt when the stamp differs, the table starts with `served app <stamp>`, and a held port stops the run. Read the stamp before trusting a table.
+
+## `pkill -f` with a pattern that names the script ended the shell that ran it
+**Signal:** a command that stops a process by pattern returns nothing and the rest of the command line never runs (2026-12-24). **Move:** list the pids with `pgrep`, check the command of each, and kill by pid.
