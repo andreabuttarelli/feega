@@ -42,6 +42,7 @@ export type LaunchPorts = {
   home: () => void;
   signOut: () => void;
   newProduct: (text: string) => void;
+  connectFigma: () => Promise<void>;
 };
 
 const RECENTS_SHOWN = 4;
@@ -95,7 +96,7 @@ const composerWith = (input: HTMLInputElement, send: () => void, onFace?: () => 
   return form;
 };
 
-export const composerOf = (placeholder: string, send: (text: string) => void) => {
+export const composerOf = (placeholder: string, send: (text: string) => void, onFace?: () => void) => {
   const input = el('input', {}) as HTMLInputElement;
   input.placeholder = placeholder;
   input.setAttribute('aria-label', 'Write to Feego');
@@ -106,8 +107,9 @@ export const composerOf = (placeholder: string, send: (text: string) => void) =>
       return;
     }
     input.value = '';
+    input.dispatchEvent(new Event('input'));
     send(text);
-  });
+  }, onFace);
 };
 
 const choice = (text: string, on: () => void, hint = '') => el('button', { class: 'choice', on }, el('span', { text }), el('span', { class: 'hint', text: hint }));

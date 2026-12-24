@@ -1,4 +1,4 @@
-import { ElementMode, Outcome, ShowAction, ShowKind, ShowSource, type Seeing, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
+import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reached, type Seeing, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
 import { ToHost, ToView } from '../messages';
 import { SideTab } from './chat-layout';
 import { DataKind } from './data-mode';
@@ -21,24 +21,25 @@ export type ViewDriver = {
   device: (size: string) => void;
   theme: (name: string) => void;
   language: (code: string) => void;
-  outline: (route: string, selector: string, size: string | null, ms: number) => Promise<boolean>;
-  select: (route: string, selector: string, size: string | null) => Promise<boolean>;
+  outline: (route: string, selector: string, size: string | null, ms: number) => Promise<Reached | null>;
+  select: (route: string, selector: string, size: string | null) => Promise<Reached | null>;
   compare?: () => Promise<boolean>;
   known?: (route: string) => boolean;
   play: () => void;
   facts: () => { page: string | null; device: string | null; theme: string | null; language: string | null; selection: string | null };
 };
 
-type Before = { active: string; beside: string | null; device: string | null; theme: string | null; language: string | null };
+type Before = { active: string; beside: string | null; device: string | null; theme: string | null; language: string | null; camera: (() => void) | null };
 
-export const view = $state<{ offer: { text: string; request: ShowRequest } | null; back: string | null; fresh: string[]; setting: MoveSetting }>({ offer: null, back: null, fresh: [], setting: MoveSetting.Asked });
+export const view = $state<{ offer: { text: string; request: ShowRequest } | null; back: string | null; fresh: string[]; setting: MoveSetting; live: boolean }>({ offer: null, back: null, fresh: [], setting: MoveSetting.Asked, live: false });
 
 const SETTING_KEY = 'feega.show.move.v1';
 const BACK_MS = 8000;
 const ELEMENT_WAIT_MS = 3000;
 const OUTLINE_MS = 4000;
 
-const within = (wait: Promise<boolean>): Promise<boolean> => Promise.race([wait, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ELEMENT_WAIT_MS))]);
+const REACH_MS = 2000;
+const within = (wait: Promise<Reached | null>): Promise<Reached | null> => Promise.race([wait, new Promise<null>((resolve) => setTimeout(() => resolve(null), ELEMENT_WAIT_MS + REACH_MS))]);
 const SAME_TURN_MS = 1000;
 const KIND_TAB: Record<ShowKind, SideTab | null> = {
   [ShowKind.Page]: SideTab.Page,
@@ -207,7 +208,12 @@ async function run(step: ShowStep): Promise<StepResult> {
       const route = step.route ?? driver!.facts().page ?? '/';
       const shown = step.mode === ElementMode.Select ? await within(driver!.select(route, step.selector ?? '', step.value ?? null)) : await within(driver!.outline(route, step.selector ?? '', step.value ?? null, OUTLINE_MS));
 
-      return shown ? done(action) : no(action, `could not find ${step.selector} in the page shown (${route}) within ${ELEMENT_WAIT_MS / 1000} s`);
+      if (!shown) {
+        return no(action, `could not find ${step.selector} in the page shown (${route}) within ${ELEMENT_WAIT_MS / 1000} s`);
+      }
+      before && (before.camera ??= shown.undo);
+
+      return shown.seen === Seen.Shown ? done(action) : { action, outcome: Outcome.Done, note: 'outlined but out of sight, the person cannot see it yet' };
     },
     [ShowAction.Device]: () => (step.value ? (driver!.device(step.value), done(action)) : no(action, 'give the device in value')),
     [ShowAction.Theme]: () => (step.value ? (driver!.theme(step.value), done(action)) : no(action, 'give the theme in value')),
@@ -235,7 +241,7 @@ async function apply(request: ShowRequest): Promise<StepResult[]> {
     return [];
   }
   const now = driver.facts();
-  before = { active: driver.active(), beside: driver.beside(), device: now.device, theme: now.theme, language: now.language };
+  before = { active: driver.active(), beside: driver.beside(), device: now.device, theme: now.theme, language: now.language, camera: null };
   const stamp = request.askedAgoMs === null ? 0 : Date.now() - request.askedAgoMs;
   Math.abs(stamp - turnAt) > SAME_TURN_MS && ((turnAt = stamp), (openedThisTurn = 0));
   const results: StepResult[] = [];
@@ -262,6 +268,7 @@ export function goBack() {
   back.device && back.device !== now.device && driver.device(back.device);
   back.theme && back.theme !== now.theme && driver.theme(back.theme);
   back.language && back.language !== now.language && driver.language(back.language);
+  back.camera?.();
 }
 
 export const acceptOffer = () => {
@@ -296,6 +303,7 @@ async function heard(request: ShowRequest) {
 export function mountShow(next: ViewDriver) {
   const first = driver === null;
   driver = next;
+  view.live = true;
   if (!first) {
     return;
   }

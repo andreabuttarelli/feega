@@ -691,3 +691,260 @@ html.chat-frame #main.with-strip {
   grid-template-rows: minmax(0, 1fr);
   padding: calc(var(--strip) + 8px) 0 8px 0;
 }
+
+.product .launch-chat {
+  position: relative;
+}
+
+.product .launch-name {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #8b877f;
+}
+
+.product .launch-scroll {
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.product .bubble {
+  max-width: 92%;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.product .bubble.you {
+  padding: 7px 11px;
+  border-radius: 14px;
+}
+
+.product .launch-composer {
+  gap: 8px;
+  margin: 0 12px 12px;
+  padding: 6px;
+  border-radius: 20px;
+}
+
+.product .launch-composer .face {
+  width: 28px;
+  height: 28px;
+}
+
+.product .launch-composer .face::before,
+.product .launch-composer .face::after {
+  top: 10px;
+  width: 3px;
+  height: 5px;
+}
+
+.product .launch-composer .face::before {
+  left: 9px;
+}
+
+.product .launch-composer .face::after {
+  right: 9px;
+}
+
+.product .launch-composer input {
+  height: 28px;
+  font-size: 13px;
+}
+
+.product .launch-composer .send {
+  width: 28px;
+  height: 28px;
+}
+
+.product .ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.product .ask-chips[hidden] {
+  display: none;
+}
+
+.product .ask-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 14px;
+  background: #1c1c1c;
+  color: #b9b4aa;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.product .ask-chip:hover {
+  background: #262626;
+  color: #f1efe9;
+}
+
+.product .ask-chip.on {
+  background: #2a2a2a;
+  color: #f1efe9;
+}
+
+.product .ask-chip .logo {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.product .ask-chip .logo svg {
+  max-width: 14px;
+  max-height: 14px;
+}
+
+.product .opt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #1c1c1c;
+}
+
+.product .opt-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.product .opt-label {
+  color: #8b877f;
+  font-size: 11px;
+}
+
+.product .opt-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.product .opt-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: #262626;
+  color: #b9b4aa;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.product .opt-body .opt-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product .opt-chip:hover {
+  background: #2f2f2f;
+  color: #f1efe9;
+}
+
+.product .opt-chip.on {
+  background: #3a3a3a;
+  color: #f1efe9;
+}
+
+.product .opt-name {
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  outline: 0;
+  background: #262626;
+  color: #f1efe9;
+  font: inherit;
+  font-size: 12px;
+  user-select: text;
+}
+
+.product .face-menu {
+  position: absolute;
+  bottom: 56px;
+  left: 12px;
+  z-index: 5;
+  min-width: 160px;
+  padding: 5px;
+  border-radius: 14px;
+  background: #1c1c1c;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+
+.product .face-row {
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #f1efe9;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.product .face-row:hover {
+  background: #262626;
+}
+
+.product-stage {
+  background-color: #161616;
+  background-image: radial-gradient(circle, rgb(241 239 233 / 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.product .np-calm {
+  min-height: 100%;
+}
+
+.product .ask-chip.connect {
+  text-transform: none;
+  background: #ff5100;
+  color: #fff;
+}
+
+.product .ask-chip.connect:hover {
+  background: #ff6a26;
+  color: #fff;
+}
+
+.product .np-col.picked {
+  border-color: #1f5eff;
+  background: #1b1b1b;
+}
+
+.product .np-bar {
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.product .np-bar .pill,
+.product .np-col .pill {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.product .pill.np-cta {
+  background: #ff5100;
+  color: #fff;
+}
+
+.product .pill.np-cta:hover:not(:disabled) {
+  background: #ff6a26;
+}

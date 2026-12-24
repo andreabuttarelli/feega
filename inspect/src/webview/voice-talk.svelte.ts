@@ -1,4 +1,4 @@
-import { ToHost, ToView, VoiceTalkAction, VoiceTalkState, type HostMessage, type ViewMessage } from '../messages';
+import { ToHost, ToView, TurnHow, VoiceTalkAction, VoiceTalkState, type HostMessage, type ViewMessage } from '../messages';
 import { Effect, Gesture, TalkMode, initialTalk, talkStep, type TalkState } from '../talk/conversation';
 import { Pending, VoiceIntent, VoiceStep, voiceStepOf } from '../talk/voice-commands';
 
@@ -13,6 +13,7 @@ export type VoiceTalkPort = {
   answer: (intent: VoiceIntent.Yes | VoiceIntent.No) => void;
   openMenu: () => void;
   closeMenu: () => void;
+  menuOpen: () => boolean;
   intro?: { seen: () => boolean; mark: () => void };
 };
 
@@ -35,10 +36,11 @@ const INTRO_KEY = 'feega.voice.intro';
 const NOTICES: Partial<Record<VoiceTalkState, string>> = {
   [VoiceTalkState.Denied]: 'Microphone or speech access is off. Allow "Feega Dictation" in System Settings, Privacy & Security.',
   [VoiceTalkState.Failed]: 'Voice could not start.',
-  [VoiceTalkState.NeedsSetup]: 'Voice needs a one-time download first.'
+  [VoiceTalkState.NeedsSetup]: 'Voice needs a one-time download first.',
+  [VoiceTalkState.NeedsModel]: 'Voice needs a speech model first.'
 };
 
-const HOST_ENDED = new Set([VoiceTalkState.Off, VoiceTalkState.Denied, VoiceTalkState.Failed, VoiceTalkState.NeedsSetup]);
+const HOST_ENDED = new Set([VoiceTalkState.Off, VoiceTalkState.Denied, VoiceTalkState.Failed, VoiceTalkState.NeedsSetup, VoiceTalkState.NeedsModel]);
 
 const HOST_ACTIONS: Partial<Record<Effect, VoiceTalkAction>> = {
   [Effect.StartHold]: VoiceTalkAction.StartHold,
@@ -90,6 +92,8 @@ let lastTapAt = 0;
 let activityAt = 0;
 let quietTimer: ReturnType<typeof setInterval> | null = null;
 let typingTimer: ReturnType<typeof setTimeout> | null = null;
+let lastSent = '';
+let lastBase = '';
 
 function clearTimers() {
   holdTimer && clearTimeout(holdTimer);
@@ -103,6 +107,8 @@ function reset() {
   machine = initialTalk;
   holding = false;
   lastTapAt = 0;
+  lastSent = '';
+  lastBase = '';
   Object.assign(view, { mode: TalkMode.Off, state: VoiceTalkState.Off, level: 0, words: '', notice: '', intro: false });
 }
 
@@ -139,7 +145,7 @@ function apply(effect: Effect) {
     return;
   }
   if (effect === Effect.OpenMenu) {
-    port?.openMenu();
+    port?.menuOpen() ? port.closeMenu() : port?.openMenu();
   } else if (effect === Effect.CloseMenu) {
     port?.closeMenu();
   }
@@ -176,14 +182,45 @@ function dispatch(gesture: Gesture) {
   }
 }
 
-function spoken(text: string) {
+function restart(text: string) {
+  port?.stop();
+  port?.send(text);
+}
+
+const TURN_HANDLERS: Record<TurnHow, (text: string, chat: ChatView) => void> = {
+  [TurnHow.New]: (text) => {
+    lastBase = '';
+    lastSent = text;
+    port?.send(text);
+  },
+  [TurnHow.Joins]: (text, chat) => {
+    if (!chat.working || chat.answering || !lastSent) {
+      lastBase = lastSent;
+      lastSent = text;
+      port?.send(text);
+      return;
+    }
+    lastBase = lastSent;
+    lastSent = `${lastSent} ${text}`;
+    restart(lastSent);
+  },
+  [TurnHow.Replaces]: (text, chat) => {
+    if (!chat.working || chat.answering) {
+      return;
+    }
+    lastSent = lastBase ? `${lastBase} ${text}` : text;
+    restart(lastSent);
+  }
+};
+
+function spoken(text: string, how: TurnHow) {
   const chat = port?.chat();
   if (!port || !chat) {
     return;
   }
   const step = voiceStepOf(text, { working: chat.working, pending: chat.pending });
   if (step.step === VoiceStep.Send) {
-    port.send(step.text);
+    TURN_HANDLERS[how](step.text, chat);
   } else if (step.step === VoiceStep.NeedsTap) {
     view.notice = NEEDS_TAP;
   } else if (step.step === VoiceStep.Act) {
@@ -208,7 +245,7 @@ function heardState(message: Extract<ViewMessage, { kind: ToView.VoiceTalk }>) {
     view.words = message.text;
     message.text && touched();
   }
-  const notice = NOTICES[message.state];
+  const notice = message.notice ?? NOTICES[message.state];
   if (notice) {
     view.notice = notice;
   }
@@ -231,6 +268,7 @@ export const voiceTalk = {
   },
 
   press(y: number) {
+    machine.mode === TalkMode.Off && port?.tohost({ kind: ToHost.VoiceTalk, action: VoiceTalkAction.Warm });
     pressedAt = Date.now();
     startY = y;
     holding = false;
@@ -255,10 +293,12 @@ export const voiceTalk = {
       dispatch(Gesture.Released);
       return;
     }
-    const doubled = machine.mode === TalkMode.Off && pressedAt - lastTapAt < DOUBLE_PRESS_MS;
+    const doubled = machine.mode === TalkMode.Off && !port?.menuOpen() && pressedAt - lastTapAt < DOUBLE_PRESS_MS;
     lastTapAt = doubled ? 0 : pressedAt;
     dispatch(doubled ? Gesture.DoubleTapped : Gesture.Tapped);
   },
+
+  installModel: () => port?.tohost({ kind: ToHost.VoiceTalk, action: VoiceTalkAction.InstallModel }),
 
   typed: () => dispatch(Gesture.Typed),
   escape: () => dispatch(Gesture.Escaped),
@@ -276,7 +316,7 @@ export const voiceTalk = {
     } else if (message.kind === ToView.VoiceTurn) {
       view.words = '';
       touched();
-      spoken(message.text);
+      spoken(message.text, message.how);
     }
   },
 

@@ -4,7 +4,7 @@ import { partialsOf } from './partials';
 import type { Streamer } from './streamer';
 import type { Transcript } from './whisper';
 
-export type Helper = { stop: () => void };
+export type Helper = { stop: () => void; wake?: () => void };
 
 export type DictationPort = {
   readiness: () => Promise<DictationState>;

@@ -1006,7 +1006,15 @@ export enum VoiceTalkAction {
   Finish = 'finish',
   Cancel = 'cancel',
   Pause = 'pause',
-  Resume = 'resume'
+  Resume = 'resume',
+  Warm = 'warm',
+  InstallModel = 'install-model'
+}
+
+export enum TurnHow {
+  New = 'new',
+  Joins = 'joins',
+  Replaces = 'replaces'
 }
 
 export enum VoiceTalkState {
@@ -1015,6 +1023,7 @@ export enum VoiceTalkState {
   Listening = 'listening',
   Paused = 'paused',
   NeedsSetup = 'needs-setup',
+  NeedsModel = 'needs-model',
   Denied = 'denied',
   Failed = 'failed'
 }
@@ -1812,12 +1821,12 @@ export type ViewMessage =
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }
   | { kind: ToView.VoiceTalk; state: VoiceTalkState; level?: number; text?: string; notice?: string }
-  | { kind: ToView.VoiceTurn; text: string }
+  | { kind: ToView.VoiceTurn; text: string; how: TurnHow }
   | { kind: ToView.Partial; text: string }
   | { kind: ToView.VoiceOffer; downloads: VoiceDownload[] }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
-  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
+  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string; agent?: AcpId }
   | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
   | { kind: ToView.AiUpgrade; upgrade: Upgrade; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }

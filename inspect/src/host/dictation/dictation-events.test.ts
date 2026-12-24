@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HelperEventKind, helperEventOf } from './dictation-events';
+import { HelperEventKind, ModelState, helperEventOf } from './dictation-events';
 
 describe('reading the helper output', () => {
   it('reads partial and final text', () => {
@@ -17,6 +17,12 @@ describe('reading the helper output', () => {
     expect(helperEventOf('{"event":"ready","live":true}')).toEqual({ kind: HelperEventKind.Ready, live: true });
     expect(helperEventOf('{"event":"ready","live":false}')).toEqual({ kind: HelperEventKind.Ready, live: false });
     expect(helperEventOf('{"event":"ready"}')).toEqual({ kind: HelperEventKind.Ready, live: false });
+  });
+
+  it('reads a helper that waits for the microphone, and the state of a speech model', () => {
+    expect(helperEventOf('{"event":"warm","live":true}')).toEqual({ kind: HelperEventKind.Warm, live: true });
+    expect(helperEventOf('{"event":"model","state":"missing"}')).toEqual({ kind: HelperEventKind.Model, state: ModelState.Missing });
+    expect(helperEventOf('{"event":"model","state":"nonsense"}')).toBeNull();
   });
 
   it('reads which Apple engine the helper picked', () => {

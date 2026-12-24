@@ -12,6 +12,8 @@
 
   let { groups, onclose, onchosen = () => undefined, page = $bindable(null) }: Props = $props();
 
+  let query = $state('');
+
   const rows = $derived(groups.flat());
   const opened = $derived(rows.find((row): row is Many | Page => (row.kind === RowKind.Many || row.kind === RowKind.Page) && row.id === page) ?? null);
 
@@ -64,7 +66,8 @@
   <div class="fm-group" data-testid="menu-page">
     <button type="button" class="fm-row back" data-testid="menu-back" onclick={() => (page = null)}><ChevronLeft size={18} /><span class="fm-name">{opened.label}</span></button>
     {#if opened.kind === RowKind.Page}
-      {@render list(opened.groups)}
+      {#if opened.search}<input class="fm-search" type="search" placeholder="search" aria-label="search" data-testid="menu-search" bind:value={query} />{/if}
+      <div class="fm-scroll">{@render list(opened.search ? opened.groups.map((group) => group.filter((row) => row.kind !== RowKind.Pick || row.label.toLowerCase().includes(query.trim().toLowerCase()))) : opened.groups)}</div>
     {:else}
       {#each opened.options as option (option.value)}
         <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null), onchosen())}>
@@ -80,6 +83,21 @@
 {/if}
 
 <style>
+  .fm-scroll {
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  .fm-search {
+    margin: 4px 8px;
+    padding: 6px 8px;
+    font: inherit;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+  }
+
   .fm-sub,
   .fm-note {
     margin: 6px var(--sh-row-pad) 4px;

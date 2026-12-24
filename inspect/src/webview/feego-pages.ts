@@ -4,7 +4,7 @@ import { ConfigCategory, type ConfigView } from '../host/ai/agent-session';
 
 export const SEARCH_FROM_CHATS = 8;
 export const MODELS_WAIT_MS = 15_000;
-const MODELS_KEY = 'feega.models.';
+const MODELS_KEY = 'feega.models.of.';
 const DEFAULT_CHAT_TITLE = 'new chat';
 
 const TITLE_REWRITES: [RegExp, string][] = [[/^fixing \d+ problems? on \/$/i, 'fix the error on the home page']];

@@ -1,9 +1,10 @@
-import { ToView, VoiceTalkAction, VoiceTalkState, type ViewMessage } from '../../messages';
+import { ToView, TurnHow, VoiceTalkAction, VoiceTalkState, type ViewMessage } from '../../messages';
 import { TurnVerdict, turnVerdict, wordCount } from '../../talk/turn-end';
+import { Revision, normalWords, revisionOf, type Sent } from '../../talk/revision';
 import { activityOf } from '../../talk/voice-activity';
 import { isCommandPhrase } from '../../talk/voice-commands';
 import type { Helper } from './dictation';
-import { HelperError, HelperEventKind, type HelperEvent } from './dictation-events';
+import { HelperError, HelperEventKind, ModelState, type HelperEvent } from './dictation-events';
 import { partialsOf } from './partials';
 import type { Streamer } from './streamer';
 import type { Transcript } from './whisper';
@@ -12,6 +13,10 @@ export type ConversePort = {
   ready: () => Promise<boolean>;
   recordingPath: () => string;
   spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<Helper>;
+  warm?: (on: (event: HelperEvent) => void, recordTo: string) => Promise<Helper>;
+  after?: (run: () => void, ms: number) => () => void;
+  model?: () => Promise<{ state: ModelState; offer: string }>;
+  installModel?: () => Promise<ModelState>;
   transcribe: (audio: string) => Promise<Transcript | null>;
   stream: Streamer;
   remove: (path: string) => Promise<unknown>;
@@ -51,14 +56,20 @@ type Take = {
   silentMs: number;
   levelAt: number;
   sent: boolean;
+  firstWordAt: number | null;
+  revisable: Sent | null;
   exited: Promise<void>;
   exit: () => void;
 };
+
+type Warmed = { helper: Helper; audio: string; route: (on: (event: HelperEvent) => void) => void; cancelExpiry: () => void };
 
 const TICK_MS = 100;
 const SLEEP_GAP_MS = 5000;
 const MAX_SESSION_MS = 5 * 60 * 1000;
 const LAG_TOLERANCE_MS = 300;
+const JOIN_WINDOW_MS = 2500;
+const WARM_IDLE_MS = 2 * 60 * 1000;
 
 const remainderOf = (all: string, consumed: number) => all.split(/\s+/).filter(Boolean).slice(consumed).join(' ');
 
@@ -72,6 +83,9 @@ export function converse(port: ConversePort) {
   let previous: Promise<void> = Promise.resolve();
   let cancelTick: (() => void) | null = null;
   let lastTickAt = 0;
+  let lastSendAt: number | null = null;
+  let warmed: Warmed | null = null;
+  let warming = false;
 
   const say = (state: VoiceTalkState, rest: { level?: number; text?: string; notice?: string } = {}) => port.post({ kind: ToView.VoiceTalk, state, ...rest });
 
@@ -86,10 +100,9 @@ export function converse(port: ConversePort) {
     current.helper?.stop();
   };
 
-  function newTake(): Take {
+  function newTake(audio: string): Take {
     let exit = () => undefined as void;
     const exited = new Promise<void>((resolve) => (exit = resolve));
-    const audio = port.recordingPath();
     const now = port.clock();
     const current: Take = {
       audio,
@@ -109,6 +122,8 @@ export function converse(port: ConversePort) {
       silentMs: 0,
       levelAt: now,
       sent: false,
+      firstWordAt: null,
+      revisable: null,
       exited,
       exit
     };
@@ -116,11 +131,33 @@ export function converse(port: ConversePort) {
     return current;
   }
 
+  function corrected(current: Take, all: string): boolean {
+    const sent = current.revisable;
+    if (!sent) {
+      return false;
+    }
+    const revision = revisionOf(sent, all);
+    if (revision.kind === Revision.Unchanged) {
+      return false;
+    }
+    const recent = lastSendAt !== null && port.clock() - lastSendAt <= JOIN_WINDOW_MS;
+    current.consumed = wordCount(all);
+    current.revisable = revision.kind === Revision.Corrected && recent ? { before: sent.before, all: normalWords(all) } : null;
+    if (revision.kind === Revision.Corrected && recent) {
+      port.post({ kind: ToView.VoiceTurn, text: revision.turn, how: TurnHow.Replaces });
+    }
+
+    return true;
+  }
+
   function heardText(current: Take, all: string) {
     if (current !== take) {
       return;
     }
     current.heardAll = all;
+    if (corrected(current, all)) {
+      return;
+    }
     current.consumed = Math.min(current.consumed, wordCount(all));
     const text = remainderOf(all, current.consumed);
     if (text === current.text) {
@@ -128,6 +165,7 @@ export function converse(port: ConversePort) {
     }
     current.text = text;
     current.textAt = port.clock();
+    current.firstWordAt ??= current.textAt;
     say(VoiceTalkState.Listening, { text });
   }
 
@@ -137,7 +175,9 @@ export function converse(port: ConversePort) {
       return;
     }
     current.sent = true;
-    port.post({ kind: ToView.VoiceTurn, text: turn });
+    const joins = lastSendAt !== null && (current.firstWordAt ?? port.clock()) - lastSendAt <= JOIN_WINDOW_MS;
+    lastSendAt = port.clock();
+    port.post({ kind: ToView.VoiceTurn, text: turn, how: joins ? TurnHow.Joins : TurnHow.New });
     say(VoiceTalkState.Listening, { text: '' });
   }
 
@@ -207,11 +247,54 @@ export function converse(port: ConversePort) {
     }
   }
 
+  function discardWarm(slot: Warmed) {
+    warmed = warmed === slot ? null : warmed;
+  }
+
+  async function warmUp() {
+    if (!port.warm || warmed || warming) {
+      return;
+    }
+    warming = true;
+    const audio = port.recordingPath();
+    let sink = (_event: HelperEvent) => undefined as void;
+    const helper = await port.warm((event) => sink(event), audio).catch(() => null);
+    warming = false;
+    if (!helper) {
+      return;
+    }
+    const slot: Warmed = { helper, audio, route: (on) => (sink = on), cancelExpiry: () => undefined };
+    sink = (event) => event.kind === HelperEventKind.Exit && discardWarm(slot);
+    slot.cancelExpiry = port.after?.(() => {
+      discardWarm(slot);
+      helper.stop();
+    }, WARM_IDLE_MS) ?? slot.cancelExpiry;
+    warmed = slot;
+  }
+
+  async function startHelper(current: Take): Promise<Helper> {
+    const ready = warmed;
+    warmed = null;
+    if (!ready) {
+      return port.spawn((event) => heard(current, event), current.audio);
+    }
+    ready.cancelExpiry();
+    ready.route((event) => heard(current, event));
+    try {
+      ready.helper.wake?.();
+    } catch (error) {
+      ready.helper.stop();
+      throw error;
+    }
+
+    return ready.helper;
+  }
+
   async function listen() {
-    const current = newTake();
+    const current = newTake(warmed?.audio ?? port.recordingPath());
     take = current;
     try {
-      current.helper = await port.spawn((event) => heard(current, event), current.audio);
+      current.helper = await startHelper(current);
     } catch {
       current.exit();
       lost(current, VoiceTalkState.Failed);
@@ -249,10 +332,13 @@ export function converse(port: ConversePort) {
       release(current);
       return;
     }
+    const before = normalWords(current.heardAll.split(/\s+/).filter(Boolean).slice(0, current.consumed).join(' '));
     sendTurn(current, current.text);
+    current.revisable = { before, all: normalWords(current.heardAll) };
     current.consumed = wordCount(current.heardAll);
     current.text = '';
     current.textAt = port.clock();
+    current.firstWordAt = null;
     current.sent = false;
     if (port.clock() - current.startedAt > MAX_SESSION_MS) {
       current.closing = Closing.Discard;
@@ -276,10 +362,20 @@ export function converse(port: ConversePort) {
       return;
     }
     mode = next;
+    lastSendAt = null;
     say(VoiceTalkState.Preparing);
     if (!(await port.ready())) {
       mode = Mode.Idle;
       say(VoiceTalkState.NeedsSetup);
+      return;
+    }
+    if (mode === Mode.Idle) {
+      return;
+    }
+    const model = await port.model?.();
+    if (model?.state === ModelState.Missing) {
+      mode = Mode.Idle;
+      say(VoiceTalkState.NeedsModel, { notice: model.offer });
       return;
     }
     if (mode === Mode.Idle) {
@@ -330,6 +426,15 @@ export function converse(port: ConversePort) {
     }
   }
 
+  async function installModel() {
+    if (!port.installModel || mode !== Mode.Idle) {
+      return;
+    }
+    say(VoiceTalkState.Preparing);
+    const state = await port.installModel();
+    say(state === ModelState.Ready ? VoiceTalkState.Off : VoiceTalkState.Failed);
+  }
+
   const ACTIONS: Record<VoiceTalkAction, () => void | Promise<void>> = {
     [VoiceTalkAction.StartHold]: () => begin(Mode.Hold),
     [VoiceTalkAction.StartLocked]: () => begin(Mode.Locked),
@@ -339,7 +444,9 @@ export function converse(port: ConversePort) {
     [VoiceTalkAction.Finish]: finish,
     [VoiceTalkAction.Cancel]: cancel,
     [VoiceTalkAction.Pause]: pause,
-    [VoiceTalkAction.Resume]: resume
+    [VoiceTalkAction.Resume]: resume,
+    [VoiceTalkAction.Warm]: warmUp,
+    [VoiceTalkAction.InstallModel]: installModel
   };
 
   return {

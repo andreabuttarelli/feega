@@ -1,5 +1,5 @@
 import { Moment, Wait, allReady, settled, type State } from '../../../packages/home-ui/src/new-project/machine';
-import { Source, SLOTS } from '../../../packages/home-ui/src/new-project/model';
+import { ImportProblem, Source, SLOTS } from '../../../packages/home-ui/src/new-project/model';
 
 const LEAD_IN = /^(?:(?:voglio|vorrei|vorremmo|facciamo|fammi|creami|crea|costruisci|costruiamo)(?:\s+(?:fare|creare|costruire|farmi))*|(?:i\s+want\s+to|i'd\s+like\s+to|let's|please)?\s*(?:build|make|create)(?:\s+me)?|new\s+product:?|new\s+app:?|nuovo\s+prodotto:?)\s*/i;
 const MAX_IDEA = 48;
@@ -14,7 +14,7 @@ export const ideaOf = (request: string): string => {
 
 const SOURCE_NAME: Record<Source, string> = { [Source.NewLook]: '', [Source.Figma]: 'Figma', [Source.Penpot]: 'Penpot' };
 
-const askLine = (state: State) => (state.source === Source.NewLook ? 'tell me the idea, one line is enough.' : `paste the ${SOURCE_NAME[state.source]} link and I will read the design system.`);
+const askLine = (state: State) => (state.source === Source.NewLook ? 'what are we making?' : `send me the ${SOURCE_NAME[state.source]} link.`);
 
 const looksLine = (state: State) => {
   if (state.source !== Source.NewLook) {
@@ -37,3 +37,16 @@ const buildLine = (state: State) => {
 };
 
 export const sayOf = (state: State): string => (state.moment === Moment.Ask ? askLine(state) : state.moment === Moment.Looks ? looksLine(state) : buildLine(state));
+
+export type ProblemSay = { text: string; button: string | null };
+
+const CONNECT = 'connect Figma';
+
+const PROBLEM_SAY: Record<ImportProblem, ProblemSay> = {
+  [ImportProblem.SignedOut]: { text: 'Figma is read through your Feega account, and you are not signed in.', button: CONNECT },
+  [ImportProblem.NotConnected]: { text: 'Figma is not connected to your team yet.', button: CONNECT },
+  [ImportProblem.Unreadable]: { text: 'I could not read that file. check the link and send it again.', button: null },
+  [ImportProblem.Unsupported]: { text: 'I cannot read Penpot files from here yet. tell me the idea instead, or bring the file in once the project is open.', button: null }
+};
+
+export const problemSay = (problem: ImportProblem): ProblemSay => PROBLEM_SAY[problem];

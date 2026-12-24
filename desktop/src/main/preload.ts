@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('feega', {
     cancel: (id: number): Promise<void> => call(Channel.NewProjectCancel, id),
     onEvent: (listener: (message: NewProjectPush) => void) => ipcRenderer.on(Channel.NewProjectEvent, (_event, message: NewProjectPush) => listener(message))
   },
+  designRead: (file: string) => call(Channel.DesignRead, file),
+  designConnect: () => call(Channel.DesignConnect),
   queueAsk: (id: string, text: string) => call(Channel.QueueAsk, id, text),
   askAgent: (text: string, brief: unknown) => call(Channel.AskAgent, brief, text),
   threadNow: (lines: unknown) => call(Channel.ThreadNow, lines),
