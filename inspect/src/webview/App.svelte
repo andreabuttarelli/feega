@@ -1833,6 +1833,8 @@ import { canvasSurface } from './canvas-surface';
     return found;
   }
 
+  const cardKey = (at: string, size: string | null) => `${listedPages.find((page) => page.examples.some((example) => example.path === at))?.route ?? at}::${size ?? ''}`;
+
   mountShow({
     tabs: () => workTabs,
     active: () => workTab,
@@ -1847,12 +1849,22 @@ import { canvasSurface } from './canvas-surface';
     device: pickDevice,
     theme: chooseTheme,
     language: pickLocale,
-    outline: async (_route, selector) => (await pointOut(selector)) !== null,
-    select: async (_route, selector) => {
-      const found = await pointOut(selector);
-      found && ((picked = found), select(found.source));
+    outline: async (at, selector, size, ms) => {
+      const reached = await flowsCanvas?.bringIn(selector, cardKey(at, size));
+      if (!reached) {
+        return null;
+      }
+      canvasFlash = { key: reached.key, rect: reached.rect, selector, id: `show-${Date.now()}`, show: true };
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => (canvasFlash = null), ms);
 
-      return found !== null;
+      return reached;
+    },
+    select: async (at, selector, size) => {
+      const reached = await flowsCanvas?.bringIn(selector, cardKey(at, size));
+      reached && (await flowsCanvas?.pickSelector(selector, cardKey(at, size)));
+
+      return reached ?? null;
     },
     compare: async () => {
       if (!mainTarget) {
