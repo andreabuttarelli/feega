@@ -46,6 +46,7 @@ const FAIL_TEXT: Record<FailReason, string> = {
   [FailReason.Timeout]: 'This took too long.',
   [FailReason.Unreadable]: 'The answer could not be used.',
   [FailReason.AgentGone]: 'Your agent stopped.',
+  [FailReason.NotSignedIn]: 'Your agent is not signed in.',
   [FailReason.Cancelled]: 'Stopped.'
 };
 

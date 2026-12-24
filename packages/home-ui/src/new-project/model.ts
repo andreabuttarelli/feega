@@ -113,6 +113,7 @@ export enum FailReason {
   Timeout = 'timeout',
   Unreadable = 'unreadable',
   AgentGone = 'agent-gone',
+  NotSignedIn = 'not-signed-in',
   Cancelled = 'cancelled'
 }
 
