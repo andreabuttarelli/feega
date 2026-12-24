@@ -4,7 +4,7 @@ import type { Tool } from './tools';
 
 type Show = (query: string, project?: string) => Promise<Record<string, unknown>>;
 
-export const SHOW_INSTRUCTIONS = 'Move what the user sees with feega_show: open a page (with slug and language), board, view, table, flow, the design system or the changes, put one beside another, outline an element, switch device, theme or language. Several steps run in order. Call it with the step now to read what the user has open. Each step answers done, offered or not-possible: report only what was done, and say an offered move waits for the user's click. Never repeat it.';
+export const SHOW_INSTRUCTIONS = 'Move what the user sees with feega_show: open a page (with slug and language), board, view, table, flow, the design system or the changes, put one beside another, outline an element, switch device, theme or language. Several steps run in order. Call it with the step now to read what the user has open. Each step answers done, offered or not-possible: report only what was done, and say an offered move waits until the user clicks. Never repeat it.';
 
 const STEP = z
   .object({
