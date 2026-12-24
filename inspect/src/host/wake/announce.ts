@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { openStep } from '../open-command';
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import { SIGNALS_DIR } from '../signals/signal-store';
 import { proposalLink } from './proposal-link';
@@ -21,18 +22,24 @@ const quoted = (text: string): string => text.replace(/\\/g, '\\\\').replace(/"/
 const WINDOWS_TOAST = (alert: Alert): string =>
   `Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(10000, '${alert.title.replace(/'/g, "''")}', '${alert.body.replace(/'/g, "''")}', 'Info'); Start-Sleep -Seconds 11; $n.Dispose()`;
 
+const openCommand = (os: Os, alert: Alert): string[] => {
+  const [command, args] = openStep(os, alert.link);
+
+  return [command, ...args];
+};
+
 export const commandOf: Record<Os, Record<Delivery, (alert: Alert) => string[]>> = {
   [Os.Mac]: {
     [Delivery.Notify]: (alert) => ['osascript', '-e', `display notification "${quoted(alert.body)}" with title "${quoted(alert.title)}"`],
-    [Delivery.Open]: (alert) => ['open', alert.link]
+    [Delivery.Open]: (alert) => openCommand(Os.Mac, alert)
   },
   [Os.Linux]: {
     [Delivery.Notify]: (alert) => ['notify-send', alert.title, alert.body],
-    [Delivery.Open]: (alert) => ['xdg-open', alert.link]
+    [Delivery.Open]: (alert) => openCommand(Os.Linux, alert)
   },
   [Os.Windows]: {
     [Delivery.Notify]: (alert) => ['powershell', '-NoProfile', '-Command', WINDOWS_TOAST(alert)],
-    [Delivery.Open]: (alert) => ['cmd', '/c', 'start', '""', alert.link]
+    [Delivery.Open]: (alert) => openCommand(Os.Windows, alert)
   }
 };
 
