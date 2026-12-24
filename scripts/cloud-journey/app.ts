@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { API_URL } from './stack';
 import { anonKey, fakeGithubAppKey, GOTRUE_JWT_SECRET, secretNamed, serviceKey } from './keys';
@@ -28,8 +29,27 @@ const run = (command: string, args: string[], env: Record<string, string> = {}):
   execFileSync(command, args, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, PATH: TOOL_PATH, ...TELEMETRY_OFF, ...env } });
 };
 
+const BUILT_FROM = join(VERCEL_OUTPUT, 'built-from');
+const SOURCE_PATHS = ['src', 'npx', 'packages', 'mobile', 'relay', 'static', 'svelte.config.js', 'vite.config.ts', 'package.json'];
+const COMMIT_CHARS = 10;
+const CHANGES_CHARS = 8;
+
+const gitOutput = (args: string[]): string => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', env: { ...process.env, PATH: TOOL_PATH } });
+
+function sourceStamp(): string {
+  const commit = gitOutput(['rev-parse', 'HEAD']).trim().slice(0, COMMIT_CHARS);
+  const changes = createHash('sha1').update(gitOutput(['diff', 'HEAD', '--', ...SOURCE_PATHS])).digest('hex').slice(0, CHANGES_CHARS);
+
+  return `${commit}+${changes}`;
+}
+
+const builtFrom = (): string => (existsSync(BUILT_FROM) ? readFileSync(BUILT_FROM, 'utf8') : '');
+
 export function buildApp(): void {
-  if (existsSync(join(VERCEL_OUTPUT, 'output/config.json'))) {
+  const stamp = sourceStamp();
+  const built = existsSync(join(VERCEL_OUTPUT, 'output/config.json')) && builtFrom() === stamp;
+  console.log(`app build: source ${stamp}, ${built ? 'reused' : `built (was ${builtFrom() || 'unknown'})`}`);
+  if (built) {
     return;
   }
 
@@ -38,6 +58,7 @@ export function buildApp(): void {
   run('node', ['npx/build.mjs', '--release-version'], env);
   run('node', ['scripts/cloud-vm-assets.mjs'], env);
   run('npx', ['vite', 'build'], env);
+  writeFileSync(BUILT_FROM, stamp);
 }
 
 const hostPackageOf = (letter: string): string => `/vercel/feega-host-0.9.1-${letter}.tgz`;
