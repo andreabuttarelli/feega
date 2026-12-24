@@ -8,9 +8,9 @@ export const SHOW_INSTRUCTIONS = 'Move what the user sees with feega_show: open 
 
 const STEP = z
   .object({
-    action: z.nativeEnum(ShowAction).describe('open: a tab. focus: a tab already open. side: put it beside the current tab. element: select or outline an element. device: desktop, tablet or phone. theme, language: switch. play, stop: the page preview. panel: layers or panels on or off. close: a tab you opened. now: read what the user sees.'),
+    action: z.nativeEnum(ShowAction).describe('open: a tab. focus: a tab already open. side: put it beside the current tab. element: select or outline an element. device: desktop, tablet or phone. theme, language: switch. play, stop: the page preview. panel: value layers, with on true or false. close: a tab you opened. now: read what the user sees.'),
     kind: z.nativeEnum(ShowKind).optional().describe('What to open or focus, with open, focus and side'),
-    target: z.string().optional().describe('The route with its slug such as /blog/hello, the board id, the view or table id, the flow id'),
+    target: z.string().optional().describe('The route with its slug such as /blog/hello, the board id, the view or table id; with flow, the id of the flow to light on the map'),
     language: z.string().optional().describe('Language code of a page, such as it'),
     route: z.string().optional().describe('With element: the page route the element is on'),
     selector: z.string().optional().describe('With element: CSS selector'),

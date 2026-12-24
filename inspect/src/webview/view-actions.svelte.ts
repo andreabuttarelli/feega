@@ -2,7 +2,9 @@ import { ElementMode, Outcome, ShowAction, ShowKind, ShowSource, type Seeing, ty
 import { ToHost, ToView } from '../messages';
 import { SideTab } from './chat-layout';
 import { DataKind } from './data-mode';
+import { light } from './flow-light.svelte';
 import { fromHost, toHost } from './host';
+import { showStrip } from './layers-strip.svelte';
 import { viewKey } from './own-views';
 import { playNav } from './play-nav.svelte';
 import type { Entry, Tab } from './tab-bar';
@@ -19,7 +21,10 @@ export type ViewDriver = {
   device: (size: string) => void;
   theme: (name: string) => void;
   language: (code: string) => void;
-  outline: (route: string, selector: string, label: string) => void;
+  outline: (route: string, selector: string, label: string) => Promise<boolean>;
+  select: (route: string, selector: string) => Promise<boolean>;
+  compare?: () => Promise<boolean>;
+  known?: (route: string) => boolean;
   play: () => void;
   facts: () => { page: string | null; device: string | null; theme: string | null; language: string | null; selection: string | null };
 };
@@ -160,9 +165,7 @@ async function openStep(step: ShowStep): Promise<string | null> {
 const done = (action: ShowAction, note?: string): StepResult => ({ action, outcome: Outcome.Done, ...(note && { note }) });
 const no = (action: ShowAction, note: string): StepResult => ({ action, outcome: Outcome.NotPossible, note });
 
-const LEFT_OUT: Partial<Record<ShowKind, string>> = {
-  [ShowKind.Flow]: 'opened the flows map; lighting a path is not possible yet'
-};
+const PANELS: Record<string, (on: boolean) => void> = { layers: showStrip };
 
 async function run(step: ShowStep): Promise<StepResult> {
   const action = step.action;
@@ -171,11 +174,22 @@ async function run(step: ShowStep): Promise<StepResult> {
   }
   const opens = step.kind ? KIND_TAB[step.kind] : null;
   const missing = action === ShowAction.Open || action === ShowAction.Focus || action === ShowAction.Side;
+  if (missing && step.kind === ShowKind.Compare) {
+    return driver.compare && (await driver.compare()) ? done(action) : no(action, 'there is nothing to compare: the page has no earlier version in this editor');
+  }
   if (missing && !opens) {
-    return no(action, 'this kind cannot be opened yet');
+    return no(action, 'give the kind to open');
+  }
+  if (missing && step.kind === ShowKind.Page && step.target && driver.known && !driver.known(step.target)) {
+    return no(action, `no page ${step.target} in this project`);
   }
   const actions: Record<ShowAction, () => Promise<StepResult> | StepResult> = {
-    [ShowAction.Open]: async () => ((await openStep(step)), done(action, step.kind && LEFT_OUT[step.kind])),
+    [ShowAction.Open]: async () => {
+      await openStep(step);
+      step.kind === ShowKind.Flow && step.target && (light.slug = step.target);
+
+      return done(action);
+    },
     [ShowAction.Focus]: async () => ((await openStep(step)), done(action)),
     [ShowAction.Side]: async () => {
       const keep = driver!.active();
@@ -185,10 +199,11 @@ async function run(step: ShowStep): Promise<StepResult> {
 
       return id && id !== keep ? done(action) : no(action, 'it is the tab already shown, so there is nothing to put beside');
     },
-    [ShowAction.Element]: () => {
-      driver!.outline(step.route ?? driver!.facts().page ?? '/', step.selector ?? '', step.label ?? 'look here');
+    [ShowAction.Element]: async () => {
+      const route = step.route ?? driver!.facts().page ?? '/';
+      const shown = step.mode === ElementMode.Select ? await driver!.select(route, step.selector ?? '') : await driver!.outline(route, step.selector ?? '', step.label ?? 'look here');
 
-      return done(action, step.mode === ElementMode.Select ? 'outlined; selecting is not possible yet' : undefined);
+      return shown ? done(action) : no(action, `nothing on ${route} matches ${step.selector}`);
     },
     [ShowAction.Device]: () => (step.value ? (driver!.device(step.value), done(action)) : no(action, 'give the device in value')),
     [ShowAction.Theme]: () => (step.value ? (driver!.theme(step.value), done(action)) : no(action, 'give the theme in value')),
@@ -199,7 +214,11 @@ async function run(step: ShowStep): Promise<StepResult> {
     },
     [ShowAction.Play]: () => (driver!.play(), done(action)),
     [ShowAction.Stop]: () => (playNav.active ? (driver!.play(), done(action)) : no(action, 'the page is not playing')),
-    [ShowAction.Panel]: () => no(action, 'panels cannot be switched yet'),
+    [ShowAction.Panel]: () => {
+      const toggle = PANELS[step.value ?? ''];
+
+      return toggle ? (toggle(step.on ?? true), done(action)) : no(action, `unknown panel, use one of: ${Object.keys(PANELS).join(', ')}`);
+    },
     [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab Feego opened can be closed')),
     [ShowAction.Now]: () => done(action)
   };
