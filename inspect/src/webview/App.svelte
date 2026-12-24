@@ -4529,6 +4529,7 @@ import { canvasSurface } from './canvas-surface';
   const phoneFlowsOn = $derived(phone && active === SwitchMode.Flows);
   const phoneFlow = $derived(pickFlow(flows.state.flows, phoneFlowSlug));
   const phoneBoardOn = $derived(phone && boardUp);
+  const chatItem = $derived(chatLayout && boardUp && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
   const phoneItem = $derived(phoneBoardOn && boards.selected.length === 1 ? (boardOf(boards.open)?.items.find((one) => one.id === boards.selected[0]) ?? null) : null);
   const phoneName = $derived(headOf(active, phoneBoardOn ? boardTitle(boards.list, boards.open) : phoneFlowsOn && phoneFlow ? phoneFlow.flow.name : pageNameOf(shownRoute)));
   const phoneHere = $derived(phoneBoardOn ? NavTab.Boards : phoneFlowsOn ? NavTab.Flows : NavTab.Pages);
@@ -6805,6 +6806,12 @@ import { canvasSurface } from './canvas-surface';
 {#snippet elementColumn(above: import('svelte').Snippet)}
   {#if picked && mode === Mode.Design}
     <PhoneElement place={ElementPlace.Column} {above} pick={picked} {palette} {editing} {scales} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onheight={() => undefined} onlift={() => undefined} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} focusTick={chatFocus} scope={{ label: scopeLabel(frameScope?.device), all: reach === ALL_SIZES, onall: () => (reach = ALL_SIZES), onthis: () => (reach = FOLLOW) }} />
+  {:else if chatItem && boards.open}
+    {@const boardId = boards.open}
+    <div class="board-item-column" data-testid="board-item-column">
+      {@render above()}
+      <PhoneBoardItem item={chatItem} onwrite={(content) => writeContent(boardId, chatItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [chatItem.id])} onremove={() => removeItems(boardId, [chatItem.id])} onclose={() => (boards.selected = [])} />
+    </div>
   {/if}
 {/snippet}
 
@@ -7621,6 +7628,17 @@ import { canvasSurface } from './canvas-surface';
   main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .board-item-column {
+    padding: 0 16px 16px;
+  }
+
+  .board-item-column :global([data-testid='phone-board-item']) {
+    position: static;
+    border: 0;
+    background: #1c1c1c;
+    box-shadow: none;
   }
 
   .boards-back {

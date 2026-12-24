@@ -34,15 +34,21 @@
 
 <div class="pill" data-testid="action-pill">
   {#if lead}{@render lead()}{/if}
+<<<<<<< HEAD
   {#if !lead}
     <button type="button" class="btn" class:on={mode === Mode.Navigate} aria-label="hand" aria-pressed={mode === Mode.Navigate} title="hand (H)" data-testid="pill-hand" onclick={() => onmode(Mode.Navigate)}><Hand size={16} /></button>
     <button type="button" class="btn" class:on={mode === Mode.Design} aria-label="edit" aria-pressed={mode === Mode.Design} title="edit (E)" data-testid="pill-edit" onclick={() => onmode(Mode.Design)}><PenTool size={16} /></button>
   {/if}
+||||||| parent of a42216e78d (Show one undo pair, board controls, publish pages)
+=======
+  {#if !lead}
+>>>>>>> a42216e78d (Show one undo pair, board controls, publish pages)
   <button type="button" class="btn" class:faint={!canUndo} aria-label="undo" title="undo" data-testid="pill-undo" onclick={onundo}><Undo2 size={16} /></button>
   <button type="button" class="btn" class:faint={!canRedo} aria-label="redo" title="redo" data-testid="pill-redo" onclick={onredo}><Redo2 size={16} /></button>
   <button type="button" class="btn" aria-label="preview" title="preview" data-testid="pill-preview" onclick={onpreview}><Play size={16} /></button>
   <button type="button" class="btn" aria-label="comments" title="comments" data-testid="pill-comments" onclick={oncomments}><MessageCircle size={16} /></button>
   {#if language}<button type="button" class="btn code" aria-label="language" title="language" data-testid="pill-language" onclick={() => ((page = LANGUAGE_PAGE), (shown = true))}>{language}</button>{/if}
+  {/if}
   <button type="button" class="btn" aria-label="more" aria-expanded={shown} title="more" data-testid="pill-more" onclick={() => ((page = null), (shown = !shown))}><Ellipsis size={16} /></button>
   {#if shown}
     <div class="fmenu menu" role="menu" data-testid="pill-menu">
