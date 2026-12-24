@@ -95,6 +95,11 @@
   }
 
   function openReportLink(event: MouseEvent) {
+    const copy = (event.target as Element).closest<HTMLElement>('[data-copy]');
+    if (copy) {
+      void navigator.clipboard?.writeText(copy.parentElement?.querySelector('code')?.textContent ?? '');
+      return;
+    }
     const chip = (event.target as Element).closest<HTMLElement>('.link-chip');
     chip?.dataset.kind && chip.dataset.id && openLink(chip.dataset.kind, chip.dataset.id, chip.dataset.item);
   }
@@ -538,7 +543,6 @@
     opacity: 0;
     background: var(--ui-text-3);
     border-radius: 4px;
-    transform: scaleX(0.4);
     transition: opacity var(--ui-dur-fast, 120ms);
     touch-action: none;
   }
@@ -859,6 +863,76 @@
     color: var(--ui-accent);
   }
 
+  .md :global(.table-wrap) {
+    overflow-x: auto;
+    margin: 0 0 12px;
+  }
+
+  .md :global(table) {
+    border-collapse: collapse;
+    font-size: inherit;
+  }
+
+  .md :global(th),
+  .md :global(td) {
+    padding: 6px 12px;
+    border: 1px solid var(--ui-divider);
+    text-align: left;
+    vertical-align: top;
+    white-space: normal;
+  }
+
+  .md :global(th) {
+    color: var(--ui-text-2);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .md :global(.code) {
+    position: relative;
+    margin: 0 0 12px;
+  }
+
+  .md :global(.copy) {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 1px 8px;
+    border: 0;
+    border-radius: var(--ui-radius-xs, 4px);
+    background: var(--ui-input-hover);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs, 11px);
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .md :global(.code:hover .copy),
+  .md :global(.copy:focus-visible) {
+    opacity: 1;
+  }
+
+  .md :global(pre) {
+    margin: 0;
+    padding: 10px;
+    overflow-x: auto;
+    border-radius: var(--ui-radius-sm, 6px);
+    background: var(--ui-input);
+  }
+
+  .md :global(code) {
+    font-family: var(--ui-mono, ui-monospace, monospace);
+    font-size: 12px;
+  }
+
+  .md :global(p code),
+  .md :global(li code) {
+    padding: 1px 4px;
+    border-radius: var(--ui-radius-xs, 4px);
+    background: var(--ui-input);
+  }
+
   .md :global(img) {
     display: block;
     max-width: 100%;
@@ -867,12 +941,12 @@
   }
 
   .md :global(.link-chip) {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0 6px;
+    display: inline;
+    padding: 1px 6px;
     border: 0;
     border-radius: var(--ui-radius-sm, 6px);
+    vertical-align: baseline;
+    line-height: inherit;
     background: color-mix(in srgb, var(--ui-text) 10%, transparent);
     color: var(--ui-text);
     font: inherit;

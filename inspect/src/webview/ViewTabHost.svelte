@@ -162,6 +162,10 @@
     gap: 4px;
   }
 
+  :global(.split-pane) .tab-head {
+    padding-right: 40px;
+  }
+
   h2 {
     flex: 1;
     min-width: 0;
