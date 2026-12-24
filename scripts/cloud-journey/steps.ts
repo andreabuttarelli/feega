@@ -95,6 +95,21 @@ async function sourceMatches(stage: Stage, pattern: string): Promise<boolean> {
   return (await exec(box.id, `grep -rliE '${pattern}' /vercel/app --exclude-dir=node_modules --exclude-dir=.git | head -1`)).stdout.trim() !== '';
 }
 
+const SOURCE_WAIT_MS = 20_000;
+const SOURCE_POLL_MS = 1000;
+
+async function soonInSource(stage: Stage, pattern: string): Promise<boolean> {
+  const deadline = Date.now() + SOURCE_WAIT_MS;
+  while (Date.now() < deadline) {
+    if (await sourceMatches(stage, pattern)) {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, SOURCE_POLL_MS));
+  }
+
+  return false;
+}
+
 async function boardFiles(stage: Stage): Promise<string> {
   const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
   const box = (await boxNamed(row.providerName)) ?? fail('no machine');
@@ -124,7 +139,7 @@ export const editAndSave: Step = async (stage) => {
 
     const problems: string[] = [];
     const colour = await recolourHeading(person.page, COLOUR_HEX);
-    colourLanded = !colour.held && colour.computed === COLOUR_RGB && (await sourceMatches(stage, COLOUR_SOURCE));
+    colourLanded = !colour.held && colour.computed === COLOUR_RGB && (await soonInSource(stage, COLOUR_SOURCE));
     colour.held && problems.push(`the colour change shows "Waiting for the host to approve this change" and never reaches the source (page colour ${colour.computed})`);
     !colour.held && !colourLanded && problems.push(`the colour change did not land: page ${colour.computed}`);
 
