@@ -47,6 +47,13 @@ export type ShowStep = {
   label?: string;
 };
 
+export enum Seen {
+  Shown = 'shown',
+  OutOfSight = 'out-of-sight'
+}
+
+export type Reached = { seen: Seen; undo: (() => void) | null };
+
 export enum Outcome {
   Done = 'done',
   Offered = 'offered',

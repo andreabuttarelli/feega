@@ -36,6 +36,7 @@
     import { pageUrlOf } from './app-address';
     import { pathOf } from './frame-opening';
   import { externalLabel, frameIsExternal, isExternal } from './external-pages';
+  import { Seen, type Reached } from '../agents/show-steps';
   import { probePagesOf, startBoundsOf, unionOf, type Bounds, type CanvasFrame } from './canvas-layout';
   import { openOf, type CanvasOpen } from './canvas-open';
   import { unsavedSnaps } from './canvas-cache';
@@ -466,7 +467,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => ((devices = toggleDevice(devices, route, size)), planLayout());
-  let shell = $state<{ whereIs: (selector: string, keyPrefix: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean; fitStart: () => void; returnTo: (kept: CanvasView | null) => void }>();
+  let shell = $state<{ cameraNow: () => CanvasView; glideBack: (kept: CanvasView) => void; wholeInView: (box: Bounds) => boolean; revealOn: (box: Bounds) => void; scrollCard: (key: string, by: number) => Promise<void>; whereIs: (selector: string, keyPrefix: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean; fitStart: () => void; returnTo: (kept: CanvasView | null) => void }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -514,6 +515,46 @@
 
   export function whereIs(selector: string, keyPrefix: string) {
     return shell?.whereIs(selector, keyPrefix) ?? Promise.resolve(null);
+  }
+
+  const POINT_WAIT_MS = 2800;
+  const POINT_POLL_MS = 150;
+  const CARD_TOP_PX = 120;
+  const CAMERA_SETTLE_MS = 500;
+
+  type Spot = { key: string; rect: { x: number; y: number; w: number; h: number } };
+
+  async function spotOf(selector: string, keyPrefix: string): Promise<Spot | null> {
+    const until = Date.now() + POINT_WAIT_MS;
+    for (let found = await whereIs(selector, keyPrefix); Date.now() < until; found = await whereIs(selector, keyPrefix)) {
+      if (found) {
+        return found;
+      }
+      await new Promise((resolve) => setTimeout(resolve, POINT_POLL_MS));
+    }
+
+    return whereIs(selector, keyPrefix);
+  }
+
+  export async function bringIn(selector: string, keyPrefix: string): Promise<(Spot & Reached) | null> {
+    const first = await spotOf(selector, keyPrefix);
+    const frame = first ? cardFrames.find((one) => one.key === first.key) : undefined;
+    if (!first || !frame || !shell) {
+      return null;
+    }
+    const kept = shell.cameraNow();
+    const lower = first.rect.y + first.rect.h > frame.height;
+    const upper = first.rect.y < 0;
+    (lower || upper) && (await shell.scrollCard(first.key, first.rect.y - CARD_TOP_PX));
+    const spot = (lower || upper ? await whereIs(selector, first.key) : null) ?? first;
+    const box = { x: frame.x + spot.rect.x, y: frame.y + spot.rect.y, width: spot.rect.w, height: spot.rect.h };
+    const needsCamera = !shell.wholeInView(box);
+    needsCamera && shell.revealOn(box);
+    await new Promise((resolve) => setTimeout(resolve, needsCamera ? CAMERA_SETTLE_MS : 0));
+    const seen = shell.wholeInView(box) ? Seen.Shown : Seen.OutOfSight;
+    const moved = shell.cameraNow() !== kept;
+
+    return { ...spot, seen, undo: moved ? () => shell?.glideBack(kept) : null };
   }
 
   export async function pickSelector(selector: string, keyPrefix = ''): Promise<boolean> {

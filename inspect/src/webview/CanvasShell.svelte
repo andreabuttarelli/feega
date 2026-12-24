@@ -254,6 +254,25 @@
     glideTo(goal);
   }
 
+  export const cameraNow = (): CanvasView => view;
+
+  export function glideBack(kept: CanvasView) {
+    touched = true;
+    glideTo(kept);
+  }
+
+  export function wholeInView(box: Bounds): boolean {
+    const left = view.x + box.x * view.scale;
+    const top = view.y + box.y * view.scale;
+
+    return !unmeasured() && left >= 0 && top >= 0 && left + box.width * view.scale <= viewport.w && top + box.height * view.scale <= viewport.h;
+  }
+
+  export async function scrollCard(key: string, by: number) {
+    const el = frameEls[key];
+    el && (await replayOnFrame(el, { kind: 'scroll', src: null, by }));
+  }
+
   export function glideBy(next: (view: CanvasView, size: Viewport) => CanvasView) {
     if (unmeasured()) {
       return;
