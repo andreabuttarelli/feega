@@ -2097,6 +2097,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const published = platform
     .localBridge?.(workspace, {
       edit: agentEditing,
+      starting: () => running === null && stopShown === null,
       root: () => root,
       selection: () => agentContext,
       where: () => viewNow,

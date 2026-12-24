@@ -89,6 +89,14 @@ const modifiedAt = (path: string): number => {
 
 export const storedAt = (root: string, env: NodeJS.ProcessEnv): Record<string, unknown> => readJson(join(stateDirFor(root, env), STATE_FILE));
 
+export async function keepStoredAt(root: string, env: NodeJS.ProcessEnv, key: Stored, value: unknown): Promise<void> {
+  const path = join(stateDirFor(root, env), STATE_FILE);
+  const staged = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  mkdirSync(dirname(path), { recursive: true });
+  await writeFile(staged, `${JSON.stringify({ ...readJson(path), [key]: value }, null, 2)}\n`);
+  await rename(staged, path);
+}
+
 export const adapterDirOf = (env: NodeJS.ProcessEnv): string => env.FEEGA_ADAPTER_DIR || join(cacheRoot(env), ADAPTERS_DIR);
 
 const EDIT_JOURNAL_FILE = 'edits.json';

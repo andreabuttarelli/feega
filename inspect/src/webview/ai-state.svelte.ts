@@ -15,12 +15,12 @@ import type { Entered } from '../host/agent-runs/entry';
 import { configsAfterEvent, configsAfterSwitch } from './agent-configs';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; typed: string; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, missing: {}, draft: null, typed: '', runs: [], subagents: [], entered: null, switching: IDLE, run: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, missing: {}, draft: null, typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
 
-export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null; typed: string; queue: QueuedView[]; upgrade: Upgrade };
+export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null; typed: string; shown: boolean; queue: QueuedView[]; upgrade: Upgrade };
 
 export function chatState(): ChatState {
-  const store = $state<ChatState>({ usage: null, chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], images: false, draft: null, typed: '', queue: [], upgrade: NO_UPGRADE });
+  const store = $state<ChatState>({ usage: null, chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], images: false, draft: null, typed: '', shown: false, queue: [], upgrade: NO_UPGRADE });
 
   return store;
 }
@@ -48,6 +48,7 @@ type Snapshot = Extract<ViewMessage, { kind: ToView.AiChat }>;
 
 function snapshotInto(store: ChatState, message: Snapshot) {
   store.chat = message.chat;
+  store.shown = true;
   store.agent = message.agent ?? null;
   store.state = message.state;
   store.items = message.items;

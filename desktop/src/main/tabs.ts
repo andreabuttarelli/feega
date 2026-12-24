@@ -39,6 +39,7 @@ const SPARE_AFTER_READY_MS = 2500;
 const SPARE_AFTER_OPEN_MS = 15_000;
 const ARRIVED_TIMEOUT_MS = 1200;
 const FLUSH_TIMEOUT_MS = 600;
+const QUIT_LIMIT_MS = 6000;
 const NO_DIR = '';
 
 type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null };
@@ -225,7 +226,6 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const tab = tabs.get(id)!;
     const before = active === null ? null : (tabs.get(active)?.view ?? null);
     spare = null;
-    tab.root = root;
     tab.info = { ...tab.info, dir, name: basename(root), status: tab.info.url ? TabStatus.Ready : TabStatus.Starting, message: 'starting' };
     place(id);
     if (before) {
@@ -234,9 +234,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       setTimeout(() => uncover(id), ARRIVED_TIMEOUT_MS);
     }
     active = id;
-    handOver(id);
     void config.home?.arrival(dir, root).then((arrival) => {
       tab.arrival = arrival;
+      tab.root = root;
+      handOver(id);
       tab.asked && tab.view?.webContents.send(Channel.Arrival, arrival);
     });
     spareIn(SPARE_AFTER_OPEN_MS);
@@ -531,7 +532,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     },
     closeAll: () => {
       quitting = true;
-      return Promise.all([...tabs.keys()].map(close));
+      return Promise.race([Promise.all([...tabs.keys()].map(close)), new Promise((resolve) => setTimeout(resolve, QUIT_LIMIT_MS))]);
     }
   };
 }

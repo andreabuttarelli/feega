@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChangeRow } from '../../messages';
 import { Next } from '../../swarm/mailbox';
-import { startBridge, type Bridge } from './server';
+import { PAGE_STARTING, startBridge, type Bridge } from './server';
 
 const row: ChangeRow = { id: 1, at: 'src/Card.svelte:4:2', prop: 'padding', value: '16px', scope: 'element', files: ['src/Card.svelte'], time: 5 };
 
@@ -31,6 +31,14 @@ describe('bridge root route', () => {
 
     expect(await reply.json()).toEqual({ root: '/work/app' });
   });
+});
+
+it('says the page is still starting to a tool that needs it, and answers the others', async () => {
+  open = await startBridge({ starting: () => true, selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, root: () => '/work/app' });
+  const ask = (path: string) => fetch(`http://127.0.0.1:${open!.port}${path}`, { headers: { authorization: `Bearer ${open!.token}` } }).then((reply) => reply.json());
+
+  expect(await ask('/screenshot')).toEqual({ error: PAGE_STARTING });
+  expect(await ask('/root')).toEqual({ root: '/work/app' });
 });
 
 describe('bridge swarm routes', () => {

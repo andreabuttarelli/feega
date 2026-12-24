@@ -9,6 +9,7 @@
 
   const FIRST_SHOWN = 6;
   const LEAVE_MS = 150;
+  const ROWS_GONE = 0.6;
   const GLIDE_MS = 220;
   const CALM = '(prefers-reduced-motion: reduce)';
 
@@ -26,9 +27,10 @@
     const height = node.offsetHeight;
     if (!talked) {
       const { offsetTop, offsetLeft, offsetWidth } = node;
-      Object.assign(node.style, { position: 'absolute', top: `${offsetTop}px`, left: `${offsetLeft}px`, width: `${offsetWidth}px`, boxSizing: 'border-box' });
+      const room = (node.parentElement?.clientHeight ?? height) - offsetTop;
+      Object.assign(node.style, { position: 'absolute', zIndex: '1', top: `${offsetTop}px`, left: `${offsetLeft}px`, width: `${offsetWidth}px`, minHeight: `${room}px`, boxSizing: 'border-box' });
 
-      return { duration: LEAVE_MS, css: (t: number) => `opacity:${t}` };
+      return { duration: LEAVE_MS, css: (_t: number, u: number) => `--gone:${Math.min(1, u / ROWS_GONE)};opacity:${1 - Math.max(0, (u - ROWS_GONE) / (1 - ROWS_GONE))}` };
     }
     const total = LEAVE_MS + GLIDE_MS;
 
@@ -52,7 +54,7 @@
 
 <svelte:window onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=home-forget]') && (menu = null)} />
 
-<div class="home" data-testid="home-list" out:leave|global>
+<div class="home" role="group" aria-label="Projects" data-testid="home-list" onmousedown={(event) => event.preventDefault()} out:leave|global>
   <button type="button" class="act new" data-testid="home-new" onclick={() => talk.ports.newProduct('')}><Sparkles size={18} /><span>new product</span><span class="hint">tell me the idea</span></button>
   <button type="button" class="act" data-testid="home-open" onclick={talk.ports.pickFolder}><Folder size={18} /><span>open a folder</span><span class="hint">on this computer</span></button>
   <div class="bring"><span class="label">bring in a design</span><BringInRow onpick={(source) => talk.ports.importDesign(source, '')} /></div>
@@ -77,12 +79,17 @@
 
 <style>
   .home {
+    background: var(--chat-surface);
     display: flex;
     flex: none;
     flex-direction: column;
     gap: var(--sh-gap);
     color: var(--ui-text);
     font-size: var(--sh-t15);
+  }
+
+  .home > :global(*) {
+    opacity: calc(1 - var(--gone, 0));
   }
 
   button {

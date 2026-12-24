@@ -634,6 +634,7 @@ import { canvasSurface } from './canvas-surface';
   let liveWaiters: (() => void)[] = [];
   let route = $state('/');
   let shownLocale = $state<string | null>(null);
+  let chatFocus = $state(0);
   let address = $state('/');
   let localeInfo = $state<LocaleInfo | null>(null);
   const localeCodes = $derived(localeInfo?.locales ?? []);
@@ -1993,8 +1994,9 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     asksTaken = true;
-    void deskBridge.takeAsks().then((asks) => asks.forEach(sendFromHome));
-    deskBridge.onAsk(sendFromHome);
+    const deliver = hasHome ? holdAsk : sendFromHome;
+    void deskBridge.takeAsks().then((asks) => asks.forEach(deliver));
+    deskBridge.onAsk(deliver);
   });
   const columnWidth = $derived(wide ? ColumnWidth.Slim : mode === Mode.Design ? ColumnWidth.Editing : ColumnWidth.Wanted);
 
@@ -2047,6 +2049,7 @@ import { canvasSurface } from './canvas-surface';
     });
   });
 
+  const STARTING_SITE = 'starting your site';
   const STAGE_FADE_MS = 150;
   const STAGE_LOOK_MS = 50;
   const STAGE_GIVE_UP_MS = 12_000;
@@ -2147,6 +2150,7 @@ import { canvasSurface } from './canvas-surface';
   function takeProject(arrival: HomeArrival) {
     arrival.first && takeFirst(firstStore, arrival.first, home.talked);
     resumeWork(workOf(arrival.work));
+    void tick().then(() => (chatFocus += 1));
     const at = home.talked ? null : (arrival.first?.scroll ?? null);
     at !== null && void tick().then(() => chatScroller()?.scrollTo(0, at));
   }
@@ -2336,7 +2340,7 @@ import { canvasSurface } from './canvas-surface';
 
   const HOME_TITLE = 'what are we making?';
   const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
-  const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.chat !== null && leadStore.agent !== null)));
+  const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
 
   function sendAtHome(text: string): boolean {
@@ -2347,12 +2351,16 @@ import { canvasSurface } from './canvas-surface';
     if (chatReady) {
       return false;
     }
-    home.held = [...home.held, text];
+    holdAsk(text);
 
     return true;
   }
 
-  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => greeter.offerAgents(null) : null, head: homeHead, quiet: home.place !== HomePlace.Project } : undefined);
+  function holdAsk(text: string) {
+    home.held = [...home.held, text];
+  }
+
+  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => greeter.offerAgents(null) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady } : undefined);
 
   $effect(() => {
     if (!chatReady || home.held.length === 0) {
@@ -6480,7 +6488,6 @@ import { canvasSurface } from './canvas-surface';
   }
 
   let flowsDetails = $state(true);
-  let chatFocus = $state(0);
 
   function menuInFlows(pick: Pick, at: { x: number; y: number }) {
     setSingle(pick);
@@ -7507,7 +7514,7 @@ import { canvasSurface } from './canvas-surface';
   {#if home.place !== HomePlace.Project}
     <StageWait />
   {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : server !== ServerState.Stopped)}
-    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={loadingTextOf({ phase, server }).toLowerCase()} cards={stageCards} /></div>
+    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={(url ? loadingTextOf({ phase, server }) : (phase ?? STARTING_SITE)).toLowerCase()} cards={stageCards} /></div>
   {:else if !url && sideTab === SideTab.Page}
     <div class="tab-view" data-testid="project-start">
         <EmptyState line={startHelp.line} action={startHelp.fix.label} onaction={startHelp.fix.run}>{#if startHelp.fix.label !== SHOW_LOGS.label}<button type="button" class="start-logs" data-testid="project-start-logs" onclick={SHOW_LOGS.run}>show logs</button>{/if}</EmptyState>

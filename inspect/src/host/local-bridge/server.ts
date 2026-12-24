@@ -38,13 +38,15 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const TOKEN_BYTES = 24;
 const LOCAL = 'local';
+const PAGE_ROUTES = new Set(['/screenshot', '/canvas-shot', '/point', '/score']);
+export const PAGE_STARTING = 'the page is still starting. Work on the files, then ask again in a few seconds.';
 const BAD_ACTION = 'The action is not valid. Use click(ref), type(ref, text), scroll(dy), go(url), note(text, severity) or done(success, summary).';
 const BAD_START = 'The personas are not valid. Send a list of at least one persona with a goal, and a device of desktop or phone.';
 const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in the Pages view.';
 
 export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply; command: (cmd: Cmd) => Promise<CmdReply> };
 
-export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; memory?: MemoryState; notify?: NotifyState; outbox?: OutboxState; worktree?: WorktreeState; delegate?: DelegateState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; plugins?: PluginsBridge; point?: PointState; show?: ShowState; canvasShot?: CanvasShotState; flows?: FlowState; boards?: BoardState; routines?: RoutineState };
+export type BridgeState = { starting?: () => boolean; root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; memory?: MemoryState; notify?: NotifyState; outbox?: OutboxState; worktree?: WorktreeState; delegate?: DelegateState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; plugins?: PluginsBridge; point?: PointState; show?: ShowState; canvasShot?: CanvasShotState; flows?: FlowState; boards?: BoardState; routines?: RoutineState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -124,6 +126,9 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
       return;
     }
     try {
+      if (PAGE_ROUTES.has(url.pathname) && state.starting?.()) {
+        throw new Error(PAGE_STARTING);
+      }
       const answer = await route(url.searchParams, await bodyOf(request));
       response.writeHead(HTTP_OK, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
     } catch (error) {

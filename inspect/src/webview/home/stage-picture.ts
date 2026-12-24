@@ -42,4 +42,8 @@ export const stageSize = (root: Document) => {
 
 export const cardsFor = (picture: StagePicture | null | undefined, key: string): StageCard[] => (picture?.key === key ? picture.cards : []);
 
-export const stageLive = (root: Document): boolean => root.querySelector(`${FRAME} ${LIVE}`) !== null;
+export const stageLive = (root: Document): boolean => {
+  const live = root.querySelector(`${FRAME} ${LIVE}`);
+
+  return live !== null && getComputedStyle(live).opacity === '1';
+};

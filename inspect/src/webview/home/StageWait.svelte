@@ -24,6 +24,7 @@
     inset: 0;
     z-index: 21;
     overflow: hidden;
+    container-type: inline-size;
     background-color: var(--canvas-bg, var(--ui-canvas-bg));
     background-image: radial-gradient(circle, var(--canvas-dot, color-mix(in srgb, var(--ui-text) 14%, transparent)) 1px, transparent 1px);
     background-size: 24px 24px;
@@ -48,16 +49,12 @@
   p {
     position: absolute;
     right: 0;
-    bottom: 84px;
+    top: calc(50% + (100cqw - 88px) / 3.2 + 14px);
     left: 0;
     margin: 0;
     color: var(--ui-text-3);
     font-size: var(--sh-t13);
     text-align: center;
-  }
-
-  p[style*='top'] {
-    bottom: auto;
   }
 
   @keyframes calm {
