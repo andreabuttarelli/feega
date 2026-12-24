@@ -216,7 +216,7 @@
   <section
     class="sheet"
     class:tall={detent === Detent.Tall}
-    class:pulling={from !== null}
+    class:asked={asking !== null}
     class:peeking
     style:transform={pull > 0 ? `translate3d(0, ${pull}px, 0)` : undefined}
     bind:this={sheetEl}
@@ -244,17 +244,6 @@
         {/if}
         <button type="button" class="close" aria-label="Close" data-testid="phone-element-close" onclick={onclose}><X size={18} /></button>
       </div>
-
-      {#if asking}
-        <div class="asking" role="alertdialog" aria-label="Question about this change" data-testid="phone-asking">
-          <p>{asking.words.sentence}{asking.leaving ? ' It is not saved yet.' : ''}</p>
-          <div class="choices">
-            <button type="button" class="all" data-testid="phone-asking-all" onclick={asking.onall}>{asking.words.all}</button>
-            {#if asking.words.here}<button type="button" data-testid="phone-asking-here" onclick={asking.onhere}>{asking.words.here}</button>{/if}
-            <button type="button" data-testid="phone-asking-cancel" onclick={asking.oncancel}>Cancel</button>
-          </div>
-        </div>
-      {/if}
 
       {#if open === null}
         <div class="tiles" data-testid="phone-tiles">
@@ -292,13 +281,23 @@
 
       <PhoneAsk about={nameOf(kind).toLowerCase()} {onask} />
     </div>
+
+    {#if asking}
+      <div class="asking" role="alertdialog" aria-label="Question about this change" data-testid="phone-asking">
+        <p>{asking.words.sentence}{asking.leaving ? ' It is not saved yet.' : ''}</p>
+        <div class="choices">
+          <button type="button" class="all" data-testid="phone-asking-all" onclick={asking.onall}>{asking.words.all}</button>
+          {#if asking.words.here}<button type="button" data-testid="phone-asking-here" onclick={asking.onhere}>{asking.words.here}</button>{/if}
+          <button type="button" data-testid="phone-asking-cancel" onclick={asking.oncancel}>Cancel</button>
+        </div>
+      </div>
+    {/if}
   </section>
 {/if}
 
 <style>
   .sheet {
     --fade: 180ms;
-    transition: background-color var(--fade), border-color var(--fade), box-shadow var(--fade);
     position: fixed;
     right: 0;
     bottom: 0;
@@ -318,7 +317,7 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     animation: rise 280ms cubic-bezier(0.16, 1, 0.3, 1);
-    transition: opacity 160ms ease-out;
+    transition: background-color var(--fade), border-color var(--fade), box-shadow var(--fade);
     will-change: transform;
   }
 
@@ -326,11 +325,12 @@
     height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
   }
 
-  .sheet.pulling {
-    animation: none;
+  .sheet.tall.asked .body {
+    padding-bottom: calc(160px + env(safe-area-inset-bottom));
   }
 
   .sheet :global(.head),
+  .asking,
   .sheet :global(.body *) {
     transition: opacity var(--fade);
   }
@@ -342,16 +342,16 @@
   }
 
   .sheet.peeking :global(.head),
+  .sheet.peeking .asking,
   .sheet.peeking :global(.body *:not([data-using]):not(:has([data-using])):not([data-using] *)) {
     opacity: 0;
     pointer-events: none;
   }
 
   .sheet.peeking :global([data-using]) {
-    padding: 8px;
     border-radius: 22px;
     background: var(--ui-bg);
-    box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+    box-shadow: 0 0 0 8px var(--ui-bg), 0 8px 30px 8px rgb(0 0 0 / 0.4);
   }
 
   .head {
@@ -451,13 +451,17 @@
   }
 
   .asking {
+    position: absolute;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 12px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin: 0 0 12px;
     padding: 12px;
     border-radius: var(--ui-radius-md);
     background: var(--ui-input);
+    box-shadow: 0 0 0 12px var(--ui-bg);
     color: var(--ui-text);
   }
 
