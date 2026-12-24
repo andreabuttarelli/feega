@@ -283,6 +283,7 @@ import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './project
 import { carrySession } from './carry-session';
 import { githubHost } from './github-account';
 import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
+import { designsHost } from './designs-host';
 import { waitForPage } from './route-answers';
 import { httpPagePorts } from './http-page-ports';
 import { imageDownload } from './figma-download';
@@ -2271,6 +2272,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     openExternal: platform.openExternal,
     answers: (route) => routeAnswers(route)
   });
+  const designs = designsHost({ api: () => platform.teams?.figma, post: (answer) => post({ kind: ToView.Designs, answer }) });
   const penpot = penpotHost({
     place: process.env[HOST_ENV] === CLOUD_SANDBOX_HOST ? HostPlace.Cloud : HostPlace.Local,
     credentials: penpotCredentials({ vars: () => projectVars(root), keys: fileAccessKeys(), trusted: fileTrustedHosts() }),
@@ -2870,8 +2872,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.MotionAdd]: (m) => edits.motionAdd(m.at).then((out) => edited(out, null)).then(showMotion),
     [ToHost.DesignRead]: showDesign,
     [ToHost.FigmaStatus]: figma.status,
+    [ToHost.DesignsFiles]: (m) => designs.files(m.project),
+    [ToHost.DesignsFile]: (m) => designs.file(m.file),
+    [ToHost.DesignsPictures]: (m) => designs.pictures(m.file, m.ids),
     [ToHost.FigmaConnect]: figma.connect,
-    [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
+    [ToHost.FigmaDiff]: (m) => figma.diff(m.file, m.ids),
     [ToHost.FigmaImportPaste]: (m) => figma.paste(m.html),
     [ToHost.FigmaImportFile]: (m) => figma.file(m.base64),
     [ToHost.FigmaImportPictures]: (m) => figma.pictures(m.files),

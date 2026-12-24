@@ -1,17 +1,31 @@
+import type { Component } from 'svelte';
+
 export enum RowKind {
   Action = 'action',
   Toggle = 'toggle',
   Few = 'few',
-  Many = 'many'
+  Many = 'many',
+  Page = 'page',
+  Pick = 'pick',
+  Head = 'head',
+  Note = 'note'
 }
 
-export type Choice = { value: string; label: string };
+export type RowIcon = Component<{ size?: number }>;
+
+type Base = { id: string; label: string; icon?: RowIcon };
+
+export type Choice = { value: string; label: string; hint?: string };
 
 export type MenuRow =
-  | { kind: RowKind.Action; id: string; label: string; run: () => void }
-  | { kind: RowKind.Toggle; id: string; label: string; on: boolean; set: (on: boolean) => void }
-  | { kind: RowKind.Few; id: string; label: string; value: string; options: Choice[]; set: (value: string) => void }
-  | { kind: RowKind.Many; id: string; label: string; value: string; options: Choice[]; set: (value: string) => void };
+  | (Base & { kind: RowKind.Action; run: () => void })
+  | (Base & { kind: RowKind.Toggle; on: boolean; set: (on: boolean) => void })
+  | (Base & { kind: RowKind.Few; value: string; options: Choice[]; set: (value: string) => void })
+  | (Base & { kind: RowKind.Many; value: string; options: Choice[]; set: (value: string) => void })
+  | (Base & { kind: RowKind.Page; value?: string; groups: MenuGroup[] })
+  | (Base & { kind: RowKind.Pick; on: boolean; run: () => void })
+  | (Base & { kind: RowKind.Head })
+  | (Base & { kind: RowKind.Note; action?: { label: string; run: () => void } });
 
 export type MenuGroup = MenuRow[];
 

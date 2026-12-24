@@ -10,13 +10,20 @@ export enum Who {
   Other = 'someone else'
 }
 
+export enum Page {
+  Main = 'main',
+  Phone = 'phone',
+  People = 'people',
+  Team = 'team'
+}
+
 export enum Right {
   Look = 'can look',
   Edit = 'can edit'
 }
 
 export const SHEET_MAX_PX = 640;
-export const QR_DESKTOP_PX = 220;
+export const QR_DESKTOP_PX = 180;
 export const QR_SHEET_PX = 180;
 
 const VISITOR_ROLE: Record<Right, VisitorRole> = { [Right.Look]: 'viewer', [Right.Edit]: 'editor' };
@@ -86,15 +93,23 @@ const SWITCH: Record<PopoverState, Switch> = {
 export const switchOf = (state: PopoverState): Switch => SWITCH[state];
 
 export const SWITCH_WORDS = {
-  title: 'open to others',
-  off: 'nothing is reachable from outside until you turn this on',
-  phone: 'your phone connects while feega is open here. nobody else can reach this project',
+  off: 'nobody can see this site yet',
+  on: 'anyone with the link can look',
+  create: 'create a link',
   stop: 'stop sharing',
-  confirm: 'i understand, open',
-  signIn: 'sign in to feega to invite people. the rest still works',
+  confirm: 'i understand, create',
+  notice: 'sharing puts your dev server on the internet. everyone with the link sees the whole running site',
+  unavailable: 'sharing works from the feega extension and from npx feega',
+  signInShare: 'sign in to feega to share',
+  signIn: 'sign in to feega to invite people',
   noInvite: 'only owners and admins of your team can invite',
-  nobody: 'nobody here yet',
-  waiting: 'getting your code'
+  nobody: 'nobody is here now',
+  waiting: 'getting your code',
+  phone: 'your phone connects while feega is open here. nobody else can reach this project',
+  unreachable: 'this computer is not reachable from outside, so your phone cannot connect',
+  noDevices: 'no phone paired yet',
+  noTeam: 'you are not in a team yet',
+  teamSees: 'they will see every project of the team'
 };
 
 export function connectedLine(visitors: number, phones: number): string | null {

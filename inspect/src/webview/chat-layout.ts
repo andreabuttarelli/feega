@@ -8,12 +8,8 @@ export enum SideTab {
   DesignSystem = 'design system',
   Data = 'data',
   Changes = 'changes',
-  Studio = 'studio',
-  Components = 'components',
-  Library = 'library'
+  Studio = 'studio'
 }
-
-export const CANVAS_TABS: SideTab[] = [SideTab.Page, SideTab.Components, SideTab.Library];
 
 export enum Extra {
   Boards = 'boards',

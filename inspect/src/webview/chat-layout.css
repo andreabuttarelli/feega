@@ -817,7 +817,8 @@
   position: absolute;
   z-index: 60;
   top: 12px;
-  bottom: 12px;
+  bottom: 88px;
+  right: 12px;
   left: 12px;
   display: flex;
   align-items: flex-start;
@@ -828,4 +829,23 @@
 .shell.chat-layout .side-panels > .strip,
 .shell.chat-layout .side-panels > .panel {
   max-height: 100%;
+}
+
+.shell.chat-layout .side-panels > .panel,
+.shell.chat-layout .side-panels > .add-open {
+  margin-left: auto;
+}
+
+.shell.chat-layout .side-panels > .add-open {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--ui-orange);
+  color: #fff;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);
+  cursor: pointer;
+  pointer-events: auto;
 }

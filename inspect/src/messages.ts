@@ -142,6 +142,8 @@ import type { PhoneFileReply } from './host/phone/phone-file';
 import type { AppShell } from './app-shell';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
+export type DesignsAnswer = { files?: { key: string; name: string; thumbnail: string | null; modified: string | null }[]; detail?: { key: string; name: string; version: string | null; pages: { id: string; name: string; frames: { id: string; name: string }[] }[]; components: { id: string; name: string }[] }; pictures?: Record<string, string | null>; file?: string; error?: string };
+
 export enum IconSource {
   Library = 'library',
   IconMcp = 'iconmcp'
@@ -457,6 +459,9 @@ export enum ToHost {
   ReportSummary = 'report-summary',
   ButtonExcept = 'button-except',
   FigmaStatus = 'figma-status',
+  DesignsFiles = 'designs-files',
+  DesignsFile = 'designs-file',
+  DesignsPictures = 'designs-pictures',
   FigmaConnect = 'figma-connect',
   FigmaDiff = 'figma-diff',
   FigmaImportPaste = 'figma-import-paste',
@@ -1057,6 +1062,7 @@ export enum ToView {
   Github = 'github',
   Carry = 'carry',
   Figma = 'figma',
+  Designs = 'designs',
   Penpot = 'penpot',
   ConnectedApps = 'connected-apps',
   Profile = 'profile',
@@ -1280,8 +1286,11 @@ export type HostMessage =
   | { kind: ToHost.ReportSummary; summary: ReportSummary }
   | { kind: ToHost.ButtonExcept; at: DriftPlace }
   | { kind: ToHost.FigmaStatus }
+  | { kind: ToHost.DesignsFiles; project: string }
+  | { kind: ToHost.DesignsFile; file: string }
+  | { kind: ToHost.DesignsPictures; file: string; ids: string[] }
   | { kind: ToHost.FigmaConnect }
-  | { kind: ToHost.FigmaDiff; file: string }
+  | { kind: ToHost.FigmaDiff; file: string; ids?: string[] }
   | { kind: ToHost.FigmaImportPaste; html: string }
   | { kind: ToHost.FigmaImportFile; base64: string }
   | { kind: ToHost.FigmaImportPictures; files: { name: string; base64: string }[] }
@@ -1649,6 +1658,7 @@ export type ViewMessage =
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Carry; view: CarryView }
   | { kind: ToView.Figma; view: FigmaView }
+  | { kind: ToView.Designs; answer: DesignsAnswer }
   | { kind: ToView.Penpot; view: PenpotView }
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }

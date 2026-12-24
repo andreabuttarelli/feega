@@ -2,10 +2,45 @@
   import type { ChangeRow, FileDiff } from '../messages';
   import DiffView from './DiffView.svelte';
   import { filesOf, plural, titleOf } from './changes-tab';
+  import { visual } from './visual-state.svelte';
+  import { cropChange } from './swipes/crop-change';
 
-  type Props = { changes: ChangeRow[]; onundo: (ids: number[]) => void; onpublish: () => void };
+  type Props = { changes: ChangeRow[]; onundo: (ids: number[]) => void; onpublish: () => void; onvisual: (id: number) => void };
 
-  let { changes, onundo, onpublish }: Props = $props();
+  let { changes, onundo, onpublish, onvisual }: Props = $props();
+
+  const PNG_PREFIX = 'data:image/png;base64,';
+  let framed = $state<Record<number, { before: string; after: string } | null>>({});
+
+  function show(path: string, ids: number[]) {
+    open = open === path ? null : path;
+    if (open === null) {
+      return;
+    }
+    for (const id of ids) {
+      visual.shots[id] === undefined && onvisual(id);
+    }
+  }
+
+  $effect(() => {
+    for (const [id, pair] of Object.entries(visual.shots)) {
+      if (!pair?.before || !pair.after || framed[Number(id)] !== undefined) {
+        continue;
+      }
+      framed[Number(id)] = null;
+      void cropChange(pair.before, pair.after).then((one) => (framed[Number(id)] = one)).catch(() => undefined);
+    }
+  });
+
+  const pictureOf = (ids: number[]) => {
+    const id = ids.find((one) => visual.shots[one]?.before && visual.shots[one]?.after);
+    if (id === undefined) {
+      return null;
+    }
+    const pair = visual.shots[id]!;
+
+    return framed[id] ?? { before: `${PNG_PREFIX}${pair.before}`, after: `${PNG_PREFIX}${pair.after}` };
+  };
 
   let open = $state<string | null>(null);
 
@@ -27,10 +62,17 @@
       {#each files as file (file.path)}
         <li>
           <div class="row">
-            <button type="button" class="name" title={file.path} data-testid="changes-file" aria-expanded={open === file.path} onclick={() => (open = open === file.path ? null : file.path)}>{titleOf(file.path)}</button>
+            <button type="button" class="name" title={file.path} data-testid="changes-file" aria-expanded={open === file.path} onclick={() => show(file.path, file.ids)}>{titleOf(file)}</button>
+            <span class="who">{file.who}</span>
             <button type="button" class="undo" data-testid="changes-undo" onclick={() => onundo(file.ids)}>undo this</button>
           </div>
-          {#if open === file.path}<div class="diff"><DiffView diffs={diffsOf(file.path)} /></div>{/if}
+          {#if open === file.path}
+            {@const picture = pictureOf(file.ids)}
+            {#if picture}
+              <div class="pair" data-testid="changes-pictures"><figure><img src={picture.before} alt="before" /><figcaption>before</figcaption></figure><figure><img src={picture.after} alt="after" /><figcaption>after</figcaption></figure></div>
+            {/if}
+            <div class="diff"><DiffView diffs={diffsOf(file.path)} /></div>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -114,6 +156,36 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
+  }
+
+  .who {
+    padding: 0 8px;
+    color: var(--ui-text-3);
+    font-size: 14px;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 0 20px 16px;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    border-radius: 12px;
+    background: #141414;
+  }
+
+  figcaption {
+    margin-top: 6px;
+    color: var(--ui-text-3);
+    font-size: 13px;
   }
 
   .undo {

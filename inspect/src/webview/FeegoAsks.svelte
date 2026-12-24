@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BringInRow from './BringInRow.svelte';
   import PixelFeego from './PixelFeego.svelte';
   import { answerAsk, asks } from './feego-asks.svelte';
 
@@ -9,8 +10,8 @@
   <div class="ask" data-testid="feego-ask">
     <p>{ask.text}</p>
     <div class="buttons">
-      {#each ask.actions as action (action.label)}
-        <button type="button" class="main" data-testid="feego-ask-action" onclick={() => answerAsk(ask.id, action)}>{action.label}</button>
+      {#each ask.actions as action, i (action.label)}
+        <button type="button" class={i === 0 ? 'main' : 'quiet'} data-testid="feego-ask-action" onclick={() => answerAsk(ask.id, action)}>{action.label}</button>
       {/each}
       <button type="button" class="quiet" data-testid="feego-ask-dismiss" onclick={() => answerAsk(ask.id, ask.dismiss)}>{ask.dismiss.label}</button>
     </div>
@@ -21,6 +22,7 @@
   <div class="empty" data-testid="chat-empty">
     <PixelFeego width={120} />
     <p>what are we changing?</p>
+    <BringInRow />
   </div>
 {/if}
 
