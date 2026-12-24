@@ -23,7 +23,7 @@ export enum Right {
 }
 
 export const SHEET_MAX_PX = 640;
-export const QR_DESKTOP_PX = 220;
+export const QR_DESKTOP_PX = 180;
 export const QR_SHEET_PX = 180;
 
 const VISITOR_ROLE: Record<Right, VisitorRole> = { [Right.Look]: 'viewer', [Right.Edit]: 'editor' };
