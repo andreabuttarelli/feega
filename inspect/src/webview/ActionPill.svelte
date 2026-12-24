@@ -4,41 +4,40 @@
   import Play from '@lucide/svelte/icons/play';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
+  import MenuRows from './MenuRows.svelte';
+  import type { MenuGroup } from './menu-rows';
 
-  type Row = { id: string; label: string; run: () => void };
+  const LANGUAGE_PAGE = 'language';
 
-  type Props = { canUndo: boolean; canRedo: boolean; rows: Row[]; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void };
+  type Props = { canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; open?: boolean };
 
-  let { canUndo, canRedo, rows, onundo, onredo, onpreview, oncomments }: Props = $props();
+  let { canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, open = $bindable(false) }: Props = $props();
 
-  let open = $state(false);
+  let shown = $state(false);
+  let page = $state<string | null>(null);
 
-  function pick(row: Row) {
-    open = false;
-    row.run();
-  }
+  $effect(() => {
+    open = shown;
+  });
 
   function outside(event: PointerEvent) {
-    const inside = (event.target as HTMLElement).closest('[data-testid=pill-menu], [data-testid=pill-more]');
-    !inside && (open = false);
+    const inside = (event.target as HTMLElement).closest('[data-testid=pill-menu], [data-testid=pill-more], [data-testid=pill-language]');
+    !inside && (shown = false);
   }
 </script>
 
-<svelte:window onpointerdown={outside} onkeydown={(event) => event.key === 'Escape' && (open = false)} />
+<svelte:window onpointerdown={outside} onkeydown={(event) => event.key === 'Escape' && (shown = false)} />
 
 <div class="pill" data-testid="action-pill">
   <button type="button" class="btn" class:faint={!canUndo} aria-label="undo" title="undo" data-testid="pill-undo" onclick={onundo}><Undo2 size={16} /></button>
   <button type="button" class="btn" class:faint={!canRedo} aria-label="redo" title="redo" data-testid="pill-redo" onclick={onredo}><Redo2 size={16} /></button>
   <button type="button" class="btn" aria-label="preview" title="preview" data-testid="pill-preview" onclick={onpreview}><Play size={16} /></button>
   <button type="button" class="btn" aria-label="comments" title="comments" data-testid="pill-comments" onclick={oncomments}><MessageCircle size={16} /></button>
-  <button type="button" class="btn" aria-label="more" aria-expanded={open} title="more" data-testid="pill-more" onclick={() => (open = !open)}><Ellipsis size={16} /></button>
-  {#if open}
-    <div class="fmenu menu" data-testid="pill-menu">
-      <div class="fm-group">
-        {#each rows as row (row.id)}
-          <button type="button" class="fm-row" data-testid="pill-row-{row.id}" onclick={() => pick(row)}><span class="fm-name">{row.label}</span></button>
-        {/each}
-      </div>
+  {#if language}<button type="button" class="btn code" aria-label="language" title="language" data-testid="pill-language" onclick={() => ((page = LANGUAGE_PAGE), (shown = true))}>{language}</button>{/if}
+  <button type="button" class="btn" aria-label="more" aria-expanded={shown} title="more" data-testid="pill-more" onclick={() => ((page = null), (shown = !shown))}><Ellipsis size={16} /></button>
+  {#if shown}
+    <div class="fmenu menu" role="menu" data-testid="pill-menu">
+      <MenuRows {groups} bind:page onclose={() => (shown = false)} />
     </div>
   {/if}
 </div>
@@ -62,7 +61,7 @@
   .btn {
     display: grid;
     place-items: center;
-    width: 34px;
+    min-width: 34px;
     height: 34px;
     padding: 0;
     border: 0;
@@ -70,6 +69,13 @@
     background: transparent;
     color: var(--ui-text);
     cursor: pointer;
+  }
+
+  .code {
+    padding: 0 10px;
+    font: inherit;
+    font-size: 14px;
+    text-transform: lowercase;
   }
 
   .btn:hover {

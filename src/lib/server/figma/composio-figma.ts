@@ -6,6 +6,9 @@ const FILE_TOOL = 'FIGMA_GET_FILE_JSON';
 const NODES_TOOL = 'FIGMA_GET_FILE_NODES';
 const VARIABLES_TOOL = 'FIGMA_GET_LOCAL_VARIABLES';
 const IMAGE_FILLS_TOOL = 'FIGMA_GET_IMAGE_FILLS';
+const PROJECT_FILES_TOOL = 'FIGMA_GET_PROJECT_FILES';
+const FRAME_PICTURES_TOOL = 'FIGMA_RENDER_IMAGES_OF_FILE_NODES';
+const PICTURE_SCALE = 1;
 
 const OUTLINE_DEPTH = 2;
 const RETRY_AFTER = /retry[-_ ]?after\D{0,12}(\d+)/i;
@@ -97,6 +100,8 @@ export function composioFigma({ apiKey, authConfigId, fetcher = fetch }: Composi
     outline: (orgId, fileKey) => run(orgId, FILE_TOOL, { file_key: fileKey, depth: OUTLINE_DEPTH, response_detail: 'full' }),
     nodes: (orgId, fileKey, ids) => run(orgId, NODES_TOOL, { file_key: fileKey, ids: ids.join(','), geometry: 'paths' }),
     localVariables: (orgId, fileKey) => run(orgId, VARIABLES_TOOL, { file_key: fileKey }),
-    imageUrls: (orgId, fileKey) => run(orgId, IMAGE_FILLS_TOOL, { file_key: fileKey })
+    imageUrls: (orgId, fileKey) => run(orgId, IMAGE_FILLS_TOOL, { file_key: fileKey }),
+    projectFiles: (orgId, projectId) => run(orgId, PROJECT_FILES_TOOL, { project_id: projectId }),
+    framePictures: (orgId, fileKey, ids) => run(orgId, FRAME_PICTURES_TOOL, { file_key: fileKey, ids: ids.join(','), format: 'png', scale: PICTURE_SCALE })
   };
 }

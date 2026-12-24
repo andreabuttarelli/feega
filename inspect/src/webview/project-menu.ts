@@ -9,7 +9,7 @@ export enum ProjectKind {
   Recent = 'recent'
 }
 
-export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number };
+export type MenuProject = { key: string; kind: ProjectKind; name: string; status: ProjectStatus; working: boolean; waiting: number; current: boolean; at: number; icon: string | null };
 
 export type CloudProject = { id: string; name: string };
 
@@ -28,7 +28,11 @@ export enum DeskAct {
   OpenCloud = 'open-cloud',
   CloudHome = 'cloud-home',
   Store = 'store',
-  InstallUpdate = 'install-update'
+  InstallUpdate = 'install-update',
+  CheckUpdates = 'check-updates',
+  CloseProject = 'close-project',
+  OpenBrowser = 'open-browser',
+  ShowFolder = 'show-folder'
 }
 
 export enum DropPage {
@@ -77,4 +81,30 @@ export const matching = (projects: MenuProject[], query: string): MenuProject[] 
   const needle = query.trim().toLowerCase();
 
   return needle ? projects.filter((project) => project.name.toLowerCase().includes(needle)) : projects;
+};
+
+export enum TileDot {
+  None = 'none',
+  Working = 'working',
+  Decide = 'decide',
+  Failed = 'failed'
+}
+
+export const dotOf = (project: MenuProject): TileDot => {
+  if (project.status === ProjectStatus.Failed) {
+    return TileDot.Failed;
+  }
+  if (project.working) {
+    return TileDot.Working;
+  }
+
+  return project.waiting > 0 ? TileDot.Decide : TileDot.None;
+};
+
+export const TILE_COLOURS = ['#ff5100', '#2f6bff', '#ff8a3d', '#1f4fd8'];
+
+export const tileColour = (name: string): string => {
+  const sum = [...name].reduce((total, letter) => total + letter.charCodeAt(0), 0);
+
+  return TILE_COLOURS[sum % TILE_COLOURS.length];
 };
