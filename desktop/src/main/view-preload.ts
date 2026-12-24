@@ -2,12 +2,41 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { hearClicks } from './clicks-heard';
-import { Channel } from './types';
+import { Channel, Link } from './types';
+import type { HomeBridge, Landing, Line } from '../../../inspect/src/webview/home/home-bridge';
 import type { DeskAct, DeskState, DeskSummary } from '../../../inspect/src/webview/project-menu';
 
 hearClicks(window, { clicked: (click) => ipcRenderer.send(Channel.ClickHeard, click) });
 
+const on = <T>(channel: Channel, handle: (value: T) => void): void => void ipcRenderer.on(channel, (_event, value) => handle(value as T));
+
+const home: HomeBridge = {
+  landing: (): Landing => ipcRenderer.sendSync(Channel.Landing),
+  onArrival: (handle) => on(Channel.Arrival, handle),
+  arrived: () => ipcRenderer.send(Channel.Arrived),
+  state: () => ipcRenderer.invoke(Channel.HomeState),
+  onState: (handle) => on(Channel.HomeState, handle),
+  open: (dir: string, lines: Line[], follow: string) => ipcRenderer.invoke(Channel.OpenDir, dir, follow, lines),
+  pickFolder: (lines) => ipcRenderer.invoke(Channel.PickFolder, lines),
+  switchTo: (key, follow) => void ipcRenderer.invoke(Channel.QueueAsk, key, follow).then(() => ipcRenderer.invoke(Channel.Activate, key)),
+  forget: (dir) => void ipcRenderer.invoke(Channel.ForgetRecent, dir),
+  ask: (text, brief) => ipcRenderer.invoke(Channel.AskAgent, brief, text),
+  chooseAgent: (id) => void ipcRenderer.invoke(Channel.ChooseAgent, id),
+  signInAgent: () => ipcRenderer.invoke(Channel.SignInAgent),
+  signIn: () => void ipcRenderer.invoke(Channel.SignIn),
+  cloud: () => void ipcRenderer.invoke(Channel.OpenLink, Link.Studios),
+  clone: (url) => void ipcRenderer.invoke(Channel.CloneRepo, url),
+  settings: () => void ipcRenderer.send(Channel.OpenSettings),
+  checkUpdates: () => void ipcRenderer.invoke(Channel.CheckUpdates),
+  newProduct: (idea, lines) => void ipcRenderer.invoke(Channel.HomeProduct, idea, lines),
+  importDesign: (source, link) => void ipcRenderer.invoke(Channel.HomeDesign, source, link),
+  onFlush: (handle) => on(Channel.FlushWork, handle),
+  flushed: () => ipcRenderer.send(Channel.FlushWork),
+  keepStage: (key, spots) => ipcRenderer.send(Channel.KeepStage, key, spots)
+};
+
 contextBridge.exposeInMainWorld('feegaDesktop', {
+  home,
   ownsRail: true,
   pathOf: (file: File): string => webUtils.getPathForFile(file),
   show: (alert: Alert): Promise<void> => ipcRenderer.invoke(Channel.Alert, alert),
@@ -29,7 +58,6 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
     takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks),
     onAsk: (handle: (text: string) => void) => void ipcRenderer.on(Channel.PushAsk, (_event, text: string) => handle(text))
   },
-  firstChat: (): FirstChat | null => ipcRenderer.sendSync(Channel.FirstChat),
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),
   onClose: (handle: (id: string) => void) => void ipcRenderer.on(Channel.CloseView, (_event, id: string) => handle(id)),
   onOpen: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat))

@@ -70,7 +70,7 @@ export enum Browser {
 }
 
 export type Args =
-  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; layout?: LayoutChoice; devPlugins?: string[] }
+  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; layout?: LayoutChoice; devPlugins?: string[]; waits?: true }
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
@@ -284,6 +284,7 @@ const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
 const SCORE_COMMAND = 'score';
 const LAYOUT_FLAG = '--layout';
+export const WAIT_FOLDER_FLAG = '--wait-folder';
 const IMPORT_COMMAND = 'import';
 const IMPORT_GONE = 'the Figma Sites import is gone. To bring Figma colours, text styles and shadows, use Import from Figma in the Tokens tab.';
 const WAKE_COMMAND = 'wake';
@@ -571,6 +572,7 @@ export function argsOf(argv: string[], cwd: string): Args {
   let url: string | undefined;
   let entry: Entry | undefined;
   let layout: LayoutChoice | undefined;
+  let waits = false;
   const rest = [...argv];
 
   if (rest[0] === MCP_COMMAND) {
@@ -642,6 +644,10 @@ export function argsOf(argv: string[], cwd: string): Args {
       entry = ENTRY_FLAGS[arg];
       continue;
     }
+    if (arg === WAIT_FOLDER_FLAG) {
+      waits = true;
+      continue;
+    }
     if (arg === '--no-open') {
       browser = Browser.Stay;
       continue;
@@ -677,5 +683,5 @@ export function argsOf(argv: string[], cwd: string): Args {
   }
   const chosen = entry ?? (explicitDir ? Entry.Project : undefined);
 
-  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }), ...(layout && { layout }) };
+  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }), ...(layout && { layout }), ...(waits && { waits }) };
 }

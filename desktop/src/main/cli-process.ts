@@ -7,6 +7,8 @@ import { healthOf, type Health } from '../../../inspect/src/host/health-line';
 import { killTree } from '../../../inspect/src/host/process-tree';
 import { awakeBlocker } from './awake-blocker';
 import { cliEnv, type EnvOptions } from './cli-env';
+import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
+import { folderLine } from '../../../npx/src/folder-line';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
 
@@ -62,10 +64,10 @@ const bundledCli = () => join(bundledDir(), 'cli.cjs');
 
 export type CliOptions = EnvOptions;
 
-export async function startCli(dir: string, pids: PidFile, options: CliOptions, events: CliEvents) {
+export async function startCli(dir: string | null, pids: PidFile, options: CliOptions, events: CliEvents) {
   const port = await freePort(options.editorPort);
   const cli = bundledCli();
-  const args = [cli, dir, '--no-open', '--port', String(port)];
+  const args = [cli, dir ?? WAIT_FOLDER_FLAG, '--no-open', '--port', String(port)];
   const row = platformRow(process.platform);
   const child = spawn(process.execPath, args, {
     detached: row.detached,
@@ -138,6 +140,7 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
   };
 
   return {
+    give: (root: string) => void (exited || child.stdin.write(folderLine({ dir: root, path: process.env.PATH ?? '' }))),
     stop: () =>
       new Promise<void>((resolve) => {
         if (exited) {

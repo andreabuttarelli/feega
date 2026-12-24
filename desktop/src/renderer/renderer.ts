@@ -2,6 +2,7 @@ import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { AskScreen, createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
+import type { Source } from '../../../packages/home-ui/src/new-project/model';
 import { newProjectFlowOn, slowMs } from '../../../packages/home-ui/src/new-project/flag';
 import { designImporter, type DesignRead } from '../../../packages/home-ui/src/new-project/design-importer';
 import type { ConnectAnswer } from '../main/new-project/design-read';
@@ -20,7 +21,7 @@ import { Step } from '../../../cli/lib/scaffold/step';
 import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
-import { launchView, projectRail, type LaunchPorts } from './launch-shell';
+import { Situation, launchView, projectRail, rememberLine, situationOf, type LaunchPorts } from './launch-shell';
 import { takeThread } from './thread';
 import { productView } from './product-shell';
 import { ICON_HOME } from './nav-icons';
@@ -34,6 +35,8 @@ import { teamMenuOf } from '../../../inspect/src/webview/team-view';
 import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { accountMenuText } from './account-label';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
+
+type ProductAsk = { idea?: string; source?: Source.Figma | Source.Penpot; link?: string };
 
 type Bridge = {
   platform: string;
@@ -76,16 +79,11 @@ type Bridge = {
   newProject: HostBridge;
   designRead: (file: string) => Promise<DesignRead>;
   designConnect: () => Promise<ConnectAnswer>;
-  queueAsk: (id: string, text: string) => Promise<void>;
-  cloneRepo: (url: string) => Promise<void>;
-  askAgent: (text: string, brief: unknown) => Promise<AskOutcome>;
-  chooseAgent: (id: string) => Promise<void>;
-  signInAgent: () => Promise<boolean>;
   holdNewAsk: (text: string) => Promise<void>;
   threadNow: (lines: unknown) => Promise<void>;
-  forgetRecent: (dir: string) => Promise<void>;
   newAppSwitch: (on: boolean) => void;
-  onRoute: (listener: (route: string) => void) => void;
+  onRoute: (listener: (route: string, ask?: ProductAsk) => void) => void;
+  homeRoute: (on: boolean) => void;
   onSettings: (listener: () => void) => void;
   onState: (listener: (state: ShellState) => void) => void;
 };
@@ -712,6 +710,7 @@ const failedView = (tab: TabInfo): View => ({
 });
 
 const TAB_VIEWS: Record<TabStatus, (tab: TabInfo) => View> = {
+  [TabStatus.Asleep]: loadingView,
   [TabStatus.Starting]: loadingView,
   [TabStatus.Failed]: failedView,
   [TabStatus.Ready]: (tab) => ({ key: `ready:${tab.id}`, build: () => el('div') })
@@ -719,20 +718,10 @@ const TAB_VIEWS: Record<TabStatus, (tab: TabInfo) => View> = {
 
 const launchPorts: LaunchPorts = {
   pickFolder: () => void bridge.pickFolder(),
-  openDir: (dir) => void bridge.openDir(dir, undefined, takeThread()),
-  newApp: () => showRoute(Route.NewProject),
-  importDesign: (source) => {
-    flowOf(lastState!).pick(source);
-    showRoute(Route.NewProject);
-  },
-  signIn: () => void bridge.signIn(),
-  cloud: () => void bridge.openLink(Link.Studios),
   retry: (tab) => void bridge.retryTab(tab),
   close: (tab) => void bridge.closeTab(tab),
   installNode: () => void bridge.openLink(Link.Node),
   checkNode: () => void bridge.checkNode(),
-  queueAsk: (tab, text) => void bridge.queueAsk(tab, text),
-  forget: (dir) => void bridge.forgetRecent(dir),
   leave: () => {
     flow = null;
     takeThread();
@@ -746,50 +735,29 @@ const launchPorts: LaunchPorts = {
   },
   holdNewAsk: (text) => void bridge.holdNewAsk(text),
   threadNow: (lines) => void bridge.threadNow(lines),
-  chooseAgent: (id) => void bridge.chooseAgent(id),
-  signInAgent: () => bridge.signInAgent(),
-  askAgent: (text, brief) => bridge.askAgent(text, brief),
-  act: {
-    pickFolder: () => void bridge.pickFolder(),
-    openDir: (dir, follow) => void bridge.openDir(dir, follow, takeThread()),
-    switchTab: (tab, follow) => {
-      takeThread();
-      follow && void bridge.queueAsk(tab, follow);
-      void bridge.activate(tab);
-    },
-    newProduct: (idea) => {
-      flowOf(lastState!).start(idea);
-      showRoute(Route.NewProject);
-    },
-    importDesign: (source, link) => {
-      flowOf(lastState!).pick(source, link);
-      showRoute(Route.NewProject);
-    },
-    clone: (url) => void bridge.cloneRepo(url),
-    settings: () => showRoute(Route.Settings),
-    signIn: () => void bridge.signIn(),
-    checkUpdates: () => void bridge.checkUpdates(),
-    cloud: () => void bridge.openLink(Link.Studios)
-  },
-  switchTab: (tab) => void bridge.activate(tab),
-  home: () => ((homeWanted = true), void bridge.activate(null)),
-  account: () => void bridge.menu(MenuState.Open),
-  signOut: () => void bridge.signOut(),
-  newProduct: (text) => {
-    flowOf(lastState!).start(text);
-    showRoute(Route.NewProject);
+  switchTab: (tab) => (showRoute(Route.Home), void bridge.activate(tab)),
+  home: () => (showRoute(Route.Home), void bridge.activate(null)),
+  account: () => void bridge.menu(MenuState.Open)
+};
+
+const productAsked = ({ idea, source, link }: ProductAsk) => {
+  if (idea) {
+    rememberLine('you', idea);
+    flowOf(lastState!).start(idea);
   }
+  if (source) {
+    flowOf(lastState!).pick(source, link);
+  }
+  showRoute(Route.NewProject);
 };
 
-const inLaunchShell = (state: ShellState) => {
-  const tab = state.tabs.find((t) => t.id === state.active);
-
-  return inChatLayout(state.editor) && route === Route.Home && !state.project && !(tab && tab.status === TabStatus.Ready);
-};
+const inLaunchShell = (state: ShellState) => inChatLayout(state.editor) && route === Route.Home && !state.project;
 
 const viewOf = (state: ShellState): View => {
   if (inLaunchShell(state)) {
-    return launchView(state, launchPorts);
+    const situation = situationOf(state);
+
+    return situation === Situation.Open ? projectRail(state, launchPorts) : launchView(state, launchPorts, situation);
   }
   if (state.node.status === NodeStatus.Problem) {
     return nodeView(state);
@@ -802,7 +770,7 @@ const viewOf = (state: ShellState): View => {
   }
   const tab = state.tabs.find((t) => t.id === state.active);
   if (tab) {
-    return tab.status === TabStatus.Ready && inChatLayout(state.editor) ? projectRail(state, launchPorts) : TAB_VIEWS[tab.status](tab);
+    return TAB_VIEWS[tab.status](tab);
   }
   if (state.node.status === NodeStatus.Checking && state.tabs.length === 0) {
     return checkingView;
@@ -817,7 +785,7 @@ const viewOf = (state: ShellState): View => {
     return newProjectView(state);
   }
 
-  return inChatLayout(state.editor) ? launchView(state, launchPorts) : dashboardView(state);
+  return dashboardView(state);
 };
 
 const renderMain = (state: ShellState) => {
@@ -836,13 +804,20 @@ const renderMain = (state: ShellState) => {
 };
 
 let lastTab: string | null = null;
-let homeWanted = false;
+let homeShown: boolean | null = null;
+
+const tellHome = (state: ShellState) => {
+  const on = inLaunchShell(state) && situationOf(state) === Situation.Open;
+  if (on !== homeShown) {
+    homeShown = on;
+    bridge.homeRoute(on);
+  }
+};
 
 const stripOf = (state: ShellState, chat: boolean) => {
   document.getElementById('strip')?.remove();
   main.classList.remove('with-strip');
-  const projectOpen = route === Route.Home && state.tabs.some((tab) => tab.id === state.active && tab.status === TabStatus.Ready);
-  if (!chat || projectOpen) {
+  if (!chat || (inLaunchShell(state) && situationOf(state) === Situation.Open)) {
     return;
   }
   const away = route !== Route.Home && route !== Route.NewProject;
@@ -860,11 +835,8 @@ function render(state: ShellState) {
   document.documentElement.classList.toggle('chat-frame', chat);
   document.documentElement.classList.toggle('full-screen', state.fullScreen);
   state.active && (lastTab = state.active);
-  state.active && (homeWanted = false);
   stripOf(state, chat);
-  if (chat && route === Route.Home && state.active === null && state.tabs.length > 0 && !state.project && !homeWanted) {
-    void bridge.activate(lastTab && state.tabs.some((t) => t.id === lastTab) ? lastTab : state.tabs[0].id);
-  }
+  tellHome(state);
   applyChrome(document.documentElement.style, { titlebarInset: barInset(homeHost, state.fullScreen) });
   syncOverlay();
   renderBar(state);
@@ -919,7 +891,7 @@ const startShell = () => {
   setInterval(() => homeVisible() && void bridge.refreshProjects(), PROJECT_REFRESH_MS);
   document.addEventListener('keydown', shellKeys);
   bridge.onSettings(() => showRoute(Route.Settings));
-  bridge.onRoute((next) => next === Route.Marketplace && showRoute(Route.Marketplace));
+  bridge.onRoute((next, ask) => (next === Route.NewProject ? productAsked(ask ?? {}) : next === Route.Marketplace && showRoute(Route.Marketplace)));
   bridge.onState(render);
   void bridge.state().then(render);
 };

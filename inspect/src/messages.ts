@@ -487,6 +487,7 @@ export enum ToHost {
   Restart = 'restart',
   External = 'external',
   Prefs = 'prefs',
+  WorkSave = 'work-save',
   Setting = 'setting',
   Move = 'move',
   Structure = 'structure',
@@ -1068,6 +1069,7 @@ export enum TabRow {
 }
 
 export enum ToView {
+  WorkSaved = 'work-saved',
   StillThere = 'still-there',
   CloudWork = 'cloud-work',
   FieldHolds = 'field-holds',
@@ -1370,6 +1372,7 @@ export type HostMessage =
   | { kind: ToHost.Restart }
   | { kind: ToHost.External; url: string }
   | { kind: ToHost.Prefs; prefs: Prefs }
+  | { kind: ToHost.WorkSave; work: object }
   | { kind: ToHost.Setting; key: SettingKey; value: SettingValue }
   | { kind: ToHost.LogsClear }
   | { kind: ToHost.MotionScan }
@@ -1683,6 +1686,7 @@ export type HostMessage =
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
+  | { kind: ToView.WorkSaved }
   | { kind: ToView.App; startNote?: string; url: string; generation?: number; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
   | { kind: ToView.Workspace; layout: Layout; projects: Project[]; hosts: Record<string, string>; current: string | null }

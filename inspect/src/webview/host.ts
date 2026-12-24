@@ -1,4 +1,4 @@
-import type { FirstChat } from './first-chat.svelte';
+import type { HomeBridge } from './home/home-bridge';
 import { SOCKET_PATH, ToHost, type HostMessage, type ViewMessage } from '../messages';
 import type { DeskBridge } from './project-menu';
 import { plain } from './plain';
@@ -70,7 +70,7 @@ export type PageSnapAsk = { url: string; width: number; height: number; scale: n
 export type PageSnapReply = { png: string; height: number; capped: boolean };
 export type PageShot = { url: string; width: number; height: number; scale: number };
 
-export type DesktopShell = { capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; reveal?: (file: string) => void; pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; playing?: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void; desk?: DeskBridge; firstChat?: () => FirstChat | null; ownsRail?: boolean };
+export type DesktopShell = { capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; reveal?: (file: string) => void; pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; playing?: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void; desk?: DeskBridge; home?: HomeBridge; ownsRail?: boolean };
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
 

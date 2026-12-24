@@ -7,6 +7,7 @@ import type { ViewMessage } from '../../inspect/src/messages';
 import { feegaHome } from '../../inspect/src/host/feega-home';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
 import { readyLine, upLine } from './ready-line';
+import { folderFrom } from './folder-line';
 import { hostHealth } from './host-health';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
 import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
@@ -468,7 +469,7 @@ async function main(): Promise<number> {
   await offerCommand();
   args.layout && (process.env[LAYOUT_ENV] = args.layout);
 
-  const found = args.url ? args.dir : await appRoot(args);
+  const found = args.url || args.waits ? args.dir : await appRoot(args);
   if (!found) {
     return 1;
   }
@@ -556,6 +557,17 @@ async function main(): Promise<number> {
     process.stdin.once('end', stop).resume();
   }
 
+  if (args.waits) {
+    say(upLine(editor.url));
+    const ask = await folderFrom(process.stdin);
+    process.env.PATH = ask.path;
+    if (!(await edit(ask.dir))) {
+      await editor.close();
+      return 1;
+    }
+
+    return KEEP_RUNNING;
+  }
   if (found === NoProject.Dashboard) {
     say(dashboardLine(editor.url));
     if (opensBrowser(args.browser, interactive())) {

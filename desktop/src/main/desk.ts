@@ -7,6 +7,7 @@ const RECENT_SHOWN = 8;
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 
 const STATUS: Record<TabStatus, ProjectStatus> = {
+  [TabStatus.Asleep]: ProjectStatus.Ready,
   [TabStatus.Starting]: ProjectStatus.Starting,
   [TabStatus.Ready]: ProjectStatus.Ready,
   [TabStatus.Failed]: ProjectStatus.Failed

@@ -2,6 +2,7 @@ import type { Component, ComponentProps, Snippet } from 'svelte';
 import type { AgentDef } from '../agents/agent-def';
 import type AiPanel from './AiPanel.svelte';
 import type { ChatState } from './ai-state.svelte';
+import type { HomeChat } from './home/home-chat';
 import ChatFace from './ChatFace.svelte';
 import ChangesTab from './ChangesTab.svelte';
 import ControlsFace from './ControlsFace.svelte';
@@ -32,7 +33,7 @@ export type FaceProps = {
   def: AgentDef;
   store: ChatState | null;
   controls?: Snippet<[Snippet]>;
-  shared: Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
+  shared: { home?: HomeChat } & Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
 };
 
 export const FACES: Record<Face, Component<FaceProps>> = {
