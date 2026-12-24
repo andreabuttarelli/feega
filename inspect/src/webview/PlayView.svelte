@@ -12,6 +12,9 @@
   import DeviceBar from './DeviceBar.svelte';
   import PageAddress from './PageAddress.svelte';
   import { portal } from './portal';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import { playBar } from './play-bar.svelte';
+  import { languageName } from './menu-rows';
   import { Immersion, stageOf } from './device-stage';
   import { Size, snapped } from './sizes';
   import { KEY } from '../messages';
@@ -34,6 +37,23 @@
   $effect(() => {
     address = playNav.route;
   });
+
+  const area = $state({ top: 0, left: 0, right: 0, bottom: 0 });
+
+  function measure() {
+    const box = document.querySelector('.shell.chat-layout > main > .view')?.getBoundingClientRect();
+    if (!box) {
+      return;
+    }
+    area.top = box.top;
+    area.left = box.left;
+    area.right = window.innerWidth - box.right;
+    area.bottom = window.innerHeight - box.bottom;
+  }
+
+  const placed = $derived(playBar.chat ? `top:${area.top}px;left:${area.left}px;right:${area.right}px;bottom:${area.bottom}px;border-radius:22px;overflow:hidden;` : '');
+
+  onMount(measure);
 
   const history = browseHistory();
   let current = $state(src);
@@ -144,21 +164,23 @@
 </script>
 
 <svelte:document onfullscreenchange={synced} />
-<svelte:window onmessage={(e) => (heard(e), full && e.data?.type === KEY && e.data.code === 'Escape' && leaveFull())} />
+<svelte:window onresize={measure} onmessage={(e) => (heard(e), full && e.data?.type === KEY && e.data.code === 'Escape' && leaveFull())} />
 
-<div class="play" use:portal class:full bind:this={root} data-testid="play-view" data-full={full} onpointermove={() => full && wake()}>
+<div class="play" use:portal class:full class:placed={playBar.chat && !full} style={placed} bind:this={root} data-testid="play-view" data-full={full} onpointermove={() => full && wake()}>
   {#if !full}
     <header class="bar" data-testid="play-bar">
       <button type="button" class="icon" title="Back (⌘[)" aria-label="Back" disabled={!playNav.canBack} onclick={() => sendPlay(PlayMove.Back)}><ArrowLeft size={15} /></button>
       <button type="button" class="icon" title="Forward (⌘])" aria-label="Forward" disabled={!playNav.canForward} onclick={() => sendPlay(PlayMove.Forward)}><ArrowRight size={15} /></button>
       <button type="button" class="icon" title="Reload (⌘R)" aria-label="Reload" onclick={() => sendPlay(PlayMove.Reload)}><RotateCw size={14} /></button>
-      <form class="address" onsubmit={(e) => (e.preventDefault(), sendPlay(PlayMove.Go, address))}>
+      {#if playBar.chat}<span class="grow"></span>{/if}
+      <form class="address" class:hidden={playBar.chat} onsubmit={(e) => (e.preventDefault(), sendPlay(PlayMove.Go, address))}>
         <PageAddress bar={null} bind:address path={playNav.route} onopen={(path) => sendPlay(PlayMove.Go, path)} onadd={() => undefined} />
       </form>
       <DeviceBar size={device} {fit} onsize={(next) => ((device = next), (pageView.device = next))} onwidth={pickWidth} />
-      <AddToBoard capture={() => captureView({ route: startRoute, device, custom, steps: [...steps], frame: frameOf() })} testid="play-add-to-board" />
+      {#if playBar.locales.length > 1}<select class="lang" aria-label="Language" data-testid="play-language" value={playBar.active ?? ''} onchange={(event) => playBar.pick(event.currentTarget.value)}>{#each playBar.locales as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select>{/if}
+      {#if playBar.chat}<button type="button" class="icon" title="Open in a browser" aria-label="Open in a browser" data-testid="play-browser" onclick={playBar.browser}><ExternalLink size={14} /></button>{:else}<AddToBoard capture={() => captureView({ route: startRoute, device, custom, steps: [...steps], frame: frameOf() })} testid="play-add-to-board" />{/if}
       <button type="button" class="exit" data-testid="play-full" title="Full screen" onclick={enterFull}><Maximize size={14} strokeWidth={1.5} />Full screen</button>
-      <button type="button" class="exit" data-testid="play-exit" title="Back to editing (Esc)" onclick={onexit}><X size={14} strokeWidth={1.5} />Back to edit</button>
+      <button type="button" class="exit" data-testid="play-exit" title="Back to editing (Esc)" onclick={onexit}><X size={14} strokeWidth={1.5} />{playBar.chat ? 'Stop' : 'Back to edit'}</button>
     </header>
   {/if}
   <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
@@ -303,5 +325,30 @@
 
   .exit:hover {
     background: var(--ui-input);
+  }
+
+  .placed {
+    position: fixed;
+    inset: auto;
+    background: #161616;
+  }
+
+  .hidden {
+    display: none;
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .lang {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 13px;
   }
 </style>

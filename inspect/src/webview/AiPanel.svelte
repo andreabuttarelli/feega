@@ -1,5 +1,6 @@
 <script lang="ts">
   import { openLink } from './chat-links';
+  import FeegoAsks from './FeegoAsks.svelte';
   import { app as inApp, buyVia } from './app-mode';
   import { followBottom } from './follow-bottom';
   import { tick, untrack, type Snippet } from 'svelte';
@@ -964,6 +965,7 @@
         </span>
       </div>
     {/each}
+    {#if feegoMenu}<FeegoAsks empty={store.items.length === 0} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
