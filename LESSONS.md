@@ -2677,3 +2677,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## `pkill -f` with a pattern that names the script ended the shell that ran it
 **Signal:** a command that stops a process by pattern returns nothing and the rest of the command line never runs (2026-12-24). **Move:** list the pids with `pgrep`, check the command of each, and kill by pid.
+
+## A cancel test waited 30 ms and hung for 120 s on a slow runner
+**Signal:** `builder.test.ts` "cancels during the install" times out at 120 s on windows and on a loaded mac, and blocks the desktop release job (2026-12-24). **Cause:** the test aborted after a fixed 30 ms sleep. When writing the files took longer, the abort came before the fake install attached its listener, which never fires for a signal already aborted, so the install never settled. The product was fine: a real `spawn` with an aborted signal fails at once. **Move:** a test waits for the event it needs (the install has started), never for a clock, and a fake that listens to a signal also settles when the signal is already aborted.
