@@ -153,7 +153,8 @@
   import RailTip from './RailTip.svelte';
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
-  import LayoutTabs from './LayoutTabs.svelte';
+  import WorkTabs from './WorkTabs.svelte';
+  import { closed as tabClosed, moved as tabMoved, newTab, pinned as pinToggled, type Entry as TabEntry, type Tab as WorkTab } from './tab-bar';
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
@@ -1391,6 +1392,55 @@ import { canvasSurface } from './canvas-surface';
     const mode = TABS[next].mode;
     mode && pickSwitch(mode);
   }
+
+  let workTabs = $state<WorkTab[]>([newTab(SideTab.Page, null, 'page')]);
+  let workTab = $state(workTabs[0].id);
+
+  const NEW_BOARD = 'new-board';
+
+  const tabEntries = (kind: SideTab): TabEntry[] | null => {
+    if (kind === SideTab.Page) {
+      return workFolders.flatMap((one) => (one.route === null ? [] : [{ key: one.route, label: one.title ?? one.label, hint: one.route }]));
+    }
+    if (kind === SideTab.Boards) {
+      return [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
+    }
+
+    return null;
+  };
+
+  function activateWork(tab: WorkTab) {
+    workTab = tab.id;
+    pickSideTab(tab.kind);
+    tab.kind === SideTab.Page && tab.arg && workOpen(tab.arg);
+    tab.kind === SideTab.Boards && tab.arg && openBoard(tab.arg);
+  }
+
+  async function openWork(kind: SideTab, entry: TabEntry | null) {
+    if (entry?.key === NEW_BOARD) {
+      const id = await newBoard();
+      id && openWork(kind, { key: id, label: boardOf(id)?.title ?? 'board' });
+      return;
+    }
+    const tab = newTab(kind, entry?.key ?? null, entry?.label ?? TABS[kind].label);
+    workTabs = [...workTabs, tab];
+    activateWork(tab);
+  }
+
+  function closeWork(id: string) {
+    const next = tabClosed(workTabs, id, workTab);
+    workTabs = next.workTabs;
+    next.active !== workTab && activateWork(workTabs.find((tab) => tab.id === next.active)!);
+  }
+
+  $effect(() => {
+    const here = workTabs.find((tab) => tab.id === workTab);
+    if (!chatLayout || !here || here.kind !== SideTab.Page || sideTab !== SideTab.Page) {
+      return;
+    }
+    const title = titleByRoute[shownRoute] ?? labelOfRoute(shownRoute);
+    (here.arg !== shownRoute || here.title !== title) && untrack(() => (workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, arg: shownRoute, title } : tab))));
+  });
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
   const workMarks = $derived<Mark[]>([
@@ -6200,12 +6250,16 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <LayoutTabs tab={sideTab} route={shownRoute} pageName={titleByRoute[shownRoute] ?? labelOfRoute(shownRoute)} pages={workFolders} onpage={workOpen} device={sideDevice} {wide} onpick={pickSideTab} ondevice={pickDevice} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
+    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onwide={toggleWide} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
   <AreaBoundary>
     {@render followPill()}
+    {#if chatLayout && TABS[sideTab].view}
+      {@const TabView = TABS[sideTab].view!}
+      <div class="tab-view" data-testid="tab-view"><TabView /></div>
+    {/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
@@ -6806,6 +6860,14 @@ import { canvasSurface } from './canvas-surface';
   main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .tab-view {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    overflow: auto;
+    background: var(--ui-bg);
   }
 
   .swipes-routines {
