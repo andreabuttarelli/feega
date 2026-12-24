@@ -7332,7 +7332,7 @@ import { canvasSurface } from './canvas-surface';
   {#if !url && sideTab === SideTab.Page}
     <div class="tab-view" data-testid="project-start">
       {#if server === ServerState.Stopped}
-        <EmptyState line={startHelp.line} action={startHelp.fix.label} onaction={startHelp.fix.run}>{#if startHelp.fix.label !== SHOW_LOGS.label}<button type="button" class="link" data-testid="project-start-logs" onclick={SHOW_LOGS.run}>show logs</button>{/if}</EmptyState>
+        <EmptyState line={startHelp.line} action={startHelp.fix.label} onaction={startHelp.fix.run}>{#if startHelp.fix.label !== SHOW_LOGS.label}<button type="button" class="start-logs" data-testid="project-start-logs" onclick={SHOW_LOGS.run}>show logs</button>{/if}</EmptyState>
       {:else}
         <EmptyState line={loadingTextOf({ phase, server }).toLowerCase()} testid="project-starting" />
       {/if}
@@ -7349,7 +7349,7 @@ import { canvasSurface } from './canvas-surface';
     {#if sideTab === SideTab.Boards && boards.open !== null}
       <button type="button" class="boards-back" data-testid="boards-back" onclick={boardsBack}><ArrowLeft size={16} />boards</button>
     {/if}
-    {#if sideTab === SideTab.Changes}
+    {#if sideTab === SideTab.Changes && !TABS[SideTab.Changes].view}
       <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
     {/if}
     {#if splitKind}
@@ -7849,12 +7849,21 @@ import { canvasSurface } from './canvas-surface';
     cursor: pointer;
   }
 
+  .start-logs {
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: var(--sh-t14);
+    cursor: pointer;
+  }
+
   .tab-view {
     position: absolute;
     inset: 0;
     z-index: 21;
     overflow: auto;
-    background: var(--ui-bg);
+    background: var(--cl-stage, var(--ui-bg));
   }
 
   .swipes-routines {
