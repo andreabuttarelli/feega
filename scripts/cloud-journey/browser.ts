@@ -116,7 +116,9 @@ const LOADING_POLL_MS = 250;
 
 export type Seen = { editorS: number; liveS: number; loadingS: number };
 
-export const wordsOfSeen = (seen: Seen): string => `editor ${seen.editorS.toFixed(0)} s, page live ${seen.liveS.toFixed(0)} s, loading line shown ${seen.loadingS.toFixed(1)} s`;
+const liveWords = (liveS: number): string => (Number.isNaN(liveS) ? `not within ${LIVE_TIMEOUT_MS / 1000} s` : `${liveS.toFixed(0)} s`);
+
+export const wordsOfSeen = (seen: Seen): string => `editor ${seen.editorS.toFixed(0)} s, page live ${liveWords(seen.liveS)}, loading line shown ${seen.loadingS.toFixed(1)} s`;
 
 export async function seenAfter(page: Page, startedMs: number, ready: Locator = page.getByText(LAYERS).first()): Promise<Seen> {
   await ready.waitFor({ timeout: EDITOR_TIMEOUT_MS });
