@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Limit, Surface, screenOf, type LimitPayload } from './index';
+import { Limit, Surface, balanceOf, screenOf, type LimitPayload } from './index';
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 24, 12, 0);
@@ -90,5 +90,17 @@ describe('the limit screen', () => {
 
   it('says tomorrow when it frees up on another day', () => {
     expect(view({ ...day, freesAtMs: Date.UTC(2026, 11, 25, 3, 10) }).frees).toBe('Opens again tomorrow at 03:10');
+  });
+});
+
+describe('balanced lines', () => {
+  it.each([
+    ["You used today's hours", 19, "You used\ntoday's hours"],
+    ['Too many machines on', 19, 'Too many\nmachines on'],
+    ['Your credits are used up', 19, 'Your credits\nare used up'],
+    ['Your machines can run 4 h in a day. You used it all.', 40, 'Your machines can run 4 h\nin a day. You used it all.'],
+    ['Short', 19, 'Short']
+  ])('%s', (text, max, expected) => {
+    expect(balanceOf(text, max)).toBe(expected);
   });
 });

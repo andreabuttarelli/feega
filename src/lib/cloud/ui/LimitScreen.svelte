@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Surface, screenOf, type LimitPayload } from '../../../../packages/cloud-limit/src';
+  import { FULL_REACH, Surface, screenOf, type LimitPayload } from '../../../../packages/cloud-limit/src';
   import { WaveMood } from '../../../../packages/pixel-wave/src/wave';
-  import { PIXELS, cellOf } from '../client/pixel-bar';
+  import { PIXELS, cellOf } from '../../../../packages/opening-progress/src';
   import PixelWave from './PixelWave.svelte';
 
   type Props = { payload: LimitPayload; onstop: (projectId: string) => void };
@@ -11,7 +11,6 @@
   const DASHBOARD_PATH = '/app';
   const COMPUTER_URL = 'https://docs.feega.app/getting-started/quick-start/';
   const PERCENT = 100;
-  const FULL_REACH = 1.05;
 
   let { payload, onstop }: Props = $props();
 
@@ -164,6 +163,7 @@
     line-height: 1.04;
     letter-spacing: -0.045em;
     text-align: center;
+    text-wrap: balance;
     overflow-wrap: anywhere;
   }
 
@@ -173,6 +173,7 @@
     color: #a09b92;
     font-size: 16.5px;
     line-height: 1.4;
+    text-wrap: balance;
   }
 
   .bar {
@@ -331,5 +332,6 @@
     text-align: center;
     color: #8b877f;
     font-size: 14.5px;
+    text-wrap: balance;
   }
 </style>

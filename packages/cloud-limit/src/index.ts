@@ -48,6 +48,7 @@ type Input = { payload: LimitPayload; surface: Surface; nowMs: number; zone?: st
 const MINUTE_MS = 60_000;
 const MINUTES_PER_HOUR = 60;
 const TOP_SHOWN = 3;
+const NO_BREAK = '\u00a0';
 const SUPPORT = 'Need more? Write to support@feega.app';
 const SEE_PLANS = 'See plans';
 const CLOCK_LOCALE = 'en-GB';
@@ -112,7 +113,7 @@ function barOf({ usedMs, allowedMs }: LimitPayload): Screen['bar'] {
 
 function leadOf({ limit, allowedMs, machines }: LimitPayload): string {
   if (limit === Limit.Day && allowedMs !== null) {
-    return `Your machines can run ${durationOf(allowedMs)} in a day. You used it all.`;
+    return `Your machines can run ${durationOf(allowedMs)} in a day. You used it all.`.replace(/(\d) (h|min)/g, `$1${NO_BREAK}$2`);
   }
   if (limit === Limit.Machines && machines) {
     return `You can have ${machines.allowed} ${machines.allowed === 1 ? 'machine' : 'machines'} on at once. Stop one to open this project.`;
@@ -172,3 +173,28 @@ export function screenOf({ payload, surface, nowMs, zone }: Input): Screen {
     computer: surface === Surface.Web ? COMPUTER : null
   };
 }
+
+export function balanceOf(text: string, maxChars: number): string {
+  const words = text.split(' ');
+  const lines = Math.ceil(text.length / maxChars);
+  const target = Math.ceil(text.length / lines);
+  const out: string[] = [];
+  let line = '';
+
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && next.length > target && out.length < lines - 1) {
+      out.push(line);
+      line = word;
+      continue;
+    }
+
+    line = next;
+  }
+
+  out.push(line);
+
+  return out.join('\n');
+}
+
+export const FULL_REACH = 1.05;

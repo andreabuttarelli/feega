@@ -9,6 +9,8 @@ import { stepsOfStage } from './steps';
 
 export type Line = { id: string; line: string };
 
+export type Ready = (sid: string) => void;
+
 export type Shown = { id: string; name: string; opening: Opening; failure: string | null; limit: LimitPayload | null };
 
 const FIRST_WORDS = 'waking it up';
@@ -24,7 +26,7 @@ export function useOpenCloud() {
     setShown(null);
   };
 
-  const open = async (project: { id: string; name: string }) => {
+  const open = async (project: { id: string; name: string }, onReady?: Ready) => {
     const current = api();
     if (!current) {
       router.push('/login');
@@ -83,7 +85,13 @@ export function useOpenCloud() {
       if (outcome.result === Result.Ready) {
         setShown(null);
         setProject(project.name);
-        router.push({ pathname: '/editor', params: { sid: outcome.sid, name: project.name } });
+        if (onReady) {
+          onReady(outcome.sid);
+
+          return;
+        }
+
+        router.push({ pathname: '/editor', params: { sid: outcome.sid, name: project.name, project: project.id } });
 
         return;
       }

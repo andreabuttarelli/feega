@@ -93,7 +93,16 @@ describe('opening a project in Feega Cloud from the phone', () => {
   it('stops with a plain reason when the server refuses', async () => {
     const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'cap_daily' } }] });
 
-    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily sandbox limit. Try again tomorrow.' });
+    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Your team reached its daily Cloud limit. Try again tomorrow.' });
+  });
+
+  it.each([
+    ['no_machines', 'Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.'],
+    ['out_of_credits', "You used this month's credits."]
+  ])('says %s in plain words', async (why, line) => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why } }] });
+
+    expect(await r.run()).toEqual({ result: Result.Blocked, line });
   });
 
   it('hands the limit recap to the screen, with the refusal', async () => {
@@ -135,13 +144,27 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(callsTo(r, 'sandbox/open')).toHaveLength(AUTO_RETRIES + 1);
   });
 
-  it('stops the machine and says so when it is not on within the time limit', async () => {
+  it('keeps waiting past the time limit while the stages keep moving', async () => {
+    const stages = ['creating', 'installing', 'starting'].flatMap((stage) => Array.from({ length: 60 }, () => state(stage)));
+    const r = rig({ open: [started], status: [...stages, state('running')] });
+
+    expect(await r.run()).toEqual({ result: Result.Ready, sid: 's-1' });
+    expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(OPEN_LIMIT_MS);
+  });
+
+  it('says plain words, never sandbox, for a reason it has no line for', async () => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'refused', why: 'too_many_new_starts' } }] });
+
+    expect(await r.run()).toEqual({ result: Result.Blocked, line: 'Not available right now (too many new starts).' });
+  });
+
+  it('never stops a machine that is still starting, it asks the person when the time limit passes', async () => {
     const r = rig({ open: [started], status: [state('starting')] });
 
     const outcome = await r.run();
 
-    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking too long, so the machine was stopped. Try again in a minute.' });
-    expect(callsTo(r, 'sandbox/stop')).toHaveLength(1);
+    expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking longer than expected. The machine is still starting, nothing was stopped. Try again to keep waiting.' });
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
     expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(OPEN_LIMIT_MS);
   });
 
@@ -206,7 +229,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
     const r = rig({ open: [started], status: [state('running', { sid: null })] });
 
     expect(await r.run()).toMatchObject({ result: Result.Failed });
-    expect(callsTo(r, 'sandbox/stop')).toHaveLength(1);
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
   });
 });
 
