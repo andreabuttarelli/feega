@@ -196,7 +196,7 @@ async function sharedFor(deps: Deps, input: OpenInput): Promise<SharedSession> {
 
 type Hosted = Pick<OpenInput, 'userId' | 'orgId'> & { projectId: string };
 
-const hostedOf = ({ userId, orgId, project }: OpenInput): Hosted => ({ userId, orgId, projectId: project.id });
+const hostedOf = ({ userId, orgId, project }: Pick<OpenInput, 'userId' | 'orgId' | 'project'>): Hosted => ({ userId, orgId, projectId: project.id });
 
 async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<Record<string, string>> {
   const expMs = Math.min(share.expiresAtMs, deps.nowMs() + MAX_SESSION_MS);
@@ -222,13 +222,15 @@ async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
   return exitCode !== HOST_FILE_MISSING;
 }
 
-const fetchShaOf = ({ resumeSha, sha }: Starting): string | null => resumeSha ?? sha;
+const fetchShaOf = ({ resumeSha, sha }: BootInput): string | null => resumeSha ?? sha;
 
 const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
 
-const archiveOf = async (deps: Deps, input: OpenInput, sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
+const archiveOf = async (deps: Deps, input: Pick<OpenInput, 'orgId' | 'project'>, sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
 
-async function bootstrap(deps: Deps, name: string, share: SharedSession, input: Starting): Promise<void> {
+type BootInput = Pick<Starting, 'userId' | 'orgId' | 'project' | 'sha' | 'resumeSha' | 'appDir' | 'restore'>;
+
+async function bootstrap(deps: Deps, name: string, share: SharedSession, input: BootInput): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
 
@@ -620,8 +622,14 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
     return { outcome: Outcome.Joined, sid: live, state: null };
   }
-  if (row && [SandboxState.Running, SandboxState.Warning].includes(row.state)) {
-    return opened(Outcome.Running, row);
+  if (row && SERVING_STATES.includes(row.state)) {
+    await activity(deps, { projectId: input.project.id, userId: input.userId });
+    const kept = await deps.store.byProject(input.project.id);
+    if (kept && SERVING_STATES.includes(kept.state)) {
+      return opened(Outcome.Running, kept);
+    }
+
+    return open(deps, input);
   }
   if (row && isLive(row.state)) {
     return opened(Outcome.Busy, row);
@@ -913,6 +921,26 @@ async function hostMissing(deps: Deps, row: SandboxRow): Promise<boolean> {
   return !(await deps.shares.hostUp(row.shareSessionId));
 }
 
+const RELAUNCH_MARK = '/vercel/.feega-relaunched';
+
+const relaunchMarkProbe = (): string => `if [ -e ${RELAUNCH_MARK} ]; then echo marked; else touch ${RELAUNCH_MARK}; echo fresh; fi`;
+
+async function relaunched(deps: Deps, row: SandboxRow): Promise<boolean> {
+  const share = row.shareSessionId ? await deps.shares.session(row.shareSessionId) : null;
+  if (!share || !row.baseSha || (await deps.saved?.get(row.projectId))) {
+    return false;
+  }
+
+  const mark = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', relaunchMarkProbe()] }).catch(() => null);
+  if (mark?.stdout.trim() !== 'fresh') {
+    return false;
+  }
+
+  await bootstrap(deps, row.providerName, share, { userId: row.createdBy, orgId: row.orgId, project: { id: row.projectId, name: '', repo: row.repo }, sha: row.baseSha, resumeSha: null, appDir: null, restore: null });
+
+  return true;
+}
+
 async function stalled(deps: Deps, row: SandboxRow): Promise<boolean> {
   if (deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) <= BOOT_STALL_MS) {
     return false;
@@ -934,6 +962,10 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
     return (await deps.store.byProject(row.projectId)) ?? row;
   }
   if (!READY_STAGES.has(stage) && (await stalled(deps, row))) {
+    if (output !== null && stage === null && (await relaunched(deps, row))) {
+      return row;
+    }
+
     await fail(deps, row, storeFailure({ stage: FAILED_STAGE_STALLED, reason: STALLED_REASON }));
 
     return (await deps.store.byProject(row.projectId)) ?? row;
