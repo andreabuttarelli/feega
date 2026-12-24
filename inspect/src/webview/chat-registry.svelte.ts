@@ -39,6 +39,5 @@ export type TabKind = { label: string; mode: SwitchMode | null; view: Component 
 
 export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Page]: { label: 'page', mode: SwitchMode.Design, view: null },
-  [SideTab.Design]: { label: 'one design', mode: null, view: null },
   [SideTab.Map]: { label: 'map', mode: SwitchMode.Flows, view: null }
 };
