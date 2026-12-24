@@ -5,7 +5,7 @@ import { carryCopyPath } from '../../../../packages/carry-on/src/copy-path';
 import { memoryCopies } from './copy';
 import { gitGithub } from './testing/git-github';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { BOOT_STALL_MS, CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { BOOT_STALL_MS, CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS, WARNING_LEAD_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { Denial } from './abuse';
 import { NoRoom, ProviderKind, RunState } from './provider';
@@ -688,6 +688,37 @@ describe('the lease', () => {
     expect(row.deadlineAtMs).toBe(provider.boxes.get(nameOf(ORG, PROJECT))!.deadlineMs);
     expect(row.deadlineAtMs).toBe(NOW + 2 * MINUTE + IDLE_WINDOW_MS);
     expect(row.lastActivityBy).toBe('ada');
+  });
+
+  it('an open inside the stop warning keeps the machine: the person is back, the old deadline is never shown', async () => {
+    const { deps, clock, store } = await running();
+    const deadline = (await store.byProject(PROJECT))!.deadlineAtMs as number;
+    clock.nowMs = deadline - WARNING_LEAD_MS / 2;
+
+    const again = await openSandbox(deps, input());
+
+    expect(again.outcome).toBe(Outcome.Running);
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, warnInMs: null });
+  });
+
+  it('an open after the deadline, before the reaper, keeps the machine too', async () => {
+    const { deps, clock, store } = await running();
+    clock.nowMs = ((await store.byProject(PROJECT))!.deadlineAtMs as number) + 5_000;
+
+    await openSandbox(deps, input());
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, warnInMs: null });
+  });
+
+  it('an open after the provider stopped the machine wakes it, without a second machine', async () => {
+    const { deps, provider, clock, store } = await running();
+    clock.nowMs = ((await store.byProject(PROJECT))!.deadlineAtMs as number) + 5_000;
+    provider.kill(nameOf(ORG, PROJECT));
+
+    const again = await openSandbox(deps, input());
+
+    expect(again.outcome).not.toBe(Outcome.Running);
+    expect([...provider.boxes.values()].filter((box) => box.state === RunState.Running)).toHaveLength(1);
   });
 
   it('keeps the relay session fresh when it extends', async () => {

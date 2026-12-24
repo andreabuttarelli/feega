@@ -622,8 +622,14 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
     return { outcome: Outcome.Joined, sid: live, state: null };
   }
-  if (row && [SandboxState.Running, SandboxState.Warning].includes(row.state)) {
-    return opened(Outcome.Running, row);
+  if (row && SERVING_STATES.includes(row.state)) {
+    await activity(deps, { projectId: input.project.id, userId: input.userId });
+    const kept = await deps.store.byProject(input.project.id);
+    if (kept && SERVING_STATES.includes(kept.state)) {
+      return opened(Outcome.Running, kept);
+    }
+
+    return open(deps, input);
   }
   if (row && isLive(row.state)) {
     return opened(Outcome.Busy, row);
