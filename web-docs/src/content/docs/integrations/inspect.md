@@ -83,7 +83,9 @@ Feega Inspect is a small editor extension, separate from the Feega canvas. Works
    In Feega Cloud, a team member with edit rights gets the same question about their own edit,
    in the right bar and in the phone sheet ("This colour is used in 8 places", **Change all**,
    **Only here**). Nothing is written, and the top of the phone says "not saved yet", until they
-   answer. Closing the sheet or leaving the page with a question open asks first. Other members
+   answer. Closing the sheet or leaving the page with a question open asks first. Picking another
+   element keeps the question in a small bar ("Not saved yet": **Change all**, **Only here**,
+   **Undo**) until it is answered. Other members
    never see the question. A guest of someone's own computer cannot answer: the host does, and if
    the host has not answered in 5 seconds the paint goes back and the guest is told nothing was saved.
 
