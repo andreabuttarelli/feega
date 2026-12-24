@@ -25,10 +25,39 @@ const text = async () => (await page.locator('body').innerText()).replace(/\n+/g
 
 await settle(6000);
 await shot('1-first-start');
-await page.locator('[data-testid=first-run-skip]').click();
+await page.locator('[data-testid=first-run-skip]').click({ timeout: 2000 }).catch(() => undefined);
 await settle(1500);
 await shot('2-chat');
 console.log('ids', (await page.locator('[data-testid]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).join(','));
+const plus = async (name: string, kind?: string) => {
+  await page.locator('[data-testid=tab-plus]').click();
+  await settle(500);
+  if (kind) {
+    await page.locator(`[data-testid=tab-kind][data-kind="${kind}"]`).click();
+    await settle(500);
+  }
+  await shot(name);
+};
+console.log('kinds', await (async () => { await page.locator('[data-testid=tab-plus]').click(); await settle(400); return page.locator('[data-testid=tab-kind]').evaluateAll((els) => els.map((e) => e.getAttribute('data-kind') + ':' + e.textContent)); })());
+await shot('7-plus-menu');
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=tab-bar]').click({ position: { x: 600, y: 10 } }).catch(() => undefined);
+for (const [kind, name] of [['flows', '5-app-flows'], ['design system', '6-design-system']] as const) {
+  await page.locator('[data-testid=tab-plus]').click();
+  await settle(300);
+  const row = page.locator(`[data-testid=tab-kind][data-kind="${kind}"]`);
+  if ((await row.count()) === 0) { console.log('no kind', kind); await page.keyboard.press('Escape'); continue; }
+  await row.click();
+  await settle(500);
+  await page.locator('[data-testid=tab-entry]').first().click().catch(() => undefined);
+  await settle(2500);
+  await shot(name);
+  console.log(name, (await page.locator('[data-testid=chat-column]').boundingBox())?.width);
+}
+await page.locator('[data-testid=chat-header]').click().catch(() => undefined);
+await page.locator('[data-testid=swipe-link]').click().catch(() => console.log('no swipe link'));
+await settle(2000);
+await shot('4-deck');
 const block = ['Feega project roles, measured on the live pages. Reuse them. Never make another style for the same role.', '- page title: 44px, weight 600, rgb(10, 10, 10)', '- main button: 14px, weight 500, radius 6px, fill rgb(224, 79, 51)'].join('\n');
 await writeRolesCache(rolesCacheFile(APP), block);
 const input = page.locator('.chat-column textarea').first();

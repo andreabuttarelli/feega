@@ -4,6 +4,7 @@
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
+  import TabActions from './TabActions.svelte';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
@@ -176,6 +177,7 @@
       </div>
     {/if}
   </div>
+  <TabActions />
   <button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>

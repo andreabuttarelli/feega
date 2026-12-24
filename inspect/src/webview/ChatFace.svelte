@@ -6,5 +6,5 @@
 </script>
 
 {#if store}
-  <AiPanel phone {store} title={def.name} role={def.role} seed={def.slug} slug={def.slug} pageChip={false} feegoMenu {...shared} />
+  <AiPanel phone column {store} title={def.name} role={def.role} seed={def.slug} slug={def.slug} pageChip={false} feegoMenu {...shared} />
 {/if}

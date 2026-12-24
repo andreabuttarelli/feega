@@ -108,15 +108,21 @@
   font-size: 16px;
 }
 
+.shell.chat-layout [data-testid='ai-panel'] {
+  --edge: max(12px, calc((100cqw - 760px) / 2));
+}
+
 .shell.chat-layout [data-testid='ai-panel'] [data-testid='ai-thread'] {
-  padding-inline: 22px;
+  padding-inline: var(--edge) calc(var(--edge) - var(--chat-sbw, 0px));
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .dock {
-  padding: 0 18px 18px;
+  margin-inline: 0;
+  padding: 0 var(--edge) 12px;
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .composer {
+  padding: 0;
   border: 0;
   background: none;
   box-shadow: none;
@@ -124,29 +130,40 @@
 
 .shell.chat-layout .phone-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 31px;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 9px;
+  border-radius: 24px;
   background: #1c1c1c;
+  transition: border-radius 0.18s ease;
+}
+
+.shell.chat-layout .phone-row.wrapped {
+  border-radius: 22px;
 }
 
 .shell.chat-layout .phone-row .face {
   display: grid;
   flex: none;
   place-items: center;
-  width: 46px;
-  height: 46px;
-  padding: 0;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin: -5px;
+  padding: 5px;
   border: 0;
   border-radius: 50%;
   background: none;
   cursor: pointer;
 }
 
-.shell.chat-layout .phone-row .face svg {
-  width: 46px;
-  height: 46px;
+.shell.chat-layout .phone-row .face > .mark {
+  --size: 30px !important;
+  width: 30px;
+  height: 30px;
 }
 
 .shell.chat-layout .phone-row .face .badge {
@@ -157,14 +174,14 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  height: 28px;
+  height: 24px;
   padding: 0;
   border: 0;
   outline: 0;
   background: none;
   color: var(--ui-text);
-  font-size: 16.5px;
-  line-height: 28px;
+  font-size: 16px;
+  line-height: 24px;
   resize: none;
 }
 
@@ -172,35 +189,72 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 46px;
-  height: 46px;
-  padding: 0;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin: -5px;
+  padding: 5px;
   border: 0;
   border-radius: 50%;
   background: #2a2a2a;
+  background-clip: content-box;
   color: var(--ui-text-2);
+}
+
+.shell.chat-layout .phone-row .round svg {
+  width: 16px;
+  height: 16px;
 }
 
 .shell.chat-layout .phone-row .round.primary {
   background: #ff5100;
+  background-clip: content-box;
   color: #fff;
 }
 
 .shell.chat-layout .phone-row .round.primary:disabled {
   background: #2a2a2a;
+  background-clip: content-box;
   color: var(--ui-text-3);
 }
 
 .shell.chat-layout .phone-row.wrapped textarea {
-  flex: 1;
-  order: 0;
-  padding: 0;
+  flex: 0 0 100%;
+  order: -1;
+  max-height: 192px;
+  overflow-y: auto;
+}
+
+.shell.chat-layout .phone-row.wrapped .face {
+  margin-right: auto;
+}
+
+.shell.chat-layout .phone-row .attached {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  order: -2;
+}
+
+.shell.chat-layout .phone-row .attached .shots {
+  display: contents;
+}
+
+@media (max-width: 520px) {
+  .shell.chat-layout .phone-row .face,
+  .shell.chat-layout .phone-row .round {
+    width: 44px;
+    height: 44px;
+    margin: -7px;
+    padding: 7px;
+  }
 }
 
 .shell.chat-layout .composer .chip {
   align-self: flex-start;
   height: 26px;
-  margin-bottom: 8px;
+  margin-bottom: 0;
   padding: 0 6px 0 10px;
   border-radius: 13px;
   font-size: 13px;
@@ -259,8 +313,8 @@
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .composer textarea {
-  font-size: 16.5px;
-  min-height: 28px;
+  font-size: 16px;
+  min-height: 24px;
 }
 
 .shell.chat-layout [data-testid='ai-send'] {
@@ -424,4 +478,266 @@
   overflow: hidden;
   border-radius: 22px;
   background: #161616;
+}
+
+.shell.chat-layout .fm-scroll { max-height: min(60vh, 440px); overflow-y: auto; scrollbar-width: none; }
+.shell.chat-layout .fm-scroll::-webkit-scrollbar { display: none; }
+.shell.chat-layout .fm-sub, .shell.chat-layout .fm-note { margin: 8px 14px 4px; color: var(--ui-text-3); font-size: 15px; }
+.shell.chat-layout .fm-search, .shell.chat-layout .fm-rename { box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 14px; border: 0; border-radius: 16px; background: #262626; color: var(--ui-text); font: inherit; font-size: 16px; outline: none; }
+.shell.chat-layout .fm-chat { position: relative; }
+.shell.chat-layout .fm-chat-open { width: 100%; }
+.shell.chat-layout .fm-ago { flex: none; color: var(--ui-text-3); font-size: 15px; }
+.shell.chat-layout .fm-chat-tools { position: absolute; top: 0; right: 8px; bottom: 0; display: none; align-items: center; gap: 2px; padding-left: 24px; background: linear-gradient(90deg, transparent, #262626 24px); }
+.shell.chat-layout .fm-chat:hover .fm-chat-tools { display: flex; }
+.shell.chat-layout .fm-chat:hover .fm-ago { visibility: hidden; }
+.shell.chat-layout .fm-chat-act { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--ui-text-2); cursor: pointer; }
+.shell.chat-layout .fm-chat-act:hover { color: var(--ui-text); }
+
+.shell.chat-layout [data-testid='ai-panel'] .user {
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #262626;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent {
+  max-width: 100%;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent img {
+  max-width: 100%;
+  border-radius: 12px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent .code {
+  border-radius: 14px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent .table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 14px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent ul,
+.shell.chat-layout [data-testid='ai-panel'] .agent ol {
+  padding-left: 22px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .working {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #ff5100;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.shell.chat-layout .px {
+  display: grid;
+  flex: none;
+  gap: 2px;
+}
+
+.shell.chat-layout .px i {
+  display: block;
+  width: 24px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, #ff5100 0 3px, transparent 3px 5px);
+  animation: px-row 1.1s steps(8) infinite;
+}
+
+.shell.chat-layout .px i:nth-child(2) {
+  animation-delay: -0.37s;
+}
+
+.shell.chat-layout .px i:nth-child(3) {
+  animation-delay: -0.74s;
+}
+
+@keyframes px-row {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--ui-text-3);
+  font-size: 14px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--ui-text-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done summary::-webkit-details-marker {
+  display: none;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done summary:hover {
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done details {
+  max-width: 100%;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done details[open] > summary .changed-caret {
+  transform: rotate(90deg);
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done ul {
+  margin: 0;
+  padding: 0 0 4px 12px;
+  list-style: none;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done li {
+  padding: 2px 0;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .file-row {
+  width: 100%;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .file-row > summary {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .diff {
+  max-width: 100%;
+  margin: 6px 0 0;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: #161616;
+  font-size: 13px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .see-it {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #262626;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .see-it.undo {
+  background: none;
+  color: var(--ui-text-3);
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .permission {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 0;
+  border-radius: 20px;
+  background: #1c1c1c;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .permission-head {
+  color: var(--ui-text);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .permission .choices {
+  display: flex;
+  gap: 8px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .permission .choices button {
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: #262626;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .permission .choices button.allow {
+  background: #ff5100;
+  color: #fff;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .error {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .retry {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: #262626;
+  font-size: 15px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .to-end {
+  position: absolute;
+  top: -48px;
+  right: var(--edge);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #262626;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+||||||| parent of 1b0d6c9808 (Tidy actions, panels and notices in chat layout)
+
+.shell.chat-layout > main .notices,
+.shell.chat-layout > main .held-bar {
+  display: none;
 }
