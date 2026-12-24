@@ -2,12 +2,11 @@ import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { AskScreen, createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
-import type { Source } from '../../../packages/home-ui/src/new-project/model';
 import { newProjectFlowOn, slowMs } from '../../../packages/home-ui/src/new-project/flag';
 import { designImporter, type DesignRead } from '../../../packages/home-ui/src/new-project/design-importer';
 import type { ConnectAnswer } from '../main/new-project/design-read';
 import { barInset, desktopHost } from './home-host';
-import { hostPorts, type HostBridge } from './new-project-ports';
+import { hostPorts, type HostBridge } from '../../../inspect/src/webview/home/product/new-project-ports';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
 import { fittedHeight, previewSize } from '../../../packages/library/src/live-preview';
@@ -21,9 +20,7 @@ import { Step } from '../../../cli/lib/scaffold/step';
 import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
-import { Situation, launchView, projectRail, rememberLine, situationOf, type LaunchPorts } from './launch-shell';
-import { takeThread } from './thread';
-import { productView } from './product-shell';
+import { Situation, launchView, projectRail, situationOf, type LaunchPorts } from './launch-shell';
 import { ICON_HOME } from './nav-icons';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
@@ -35,8 +32,6 @@ import { teamMenuOf } from '../../../inspect/src/webview/team-view';
 import { MENU_HASH, MenuState } from '../main/menu-layer';
 import { accountMenuText } from './account-label';
 import { NoticeAction, noticeFor, noticeKey } from './update-notice';
-
-type ProductAsk = { idea?: string; source?: Source.Figma | Source.Penpot; link?: string };
 
 type Bridge = {
   platform: string;
@@ -79,10 +74,7 @@ type Bridge = {
   newProject: HostBridge;
   designRead: (file: string) => Promise<DesignRead>;
   designConnect: () => Promise<ConnectAnswer>;
-  holdNewAsk: (text: string) => Promise<void>;
-  threadNow: (lines: unknown) => Promise<void>;
-  newAppSwitch: (on: boolean) => void;
-  onRoute: (listener: (route: string, ask?: ProductAsk) => void) => void;
+  onRoute: (listener: (route: string) => void) => void;
   homeRoute: (on: boolean) => void;
   onSettings: (listener: () => void) => void;
   onState: (listener: (state: ShellState) => void) => void;
@@ -608,7 +600,7 @@ const portsOf = () => hostPorts(bridge.newProject);
 
 const flowOf = (state: ShellState): Flow => {
   flow ??= createFlow({
-    askScreen: inChatLayout(state.editor) ? AskScreen.Calm : AskScreen.Form,
+    askScreen: AskScreen.Form,
     documents: state.documents,
     slowMs: slowMs(),
     importer: designImporter((file) => bridge.designRead(file)),
@@ -631,25 +623,14 @@ const flowOf = (state: ShellState): Flow => {
 
 const legacyNewProjectView = (state: ShellState): View => inShell(state, homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
 
-const newFlowOn = (state: ShellState | null) => newProjectFlowOn() || (state !== null && inChatLayout(state.editor));
-
-let announcedFlow: boolean | null = null;
-
-const announceFlow = (state: ShellState) => {
-  const on = newFlowOn(state);
-  if (on !== announcedFlow) {
-    announcedFlow = on;
-    bridge.newAppSwitch(on);
-  }
-};
 
 const newProjectView = (state: ShellState): View => {
-  if (!newFlowOn(state) || legacyForm) {
+  if (!newProjectFlowOn() || legacyForm) {
     return legacyNewProjectView(state);
   }
   const flow = flowOf(state);
 
-  return inChatLayout(state.editor) ? productView(state, launchPorts, flow, flow.view()) : inShell(state, flow.view(), NavItem.Projects);
+  return inShell(state, flow.view(), NavItem.Projects);
 };
 
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
@@ -722,33 +703,9 @@ const launchPorts: LaunchPorts = {
   close: (tab) => void bridge.closeTab(tab),
   installNode: () => void bridge.openLink(Link.Node),
   checkNode: () => void bridge.checkNode(),
-  leave: () => {
-    flow = null;
-    takeThread();
-    showRoute(Route.Home);
-  },
-  connectFigma: async () => {
-    const answer = await bridge.designConnect();
-    if (answer.kind === 'signed-out') {
-      await bridge.signIn();
-    }
-  },
-  holdNewAsk: (text) => void bridge.holdNewAsk(text),
-  threadNow: (lines) => void bridge.threadNow(lines),
   switchTab: (tab) => (showRoute(Route.Home), void bridge.activate(tab)),
   home: () => (showRoute(Route.Home), void bridge.activate(null)),
   account: () => void bridge.menu(MenuState.Open)
-};
-
-const productAsked = ({ idea, source, link }: ProductAsk) => {
-  if (idea) {
-    rememberLine('you', idea);
-    flowOf(lastState!).start(idea);
-  }
-  if (source) {
-    flowOf(lastState!).pick(source, link);
-  }
-  showRoute(Route.NewProject);
 };
 
 const inLaunchShell = (state: ShellState) => inChatLayout(state.editor) && route === Route.Home && !state.project;
@@ -830,7 +787,6 @@ const stripOf = (state: ShellState, chat: boolean) => {
 
 function render(state: ShellState) {
   lastState = state;
-  announceFlow(state);
   const chat = inChatLayout(state.editor);
   document.documentElement.classList.toggle('chat-frame', chat);
   document.documentElement.classList.toggle('full-screen', state.fullScreen);
@@ -891,7 +847,7 @@ const startShell = () => {
   setInterval(() => homeVisible() && void bridge.refreshProjects(), PROJECT_REFRESH_MS);
   document.addEventListener('keydown', shellKeys);
   bridge.onSettings(() => showRoute(Route.Settings));
-  bridge.onRoute((next, ask) => (next === Route.NewProject ? productAsked(ask ?? {}) : next === Route.Marketplace && showRoute(Route.Marketplace)));
+  bridge.onRoute((next) => (next === Route.Marketplace || next === Route.NewProject) && showRoute(next));
   bridge.onState(render);
   void bridge.state().then(render);
 };

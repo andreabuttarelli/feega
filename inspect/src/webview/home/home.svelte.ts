@@ -5,8 +5,9 @@ import type { ChatState } from '../ai-state.svelte';
 import { desktopShell } from '../host';
 import { ACTIONS, candidatesOf } from './home-actions';
 import { agentBrief, parseAgentReply } from './agent-reply';
-import type { Arrival, HomeAgent, HomeView, Landing, Line, OpenAnswer } from './home-bridge';
+import type { Arrival, DesignSource, HomeAgent, HomeView, Landing, Line, OpenAnswer } from './home-bridge';
 import { matchIntent, type Step } from './intent';
+import { product, productTalk, type ProductTalk } from './product/product.svelte';
 
 export enum Place {
   Home = 'home',
@@ -64,6 +65,10 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     return said.some((line) => line.from === 'you') ? said : [];
   };
 
+  let making: ProductTalk | null = null;
+
+  const maker = (): ProductTalk | null => (making ??= bridge ? productTalk({ bridge: bridge.product, documents: () => home.view?.documents ?? '', say, signIn: bridge.signIn, told: () => bridge.threadNow(lines()) }) : null);
+
   const answered = (answer: OpenAnswer | null) => {
     if (answer && !answer.ok) {
       say(NO_APP_LINE);
@@ -74,8 +79,8 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     open: (dir: string, follow = '') => void bridge?.open(dir, lines(), follow).then(answered),
     pickFolder: () => void bridge?.pickFolder(lines()).then(answered),
     switchTo: (key: string, follow: string) => bridge?.switchTo(key, follow),
-    newProduct: (idea: string) => bridge?.newProduct(idea, lines()),
-    importDesign: (source: 'figma' | 'penpot', link: string) => bridge?.importDesign(source, link),
+    newProduct: (idea: string) => maker()?.open(idea),
+    importDesign: (source: DesignSource, link: string) => maker()?.bring(source, link),
     clone: (url: string) => bridge?.clone(url),
     settings: () => bridge?.settings(),
     signIn: () => bridge?.signIn(),
@@ -127,6 +132,10 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
   const converse = (text: string) => {
     store.items = [...store.items, { kind: ItemKind.User, text, context: null }];
     home.talked = true;
+    if (product.flow) {
+      maker()?.send(text);
+      return;
+    }
     const view = home.view;
     if (!view) {
       say(UNANSWERED);
@@ -168,6 +177,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     home.arrival = arrival;
     home.asking = Asking.Nothing;
     arrived(arrival);
+    maker()?.leave();
     home.place = Place.Project;
     await tick();
     await FRAMES();
@@ -179,6 +189,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
       return;
     }
     bridge.onState((view) => (home.view = view));
+    bridge.onProduct(() => home.place === Place.Home && ports.newProduct(''));
     bridge.onArrival((arrival) => void land(arrival));
     if (home.place === Place.Home) {
       void bridge.state().then((view) => (home.view ??= view));
@@ -186,7 +197,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     home.place === Place.Project && void FRAMES().then(() => bridge.arrived());
   };
 
-  return { listen, converse, choose, run, offerAgents, ports, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
+  return { listen, maker, converse, choose, run, offerAgents, ports, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
 }
 
 export type HomeTalk = ReturnType<typeof homeTalk>;

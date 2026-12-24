@@ -43,7 +43,7 @@ import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-
 import { cloneRepo as cloneLink } from './clone';
 import { arrivalOf } from './arrival';
 import { stageStore } from './stage-store';
-import type { DesignSource, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import type { HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
 import { firstLaunchWanted } from './first-project';
@@ -151,7 +151,6 @@ app.whenReady().then(() => {
   let teams: Team[] = [];
   let team: TeamDetail | null = null;
   let github: GithubMenu | null = null;
-  let newAppOn = false;
   const summaries = new Map<string, DeskSummary>();
   const queuedAsks = new Map<string, string[]>();
   const askingTabs = new Set<string>();
@@ -187,7 +186,6 @@ app.whenReady().then(() => {
     documents: app.getPath('documents'),
     fullScreen: fullScreen.on(),
     editor: editor.get(),
-    newApp: newAppOn,
     agent: settings.get().agent,
     agents: agentChoices(),
     moreAgents: moreAgents()
@@ -229,6 +227,7 @@ app.whenReady().then(() => {
     open: now.tabs.map(({ id, name }) => ({ key: id, name })),
     cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
     email: now.email,
+    documents: now.documents,
     agent: now.agent,
     agents: now.agents,
     moreAgents: now.moreAgents
@@ -545,8 +544,6 @@ app.whenReady().then(() => {
   ipcMain.on(Channel.Arrived, (event) => tabs.arrived(event.sender));
   ipcMain.on(Channel.FlushWork, (event) => tabs.flushed(event.sender));
   ipcMain.on(Channel.HomeRoute, (_event, on: boolean) => tabs.homeRoute(on));
-  ipcMain.handle(Channel.HomeProduct, (_event, idea: string) => window.webContents.send(Channel.ShowRoute, 'new-project', { idea }));
-  ipcMain.handle(Channel.HomeDesign, (_event, source: DesignSource, link: string) => window.webContents.send(Channel.ShowRoute, 'new-project', { source, link }));
   ipcMain.handle(Channel.Desk, () => deskState(state(), summaries, process.platform));
   ipcMain.on(Channel.DeskSummary, (event, summary: DeskSummary) => {
     const id = tabs.tabOf(event.sender);
@@ -589,10 +586,6 @@ app.whenReady().then(() => {
     }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
-  ipcMain.on(Channel.NewAppSwitch, (_event, on: boolean) => {
-    newAppOn = on;
-    publish();
-  });
   const DESK_ACTS: Record<DeskAct, (key: string) => unknown> = {
     [DeskAct.Switch]: (key) => (tabs.list().some((tab) => tab.id === key) ? tabs.activate(key) : openDir(key)),
     [DeskAct.PickFolder]: () => pickFolder(),
@@ -613,7 +606,10 @@ app.whenReady().then(() => {
     },
     [DeskAct.CloudHome]: () => shell.openExternal(`${CLOUD_BASE}/app`),
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace')),
-    [DeskAct.NewProduct]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'new-project', {}))
+    [DeskAct.NewProduct]: () => {
+      tabs.activate(null);
+      chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
+    }
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
   const openWithThread = (dir: string, lines: Line[]): Promise<OpenAnswer> => {
@@ -695,7 +691,10 @@ app.whenReady().then(() => {
       void openWithThread(dir, lines);
     },
     handle: (channel, handler) => ipcMain.handle(channel, handler as Parameters<typeof ipcMain.handle>[1]),
-    push: (message) => window.webContents.send(Channel.NewProjectEvent, message)
+    push: (message) => {
+      window.webContents.send(Channel.NewProjectEvent, message);
+      tabs.sendHome(Channel.NewProjectEvent, message);
+    }
   });
   registerDesignRead(ipcMain.handle.bind(ipcMain) as Parameters<typeof registerDesignRead>[0], { api: teamsApi.figma, openExternal: (url) => void (shellUrlAllowed(url) && shell.openExternal(url)) });
   ipcMain.handle(Channel.ClearProject, () => {

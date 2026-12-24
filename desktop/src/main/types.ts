@@ -41,7 +41,7 @@ export type NodeState = { status: NodeStatus; message: string };
 
 export type ProjectState = { name: string; step: string; line: string; error: string; lines?: string[] };
 
-export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings; newApp: boolean; agent: string | null; agents: AgentChoice[]; moreAgents: AgentMore[] };
+export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings; agent: string | null; agents: AgentChoice[]; moreAgents: AgentMore[] };
 
 export type AgentChoice = { id: string; label: string };
 
@@ -141,9 +141,7 @@ export enum Channel {
   HomeState = 'home-state',
   HomeRoute = 'home-route',
   HomeProduct = 'home-product',
-  HomeDesign = 'home-design',
   FlushWork = 'flush-work',
   AskAgent = 'ask-agent',
-  ShowRoute = 'show-route',
-  NewAppSwitch = 'new-app-switch'
+  ShowRoute = 'show-route'
 }

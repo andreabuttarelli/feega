@@ -1,5 +1,6 @@
-import type { Agents, BuildLine, BuildPlan, BuildResult, Builder, DetectedAgent, Look, LookMaker, LookRequest, MakerEvent } from '../../../packages/home-ui/src/new-project/model';
-import type { NewProjectPush } from '../main/new-project/ipc';
+import type { Agents, BuildLine, BuildPlan, BuildResult, Builder, DetectedAgent, Look, LookMaker, LookRequest, MakerEvent } from '../../../../../packages/home-ui/src/new-project/model';
+
+export type NewProjectPush = { id: number; event: MakerEvent | { kind: 'line'; line: BuildLine } | { kind: 'end' } };
 
 export type HostBridge = {
   agents: () => Promise<DetectedAgent[]>;

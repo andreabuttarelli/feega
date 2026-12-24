@@ -1,7 +1,9 @@
 import type { BuildLine, BuildPlan, BuildResult, Builder, DetectedAgent, Look, LookMaker, LookRequest, MakerEvent } from '../../../../packages/home-ui/src/new-project/model';
 import { Channel } from '../types';
 
-export type NewProjectPush = { id: number; event: MakerEvent | { kind: 'line'; line: BuildLine } | { kind: 'end' } };
+import type { NewProjectPush } from '../../../../inspect/src/webview/home/product/new-project-ports';
+
+export type { NewProjectPush };
 
 export type NewProjectDeps = {
   maker: LookMaker;

@@ -34,7 +34,7 @@ const openKey = (ports: ActionPorts, { arg, follow }: Step) => {
 export const ACTIONS: Record<ActionId, Action> = {
   [ActionId.OpenProject]: { line: (step) => (step.follow ? 'here it is. I start on your ask.' : 'here it is.'), run: openKey },
   [ActionId.OpenFolder]: { line: (step) => (step.arg ? 'here it is.' : 'choose the folder.'), run: (ports, step) => (step.arg ? ports.open(step.arg, '') : ports.pickFolder()) },
-  [ActionId.NewProduct]: { line: () => 'starting a new product with your idea.', run: (ports, step) => ports.newProduct(step.arg) },
+  [ActionId.NewProduct]: { line: () => 'a new product, good.', run: (ports, step) => ports.newProduct(step.arg) },
   [ActionId.BringFigma]: { line: (step) => (step.arg ? 'reading your Figma file.' : 'bring in a Figma design.'), run: (ports, step) => ports.importDesign('figma', step.arg) },
   [ActionId.BringPenpot]: { line: (step) => (step.arg ? 'reading your Penpot file.' : 'bring in a Penpot design.'), run: (ports, step) => ports.importDesign('penpot', step.arg) },
   [ActionId.CloneGithub]: { line: (step) => `cloning ${step.arg}`, run: (ports, step) => ports.clone(step.arg) },

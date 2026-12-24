@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BuildFailure, FailReason, RequestKind, Source, type BuildPlan, type MakerEvent } from '../../../packages/home-ui/src/new-project/model';
-import { looksFor } from '../../../packages/home-ui/src/new-project/scripted';
-import type { NewProjectPush } from '../main/new-project/ipc';
-import { hostPorts, type HostBridge } from './new-project-ports';
+import { BuildFailure, FailReason, RequestKind, Source, type BuildPlan, type MakerEvent } from '../../../../../packages/home-ui/src/new-project/model';
+import { looksFor } from '../../../../../packages/home-ui/src/new-project/scripted';
+import { hostPorts, type HostBridge, type NewProjectPush } from './new-project-ports';
 
 const request = { text: 'a site', kind: RequestKind.Site };
 const NEVER = new AbortController().signal;

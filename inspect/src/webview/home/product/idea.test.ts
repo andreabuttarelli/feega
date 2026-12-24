@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { start } from '../../../packages/home-ui/src/new-project/machine';
-import { ImportProblem, Source } from '../../../packages/home-ui/src/new-project/model';
+import { start } from '../../../../../packages/home-ui/src/new-project/machine';
+import { ImportProblem, Source } from '../../../../../packages/home-ui/src/new-project/model';
 import { ideaOf, problemSay, sayOf } from './idea';
 
 describe('idea shown to the person', () => {

@@ -28,8 +28,20 @@ const home: HomeBridge = {
   clone: (url) => void ipcRenderer.invoke(Channel.CloneRepo, url),
   settings: () => void ipcRenderer.send(Channel.OpenSettings),
   checkUpdates: () => void ipcRenderer.invoke(Channel.CheckUpdates),
-  newProduct: (idea, lines) => void ipcRenderer.invoke(Channel.HomeProduct, idea, lines),
-  importDesign: (source, link) => void ipcRenderer.invoke(Channel.HomeDesign, source, link),
+  threadNow: (lines) => void ipcRenderer.invoke(Channel.ThreadNow, lines),
+  onProduct: (handle) => on(Channel.HomeProduct, handle),
+  product: {
+    agents: () => ipcRenderer.invoke(Channel.NewProjectAgents),
+    make: (id, request, round, slots) => ipcRenderer.invoke(Channel.NewProjectMake, id, request, round, slots),
+    change: (id, look, words, slot) => ipcRenderer.invoke(Channel.NewProjectChange, id, look, words, slot),
+    build: (id, plan) => ipcRenderer.invoke(Channel.NewProjectBuild, id, plan),
+    cancel: (id) => ipcRenderer.invoke(Channel.NewProjectCancel, id),
+    onEvent: (listener) => on(Channel.NewProjectEvent, listener),
+    designRead: (file) => ipcRenderer.invoke(Channel.DesignRead, file),
+    designConnect: () => ipcRenderer.invoke(Channel.DesignConnect),
+    pickParent: () => ipcRenderer.invoke(Channel.PickParent),
+    holdNewAsk: (text) => void ipcRenderer.invoke(Channel.HoldNewAsk, text)
+  },
   onFlush: (handle) => on(Channel.FlushWork, handle),
   flushed: () => ipcRenderer.send(Channel.FlushWork),
   keepStage: (key, spots) => ipcRenderer.send(Channel.KeepStage, key, spots)

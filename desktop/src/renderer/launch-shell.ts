@@ -1,7 +1,6 @@
 import { el, type View } from '../../../packages/home-ui/src/dom';
 import { abbreviations } from '../../../inspect/src/webview/project-menu';
 import { ICON_USER, LOGO_FEEGA } from './launch-icons';
-import { remember, threadShown, type Line } from './thread';
 import { NodeStatus, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
 export enum Situation {
@@ -16,16 +15,10 @@ export type LaunchPorts = {
   close: (tab: string) => void;
   installNode: () => void;
   checkNode: () => void;
-  leave: () => void;
-  holdNewAsk: (text: string) => void;
-  threadNow: (lines: Line[]) => void;
   switchTab: (tab: string) => void;
   home: () => void;
   account: () => void;
-  connectFigma: () => Promise<void>;
 };
-
-const ARROW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>';
 
 const FRIENDLY: [RegExp, string][] = [
   [/EADDRINUSE|address already in use/i, 'another program is using the port this project asks for. close it, then try again.'],
@@ -44,39 +37,6 @@ export const situationOf = (state: ShellState): Situation => {
   }
 
   return state.tabs.find((tab) => tab.id === state.active)?.status === TabStatus.Failed ? Situation.Failed : Situation.Open;
-};
-
-export const rememberLine = (from: Line['from'], text: string) => void remember(from, text);
-
-export const threadBubbles = () => threadShown().map(bubble);
-
-const bubble = (line: Line) => el('div', { class: `bubble ${line.from}`, text: line.text });
-
-const composerWith = (input: HTMLInputElement, send: () => void, onFace?: () => void) => {
-  const arrow = el('button', { class: 'send', html: ARROW, title: 'send' });
-  input.addEventListener('input', () => arrow.classList.toggle('ready', input.value.trim().length > 0));
-  const face = onFace ? el('button', { class: 'face', title: 'who I think with', on: onFace }) : el('span', { class: 'face' });
-  face.setAttribute('type', 'button');
-  const form = el('form', { class: 'launch-composer' }, face, input, arrow);
-  form.addEventListener('submit', (event) => (event.preventDefault(), send()));
-
-  return form;
-};
-
-export const composerOf = (placeholder: string, send: (text: string) => void, onFace?: () => void) => {
-  const input = el('input', {}) as HTMLInputElement;
-  input.placeholder = placeholder;
-  input.setAttribute('aria-label', 'Write to Feego');
-
-  return composerWith(input, () => {
-    const text = input.value.trim();
-    if (!text) {
-      return;
-    }
-    input.value = '';
-    input.dispatchEvent(new Event('input'));
-    send(text);
-  }, onFace);
 };
 
 const choice = (text: string, on: () => void, hint = '') => el('button', { class: 'choice', on }, el('span', { text }), el('span', { class: 'hint', text: hint }));
