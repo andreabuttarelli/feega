@@ -52,7 +52,7 @@
     max-height: var(--room);
     overflow: auto;
     border-radius: 24px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     box-shadow: 0 24px 70px rgb(0 0 0 / 0.6);
   }
 

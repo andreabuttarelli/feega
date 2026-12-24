@@ -45,7 +45,7 @@
     margin: 8px 16px;
     padding: 10px 12px;
     border-radius: var(--ui-radius-md, 14px);
-    background: #1c1c1c;
+    background: var(--sh-card);
   }
 
   .pic {
@@ -88,7 +88,7 @@
     padding: 8px 14px;
     border: 0;
     border-radius: 999px;
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
     font: inherit;
     cursor: pointer;

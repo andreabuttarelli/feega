@@ -1,0 +1,20 @@
+:root {
+  --sh-bg: #0e0e0e;
+  --sh-panel: #141414;
+  --sh-stage: #161616;
+  --sh-card: #1c1c1c;
+  --sh-hover: #262626;
+  --sh-raised: #2a2a2a;
+  --sh-press: #333;
+  --sh-warm: #ff5100;
+  --sh-warm-hover: #ff6a26;
+  --sh-pad: 12px;
+  --sh-gap: 8px;
+  --sh-r-card: 22px;
+  --sh-r-menu: 28px;
+  --sh-r-row: 16px;
+  --sh-row: 48px;
+  --sh-text: 16px;
+  --sh-small: 14px;
+  --sh-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}

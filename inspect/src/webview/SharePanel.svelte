@@ -396,11 +396,11 @@
 
   .share-layer {
     --ui-input: #1f1f1f;
-    --ui-input-hover: #2a2a2a;
+    --ui-input-hover: var(--sh-raised);
     --ui-text: #f1efe9;
     --ui-text-2: #b9b4aa;
     --ui-text-3: #8b877f;
-    --ui-orange: #ff5100;
+    --ui-orange: var(--sh-warm);
     --ui-blue: #1f5eff;
     position: fixed;
     inset: 0;
@@ -431,9 +431,9 @@
     max-height: calc(100vh - 64px);
     overflow-y: auto;
     padding: 10px;
-    border-radius: 28px;
-    background: #1c1c1c;
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+    border-radius: var(--sh-r-menu);
+    background: var(--sh-card);
+    box-shadow: var(--sh-shadow);
     color: var(--ui-text);
   }
 
@@ -442,7 +442,7 @@
     width: auto;
     max-height: 88vh;
     padding: 10px 10px max(10px, env(safe-area-inset-bottom));
-    border-radius: 28px 28px 0 0;
+    border-radius: var(--sh-r-menu) 28px 0 0;
   }
 
   section {
@@ -629,7 +629,7 @@
     height: 44px;
     padding: 0 8px;
     border: 0;
-    border-radius: 22px;
+    border-radius: var(--sh-r-card);
     background: none;
     color: var(--ui-text);
     font: inherit;
@@ -696,7 +696,7 @@
     height: 44px;
     padding: 0 16px;
     border: 0;
-    border-radius: 22px;
+    border-radius: var(--sh-r-card);
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;

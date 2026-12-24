@@ -75,7 +75,7 @@
     align-items: baseline;
     padding: 10px 14px;
     border-radius: 14px;
-    background: #1a1a1a;
+    background: var(--sh-card);
   }
 
   b {
@@ -93,7 +93,7 @@
     margin-top: 12px;
     padding: 10px 16px;
     border-radius: 20px;
-    background: #262626;
+    background: var(--sh-hover);
     color: var(--ui-text);
   }
 

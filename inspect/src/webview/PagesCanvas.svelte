@@ -98,6 +98,7 @@
   import IssueBadge from './IssueBadge.svelte';
   import SiteChecks from './SiteChecks.svelte';
   import CheckMarkers from './CheckMarkers.svelte';
+  import CanvasAlerts from './CanvasAlerts.svelte';
   import { siteChecks } from './site-checks.svelte';
   import { ExampleKind, type PageRow } from './pages';
   import { SIZES, Size } from './sizes';
@@ -113,9 +114,9 @@
   import { PickLook, markAt, type DrawingPage } from './in-page';
   import { tagScale } from './canvas-labels';
 
-  type Props = { onwantedit?: () => void; generation?: number; flash?: CanvasFlash | null; warm?: string | null; focus?: string | null; lead?: Size; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; cacheStale?: string[]; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; flows?: LoadedFlow[]; analyzing?: boolean; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; editing?: boolean; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
+  type Props = { alerts?: boolean; speak?: (path: string) => string; onwantedit?: () => void; generation?: number; flash?: CanvasFlash | null; warm?: string | null; focus?: string | null; lead?: Size; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; cacheStale?: string[]; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; flows?: LoadedFlow[]; analyzing?: boolean; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; editing?: boolean; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
 
-  let { onwantedit = () => undefined, generation = 0, flash = null, warm = null, focus = null, lead = Size.Desktop, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, cacheStale = [], onsnaps = () => undefined, landOn = null, flows = [], analyzing = false, results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, editing = false, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
+  let { alerts = true, speak = (path) => path, onwantedit = () => undefined, generation = 0, flash = null, warm = null, focus = null, lead = Size.Desktop, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, cacheStale = [], onsnaps = () => undefined, landOn = null, flows = [], analyzing = false, results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, editing = false, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const placeholderRow = (route: string): PageRow => ({ route, dynamic: false, current: true, kind: ExampleKind.Found, examples: [], notFound: null });
@@ -218,7 +219,7 @@
   const heights = $derived(pageHeights(snaps, liveHeights, targetOfKey));
   const grew = (key: string, tall: number, path?: string) => (liveHeights = withReport(liveHeights, key, tall, path, targetOfKey(key)));
   const treeOfRow = (route: string, states: PageRow['states']) => treeOf(route, states, snaps[`${route}::${Size.Desktop}`]?.branches);
-  const cards = flowStates({ frames: () => layout.frames, routes: () => rows.map((r) => r.route), base: () => base, synced: () => synced, account: () => account, removed: () => removed, moving: () => moving, rerun });
+  const cards = flowStates({ frames: () => layout.frames, routes: () => rows.map((r) => r.route), base: () => base, synced: () => synced, account: () => account, removed: () => removed, moving: () => moving, rerun, speak: (path) => speak(path) });
   onDestroy(cards.close);
   const trees = $derived(Object.fromEntries(rows.map((r) => [r.route, treeOfRow(r.route, r.states).filter((node) => !removed.includes(node.key))])));
   const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));
@@ -1323,9 +1324,13 @@
 
   let pointerActions = 0;
 
+  const FAR_SCALE = 0.25;
+  const far = $derived(view.scale < FAR_SCALE);
+
   type Offer = { frame: CanvasFrame; pick: Pick; at: Point };
 
   let offered = $state.raw<Offer | null>(null);
+  let offersAsked = 0;
   const offeredBox = $derived.by(() => {
     const card = offered && cardFrames.find((f) => f.key === offered!.frame.key);
 
@@ -1337,7 +1342,11 @@
       return;
     }
     const at = pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width);
+    const asked = ++offersAsked;
     const found = await bridge.at(frame.key, at);
+    if (asked !== offersAsked) {
+      return;
+    }
     if (!isElement(found)) {
       offered = null;
       return;
@@ -1398,8 +1407,13 @@
   }
 
   async function doubled(frame: CanvasFrame, e: MouseEvent) {
-    if (tool === Mode.Navigate) {
+    if (tool === Mode.Navigate && !camera.steady) {
       return;
+    }
+    if (tool === Mode.Navigate) {
+      offersAsked += 1;
+      offered = null;
+      onwantedit();
     }
     if (!cards.isCard(frame) || cards.holdBack(frame)) {
       openFrame(frame);
@@ -1750,7 +1764,7 @@
     {#each layout.frames.filter(cards.needsSignIn) as f (f.key)}
       <CardNotice kind={NoticeKind.SignIn} box={f} text={f.variant ? f.variant.label : 'After login'} {onsignin} />
     {/each}
-    {#if warnings}<CheckMarkers frames={pageFrames} {fileOf} {onask} offsets={scrolledBy} {page} {gliding} />{/if}
+    {#if camera.steady && alerts}<CanvasAlerts frames={pageFrames} {far} {fileOf} {onask} />{:else if warnings && !camera.steady}<CheckMarkers frames={pageFrames} {fileOf} {onask} offsets={scrolledBy} {page} {gliding} />{/if}
     <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed {page} />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}

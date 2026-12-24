@@ -213,7 +213,7 @@
     padding: 20px;
     overflow: hidden;
     border-radius: 26px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     box-shadow: 0 18px 50px rgb(0 0 0 / 0.5);
     transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -268,7 +268,7 @@
     padding: 6px 12px;
     border: 0;
     border-radius: 999px;
-    background: #2a2a2a;
+    background: var(--sh-raised);
     color: #b9b4aa;
     font: inherit;
     font-size: 12px;
@@ -299,14 +299,14 @@
 
   .no {
     width: 48px;
-    background: #2a2a2a;
+    background: var(--sh-raised);
     color: #f1efe9;
   }
 
   .yes {
     flex: 1;
     padding: 0 18px;
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
   }
 

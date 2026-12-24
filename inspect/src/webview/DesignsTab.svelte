@@ -139,7 +139,7 @@
     padding: 12px;
     border: 0;
     border-radius: var(--ui-radius-md, 14px);
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: inherit;
     font: inherit;
     text-align: left;
@@ -157,7 +157,7 @@
     height: 110px;
     margin-bottom: 8px;
     border-radius: var(--ui-radius-sm, 10px);
-    background: #141414;
+    background: var(--sh-panel);
     overflow: hidden;
   }
 
@@ -180,7 +180,7 @@
   }
 
   em {
-    color: #ff5100;
+    color: var(--sh-warm);
     font-style: normal;
     font-size: 13px;
   }
@@ -199,7 +199,7 @@
     padding: 8px 12px;
     border: 0;
     border-radius: var(--ui-radius-sm, 10px);
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: inherit;
     font: inherit;
   }

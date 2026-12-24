@@ -39,7 +39,7 @@
     padding: 6px 8px 6px 16px;
     transform: translateX(-50%);
     border-radius: 20px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: var(--ui-text);
     font-size: 14px;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);

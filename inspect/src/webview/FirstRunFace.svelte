@@ -130,7 +130,7 @@
     padding: 12px 20px;
     border: 0;
     border-radius: 24px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: var(--ui-text);
     font: inherit;
     font-weight: 500;
@@ -165,7 +165,7 @@
   }
 
   .go {
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
   }
 

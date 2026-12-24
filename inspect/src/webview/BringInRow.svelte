@@ -39,6 +39,6 @@
   }
 
   .chip:hover {
-    background: #2a2a2a;
+    background: var(--sh-raised);
   }
 </style>

@@ -1,7 +1,7 @@
 .shell.chat-layout .agents-main[data-testid='design-system-main'] {
   align-items: stretch;
   overflow-y: auto;
-  background: #141414;
+  background: var(--sh-panel);
 }
 
 .shell.chat-layout .agents-main[data-testid='design-system-main'] > * {
@@ -21,7 +21,7 @@
   height: 36px;
   border: 0;
   border-radius: 18px;
-  background: #1c1c1c;
+  background: var(--sh-card);
   color: var(--ui-text);
   cursor: pointer;
 }
@@ -48,7 +48,7 @@
 .shell.chat-layout [data-testid='data-onboarding'] .solid {
   height: 44px;
   padding: 0 22px;
-  border-radius: 22px;
+  border-radius: var(--sh-r-card);
   background: var(--ui-orange);
   color: #fff;
   font-size: 15px;
@@ -98,8 +98,8 @@
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .search {
   height: 44px;
   padding: 0 16px;
-  border-radius: 22px;
-  background: #1c1c1c;
+  border-radius: var(--sh-r-card);
+  background: var(--sh-card);
   font-size: 15px;
 }
 
@@ -110,8 +110,8 @@
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .sorter {
   height: 44px;
   padding: 0 16px;
-  border-radius: 22px;
-  background: #1c1c1c;
+  border-radius: var(--sh-r-card);
+  background: var(--sh-card);
 }
 
 .shell.chat-layout [data-testid='data-table'] {
@@ -124,7 +124,7 @@
   z-index: 1;
   height: 48px;
   border: 0;
-  background: #141414;
+  background: var(--sh-panel);
   font-size: 13px;
   font-weight: 500;
 }
@@ -136,7 +136,7 @@
 }
 
 .shell.chat-layout [data-testid='data-table'] tbody tr:hover {
-  background: #1c1c1c;
+  background: var(--sh-card);
 }
 
 .shell.chat-layout [data-testid='data-card'],
@@ -144,7 +144,7 @@
 .shell.chat-layout [data-testid='design-card'] {
   border: 0;
   border-radius: 18px;
-  background: #1c1c1c;
+  background: var(--sh-card);
 }
 
 .shell.chat-layout [data-testid='component-preview'] {

@@ -182,7 +182,7 @@
     display: grid;
     width: 44px;
     place-items: center;
-    background: #2a2a2a;
+    background: var(--sh-raised);
     color: var(--ui-text, #f5f5f5);
   }
 
@@ -193,7 +193,7 @@
 
   .yes {
     flex: 1;
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
   }
 </style>

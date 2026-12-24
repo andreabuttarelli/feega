@@ -20,6 +20,8 @@
   import { isGuestAccount, roleOfAccount, type AccountView } from './visitor-account';
   import { LogoPage, LogoPlace, PLAN_URL, SHORTCUTS } from './logo-menu';
 
+  import { holdOpen } from './open-panels';
+
   type Updates = { ready: boolean; act: () => void };
 
   type Props = {
@@ -106,23 +108,31 @@
     }
   }
 
-  function keydown(event: KeyboardEvent) {
-    if (event.key !== 'Escape') {
+  let menuEl = $state<HTMLElement | null>(null);
+  let markEl = $state<HTMLElement | null>(null);
+
+  function stepBack(): boolean {
+    const inside = page !== LogoPage.Root;
+    inside && back();
+
+    return inside;
+  }
+
+  $effect(() => {
+    if (!open) {
       return;
     }
-    event.preventDefault();
-    page === LogoPage.Root ? close() : back();
-  }
+
+    return holdOpen({ close, back: stepBack, inside: () => menuEl, ignore: () => [markEl] });
+  });
 </script>
 
-<svelte:window onpointerdown={(event) => open && !(event.target as HTMLElement).closest('[data-testid=logo-menu], [data-testid=logo-button]') && close()} onkeydown={(event) => open && keydown(event)} />
-
-<button type="button" class="mark" aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" onclick={toggle}>
+<button type="button" class="mark" aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" bind:this={markEl} onclick={toggle}>
   <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
 </button>
 
 {#if open}
-  <div class="fmenu logomenu {place}" role="menu" data-testid="logo-menu" data-page={page}>
+  <div class="fmenu logomenu {place}" role="menu" data-testid="logo-menu" bind:this={menuEl} data-page={page}>
     {#if page === LogoPage.Root}
       <div class="fm-group">
         <button type="button" class="fm-row" role="menuitem" data-testid="open-settings" onclick={() => (onsettings ? run(onsettings) : show(LogoPage.Settings))}><Settings size={20} /><span class="fm-name">settings</span>{#if !onsettings}<ChevronRight size={16} />{/if}</button>
@@ -239,9 +249,9 @@
     box-sizing: border-box;
     padding: 8px;
     overflow: auto;
-    border-radius: 28px;
-    background: #1c1c1c;
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+    border-radius: var(--sh-r-menu);
+    background: var(--sh-card);
+    box-shadow: var(--sh-shadow);
   }
 
   .fm-field {
@@ -251,7 +261,7 @@
     padding: 0 12px;
     border: 0;
     border-radius: 12px;
-    background: #262626;
+    background: var(--sh-hover);
     color: var(--ui-text);
     font: inherit;
     font-size: 15px;

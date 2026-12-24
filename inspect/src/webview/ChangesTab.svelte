@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ChangeRow, FileDiff } from '../messages';
   import DiffView from './DiffView.svelte';
+  import EmptyState from './EmptyState.svelte';
   import { filesOf, plural, titleOf } from './changes-tab';
   import { visual } from './visual-state.svelte';
   import { cropChange } from './swipes/crop-change';
@@ -53,7 +54,7 @@
   <header>
     <div class="titles">
       <h1>changes</h1>
-      <p>{files.length ? `${plural(files.length)} since the last publish` : 'nothing changed since you published'}</p>
+      {#if files.length}<p>{plural(files.length)} since the last publish</p>{/if}
     </div>
     {#if files.length}<button type="button" class="publish" data-testid="changes-publish" onclick={onpublish}>publish</button>{/if}
   </header>
@@ -76,14 +77,18 @@
         </li>
       {/each}
     </ul>
+  {:else}
+    <EmptyState line="nothing changed since you published" />
   {/if}
 </section>
 
 <style>
   .tab {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     overflow: auto;
-    background: #141414;
+    background: var(--sh-panel);
     color: var(--ui-text);
     font-size: 16px;
   }
@@ -113,8 +118,8 @@
     height: 44px;
     padding: 0 24px;
     border: 0;
-    border-radius: 22px;
-    background: #ff5100;
+    border-radius: var(--sh-r-card);
+    background: var(--sh-warm);
     color: #fff;
     font: inherit;
     font-size: 15px;
@@ -132,7 +137,7 @@
 
   li {
     border-radius: 18px;
-    background: #1c1c1c;
+    background: var(--sh-card);
   }
 
   .row {
@@ -179,7 +184,7 @@
     display: block;
     width: 100%;
     border-radius: 12px;
-    background: #141414;
+    background: var(--sh-panel);
   }
 
   figcaption {

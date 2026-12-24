@@ -111,7 +111,7 @@
     padding: 8px;
     border: 2px solid transparent;
     border-radius: var(--ui-radius-md, 14px);
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: inherit;
     font: inherit;
     text-align: left;
@@ -119,14 +119,14 @@
   }
 
   .frame.on {
-    border-color: #ff5100;
+    border-color: var(--sh-warm);
   }
 
   .pic {
     display: block;
     height: 120px;
     border-radius: var(--ui-radius-sm, 10px);
-    background: #141414;
+    background: var(--sh-panel);
     overflow: hidden;
   }
 
@@ -175,7 +175,7 @@
     padding: 10px 22px;
     border: 0;
     border-radius: 999px;
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
     font: inherit;
     cursor: pointer;

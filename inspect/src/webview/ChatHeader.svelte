@@ -171,8 +171,8 @@
     display: flex;
     padding: 4px 8px;
     border: 0;
-    border-radius: 22px;
-    background: #1c1c1c;
+    border-radius: var(--sh-r-card);
+    background: var(--sh-card);
     cursor: pointer;
   }
 
@@ -198,8 +198,8 @@
     right: 20px;
     left: 20px;
     padding: 10px 14px;
-    border-radius: 22px;
-    background: #1c1c1c;
+    border-radius: var(--sh-r-card);
+    background: var(--sh-card);
     box-shadow: 0 20px 60px rgb(0 0 0 / 0.6);
   }
 
@@ -224,7 +224,7 @@
     padding: 0 12px;
     border: 0;
     border-radius: 999px;
-    background: #1c1c1c;
+    background: var(--sh-card);
     color: var(--ui-text);
     font: inherit;
     font-size: 14px;
@@ -232,7 +232,7 @@
   }
 
   .stack.on {
-    background: #ff5100;
+    background: var(--sh-warm);
     color: #fff;
   }
 
@@ -243,7 +243,7 @@
     width: 11px;
     height: 11px;
     border-radius: 50%;
-    background: #ff5100;
-    box-shadow: 0 0 0 2px #141414;
+    background: var(--sh-warm);
+    box-shadow: 0 0 0 2px var(--sh-panel);
   }
 </style>
