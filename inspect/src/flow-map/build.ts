@@ -191,7 +191,7 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
     const sources = own.get(page.route)!;
     const found = statesOf(files, page, sources);
     const reachable = depth.has(page.route);
-    const leaves = pageEdges.some((edge) => edge.from === page.route);
+    const leaves = pageSites.some((one) => one.from === page.route);
     const changed = lastLook !== null && [...sources, ...page.server].some((file) => (files.mtimes[file] ?? 0) > lastLook);
     const marks = [changed ? Mark.Changed : null, opened !== null && !opened.includes(page.route) ? Mark.Unseen : null, reachable && !leaves ? Mark.DeadEnd : null, reachable ? null : Mark.Unreachable].filter((mark): mark is Mark => mark !== null);
 
