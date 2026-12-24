@@ -1287,7 +1287,7 @@
               {:else if fpage === FeegoPage.Asks}
                 {#each asksFor(store.modes) as one (one.id)}
                   <button type="button" class="fm-row" role="menuitemradio" aria-checked={one.id === asksNow(store.mode, ai.policy, store.modes)?.id} data-testid="fm-option" onclick={() => (askMe(one), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if one.id === asksNow(store.mode, ai.policy, store.modes)?.id}<Check size={18} />{/if}</button>
-                  {#if isRisky(one, store.modes)}<p class="fm-note" data-testid="fm-risky">{RISKY_HINT}</p>{/if}
+                  {#if isRisky(one, store.modes)}<p class="fm-note" data-testid="fm-risky">{RISKY_HINT}</p>{:else if one.hint}<p class="fm-note" data-testid="fm-hint">{one.hint}</p>{/if}
                 {/each}
               {/if}
             </div>

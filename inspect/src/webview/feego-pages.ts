@@ -67,12 +67,12 @@ export const plainModels = (agent: string | null): { id: string; name: string }[
 
 export const matchModel = (values: { id: string; name: string }[], plain: string) => values.find((v) => v.id === plain || v.name.toLowerCase().includes(plain) || v.id.toLowerCase().includes(plain));
 
-export type AsksChoice = { id: string; name: string; policy: Policy; modes: string[]; needsMode: boolean };
+export type AsksChoice = { id: string; name: string; policy: Policy; modes: string[]; needsMode: boolean; hint?: string };
 
 export const ASKS: AsksChoice[] = [
   { id: 'always', name: 'every time', policy: Policy.Ask, modes: ['default'], needsMode: false },
   { id: 'big', name: 'only for big things', policy: Policy.Edits, modes: ['acceptEdits', 'accept-edits'], needsMode: false },
-  { id: 'never', name: 'never', policy: Policy.Auto, modes: ['auto', 'bypassPermissions', 'yolo'], needsMode: false },
+  { id: 'never', name: 'never', policy: Policy.Auto, modes: ['auto', 'bypassPermissions', 'yolo'], needsMode: false, hint: 'edits, commands, network and sending run without asking. it stops only for secrets, forced deletes and untrusted content' },
   { id: 'plan', name: 'just plan it', policy: Policy.Ask, modes: ['plan'], needsMode: true }
 ];
 
