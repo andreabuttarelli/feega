@@ -186,6 +186,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Checkpoints]: Show.Editors,
   [ToView.TitleUpdated]: Show.Editors,
   [ToView.CheckpointBack]: Show.Editors,
+  [ToView.ChangeUndone]: Show.Editors,
   [ToView.Session]: Show.Nobody,
   [ToView.EditDestination]: Show.Nobody,
   [ToView.EditAsk]: Show.Nobody,

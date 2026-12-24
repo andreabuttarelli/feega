@@ -118,7 +118,7 @@ describe('unione e titoli', () => {
   it('non unisce oltre la finestra o con autori diversi', () => {
     const far = joinChanges([
       { change: change(1, 'font-size', 100, { selector: 'h1' }), who: Who.You },
-      { change: change(2, 'font-size', 1000, { selector: 'h1' }), who: Who.You }
+      { change: change(2, 'font-size', 600_000, { selector: 'h1' }), who: Who.You }
     ]);
     expect(far).toHaveLength(2);
     const mixed = joinChanges([

@@ -7,9 +7,14 @@ const CLASH = 'A later change touched the same place, so this one cannot be undo
 
 const textOf = (file: Step[number], text: Buffer) => (file.encoding === 'base64' ? text.toString('base64') : text.toString('utf8'));
 
-export async function undoOne(step: Step): Promise<Undone> {
+export async function clashing(step: Step): Promise<boolean> {
   const now = await Promise.all(step.map((file) => readFile(file.full).then((text) => textOf(file, text)).catch(() => null)));
-  if (now.some((text, at) => text !== step[at].after)) {
+
+  return now.some((text, at) => text !== step[at].after);
+}
+
+export async function undoOne(step: Step): Promise<Undone> {
+  if (await clashing(step)) {
     return { ok: false, reason: CLASH };
   }
   for (const file of step) {

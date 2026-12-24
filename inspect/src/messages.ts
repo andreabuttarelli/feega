@@ -570,6 +570,7 @@ export enum ToHost {
   Checkpoints = 'checkpoints',
   CheckpointNow = 'checkpoint-now',
   CheckpointBack = 'checkpoint-back',
+  ChangeUndoOne = 'change-undo-one',
   FlowSave = 'flow-save',
   ExternalShot = 'external-shot',
   FlowsCacheShow = 'flows-cache-show',
@@ -946,7 +947,7 @@ export type { SettingsSnapshot };
 
 export type CheckpointRow = { ref: string; title: string; line: string; reason: string; at: number; pages: string[]; files: number };
 
-export type ChangeEntryRow = { id: string; title: string; who: string; pages: string[]; files: string[]; at: number; undo: boolean };
+export type ChangeEntryRow = { id: string; title: string; line: string | null; who: string; pages: string[]; files: string[]; at: number; undo: boolean; shotIds: number[] };
 
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
@@ -1091,6 +1092,7 @@ export enum ToView {
   Checkpoints = 'checkpoints',
   TitleUpdated = 'title-updated',
   CheckpointBack = 'checkpoint-back',
+  ChangeUndone = 'change-undone',
   FlowsCache = 'flows-cache',
   FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
@@ -1420,6 +1422,7 @@ export type HostMessage =
   | { kind: ToHost.Checkpoints }
   | { kind: ToHost.CheckpointNow }
   | { kind: ToHost.CheckpointBack; ref: string }
+  | { kind: ToHost.ChangeUndoOne; id: string }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[]; store?: PictureStore }
   | { kind: ToHost.ExternalShot; id: number; url: string; viewport: Viewport }
   | { kind: ToHost.FlowsCacheShow }
@@ -1693,6 +1696,7 @@ export type ViewMessage =
   | { kind: ToView.Checkpoints; checkpoints: CheckpointRow[]; entries: ChangeEntryRow[]; possible: boolean; say: string | null }
   | { kind: ToView.TitleUpdated; id: string; title: string; line: string | null }
   | { kind: ToView.CheckpointBack; ok: boolean; text: string; undo: string | null }
+  | { kind: ToView.ChangeUndone; id: string; ok: boolean; text: string }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }

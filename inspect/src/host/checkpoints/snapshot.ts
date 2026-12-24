@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -40,30 +40,43 @@ async function placeOf(git: Runner, root: string): Promise<{ top: string; prefix
 
 export const hasGit = (git: Runner, root: string) => inside(git, root);
 
-function keptFiles(top: string, paths: string[]): string[] {
-  return [...new Set(paths)].filter((path) => {
-    const full = join(top, path);
-    if (!existsSync(full)) {
-      return false;
-    }
-    const stat = lstatSync(full);
+const SECRET_EXTRAS = /\.(pem|key|p12|pfx|keystore)$/i;
+const GITLINK = '160000';
 
-    return (stat.isFile() || stat.isSymbolicLink()) && blockedPath(path, NO_BLOCKS, Touch.Write) === null;
-  });
+const SAFE = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'filter.lfs.clean=cat', '-c', 'filter.lfs.smudge=cat', '-c', 'filter.lfs.process=', '-c', 'filter.lfs.required=false'];
+
+export const safely = (args: string[]) => [...SAFE, ...args];
+
+const isSecret = (path: string) => blockedPath(path, NO_BLOCKS, Touch.Write) !== null || SECRET_EXTRAS.test(path);
+
+export const isKept = (path: string) => !isSecret(path);
+
+const names = (out: Buffer) => out.toString('utf8').split('\0').filter(Boolean);
+
+async function keptPaths(git: Runner, top: string): Promise<string[]> {
+  const [listed, gone, staged] = await Promise.all([
+    git.must(top, ['ls-files', '-z', '--full-name', '--cached', '--others', '--exclude-standard']),
+    git.must(top, ['ls-files', '-z', '--full-name', '--deleted']),
+    git.must(top, ['ls-files', '-z', '-s', '--full-name'])
+  ]);
+  const missing = new Set(names(gone.out));
+  const links = new Set(names(staged.out).filter((row) => row.startsWith(`${GITLINK} `)).map((row) => row.slice(row.indexOf('\t') + 1)));
+
+  return [...new Set(names(listed.out))].filter((path) => !missing.has(path) && !links.has(path) && isKept(path));
 }
 
 export async function capture(git: Runner, root: string): Promise<string> {
   const { top } = await placeOf(git, root);
-  const listed = (await git.must(root, ['ls-files', '-z', '--full-name', '--cached', '--others', '--exclude-standard'])).out.toString('utf8').split('\0').filter(Boolean);
+  const paths = await keptPaths(git, top);
   const dir = join(tmpdir(), `feega-ck-${randomBytes(6).toString('hex')}`);
   mkdirSync(dir, { recursive: true });
   const env = { GIT_INDEX_FILE: join(dir, 'index') };
   try {
     const list = join(dir, 'paths');
-    await writeFile(list, keptFiles(top, listed).join('\0'));
-    await git.must(top, ['add', '--force', '--pathspec-from-file', list, '--pathspec-file-nul'], env);
+    await writeFile(list, paths.join('\0'));
+    await git.must(top, safely(['add', '--force', '--pathspec-from-file', list, '--pathspec-file-nul']), env);
 
-    return (await git.must(top, ['write-tree'], env)).out.toString().trim();
+    return (await git.must(top, safely(['write-tree']), env)).out.toString().trim();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -105,10 +118,10 @@ export async function changedFiles(git: Runner, root: string, from: string | nul
 async function commitOf(git: Runner, root: string, tree: string, words: Words, parent: string | null): Promise<Checkpoint> {
   const { top } = await placeOf(git, root);
   const message = `${words.title}\n\n${words.line}\n\n${REASON_PREFIX}${words.reason}\n`;
-  const made = await git.must(top, ['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', message], AUTHOR);
+  const made = await git.must(top, safely(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', message]), AUTHOR);
   const commit = made.out.toString().trim();
   const ref = `${CHECKPOINT_REF}${String(Date.now()).padStart(15, '0')}-${randomBytes(2).toString('hex')}`;
-  await git.must(top, ['update-ref', ref, commit]);
+  await git.must(top, safely(['update-ref', ref, commit]));
 
   return { ref, commit, tree, title: words.title, line: words.line, reason: words.reason, at: Date.now() };
 }
