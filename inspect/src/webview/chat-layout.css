@@ -25,7 +25,7 @@
 
 .shell.chat-layout > main {
   position: relative;
-  grid-template-columns: 264px minmax(380px, 1fr) minmax(0, 1.12fr) !important;
+  grid-template-columns: var(--cl-left, 264px) var(--cl-chat, 560px) minmax(0, 1fr) !important;
   grid-template-rows: auto minmax(0, 1fr) !important;
   --top-row: 0px;
 }
@@ -79,4 +79,69 @@
 
 .shell.chat-layout > main.bar-open > .right {
   display: block !important;
+}
+
+.shell.chat-layout > main > .left {
+  overflow: hidden;
+}
+
+.shell.chat-layout > main > .chat-divider {
+  z-index: 6;
+  grid-column: 3;
+  grid-row: 1 / -1;
+  width: 14px;
+  margin-left: -9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.shell.chat-layout > main > .chat-divider:hover {
+  background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
+  border-radius: 7px;
+}
+
+.shell.chat-layout [data-testid='ai-history'],
+.shell.chat-layout [data-testid='overlay-role'],
+.shell.chat-layout [data-testid='chat-footer'] {
+  display: none;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] {
+  --chat-text: 16px;
+  --chat-text-lg: 17px;
+  font-size: 16px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] [data-testid='ai-thread'] {
+  padding-inline: 22px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .dock {
+  padding: 0 18px 18px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .composer {
+  border: 0;
+  border-radius: 30px;
+  background: #1f1f1f;
+  box-shadow: none;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .composer textarea {
+  font-size: 16.5px;
+  min-height: 28px;
+}
+
+.shell.chat-layout [data-testid='ai-send'] {
+  background: #ff5100;
+  color: #fff;
+}
+
+.shell.chat-layout [data-testid='ai-model-chip'] {
+  font-size: 0;
+}
+
+.shell.chat-layout [data-testid='ai-model-chip']::after {
+  content: 'model';
+  font-size: 13px;
 }

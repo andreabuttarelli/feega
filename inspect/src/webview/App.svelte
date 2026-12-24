@@ -155,8 +155,10 @@
   import ChatColumn from './ChatColumn.svelte';
   import LayoutTabs from './LayoutTabs.svelte';
   import WhoWorking from './WhoWorking.svelte';
-  import { SideTab, inChatLayout } from './chat-layout';
-  import { WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, type Mark, type Touched } from './who-working';
+  import { mismatchLine, titlesOf } from './page-titles';
+  import { EMPTY_LINE } from './who-working';
+  import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
+  import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
   import { RailMark } from './chat-window-states';
   import type { Rect } from './window-geometry';
@@ -361,7 +363,7 @@ import { canvasSurface } from './canvas-surface';
   import ComponentItemBar from './ComponentItemBar.svelte';
   import type { PropControl as ItemControl } from './prop-controls';
   import FrameSizeBox from './FrameSizeBox.svelte';
-  import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
+  import { ALL_DEVICES, deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
   import PageModeSwitch from './PageModeSwitch.svelte';
   import { tabTitle } from './tab-title';
   import { BottomBar, PAGE_MODES as VIEW_MODES, PageMode, cardOf, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
@@ -1386,7 +1388,11 @@ import { canvasSurface } from './canvas-surface';
     ...changes.flatMap((one) => one.files.map((file) => ({ worker: one.agent ? Doer.Agent : Doer.You, name: one.by ?? '', what: one.agent ? 'editing' : 'you edited', file, at: one.time }))),
     ...remoteMarks
   ]);
-  const workFolders = $derived(foldersOf({ pages: listedPages, marks: workMarks, seen: seenFiles, now: workNow }));
+  const pageTitles = $derived(titlesOf(siteChecks.heard));
+  const titleByRoute = $derived(Object.fromEntries(pageTitles.map((one) => [one.route, one.text])));
+  const workFolders = $derived(foldersOf({ pages: listedPages, marks: workMarks, seen: seenFiles, titles: titleByRoute, now: workNow }));
+  const mismatch = $derived(mismatchLine(pageTitles));
+  const chatOfferHere = $derived(chatOffer ?? { line: EMPTY_LINE, asks: mismatch ? [`${mismatch}. Make them one`] : [] });
   const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
 
   $effect(() => {
@@ -1397,8 +1403,55 @@ import { canvasSurface } from './canvas-surface';
     return () => clearInterval(tick);
   });
 
+  let wide = $state(false);
+  let chatPx = $state(CHAT_DEFAULT_PX);
+  let sideDevice = $state<string>(Size.Desktop);
+  const columnsVars = $derived(chatLayout ? `--cl-left:${wide ? 0 : LEFT_PX}px;--cl-chat:${wide ? CHAT_SLIM_PX : chatPx}px;` : '');
+
+  function pickDevice(size: string) {
+    sideDevice = size;
+    pageCommand.device = { size, n: (pageCommand.device?.n ?? 0) + 1 };
+  }
+
+  function toggleWide() {
+    wide = !wide;
+    setTimeout(() => pickDevice(wide ? ALL_DEVICES : Size.Desktop), WIDE_SETTLE_MS);
+  }
+
+  function dragChat(event: PointerEvent) {
+    const grip = event.currentTarget as HTMLElement;
+    grip.setPointerCapture(event.pointerId);
+    const move = (next: PointerEvent) => (chatPx = clampChat(next.clientX - (wide ? 0 : LEFT_PX)));
+    const drop = () => (grip.removeEventListener('pointermove', move), grip.removeEventListener('pointerup', drop));
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', drop);
+  }
+
+  const EXTRA_OPEN: Record<Extra, () => void> = {
+    [Extra.Boards]: () => pickSwitch(SwitchMode.Boards),
+    [Extra.Components]: () => showView(ViewKind.ComponentsCanvas),
+    [Extra.Bar]: () => (chatBarOpen = !chatBarOpen)
+  };
+
+  let canvasForced = false;
+
   $effect(() => {
-    chatLayout && pageView.mode !== PageMode.Single && (pageView.mode = PageMode.Single);
+    chatLayout && prefsHeard && !canvasForced && ((canvasForced = true), (pageView.mode = PageMode.Canvas));
+  });
+
+  let focusedFirst = false;
+  let warningsQuieted = false;
+
+  $effect(() => {
+    chatLayout && !warningsQuieted && ((warningsQuieted = true), (warningsOn = false));
+  });
+
+  $effect(() => {
+    if (!chatLayout || focusedFirst || shown !== ViewKind.PagesCanvas || sideTab !== SideTab.Page) {
+      return;
+    }
+    focusedFirst = true;
+    FIRST_FOCUS_TRIES.forEach((wait) => setTimeout(() => pickDevice(Size.Desktop), wait));
   });
 
   $effect(() => {
@@ -5844,7 +5897,7 @@ import { canvasSurface } from './canvas-surface';
   <ConnectorsButton />
 </ModeRail></AreaBoundary>{/if}
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
-<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
@@ -5943,7 +5996,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Content>
     </Tabs.Root>
     {/if}
-    {#if notices || devStopShown}<NoticesStack whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
+    {#if (notices || devStopShown) && !chatLayout}<NoticesStack whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </AreaBoundary>
   </aside>
@@ -5952,8 +6005,9 @@ import { canvasSurface } from './canvas-surface';
     <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
   {/snippet}
   {#if chatLayout && chatLead}
-    <ChatColumn def={chatLead} store={wins.store(chatLead.slug)} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <LayoutTabs tab={sideTab} route={shownRoute} onpick={pickSideTab} />
+    <ChatColumn def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+    <LayoutTabs tab={sideTab} route={shownRoute} device={sideDevice} {wide} onpick={pickSideTab} ondevice={pickDevice} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
+    <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
   <AreaBoundary>

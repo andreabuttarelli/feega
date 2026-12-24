@@ -11,14 +11,17 @@ export type Page = { route: string; file?: string; dynamic: boolean };
 
 export type Touched = { file: string; at: number };
 
-export type Folder = { key: string; label: string; route: string | null; doing: Mark | null };
+export type Folder = { key: string; label: string; route: string | null; title: string | null; doing: Mark | null };
 
-export type Facts = { pages: Page[]; marks: Mark[]; seen: Touched[]; now: number };
+export type Facts = { pages: Page[]; marks: Mark[]; seen: Touched[]; titles: Record<string, string>; now: number };
 
 export const ACTIVE_MS = 120_000;
 export const WORK_TICK_MS = 5_000;
 export const WORK_LOG_CAP = 200;
+export const FIRST_FOCUS_TRIES = [900, 2000, 3500, 5500, 8000];
+export const WIDE_SETTLE_MS = 700;
 export const EXPLAINED_MS = 6_000;
+export const EMPTY_LINE = 'Ask Feego to change your app.';
 export const OUTSIDE_LABEL = 'changed outside Feega';
 
 const HOME_LABEL = 'home';
@@ -52,11 +55,11 @@ export function unexplained(seen: Touched[], marks: Mark[]): Mark[] {
 
 const latest = (marks: Mark[]): Mark | null => marks.reduce<Mark | null>((best, mark) => (best === null || mark.at > best.at ? mark : best), null);
 
-export function foldersOf({ pages, marks, seen, now }: Facts): Folder[] {
+export function foldersOf({ pages, marks, seen, titles, now }: Facts): Folder[] {
   const all = [...marks, ...unexplained(seen, marks)].filter((mark) => now - mark.at <= ACTIVE_MS);
-  const routed = pages.filter((page) => page.file).map((page) => ({ key: dirOf(page.file!), label: labelOfRoute(page.route), route: page.route }));
+  const routed = pages.filter((page) => page.file).map((page) => ({ key: dirOf(page.file!), label: labelOfRoute(page.route), route: page.route, title: titles[page.route] ?? null }));
   const known = new Set(routed.map((row) => row.key));
-  const extra = [...new Set(all.map((mark) => dirOf(mark.file)).filter((dir) => !known.has(dir)))].map((dir) => ({ key: dir, label: labelOfDir(dir), route: null }));
+  const extra = [...new Set(all.map((mark) => dirOf(mark.file)).filter((dir) => !known.has(dir)))].map((dir) => ({ key: dir, label: labelOfDir(dir), route: null, title: null }));
   const rows = [...routed, ...extra].map((row) => ({ ...row, doing: latest(all.filter((mark) => dirOf(mark.file) === row.key)) }));
   const byActivity = (a: Folder, b: Folder) => Number(b.doing !== null) - Number(a.doing !== null) || (b.doing?.at ?? 0) - (a.doing?.at ?? 0);
 

@@ -17,14 +17,13 @@
 
 <nav class="who" aria-label="Who is working where" data-testid="who-working">
   <h1>{project}</h1>
-  <p class="label">who is working where</p>
-  {#if busy.length === 0}<p class="empty">nobody right now</p>{/if}
+  {#if busy.length}<p class="label">who is working where</p>{/if}
   <ul>
     {#each busy as folder (folder.key)}
       {@const doing = folder.doing!}
       <li>
         <button type="button" class="row" class:on={folder.route === current} disabled={folder.route === null} onclick={() => folder.route && onopen(folder.route)} data-testid="who-row" data-worker={doing.worker}>
-          <span class="name">{folder.label}</span>
+          <span class="stack"><span class="name">{folder.title ?? folder.label}</span>{#if folder.title}<span class="path">{folder.route}</span>{/if}</span>
           <span class="what">{doing.what}</span>
           {#if doing.worker === Doer.Feego}
             <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={22} badge={Badge.Hidden} still />
@@ -39,10 +38,14 @@
       </li>
     {/each}
   </ul>
-  <p class="label">quiet</p>
+  {#if busy.length && quiet.length}<p class="label">quiet</p>{/if}
   <ul>
     {#each quiet as folder (folder.key)}
-      <li><button type="button" class="row quiet" class:on={folder.route === current} disabled={folder.route === null} onclick={() => folder.route && onopen(folder.route)} data-testid="who-row">{folder.label}</button></li>
+      <li>
+        <button type="button" class="row quiet" class:on={folder.route === current} disabled={folder.route === null} title={folder.route ?? folder.key} onclick={() => folder.route && onopen(folder.route)} data-testid="who-row">
+          <span class="stack"><span class="name">{folder.title ?? folder.label}</span>{#if folder.title}<span class="path">{folder.route}</span>{/if}</span>
+        </button>
+      </li>
     {/each}
   </ul>
 </nav>
@@ -82,9 +85,17 @@
     color: var(--ui-text-3);
   }
 
-  .empty {
-    margin: 0;
-    padding: 4px 10px;
+  .stack {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
     color: var(--ui-text-3);
   }
 

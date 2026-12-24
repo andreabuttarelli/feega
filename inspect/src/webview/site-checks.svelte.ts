@@ -80,6 +80,9 @@ export function siteChecksState() {
   }
 
   return {
+    get heard() {
+      return state.heard;
+    },
     get markers() {
       return state.markers;
     },

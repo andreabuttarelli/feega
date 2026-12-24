@@ -81,7 +81,7 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
-  import { deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
+  import { ALL_DEVICES, deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
   import { PAGE_MODES, PageMode, ScrollBehaviour, Surface, placeFor } from './page-mode';
   import { placeholdersFor } from './placeholder-flows';
   import type { TestAccount } from '../host/test-account';
@@ -1431,9 +1431,18 @@
   $effect(() => {
     const asked = pageCommand.device;
     if (asked && asked.n !== seenDevice) {
-      seenDevice = asked.n;
       const frame = layout.frames.find((f) => f.size === asked.size);
-      frame && shell?.focusOn({ x: frame.x, y: frame.y, width: frame.width, height: frame.height });
+      if (asked.size === ALL_DEVICES && shell && layout.frames.length) {
+        seenDevice = asked.n;
+        const all = layout.bounds;
+        const reach = pageView.area.w > 0 ? (all.width * pageView.area.h) / pageView.area.w : all.height;
+        shell.focusOn({ ...all, height: Math.min(all.height, reach) });
+      }
+      if (frame && shell) {
+        seenDevice = asked.n;
+        const reach = pageView.area.w > 0 ? (frame.width * pageView.area.h) / pageView.area.w : frame.height;
+        shell.focusOn({ x: frame.x, y: frame.y, width: frame.width, height: Math.min(frame.height, reach) });
+      }
     }
   });
 

@@ -27,6 +27,8 @@ export const deviceModeOf = (chosen: DeviceMode | null, flows: LoadedFlow[]): De
   return DeviceMode.Phone;
 };
 
+export const ALL_DEVICES = 'all';
+
 export const pageCommand = $state<{ play: number; device: { size: string; n: number } | null }>({ play: 0, device: null });
 
 export const pageView = $state<{ mode: PageMode; device: Size; custom: number | null; area: { w: number; h: number } }>({ mode: PageMode.Canvas, device: Size.Full, custom: null, area: { w: 0, h: 0 } });

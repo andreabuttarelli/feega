@@ -26,8 +26,9 @@ const all = (doc, selector) => [...doc.body.querySelectorAll(selector)].slice(0,
 function titlesOf(doc) {
   return all(doc, 'h1').map((title) => {
     const text = textOf(title);
+    const style = doc.defaultView.getComputedStyle(title);
 
-    return { src: sourceOf(title), words: text.split(' ').filter(Boolean).length, text: clipped(text) };
+    return { src: sourceOf(title), words: text.split(' ').filter(Boolean).length, text: clipped(text), size: Math.round(parseFloat(style.fontSize)), weight: Number(style.fontWeight) };
   });
 }
 
