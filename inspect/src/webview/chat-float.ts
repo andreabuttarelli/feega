@@ -34,9 +34,12 @@ export const floatFrom = (raw: string | null, area: Rect): Float => {
 
 export const shownRect = (float: Float): Rect => (float.shrunk ? { x: float.x, y: float.y + float.h - SHRUNK_PX, w: float.w, h: SHRUNK_PX } : { x: float.x, y: float.y, w: float.w, h: float.h });
 
+export const RAISED_PX = 680;
+export const RAISED_GAP_PX = 24;
+
 export const raisedRect = (float: Float, area: Rect): Rect => {
-  const h = Math.min(Math.max(float.h, FLOAT_SIZE.h), area.h);
-  const bottom = float.y + float.h;
+  const h = Math.min(RAISED_PX, area.h - RAISED_GAP_PX);
+  const bottom = Math.min(float.y + float.h, area.y + area.h);
 
   return { x: float.x, y: Math.max(area.y, bottom - h), w: float.w, h };
 };

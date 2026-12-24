@@ -742,7 +742,10 @@
   }
 
   .sheet.paneled {
-    --sheet-top: calc(var(--head-h, 52px) + 56px);
+    --sheet-top: 44px;
+    --sheet-pad-top: 14px;
+    --sheet-gap: 12px;
+    --sheet-pad-bottom: 14px;
     position: absolute;
     inset: var(--sheet-top) 0 0;
     flex: none;
@@ -804,8 +807,9 @@
   }
 
   .sheet.paneled .title-row {
-    min-height: var(--sh-h40);
-    padding: 0 12px;
+    align-items: center;
+    min-height: var(--sh-h28);
+    padding: var(--sheet-pad-top) 12px 0;
   }
 
   .sheet.paneled h1 {
@@ -818,7 +822,7 @@
   .sheet.column.paneled .name.text {
     box-sizing: border-box;
     width: calc(100% - 24px);
-    margin: 0 12px 8px;
+    margin: var(--sheet-gap) 12px var(--sheet-pad-bottom);
     font-size: var(--sh-t13);
   }
 

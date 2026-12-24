@@ -48,21 +48,23 @@ describe('shownRect', () => {
 });
 
 describe('raisedRect', () => {
-  it('grows upwards to the default height and keeps the bottom edge', () => {
-    expect(raisedRect({ x: 10, y: 400, w: 360, h: 300, shrunk: false }, area)).toEqual({ x: 10, y: 220, w: 360, h: 480 });
+  it('grows upwards to 680 px and keeps the bottom edge', () => {
+    expect(raisedRect({ x: 10, y: 400, w: 360, h: 300, shrunk: false }, area)).toEqual({ x: 10, y: 20, w: 360, h: 680 });
+  });
+
+  it('is the free height minus 24 when the window is shorter', () => {
+    const short = { x: 0, y: 0, w: 1400, h: 600 };
+
+    expect(raisedRect({ x: 10, y: 300, w: 360, h: 280, shrunk: false }, short)).toEqual({ x: 10, y: 4, w: 360, h: 576 });
   });
 
   it('lifts a shrunk window above its pill', () => {
-    expect(raisedRect({ x: 10, y: 400, w: 360, h: 480, shrunk: true }, area)).toEqual({ x: 10, y: 400, w: 360, h: 480 });
+    expect(raisedRect({ x: 10, y: 380, w: 360, h: 480, shrunk: true }, area)).toEqual({ x: 10, y: 180, w: 360, h: 680 });
   });
 
   it('stays inside the window', () => {
     const lifted = raisedRect({ x: 10, y: 20, w: 360, h: 200, shrunk: false }, area);
 
     expect(lifted.y).toBeGreaterThanOrEqual(0);
-  });
-
-  it('leaves a tall window as it is', () => {
-    expect(raisedRect({ x: 10, y: 100, w: 360, h: 600, shrunk: false }, area)).toEqual({ x: 10, y: 100, w: 360, h: 600 });
   });
 });

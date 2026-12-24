@@ -3940,6 +3940,10 @@ import { canvasSurface } from './canvas-surface';
   };
 
   function openChanges() {
+    if (chatLayout) {
+      void openWork(SideTab.Changes, null);
+      return;
+    }
     barClosed = false;
     elementTab = ElementTab.Changes;
     savePrefs();
@@ -7181,14 +7185,15 @@ import { canvasSurface } from './canvas-surface';
       <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
     {/if}
   {:else if picked}
-    <ElementTabs value={tabShown} issues={pickedProblems.length} changes={changes.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
-    {#if tabShown === ElementTab.Changes}
+    {#if !chatLayout}<ElementTabs value={tabShown} issues={pickedProblems.length} changes={changes.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />{/if}
+    {#if !chatLayout && tabShown === ElementTab.Changes}
       {@render changesTab()}
-    {:else if tabShown === ElementTab.Issues}
+    {:else if !chatLayout && tabShown === ElementTab.Issues}
       <ElementIssues items={pickedProblems} ignored={pickedIgnored} onact={act} />
-    {:else if tabShown === ElementTab.Seo}
+    {:else if !chatLayout && tabShown === ElementTab.Seo}
       <div class="element-seo" data-testid="element-seo"><SeoPanel seo={seoShown} route={seoRoute!} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></div>
     {:else}
+    {#if chatLayout && pickedProblems.length}<ElementIssues items={pickedProblems} ignored={pickedIgnored} onact={act} />{/if}
     <div class="what" data-testid="selection">
       {#if insideComponent}<span class="where" data-testid="component-inner-scope">Editing {insideComponent.file}. Every variant of {insideComponent.export || 'the component'} changes. Variant props stay as they are.</span>{/if}
       <Breadcrumb pick={picked} onselect={select} state={elementState} />
