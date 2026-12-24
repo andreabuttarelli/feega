@@ -72,7 +72,7 @@ export type AsksChoice = { id: string; name: string; policy: Policy; modes: stri
 export const ASKS: AsksChoice[] = [
   { id: 'always', name: 'every time', policy: Policy.Ask, modes: ['default'], needsMode: false },
   { id: 'big', name: 'only for big things', policy: Policy.Edits, modes: ['acceptEdits', 'accept-edits'], needsMode: false },
-  { id: 'never', name: 'never', policy: Policy.Auto, modes: ['bypassPermissions', 'auto', 'yolo'], needsMode: false },
+  { id: 'never', name: 'never', policy: Policy.Auto, modes: ['auto', 'bypassPermissions', 'yolo'], needsMode: false },
   { id: 'plan', name: 'just plan it', policy: Policy.Ask, modes: ['plan'], needsMode: true }
 ];
 
@@ -80,10 +80,15 @@ export const modeOf = (choice: AsksChoice, available: { id: string }[]): string 
 
 export const asksFor = (available: { id: string }[]): AsksChoice[] => ASKS.filter((choice) => !choice.needsMode || modeOf(choice, available) !== null);
 
+export const RISKY_MODES = ['bypassPermissions', 'yolo'];
+export const RISKY_HINT = 'it can run any command on this computer';
+
+export const isRisky = (choice: AsksChoice, available: { id: string }[]): boolean => RISKY_MODES.includes(modeOf(choice, available) ?? '');
+
 export function asksNow(mode: string | null, policy: Policy, available: { id: string }[]): AsksChoice | undefined {
-  const planning = ASKS.find((c) => c.needsMode && c.modes.includes(mode ?? ''));
-  if (planning) {
-    return planning;
+  const byMode = ASKS.find((c) => c.modes.some((id) => id === mode) && mode !== 'default');
+  if (byMode) {
+    return byMode;
   }
 
   return ASKS.find((c) => !c.needsMode && c.policy === policy);
