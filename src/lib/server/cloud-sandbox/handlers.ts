@@ -24,6 +24,7 @@ import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopS
 import { SandboxState } from './states';
 
 const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null> = {
+  [StopResult.Kept]: null,
   [StopResult.Stopped]: null,
   [StopResult.Unverified]: { error: 'stop_unverified', status: Http.BadGateway },
   [StopResult.Unsaved]: { error: 'unsaved_changes', status: Http.Conflict }

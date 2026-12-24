@@ -63,11 +63,13 @@ export type SessionRecord = {
   reconciledAtMs: number | null;
 };
 
+export type Unchanged = { deadlineAtMs: number | null };
+
 export interface SandboxStore {
   byProject(projectId: string): Promise<SandboxRow | null>;
   byShare(sid: string): Promise<SandboxRow | null>;
   insert(row: NewSandbox, nowMs: number): Promise<SandboxRow | null>;
-  move(id: string, from: SandboxState[], to: SandboxState, patch?: Patch): Promise<SandboxRow | null>;
+  move(id: string, from: SandboxState[], to: SandboxState, patch?: Patch, unchanged?: Unchanged): Promise<SandboxRow | null>;
   patch(id: string, within: SandboxState[], patch: Patch): Promise<SandboxRow | null>;
   recordReconcile(record: ReconcileRecord, nowMs: number): Promise<void>;
   reconcilesSince(sinceMs: number): Promise<ReconcileRow[]>;
@@ -262,7 +264,12 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
       return data ? rowOf(data as Raw) : null;
     },
 
-    move: (id, from, to, patch = {}) => one(sandboxes().update({ state: to, ...columnsOf(patch) }).eq('id', id).in('state', from).select('*').maybeSingle()),
+    move(id, from, to, patch = {}, unchanged) {
+      const claim = sandboxes().update({ state: to, ...columnsOf(patch) }).eq('id', id).in('state', from);
+      const guarded = unchanged ? (unchanged.deadlineAtMs === null ? claim.is('deadline_at', null) : claim.eq('deadline_at', iso(unchanged.deadlineAtMs))) : claim;
+
+      return one(guarded.select('*').maybeSingle());
+    },
 
     patch: (id, within, patch) => one(sandboxes().update(columnsOf(patch)).eq('id', id).in('state', within).select('*').maybeSingle()),
 
