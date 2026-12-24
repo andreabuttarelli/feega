@@ -11,7 +11,7 @@ export type Job = { dir: string; command: string[]; env: Record<string, string> 
 
 export type Where = { home: string; uid: number };
 
-export type Exec = (command: string, args: string[]) => Promise<void>;
+export type Exec = (command: string, args: string[], env?: Record<string, string>) => Promise<void>;
 
 export type Deps = Where & { os: Os; exec: Exec };
 
