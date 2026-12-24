@@ -26,6 +26,7 @@
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
   import FeegoBranches from './FeegoBranches.svelte';
+  import { holdOpen } from './open-panels';
   import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchModel, modeOf, menuChats, plainModels, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
@@ -126,6 +127,20 @@
 
   let text = $state('');
   let more = $state(false);
+  let menuEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!more) {
+      return;
+    }
+
+    return holdOpen({
+      close: () => ((more = false), (fpage = FeegoPage.Root)),
+      back: () => (fpage === FeegoPage.Root ? false : ((fpage = FeegoPage.Root), true)),
+      inside: () => menuEl,
+      ignore: () => [document.querySelector('[data-testid=ai-more]')]
+    });
+  });
   let wrapped = $state(false);
   let fpage = $state<FeegoPage>(FeegoPage.Root);
   let micHost = $state<HTMLElement>();
@@ -1219,7 +1234,7 @@
         {@render submit()}
       </div>
       {#if more && feegoMenu}
-        <div class="fmenu" role="menu" data-testid="feego-menu" data-page={fpage}>
+        <div class="fmenu" role="menu" data-testid="feego-menu" data-page={fpage} bind:this={menuEl}>
           <span class="fm-mic" bind:this={micHost} aria-hidden="true"><MicButton bind:text {tohost} /></span>
           {#if fpage === FeegoPage.Root}
             <div class="fm-group">

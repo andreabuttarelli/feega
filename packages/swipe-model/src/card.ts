@@ -8,14 +8,14 @@ export type PageBox = { x: number; y: number; w: number; h: number };
 
 export const MAX_CHOICES = 5;
 
-export type ChoiceOption = { id: string; label: string; picture?: string; route?: string };
+export type ChoiceOption = { id: string; label: string; picture?: string; page?: string; route?: string };
 
 export const choicesOf = (options: ChoiceOption[]): ChoiceOption[] => options.slice(0, MAX_CHOICES);
 
 export const keepPick = (options: ChoiceOption[], pickedId: string): ChoiceOption | null => options.find((option) => option.id === pickedId) ?? null;
 
 export type Preview =
-  | { kind: CardKind.PageChange; route: string; routes: string[]; files: number }
+  | { kind: CardKind.PageChange; route: string; routes: string[]; files: number; sees?: string }
   | { kind: CardKind.ContentChange; entry: string; fields: FieldChange[] }
   | { kind: CardKind.AgentWork; summary: string; pages: string[]; files: number; checks: { passed: number; total: number } | null; diffs?: PreviewDiff[] }
   | { kind: CardKind.Problem; screen: string; broke: string; fix: string; route?: string; box?: PageBox }

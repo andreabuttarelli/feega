@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { clickThrough } from './click-through';
+  import { holdOpen } from './open-panels';
 
   type Props = { onclose: () => void; children: Snippet };
 
@@ -8,15 +9,8 @@
 
   const goOn = clickThrough();
 
-  function key(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      onclose();
-    }
-  }
+  $effect(() => holdOpen({ close: onclose }));
 </script>
-
-<svelte:window onkeydowncapture={key} />
 
 <div class="scrim" role="presentation" onpointerdown={(event) => (onclose(), void goOn(event))}></div>
 <section class="swipe" role="dialog" aria-label="Swipes" data-testid="swipe-overlay">

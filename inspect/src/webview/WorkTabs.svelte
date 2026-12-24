@@ -9,6 +9,7 @@
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
+  import { holdOpen } from './open-panels';
   import { studio } from './studio-state.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
 
@@ -78,6 +79,14 @@
     const needle = slugQuery.trim().toLowerCase();
 
     return (slugList?.items ?? []).filter((one) => !needle || one.label.toLowerCase().includes(needle));
+  });
+
+  $effect(() => {
+    if (!menu && !slugFor && !context) {
+      return;
+    }
+
+    return holdOpen({ close, back: () => (menu && kind !== null ? ((kind = null), true) : false) });
   });
 
   function close() {

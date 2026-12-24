@@ -16,6 +16,7 @@
   import { seenLine } from './phone-view';
   import { PhoneStage, Right, SWITCH_WORDS, Switch, Who, codeClock, codeExpired, codeLeftMs, connectedLine, invitedRows, otherRight, phoneStageOf, qrPxOf, rightOf, rightsOf, sheetOf, switchOf, teamRoleOf, visitorRoleOf } from './share-panel';
   import { ShareLook } from './share-menu';
+  import { holdOpen } from './open-panels';
   import { qrOf } from './share-qr';
   import { CopyState, PopoverState, copyFlash, openedBy, popoverOf } from './share-view';
   import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
@@ -24,6 +25,7 @@
 
   export type SharePanelProps = {
     look?: ShareLook;
+    testid?: string | null;
     share: ShareView | null;
     account: AccountState;
     pairing: { state: PhoneState; link?: string; phones: PhoneRow[] } | null;
@@ -42,7 +44,7 @@
     onsignin: () => void;
   };
 
-  let { look = ShareLook.Label, share, account, pairing, canInvite, roles, invited, anchor = $bindable(null), onshow, onpair, onpairremove, onstart, onstop, onkick, onrole, oninvite, onsignin }: SharePanelProps = $props();
+  let { look = ShareLook.Label, testid = 'share-button', share, account, pairing, canInvite, roles, invited, anchor = $bindable(null), onshow, onpair, onpairremove, onstart, onstop, onkick, onrole, oninvite, onsignin }: SharePanelProps = $props();
 
   const TICK_MS = 1000;
 
@@ -197,23 +199,25 @@
     emails = '';
   }
 
-  function keys(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      open = false;
+  let panelEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!open) {
+      return;
     }
-  }
+
+    return holdOpen({ close: () => (open = false), inside: () => panelEl, ignore: () => [anchor] });
+  });
 </script>
 
-<svelte:window onkeydown={(event) => open && keys(event)} />
-
-<button type="button" class={look === ShareLook.Round ? 'phone-share' : look === ShareLook.Icon ? 'rail-share' : 'review-trigger'} aria-label="Share project" aria-expanded={open} data-testid="share-button" bind:this={anchor} onclick={() => (open = !open)}>
+<button type="button" class={look === ShareLook.Round ? 'phone-share' : look === ShareLook.Icon ? 'rail-share' : 'review-trigger'} aria-label="Share project" aria-expanded={open} data-testid={testid} bind:this={anchor} onclick={() => (open = !open)}>
   {#if look === ShareLook.Icon}<Share2 size={16} />{:else if look === ShareLook.Round}<ShareUp size={22} />{:else}Share{/if}
 </button>
 
 {#if open}
   <div use:portal class="share-layer" class:sheet data-testid="share-panel-layer">
     <button type="button" class="scrim" aria-label="Close" tabindex="-1" onclick={() => (open = false)}></button>
-    <div class="share-panel" role="dialog" aria-label="Share" data-testid="share-panel">
+    <div class="share-panel" role="dialog" aria-label="Share" data-testid="share-panel" bind:this={panelEl}>
       <button type="button" class="close" aria-label="Close" data-testid="share-close" onclick={() => (open = false)}><X size={16} /></button>
 
       {#if sheet && systemShare && live}
