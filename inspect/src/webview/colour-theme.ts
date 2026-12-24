@@ -27,4 +27,19 @@ export function colourCheck(value: string, tokens: Token[]): { off: boolean; nea
   return { off: nearest.hex !== opaque(hex), nearest: nearest.token };
 }
 
-export const tokenPick = (name: string) => ({ css: `var(${name})`, token: name.startsWith(THEME_PREFIX) ? name.slice(THEME_PREFIX.length) : `[var(${name})]` });
+export function tokenNamed(value: string, tokens: Token[]): Token | null {
+  const hex = colourOf(value);
+  if (!hex) {
+    return null;
+  }
+
+  return (
+    tokens.find((token) => {
+      const own = colourOf(token.value);
+
+      return own !== null && opaque(own) === opaque(hex);
+    }) ?? null
+  );
+}
+
+export const tokenPick =(name: string) => ({ css: `var(${name})`, token: name.startsWith(THEME_PREFIX) ? name.slice(THEME_PREFIX.length) : `[var(${name})]` });

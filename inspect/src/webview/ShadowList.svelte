@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import type { Snippet } from 'svelte';
   import { Popover, DropdownMenu } from 'bits-ui';
   import Eye from '@lucide/svelte/icons/eye';
@@ -66,7 +67,7 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger class="icon-trigger" aria-label="Add effect" title="Add effect"><Plus size={14} /></DropdownMenu.Trigger>
     <DropdownMenu.Portal>
-      <DropdownMenu.Content class="dropdown-menu" sideOffset={4} align="end">
+      <DropdownMenu.Content class="dropdown-menu" {...beside("bottom")} sideOffset={4} align="end">
         <DropdownMenu.Item class="dropdown-item" onSelect={() => commit([...layers, NEW_SHADOW])}>Drop shadow</DropdownMenu.Item>
         <DropdownMenu.Item class="dropdown-item" onSelect={() => commit([...layers, { ...NEW_SHADOW, inset: true }])}>Inner shadow</DropdownMenu.Item>
         {#if text !== null}<DropdownMenu.Item class="dropdown-item" onSelect={() => commitText([...textLayers, { ...NEW_SHADOW, spread: 0 }])}>Text shadow</DropdownMenu.Item>{/if}
@@ -86,7 +87,7 @@
         <span class="swatch" style={`box-shadow: ${layer.inset ? 'inset ' : ''}0 1px 3px ${layer.colour}, inset 0 0 0 1px rgb(0 0 0 / 0.2)`}></span>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content class="shadow-popover" side="left" sideOffset={8} collisionPadding={8}>
+        <Popover.Content class="shadow-popover" {...beside()} sideOffset={8} collisionPadding={8}>
           <header class="pop-head">{layer.inset ? 'Inner shadow' : 'Drop shadow'}</header>
           <div class="fields">
             {#each FIELDS as f (f.key)}

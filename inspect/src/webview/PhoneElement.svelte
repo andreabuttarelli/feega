@@ -30,7 +30,9 @@
   import type { PhoneAsking } from './preview-gate';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import type { Scales } from '@feega/live-edit/theme-scales';
-  import { Detent, Place, TILE_LABEL, type Scope, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tilesOf } from './phone-element';
+  import { Detent, Place, type Scope, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tileLabelOf, tilesOf } from './phone-element';
+  import { colourTitle } from './fill-titles';
+  import { trackBeside } from './beside';
 
   type Props = {
     pick: Pick;
@@ -60,9 +62,10 @@
     scales?: Scales | null;
     focusTick?: number;
     above?: Snippet;
+    bar?: Snippet;
   };
 
-  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null, onfont, onstructure, place = Place.Sheet, scope = null, scales = null, focusTick = 0, above }: Props = $props();
+  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null, onfont, onstructure, place = Place.Sheet, scope = null, scales = null, focusTick = 0, above, bar }: Props = $props();
 
   const column = $derived(place === Place.Column);
   const ALL_CONTROLS = 'all controls';
@@ -253,6 +256,7 @@
   <section
     class="sheet"
     class:column
+    class:paneled={column && bar !== undefined}
     class:tall={detent === Detent.Tall && !column}
     class:asked={asking !== null}
     class:peeking
@@ -276,7 +280,7 @@
     <div class="body" role="presentation" onpointerdown={pressDown}>
       <div class="title-row">
         {#if open}
-          <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{open === Tile.More ? ALL_CONTROLS : TILE_LABEL[open]}</span></button>
+          <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{open === Tile.More ? ALL_CONTROLS : tileLabelOf(open, kind)}</span></button>
         {:else if pick.ownText && !column}
           <input class="name" type="text" enterkeyhint="done" autocomplete="off" aria-label={`Text of this ${nameOf(kind).toLowerCase()}`} data-testid="phone-text" bind:value={draft} onchange={() => ontext(draft)} />
         {:else}
@@ -293,14 +297,16 @@
         <input class="name text" type="text" enterkeyhint="done" autocomplete="off" aria-label={`Text of this ${nameOf(kind).toLowerCase()}`} data-testid="phone-text" bind:value={draft} onchange={() => ontext(draft)} />
       {/if}
 
-      {#if column && scope}
+      {#if column && scope && !bar}
         <div class="scope" role="radiogroup" aria-label="Where the change lands" data-testid="controls-scope">
           <button type="button" role="radio" aria-checked={scope.all} class:on={scope.all} onclick={scope.onall}>every size</button>
           <button type="button" role="radio" aria-checked={!scope.all} class:on={!scope.all} onclick={scope.onthis}>{scope.label}</button>
         </div>
       {/if}
 
-      {#if open === null}
+      {#if column && bar}
+        <div class="panel" data-testid="controls-panel" use:trackBeside>{@render bar()}</div>
+      {:else if open === null}
         <div class="tiles" style:grid-template-columns={`repeat(${column ? COLUMN_TILES : Math.ceil(tiles.length / 2)}, minmax(0, 1fr))`} data-testid="phone-tiles">
           {#each tilesShown as tile (tile)}
             <button type="button" class="tile" data-testid={`phone-tile-${tile}`} onclick={() => tapTile(tile)}>
@@ -310,7 +316,7 @@
                 {@const Icon = ICONS[tile]}
                 <Icon size={22} />
               {/if}
-              <span>{column && tile === Tile.More ? ALL_CONTROLS : TILE_LABEL[tile]}</span>
+              <span>{column && tile === Tile.More ? ALL_CONTROLS : tileLabelOf(tile, kind)}</span>
             </button>
           {/each}
         </div>
@@ -318,7 +324,7 @@
         <div class="control" data-testid="phone-control">
           {#if open === Tile.Colour}
             <div class="picker">
-              <ColorPicker value={colourNow} {palette} onchange={(p) => (onpreview(colourRow, p.css), onchange(colourRow, p.css, p.token))} onpreview={(css) => onpreview(colourRow, css)} />
+              <ColorPicker value={colourNow} {palette} title={colourTitle(colourRow.name)} onchange={(p) => (onpreview(colourRow, p.css), onchange(colourRow, p.css, p.token))} onpreview={(css) => onpreview(colourRow, css)} />
             </div>
           {:else if open === Tile.Image}
             <PhoneImage {pick} {images} {previews} />
@@ -706,6 +712,7 @@
     position: relative;
     z-index: auto;
     flex: 1;
+    min-height: 0;
     max-height: none;
     border-top: 0;
     border-radius: 0;
@@ -729,6 +736,44 @@
 
   .sheet.column h1 {
     font-size: var(--sh-t36);
+  }
+
+  .sheet.paneled .body {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .sheet.paneled .title-row {
+    min-height: var(--sh-h40);
+    padding: 0 12px;
+  }
+
+  .sheet.paneled h1 {
+    font-size: var(--sh-t14);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: capitalize;
+  }
+
+  .sheet.paneled .name.text {
+    width: auto;
+    margin: 0 12px 8px;
+    font-size: var(--sh-t13);
+  }
+
+  .panel {
+    --ui-hit: var(--sh-h32);
+    --ui-row: var(--sh-h32);
+    --ui-text-sm: var(--sh-t12);
+    --ui-text-md: var(--sh-t13);
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--ui-divider);
+    font-size: var(--sh-t12);
   }
 
   .sheet.column .name.text {

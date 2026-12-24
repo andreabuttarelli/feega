@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { Popover } from 'bits-ui';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
@@ -87,7 +88,7 @@
   <Popover.Root bind:open={replacing} onOpenChange={(open) => open && search(query)}>
     <Popover.Trigger class="action" data-field="icon-replace">Replace icon…</Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content class="picker-popover icon-popover" side="left" sideOffset={8} collisionPadding={8}>
+      <Popover.Content class="picker-popover icon-popover" {...beside()} sideOffset={8} collisionPadding={8}>
         <div class="icon-search">
           <Search size={14} class="icon-search-glyph" aria-hidden="true" />
           <input bind:this={queryBox} type="text" class="icon-query" placeholder="Search icons" aria-label="Search icons" autocomplete="off" spellcheck="false" value={query} oninput={(e) => search(e.currentTarget.value)} onkeydown={enter} />
@@ -130,7 +131,7 @@
   <Popover.Root onOpenChange={(open) => open && (code = pick.markup ?? '')}>
     <Popover.Trigger class="action" data-field="icon-edit-svg">Edit SVG</Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content class="picker-popover icon-popover" side="left" sideOffset={8} collisionPadding={8}>
+      <Popover.Content class="picker-popover icon-popover" {...beside()} sideOffset={8} collisionPadding={8}>
         <textarea class="icon-code" aria-label="SVG markup" spellcheck="false" bind:value={code}></textarea>
         <button type="button" class="action" onclick={apply}>Apply</button>
       </Popover.Content>

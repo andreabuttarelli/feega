@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
   import { Select } from 'bits-ui';
@@ -15,7 +16,7 @@
       <span class="caret"><ChevronDown size={12} /></span>
     </Select.Trigger>
     <Select.Portal>
-      <Select.Content class="dropdown-menu" sideOffset={4}>
+      <Select.Content class="dropdown-menu" {...beside("bottom")} sideOffset={4}>
         {#each items as item (item.id)}
           <Select.Item class="dropdown-item" value={item.id} label={item.label} data-breakpoint-item={item.id}>
             {#snippet children({ selected })}<span class="check">{#if selected}<Check size={12} />{/if}</span>{item.label}{/snippet}

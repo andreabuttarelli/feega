@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { untrack, type Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Plus from '@lucide/svelte/icons/plus';
@@ -33,13 +34,14 @@
   import { MIXED, type Shared } from '@feega/properties-panel/mixed';
   import { CSS_ROWS, SIZE_LIMITS, limitsSet, shownRows, Control, Group, ROWS, Section, SideMode, GROUP_MODES, type Hint, type NumberRow, type Row } from './controls';
   import { Role, roleOf, sectionsOf } from './roles';
+  import { saveClosed, savedClosed } from './controls-bar';
   import { MULTI_SECTIONS, sharedValue } from './multi-props';
   import { commitTyped, paintOf } from './colour';
-  import { FillScope, fillTitle } from './fill-titles';
+  import { FillScope, colourTitle, fillTitle } from './fill-titles';
   import Field from './Field.svelte';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { scaleFor } from './snap';
-  import { colourCheck, tokenPick } from './colour-theme';
+  import { colourCheck, tokenNamed, tokenPick } from './colour-theme';
   import { OFFSET_SIDES, OffsetSide, flipOffset, initialOffsets, offsetsFromHost, type Offsets } from './position-box';
   import { sourceText } from './page-bridge';
   import { wiringState } from './wiring-state.svelte';
@@ -114,7 +116,9 @@
 
   let sizeLinked = $state(true);
   let limitsChoice = $state<{ source: string; open: boolean }>({ source: '', open: false });
-  let closed = $state<Record<string, boolean>>(Object.fromEntries(EXTRA_SECTIONS.map((s) => [s, true])));
+  const OPEN_BY_DEFAULT = Object.fromEntries(Object.values(Section).map((s) => [s, (EXTRA_SECTIONS as string[]).includes(s)]));
+  let closed = $state<Record<string, boolean>>(savedClosed(OPEN_BY_DEFAULT));
+  $effect(() => saveClosed($state.snapshot(closed)));
   const pxNum = (prop: string) => Math.round(Number.parseFloat(pick.styles[prop] ?? '0') || 0);
   const autoMode = (props: [string, string, string, string]): SideMode => {
     const [t, r, b, l] = props.map(pxNum);
@@ -295,7 +299,7 @@
       <span class="caret"><ChevronDown size={12} /></span>
     </Select.Trigger>
     <Select.Portal>
-      <Select.Content class="dropdown-menu" sideOffset={4}>
+      <Select.Content class="dropdown-menu" {...beside("bottom")} sideOffset={4}>
         {#each (r as { choices: string[] }).choices as c (c)}
           <Select.Item class="dropdown-item" value={c} label={nameOf(c)}>
             {#snippet children({ selected })}<span class="check">{#if selected}<Check size={12} />{/if}</span>{nameOf(c)}{#if WEIGHT_NAMES[c]}<span class="muted">{c}</span>{/if}{/snippet}
@@ -339,10 +343,10 @@
   <div class="colour" data-field={name}>
     {#if paint}
       <Popover.Root>
-        <Popover.Trigger class="swatch-trigger" aria-label={`${r.label} colour`}><span class="swatch" style={`background:${readOf(name)}`}></span></Popover.Trigger>
+        <Popover.Trigger class="swatch-trigger" aria-label={colourTitle(name) || `${r.label} colour`}><span class="swatch" style={`background:${readOf(name)}`}></span></Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content class="picker-popover" side="left" sideOffset={8} collisionPadding={8}>
-            <ColorPicker value={readOf(name)} {palette} onchange={(p) => (onpreview(r, p.css), onchange(r, p.css, p.token))} onpreview={(c) => onpreview(r, c)} onsave={multi ? undefined : (n, c) => onsavevar(r, n, c)} />
+          <Popover.Content class="picker-popover" {...beside()} sideOffset={8} collisionPadding={8}>
+            <ColorPicker value={readOf(name)} {palette} title={colourTitle(name) || r.label} onchange={(p) => (onpreview(r, p.css), onchange(r, p.css, p.token))} onpreview={(c) => onpreview(r, c)} onsave={multi ? undefined : (n, c) => onsavevar(r, n, c)} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -351,7 +355,9 @@
         {@const near = verdict.nearest}
         <button type="button" class="off-theme" data-off-theme title={`Off theme. Nearest: ${near.name} (${near.value}). Click to apply.`} aria-label={`Off theme, apply ${near.name}`} onclick={() => ((p) => (onpreview(r, p.css), onchange(r, p.css, p.token)))(tokenPick(near.name))}></button>
       {/if}
-      <input type="text" class="hex" value={paint} aria-label={`${r.label} hex`} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
+      {@const named = tokenNamed(readOf(name), palette.tokens)}
+      <input type="text" class="hex" value={paint} aria-label={`${colourTitle(name) || r.label} hex`} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
+      {#if named}<span class="token-name" data-testid="token-name" title={named.value}>{named.name.replace(/^--(color-)?/, '')}</span>{/if}
     {:else}
       <span class="none">{mixed(name) ? 'Mixed' : 'None'}</span>
       <button type="button" class="icon" title={`Add ${r.label.toLowerCase()}`} aria-label={`Add ${r.label.toLowerCase()}`} onclick={() => onchange(r, DEFAULT_PAINT)}><Plus size={14} /></button>
@@ -508,8 +514,8 @@
         {@render row('Align', ta, 'text-align')}
         {#if multi}
           {#snippet textColour()}{@render colourRow('color')}{/snippet}
-          {@render row('Colour', textColour, 'color')}
-        {:else}<FillList scope={FillScope.Text} inline owner={offsetKey} parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
+          {@render row('Text colour', textColour, 'color')}
+        {:else}<FillList scope={FillScope.Text} inline owner={offsetKey} parse={() => textFillsOf(pick.styles)} css={(next) => textFillCss(next, pick.styles)} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
       {/if}
     </section>
   {/if}
@@ -1005,6 +1011,16 @@
     color: var(--ui-text);
     font: inherit;
     font-variant-numeric: tabular-nums;
+  }
+
+  .token-name {
+    flex: none;
+    max-width: 45%;
+    overflow: hidden;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   :global(.hex[aria-invalid]) {
