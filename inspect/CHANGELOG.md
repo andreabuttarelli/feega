@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.10.0
+
+### Import
+- Figma components and screens come into your code, with their borders, dividers and dashes
+- Penpot boards, components, screens and tokens come into your code too, from Penpot cloud or one you host
+
+### Phone
+- On a phone the live page fills the screen, with pages, boards, Feego and more one tap away
+- Tap a project in the iPhone app and the full editor opens, already signed in
+- Every phone screen is redrawn on one grid
+
+### Cloud
+- A Cloud project that went to sleep opens again on the same page when you return
+- A progress bar names the step while a project opens
+- Cloud warns you ten minutes before a team limit stops your machine, and says why afterwards
+
+### Windows and editing
+- Links open without a shell on Windows, and Publish deploy scripts run with Git sh
+- Edits rewrite the real class attribute, single quotes included, and match nested closing tags
+
+### Thanks
+- @dev_exe_mv tested Feega in depth and reported problems privately
+- @efekamak fixed Windows and editing
+- @ElGaleon wrote the first Penpot import
+- @cvqprs reported the login toggle label, the slop checker stuck state and the template preview
+
 ## 0.9.1
 
 ### Editing
