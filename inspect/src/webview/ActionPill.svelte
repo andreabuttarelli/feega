@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { DropdownMenu } from 'bits-ui';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Play from '@lucide/svelte/icons/play';
@@ -8,27 +7,40 @@
 
   type Row = { id: string; label: string; run: () => void };
 
-  type Props = { canUndo: boolean; canRedo: boolean; note: string | null; rows: Row[]; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void };
+  type Props = { canUndo: boolean; canRedo: boolean; rows: Row[]; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void };
 
-  let { canUndo, canRedo, note, rows, onundo, onredo, onpreview, oncomments }: Props = $props();
+  let { canUndo, canRedo, rows, onundo, onredo, onpreview, oncomments }: Props = $props();
+
+  let open = $state(false);
+
+  function pick(row: Row) {
+    open = false;
+    row.run();
+  }
+
+  function outside(event: PointerEvent) {
+    const inside = (event.target as HTMLElement).closest('[data-testid=pill-menu], [data-testid=pill-more]');
+    !inside && (open = false);
+  }
 </script>
 
+<svelte:window onpointerdown={outside} onkeydown={(event) => event.key === 'Escape' && (open = false)} />
+
 <div class="pill" data-testid="action-pill">
-  {#if note}<span class="note" data-testid="pill-note">{note}</span>{/if}
   <button type="button" class="btn" class:faint={!canUndo} aria-label="undo" title="undo" data-testid="pill-undo" onclick={onundo}><Undo2 size={16} /></button>
   <button type="button" class="btn" class:faint={!canRedo} aria-label="redo" title="redo" data-testid="pill-redo" onclick={onredo}><Redo2 size={16} /></button>
   <button type="button" class="btn" aria-label="preview" title="preview" data-testid="pill-preview" onclick={onpreview}><Play size={16} /></button>
   <button type="button" class="btn" aria-label="comments" title="comments" data-testid="pill-comments" onclick={oncomments}><MessageCircle size={16} /></button>
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="btn" aria-label="more" title="more" data-testid="pill-more"><Ellipsis size={16} /></DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content class="dropdown-menu fm-menu" side="top" sideOffset={10} align="end" data-testid="pill-menu">
+  <button type="button" class="btn" aria-label="more" aria-expanded={open} title="more" data-testid="pill-more" onclick={() => (open = !open)}><Ellipsis size={16} /></button>
+  {#if open}
+    <div class="fmenu menu" data-testid="pill-menu">
+      <div class="fm-group">
         {#each rows as row (row.id)}
-          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="pill-row-{row.id}" onSelect={row.run}>{row.label}</DropdownMenu.Item>
+          <button type="button" class="fm-row" data-testid="pill-row-{row.id}" onclick={() => pick(row)}><span class="fm-name">{row.label}</span></button>
         {/each}
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>
+      </div>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -47,8 +59,7 @@
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   }
 
-  .btn,
-  .pill :global(.btn) {
+  .btn {
     display: grid;
     place-items: center;
     width: 34px;
@@ -61,8 +72,7 @@
     cursor: pointer;
   }
 
-  .btn:hover,
-  .pill :global(.btn:hover) {
+  .btn:hover {
     background: var(--ui-input-hover);
   }
 
@@ -70,13 +80,10 @@
     opacity: 0.35;
   }
 
-  .note {
-    padding: 0 10px 0 12px;
-    color: var(--ui-orange);
-    max-width: 260px;
-    overflow: hidden;
-    font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    margin: 0;
   }
 </style>
