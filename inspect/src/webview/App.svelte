@@ -4340,7 +4340,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     swipeFacts.proposals = proposals;
     swipeFacts.shapes = proposalOverview?.shape ?? {};
-    swipeFacts.open = openProposal;
+    swipeFacts.open = (proposal) => (openProposal(proposal), (pageFocus = proposal.route));
     swipeFacts.leave = () => toHost({ kind: ToHost.PageVariantUse, id: null });
     swipeFacts.talk = (card) => swipeChat(card, '');
   });

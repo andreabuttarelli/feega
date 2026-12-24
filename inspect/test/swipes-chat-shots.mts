@@ -64,10 +64,55 @@ await page.waitForTimeout(9000);
 await page.screenshot({ path: join(SHOTS, '02-deck.png') });
 console.log('deck: ok', await page.locator('[data-testid=swipes-progress]').innerText());
 
-await page.locator('[data-testid=swipes-yes]').click();
-await page.waitForTimeout(3000);
-console.log('after yes:', await page.locator('[data-testid=swipes-progress]').innerText(), readFileSync(join(root, PAGE), 'utf8').includes('Plan it in minutes'));
-await page.screenshot({ path: join(SHOTS, '03-after-yes.png') });
+const read = (file: string) => readFileSync(join(root, file), 'utf8');
+const ABOUT = 'src/routes/about/+page.svelte';
+const THEME = 'src/routes/theme/+page.svelte';
+const state = () => page.evaluate(() => ({ progress: document.querySelector('[data-testid=swipes-progress]')?.textContent, title: document.querySelector('[data-testid=swipe-card] h3')?.textContent, fail: document.querySelector('[data-testid=swipe-failure]')?.textContent, end: !!document.querySelector('[data-testid=swipes-end]') }));
+const until = async (done: () => boolean | Promise<boolean>) => {
+  for (let i = 0; i < 40 && !(await done()); i++) {
+    await page.waitForTimeout(250);
+  }
+};
+const check = (name: string, ok: boolean) => console.log(ok ? 'PASS' : 'FAIL', name);
 
+check('start 1 of 3', (await state()).progress === '1 of 3');
+await page.locator('[data-testid=swipes-yes]').click();
+await until(() => read(PAGE).includes('Plan it in minutes'));
+check('yes writes the file', read(PAGE).includes('Plan it in minutes'));
+await until(async () => (await state()).progress === '2 of 3');
+check('next card comes', (await state()).title === 'say more on the about page');
+await page.waitForTimeout(6000);
+await page.screenshot({ path: join(SHOTS, '03-after-yes-card-2.png') });
+await page.locator('[data-testid=swipes-undo]').click();
+await until(() => read(PAGE).includes(OLD_TITLE));
+check('undo puts the file back', read(PAGE).includes(OLD_TITLE));
+await until(async () => (await state()).progress === '1 of 3');
+check('undo brings the card back', (await state()).title === 'shorten the hero title to fit one line');
+
+await page.locator('[data-testid=swipes-yes]').click();
+await until(async () => (await state()).progress === '2 of 3');
+await page.locator('[data-testid=swipes-hold]').dispatchEvent('pointerdown');
+await page.waitForTimeout(1500);
+await page.locator('[data-testid=swipes-hold]').dispatchEvent('pointerup');
+await page.keyboard.press('ArrowLeft');
+await until(async () => (await state()).progress === '3 of 3');
+check('arrow left refuses and leaves the file', read(ABOUT).includes('<h1>About</h1>') && (await state()).title === 'name the theme page better');
+
+const card = await page.locator('[data-testid=swipe-card]').boundingBox();
+await page.mouse.move(card!.x + 200, card!.y + 120);
+await page.mouse.down();
+await page.mouse.move(card!.x + 330, card!.y + 130, { steps: 6 });
+await page.mouse.move(card!.x + 520, card!.y + 130, { steps: 6 });
+await page.mouse.up();
+await until(() => read(THEME).includes('Colours and width'));
+check('drag right accepts', read(THEME).includes('Colours and width'));
+await page.locator('[data-testid=swipes-end]').waitFor();
+await page.waitForTimeout(500);
+await page.screenshot({ path: join(SHOTS, '04-end.png') });
+check('end shows that is all', true);
+await page.locator('[data-testid=swipes-done]').click();
+await page.locator('[data-testid=ai-input]').waitFor();
+check('back to chat', true);
+await page.screenshot({ path: join(SHOTS, '05-back-in-chat.png') });
 await panel.close();
 process.exit(0);
