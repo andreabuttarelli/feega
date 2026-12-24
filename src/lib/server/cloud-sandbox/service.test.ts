@@ -907,6 +907,42 @@ describe('the status', () => {
       expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedReason: STALLED_LINE });
     });
 
+    const bootstraps = (provider: ReturnType<typeof setup>['provider']) => provider.calls.filter((call) => call.op === 'run' && String((call.args as { args?: string[] }).args?.join(' ')).includes('git init -q')).length;
+
+    it('launches the bootstrap again, once, when the open died before the machine started it', async () => {
+      const { deps, provider, clock } = setup();
+      await openSandbox(deps, input());
+      silence(provider, 'silent');
+      clock.nowMs = NOW + BOOT_STALL_MS + 1;
+
+      expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Installing });
+      expect(bootstraps(provider)).toBe(2);
+      expect(provider.calls.filter((call) => call.op === 'create')).toHaveLength(1);
+    });
+
+    it('fails when the second launch leaves the machine silent too, and never launches a third', async () => {
+      const { deps, provider, clock } = setup();
+      await openSandbox(deps, input());
+      silence(provider, 'silent');
+      clock.nowMs = NOW + BOOT_STALL_MS + 1;
+      await statusOf(deps, { projectId: PROJECT });
+      clock.nowMs += 1;
+
+      expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'stalled' });
+      expect(bootstraps(provider)).toBe(2);
+    });
+
+    it('does not launch again a machine that reached a stage', async () => {
+      const { deps, provider, clock } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'installing');
+      silence(provider, 'silent');
+      clock.nowMs = NOW + BOOT_STALL_MS + 1;
+
+      expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'stalled' });
+      expect(bootstraps(provider)).toBe(1);
+    });
+
     it('lets the next open rebuild a stalled project instead of waiting on it', async () => {
       const { deps, provider, clock } = setup();
       await openSandbox(deps, input());

@@ -147,6 +147,12 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
         return { exitCode: 0, stdout: '', stderr: '' };
       }
+      if (script.includes('/vercel/.feega-relaunched')) {
+        const marked = box.files.has('/vercel/.feega-relaunched');
+        box.files.set('/vercel/.feega-relaunched', '');
+
+        return { exitCode: 0, stdout: marked ? 'marked' : 'fresh', stderr: '' };
+      }
       if (script.includes('rm -f /vercel/.feega-stage')) {
         box.stage = null;
       }
