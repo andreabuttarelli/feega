@@ -14,6 +14,7 @@ const CONFLICT = 409;
 const ENDED_CODE = 'session_ended';
 const SHARE_HOURS = 2;
 const SID_CHARS = 10;
+const SID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const SECOND_MS = 1000;
 
 type Retry = { oldSid: string; emptySid: string };
@@ -38,7 +39,7 @@ async function stoppedWithEmptyShare(stage: Stage): Promise<Retry> {
   await firstOpen(stage);
   const oldSid = sql(`select share_session_id from cloud_sandboxes where project_id='${stage.projectId}'`) || fail('no share on the running machine');
   await stopViaProduct(stage);
-  const emptySid = `e${Math.random().toString(36).slice(2, SID_CHARS)}`;
+  const emptySid = Array.from({ length: SID_CHARS }, () => SID_ALPHABET[Math.floor(Math.random() * SID_ALPHABET.length)]).join('');
   sql(emptyShareSql(oldSid, emptySid));
 
   return { oldSid, emptySid };
