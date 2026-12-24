@@ -9,11 +9,10 @@
   const nameOf = (key: string) => ROLES[key.split(EXCEPTION_SEPARATOR)[0] as keyof typeof ROLES] ?? null;
 </script>
 
-<section class="roles" data-testid="roles-list" aria-label="Roles">
-  <h2>roles</h2>
-  {#if rules.length === 0}
-    <p class="none">Roles show here once two pages are measured.</p>
-  {:else}
+{#if rules.length || exceptions.length}
+<section class="roles" data-testid="roles-list" aria-label="Your rules">
+  <h2>your rules</h2>
+  {#if rules.length}
     <ul>
       {#each rules as rule (rule.role)}
         <li data-testid="role-row">
@@ -38,18 +37,20 @@
     </ul>
   {/if}
 </section>
+{/if}
 
 <style>
   .roles {
-    padding: 20px;
+    order: 2;
+    padding: 8px 24px 48px;
     color: var(--ui-text);
   }
 
   h2 {
     margin: 0 0 12px;
-    font-size: 24px;
+    font-size: 20px;
     font-weight: 500;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.03em;
   }
 
   h3 {
