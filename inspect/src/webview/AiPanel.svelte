@@ -706,7 +706,14 @@
     }
     text = store.draft;
     store.draft = null;
-    untrack(() => input?.focus());
+    untrack(() => {
+      if (ai.sending) {
+        ai.sending = false;
+        send();
+        return;
+      }
+      input?.focus();
+    });
   });
 
   $effect(() => {

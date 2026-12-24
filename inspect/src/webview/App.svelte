@@ -565,7 +565,7 @@ import { canvasSurface } from './canvas-surface';
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, loadingTextOf, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
-  import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
+  import { ai, aiHeard, aiRun, aiSaid, RunMode } from './ai-state.svelte';
   import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
   import { BACKGROUND_KINDS, Destination } from './background-kinds';
@@ -3761,7 +3761,7 @@ import { canvasSurface } from './canvas-surface';
     }
     const text = several ? await agentText() : askAgentContext(picked, agentView(), scope);
     const shot = await shoot(true);
-    toChat((store) => aiRun(spoken ?? '', shot ? [{ name: ASK_SHOT_NAME, data: shot }] : [], text, store));
+    toChat((store) => aiRun(spoken ?? '', shot ? [{ name: ASK_SHOT_NAME, data: shot }] : [], text, store, spoken ? RunMode.Send : RunMode.Draft));
   }
 
   function askOpenChat(text: string, context: string | null): boolean {
