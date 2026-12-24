@@ -8,6 +8,7 @@ import type { AgentDef } from './agents/agent-def';
 import type { AgentState } from './agents/agent-state';
 import type { FoundView } from './agents/agent-import/found';
 import type { AgentPoint } from './agents/agent-point';
+import type { Seeing, ShowRequest } from './agents/show-steps';
 import type { Welcome } from './welcome/welcome';
 import type { SetupAsk } from './host/welcome-host';
 import type { CanvasShotAsk } from './agents/canvas-shot';
@@ -697,6 +698,7 @@ export enum ToHost {
   Propose = 'propose',
   ConnectApp = 'connect-app',
   Where = 'where',
+  Seeing = 'seeing',
   AiPickImage = 'ai-pick-image',
   AiImageGet = 'ai-image-get',
   AiCancel = 'ai-cancel',
@@ -1108,6 +1110,7 @@ export enum ToView {
   AgentDefs = 'agent-defs',
   AgentsFound = 'agents-found',
   AgentPoint = 'agent-point',
+  Show = 'show',
   AgentStep = 'agent-step',
   AgentPause = 'agent-pause',
   AiState = 'ai-state',
@@ -1537,6 +1540,7 @@ export type HostMessage =
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
+  | { kind: ToHost.Seeing; seeing: Seeing }
   | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }
   | { kind: ToHost.ConnectApp; toolkit: string }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard }
@@ -1753,6 +1757,7 @@ export type ViewMessage =
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
+  | { kind: ToView.Show; request: ShowRequest }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.CloudWork; act: CloudAct; work: CloudWork | null; for?: string }
   | { kind: ToView.StillThere; seconds: number | null; because?: 'idle' | 'cap' }

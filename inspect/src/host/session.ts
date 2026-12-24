@@ -61,6 +61,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
+import type { Seeing } from '../agents/show-steps';
 import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
@@ -2032,6 +2033,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   let agentContext: string | null = null;
   let viewNow: ViewContext | null = null;
+  let seeingNow: Seeing | null = null;
   const designLoop = sessionLoop({ root: () => root, appUrl: () => running?.url ?? null, variants: () => pageVariantsNow.view(), pages: routesNow });
   const designScore = scoreHost({
     audit: () => auditRecorded(root, withScore(impeccableAudit(root), pageGrader(__dirname))),
@@ -2085,7 +2087,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       drift: { apply: (ask) => drift.apply(ask) },
       props: propsBridge(root, (ask) => applyProps(ask, Gate.Apply)),
       ...(pluginList ? { plugins: { status: (name: string) => pluginList.status(name), check: (name: string) => pluginList.check(name), refresh: async () => (await pluginList.restart(), { ok: true }) } } : {}),
-      point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) }
+      point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) },
+      show: { show: (request) => void post({ kind: ToView.Show, request }), seeing: () => seeingNow }
     })
     ?.catch(() => null);
 
@@ -2993,6 +2996,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Selected]: (m) => (m.at && usage?.track(UsageKind.ElementSelected), void published?.then((bridge) => bridge?.touch()), sharing.hostSelected(m.at), syncSelection(m.at)),
     [ToHost.Context]: (m) => void (agentContext = m.text),
     [ToHost.Where]: (m) => void (viewNow = m.where),
+    [ToHost.Seeing]: (m) => void (seeingNow = m.seeing),
     [ToHost.Copy]: (m) => (m.text === MCP_COMMAND && usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Agents, outcome: 'completed', choice: ONBOARDING_MCP_CHOICE }), platform.copyText?.(m.text)),
     [ToHost.GitRefresh]: () => refreshGit(),
     [ToHost.GitCommit]: (m) => gitChanges.commit(m.message, m.scope, m.after),

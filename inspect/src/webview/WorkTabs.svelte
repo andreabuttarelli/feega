@@ -12,6 +12,8 @@
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
   import { holdOpen } from './open-panels';
+  import { view } from './view-actions.svelte';
+  import ViewLine from './ViewLine.svelte';
   import { studio } from './studio-state.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
 
@@ -168,6 +170,7 @@
 </script>
 
 <svelte:window onkeydown={keys} />
+<ViewLine />
 
 <div class="bar" data-testid="tab-bar">
   <div class="wt-strip" role="group" aria-label="Open views">
@@ -202,6 +205,7 @@
             <button type="button" class="x" title="close" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>
           </span>
           <span class="name">{tab.title}</span>
+          {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
           {#if slug}<button type="button" class="act arrow" aria-label="Choose the value for {tab.title}" data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
         {/if}
       </div>
@@ -574,5 +578,15 @@
     margin: 8px 12px;
     color: var(--ui-text-3);
     font-size: 13px;
+  }
+  .fresh {
+    position: absolute;
+    top: 9px;
+    left: 9px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff5a1f;
+    pointer-events: none;
   }
 </style>
