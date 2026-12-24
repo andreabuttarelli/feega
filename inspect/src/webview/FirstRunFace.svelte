@@ -12,6 +12,10 @@
   let step = $state<Step>(Step.Ask);
 
   $effect(() => {
+    step === Step.Findings && findings.length === 0 && leave(Want.ThisProject);
+  });
+
+  $effect(() => {
     wants.length === 1 && step === Step.Ask && choose(wants[0]);
   });
   let text = $state('');
@@ -82,11 +86,7 @@
           <button type="button" data-testid="first-run-finding" onclick={() => (ctx?.ask(line), leave(Want.ThisProject))}>{line}</button>
         {/each}
       </div>
-    {:else}
-      <h2>nothing to fix yet.</h2>
-      <p>Tell me what to change.</p>
     {/if}
-    <button type="button" class="quiet" data-testid="first-run-on" onclick={() => leave(Want.ThisProject)}>go on</button>
   {/if}
 
   <button type="button" class="skip" data-testid="first-run-skip" onclick={() => leave(null)}>skip</button>
