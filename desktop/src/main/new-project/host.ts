@@ -9,7 +9,6 @@ import { Channel } from '../types';
 import { builder } from './builder';
 import { registerNewProject, type NewProjectPush } from './ipc';
 import { lookMaker } from './look-maker';
-import { SKIP_INSTALL_ENV, skippingInstall } from './skip-install';
 
 export type NewProjectHostDeps = {
   preferred: () => string | null;
@@ -41,7 +40,7 @@ export function newProjectHost({ env, catalog, open, handle, push, preferred }: 
 
   registerNewProject(handle, {
     maker: lookMaker({ turn, clean: (request) => looksFor(request.text, FIRST_LOOK)[FIRST_LOOK] }),
-    builder: builder({ catalog, ports: process.env[SKIP_INSTALL_ENV] ? skippingInstall(process.env[SKIP_INSTALL_ENV], nodePorts) : nodePorts, agent: link.connected, open }),
+    builder: builder({ catalog, ports: nodePorts, agent: link.connected, open }),
     agents: link.installed,
     push
   });
