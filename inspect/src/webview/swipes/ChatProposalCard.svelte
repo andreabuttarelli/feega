@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { Decision } from '../../../../packages/swipe-model/src';
   import { PictureSide } from '../../host/proposals/pictures';
@@ -13,8 +13,11 @@
 
   onMount(start);
 
+  const cardId = $derived(card?.id ?? null);
+
   $effect(() => {
-    card && wantPictures(card);
+    void cardId;
+    untrack(() => card && wantPictures(card));
   });
 </script>
 

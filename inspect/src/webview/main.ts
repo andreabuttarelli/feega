@@ -4,6 +4,7 @@ import ContentApp from './ContentApp.svelte';
 import './theme.css';
 import './chat-layout.css';
 import './desk-frame.css';
+import './panels-chat.css';
 import { toHost } from './host';
 import { watchErrors } from './usage-report';
 

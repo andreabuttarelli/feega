@@ -6,8 +6,9 @@
   import { pageUrlOf } from './app-address';
   import type { FilesChange } from './files-change';
   import { siteChecks, type SiteChecks } from './site-checks.svelte';
+  import { CHECKED } from '../messages';
   import { HEARD, Look, siteDriver, type Owner } from './site-driver';
-  import { PROBE, probeOrder, type ProbePage } from './site-probe';
+  import { PROBE, leftItsPage, probeOrder, type ProbePage } from './site-probe';
   import { Size } from './sizes';
 
   type Props = { pages: ProbePage[]; base: string; changed: FilesChange | null; moving: boolean; current?: string; checks?: SiteChecks };
@@ -80,6 +81,12 @@
   function onmessage(event: MessageEvent) {
     const source = event.source as Window | null;
     if (!source || !LOCAL_ORIGIN.test(event.origin) || !HEARD.has(event.data?.type)) {
+      return;
+    }
+    const probe = probeOf(source);
+    if (probe && event.data.type === CHECKED && leftItsPage(probe.src, event.data.report?.path ?? '')) {
+      checks.gated(probe.dataset.route!);
+      drop(probe.dataset.route!);
       return;
     }
     const owner = ownerOf(source);

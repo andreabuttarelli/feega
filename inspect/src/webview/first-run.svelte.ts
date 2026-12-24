@@ -1,3 +1,4 @@
+import type { CheckReport } from './site-issues';
 export enum Want {
   NewApp = 'make a new app',
   ThisProject = 'work on this project'
@@ -65,6 +66,21 @@ export const finishFirstRun = (project: string) => write(doneKey(project), '1');
 export const knownHow = (): Decide | null => Object.values(Decide).find((one) => one === read(personKey)) ?? null;
 
 export const rememberHow = (how: Decide) => write(personKey, how);
+
+const PROBE_ROUTE = 'feega-not-found';
+const FAILING_KINDS = new Set(['exception', 'request']);
+const FAILED_STATUS = 400;
+
+export const failingLine = (heard: Record<string, { route: string; report: CheckReport }>): string | null => {
+  for (const one of Object.values(heard)) {
+    const broken = one.report.errors.find((item) => FAILING_KINDS.has(item.kind) && (item.status === undefined || item.status >= FAILED_STATUS) && !one.report.path.includes(PROBE_ROUTE));
+    if (broken) {
+      return `The page ${one.report.path} shows an error: ${broken.message.slice(0, 80)}. Let me fix it`;
+    }
+  }
+
+  return null;
+};
 
 export const findingsOf = (found: string[]): string[] => found.slice(0, MAX_FINDINGS);
 

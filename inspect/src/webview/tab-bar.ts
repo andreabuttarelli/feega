@@ -4,9 +4,15 @@ export type Tab = { id: string; kind: SideTab; arg: string | null; title: string
 
 export type Entry = { key: string; label: string; hint?: string };
 
+export type Slugs = { pattern: string; examples: { path: string; label: string }[] };
+
+export type Saved = { tabs: Tab[]; active: string; closed: Tab[] };
+
+const CLOSED_KEPT = 20;
+
 let counter = 0;
 
-export const newTab = (kind: SideTab, arg: string | null, title: string): Tab => ({ id: `tab${(counter += 1)}`, kind, arg, title, pinned: false });
+export const newTab = (kind: SideTab, arg: string | null, title: string): Tab => ({ id: `tab${Date.now().toString(36)}${(counter += 1)}`, kind, arg, title, pinned: false });
 
 export const ordered = (tabs: Tab[]): Tab[] => [...tabs.filter((tab) => tab.pinned), ...tabs.filter((tab) => !tab.pinned)];
 
@@ -24,12 +30,57 @@ export const moved = (tabs: Tab[], dragged: string, onto: string): Tab[] => {
   return ordered([...rest.slice(0, at), { ...from, pinned: tabs[at].pinned }, ...rest.slice(at)]);
 };
 
-export const closed = (tabs: Tab[], id: string, active: string): { tabs: Tab[]; active: string } => {
+export type Closing = { tabs: Tab[]; active: string; gone: Tab | null; fresh: Tab | null };
+
+export const closed = (tabs: Tab[], id: string, active: string): Closing => {
   const at = tabs.findIndex((tab) => tab.id === id);
-  const rest = tabs.filter((tab) => tab.id !== id);
-  if (rest.length === 0 || id !== active) {
-    return { tabs: rest.length ? rest : tabs, active };
+  if (at < 0) {
+    return { tabs, active, gone: null, fresh: null };
   }
 
-  return { tabs: rest, active: rest[Math.min(at, rest.length - 1)].id };
+  const gone = tabs[at];
+  const rest = tabs.filter((tab) => tab.id !== id);
+  if (rest.length === 0) {
+    const fresh = newTab(SideTab.Page, null, 'page');
+
+    return { tabs: [fresh], active: fresh.id, gone, fresh };
+  }
+
+  return { tabs: rest, active: id === active ? rest[Math.min(at, rest.length - 1)].id : active, gone, fresh: null };
+};
+
+export const duplicated = (tabs: Tab[], id: string): { tabs: Tab[]; copy: Tab | null } => {
+  const at = tabs.findIndex((tab) => tab.id === id);
+  if (at < 0) {
+    return { tabs, copy: null };
+  }
+
+  const copy = { ...newTab(tabs[at].kind, tabs[at].arg, tabs[at].title), pinned: false };
+
+  return { tabs: [...tabs.slice(0, at + 1), copy, ...tabs.slice(at + 1)], copy };
+};
+
+export const onlyThis = (tabs: Tab[], id: string): Tab[] => tabs.filter((tab) => tab.id === id || tab.pinned);
+
+export const remembered = (stack: Tab[], gone: Tab): Tab[] => [...stack, gone].slice(-CLOSED_KEPT);
+
+export const reopened = (tabs: Tab[], stack: Tab[]): { tabs: Tab[]; stack: Tab[]; back: Tab | null } => {
+  const last = stack[stack.length - 1];
+  if (!last) {
+    return { tabs, stack, back: null };
+  }
+
+  const back = { ...last, id: newTab(last.kind, null, '').id };
+
+  return { tabs: [...tabs, back], stack: stack.slice(0, -1), back };
+};
+
+export const parsed = (text: string | null): Saved | null => {
+  try {
+    const saved = JSON.parse(text ?? 'null') as Saved | null;
+
+    return saved && Array.isArray(saved.tabs) && saved.tabs.length > 0 && saved.tabs.some((tab) => tab.id === saved.active) ? { ...saved, closed: saved.closed ?? [] } : null;
+  } catch {
+    return null;
+  }
 };
