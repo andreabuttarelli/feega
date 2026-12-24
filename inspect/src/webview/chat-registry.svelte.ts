@@ -5,6 +5,7 @@ import type { ChatState } from './ai-state.svelte';
 import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
+import FlowMapTab from './FlowMapTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
 import { SwitchMode } from './editor-mode';
@@ -44,10 +45,18 @@ export const showFace = (face: Face) => {
 export type TabKind = { label: string; icon: Component<{ size?: number }>; mode: SwitchMode | null; view: Component | null };
 
 export const TABS: Record<SideTab, TabKind> = {
+<<<<<<< HEAD
   [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
   [SideTab.Map]: { label: 'flows', icon: Workflow, mode: SwitchMode.Flows, view: null },
   [SideTab.Boards]: { label: 'board', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null }
+||||||| dd02c031d9
+  [SideTab.Page]: { label: 'page', mode: SwitchMode.Design, view: null },
+  [SideTab.Map]: { label: 'map', mode: SwitchMode.Flows, view: null }
+=======
+  [SideTab.Page]: { label: 'page', mode: SwitchMode.Design, view: null },
+  [SideTab.Map]: { label: 'map', mode: SwitchMode.Flows, view: FlowMapTab }
+>>>>>>> origin/redesign-flow-map
 };
