@@ -39,6 +39,14 @@ const DOCUMENT_DESTINATIONS = new Set(['document', 'iframe']);
 
 const isPageLoad = (headers: IncomingMessage['headers']) => DOCUMENT_DESTINATIONS.has(String(headers['sec-fetch-dest'] ?? '')) || String(headers.accept ?? '').includes('text/html');
 
+const STARTING_STATUSES = new Set([502, 503, 504]);
+const STARTING_RELOAD_MS = 800;
+const STARTING_PAGE = `<!doctype html><meta charset="utf-8"><title>starting</title><script>setTimeout(function(){location.reload()},${STARTING_RELOAD_MS})</script>`;
+
+function reloadWhenUp(res: ServerResponse) {
+  res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '1', ...feegaHeaders(FeegaServer.Proxy) }).end(STARTING_PAGE);
+}
+
 export type Stamp = (html: string) => Promise<string>;
 
 export enum PageBridge {
@@ -577,6 +585,11 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
   const cookie = remote || !synced ? undefined : withCarried(carried, jar.header(typeof base.cookie === 'string' ? base.cookie : undefined, requestPath), requestPath);
   const headers = cookie ? { ...base, cookie } : base;
   const upstream = requestOf(target)({ host: target.hostname, port: portOf(target), path: req.url, method: req.method, headers }, (reply) => {
+    if (isPageLoad(req.headers) && STARTING_STATUSES.has(reply.statusCode ?? 0)) {
+      reply.resume();
+      reloadWhenUp(res);
+      return;
+    }
     if (!remote && synced) {
       jar.yieldTo(reply.headers['set-cookie'] ?? []);
       remember(carried, reply.headers['set-cookie']);
@@ -615,6 +628,10 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
   upstream.on('error', () => {
     if (res.headersSent) {
       res.destroy();
+      return;
+    }
+    if (isPageLoad(req.headers)) {
+      reloadWhenUp(res);
       return;
     }
     res.writeHead(502, feegaHeaders(FeegaServer.Proxy)).end();

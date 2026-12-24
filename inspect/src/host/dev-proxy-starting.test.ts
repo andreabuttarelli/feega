@@ -1,0 +1,76 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { devProxy } from './dev-proxy';
+
+const PAGE = '<html><head></head><body><h1>Hi</h1></body></html>';
+const DOCUMENT = { accept: 'text/html', 'sec-fetch-dest': 'document' };
+const closers: (() => void)[] = [];
+
+afterEach(() => closers.splice(0).forEach((close) => close()));
+
+type Answer = { status: number; body: string };
+
+async function appAnswering(answer: () => Answer) {
+  const app: Server = createServer((_req, res) => {
+    const { status, body } = answer();
+    res.writeHead(status, { 'content-type': 'text/html' }).end(body);
+  });
+  await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
+  closers.push(() => app.close());
+
+  return app;
+}
+
+async function previewOf(app: Server) {
+  const dir = mkdtempSync(join(tmpdir(), 'bridge-'));
+  writeFileSync(join(dir, 'bridge.js'), 'export {};');
+  const proxy = await devProxy(`http://127.0.0.1:${(app.address() as { port: number }).port}`, dir);
+  closers.push(() => proxy.close());
+
+  return proxy.url;
+}
+
+describe('a page opened while the dev server is still starting', () => {
+  it('reloads by itself when the server answers 502 first', async () => {
+    let starting = true;
+    const url = await previewOf(await appAnswering(() => (starting ? { status: 502, body: '' } : { status: 200, body: PAGE })));
+
+    const first = await fetch(url, { headers: DOCUMENT });
+    expect(await first.text()).toContain('location.reload');
+
+    starting = false;
+    const second = await fetch(url, { headers: DOCUMENT });
+    expect(second.status).toBe(200);
+    expect(await second.text()).toContain('<h1>Hi</h1>');
+  });
+
+  it('reloads by itself when nothing listens yet', async () => {
+    const app = await appAnswering(() => ({ status: 200, body: PAGE }));
+    const url = await previewOf(app);
+    await new Promise<void>((resolve) => app.close(() => resolve()));
+
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(await reply.text()).toContain('location.reload');
+  });
+
+  it('keeps a real server error of the page visible', async () => {
+    const url = await previewOf(await appAnswering(() => ({ status: 500, body: '<h1>boom</h1>' })));
+
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(500);
+    expect(await reply.text()).toContain('boom');
+  });
+
+  it('keeps 502 for what is not a page', async () => {
+    const url = await previewOf(await appAnswering(() => ({ status: 502, body: '' })));
+
+    const reply = await fetch(url, { headers: { accept: '*/*' } });
+
+    expect(reply.status).toBe(502);
+  });
+});
