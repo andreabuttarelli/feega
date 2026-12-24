@@ -34,7 +34,7 @@
   .chat-column {
     display: flex;
     flex-direction: column;
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1 / -1;
     min-width: 0;
     min-height: 0;

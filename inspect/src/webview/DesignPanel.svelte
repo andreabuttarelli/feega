@@ -34,7 +34,7 @@
   const KEEPS_OPEN = '[data-testid=design-card], [data-testid=design-editor], [role=dialog], .fill-popover';
 
   let root = $state<HTMLElement>();
-  const calm = $derived(!!root?.closest('main.chat-layout'));
+  const calm = $derived(!!root?.closest('.chat-shell'));
   const mode = $derived(modeOfTheme(theme));
   const behind = $derived(behindOf(items ?? [], mode, (item) => paintOf(item)));
   const previews = tokenPreview({ show: onpreview, release: (name) => onpreview(name, null), settle: onsettle });

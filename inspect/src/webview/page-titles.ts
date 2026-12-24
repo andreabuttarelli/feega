@@ -52,3 +52,7 @@ export const mismatchLine = (titles: PageTitle[]): string | null => {
 
   return `${wrong} of ${total} page titles do not match`;
 };
+
+const TAB_NAME_MAX = 24;
+
+export const tabNamesOf = (titles: PageTitle[]): Record<string, string> => Object.fromEntries(titles.filter((one) => one.text.length <= TAB_NAME_MAX).map((one) => [one.route, one.text]));

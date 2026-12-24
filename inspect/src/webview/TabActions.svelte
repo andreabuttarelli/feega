@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { tabActions } from './tab-actions.svelte';
+  import type { Snippet } from 'svelte';
+
+  let { share, publish }: { share: Snippet; publish: Snippet } = $props();
 </script>
 
 <div class="actions" data-testid="tab-actions">
-  {#if tabActions.share}{@render tabActions.share()}{/if}
-  {#if tabActions.publish}{@render tabActions.publish()}{/if}
+  {@render share()}
+  {@render publish()}
 </div>
 
 <style>

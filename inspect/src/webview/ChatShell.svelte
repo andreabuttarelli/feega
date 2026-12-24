@@ -1,0 +1,124 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { CHAT_DEFAULT_PX, CHAT_EDIT_PX, CHAT_SLIM_PX, ColumnWidth, clampChat } from './chat-layout';
+
+  type Props = {
+    width: ColumnWidth;
+    page: Snippet;
+    pageHidden: boolean;
+    thumbing: boolean;
+    column: Snippet;
+    tabs: Snippet;
+    centre: Snippet;
+    panels: Snippet;
+    dialogs: Snippet;
+  };
+
+  let { width, page, pageHidden, thumbing, column, tabs, centre, panels, dialogs }: Props = $props();
+
+  let shell = $state<HTMLElement | null>(null);
+  let wanted = $state(CHAT_DEFAULT_PX);
+  let dragging = $state(false);
+
+  const COLUMN_PX: Record<ColumnWidth, () => number> = {
+    [ColumnWidth.Wanted]: () => wanted,
+    [ColumnWidth.Editing]: () => CHAT_EDIT_PX,
+    [ColumnWidth.Slim]: () => CHAT_SLIM_PX
+  };
+
+  function grab(event: PointerEvent) {
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    dragging = true;
+  }
+
+  function drag(event: PointerEvent) {
+    if (!dragging || !shell) {
+      return;
+    }
+    wanted = clampChat(event.clientX - shell.getBoundingClientRect().left);
+  }
+</script>
+
+<main class="chat-shell" class:dragging bind:this={shell} style:--cl-chat="{COLUMN_PX[width]()}px" data-testid="chat-shell">
+  {@render column()}
+  <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}></div>
+  {@render tabs()}
+  <section class="chat-stage" data-testid="chat-stage">
+    <div class="chat-page" class:hidden={pageHidden} class:thumbing>{@render page()}</div>
+    {@render centre()}
+    {@render panels()}
+  </section>
+  {@render dialogs()}
+</main>
+
+<style>
+  .chat-shell {
+    --float-gap: 16px;
+    --top-row: 0px;
+    --canvas-top: 0px;
+    --strip-height: 36px;
+    position: relative;
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: var(--cl-chat) minmax(0, 1fr);
+    grid-template-rows: 60px minmax(0, 1fr);
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .chat-divider {
+    z-index: 6;
+    grid-column: 2;
+    grid-row: 1 / -1;
+    width: 14px;
+    margin-left: -9px;
+    border-radius: 7px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .chat-divider:hover,
+  .dragging > .chat-divider {
+    background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
+  }
+
+  .chat-stage {
+    position: relative;
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 12px 12px;
+    overflow: hidden;
+    border-radius: 22px;
+    background: var(--cl-stage);
+  }
+
+  .chat-page {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .chat-page.hidden {
+    display: none;
+  }
+
+  .chat-page.hidden.thumbing {
+    display: grid;
+    position: fixed;
+    inset: 0 auto auto -10000px;
+    width: 640px;
+    height: 480px;
+  }
+
+  .dragging {
+    cursor: col-resize;
+  }
+
+  .dragging .chat-page {
+    pointer-events: none;
+  }
+</style>
