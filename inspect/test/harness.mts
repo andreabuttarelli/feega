@@ -1,5 +1,6 @@
 process.env.FEEGA_NO_AUTO_SETUP = '1';
 import { insideFrame } from '../../npx/test/aim.mjs';
+import { designsFake } from './designs-fake.mts';
 import { shellOf } from '../src/app-shell.ts';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
@@ -257,6 +258,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     const seen = viewForVisitor(JSON.stringify(m), running.url.replace(/\/$/, ''), visitor, WEB).text;
     return seen ? deliver(JSON.parse(seen)) : undefined;
   };
+  const designsAsk = process.env.DESIGNS_FAKE ? await designsFake(async (answer) => void reply({ kind: ToView.Designs, answer })) : null;
   const pageRoutes = routeRuntime({
     base: () => running.upstream,
     enabled: () => true,
@@ -466,6 +468,18 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.ImagesList) {
       const urls = await listImages(appRoot);
       reply({ kind: ToView.ProjectImages, urls, previews: await previewsOf(appRoot, urls) });
+      return;
+    }
+    if (designsAsk && m.kind === ToHost.DesignsFiles) {
+      await designsAsk.files(m.project);
+      return;
+    }
+    if (designsAsk && m.kind === ToHost.DesignsFile) {
+      await designsAsk.file(m.file);
+      return;
+    }
+    if (designsAsk && m.kind === ToHost.DesignsPictures) {
+      await designsAsk.pictures(m.file, m.ids);
       return;
     }
     if (m.kind === ToHost.RolesWrite) {

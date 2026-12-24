@@ -7,6 +7,7 @@
 
   const SWIPE_PX = 60;
   const PAGE_WIDTH = 1280;
+  const CANVAS_GAP = 24;
 
   const card = $derived(choiceCard());
   const preview = $derived(card?.preview.kind === CardKind.Choice ? card.preview : null);
@@ -16,6 +17,10 @@
   let from = $state<number | null>(null);
   let stageWidth = $state(PAGE_WIDTH);
   let stageHeight = $state(0);
+  let deck = $state<HTMLElement | null>(null);
+  let canvasLeft = $state(0);
+
+  const place = () => deck && (canvasLeft = deck.getBoundingClientRect().right + CANVAS_GAP);
 
   const option = $derived(options[at] ?? null);
 
@@ -23,6 +28,17 @@
     void card?.id;
     at = 0;
   });
+
+  $effect(() => {
+    void deck;
+    place();
+  });
+
+  function toBody(node: HTMLElement) {
+    document.body.appendChild(node);
+
+    return { destroy: () => node.remove() };
+  }
 
   const step = (by: number) => (at = (at + by + options.length) % options.length);
 
@@ -39,10 +55,10 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} onresize={place} />
 
 {#if preview && option}
-  <article class="choice" data-testid="choice-deck">
+  <article class="choice" bind:this={deck} data-testid="choice-deck">
     <header>
       <h2>{preview.question}</h2>
       <span data-testid="choice-progress">{at + 1} of {options.length}</span>
@@ -57,6 +73,12 @@
       {/if}
     </div>
     <p class="label" data-testid="choice-label">{option.label}</p>
+
+    {#if option.page}
+      {#key option.id}
+        <iframe class="canvas" srcdoc={option.page} title="{option.label} at full size" sandbox="" tabindex="-1" use:toBody style:left="{canvasLeft}px" style:width="calc(100vw - {canvasLeft}px - 12px)" style:height="calc(100vh - 24px)" data-testid="choice-canvas"></iframe>
+      {/key}
+    {/if}
 
     <div class="actions">
       <button type="button" class="round" aria-label="Previous" data-testid="choice-prev" onclick={() => step(-1)}><ChevronLeft size={18} /></button>
@@ -103,6 +125,17 @@
     background: #111;
     cursor: grab;
     touch-action: pan-y;
+  }
+
+  iframe.canvas {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 1;
+    border-radius: 16px;
+    background: #0b0b0b;
+    transform: none !important;
   }
 
   iframe {

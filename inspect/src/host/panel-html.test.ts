@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { panelHtml } from './panel-html';
+import { bootLayout } from './boot-layout';
+import { LayoutChoice } from '../settings';
 import { tabTitle } from '../webview/tab-title';
 
 const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: 'n' });
@@ -22,5 +24,24 @@ describe('the tab title', () => {
 
   it('is just Feega before a project is known', () => {
     expect(tabTitle('')).toBe('Feega');
+  });
+});
+
+describe('layout in the served page', () => {
+  it('carries the layout and draws the new shell before the script runs', () => {
+    const chat = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: 'n', layout: LayoutChoice.Chat });
+    expect(chat).toContain('data-layout="chat"');
+    expect(chat).toContain('id="boot-shell"');
+    expect(chat.indexOf('id="boot-shell"')).toBeLessThan(chat.indexOf('<script'));
+  });
+
+  it('leaves the classic page as it was', () => {
+    expect(html).toContain('data-layout="classic"');
+    expect(html).not.toContain('boot-shell');
+  });
+
+  it('knows the layout from the environment before any message', () => {
+    expect(bootLayout({ FEEGA_LAYOUT: 'chat' }, '/nowhere')).toBe(LayoutChoice.Chat);
+    expect(bootLayout({}, '/nowhere')).toBe(LayoutChoice.Classic);
   });
 });

@@ -16,7 +16,7 @@ const remembered = (): string => {
   }
 };
 
-export const reads = $state<{ project: string; files: NonNullable<DesignsAnswer['files']> | null; detail: Detail | null; pictures: Record<string, string | null>; latest: Record<string, string | null>; error: string | null }>({ project: remembered(), files: null, detail: null, pictures: {}, latest: {}, error: null });
+export const reads = $state<{ project: string; files: NonNullable<DesignsAnswer['files']> | null; detail: Detail | null; pictures: Record<string, string | null>; latest: Record<string, string | null>; known: Record<string, Detail>; error: string | null }>({ project: remembered(), files: null, detail: null, pictures: {}, latest: {}, known: {}, error: null });
 
 export const wire: { send: (message: Ask) => void } = { send: () => undefined };
 
@@ -65,6 +65,7 @@ export function heardDesigns(answer: DesignsAnswer) {
     reads.files = answer.files;
   }
   if (answer.detail) {
+    reads.known = { ...reads.known, [answer.detail.key]: answer.detail };
     reads.latest = { ...reads.latest, [answer.detail.key]: answer.detail.version };
     designVersion(answer.detail.key, answer.detail.version);
     if (opening === answer.detail.key) {

@@ -12,6 +12,7 @@
 
   let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false }: Props = $props();
   let more = $state(false);
+  let second = $state(false);
 
   let open = $state(false);
   let panelEl = $state<HTMLElement | null>(null);
@@ -32,6 +33,7 @@
 
   function toggle() {
     open = !open;
+    second = false;
     if (open) {
       oninfo();
     }
@@ -43,17 +45,28 @@
 
   {#if open}
     <div class="panel" data-testid="publish-panel" bind:this={panelEl}>
-      {#if plain}
+      {#if plain && second}
         <div class="plain-head">
-          <strong>put this site online</strong>
-          <button type="button" class="dots" aria-label="more" data-testid="publish-more" onclick={() => (more = !more)}>…</button>
+          <button type="button" class="dots back" aria-label="back" data-testid="publish-back" onclick={() => (second = false)}>←</button>
+          <strong>where to publish</strong>
         </div>
-        {#if more && facts}<button type="button" class="copy" data-testid="publish-copy" onclick={() => (oncopy(facts.prompt), (more = false))}>copy for another agent</button>{/if}
         <div class="plain-rows" role="tablist">
           {#each Object.values(DeployTarget) as target (target)}
             <button type="button" role="tab" class="plain-row" class:on={tab === target} aria-selected={tab === target} data-testid={`publish-tab-${target}`} onclick={() => (tab = target)}>{TAB_LABEL[target].toLowerCase()}</button>
           {/each}
         </div>
+        {#if facts}<button type="button" class="copy" data-testid="publish-copy" onclick={() => oncopy(facts.prompt)}>copy for another agent</button>{/if}
+      {:else if plain}
+        <div class="plain-head">
+          <strong>{facts?.ready ? [facts.url ? hostOf(facts.url) : null, facts.at ? agoOf(facts.at, now()) : 'never published', facts.changes !== null ? changesLabel(facts.changes) : null].filter(Boolean).join(' · ') : 'first time: Feego prepares it once'}</strong>
+          <button type="button" class="dots" aria-label="more" data-testid="publish-more" onclick={() => (second = true)}>…</button>
+        </div>
+        {#if facts?.ready}
+          {#if failure}<button type="button" class="fix" data-testid="publish-fix" onclick={() => onagent(fixPrompt(facts, failure))}>Ask your agent to fix it</button>{/if}
+          <button type="button" class="primary" data-testid="publish-deploy" disabled={running} use:pending={() => ondeploy(tab)}>{running ? 'publishing…' : 'publish'}</button>
+        {:else if facts}
+          <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>prepare it</button>
+        {/if}
       {:else}
       <div class="tabs" role="tablist">
         {#each Object.values(DeployTarget) as target (target)}
@@ -62,7 +75,7 @@
       </div>
       {/if}
 
-      {#if facts?.ready}
+      {#if plain}{:else if facts?.ready}
         <div class="rows">
           {#if facts.url}<button type="button" class="row link" data-testid="publish-url" onclick={() => onopen(facts.url!)}><Globe size={16} />{hostOf(facts.url)}</button>{/if}
           <div class="row" data-testid="publish-last"><Clock size={16} />{facts.at ? `${agoOf(facts.at, now())}${facts.by ? ` · by ${facts.by}` : ''}` : 'Never deployed'}</div>
