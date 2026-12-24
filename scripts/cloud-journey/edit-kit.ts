@@ -78,8 +78,11 @@ export async function press(page: Page, label: string): Promise<void> {
 export async function answer(page: Page, how: Answer): Promise<void> {
   const button = page.locator(ANSWER_BUTTON[how]).first();
   if ((await button.count()) === 0) {
+    process.env.EDIT_TRACE && console.log(`TRACE no question for ${how}`);
+
     return;
   }
+  process.env.EDIT_TRACE && console.log(`TRACE question for ${how}: ${(await button.locator('xpath=ancestor::*[@data-testid="phone-asking" or @data-testid="impact-preview"][1]').innerText().catch(() => '')).replace(/\s+/g, ' ')}`);
   await button.click();
   await sleep(SETTLE_MS);
 }
