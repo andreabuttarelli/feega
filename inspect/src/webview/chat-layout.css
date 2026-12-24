@@ -116,6 +116,10 @@
   padding-inline: var(--edge) calc(var(--edge) - var(--chat-sbw, 0px));
 }
 
+.shell.chat-layout [data-testid='ai-panel'] {
+  padding-bottom: 0;
+}
+
 .shell.chat-layout [data-testid='ai-panel'] .dock {
   margin-inline: 0;
   padding: 0 var(--edge) 12px;
@@ -146,6 +150,7 @@
 }
 
 .shell.chat-layout .phone-row .face {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;

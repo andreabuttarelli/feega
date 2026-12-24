@@ -1445,7 +1445,8 @@ import { canvasSurface } from './canvas-surface';
   const hides = (part: Part) => look.hidden.includes(part);
   const active = $derived(switchOf(editorMode));
   const row = $derived(MODES[active]);
-  const chatLayout = $derived(inChatLayout(settings));
+  const panelLayout = $derived(inChatLayout(settings));
+  const chatLayout = $derived(panelLayout && !phone);
   camera.steady = untrack(() => chatLayout);
   let sideTab = $state<SideTab>(SideTab.Page);
   let chatBarOpen = $state(false);
@@ -6853,7 +6854,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
-  {#if chatLayout}
+  {#if panelLayout}
     {#if canShare(account)}<SharePanel {look} bind:anchor={shareAnchor} {...sharePanel} />{/if}
   {:else}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
@@ -6887,7 +6888,7 @@ import { canvasSurface } from './canvas-surface';
   <ConnectorsButton />
 </ModeRail></AreaBoundary>{/if}
 {#if chatLayout && deskNow.state?.updateReady}<button type="button" class="desk-update" data-testid="desk-update" onclick={() => deskBridge?.act(DeskAct.InstallUpdate)}>update ready, restart</button>{/if}
-{#if railOn}<AreaBoundary><SideRail projects={deskNow.state?.projects ?? []} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} onact={(act, key) => deskBridge?.act(act, key)} onaccount={() => desktopShell?.openSettings()} logo={logoBlock} lights={deskNow.state?.platform === 'darwin' && !deskNow.state.fullScreen} /></AreaBoundary>{/if}
+{#if railOn}<AreaBoundary><SideRail projects={deskNow.state?.projects ?? []} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} onact={(act, key) => deskBridge?.act(act, key)} onaccount={() => desktopShell?.openSettings()} logo={logoBlock} /></AreaBoundary>{/if}
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
 <main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:controls-face={chatLayout && column.face === Face.Controls} class:side-open={sidebarOpen} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}
@@ -7556,7 +7557,7 @@ import { canvasSurface } from './canvas-surface';
     <PhoneBoardItem item={phoneItem} onwrite={(content) => writeContent(boardId, phoneItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [phoneItem.id])} onremove={() => removeItems(boardId, [phoneItem.id])} onclose={() => (boards.selected = [])} />
   {/if}
   {#if sheetOn === SheetKind.More}
-    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN)} publish={account.visitor ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} panel={chatLayout ? sharePanelRow : null} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
+    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN)} publish={account.visitor || panelLayout ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} panel={panelLayout ? sharePanelRow : null} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
   {/if}
 {/if}
 

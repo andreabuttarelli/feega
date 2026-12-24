@@ -4,6 +4,8 @@ import { NO_BLOCKS, blockedBy } from './hard-blocks';
 import { CAUTIOUS, Mode, type Rules } from './policy-table';
 import type { TaintSource } from './taint';
 
+const NEVER_ASKED = new Set([ActionClass.Show]);
+
 export type Decision = { mode: Mode; actionClass: ActionClass; reason?: string };
 
 const WRITING_KINDS = new Set(['edit', 'delete', 'move']);
@@ -30,7 +32,7 @@ export function decide(rules: Rules, tool: ToolFacts, taint: TaintSource[] = [])
   if (rules.confined) {
     return allowedInSetup(tool) ? { mode: Mode.Allow, actionClass } : { mode: Mode.Block, actionClass, reason: CONFINED_REASON };
   }
-  const mode = rules.table[actionClass];
+  const mode = NEVER_ASKED.has(actionClass) ? Mode.Allow : rules.table[actionClass];
   if (mode === Mode.Block) {
     return { mode, actionClass, reason: blockedByRules(actionClass) };
   }

@@ -73,6 +73,7 @@ type Bridge = {
   copy: (text: string) => Promise<void>;
   newProject?: HostBridge;
   queueAsk: (id: string, text: string) => Promise<void>;
+  forgetRecent: (dir: string) => Promise<void>;
   newAppSwitch: (on: boolean) => void;
   onRoute: (listener: (route: string) => void) => void;
   onSettings: (listener: () => void) => void;
@@ -629,7 +630,19 @@ const flowOf = (state: ShellState): Flow => {
 
 const legacyNewProjectView = (state: ShellState): View => inShell(state, homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
 
-const newProjectView = (state: ShellState): View => (newProjectFlowOn() && !legacyForm ? inShell(state, flowOf(state).view(), NavItem.Projects) : legacyNewProjectView(state));
+const newFlowOn = (state: ShellState | null) => newProjectFlowOn() || (state !== null && inChatLayout(state.editor));
+
+let announcedFlow: boolean | null = null;
+
+const announceFlow = (state: ShellState) => {
+  const on = newFlowOn(state);
+  if (on !== announcedFlow) {
+    announcedFlow = on;
+    bridge.newAppSwitch(on);
+  }
+};
+
+const newProjectView = (state: ShellState): View => (newFlowOn(state) && !legacyForm ? inShell(state, flowOf(state).view(), NavItem.Projects) : legacyNewProjectView(state));
 
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
 
@@ -708,7 +721,14 @@ const launchPorts: LaunchPorts = {
   close: (tab) => void bridge.closeTab(tab),
   installNode: () => void bridge.openLink(Link.Node),
   checkNode: () => void bridge.checkNode(),
-  queueAsk: (tab, text) => void bridge.queueAsk(tab, text)
+  queueAsk: (tab, text) => void bridge.queueAsk(tab, text),
+  forget: (dir) => void bridge.forgetRecent(dir),
+  switchTab: (tab) => void bridge.activate(tab),
+  signOut: () => void bridge.signOut(),
+  newProduct: (text) => {
+    flowOf(lastState!).start(text);
+    showRoute(Route.NewProject);
+  }
 };
 
 const inLaunchShell = (state: ShellState) => {
@@ -779,6 +799,7 @@ const stripOf = (state: ShellState, chat: boolean) => {
 
 function render(state: ShellState) {
   lastState = state;
+  announceFlow(state);
   const chat = inChatLayout(state.editor);
   document.documentElement.classList.toggle('chat-frame', chat);
   document.documentElement.classList.toggle('full-screen', state.fullScreen);
@@ -842,7 +863,6 @@ const startShell = () => {
   document.addEventListener('keydown', shellKeys);
   bridge.onSettings(() => showRoute(Route.Settings));
   bridge.onRoute((next) => next === Route.Marketplace && showRoute(Route.Marketplace));
-  bridge.newAppSwitch(newProjectFlowOn());
   bridge.onState(render);
   void bridge.state().then(render);
 };

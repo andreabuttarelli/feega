@@ -13,7 +13,6 @@
     onact: (act: DeskAct, key?: string) => void;
     onaccount: () => void;
     logo: Snippet<[LogoPlace]>;
-    lights: boolean;
   };
 
   const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
@@ -22,7 +21,7 @@
     { act: DeskAct.ShowFolder, label: 'show the folder' }
   ];
 
-  let { projects, account, onact, onaccount, logo, lights }: Props = $props();
+  let { projects, account, onact, onaccount, logo }: Props = $props();
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
 
@@ -47,7 +46,7 @@
 <svelte:window onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=tile-menu]') && (menu = null)} onkeydown={(event) => event.key === 'Escape' && (menu = null)} />
 
 <Tooltip.Provider delayDuration={400}>
-  <nav class="rail" class:lights aria-label="Projects" data-testid="side-rail">
+  <nav class="rail" aria-label="Projects" data-testid="side-rail">
     <div class="inner">
       <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
       <div class="tiles" data-testid="rail-projects">
@@ -97,11 +96,6 @@
     box-sizing: border-box;
     padding: 16px 0 12px;
     --logo-top: 16px;
-  }
-
-  .rail.lights .inner {
-    padding-top: 32px;
-    --logo-top: 32px;
   }
 
   .logo {

@@ -14,7 +14,7 @@ export type ViewInfo = { id: string; title: string; closable: boolean };
 
 export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; views: ViewInfo[]; view: string };
 
-export type RecentInfo = { dir: string; name: string; framework: string; at: number };
+export type RecentInfo = { dir: string; name: string; framework: string; at: number; exists: boolean };
 
 export type Preferences = { editorPort: number; reopenOnLaunch: boolean; automaticUpdates: boolean; cloud: boolean };
 
@@ -118,6 +118,7 @@ export enum Channel {
   DeskSummary = 'desk-summary',
   TakeAsks = 'take-asks',
   QueueAsk = 'queue-ask',
+  ForgetRecent = 'forget-recent',
   ShowRoute = 'show-route',
   NewAppSwitch = 'new-app-switch'
 }

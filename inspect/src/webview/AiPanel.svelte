@@ -83,7 +83,8 @@
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
-  import { lineOf, loadDismissed, saveDismissed } from './upgrade-line';
+  import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
+
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
@@ -385,7 +386,8 @@
     const closing = (run: () => void) => () => ((more = false), run());
     const picks = (config: NonNullable<typeof menuModel>): MenuRow[] => config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === config.current, run: closing(() => setConfig(config.id, one.id)) }));
     const earlyPicks: MenuRow[] = plain.map((one) => ({ kind: RowKind.Pick, id: `early-${one.id}`, label: one.name, on: store.agent ? early[store.agent] === one.id : false, run: closing(() => store.agent && (early = { ...early, [store.agent]: one.id })) }));
-    const modelPicks: MenuRow[] = menuModel ? picks(menuModel) : earlyPicks;
+    const upgrade: MenuRow[] = upgradeLine?.action === LineAction.Switch ? [{ kind: RowKind.Action, id: 'upgrade', label: `${upgradeLine.text.replace(/ ·$/, '')} · switch`, run: closing(() => tohost({ kind: ToHost.AiUpgradeSwitch })) }] : [];
+    const modelPicks: MenuRow[] = [...upgrade, ...(menuModel ? picks(menuModel) : earlyPicks)];
     const effortPicks: MenuRow[] = menuEffort ? [{ kind: RowKind.Head, id: 'thinking-head', label: 'thinking' }, ...picks(menuEffort)] : [];
     const waiting: MenuRow[] = model
       ? []
@@ -885,7 +887,7 @@
         {#if phone}
           <div class="empty-core">
             <FeegoMark size={96} life={Life.Alive} />
-            <p>{PHONE_ASK_LINE}</p>
+            {#if !feegoMenu}<p>{PHONE_ASK_LINE}</p>{/if}
           </div>
           {#if ready && !feegoMenu}
             <div class="suggestions chips">{#each phoneAsks(chip) as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
@@ -1042,7 +1044,7 @@
   {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
   {#if !phone}<BackgroundIndicator placement={Placement.Chat} />{/if}
-  {#if upgradeLine}
+  {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
       <span class="upgrade-text">{upgradeLine.text}</span>
       {#if upgradeLine.action}<button type="button" class="upgrade-action" data-testid="ai-upgrade-action" onclick={() => tohost({ kind: ToHost.AiUpgradeSwitch })}>{upgradeLine.action}</button>{/if}
@@ -1284,7 +1286,7 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || files.length || pictures.length)}<div class="attached">{@render attached()}</div>{/if}
-        <button type="button" class="face" class:open={more} aria-label={PHONE_ADD_LABEL} aria-expanded={more} data-testid="ai-more" onclick={() => (more = !more)}><FeegoMark size={44} life={Life.Alive} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span></button>
+        <button type="button" class="face" class:open={more} aria-label={PHONE_ADD_LABEL} aria-expanded={more} data-testid="ai-more" onclick={() => (more = !more)}><FeegoMark size={44} life={Life.Alive} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</button>
         {@render field()}
         {@render submit()}
       </div>
@@ -2759,6 +2761,16 @@
     font-size: var(--ui-text-xs);
     white-space: nowrap;
     cursor: pointer;
+  }
+
+  .upgrade-dot {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ui-orange);
   }
 
   .upgrade {

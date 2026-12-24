@@ -44,8 +44,20 @@
     background: var(--chat-surface);
   }
 
-  .chat-column > :global(.ai) {
+  .chat-column > :global(.ai),
+  .pane > :global(.ai) {
     flex: 1;
     min-height: 0;
+  }
+
+  .pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .pane[hidden] {
+    display: none;
   }
 </style>

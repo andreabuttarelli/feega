@@ -48,7 +48,7 @@ import { diskTree } from './app-tree';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
-import { CHAT_LIGHTS, CHAT_ROW_HEIGHT, chatChrome, platformRow } from './platform';
+import { CHAT_LIGHTS, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
@@ -137,7 +137,7 @@ app.whenReady().then(() => {
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true }
   });
 
-  const fullScreen = syncFullScreen(window, () => publish());
+  const fullScreen = syncFullScreen(window, () => (tabs.relayout(), publish()));
   let node: NodeState = { status: NodeStatus.Checking, message: '' };
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
@@ -164,7 +164,7 @@ app.whenReady().then(() => {
     github,
     signingIn: account.waiting(),
     skipped: settings.get().skipped,
-    recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir) })),
+    recents: settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), exists: existsSync(dir) })),
     home: homeRows({ recents: recentsWithRepo(), projects: accountProjects, now: Date.now() }),
     preferences: settings.get().preferences,
     update: updates.info(),
@@ -231,7 +231,7 @@ app.whenReady().then(() => {
     quit: () => app.quit()
   });
   const tabs = tabHost(window, publish, pids, {
-    top: () => (chatNow() ? 0 : CHROME_HEIGHT),
+    top: () => (chatNow() ? chatTop(process.platform, fullScreen.on()) : CHROME_HEIGHT),
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
     closed: (id) => (alerts.closed(id), dock.closed(id)),
@@ -512,6 +512,10 @@ app.whenReady().then(() => {
     id && queuedAsks.delete(id);
 
     return asks;
+  });
+  ipcMain.handle(Channel.ForgetRecent, (_event, dir: string) => {
+    settings.forget(dir);
+    publish();
   });
   ipcMain.handle(Channel.QueueAsk, (_event, id: string, text: string) => {
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
