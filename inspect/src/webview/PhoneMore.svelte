@@ -1,11 +1,12 @@
 <script lang="ts">
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { Snippet } from 'svelte';
+  import { StructureOp } from '@feega/live-edit/structure';
   import type { Palette, Pick } from '../messages';
-  import type { Row } from './controls';
-  import PhoneLink from './PhoneLink.svelte';
+  import type { Row, Section } from './controls';
   import PhoneRows from './PhoneRows.svelte';
-  import { FOLD_ROWS, Fold, LIMIT_ROWS, colourRowOf, foldsOf, type Kind } from './phone-element';
+  import { SECTION_TITLE, foldsOf, type Kind } from './phone-element';
+  import { roleOf } from './roles';
 
   type Props = {
     pick: Pick;
@@ -14,55 +15,52 @@
     advanced: Snippet;
     onpreview: (row: Row, value: string) => void;
     onchange: (row: Row, value: string, token?: string) => void;
+    onstructure: (op: StructureOp) => void;
   };
 
-  let { pick, palette, kind, advanced, onpreview, onchange }: Props = $props();
+  let { pick, palette, kind, advanced, onpreview, onchange, onstructure }: Props = $props();
 
-  const ALL = 'all';
-  const TITLE: Record<Fold | typeof ALL, string> = {
-    [Fold.Size]: 'size',
-    [Fold.Space]: 'space',
-    [Fold.Text]: 'text',
-    [Fold.Colour]: 'colour',
-    [Fold.Background]: 'background',
-    [Fold.Border]: 'border',
-    [Fold.Effects]: 'effects',
-    [Fold.Link]: 'link',
-    [ALL]: 'all settings, for experts'
-  };
+  enum Own {
+    Structure = 'structure',
+    All = 'all'
+  }
 
-  let open = $state<Fold | typeof ALL | null>(null);
-  let limits = $state(false);
+  const STRUCTURE = [
+    { op: StructureOp.Wrap, label: 'put in a box' },
+    { op: StructureOp.Unwrap, label: 'take out of its box' }
+  ];
 
-  const folds = $derived(foldsOf(kind));
-  const namesOf = (fold: Fold) => (fold === Fold.Colour ? [colourRowOf(kind)] : fold === Fold.Background ? ['fill'] : FOLD_ROWS[fold]);
-  const toggle = (fold: Fold | typeof ALL) => (open = open === fold ? null : fold);
+  let open = $state<Section | Own | null>(null);
+
+  const folds = $derived(foldsOf(kind, roleOf({ tag: pick.tag, ownText: pick.ownText, elements: pick.elements, display: pick.styles.display ?? '', inlineText: pick.inlineText })));
+  const toggle = (fold: Section | Own) => (open = open === fold ? null : fold);
 </script>
 
+{#snippet fold(id: Section | Own, title: string, content: Snippet)}
+  <section class="fold" class:expert={id === Own.All} data-fold={id}>
+    <button type="button" class="head" aria-expanded={open === id} data-testid={`phone-fold-${id}`} onclick={() => toggle(id)}>
+      <span>{title}</span>
+      <ChevronDown size={20} class={open === id ? 'up' : ''} />
+    </button>
+    {#if open === id}<div class="content">{@render content()}</div>{/if}
+  </section>
+{/snippet}
+
+{#snippet structure()}
+  <div class="actions">
+    {#each STRUCTURE as { op, label } (op)}
+      <button type="button" class="action" data-testid={`phone-structure-${op}`} onclick={() => onstructure(op)}>{label}</button>
+    {/each}
+  </div>
+{/snippet}
+
 <div class="folds" data-testid="phone-more-folds">
-  {#each [...folds, ALL] as fold (fold)}
-    <section class="fold" class:expert={fold === ALL} data-fold={fold}>
-      <button type="button" class="head" aria-expanded={open === fold} data-testid={`phone-fold-${fold}`} onclick={() => toggle(fold)}>
-        <span>{TITLE[fold]}</span>
-        <ChevronDown size={20} class={open === fold ? 'up' : ''} />
-      </button>
-      {#if open === fold}
-        <div class="content">
-          {#if fold === ALL}
-            {@render advanced()}
-          {:else if fold === Fold.Link}
-            <PhoneLink {pick} />
-          {:else}
-            <PhoneRows {pick} {palette} names={namesOf(fold)} {onpreview} {onchange} />
-            {#if fold === Fold.Size}
-              <button type="button" class="more" aria-expanded={limits} data-testid="phone-limits" onclick={() => (limits = !limits)}>{limits ? 'less' : 'more'}</button>
-              {#if limits}<PhoneRows {pick} {palette} names={LIMIT_ROWS} {onpreview} {onchange} />{/if}
-            {/if}
-          {/if}
-        </div>
-      {/if}
-    </section>
+  {#each folds as { section, names } (section)}
+    {#snippet rows()}<PhoneRows {pick} {palette} {names} {onpreview} {onchange} />{/snippet}
+    {@render fold(section, SECTION_TITLE[section] ?? section.toLowerCase(), rows)}
   {/each}
+  {@render fold(Own.Structure, 'boxes', structure)}
+  {@render fold(Own.All, 'all settings, for experts', advanced)}
 </div>
 
 <style>
@@ -107,8 +105,13 @@
     padding: 4px 0 18px;
   }
 
-  .more {
-    align-self: flex-start;
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .action {
     min-height: 48px;
     padding: 0 18px;
     border: 0;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Detent, Fold, Kind, Tile, centerFor, pageName, sideRows, colourRowOf, detentAfter, foldsOf, kindOf, keyboardInset, nameOf, scrollFor, tilesOf } from './phone-element';
+import { ROWS, Section } from './controls';
+import { Detent, Kind, Tile, centerFor, pageName, eachOf, colourRowOf, detentAfter, foldsOf, kindOf, keyboardInset, nameOf, rowsOf, scrollFor, tilesOf } from './phone-element';
+import { Role, sectionsOf } from './roles';
 
 const facts = (tag: string, ownText = false, elements = 0, display = 'block') => ({ tag, ownText, elements, display, inlineText: false });
 
@@ -22,12 +24,16 @@ describe('kindOf', () => {
 });
 
 describe('tilesOf', () => {
-  it('a button gets colour, text, size, space and corners', () => {
-    expect(tilesOf(Kind.Button)).toEqual([Tile.Colour, Tile.Text, Tile.Size, Tile.Space, Tile.Corners]);
+  it('always ends with more, in two rows that fit the width', () => {
+    Object.values(Kind).forEach((kind) => {
+      expect(tilesOf(kind).at(-1)).toBe(Tile.More);
+      expect(tilesOf(kind).length).toBeLessThanOrEqual(8);
+    });
   });
 
-  it('plain text does not offer corners', () => {
-    expect(tilesOf(Kind.Text)).not.toContain(Tile.Corners);
+  it('a button keeps its text colour beside its text', () => {
+    expect(rowsOf(Tile.Text, Kind.Button)[0]).toBe('color');
+    expect(rowsOf(Tile.Text, Kind.Heading)).not.toContain('color');
   });
 
   it('an image offers the image itself and a link has its address', () => {
@@ -114,13 +120,19 @@ describe('centerFor', () => {
 });
 
 describe('foldsOf', () => {
-  it('names the groups in plain words, size first', () => {
-    expect(foldsOf(Kind.Button)).toEqual([Fold.Size, Fold.Space, Fold.Text, Fold.Background, Fold.Border, Fold.Effects]);
+  const ROLE: Record<Kind, Role> = { [Kind.Heading]: Role.Text, [Kind.Text]: Role.Text, [Kind.Button]: Role.Text, [Kind.Link]: Role.Text, [Kind.Image]: Role.Media, [Kind.Icon]: Role.Icon, [Kind.Field]: Role.Input, [Kind.List]: Role.Container, [Kind.Box]: Role.Container };
+  const NOT_A_ROW = ['font-family', 'fill-image'];
+
+  it.each(Object.values(Kind))('leaves no option of the desktop bar out for a %s', (kind) => {
+    const role = ROLE[kind];
+    const wanted = ROWS.filter((row) => sectionsOf(role).includes(row.section) && !row.hidden && !row.group && !NOT_A_ROW.includes(row.name)).map((row) => row.name);
+    const offered = [colourRowOf(kind), ...tilesOf(kind).flatMap((tile) => rowsOf(tile, kind)), ...foldsOf(kind, role).flatMap((fold) => fold.names)];
+
+    expect(wanted.filter((name) => !offered.includes(name))).toEqual([]);
   });
 
-  it('an image has no text and a link has its address', () => {
-    expect(foldsOf(Kind.Image)).not.toContain(Fold.Text);
-    expect(foldsOf(Kind.Link)).toContain(Fold.Link);
+  it('does not repeat what a tile already has', () => {
+    expect(foldsOf(Kind.Heading, Role.Text).map((fold) => fold.section)).not.toContain(Section.Size);
   });
 });
 
@@ -132,12 +144,13 @@ describe('pageName', () => {
   });
 });
 
-describe('sideRows', () => {
+describe('eachOf', () => {
   it('keeps the linked padding until each side is asked for', () => {
-    expect(sideRows(['padding-all', 'gap'], false)).toEqual(['padding-all', 'gap']);
+    expect(eachOf('padding-all', false)).toEqual(['padding-all']);
   });
 
-  it('swaps the linked padding for the four sides', () => {
-    expect(sideRows(['padding-all', 'gap'], true)).toEqual(['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'gap']);
+  it('swaps the linked padding for the four sides, and leaves the rest', () => {
+    expect(eachOf('padding-all', true)).toEqual(['padding-top', 'padding-right', 'padding-bottom', 'padding-left']);
+    expect(eachOf('gap', true)).toEqual(['gap']);
   });
 });
