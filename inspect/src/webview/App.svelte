@@ -1502,7 +1502,7 @@ import { canvasSurface } from './canvas-surface';
   const slugList = (tab: WorkTab): TabList | null => {
     const row = patternOf(tab.arg);
 
-    return row ? { name: slugPrefixOf(row.route) || row.route, items: row.examples.map((example) => ({ key: example.path, label: example.label })), typed: true, extra: null } : null;
+    return row ? { name: slugPrefixOf(row.route) || row.route, items: row.examples.map((example) => ({ key: localized(example.path, tab.locale ?? localeNow ?? undefined).path, label: example.label })), typed: true, extra: null } : null;
   };
 
   const ownList = (): TabList => ({
@@ -1550,10 +1550,16 @@ import { canvasSurface } from './canvas-surface';
     workTab = tab.id;
     (tab.id === splitTab || TABS[tab.kind].view) && (splitTab = null);
     pickSideTab(tab.kind);
-    tab.kind === SideTab.Page && tab.arg && workOpen(tab.arg);
+    tab.kind === SideTab.Page && tab.arg && workOpenIn(tab);
     tab.kind === SideTab.Boards && openBoard(tab.arg);
     const own = tab.kind === SideTab.Data && tab.arg ? viewOfKey(tab.arg) : null;
     own && pickData(own);
+  }
+
+  function workOpenIn(tab: WorkTab) {
+    const at = localized(tab.arg!, tab.locale);
+    at.cookie && bridge.setCookie(at.cookie.name, at.cookie.value);
+    workOpen(at.path);
   }
 
   async function openWork(kind: SideTab, entry: TabEntry | null) {
@@ -1635,7 +1641,7 @@ import { canvasSurface } from './canvas-surface';
     const param = row ? paramsOf(row.route)[0]?.name : undefined;
     const typed = how === TabPick.Typed && row && param ? (fillRoute(row.route, { [param]: key }) ?? key) : key;
     const made = key === NEW_BOARD ? await newBoard() : null;
-    const arg = made ?? typed;
+    const arg = made ?? (tab.kind === SideTab.Page ? localized(typed, tab.locale).path : typed);
     const found = tabLists(tab)?.items.find((one) => one.key === arg);
     const title = tab.kind === SideTab.Page ? tabTitleOf(arg) : (found?.label ?? (made ? (boardOf(made)?.title ?? 'board') : tab.title));
     if (how === TabPick.New) {
@@ -5000,12 +5006,25 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const target = switchTo({ current: new URL(route, 'http://site.local').toString(), locale: code, locales: localeInfo.locales, defaultLocale: localeInfo.defaultLocale, route: localeInfo.route });
+    workTabs = workTabs.map((tab) => (tab.id === workTab && tab.kind === SideTab.Page ? { ...tab, locale: code } : tab));
     if (target.cookie) {
       bridge.setCookie(target.cookie.name, target.cookie.value);
       return;
     }
     const next = new URL(target.url);
     localeInfo.route.routing === Routing.Subdomain ? showToast('This site switches language by domain. Open that domain to see it') : go(next.pathname + next.search);
+  }
+
+  const localeNow = $derived(localeCodes.length > 1 ? (localeInfo?.active ?? localeInfo?.defaultLocale ?? localeCodes[0]) : null);
+
+  function localized(path: string, code: string | undefined): { path: string; cookie: { name: string; value: string } | null } {
+    if (!code || !localeInfo) {
+      return { path, cookie: null };
+    }
+    const target = switchTo({ current: new URL(path, 'http://site.local').toString(), locale: code, locales: localeInfo.locales, defaultLocale: localeInfo.defaultLocale, route: localeInfo.route });
+    const next = new URL(target.url);
+
+    return { path: localeInfo.route.routing === Routing.Subdomain ? path : next.pathname + next.search, cookie: target.cookie ?? null };
   }
 
   function translate(value: string) {
@@ -5283,7 +5302,7 @@ import { canvasSurface } from './canvas-surface';
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
       { kind: RowKind.Toggle, id: 'badges', label: 'problem badges', on: badgeVisibility === BadgeVisibility.Shown, set: toggleBadges },
       { kind: RowKind.Few, id: 'theme', label: 'theme', value: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : Scheme.Device, options: SCHEME_CHOICES, set: (value) => switchScheme(value as Scheme) },
-      ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeInfo?.active ?? localeInfo?.defaultLocale ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
+      ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeNow ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
     ]
   ]);
 
@@ -5329,7 +5348,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     playBar.chat = chatLayout;
     playBar.locales = localeCodes;
-    playBar.active = localeInfo?.active ?? localeInfo?.defaultLocale ?? null;
+    playBar.active = localeNow;
     playBar.pick = pickLocale;
     playBar.browser = openInBrowser;
   });
@@ -6713,7 +6732,7 @@ import { canvasSurface } from './canvas-surface';
       <button type="button" class="open-external" title="Open in a browser" aria-label="Open in a browser" data-testid="open-in-browser" onclick={openInBrowser}><ExternalLink size={13} /></button>
     </form>
     {/if}
-    {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
+    {#if localeNow && localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
     <div class="tb-optional">
     {#if !hides(Part.DeviceSize) && pageViewShown}<PageModeSwitch mode={pageView.mode} device={pageView.device} custom={pageView.custom} area={pageView.area} onmode={(next) => (pageView.mode = next)} ondevice={(next) => (pageView.device = next)} onwidth={(w) => ((pageView.custom = snapped(w)), (pageView.device = Size.Custom))} />{/if}
     {#if !hides(Part.DeviceSize) && !pageViewShown}<DeviceBar {size} {fit} onsize={shown === ViewKind.PagesCanvas ? focusDevice : pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
@@ -6823,7 +6842,7 @@ import { canvasSurface } from './canvas-surface';
       </div>
     {/if}
     {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
-    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeCodes.length > 1 ? (localeInfo?.active ?? localeInfo?.defaultLocale ?? '--') : null} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
+    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
     {#if chatLayout && SplitView}
       <div class="split-pane" data-testid="split-pane">
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
@@ -7184,7 +7203,7 @@ import { canvasSurface } from './canvas-surface';
     <div class="cms-main" data-testid="cms-main">
       <div class="cms-bar">
         <span class="spacer"></span>
-        {#if localeInfo}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
+        {#if localeNow && localeInfo}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
         {#if role !== Role.Client}<button type="button" class="chip" data-testid="invite-client" onclick={() => (inviteOpen = true)}>Invite client</button>{/if}
         <button type="button" class="chip" class:on={changesOpen} aria-expanded={changesOpen} data-testid="changes-toggle" onclick={() => (changesOpen = !changesOpen)}>Changes{#if changeCount}<span class="chip-count">{changeCount}</span>{/if}</button>
         {#if contentState?.team}<ScheduleBox disabled={(contentState?.changed.length ?? 0) === 0} onschedule={(runAt) => toHost({ kind: ToHost.ContentSchedule, runAt })} />{/if}

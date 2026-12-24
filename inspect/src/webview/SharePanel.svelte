@@ -250,8 +250,6 @@
         {:else if live && share?.url}
           <button type="button" class="main" data-testid="share-copy" onclick={copyLink}>{copied === CopyState.Copied ? 'copied' : 'copy the link'}</button>
           {#if !sheet && systemShare}<button type="button" class="soft" data-testid="share-native" onclick={systemSend}>share</button>{/if}
-        {:else}
-          <p class="line" data-testid="share-off-line">{SWITCH_WORDS.off}</p>
         {/if}
       </section>
 
@@ -272,7 +270,7 @@
             <p class="line" data-testid="share-rights">{rights[0]}</p>
           {/if}
           <div class="invite">
-            <input type="text" bind:value={emails} placeholder="emails, separated by comma or space" aria-label="Emails" autocomplete="off" spellcheck="false" data-testid="share-emails" onkeydown={(event) => event.key === 'Enter' && send()} />
+            <input type="text" bind:value={emails} placeholder="emails, comma or space" aria-label="Emails" autocomplete="off" spellcheck="false" data-testid="share-emails" onkeydown={(event) => event.key === 'Enter' && send()} />
             <button type="button" class="main small" disabled={!canSend} data-testid="share-invite" onclick={send}>invite</button>
           </div>
           <p class="line" data-testid="share-invite-note">invited people join your team with this right</p>
@@ -360,7 +358,7 @@
     --ui-blue: #1f5eff;
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: 2000;
     font-family: 'Feega Layout', system-ui, sans-serif;
     font-size: 16px;
     text-transform: lowercase;
@@ -385,6 +383,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    box-sizing: border-box;
     width: 380px;
     max-height: calc(100vh - 64px);
     overflow-y: auto;
