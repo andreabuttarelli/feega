@@ -10,6 +10,7 @@ import { carrySession, type CarryView } from './carry-session';
 import { execGit } from './review-link';
 
 const TUESDAY = Date.UTC(2026, 11, 22, 12, 0, 0);
+const SETTLE_TRIES = 500;
 const repos: RealRepo[] = [];
 
 afterEach(() => repos.splice(0).forEach((repo) => repo.discard()));
@@ -27,9 +28,10 @@ function world(options: { enabled?: boolean; newer?: (base: string) => NewerWire
   };
   const session = carrySession({ api, enabled: () => enabled, launcher: repo.dir, workspace: () => repo.dir, projectId: () => 'p1', git: execGit, post: (view) => views.push(view) });
   const latest = () => views[views.length - 1];
+  const ready = () => (options.newer ? latest()?.offer : latest());
   const settle = async () => {
     session.start();
-    for (let tries = 0; !latest() && tries < 100; tries++) {
+    for (let tries = 0; !ready() && tries < SETTLE_TRIES; tries++) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
