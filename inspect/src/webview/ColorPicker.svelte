@@ -6,9 +6,9 @@
   import { liveColour } from './colour-live';
   import { tokenPick } from './colour-theme';
 
-  type Props = { value: string; palette: Palette; onchange: (pick: ColourPick) => void; onpreview?: (css: string) => void; onsave?: (name: string, css: string) => void };
+  type Props = { value: string; palette: Palette; title?: string; onchange: (pick: ColourPick) => void; onpreview?: (css: string) => void; onsave?: (name: string, css: string) => void };
 
-  let { value, palette, onchange, onpreview = () => undefined, onsave }: Props = $props();
+  let { value, palette, title = '', onchange, onpreview = () => undefined, onsave }: Props = $props();
 
   const KEY_STEP = 0.01;
   const HUE_STEP = 2;
@@ -88,6 +88,7 @@
 </script>
 
 <div class="picker" data-testid="colour-picker">
+  {#if title}<p class="changing" data-testid="colour-changing">{title}</p>{/if}
   {#if palette.tokens.length}
     <div class="group">
       <span class="group-title">Project</span>
@@ -161,6 +162,13 @@
     flex-direction: column;
     gap: 8px;
     width: 224px;
+  }
+
+  .changing {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
   }
 
   .square {

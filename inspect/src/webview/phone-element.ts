@@ -120,7 +120,7 @@ const TILE_ROWS: Record<Tile, string[]> = {
 export const rowsOf = (tile: Tile, kind: Kind): string[] => (tile === Tile.Text && COLOUR_ROW[kind] !== 'color' ? ['color', ...TILE_ROWS[tile]] : TILE_ROWS[tile]);
 
 export const TILE_LABEL: Record<Tile, string> = {
-  [Tile.Colour]: 'colour',
+  [Tile.Colour]: 'text colour',
   [Tile.Text]: 'text',
   [Tile.Size]: 'size',
   [Tile.Space]: 'space',
@@ -253,8 +253,8 @@ export const ROW_LABEL: Record<string, string> = {
   radius: 'corners',
   opacity: 'opacity',
   color: 'text colour',
-  fill: 'colour',
-  'icon-colour': 'colour',
+  fill: 'background',
+  'icon-colour': 'icon colour',
   shadow: 'shadow',
   'text-shadow': 'text shadow',
   'text-transform': 'capitals',
@@ -274,6 +274,14 @@ export const ROW_LABEL: Record<string, string> = {
 };
 
 export const labelOf = (row: Row) => ROW_LABEL[row.name] ?? row.label.toLowerCase();
+
+export const tileLabelOf = (tile: Tile, kind: Kind): string => {
+  if (tile !== Tile.Colour) {
+    return TILE_LABEL[tile];
+  }
+
+  return labelOf(ROWS.find((row) => row.name === colourRowOf(kind))!);
+};
 
 const CHOICE_LABEL: Record<string, Record<string, string>> = {
   'font-weight': { '300': 'light', '400': 'regular', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extra bold' },

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Palette, Pick } from '../messages';
   import ColorPicker from './ColorPicker.svelte';
+  import { colourTitle } from './fill-titles';
   import { ROWS, Control, type NumberRow, type Row } from './controls';
   import Field from './Field.svelte';
   import X from '@lucide/svelte/icons/x';
@@ -71,7 +72,7 @@
         <span class="dot" style:background={now || undefined}></span>
       </button>
       {#if colourOpen === row.name}
-        <div class="picker"><ColorPicker value={now} {palette} onchange={(p) => (onpreview(row, p.css), onchange(row, p.css, p.token))} onpreview={(css) => onpreview(row, css)} /></div>
+        <div class="picker"><ColorPicker value={now} {palette} title={colourTitle(row.name)} onchange={(p) => (onpreview(row, p.css), onchange(row, p.css, p.token))} onpreview={(css) => onpreview(row, css)} /></div>
       {/if}
     </div>
   {:else if row.control === Control.Shadows}

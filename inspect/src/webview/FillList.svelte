@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { untrack, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
   import Eye from '@lucide/svelte/icons/eye';
@@ -13,6 +14,7 @@
   import { FillScope, fillTitle } from './fill-titles';
   import { Section } from './controls';
   import ColorPicker from './ColorPicker.svelte';
+  import { tokenNamed } from './colour-theme';
   import ColourSwatch from './ColourSwatch.svelte';
   import type { Palette } from '../messages';
 
@@ -133,8 +135,8 @@
           <span class="swatch" style={`background: ${layerCss(fill)}`}></span>
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content class="fill-popover" side="left" sideOffset={8} collisionPadding={8}>
-            <header class="pop-head"><span>Fill</span></header>
+          <Popover.Content class="fill-popover" {...beside()} sideOffset={8} collisionPadding={8}>
+            <header class="pop-head"><span>{fillTitle(scope)}</span></header>
             <select value={fill.kind} aria-label="Fill type" onchange={(e) => replace(i, newFill(e.currentTarget.value as FillKind))}>
               {#each KINDS as k (k.kind)}<option value={k.kind}>{k.label}</option>{/each}
             </select>
@@ -182,7 +184,9 @@
         </Popover.Portal>
       </Popover.Root>
       {#if fill.kind === FillKind.Solid}
+        {@const named = tokenNamed(fill.colour, palette.tokens)}
         <input type="text" class="hex" value={hexOf(fill.colour)} aria-label="Fill hex" onchange={(e) => commitTyped(e.currentTarget, (css) => replace(i, { ...fill, colour: css }))} />
+        {#if named}<span class="token-name" data-testid="token-name" title={named.value}>{named.name.replace(/^--(color-)?/, '')}</span>{/if}
       {:else}
         <span class="hex">{valueOf(fill)}</span>
       {/if}
@@ -218,6 +222,16 @@
     border: 0;
     background: none;
     cursor: pointer;
+  }
+
+  .token-name {
+    flex: none;
+    max-width: 40%;
+    overflow: hidden;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .swatch {
