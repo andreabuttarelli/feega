@@ -94,9 +94,9 @@ export type DetachAsk = { at: string; usage: string; which: Which };
 
 export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: number }[]; wrap?: WrapTag } & HandoffAsk;
 
-export const NOTHING_WRITTEN = 'Nothing was written to the source';
+export const ALREADY_SET = 'Already set';
 
-export type Written = { ok: true; path: string; written: string; note?: string; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
+export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
 export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
 
@@ -243,7 +243,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return next;
   };
 
-  const unwritten = (out: Written): Written => (out.ok && !out.touched?.length && !out.created ? { ok: false, reason: NOTHING_WRITTEN } : out);
+  const unwritten = (out: Written): Written => (out.ok && !out.touched?.length && !out.created ? { ...out, unchanged: true, note: ALREADY_SET } : out);
 
   async function writtenAll(changes: FileChange[], token: string, note?: string, mode = Commit.Write, kind = Kind.Edit, deleted: string[] = []): Promise<Written> {
     const step: Step = [];
