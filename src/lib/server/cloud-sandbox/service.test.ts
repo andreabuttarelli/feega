@@ -1515,6 +1515,30 @@ describe('reopening a stopped machine that kept its disk', () => {
   });
 });
 
+describe('stopping a machine that does not answer', () => {
+  const silent = async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    world.provider.run = async () => Promise.reject(new Error('no answer'));
+    world.deps.saveOut = async () => false;
+
+    return { ...world, row: (await world.store.byProject(PROJECT))! };
+  };
+
+  it('is refused to a person while the work may be on it', async () => {
+    const { deps, row } = await silent();
+
+    expect(await stopSandbox(deps, row, StopCause.User)).toBe(StopResult.Unsaved);
+  });
+
+  it('goes through when it was held long enough', async () => {
+    const { deps, provider, row } = await silent();
+
+    expect(await stopSandbox(deps, row, StopCause.Forced)).toBe(StopResult.Stopped);
+    expect(provider.boxes.get(row.providerName)!.state).toBe(RunState.Stopped);
+  });
+});
+
 const LIVE_STATES = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting, SandboxState.Running, SandboxState.Warning, SandboxState.Stopping];
 
 describe.each(LIVE_STATES)('stopping a machine whose row says %s', (state) => {

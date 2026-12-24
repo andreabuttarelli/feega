@@ -12,6 +12,11 @@ export type Missing = { present: number };
 
 export type Collected = { changes: Change[]; tooBig: TooBig[]; missing?: Missing };
 
+export enum Few {
+  Doubted = 'doubted',
+  Meant = 'meant'
+}
+
 export class NotFetched extends Error {
   constructor() {
     super('the files of this machine were not fetched yet');
@@ -94,16 +99,16 @@ async function contentOf(run: Run, sha: string): Promise<string> {
   }
 }
 
-function missingOf(present: number, base: BaseEntry[]): Missing | null {
+function missingOf(present: number, base: BaseEntry[], few: Few): Missing | null {
   const expected = base.filter((entry) => !isOnMachine(entry.path)).length;
-  const gone = expected > 0 && (present === 0 || (expected >= FEW_FILES && present * 2 < expected));
+  const gone = expected > 0 && (present === 0 || (few === Few.Doubted && expected >= FEW_FILES && present * 2 < expected));
 
   return gone ? { present } : null;
 }
 
-export async function collectChanges(run: Run, base: BaseEntry[]): Promise<Collected> {
+export async function collectChanges(run: Run, base: BaseEntry[], few = Few.Doubted): Promise<Collected> {
   const inBox = (await listAll(run)).filter((entry) => entry.mode !== SUBMODULE);
-  const missing = missingOf(inBox.length, base);
+  const missing = missingOf(inBox.length, base, few);
   if (missing) {
     return { changes: [], tooBig: [], missing };
   }

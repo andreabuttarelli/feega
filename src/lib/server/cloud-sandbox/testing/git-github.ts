@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import type { BaseEntry } from '../collect';
 import type { GithubSave } from '../github-write';
 import type { Entry } from '../save-out';
+import { Visibility } from '../visibility';
 
 const AUTHOR = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 const NO_SHA = '0'.repeat(40);
@@ -69,6 +70,7 @@ export function gitGithub(): GitHub {
     commit: async (_repo, made) => text(['commit-tree', made.tree, '-p', made.parent, '-m', made.message]),
     moveRef: async (_repo, ref, sha) => void git(['update-ref', ref, sha]),
     defaultBranch: async () => TRUNK,
+    visibility: async () => Visibility.Private,
     createRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
     updateRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
     isMerged: refused,

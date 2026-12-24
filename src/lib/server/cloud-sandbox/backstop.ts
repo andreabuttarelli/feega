@@ -1,10 +1,11 @@
-import { Urgency, Verdict, emptySaved } from './autosave';
+import { Urgency, Verdict, emptySaved, fewOf } from './autosave';
+import { Few } from './collect';
 import { autosaveMachine } from './autosave-all';
 import { copyOut, type CopyStore } from './copy';
 import { filesFetched } from './files-fetched';
 import type { SandboxRow } from './ledger-db';
-import { SaveOutcome } from './save-out';
-import { Visibility, WipPlace, wipPlaceOf } from './visibility';
+import { SaveOutcome, type NotSaved } from './save-out';
+import { WipPlace, visibilityOf, wipPlaceOf } from './visibility';
 import { Pull, keptOf, saveRow, type SaveDeps } from './save-row';
 
 export const OVERRUN_LIMIT_MS = 6 * 60 * 60 * 1000;
@@ -22,6 +23,8 @@ export enum Alert {
   NotSaved = 'not-saved',
   Lost = 'lost'
 }
+
+const UNANSWERED: NotSaved = { outcome: SaveOutcome.Failed, message: 'The machine did not answer.' };
 
 export type BackstopDeps = SaveDeps & { copies?: CopyStore; alert?: (row: SandboxRow, kind: Alert) => Promise<void> };
 
@@ -47,7 +50,7 @@ async function copyOf(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
 
   const run = async (script: string) => (await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', script] })).stdout;
   const gh = row.baseSha ? await deps.github?.(row.orgId).catch(() => null) : null;
-  const delta = gh && row.baseSha ? { gh, repo: row.repo, baseSha: row.baseSha } : undefined;
+  const delta = gh && row.baseSha ? { gh, repo: row.repo, baseSha: row.baseSha, few: fewOf(await deps.saved.get(row.projectId), row.baseSha) } : undefined;
   const result = await copyOut({ run, store: deps.copies, orgId: row.orgId, projectId: row.projectId, nowMs: deps.nowMs(), delta });
   if (!result.ok) {
     return result.missing ? setAside(deps, row, run, result.missing.present) : false;
@@ -72,7 +75,7 @@ async function tell(deps: BackstopDeps, row: SandboxRow, kind: Alert): Promise<v
 async function staysPrivate(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
   const gh = await deps.github?.(row.orgId).catch(() => null);
 
-  return gh ? wipPlaceOf((await gh.visibility?.(row.repo)) ?? Visibility.Private) === WipPlace.PrivateCopy : false;
+  return gh ? wipPlaceOf(await visibilityOf(gh, row.repo)) === WipPlace.PrivateCopy : false;
 }
 
 async function sentBy(deps: BackstopDeps, row: SandboxRow, verdict: Verdict | null): Promise<boolean> {
@@ -81,11 +84,20 @@ async function sentBy(deps: BackstopDeps, row: SandboxRow, verdict: Verdict | nu
   return verdict === Verdict.Save && saved?.autosave.failures === 0 && saved.lastError === null;
 }
 
-export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow): Promise<BackstopResult> {
+async function takeAsMeant(deps: BackstopDeps, row: SandboxRow): Promise<void> {
+  const previous = (await deps.saved!.get(row.projectId)) ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs());
+
+  await deps.saved!.put(row.projectId, { ...previous, fewMeantAt: row.baseSha, lastError: null, autosave: { ...previous.autosave, failures: 0, retryAtMs: 0 } });
+}
+
+export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow, few = Few.Doubted): Promise<BackstopResult> {
   if (!deps.saved || !row.baseSha) {
     return { stop: true, how: Backstop.Off };
   }
-  if (!(await filesFetched(deps.provider, row.providerName))) {
+  if (few === Few.Meant) {
+    await takeAsMeant(deps, row);
+  }
+  if (!(await filesFetched(deps.provider, row.providerName).catch(() => true))) {
     return { stop: true, how: Backstop.Nothing };
   }
 
@@ -94,7 +106,7 @@ export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow): Promise<B
   if (inPrivate && (await sentBy(deps, row, verdict))) {
     return { stop: true, how: Backstop.Copied };
   }
-  if (!inPrivate && keptOf(await saveRow(deps, row, Pull.Skip))) {
+  if (!inPrivate && keptOf(await saveRow(deps, row, Pull.Skip).catch((): NotSaved => UNANSWERED))) {
     return { stop: true, how: Backstop.Saved };
   }
   if (await copyOf(deps, row)) {

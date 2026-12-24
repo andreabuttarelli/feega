@@ -1,8 +1,10 @@
+import { Visibility } from '../visibility';
 import { GithubRefusal, GithubRefused, type GithubWrite } from '../save-out';
 
 type Commit = { message: string; tree: string; parent: string };
 
 export type FakeGithub = GithubWrite & {
+  visibility: (repo: string) => Promise<Visibility>;
   blobs: Map<string, string>;
   trees: { base: string; entries: unknown[] }[];
   commits: Commit[];
@@ -26,6 +28,7 @@ export function fakeGithub(defaultBranch = 'main'): FakeGithub {
     forced: 0,
     refuse: {},
     protectedBranches: new Set(),
+    visibility: async () => Visibility.Private,
     defaultBranch: async () => defaultBranch,
     blob: async (_repo, base64) => {
       const sha = `blob${fake.blobs.size}`;

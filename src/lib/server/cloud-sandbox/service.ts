@@ -731,16 +731,15 @@ async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<
   return mode === SaveMode.Once || saved;
 }
 
+const MAYBE_CHANGED = 1;
+
 export async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
   try {
     const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
 
     return Number.parseInt(stdout.trim(), 10) || 0;
   } catch (error) {
-    if (error instanceof NotRunning) {
-      return 0;
-    }
-    throw error;
+    return error instanceof NotRunning ? 0 : MAYBE_CHANGED;
   }
 }
 

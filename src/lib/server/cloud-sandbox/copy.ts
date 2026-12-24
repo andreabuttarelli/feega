@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SavedWork } from './autosave';
 import { gzipSync } from 'node:zlib';
 import { APP_DIR, CopyKind, filesGuard } from './bootstrap';
-import { collectChanges, type Missing, type Run } from './collect';
+import { collectChanges, type Few, type Missing, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { pathspecExcludes } from './project-paths';
 import type { Change } from './save-out';
@@ -37,7 +37,7 @@ export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: n
 
 export type Delta = { base: string; files: { path: string; mode: string; base64: string }[]; deleted: string[] };
 
-export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number; delta?: { gh: GithubSave; repo: string; baseSha: string } };
+export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number; delta?: { gh: GithubSave; repo: string; baseSha: string; few?: Few } };
 
 const DELTA_SUFFIX = '.json.gz';
 const TREE_SUFFIX = '.tgz';
@@ -89,7 +89,7 @@ async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk 
     return null;
   }
 
-  const { changes, tooBig, missing } = await collectChanges(run, base);
+  const { changes, tooBig, missing } = await collectChanges(run, base, delta.few);
   if (missing) {
     return { ok: false, message: 'Most files are gone on the machine.', missing };
   }

@@ -440,7 +440,7 @@ export function appOf(output: string): AppStatus | null {
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
-export const filesGuard = (): string => `{ [ -f ${FILES_FILE} ] || [ -f ${MACHINE_MADE_FILE} ] || grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; }`;
+export const filesGuard = (): string => `{ [ -f ${FILES_FILE} ] || [ -f ${MACHINE_MADE_FILE} ] || grep -q '^boot: ${Step.Start}$' ${BOOT_LOG} 2>/dev/null || grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; }`;
 
 export const filesProbe = (): string => `${filesGuard()} || echo ${NOT_FETCHED}`;
 

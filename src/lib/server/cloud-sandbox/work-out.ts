@@ -1,4 +1,4 @@
-import { emptySaved, freshAutosave, type SavedStore, type SavedWork } from './autosave';
+import { emptySaved, fewOf, freshAutosave, type SavedStore, type SavedWork } from './autosave';
 import { collectChanges, MAX_FILE_BYTES, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSaved, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
@@ -46,7 +46,7 @@ export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
 async function workOut(ctx: WorkOutContext): Promise<SaveResult> {
   const { project, gh, store, run, nowMs } = ctx;
   const previous = await store.get(project.id);
-  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
   if (missing) {
     return notSaved(SaveOutcome.FilesMissing);
   }

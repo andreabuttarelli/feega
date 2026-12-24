@@ -1,12 +1,12 @@
 import { APP_DIR, NOT_FETCHED, filesGuard } from './bootstrap';
-import { collectChanges, type Run } from './collect';
+import { Few, collectChanges, type Run } from './collect';
 import type { Clash } from './clash';
 import { copyOut, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { AUTOSAVE_REF_PREFIX, GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
 import { pathspecExcludes } from './project-paths';
 import { holdBack, type Held } from './secrets';
-import { Visibility, WipPlace, wipPlaceOf } from './visibility';
+import { WipPlace, visibilityOf, wipPlaceOf, type Visibility } from './visibility';
 
 export const QUIET_MS = 60_000;
 export const MAX_GAP_MS = 300_000;
@@ -54,7 +54,10 @@ export type SavedWork = {
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
   aside?: { path: string; atMs: number } | null;
+  fewMeantAt?: string | null;
 };
+
+export const fewOf = (saved: SavedWork | null, baseSha: string): Few => (saved?.fewMeantAt === baseSha ? Few.Meant : Few.Doubted);
 
 export type SavedStore = {
   get: (projectId: string) => Promise<SavedWork | null>;
@@ -116,7 +119,7 @@ const stillClashing = (previous: SavedWork | null, sent: Change[]): Clash[] => (
 async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {
   const { gh, project, run, nowMs } = ctx;
   const ref = previous?.ref || `${AUTOSAVE_REF_PREFIX}${slugOf(project.name)}-${project.id.slice(0, 8)}`;
-  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
   if (missing) {
     throw new Error(SaveOutcome.FilesMissing);
   }
@@ -130,7 +133,7 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null, aside: previous?.aside ?? null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null, aside: previous?.aside ?? null, fewMeantAt: previous?.fewMeantAt ?? null };
 }
 
 async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<SavedWork> {
@@ -139,7 +142,7 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
     throw new Error('no private copy store');
   }
 
-  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, delta: { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha } });
+  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, delta: { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha, few: fewOf(base, project.baseSha) } });
   if (!made.ok) {
     throw new Error(made.missing ? SaveOutcome.FilesMissing : made.tooBig ? TOO_BIG_ERROR : made.message);
   }
@@ -151,9 +154,7 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
 }
 
 async function placeOf(ctx: TickContext): Promise<WipPlace> {
-  const visibility = (await ctx.gh.visibility?.(ctx.project.repo)) ?? Visibility.Private;
-
-  return (ctx.wip ?? wipPlaceOf)(visibility);
+  return (ctx.wip ?? wipPlaceOf)(await visibilityOf(ctx.gh, ctx.project.repo));
 }
 
 function errorOf(project: TickContext['project'], error: unknown): string {
