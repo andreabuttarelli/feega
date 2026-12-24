@@ -1587,6 +1587,10 @@ import { canvasSurface } from './canvas-surface';
       const open = workTabs.find((tab) => tab.kind === kind);
       open ? activateWork(open) : void openWork(kind, null);
     },
+    page: (route) => {
+      const open = workTabs.find((tab) => tab.kind === SideTab.Page && tab.arg === route);
+      open ? activateWork(open) : void openWork(SideTab.Page, { key: route, label: route });
+    },
     widen: () => toggleWide()
   });
 
