@@ -6408,6 +6408,7 @@ import { canvasSurface } from './canvas-surface';
     beginText();
     editing = true;
     pageFrame()?.focus();
+    bridge.mode(Mode.Design);
     bridge.editText(at.x, at.y);
   }
 
