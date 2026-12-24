@@ -11,7 +11,7 @@ const NOT_CONNECTED = false;
 export function cleaningOf({ saved, copies, github, mailer, creatorOf, nowMs }: CleaningDeps): Cleaning {
   return {
     all: () => saved.list(),
-    put: (projectId, value) => saved.put(projectId, value),
+    put: (projectId, value, seen) => saved.put(projectId, value, seen),
     copies,
     nowMs,
     isMerged: async (orgId, repo, sha) => {

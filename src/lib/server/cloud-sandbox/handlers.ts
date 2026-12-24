@@ -21,6 +21,7 @@ import { Few } from './collect';
 import { Pull, saveRow } from './save-row';
 import { SaveOutcome } from './save-out';
 import { chosenAppOf } from './bootstrap';
+import { change } from './saved-claim';
 import { settle } from './settled';
 import { Access, type AccessPort } from './write-access';
 import { checkWrite, markAsked, NO_WRITE, NO_WRITE_ASKED } from './write-check';
@@ -254,7 +255,8 @@ export async function copyHandler(call: Call, body: Record<string, unknown>): Pr
   }
 
   const url = await deps.copies.link(saved.copy.path);
-  await deps.saved.put(found.project.id, { ...saved, copy: { ...saved.copy, downloadedAtMs: deps.nowMs() } });
+  const copy = saved.copy;
+  await change(deps.saved, found.project.id, (now) => (now?.copy?.path === copy.path ? { ...now, copy: { ...now.copy, downloadedAtMs: deps.nowMs() } } : null));
 
   return json({ ok: true, url });
 }
