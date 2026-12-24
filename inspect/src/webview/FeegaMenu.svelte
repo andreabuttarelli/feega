@@ -155,7 +155,10 @@
                         {/if}
                       </label>
                     {/each}
-                  {#if onmemory}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-memory" onSelect={() => onmemory()}>Agent memory</DropdownMenu.Item>{/if}
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Sub>
+              {/each}
+            {#if onmemory}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-memory" onSelect={() => onmemory()}>Agent memory</DropdownMenu.Item>{/if}
             {#if onprojectsignin}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-project-sign-in" onSelect={() => onprojectsignin()}>Sign in to the project</DropdownMenu.Item>{/if}
           </DropdownMenu.SubContent>
         </DropdownMenu.Sub>
@@ -184,7 +187,7 @@
             {#each helpRows as link (link.label)}
               <DropdownMenu.Item class="dropdown-item fm-item" onSelect={() => onlink(link.url)}>{link.label}</DropdownMenu.Item>
             {/each}
-        <DropdownMenu.Sub>
+            <DropdownMenu.Sub>
               {@render sub('Keyboard shortcuts')}
               <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4} data-testid="shortcuts-list">
                 {#each SHORTCUTS as row (row.keys)}
@@ -193,7 +196,7 @@
               </DropdownMenu.SubContent>
             </DropdownMenu.Sub>
 
-        <DropdownMenu.Sub>
+            <DropdownMenu.Sub>
               {@render sub('Support Feega')}
               <DropdownMenu.SubContent class="dropdown-menu fm-menu fm-support" sideOffset={4}>
                 <SupportList done={support} onact={onsupport} />
