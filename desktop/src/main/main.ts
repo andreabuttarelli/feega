@@ -41,6 +41,7 @@ import { CHROME_HEIGHT, tabHost } from './tabs';
 import { chatLayoutOn, deskState } from './desk';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { cloneRepo } from './clone';
+import { firstChatOf, type FirstChat, type ThreadLine } from './first-chat';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
 import { firstLaunchWanted } from './first-project';
@@ -62,6 +63,7 @@ import { homeRows, type AccountProject } from './home-projects';
 import { repoOfDir } from './local-repo';
 import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
+import { agentChoices } from './new-project/agent-link';
 import { newProjectHost } from './new-project/host';
 import { cliEnv } from './cli-env';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
@@ -118,6 +120,7 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin') {
     app.dock?.setIcon(icon);
   }
+  process.env.FEEGA_DOCUMENTS && app.setPath('documents', process.env.FEEGA_DOCUMENTS);
   const userData = app.getPath('userData');
   const settings = settingsStore(userData);
   const editor = editorSettings(editorSettingsPath(userData));
@@ -149,6 +152,9 @@ app.whenReady().then(() => {
   const summaries = new Map<string, DeskSummary>();
   const queuedAsks = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
+  const heldForNew: string[] = [];
+  const firstChats = new Map<string, FirstChat>();
+  let threadOfNew: ThreadLine[] = [];
   const chatNow = () => chatLayoutOn({ editor: editor.get() });
   const resumePlan = settings.get().preferences.reopenOnLaunch && chatNow() ? reopenPlan(settings.get(), existsSync) : null;
   const resumingName = resumePlan?.active ? basename(resumePlan.active) : null;
@@ -177,7 +183,9 @@ app.whenReady().then(() => {
     fullScreen: fullScreen.on(),
     editor: editor.get(),
     resuming: tabs.list().length === 0 ? resumingName : null,
-    newApp: newAppOn
+    newApp: newAppOn,
+    agent: settings.get().agent,
+    agents: agentChoices()
   });
 
   const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
@@ -521,6 +529,11 @@ app.whenReady().then(() => {
     const cloned = await cloneRepo(url, app.getPath('documents'), (args) => new Promise<void>((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))), existsSync);
     cloned.ok && openDir(cloned.dir);
   });
+  ipcMain.handle(Channel.HoldNewAsk, (_event, text: string) => void heldForNew.push(text));
+  ipcMain.handle(Channel.ChooseAgent, (_event, id: string) => {
+    settings.chooseAgent(id);
+    publish();
+  });
   ipcMain.handle(Channel.ForgetRecent, (_event, dir: string) => {
     settings.forget(dir);
     publish();
@@ -554,9 +567,21 @@ app.whenReady().then(() => {
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace'))
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
-  ipcMain.handle(Channel.OpenDir, (_event, dir: string, follow = '') => {
-    follow && followsByDir.set(dir, [...(followsByDir.get(dir) ?? []), follow]);
+  const openWithThread = async (dir: string, lines: ThreadLine[]) => {
+    const found = lines.length > 0 ? await firstChatOf(dir, lines, settings.get().agent, Date.now()) : null;
+    found && firstChats.set(dir, found);
     openDir(dir);
+  };
+  ipcMain.handle(Channel.OpenDir, (_event, dir: string, follow = '', lines: ThreadLine[] = []) => {
+    follow && followsByDir.set(dir, [...(followsByDir.get(dir) ?? []), follow]);
+
+    return openWithThread(dir, lines);
+  });
+  ipcMain.handle(Channel.ThreadNow, (_event, lines: ThreadLine[]) => void (threadOfNew = lines));
+  ipcMain.on(Channel.FirstChat, (event) => {
+    const dir = tabs.list().find((info) => info.id === tabs.tabOf(event.sender))?.dir ?? '';
+    event.returnValue = firstChats.get(dir) ?? null;
+    firstChats.delete(dir);
   });
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
@@ -616,9 +641,15 @@ app.whenReady().then(() => {
     openDir(out.dir);
   });
   newProjectHost({
+    preferred: () => settings.get().agent,
     env: cliEnv(process.env, { editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }, userData),
     catalog: () => catalogAt(bundledDir()),
-    open: openDir,
+    open: (dir) => {
+      heldForNew.length > 0 && followsByDir.set(dir, heldForNew.splice(0));
+      const lines = threadOfNew;
+      threadOfNew = [];
+      void openWithThread(dir, lines);
+    },
     handle: (channel, handler) => ipcMain.handle(channel, handler as Parameters<typeof ipcMain.handle>[1]),
     push: (message) => window.webContents.send(Channel.NewProjectEvent, message)
   });

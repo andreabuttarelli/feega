@@ -14,10 +14,28 @@ export type AgentLink = {
 
 const installedAgents = () => acpAgents(machineEnv()).filter((agent) => agent.installed && !usesGateway(agent.id));
 
-export const agentLink = (env: NodeJS.ProcessEnv): AgentLink => {
+const CHOICES_MEMO_MS = 30_000;
+
+let choices: Array<{ id: string; label: string }> = [];
+let choicesAt = 0;
+
+export const agentChoices = () => {
+  if (Date.now() - choicesAt > CHOICES_MEMO_MS) {
+    choices = installedAgents().map(({ id, label }) => ({ id, label }));
+    choicesAt = Date.now();
+  }
+
+  return choices;
+};
+
+export const agentLink = (env: NodeJS.ProcessEnv, preferred: () => string | null = () => null): AgentLink => {
   const bridge = adapters({ dir: adapterDirOf(env), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm });
 
-  const connected = (): AcpId | null => installedAgents()[0]?.id ?? null;
+  const connected = (): AcpId | null => {
+    const found = installedAgents();
+
+    return (found.find((agent) => agent.id === preferred()) ?? found[0])?.id ?? null;
+  };
 
   return {
     installed: () => installedAgents().map(({ id, label }) => ({ id, label })),

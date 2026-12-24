@@ -7,13 +7,13 @@ const MAX_RECENTS = 12;
 
 export type Recent = { dir: string; at: number };
 
-export type Settings = LastSession & { sessionSaved: boolean; recents: Recent[]; skipped: boolean; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean };
+export type Settings = LastSession & { agent: string | null; sessionSaved: boolean; recents: Recent[]; skipped: boolean; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean };
 
 export const AUTO_PORT = 0;
 
 const DEFAULT_PREFERENCES: Preferences = { editorPort: AUTO_PORT, reopenOnLaunch: true, automaticUpdates: true, cloud: false };
 
-const EMPTY: Settings = { sessionSaved: false, recents: [], skipped: false, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false };
+const EMPTY: Settings = { agent: null, sessionSaved: false, recents: [], skipped: false, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false };
 
 export const inviteWanted = (settings: Settings, email: string | null): boolean => settings.createdProject && !settings.inviteDismissed && email === null;
 
@@ -44,6 +44,7 @@ export function settingsStore(userData: string) {
     legacyTelemetryOff: () => telemetryOff,
     visit: (dir: string) => save({ ...current, recents: [{ dir, at: Date.now() }, ...current.recents.filter((r) => r.dir !== dir)].slice(0, MAX_RECENTS) }),
     forget: (dir: string) => save({ ...current, recents: current.recents.filter((r) => r.dir !== dir) }),
+    chooseAgent: (agent: string) => save({ ...current, agent }),
     skip: () => save({ ...current, skipped: true }),
     unskip: () => save({ ...current, skipped: false }),
     created: () => save({ ...current, createdProject: true }),

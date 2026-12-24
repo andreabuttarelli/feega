@@ -4,6 +4,10 @@ import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
 import { flowMapHost } from './flow-map-host';
+import { checkpointHost } from './checkpoints/checkpoint-host';
+import { Reason as CheckpointReason } from './checkpoints/snapshot';
+import { TITLE_CLOSING, turnTitles } from './checkpoints/turn-title';
+import { langOf } from './checkpoints/language';
 import { loadFlows } from './flow-files';
 import { browserTargets, externalShot } from './external-shot';
 import { bundledLauncher } from './bundled-launcher';
@@ -63,7 +67,9 @@ import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
 import type { Seeing } from '../agents/show-steps';
 import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
-import { SettingKey, StylingChoice } from '../settings';
+import { AgentEventKind } from './ai/agent-session';
+import { LayoutChoice, SettingKey, StylingChoice } from '../settings';
+import { bootLayout } from './boot-layout';
 import { SignInEnd, signIn } from './sign-in';
 import { findFiles } from './find-files';
 import { cameFromPhone, phoneScopeLimit } from './phone/phone-scope';
@@ -120,6 +126,7 @@ import type { DynamicChoice, SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
+import { problemOf } from './start-problem';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
 import { appendDesignRule } from './design-rule';
@@ -720,6 +727,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     after: (ms, run) => void setTimeout(run, ms).unref(),
     now: Date.now
   });
+  const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat || bootLayout() === LayoutChoice.Chat;
+  const titlesOfTurns = turnTitles();
+  const heardTitle = (message: Extract<ViewMessage, { kind: ToView.AiEvent }>) => {
+    const chat = message.chat ?? '';
+    message.event.kind === AgentEventKind.Text && titlesOfTurns.text(chat, message.event.text, Date.now());
+    message.event.kind === AgentEventKind.Done && titlesOfTurns.end(chat, Date.now());
+  };
+  const recentWords: string[] = [];
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
@@ -745,7 +760,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     view: () => (viewNow ? viewBlock(viewNow) : null),
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm, smoke: smokeTest, published: npmVersions, bundledCli: npmBundledCli, updates: () => platform.settings()[SettingKey.AutoUpdateAgents] !== false }),
-    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
+    post: (message) => (message.kind === ToView.AiEvent && (aiStats?.heard(message.event), heardTitle(message)), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
     images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
@@ -754,7 +769,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
     projects: projectRoots,
-    workspace: async (dir) => [await workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })), ARTIFACT_NOTE].filter(Boolean).join('\n\n'),
+    workspace: async (dir) => [await workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })), ARTIFACT_NOTE, checkpointsOn() ? TITLE_CLOSING : null].filter(Boolean).join('\n\n'),
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
     archive: chatsOnDisk,
@@ -1006,6 +1021,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await ledger.shotsLoaded.catch(() => undefined);
     lastRows = edits.history().map((change) => ({ ...change, ...reviewed(change), project: app ?? undefined, by: ledger.authors.get(change.id), agent: change.prop === AGENT_PROP }));
     const reached = reaches();
+    checkpointsNow.changed();
     await post({ kind: ToView.History, changes: lastRows, canUndo: reached.some((r) => r.undo !== null), canRedo: reached.some((r) => r.redo !== null) });
     await Promise.allSettled([platform.store(Stored.History, edits.snapshot()), postSession(), ignoredProblems(root).then((entries) => post({ kind: ToView.Ignored, entries }))]);
   }
@@ -1768,6 +1784,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     });
   const EXTERNAL_SHOT_MS = 30000;
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
+  const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, enabled: checkpointsOn, changes: () => lastRows, stepOf: (id) => edits.snapshot().steps.find((one) => one.change.id === id)?.step ?? null, turnWords: titlesOfTurns.of, lang: () => langOf(recentWords.join(' ')), speaks: () => recentWords.join(' '), agentWriting: () => ai.rows().some((row) => row.running) });
+  checkpointsNow.watch();
   const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
@@ -2691,7 +2709,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       }
       phases.finish();
       startFailed(started);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started), lastOutput) });
+      const refusal = refusedReason(friendlyReason(started), lastOutput);
+      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
       if (started.apps?.length) {
         await offerApps();
       }
@@ -2795,6 +2814,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function close() {
+    void checkpointsNow.close();
     void warm.stopAll();
     parked.stopAll();
     projects.stop();
@@ -3032,6 +3052,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Comments]: comments.show,
     [ToHost.FlowsShow]: flowsNow.show,
     [ToHost.FlowMapShow]: flowMapNow.show,
+    [ToHost.Checkpoints]: checkpointsNow.list,
+    [ToHost.CheckpointNow]: () => void checkpointsNow.make(CheckpointReason.ByHand),
+    [ToHost.ChangeUndoOne]: (m) => checkpointsNow.undoChange(m.id),
+    [ToHost.CheckpointBack]: (m) => checkpointsNow.back(m.ref),
     [ToHost.FlowMapOpened]: (m) => flowMapNow.opened(m.route),
     [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images, m.store),
     [ToHost.ExternalShot]: async (m) => post({ kind: ToView.ExternalShot, id: m.id, shot: await shootExternal(m.url, m.viewport) }),
@@ -3054,7 +3078,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ShareKick]: (m) => sharing.kick(m.userId),
     [ToHost.ShareRole]: (m) => sharing.setRole(m.userId, m.role),
     [ToHost.InvitePrepare]: invite.prepare,
-    [ToHost.Publish]: (m) => publish(root, m.target, post),
+    [ToHost.Publish]: async (m) => (await checkpointsNow.make(CheckpointReason.Publish), publish(root, m.target, post)),
     [ToHost.FieldHold]: (m) => post({ kind: ToView.FieldHolds, held: holdField(root, m.at, m.hold) }),
     [ToHost.PublishInfo]: () => publishInfo(root, post),
     [ToHost.HandoffFacts]: async () => post({ kind: ToView.HandoffFacts, facts: await handoffNow() }),
@@ -3196,7 +3220,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
     [ToHost.Propose]: (m) => void (startedFromRequest || asks.propose(fixesOffer(m))),
     [ToHost.ConnectApp]: connectApp,
-    [ToHost.AiSend]: (m) => (aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
+    [ToHost.AiSend]: async (m) => (recentWords.push(m.text), recentWords.splice(0, Math.max(0, recentWords.length - 3)), await checkpointsNow.make(CheckpointReason.BigTurn), aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
     [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),
     [ToHost.AgentRunLeave]: () => entry.leave(),

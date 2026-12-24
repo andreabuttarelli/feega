@@ -4,7 +4,7 @@ import { abbreviations } from '../../../inspect/src/webview/project-menu';
 import { ICON_CLOUD, ICON_FOLDER_OPEN, ICON_NEW, ICON_USER, LOGO_FEEGA, LOGO_FIGMA, LOGO_PENPOT } from './launch-icons';
 import { ACTIONS, candidatesOf, type ActionPorts } from './launch-actions';
 import { agentBrief, parseAgentReply } from './agent-reply';
-import { matchIntent, type Step } from './intent';
+import { matchIntent, type Candidate, type Step } from './intent';
 import { Source } from '../../../packages/home-ui/src/new-project/model';
 import { NodeStatus, type RecentInfo, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
@@ -30,6 +30,9 @@ export type LaunchPorts = {
   queueAsk: (tab: string, text: string) => void;
   forget: (dir: string) => void;
   leave: () => void;
+  holdNewAsk: (text: string) => void;
+  threadNow: (lines: Line[]) => void;
+  chooseAgent: (id: string) => void;
   act: ActionPorts;
   askAgent?: (text: string, brief: ReturnType<typeof agentBrief>) => Promise<string | null>;
   switchTab: (tab: string) => void;
@@ -40,6 +43,7 @@ export type LaunchPorts = {
 type Line = { from: 'feego' | 'you'; text: string };
 
 const RECENTS_SHOWN = 4;
+const NO_AGENT_INSTALLED = 'no coding agent found on this computer. install Claude Code or Codex and I can think with it.';
 const UNANSWERED = 'I could not answer that right now. say "open" and a project name, tell me an idea, or paste a link.';
 const STAGE_WIDTH = 300;
 const TICK_MS = 100;
@@ -73,7 +77,44 @@ export const situationOf = (state: ShellState, tab: TabInfo | undefined): Situat
 const held: string[] = [];
 const thread: Line[] = [];
 
+export const rememberLine = (from: Line['from'], text: string) => void thread.push({ from, text });
+
+export const threadBubbles = () => thread.map(bubble);
+
+export const threadLines = (): Line[] => (thread.some((line) => line.from === 'you') ? thread.map((line) => ({ ...line })) : []);
+
+export const takeThread = (): Line[] => {
+  const lines = threadLines();
+  thread.splice(0);
+
+  return lines;
+};
+
 const bubble = (line: Line) => el('div', { class: `bubble ${line.from}`, text: line.text });
+
+const composerWith = (input: HTMLInputElement, send: () => void) => {
+  const arrow = el('button', { class: 'send', html: ARROW, title: 'send' });
+  input.addEventListener('input', () => arrow.classList.toggle('ready', input.value.trim().length > 0));
+  const form = el('form', { class: 'launch-composer' }, el('span', { class: 'face' }), input, arrow);
+  form.addEventListener('submit', (event) => (event.preventDefault(), send()));
+
+  return form;
+};
+
+export const composerOf = (placeholder: string, send: (text: string) => void) => {
+  const input = el('input', {}) as HTMLInputElement;
+  input.placeholder = placeholder;
+  input.setAttribute('aria-label', 'Write to Feego');
+
+  return composerWith(input, () => {
+    const text = input.value.trim();
+    if (!text) {
+      return;
+    }
+    input.value = '';
+    send(text);
+  });
+};
 
 const choice = (text: string, on: () => void, hint = '') => el('button', { class: 'choice', on }, el('span', { text }), el('span', { class: 'hint', text: hint }));
 
@@ -177,6 +218,22 @@ const pickRows = (log: HTMLElement, ports: LaunchPorts, steps: Step[]) => {
   log.append(el('div', { class: 'recents' }, ...rows));
 };
 
+const offerAgents = (state: ShellState, ports: LaunchPorts, text: string, log: HTMLElement) => {
+  if (state.agents.length === 0) {
+    say(log, NO_AGENT_INSTALLED);
+    return;
+  }
+  say(log, 'who should I think with?');
+  const rows = state.agents.map((agent) =>
+    el('button', { class: 'row pick', on: () => {
+      ports.chooseAgent(agent.id);
+      say(log, `${agent.label}. I will use it from now on.`);
+      void askAgent(ports, text, candidatesOf(state), log);
+    } }, el('span', { class: 'ico', html: ICON_USER }), el('span', { class: 'name', text: agent.label }))
+  );
+  log.append(el('div', { class: 'recents' }, ...rows));
+};
+
 const converse = async (state: ShellState, ports: LaunchPorts, text: string, log: HTMLElement) => {
   const candidates = candidatesOf(state);
   const outcome = matchIntent(text, candidates);
@@ -189,6 +246,14 @@ const converse = async (state: ShellState, ports: LaunchPorts, text: string, log
     pickRows(log, ports, outcome.steps);
     return;
   }
+  if (state.agent === null) {
+    offerAgents(state, ports, text, log);
+    return;
+  }
+  await askAgent(ports, text, candidates, log);
+};
+
+const askAgent = async (ports: LaunchPorts, text: string, candidates: Candidate[], log: HTMLElement) => {
   const raw = ports.askAgent ? await ports.askAgent(text, agentBrief(candidates)) : null;
   const reply = raw ? parseAgentReply(raw, candidates) : null;
   if (reply?.kind === 'do') {
@@ -296,10 +361,7 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
         thread.push(reply);
         log.append(bubble(reply));
       };
-      const arrow = el('button', { class: 'send', html: ARROW, title: 'send' });
-      input.addEventListener('input', () => arrow.classList.toggle('ready', input.value.trim().length > 0));
-      const form = el('form', { class: 'launch-composer' }, el('span', { class: 'face' }), input, arrow);
-      form.addEventListener('submit', (event) => (event.preventDefault(), send()));
+      const form = composerWith(input, send);
       const header = el('div', { class: 'launch-head' }, el('span', { class: 'launch-name', text: situation === Situation.Idle ? ASK : titleOf(state, tab, situation) || 'Feega' }));
       const chat = el('section', { class: 'launch-chat' }, header, el('div', { class: 'launch-scroll' }, ...sayings(state, tab, situation, ports), log), form);
       const top = el('div', { class: 'launch-top' });

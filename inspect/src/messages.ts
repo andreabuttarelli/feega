@@ -2,6 +2,7 @@ import type { CloudAct, CloudWork } from './cloud-work';
 import type { TalkEvent } from './talk/timeline';
 import type { SessionRow } from './host/import-chat/list';
 import type { Origin } from './host/import-chat/plan';
+import type { StartProblem } from './host/start-problem';
 import type { ImportSource } from './host/import-chat/sources';
 import type { Finding } from './host/ask-first/starters';
 import type { AgentDef } from './agents/agent-def';
@@ -567,6 +568,10 @@ export enum ToHost {
   FlowsShow = 'flows-show',
   FlowMapShow = 'flow-map-show',
   FlowMapOpened = 'flow-map-opened',
+  Checkpoints = 'checkpoints',
+  CheckpointNow = 'checkpoint-now',
+  CheckpointBack = 'checkpoint-back',
+  ChangeUndoOne = 'change-undo-one',
   FlowSave = 'flow-save',
   ExternalShot = 'external-shot',
   FlowsCacheShow = 'flows-cache-show',
@@ -942,6 +947,10 @@ export type Look = { at: string; route?: string; state?: ElementState; before: A
 
 export type { SettingsSnapshot };
 
+export type CheckpointRow = { ref: string; title: string; line: string; reason: string; at: number; pages: string[]; files: number };
+
+export type ChangeEntryRow = { id: string; title: string; line: string | null; who: string; pages: string[]; files: string[]; at: number; undo: boolean; shotIds: number[] };
+
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: { list: { slug: string; state: string; back: string; rect: { x: number; y: number; w: number; h: number }; dockWidth: number }[]; order: string[]; width?: number; preview?: boolean }; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number };
@@ -1082,6 +1091,10 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowMap = 'flow-map',
+  Checkpoints = 'checkpoints',
+  TitleUpdated = 'title-updated',
+  CheckpointBack = 'checkpoint-back',
+  ChangeUndone = 'change-undone',
   FlowsCache = 'flows-cache',
   FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
@@ -1409,6 +1422,10 @@ export type HostMessage =
   | { kind: ToHost.FlowsShow }
   | { kind: ToHost.FlowMapShow }
   | { kind: ToHost.FlowMapOpened; route: string }
+  | { kind: ToHost.Checkpoints }
+  | { kind: ToHost.CheckpointNow }
+  | { kind: ToHost.CheckpointBack; ref: string }
+  | { kind: ToHost.ChangeUndoOne; id: string }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[]; store?: PictureStore }
   | { kind: ToHost.ExternalShot; id: number; url: string; viewport: Viewport }
   | { kind: ToHost.FlowsCacheShow }
@@ -1635,7 +1652,7 @@ export type ViewMessage =
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
   | { kind: ToView.Workspace; layout: Layout; projects: Project[]; hosts: Record<string, string>; current: string | null }
   | { kind: ToView.BrowserSignIn; sign: SignInView }
-  | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
+  | { kind: ToView.Server; state: ServerState; reason?: string; problem?: StartProblem; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }
@@ -1680,6 +1697,10 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowMap; map: FlowMapData }
+  | { kind: ToView.Checkpoints; checkpoints: CheckpointRow[]; entries: ChangeEntryRow[]; possible: boolean; say: string | null }
+  | { kind: ToView.TitleUpdated; id: string; title: string; line: string | null }
+  | { kind: ToView.CheckpointBack; ok: boolean; text: string; undo: string | null }
+  | { kind: ToView.ChangeUndone; id: string; ok: boolean; text: string }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }

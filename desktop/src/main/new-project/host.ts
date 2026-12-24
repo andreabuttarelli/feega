@@ -11,6 +11,7 @@ import { registerNewProject, type NewProjectPush } from './ipc';
 import { lookMaker } from './look-maker';
 
 export type NewProjectHostDeps = {
+  preferred: () => string | null;
   env: NodeJS.ProcessEnv;
   catalog: () => Promise<Catalog>;
   open: (dir: string) => void;
@@ -22,8 +23,8 @@ const LOOK_TIMEOUT_MS = 90_000;
 
 const FIRST_LOOK = 0;
 
-export function newProjectHost({ env, catalog, open, handle, push }: NewProjectHostDeps) {
-  const link = agentLink(env);
+export function newProjectHost({ env, catalog, open, handle, push, preferred }: NewProjectHostDeps) {
+  const link = agentLink(env, preferred);
 
   const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
 
