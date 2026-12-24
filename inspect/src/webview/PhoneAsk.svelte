@@ -2,9 +2,15 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import FeegoMark from './FeegoMark.svelte';
 
-  type Props = { about: string; onask: (text: string) => void };
+  type Props = { about: string; onask: (text: string) => void; chip?: string; focusTick?: number };
 
-  let { about, onask }: Props = $props();
+  let { about, onask, chip = '', focusTick = 0 }: Props = $props();
+
+  let field = $state<HTMLInputElement | null>(null);
+
+  $effect(() => {
+    focusTick && field?.focus();
+  });
 
   let question = $state('');
 
@@ -21,7 +27,8 @@
 
 <form class="ask" onsubmit={ask}>
   <FeegoMark size={34} />
-  <input type="text" placeholder={`ask Feego about this ${about}`} aria-label="Ask Feego" bind:value={question} />
+  {#if chip}<span class="chip">{chip}</span>{/if}
+  <input bind:this={field} type="text" placeholder={`ask Feego about this ${about}`} aria-label="Ask Feego" bind:value={question} />
   <button type="submit" class="send" aria-label="Send" data-testid="phone-ask-send"><ArrowUp size={18} /></button>
 </form>
 
@@ -34,6 +41,15 @@
     padding: 0 8px;
     border-radius: 27px;
     background: var(--ui-input);
+  }
+
+  .chip {
+    flex: none;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: var(--ui-bg);
+    color: var(--ui-text-2);
+    font-size: 13px;
   }
 
   .ask input {

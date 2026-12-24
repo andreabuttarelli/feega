@@ -4,14 +4,15 @@
   import Play from '@lucide/svelte/icons/play';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
+  import type { Snippet } from 'svelte';
   import MenuRows from './MenuRows.svelte';
   import type { MenuGroup } from './menu-rows';
 
   const LANGUAGE_PAGE = 'language';
 
-  type Props = { canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; open?: boolean };
+  type Props = { canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; open?: boolean; lead?: Snippet };
 
-  let { canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, open = $bindable(false) }: Props = $props();
+  let { canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, open = $bindable(false), lead }: Props = $props();
 
   let shown = $state(false);
   let page = $state<string | null>(null);
@@ -29,6 +30,7 @@
 <svelte:window onpointerdown={outside} onkeydown={(event) => event.key === 'Escape' && (shown = false)} />
 
 <div class="pill" data-testid="action-pill">
+  {#if lead}{@render lead()}{/if}
   <button type="button" class="btn" class:faint={!canUndo} aria-label="undo" title="undo" data-testid="pill-undo" onclick={onundo}><Undo2 size={16} /></button>
   <button type="button" class="btn" class:faint={!canRedo} aria-label="redo" title="redo" data-testid="pill-redo" onclick={onredo}><Redo2 size={16} /></button>
   <button type="button" class="btn" aria-label="preview" title="preview" data-testid="pill-preview" onclick={onpreview}><Play size={16} /></button>

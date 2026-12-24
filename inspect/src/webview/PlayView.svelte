@@ -14,6 +14,7 @@
   import { portal } from './portal';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import { playBar } from './play-bar.svelte';
+  import { work } from './work-tabs.svelte';
   import { languageName } from './menu-rows';
   import { Immersion, stageOf } from './device-stage';
   import { Size, snapped } from './sizes';
@@ -51,9 +52,18 @@
     area.bottom = window.innerHeight - box.bottom;
   }
 
-  const placed = $derived(playBar.chat ? `top:${area.top}px;left:${area.left}px;right:${area.right}px;bottom:${area.bottom}px;border-radius:22px;overflow:hidden;` : '');
+  const WIDE_SETTLE_MS = 350;
+
+  const placed = $derived(playBar.chat ? work.wide ? 'inset:0;' : `top:${area.top}px;left:${area.left}px;right:${area.right}px;bottom:${area.bottom}px;border-radius:22px;overflow:hidden;` : '');
 
   onMount(measure);
+
+  $effect(() => {
+    void work.wide;
+    const timer = setTimeout(measure, WIDE_SETTLE_MS);
+
+    return () => clearTimeout(timer);
+  });
 
   const history = browseHistory();
   let current = $state(src);

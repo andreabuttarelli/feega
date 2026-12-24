@@ -154,7 +154,7 @@ export type AiChatDeps = {
   write: (path: string, content: string, agent: string) => Promise<unknown>;
   review?: () => Promise<string | null>;
   roles?: () => Promise<string | null>;
-  propose?: { write: (chat: string, agent: string, path: string, content: string) => Promise<WriteRoute>; settle: (chat: string) => unknown };
+  propose?: { write: (chat: string, agent: string, path: string, content: string) => Promise<WriteRoute>; settle: (chat: string, said: string) => unknown };
   record: (path: string, before: string, after: string, agent: string) => Promise<void>;
   policy: { get: () => Policy; set: (policy: Policy) => void; runnerAuto?: () => void; stance?: (agent: string) => Stance };
   spend?: SpendGuard;
@@ -405,7 +405,9 @@ export function aiChat(deps: AiChatDeps) {
   const recorded = async (chat: Chat) => {
     const watch = chat.watch;
     chat.watch = null;
-    deps.propose?.settle(chat.record.id);
+    const items = chat.record.items;
+    const turn = items.slice(items.map((item) => item.kind).lastIndexOf(ItemKind.User) + 1);
+    await deps.propose?.settle(chat.record.id, turn.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : [])).join('\n\n'));
     if (workdirOf(chat)) {
       return;
     }

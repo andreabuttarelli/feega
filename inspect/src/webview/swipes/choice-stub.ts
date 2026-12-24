@@ -1,4 +1,5 @@
 import type { ChoiceOption } from '../../../../packages/swipe-model/src';
+import tokens from '../../../../packages/library/tokens.css?raw';
 import type { ChoiceStep } from './choices.svelte';
 
 type Palette = { id: string; label: string; ground: string; ink: string; accent: string };
@@ -17,11 +18,42 @@ const picture = (look: Palette): string => {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
 
-const looks = (): ChoiceOption[] => PALETTES.map((look) => ({ id: look.id, label: look.label, picture: picture(look) }));
+const MARKUP = import.meta.glob('../../../../packages/library/items/*/html/index.html', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
+const STYLES = import.meta.glob('../../../../packages/library/items/*/html/style.css', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
+const MANIFESTS = import.meta.glob('../../../../packages/library/pages/*/manifest.json', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
+
+const LOOK_PAGES = ['landing', 'glitch-landing', 'retro-web'];
+const ITEMS = '../../../../packages/library/items';
+const PAGES = '../../../../packages/library/pages';
+
+type PageManifest = { id: string; name: string; parts: string[] };
+
+const partOf = async (id: string): Promise<{ html: string; css: string } | null> => {
+  const html = MARKUP[`${ITEMS}/${id}/html/index.html`];
+  const css = STYLES[`${ITEMS}/${id}/html/style.css`];
+
+  return html && css ? { html: await html(), css: await css() } : null;
+};
+
+async function pageOption(id: string): Promise<ChoiceOption | null> {
+  const load = MANIFESTS[`${PAGES}/${id}/manifest.json`];
+  if (!load) {
+    return null;
+  }
+
+  const manifest = JSON.parse(await load()) as PageManifest;
+  const parts = (await Promise.all(manifest.parts.map(partOf))).filter((part) => part !== null);
+  const css = [...new Set(parts.flatMap((part) => part.css.split('\n')))].join('\n');
+  const page = `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><style>${tokens}\n${css}\nbody{margin:0}</style></head><body>${parts.map((part) => part.html).join('\n')}</body></html>`;
+
+  return { id: manifest.id, label: manifest.name.toLowerCase(), page };
+}
+
+const looks = async (): Promise<ChoiceOption[]> => (await Promise.all(LOOK_PAGES.map(pageOption))).filter((one) => one !== null);
 
 const layouts = (): ChoiceOption[] => LAYOUT_LABELS.map((label, at) => ({ id: `layout-${at}`, label, picture: picture(PALETTES[at]) }));
 
-export const stubSteps = (): ChoiceStep[] => [
-  { question: 'which look?', options: looks() },
+export const stubSteps = async (): Promise<ChoiceStep[]> => [
+  { question: 'which look?', options: await looks() },
   { question: 'which layout?', options: layouts() }
 ];
