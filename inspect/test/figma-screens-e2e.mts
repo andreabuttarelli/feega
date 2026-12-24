@@ -12,6 +12,7 @@ import { composioFigma } from '../../src/lib/server/figma/composio-figma';
 import { fakeComposio } from '../../src/lib/server/figma/fake-composio';
 import { importComponents } from '../../src/lib/server/figma/figma-components';
 import { fileKeyOf } from '../../src/lib/server/figma/figma-tokens';
+import { assertLiveHeading } from './live-frames';
 
 const SHOTS = process.env.SHOTS_DIR!;
 const WIDTH = Number(process.env.SHOT_W ?? 1440);
@@ -155,6 +156,7 @@ await apply('k4b-done-again.png');
 await page.locator('[data-testid=figma-open-page]').click();
 await page.waitForTimeout(12 * SECONDS);
 await shot('k5-page-on-canvas.png');
+await assertLiveHeading(page, '/home', 'Design in your codebase', { fontFamily: 'Inter' });
 
 await page.locator('[data-testid=editor-modes] [data-mode=boards]').click();
 await page.waitForTimeout(4 * SECONDS);
