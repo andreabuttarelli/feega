@@ -766,7 +766,7 @@
       stop: () => tohost({ kind: ToHost.AiCancel }),
       undo: () => tohost({ kind: ToHost.Undo }),
       answer: answerByVoice,
-      openMenu: () => (more = true),
+      openMenu: () => (more = !more),
       closeMenu: () => (more = false),
       intro: browserIntro
     });
