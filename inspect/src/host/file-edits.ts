@@ -3,7 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { sourceCache } from './source-cache';
 import { isGoogleFont } from './google-font';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
-import { cssModuleRule } from '@feega/live-edit/css-module';
+import { cssModuleRule, type ClassUses } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
@@ -99,7 +99,7 @@ export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked
 
 type Changes = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
-type CssWriter = { write: (read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope?: Scope, inner?: string, state?: ElementState, media?: string | null, within?: string | null) => Promise<Changes>; note?: string };
+type CssWriter = { write: (read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope?: Scope, inner?: string, state?: ElementState, media?: string | null, within?: string | null, uses?: ClassUses) => Promise<Changes>; note?: string };
 
 const single = (write: typeof scopedRule): CssWriter['write'] => async (read, at, css, viewport, scope, inner, state, media, within) => {
   const out = await write(read, at, css, viewport, scope, inner, state, media, within);
@@ -215,7 +215,7 @@ const textOf = (bytes: Buffer | null): { text: string; encoding?: 'base64' } => 
   return Buffer.from(text, 'utf8').equals(bytes) ? { text } : { text: bytes.toString('base64'), encoding: 'base64' };
 };
 
-export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints, begin: (begun: Begun) => Promise<void> = async () => undefined) {
+export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints, begin: (begun: Begun) => Promise<void> = async () => undefined, classUses?: ClassUses) {
   const readNow = (): ReadFile => {
     const id = activeVariant();
     const real = reader(root);
@@ -332,7 +332,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
     if ((await stylingOf(root, choice())) === Styling.Css) {
       const writer = ask.family === ClassFamily.Hidden ? HIDING : cssWriterOf(at.file);
-      const out = await writer.write(view, at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within);
+      const out = await writer.write(view, at, ask.css ?? {}, ask.viewport, ask.scope, ask.inner, ask.state, media, within, classUses);
       return out.ok ? written(out.changes, '', writer.note) : out;
     }
 
