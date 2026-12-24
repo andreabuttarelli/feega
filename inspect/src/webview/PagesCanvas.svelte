@@ -47,7 +47,8 @@
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, type HostMessage, type Pick } from '../messages';
+  import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, type HostMessage, type Pick, type Source } from '../messages';
+  import { selectorOf } from './page-bridge';
   import { restsNow } from './frame-rest';
   import { DoubleClick, afterDoubleClick } from './double-click-edit';
   import ExampleField from './ExampleField.svelte';
@@ -488,6 +489,12 @@
     scheduleInvalidate(keys);
     keys.forEach(retakeLive);
     setTimeout(() => rerun(keys), REFRESH_SETTLE_MS);
+  }
+
+  export async function pickSource(source: Source) {
+    const card = picks.list[0]?.card ?? (focus === null ? cardFrames[0]?.key : focusKey());
+    const found = card ? await bridge.find(card, selectorOf(source)) : null;
+    found && card && picks.adopt([{ card, pick: found }]);
   }
 
   export function locate(selector: string) {
