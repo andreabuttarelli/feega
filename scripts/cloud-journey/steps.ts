@@ -102,10 +102,13 @@ async function boardFiles(stage: Stage): Promise<string> {
   return (await exec(box.id, `cd ${BOARD_DIR} && ls -R . && cat */*.txt`)).stdout;
 }
 
+const archiveOf = (projectId: string): string => sql(`select coalesce(archive_path,'') from cloud_saved_work where project_id='${projectId}'`).trim();
+
 const autosaveRefs = (stage: Stage): string => {
   const repo = stage.github.repos.get(stage.repo) ?? fail('no fake repo');
+  const refs = execFileSync('git', ['--git-dir', repo.gitDir, 'for-each-ref', 'refs/feega'], { encoding: 'utf8' }).trim();
 
-  return execFileSync('git', ['--git-dir', repo.gitDir, 'for-each-ref', 'refs/feega'], { encoding: 'utf8' }).trim();
+  return repo.visibility === 'public' ? archiveOf(stage.projectId) : refs;
 };
 
 export const editAndSave: Step = async (stage) => {
@@ -131,7 +134,7 @@ export const editAndSave: Step = async (stage) => {
     files.includes('.png') || fail(`the board picture is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
 
     const ticks = await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS);
-    autosaveRefs(stage) !== '' && problems.length === 0 || fail([...problems, autosaveRefs(stage) === '' ? `no saved copy on GitHub after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}` : ''].filter(Boolean).join('; '));
+    autosaveRefs(stage) !== '' && problems.length === 0 || fail([...problems, autosaveRefs(stage) === '' ? `no saved copy (private copy for a public repo, a ref on GitHub for a private one) after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}` : ''].filter(Boolean).join('; '));
 
     return { note: `text, colour and board on screen and on the machine, saved on GitHub after ${ticks} reaper ticks`, shot: await shot(person.page, 'j02-edit') };
   } finally {
