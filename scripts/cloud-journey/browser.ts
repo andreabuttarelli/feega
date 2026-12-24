@@ -210,7 +210,14 @@ export async function recolourHeading(page: Page, hex: string): Promise<Recolour
 const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const BOARD_SETTLE_MS = 2500;
 
+async function closeChatWindow(page: Page): Promise<void> {
+  const close = page.getByTestId('chat-window').getByRole('button', { name: /close|minimi[sz]e/i }).first();
+  (await close.count()) > 0 && (await close.click({ timeout: 5000 }).catch(() => undefined));
+  await sleep(1000);
+}
+
 export async function addBoard(page: Page, name: string, note: string): Promise<void> {
+  await closeChatWindow(page);
   await page.getByTestId('boards-mode').click();
   await sleep(1500);
   await page.getByTestId('board-new').click();
