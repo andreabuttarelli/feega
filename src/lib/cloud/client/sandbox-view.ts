@@ -30,7 +30,7 @@ export enum Action {
   BuyCredits = 'buy_credits'
 }
 
-export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; settled?: boolean; tryingAgain?: boolean; phaseMs?: number; failure?: Failure; app?: AppReport; sid?: string | null };
+export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; settled?: boolean; tryingAgain?: boolean; gaveUp?: boolean; phaseMs?: number; failure?: Failure; app?: AppReport; sid?: string | null };
 
 export type CreditsInput = { state: string | null; creditsOutUntilMs: number | null; nowMs: number; savedBranch?: string | null };
 
@@ -88,6 +88,7 @@ const BACKOFF_MAX_MS = 30_000;
 
 export const SLOW_PHASE_MS = 90 * MS_PER_SECOND;
 export const STOPPING_SLOW_MS = 180 * MS_PER_SECOND;
+const NOT_OPENED = 'This did not open.';
 const TRYING_AGAIN = 'trying again';
 const BOOT_POLL_MS = 1500;
 const STEADY_POLL_MS = 4000;
@@ -145,7 +146,7 @@ const TRANSIENT: Entry = { message: 'That did not work.', action: Action.Retry }
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
-function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAgain, failure, app = null, sid = null }: ViewInput): View {
+function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAgain, gaveUp = false, failure, app = null, sid = null }: ViewInput): View {
   if (state !== null && state in STAGE_MESSAGE) {
     return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
   }
@@ -155,8 +156,8 @@ function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAg
   if (opening || !settled) {
     return { phase: Phase.Opening, message: OPENING_MESSAGE, action: Action.None };
   }
-  if (state === 'failed') {
-    return { phase: Phase.Failed, message: failure ? failureText(failure) : 'This did not open.', action: member ? Action.Retry : Action.None };
+  if (state === 'failed' || gaveUp) {
+    return { phase: Phase.Failed, message: failure ? failureText(failure) : NOT_OPENED, action: member ? Action.Retry : Action.None };
   }
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };

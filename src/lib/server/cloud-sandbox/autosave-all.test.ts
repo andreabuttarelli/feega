@@ -39,6 +39,16 @@ describe('autosaving every running machine', () => {
     expect(ran.sort()).toEqual(['box-1', 'box-2']);
   });
 
+  it('saves the machines after one that does not answer, and still reports that one', async () => {
+    const gh = fakeGithub();
+    const { all, saved } = deps([row({ providerName: 'broken' }), row({ projectId: 'p2', providerName: 'box-2' })], async () => ({ ...gh, baseEntries: async () => [] }));
+    const run = all.provider.run;
+    all.provider = { run: async (name: string, command: never) => (name === 'broken' ? Promise.reject(new Error('broken does not answer')) : run(name, command)) } as never;
+
+    await expect(autosaveAll(all)).rejects.toThrow('broken does not answer');
+    expect(await saved.get('p2')).not.toBeNull();
+  });
+
   it('records that GitHub is missing so the page can say so, and does not touch the machine', async () => {
     const { all, ran, saved } = deps([row()], async () => null);
 

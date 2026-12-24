@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { verifyToken, TokenCheck } from '$lib/server/cloud/token';
 import { sharesDb } from './shares-db';
@@ -33,14 +33,41 @@ const setup = (rows: Record<string, unknown>[] = [], members: Record<string, unk
   return { db, shares: sharesDb(db, SECRET, async () => undefined) };
 };
 
+const relayAnswers = (statusOf: (sid: string) => number) => vi.stubGlobal('fetch', async (url: string) => new Response(null, { status: statusOf(url) }));
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe('the share sessions of a project', () => {
-  it('finds the fresh live one, whoever hosts it', async () => {
+  it('finds the live one that answers, whoever hosts it', async () => {
+    relayAnswers(() => 200);
     const { shares } = setup([session()]);
 
-    expect(await shares.fresh(PROJECT, NOW)).toBe('sid1');
+    expect(await shares.hosting(PROJECT, NOW, null)).toBe('sid1');
+  });
+
+  it('passes over one whose host is gone, even seen a moment ago, for one that answers', async () => {
+    relayAnswers((url) => (url.includes('gone') ? 503 : 200));
+    const { shares } = setup([session({ id: 'gone' }), session({ id: 'laptop' })]);
+
+    expect(await shares.hosting(PROJECT, NOW, null)).toBe('laptop');
+  });
+
+  it('finds none when no relay answers in time', async () => {
+    vi.stubGlobal('fetch', async () => Promise.reject(new Error('timed out')));
+    const { shares } = setup([session()]);
+
+    expect(await shares.hosting(PROJECT, NOW, null)).toBeNull();
+  });
+
+  it('leaves out the share of the machine that is asking', async () => {
+    relayAnswers(() => 200);
+    const { shares } = setup([session()]);
+
+    expect(await shares.hosting(PROJECT, NOW, 'sid1')).toBeNull();
   });
 
   it('ignores a session that went quiet, is closed, expired, or belongs to another project', async () => {
+    relayAnswers(() => 200);
     const { shares } = setup([
       session({ id: 'quiet', last_seen_at: new Date(NOW - 10 * MINUTE).toISOString() }),
       session({ id: 'closed', status: 'closed' }),
@@ -48,7 +75,7 @@ describe('the share sessions of a project', () => {
       session({ id: 'other', team_project_id: 'proj-2' })
     ]);
 
-    expect(await shares.fresh(PROJECT, NOW)).toBeNull();
+    expect(await shares.hosting(PROJECT, NOW, null)).toBeNull();
   });
 
   it('keeps last_seen_at fresh on the server side, which the sandbox cannot do', async () => {

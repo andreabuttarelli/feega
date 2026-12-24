@@ -13,12 +13,15 @@ const CLOSED = 'closed';
 export type RelayClose = (session: SessionRow, now: Date) => Promise<void>;
 
 export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayClose): SharePort {
-  return {
-    async fresh(projectId, nowMs) {
-      const { data } = await db.from('share_sessions').select('id, last_seen_at, expires_at').eq('team_project_id', projectId).eq('status', LIVE).gte('expires_at', new Date(nowMs).toISOString());
-      const live = ((data ?? []) as { id: string; last_seen_at: string | null }[]).find((row) => isFresh(row.last_seen_at, new Date(nowMs)));
+  const viewOf = (sid: string) => relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch });
 
-      return live?.id ?? null;
+  return {
+    async hosting(projectId, nowMs, except) {
+      const { data } = await db.from('share_sessions').select('id, last_seen_at, expires_at').eq('team_project_id', projectId).eq('status', LIVE).gte('expires_at', new Date(nowMs).toISOString());
+      const seen = ((data ?? []) as { id: string; last_seen_at: string | null }[]).filter((row) => row.id !== except && isFresh(row.last_seen_at, new Date(nowMs)));
+      const views = await Promise.all(seen.map((row) => viewOf(row.id)));
+
+      return seen.find((_row, index) => views[index] === RelayView.Answering)?.id ?? null;
     },
 
     async visitors(sid, exceptUserId) {
@@ -57,11 +60,11 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
     },
 
     async closed(sid) {
-      return (await relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch })) === RelayView.Closed;
+      return (await viewOf(sid)) === RelayView.Closed;
     },
 
     async hostUp(sid) {
-      return (await relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch })) !== RelayView.HostMissing;
+      return (await viewOf(sid)) !== RelayView.HostMissing;
     },
 
     hostToken: ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host }, secret)

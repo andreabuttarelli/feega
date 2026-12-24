@@ -65,7 +65,7 @@ function world(role = 'developer', env: Record<string, string | undefined> = REA
     host: { spec: 'feega@0.5.9' },
     projectEnv: async () => ({}),
     region: 'fra1',
-    shares: { fresh: async () => null, visitors: async () => 0, session: async () => null, start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 3_600_000, ended: false }), touch: async () => undefined, close: async () => undefined, hostToken: async () => 'host' }
+    shares: { hosting: async () => null, visitors: async () => 0, session: async () => null, start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 3_600_000, ended: false }), touch: async () => undefined, close: async () => undefined, hostToken: async () => 'host' }
   };
   mocks.db = supabase;
   mocks.deps = deps;

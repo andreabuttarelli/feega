@@ -19,7 +19,7 @@ export async function sandboxEntryPath({ db, orgId, repo, requested, env, nowMs 
     return null;
   }
 
-  const existingSid = await sharesDb(db, '', closeOnRelay).fresh(projectId, nowMs);
+  const existingSid = await sharesDb(db, env.RELAY_SIGNING_SECRET ?? '', closeOnRelay).hosting(projectId, nowMs, null);
   const chosen = runtimeOf({ existingSid, sandboxAllowed: true, requested, defaultRuntime: defaultRuntimeOf(env) });
   if (chosen.runtime === Runtime.Join) {
     return `/s/${chosen.sid}`;

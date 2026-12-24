@@ -30,7 +30,7 @@ async function world() {
     region: 'fra1',
     baseSnapshotId: BASE,
     shares: {
-      fresh: async () => null,
+      hosting: async () => null,
       visitors: async () => 0,
       session: async (sid) => ({ sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),

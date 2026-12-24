@@ -9,7 +9,7 @@
   import KeysDialog from '$lib/cloud/ui/KeysDialog.svelte';
   import { Alert, keysAlertOf, type KeysAlert } from '$lib/cloud/client/keys-alert';
   import { envPathOf } from '$lib/projects/paths';
-  import { NONE_SPENT, RETRY_WAIT_MS, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend, staysAsleep } from '$lib/cloud/client/sandbox-open';
+  import { NONE_SPENT, RETRY_WAIT_MS, Step, failureOf, nextStepOf, opensOnArrival, reopensAfterStop, spend, startsByItself, staysAsleep } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
   import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
@@ -19,6 +19,7 @@
   type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; capStopsAtMs?: number | null; stoppedByCap?: boolean; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
 
   const TICK_MS = 1000;
+  const JOINED = 'joined';
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
 
   async function replyOf(response: Response): Promise<Reply> {
@@ -42,7 +43,10 @@
   let phaseSince = $state(Date.now());
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, settled, tryingAgain, phaseMs: now - phaseSince, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
+  const waitsToReopen = $derived(settled && !opening && !problem && staysAsleep({ state: status.state, member: data.member, reopens }));
+  const gaveUp = $derived(settled && !waitsToReopen && startsByItself({ state: status.state, member: data.member }));
+
+  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, settled, tryingAgain: tryingAgain || waitsToReopen, gaveUp, phaseMs: now - phaseSince, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
   const savedView = $derived(savedViewOf(status.saved ?? null, { nowMs: now, member: data.member }));
   const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: status.saved?.allowUrl ?? 'https://github.com/settings/installations', [BarAction.Retry]: '', [BarAction.Download]: '' };
 
@@ -172,8 +176,6 @@
     }
   });
 
-  const waitsToReopen = $derived(settled && !opening && !problem && staysAsleep({ state: status.state, member: data.member, reopens }));
-
   $effect(() => {
     if (!waitsToReopen) {
       return;
@@ -241,7 +243,11 @@
     if (!found && reply) {
       failures = 0;
       notice = noticeOf(reply.body, data.name) ?? notice;
-      const { state, sid } = reply.body as { state?: string | null; sid?: string | null };
+      const { outcome, state, sid } = reply.body as { outcome?: string; state?: string | null; sid?: string | null };
+      if (outcome === JOINED && sid) {
+        location.replace(`/s/${sid}`);
+        return;
+      }
       status = { ...status, state: state ?? status.state, sid: sid ?? status.sid };
     }
     opening = false;
