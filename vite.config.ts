@@ -10,6 +10,9 @@ import { changelogEntries } from './scripts/changelog-entries';
 import { cloudVmHeaders } from './scripts/cloud-vm-headers';
 import { cloudAssetVersionDefine } from './scripts/cloud-asset-version';
 import { siteOverlayRuntime } from './scripts/site-overlay-runtime';
+import { pinTestEnv } from './scripts/test-env';
+
+pinTestEnv();
 
 const nodeModulesReal = (() => {
   try {
