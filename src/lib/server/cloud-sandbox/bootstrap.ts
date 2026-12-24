@@ -20,6 +20,8 @@ export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
 export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
+const FILES_FILE = '/vercel/.feega-files';
+export const NOT_FETCHED = 'none';
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -371,6 +373,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     bunInstall(),
     `touch ${BASELINE_FILE}`,
     ...restoreOf(name, restore),
+    `touch ${FILES_FILE}`,
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
     hostScript(appDir, appHint),
@@ -469,12 +472,17 @@ const BUSY_WINDOW_MINUTES = 2;
 
 export const busyProbe = (): string => `boot_silence() { if [ -n "$(find ${WORKING_PATHS.join(' ')} -mmin -${BUSY_WINDOW_MINUTES} -print -quit 2>/dev/null)" ]; then echo busy; else echo silent; fi; }; boot_silence`;
 
+export const filesGuard = (): string => `{ [ -f ${FILES_FILE} ] || [ -f ${MACHINE_MADE_FILE} ] || grep -q '^boot: ${Step.Start}$' ${BOOT_LOG} 2>/dev/null || grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; }`;
+
+export const filesProbe = (): string => `${filesGuard()} || echo ${NOT_FETCHED}`;
+
 export const holdsWorkProbe = (): string => `git -C ${APP_DIR} rev-parse --is-inside-work-tree`;
 
 export function changesProbe(): string {
   const pruned = findPrunes(APP_DIR);
 
   return [
+    `${filesGuard()} || { echo 0; exit 0; }`,
     `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
     `cd ${APP_DIR}`,
     `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,

@@ -8,6 +8,7 @@ import type { Run } from '../collect';
 const MACHINE_ROOT = '/vercel';
 const SHARED_TMP = '/tmp/feega-';
 const BASELINE_FILE = '.feega-baseline';
+const FILES_FILE = '.feega-files';
 const MAC_STAT = 'stat() { command stat -f %z "$3"; }\nbase64() { if [ -n "$2" ]; then command base64 -i "$2"; else command base64; fi | tr -d "\\n"; }';
 const MINUTE_MS = 60_000;
 const MAX_OUTPUT_BYTES = 100_000_000;
@@ -22,7 +23,12 @@ export type RealBox = {
   discard: () => void;
 };
 
-export function realBox(): RealBox {
+export enum Fetched {
+  Whole = 'whole',
+  Nothing = 'nothing'
+}
+
+export function realBox(fetched = Fetched.Whole): RealBox {
   const dir = mkdtempSync(join(tmpdir(), 'feega-real-box-'));
   const app = join(dir, APP_DIR.slice(MACHINE_ROOT.length + 1));
   let clockMs = START_MS;
@@ -32,7 +38,10 @@ export function realBox(): RealBox {
   };
 
   mkdirSync(app, { recursive: true });
-  execFileSync('git', ['init', '-q'], { cwd: app });
+  if (fetched === Fetched.Whole) {
+    execFileSync('git', ['init', '-q'], { cwd: app });
+    writeFileSync(join(dir, FILES_FILE), '');
+  }
 
   return {
     app,

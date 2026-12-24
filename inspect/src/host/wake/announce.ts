@@ -17,29 +17,33 @@ export const NOTIFIED_FILE = join(SIGNALS_DIR, 'notified.json');
 
 const TITLE = 'Feega';
 
-const quoted = (text: string): string => text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+export type Step = { argv: string[]; env?: Record<string, string> };
 
-const WINDOWS_TOAST = (alert: Alert): string =>
-  `Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(10000, '${alert.title.replace(/'/g, "''")}', '${alert.body.replace(/'/g, "''")}', 'Info'); Start-Sleep -Seconds 11; $n.Dispose()`;
+const TOAST_TITLE_VAR = 'FEEGA_TOAST_TITLE';
+const TOAST_BODY_VAR = 'FEEGA_TOAST_BODY';
 
-const openCommand = (os: Os, alert: Alert): string[] => {
+const MAC_NOTIFY_SCRIPT = ['on run argv', 'display notification (item 1 of argv) with title (item 2 of argv)', 'end run'];
+
+const WINDOWS_TOAST = `Add-Type -AssemblyName System.Windows.Forms; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true; $n.ShowBalloonTip(10000, $env:${TOAST_TITLE_VAR}, $env:${TOAST_BODY_VAR}, 'Info'); Start-Sleep -Seconds 11; $n.Dispose()`;
+
+const openStepOf = (os: Os, alert: Alert): Step => {
   const [command, args] = openStep(os, alert.link);
 
-  return [command, ...args];
+  return { argv: [command, ...args] };
 };
 
-export const commandOf: Record<Os, Record<Delivery, (alert: Alert) => string[]>> = {
+export const commandOf: Record<Os, Record<Delivery, (alert: Alert) => Step>> = {
   [Os.Mac]: {
-    [Delivery.Notify]: (alert) => ['osascript', '-e', `display notification "${quoted(alert.body)}" with title "${quoted(alert.title)}"`],
-    [Delivery.Open]: (alert) => openCommand(Os.Mac, alert)
+    [Delivery.Notify]: (alert) => ({ argv: ['osascript', ...MAC_NOTIFY_SCRIPT.flatMap((line) => ['-e', line]), alert.body, alert.title] }),
+    [Delivery.Open]: (alert) => openStepOf(Os.Mac, alert)
   },
   [Os.Linux]: {
-    [Delivery.Notify]: (alert) => ['notify-send', alert.title, alert.body],
-    [Delivery.Open]: (alert) => openCommand(Os.Linux, alert)
+    [Delivery.Notify]: (alert) => ({ argv: ['notify-send', alert.title, alert.body] }),
+    [Delivery.Open]: (alert) => openStepOf(Os.Linux, alert)
   },
   [Os.Windows]: {
-    [Delivery.Notify]: (alert) => ['powershell', '-NoProfile', '-Command', WINDOWS_TOAST(alert)],
-    [Delivery.Open]: (alert) => openCommand(Os.Windows, alert)
+    [Delivery.Notify]: (alert) => ({ argv: ['powershell', '-NoProfile', '-Command', WINDOWS_TOAST], env: { [TOAST_TITLE_VAR]: alert.title, [TOAST_BODY_VAR]: alert.body } }),
+    [Delivery.Open]: (alert) => openStepOf(Os.Windows, alert)
   }
 };
 
@@ -67,7 +71,7 @@ export async function announce({ os, root, exec }: { os: Os; root: string; exec:
   if (!toAnnounce([proposal], await loadNotified(root)).length) {
     return;
   }
-  const [command, ...args] = commandOf[os][delivery](alertOf(root, proposal));
+  const { argv: [command, ...args], env } = commandOf[os][delivery](alertOf(root, proposal));
   await markNotified(root, [proposal.id]);
-  await exec(command, args);
+  await exec(command, args, env);
 }
