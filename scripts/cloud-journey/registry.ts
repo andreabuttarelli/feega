@@ -1,6 +1,6 @@
 import { editAndSave, firstOpen, leave, reopen } from './steps';
 import { failedBoot, freeTeam, missingKeys, newCommits, oddRepos, olderTemplate } from './steps-more';
-import { capReached, idleThenSleep, restartMidOpen, smallTouches, twoDevices } from './steps-long';
+import { capReached, idleThenSleep, reopenAtZero, restartMidOpen, smallTouches, twoDevices } from './steps-long';
 import { editMatrix } from './steps-edits';
 import { phoneOpen } from './steps-phone';
 import type { Step } from './stage';
@@ -22,5 +22,6 @@ export const REGISTRY: Record<number, Step | undefined> = {
   14: oddRepos,
   15: freeTeam,
   16: phoneOpen,
-  17: editMatrix
+  17: editMatrix,
+  18: reopenAtZero
 };

@@ -123,7 +123,9 @@ export async function seenAfter(page: Page, startedMs: number, ready: Locator = 
   return { editorS, liveS: Number.NaN, loadingS: loadingAtMs === null ? 0 : ((loadingEndMs ?? Date.now()) - loadingAtMs) / 1000 };
 }
 
-export const livePage = (page: Page) => page.frames().filter((frame) => frame !== page.mainFrame() && frame.url().includes(`localhost:${Port.Relay}`))[0];
+const LIVE_FRAME_URL = /\.localhost:\d+\/(?!feega-not-found)/;
+
+export const livePage = (page: Page) => page.frames().filter((frame) => frame !== page.mainFrame() && LIVE_FRAME_URL.test(frame.url()))[0];
 
 export async function shot(page: Page, name: string): Promise<string> {
   const path = join(SHOTS, `${name}.png`);

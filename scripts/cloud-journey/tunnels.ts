@@ -57,7 +57,7 @@ async function createTunnel(name: string, port: Port): Promise<KeptTunnel> {
       return url !== '';
     }, TUNNEL_TIMEOUT_MS);
   } catch (error) {
-    process.kill(pid, 'SIGTERM');
+    alive(pid) && process.kill(pid, 'SIGTERM');
     throw error;
   }
 

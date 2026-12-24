@@ -3,7 +3,7 @@ import { Device, editHeading, editorReady, projectPageUrl, shot, visit, watchOpe
 import { startCron } from './cron';
 import { removeAllJourneyBoxes } from './machines';
 import { sql } from './person';
-import { callProduct, machineOf, stopViaProduct } from './project';
+import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
 import { sandboxOf, sessionsOf, type Stage, type Step } from './stage';
 import { fail, textOfLivePage } from './steps';
 
@@ -16,6 +16,11 @@ const TWO_DEVICES_SPAN_MS = 8 * MINUTE_MS;
 const IDLE_LIMIT_MS = 25 * MINUTE_MS;
 const CAP_LIMIT_MS = 25 * MINUTE_MS;
 const POLL_MS = 15_000;
+const STOPS_IN = /stops in (\d+) s/i;
+const AT_ZERO_S = 1;
+const WARNING_WAIT_MS = 20 * MINUTE_MS;
+const WARNING_POLL_MS = 1000;
+const REOPEN_LIMIT_MS = 240_000;
 const BANNER_WORDS = /paused|asleep|going to sleep|still there|stay awake|host offline|read only|stopping/i;
 const CAP_HEADROOM_USD = 0.003;
 const MICROS = 1_000_000;
@@ -35,6 +40,7 @@ async function openedEditor(stage: Stage, device: Device) {
 }
 
 export const smallTouches: Step = async (stage) => {
+  await resetProject(stage);
   const person = await openedEditor(stage, Device.Desktop);
   const cron = startCron();
   const states = new Set<string>();
@@ -62,6 +68,7 @@ export const smallTouches: Step = async (stage) => {
 };
 
 export const twoDevices: Step = async (stage) => {
+  await resetProject(stage);
   const desktop = await openedEditor(stage, Device.Desktop);
   const phone = await openedEditor(stage, Device.Phone);
   const cron = startCron();
@@ -177,5 +184,44 @@ export const capReached: Step = async (stage) => {
     await cron.stop();
     await person.close().catch(() => undefined);
     await stage.restart({ extra: {} });
+  }
+};
+
+const secondsLeft = async (page: Page): Promise<number | null> => {
+  const left = (await wordsOf(page)).match(STOPS_IN)?.[1];
+
+  return left === undefined ? null : Number(left);
+};
+
+export const reopenAtZero: Step = async (stage) => {
+  await resetProject(stage);
+  const first = await openedEditor(stage, Device.Desktop);
+  const cron = startCron();
+  try {
+    const startedMs = Date.now();
+    let left: number | null = null;
+    while (Date.now() - startedMs < WARNING_WAIT_MS && (left === null || left > AT_ZERO_S)) {
+      await sleep(WARNING_POLL_MS);
+      left = await secondsLeft(first.page);
+    }
+    left !== null && left <= AT_ZERO_S || fail(`no stop warning reached 0 s within ${WARNING_WAIT_MS / MINUTE_MS} min (row ${sandboxOf(stage.projectId)?.state})`);
+
+    const again = await visit(Device.Desktop, stage.api.cookies);
+    const reopenedAtMs = Date.now();
+    try {
+      await again.page.goto(projectPageUrl(stage.projectId));
+      await again.page.waitForURL(/\.localhost:/, { timeout: REOPEN_LIMIT_MS }).catch(async () => {
+        fail(`reopen at 0 s: no editor after ${REOPEN_LIMIT_MS / 1000} s, row ${sandboxOf(stage.projectId)?.state}, page: ${(await wordsOf(again.page)).slice(0, 200)}`);
+      });
+      await editorReady(again.page);
+      const heading = await textOfLivePage(stage, again.page);
+
+      return { note: `reopened with the warning at ${left} s: editor in ${((Date.now() - reopenedAtMs) / SECOND_MS).toFixed(0)} s, heading "${heading}", row ${sandboxOf(stage.projectId)?.state}`, shot: await shot(again.page, 'j18-zero') };
+    } finally {
+      await again.close();
+    }
+  } finally {
+    await cron.stop();
+    await first.close().catch(() => undefined);
   }
 };

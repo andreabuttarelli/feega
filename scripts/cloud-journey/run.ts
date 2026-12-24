@@ -14,7 +14,7 @@ import { REGISTRY } from './registry';
 import { sandboxOf, type Stage } from './stage';
 import { ensureDatabase } from './stack';
 import { Verdict, tableOf, type Result } from './table';
-import { openTunnel, wssOf } from './tunnels';
+import { closeTunnels, openTunnel, wssOf } from './tunnels';
 import { startWorld } from './world';
 
 const MACHINE_LOGS = ['/vercel/feega.log', '/vercel/boot.log'];
@@ -125,6 +125,8 @@ async function rigUp(templateLetter: string): Promise<Rig> {
   return { stage, settings, closeWorld: world.close };
 }
 
+const CLOSE_TUNNELS = 'yes';
+
 const HOLD_MIN = Number(process.env.JOURNEY_HOLD_MIN ?? 0);
 
 const holdIfAsked = async (): Promise<void> => {
@@ -134,7 +136,7 @@ const holdIfAsked = async (): Promise<void> => {
 
 const ONLY = (process.env.JOURNEY_ONLY ?? '').split(',').filter(Boolean).map(Number);
 
-const ORDER = [1, 2, 3, 4, 16, 6, 7, 8, 10, 11, 17, 5, 9, 12, 13, 14, 15];
+const ORDER = [1, 2, 3, 4, 16, 6, 7, 8, 10, 11, 17, 18, 5, 9, 12, 13, 14, 15];
 
 const inOrder = (): Journey[] => ORDER.map((id) => JOURNEYS.find((journey) => journey.id === id) as Journey);
 
@@ -167,6 +169,7 @@ export async function run(templateLetter: string): Promise<number> {
     rig && (await holdIfAsked());
     await closeBrowsers();
     await stopApp().catch(() => undefined);
+    process.env.JOURNEY_CLOSE_TUNNELS === CLOSE_TUNNELS && console.log('tunnels closed', closeTunnels());
     await stopAll();
     await rig?.closeWorld().catch(() => undefined);
     const removed = await removeAllJourneyBoxes().catch(() => -1);
