@@ -1,5 +1,5 @@
 import type { VisitorRole } from '../../../../packages/share-protocol/src/frame';
-import { ToHost, ToView, type Author } from '../../messages';
+import { ToHost, ToView, type Approver, type Author } from '../../messages';
 import { ALLOWED, refused, type Verdict } from '../share/verdict';
 import { refusalFor } from './field-types';
 import { Audience } from '../data/data-model';
@@ -9,7 +9,7 @@ export const CLIENT_ROLE = 'client' satisfies VisitorRole;
 
 export const audienceOf = (message: unknown): Audience => ((message as { by?: Author }).by?.role === CLIENT_ROLE ? Audience.Client : Audience.Agency);
 
-export const authorOf = (visitor: { userId: string; name: string; role: string }): Author => ({ userId: visitor.userId, name: visitor.name, ...(visitor.role === CLIENT_ROLE && { role: CLIENT_ROLE }) });
+export const authorOf = (visitor: { userId: string; name: string; role: string }, approver?: Approver): Author => ({ userId: visitor.userId, name: visitor.name, ...(visitor.role === CLIENT_ROLE && { role: CLIENT_ROLE }), ...(approver && { approver }) });
 
 type Message = { kind?: string; [key: string]: unknown };
 
