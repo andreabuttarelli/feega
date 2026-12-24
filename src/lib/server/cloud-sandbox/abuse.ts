@@ -1,4 +1,5 @@
 import { DAY_WINDOW_MS, HOUR_MS } from './limits';
+import { leavesWindowAt, ranInMs, type Ran } from './time-ran';
 
 export enum Denial {
   OutOfCredits = 'out_of_credits',
@@ -18,21 +19,13 @@ export type Account = { emailConfirmed: boolean; createdAtMs: number };
 
 export type LiveSandbox = { createdBy: string; orgId: string };
 
-export type Span = { startedAtMs: number; stoppedAtMs: number | null; durationMs?: number | null };
+export type Span = Ran;
 
 export type Facts = { account: Account; allowance: Allowance; userId: string; orgId: string; live: LiveSandbox[]; sessions: Span[]; paused: boolean; nowMs: number };
 
 export type Gate = { open: true } | { open: false; why: Denial; retryAtMs: number | null };
 
-const spanInsideDay = (span: Span, nowMs: number) => Math.max(0, (span.stoppedAtMs ?? nowMs) - Math.max(span.startedAtMs, nowMs - DAY_WINDOW_MS));
-
-const ranMs = (span: Span): number | null => (span.stoppedAtMs === null ? null : (span.durationMs ?? null));
-
-const insideDay = (span: Span, nowMs: number) => Math.min(spanInsideDay(span, nowMs), ranMs(span) ?? Infinity);
-
-const hasGaps = (span: Span): boolean => span.stoppedAtMs !== null && (ranMs(span) ?? Infinity) < span.stoppedAtMs - span.startedAtMs;
-
-const leavesDayAt = (span: Span) => (span.stoppedAtMs !== null && hasGaps(span) ? span.stoppedAtMs : span.startedAtMs) + DAY_WINDOW_MS;
+const insideDay = (span: Span, nowMs: number) => ranInMs(span, nowMs - DAY_WINDOW_MS, nowMs);
 
 const usedMs = (sessions: Span[], nowMs: number) => sessions.reduce((sum, span) => sum + insideDay(span, nowMs), 0);
 
@@ -45,7 +38,7 @@ function freesAt({ sessions, allowance, nowMs }: Facts): number | null {
   for (const span of [...sessions].sort((a, b) => a.startedAtMs - b.startedAtMs)) {
     used -= insideDay(span, nowMs);
     if (used < limitMs) {
-      return leavesDayAt(span);
+      return leavesWindowAt(span, DAY_WINDOW_MS);
     }
   }
 
