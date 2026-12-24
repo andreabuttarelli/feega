@@ -9,6 +9,8 @@ sidebar:
 
 The editor opens on the page editor: the page you are on, laid out as desktop, tablet and phone frames on the canvas. Opening a page, or leaving a component, always returns there. Flows is the map of your screens and is one click away in the mode rail. Its left bar lists your flows with their state (passed, broken or not run) and a plus to record one, find them with your agent, or add flows for AI agents. With no flow yet, the canvas says what a flow is and offers Find my flows.
 
+The map reads the links of SvelteKit and Next.js (app router) projects: pages, layouts, components, forms and redirects through route handlers. Click a state chip under a page name to fold out its states and branches.
+
 Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows.
 
 The Flows page shows recorded flows only, not every page. Each flow is a panel with an id and its name, such as `F1 Sign up`, and its screens run left to right with the step under each card. Arrows are thin and grey and carry the step that leads to the next screen. The editor top bar, while Flows is open, has a Phone and Desktop switch that picks which flows to show by the size they were recorded at, a legend of step results (Passed, Broken, Not run) and a Record flow button. A project with no recorded flow shows a short note and Record a flow, with five faded example flows behind it (Sign up, Checkout, Onboarding, Settings, Search) that preview the layout. The same note and examples show on a device that has no flows, and while an agent adds flows each one replaces an example as soon as it is saved.

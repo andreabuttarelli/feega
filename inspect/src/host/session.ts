@@ -1794,7 +1794,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, enabled: checkpointsOn, changes: () => lastRows, undoOnly: (ids) => edits.undoOnly(ids), turnWords: titlesOfTurns.of, lang: () => langOf(recentWords.join(' ')), speaks: () => recentWords.join(' '), agentWriting: () => ai.rows().some((row) => row.running) });
   checkpointsNow.watch();
   void checkpointsNow.baseline().catch(() => undefined);
-  const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
+  const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir, git: gitHere });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
   const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin), rootOf: appRootNow });

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
   import { Pick, litBy, type Selection } from '../flow-map/selection';
-  import { CARD_W, CROP_H, HEAD_H } from '../flow-map/layout';
+  import { CARD_W, CROP_H, HEAD_H, TILE_H, TILE_W } from '../flow-map/layout';
   import { aimsOf } from '../flow-map/aims';
   import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
   import { Goes, ringsOf, type Aim, type Ring, type Way } from '../flow-map/rings';
@@ -10,9 +10,10 @@
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
   type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
-  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; path?: string[] | null };
+  type Tile = { key: string; label: string; url: string | null };
+  type Props = { map: FlowMapData | null; trees?: Record<string, Tile[]>; onfold?: (route: string) => void; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; path?: string[] | null };
 
-  let { map, snaps, onopen, onask, path = null }: Props = $props();
+  let { map, trees = {}, onfold = () => undefined, snaps, onopen, onask, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
@@ -41,7 +42,7 @@
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
 
-  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number; dots: { x: number; y: number }[]; end: { x: number; y: number } };
+  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number; dots: { x: number; y: number }[]; end: { x: number; y: number }; out: { x: number; y: number } };
 
   const HEAD = 9;
   const GROUP_SNAP = 8;
@@ -139,7 +140,7 @@
       const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
       first.set(key, found.length);
       asked.push({ id: key, from: route, to: ring.aim.to!, start: dot });
-      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot });
+      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot, out: dot });
     }
     if (menuSpot) {
       sharedKeys.forEach((one, index) => {
@@ -150,7 +151,7 @@
         const dot = { x: menuSpot.x + menuSpot.w, y: menuSpot.y + MENU_HEAD + index * MENU_ROW + MENU_ROW / 2 };
         const id = `menu|${one}`;
         asked.push({ id, from: 'menu', to: sample.ring.aim.to!, start: dot });
-        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot });
+        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot, out: dot });
       });
     }
     const cards = [...spots.values()].map((one) => ({ id: one.id, x: one.box.x, y: one.box.y, w: one.box.w, h: one.box.h }));
@@ -169,7 +170,7 @@
       const edge = { x: from.x + from.w, y: points[0].y };
       const stubbed = line.from === 'menu' ? points : [edge, ...points.slice(1)];
 
-      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points), end: points[points.length - 1] };
+      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points), end: points[points.length - 1], out: edge };
     });
   });
 
@@ -203,6 +204,7 @@
   const edgeText = (edge: MapEdge) => `${edge.kind} in ${edge.file}:${edge.line}${edge.text ? ` · ${edge.text}` : ''}${edge.count > 1 ? ` · ${edge.count} places` : ''}${edge.shared > 1 ? ` · on ${edge.shared} screens` : ''}`;
 
   const OPEN_MARGIN = 60;
+  const heightOfPic = (route: string) => Math.round((snaps[route].height * CARD_W) / snaps[route].width);
 
   function openingView(): CanvasView {
     const first = (map?.layout.placements ?? []).filter((one) => !one.id.startsWith('in:')).sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y)[0];
@@ -288,8 +290,16 @@
     view = { scale: view.scale, x: OPEN_MARGIN - spot.box.x * view.scale, y: OPEN_MARGIN - spot.box.y * view.scale + 30 };
   }
 
-  const offscreen = $derived(
-    lines.flatMap((line) => {
+  const EDGE_FONT = 12;
+  const EDGE_CHAR_W = 9;
+  const EDGE_ROW = 24;
+  const EDGE_BOTTOM_CLEAR = 84;
+  const EDGE_TOP_CLEAR = 60;
+  const EDGE_SIDE = 8;
+  const EDGE_MAX_W = 170;
+
+  const offscreen = $derived.by(() => {
+    const found = lines.flatMap((line) => {
       if (chosen === null || !chosen.lines.has(line.id)) {
         return [];
       }
@@ -298,10 +308,26 @@
       if (x >= 0 && x <= viewport.w && y >= 0 && y <= viewport.h) {
         return [];
       }
+      const text = map?.screens.find((one) => one.route === line.to)?.title ?? line.to;
+      const w = Math.min(text.length * EDGE_CHAR_W + 20, EDGE_MAX_W);
 
-      return [{ id: line.id, to: line.to, x: Math.min(Math.max(x, EDGE_PAD), viewport.w - EDGE_PAD), y: Math.min(Math.max(y, EDGE_PAD), viewport.h - EDGE_PAD) }];
-    })
-  );
+      return [{ id: line.id, to: line.to, text, w, x: Math.min(Math.max(x, w / 2 + EDGE_SIDE), viewport.w - w / 2 - EDGE_SIDE), y: Math.min(Math.max(y, EDGE_TOP_CLEAR), viewport.h - EDGE_BOTTOM_CLEAR) }];
+    });
+    const unique = found.filter((label, index) => found.findIndex((one) => one.to === label.to) === index);
+    const placed: typeof found = [];
+    const limit = viewport.h - EDGE_BOTTOM_CLEAR;
+    const clash = (label: (typeof found)[number], y: number) => placed.some((one) => Math.abs(one.y - y) < EDGE_ROW && Math.abs(one.x - label.x) < (one.w + label.w) / 2 + EDGE_SIDE);
+    for (const label of unique.sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const step = label.y >= limit ? -EDGE_ROW : EDGE_ROW;
+      let y = label.y;
+      while (clash(label, y) && y > EDGE_TOP_CLEAR && y <= limit) {
+        y += step;
+      }
+      placed.push({ ...label, y });
+    }
+
+    return placed;
+  });
 
   const fit = () => map && (view = fitView({ x: 0, y: 0, width: map.layout.width, height: map.layout.height }, viewport));
   const step = (factor: number) => (view = zoomAround(view, factor, { x: viewport.w / 2, y: viewport.h / 2 }));
@@ -355,8 +381,9 @@
               <b class="title" style:font-size={`${Math.min(NAME_PX / view.scale, HEAD_FONT_MAX)}px`}>{screen.title}</b>
               <small class="path" style:font-size={`${Math.min(NAME_PX / view.scale, HEAD_FONT_MAX)}px`}>{screen.route}</small>
               {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}<span class="tag">{MARK_TEXT[mark]}</span>{/each}
-              {#each chips(screen).slice(0, 1) as chip (chip.text)}<span class="chip" class:hot={chip.hot}>{chip.text}</span>{/each}
-              {#if screen.states.length > 1}<span class="chip">+{screen.states.length - 1}</span>{/if}
+              {#each chips(screen).slice(0, 1) as chip (chip.text)}<button class="chip" class:hot={chip.hot} data-testid="map-fold" onclick={() => onfold(screen.route)}>{chip.text}</button>{/each}
+              {#if screen.states.length > 1}<button class="chip" onclick={() => onfold(screen.route)}>+{screen.states.length - 1}</button>{/if}
+              {#if chips(screen).length === 0 && screen.cards.length > 0}<button class="chip" data-testid="map-fold" onclick={() => onfold(screen.route)}>{screen.cards.length} {screen.cards.length === 1 ? 'state' : 'states'}</button>{/if}
               {#if selected.kind === Pick.Page && selected.id === screen.route}
                 <span class="pick"><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask Feego</button></span>
               {/if}
@@ -369,6 +396,16 @@
               <button class="shot" style:height={`${CROP_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
                 <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
               </button>
+            {/if}
+            {#if trees[screen.route]}
+              <div class="tree" data-testid="map-tree" style:top={`${HEAD_H + (snaps[screen.route] ? heightOfPic(screen.route) : CROP_H)}px`}>
+                {#each trees[screen.route] as tile (tile.key)}
+                  <div class="tile" style:width={`${TILE_W}px`}>
+                    <div class="thumb" style:height={`${TILE_H}px`}>{#if tile.url}<img src={tile.url} alt="" draggable="false" />{/if}</div>
+                    <small>{tile.label}</small>
+                  </div>
+                {/each}
+              </div>
             {/if}
           </div>
         {/if}
@@ -391,7 +428,7 @@
             {/if}
             <polygon class="head" points={line.head} role="presentation" data-testid="map-arrowhead" onclick={() => toTop(line.to)} />
           </g>
-          {#if line.count > 1}<text class="times" x={line.dot.x + 8} y={line.dot.y - 8}>×{line.count}</text>{/if}
+          {#if line.count > 1}<text class="times" x={line.out.x + 8} y={line.out.y - 8}>×{line.count}</text>{/if}
         {/each}
         {#each rings as { route, ring }, index (`${route}|${index}`)}
           {@const key = lineKey(route, ring)}
@@ -402,7 +439,7 @@
     </div>
 
     {#each offscreen as edge (edge.id)}
-      <button class="edge" data-testid="map-edge" style:left={`${edge.x}px`} style:top={`${edge.y}px`} onclick={() => toTop(edge.to)}>{map?.screens.find((one) => one.route === edge.to)?.title ?? edge.to}</button>
+      <button class="edge" data-testid="map-edge" style:left={`${edge.x}px`} style:top={`${edge.y}px`} onclick={() => toTop(edge.to)}>{edge.text}</button>
     {/each}
 
     <div class="dock">
@@ -541,12 +578,28 @@
     background: #0e0e0e;
     padding-right: 4px;
     font-weight: 500;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .head .path {
     background: #0e0e0e;
     color: #8a8a86;
+    flex: 0 100 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .head .tag {
+    flex: none;
   }
   .head .chip {
+    flex: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
     padding: 1px 8px;
     border: 1px solid #ff5100;
     border-radius: 999px;
@@ -554,6 +607,7 @@
     font-size: 11px;
   }
   .pick {
+    flex: none;
     margin-left: auto;
     display: flex;
     gap: 4px;
@@ -677,7 +731,8 @@
     transform: translate(-50%, -50%);
     width: auto;
     height: auto;
-    max-width: 160px;
+    max-width: 170px;
+    box-sizing: border-box;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -687,7 +742,7 @@
     border-radius: 999px;
     background: #0e0e0e;
     color: #f1efe9;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
   }
   svg.over polygon.head {
@@ -699,6 +754,34 @@
   }
   .node {
     position: absolute;
+  }
+  .tree {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    box-sizing: border-box;
+  }
+  .tile small {
+    display: block;
+    margin-top: 4px;
+    color: #a09b92;
+    font-size: 11px;
+    line-height: 12px;
+    max-height: 24px;
+    overflow: hidden;
+  }
+  .thumb {
+    overflow: hidden;
+    border-radius: 6px;
+    background: #1a1a19;
+  }
+  .thumb img {
+    width: 100%;
+    display: block;
   }
   .dim {
     opacity: 0.22;
