@@ -155,7 +155,7 @@ import { Direction, nextOf, noteOf, type Reach } from './history-order';
 import { lookOf, patchOf } from './look';
 import { fileEdits, type Change, type Snapshot, type Written } from './file-edits';
 import { editQueue } from './edit-queue';
-import { classOf, classesAt, classIndex } from './classes';
+import { classOf, classesAt, classIndex, knownNames, plainUses } from './classes';
 import { classImpactOf, holdReason, impactOf } from './impact';
 import { usageIndex } from './usages';
 import { fsWatch } from './file-watch';
@@ -538,7 +538,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return kept && (kept.root === undefined || kept.root === dir) ? kept : undefined;
   };
-  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? keptHistory(dir) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book, journal.begin);
+  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? keptHistory(dir) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book, journal.begin, (name) => plainUses(classes, name));
   let pageVariantsNow: ReturnType<typeof pageVariants>;
   const histories = new Map<string, { app: string | null; edits: ReturnType<typeof editsAt> }>();
   const historyHere = (history: History) => {
@@ -2088,7 +2088,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (ask.cls) {
       return classImpactOf(classOf(await classes.snapshot(), ask.cls));
     }
-    const found = await impactOf(root, ask, edits.targets, usages);
+    const found = await impactOf(root, ask, edits.targets, usages, () => knownNames(classes));
     const token = found.kind === ImpactKind.Unknown && ask.value ? tokenImpactOf(await edits.designScan(), ask.value) : null;
 
     return token ?? found;

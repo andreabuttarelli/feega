@@ -1,10 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LiveProp } from '@feega/live-edit/live-fields';
 import { PageTarget } from '@feega/live-edit/page-rule';
 import { UNTRACKED_ELEMENT } from '@feega/live-edit/refusal';
 import { Scope } from '@feega/live-edit/scoped-rule';
 import { UNKNOWN_CAUSES, classOpen, impactOf, ImpactKind, nameOf, type ImpactAsk } from './impact';
+import { classIndex, knownNames } from './classes';
 import { fileEdits } from './file-edits';
 import { usageIndex } from './usages';
 
@@ -154,5 +157,51 @@ describe('nameOf', () => {
     ['src/routes/+page.svelte', 'Page']
   ])('%s -> %s', (file, name) => {
     expect(nameOf(file)).toBe(name);
+  });
+});
+
+describe('impactOf for an element without a class', () => {
+  const APP = `import './App.css';\nexport const App = () => <h1>Hi</h1>;\n`;
+  const ASK: ImpactAsk = { at: 'src/App.jsx:2:26', prop: LiveProp.Color, value: '#ff0000', css: { color: '#ff0000' }, scope: Scope.Element };
+  const GLOBAL = { kind: ImpactKind.Unknown, reason: 'the rule lands in a global stylesheet' };
+
+  function project(extra: Record<string, string> = {}) {
+    const root = mkdtempSync(join(tmpdir(), 'feega-fresh-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { react: '^18.0.0' } }));
+    writeFileSync(join(root, 'src/App.jsx'), APP);
+    writeFileSync(join(root, 'src/App.css'), 'body {\n  margin: 0;\n}\n');
+    Object.entries(extra).forEach(([name, text]) => writeFileSync(join(root, name), text));
+    return root;
+  }
+
+  const classify = (root: string, ready = true) => {
+    const store = classIndex(root);
+    return impactOf(root, ASK, fileEdits(root).targets, usageIndex(root), async () => (ready ? knownNames(store) : null));
+  };
+
+  it('a class name nobody has makes it certain to be local', async () => {
+    expect(await classify(project())).toEqual({ kind: ImpactKind.Local });
+  });
+
+  it('the class name already a selector keeps the question', async () => {
+    expect(await classify(project({ 'src/other.css': '.appH1 {\n  color: blue;\n}\n' }))).toEqual(GLOBAL);
+  });
+
+  it('the class name already in use keeps the question', async () => {
+    const root = project({ 'src/Other.jsx': 'export const O = () => <h2 className="appH1">x</h2>;\n' });
+
+    expect(await classify(root)).toEqual(GLOBAL);
+  });
+
+  it('an index that is not ready keeps the question', async () => {
+    expect(await classify(project(), false)).toEqual(GLOBAL);
+  });
+
+  it('an element with a class keeps the question', async () => {
+    const root = project();
+    writeFileSync(join(root, 'src/App.jsx'), `import './App.css';\nexport const App = () => <h1 className="big">Hi</h1>;\n`);
+
+    expect(await classify(root)).toEqual(GLOBAL);
   });
 });

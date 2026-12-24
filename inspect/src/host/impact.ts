@@ -1,4 +1,5 @@
 import { offsetOf, openTagEnd } from '@feega/live-edit/class-patch';
+import { freshClassBase } from '@feega/live-edit/css-module';
 import { inside, liveAtOf, reader } from '@feega/live-edit/live-ask';
 import { Scope } from '@feega/live-edit/scoped-rule';
 import { ImpactKind, type ClassInfo, type Impact, type ImpactAsk, type UsageSite } from '../messages';
@@ -10,7 +11,9 @@ export { ImpactKind, type Impact, type ImpactAsk };
 
 export type Probe = (ask: ImpactAsk) => Promise<string[] | null>;
 
-type Facts = { file: string; open: string | null; ask: ImpactAsk; writes: string[] | null };
+type Facts = { file: string; open: string | null; ask: ImpactAsk; writes: string[] | null; fresh: boolean };
+
+export type ClassesNow = () => Promise<Set<string> | null>;
 
 const LITERAL_CLASS = /\s(?:class|className)=(?:"[^"{}]*"|\{\s*(?:"[^"]*"|'[^']*'|\w+\.\w+|\w+\[['"][^'"]+['"]\])\s*\})/g;
 const CLASS_DIRECTIVE = /\sclass:[\w-]+(?:=\{[^{}]*\})?/g;
@@ -20,6 +23,8 @@ const MODULE_SHEET = /\.module\.css$/;
 const SHEET = /\.css$/;
 const COMPONENT_TAG = /^<(?:[A-Z]|\w+\.)/;
 const PASCAL_BREAK = /[-_.\s]+(\w)/g;
+const CLASS_ATTRIBUTE = /\s(?::class|v-bind:class|class|className)\b|\sclass:|\{\s*\.\.\./;
+const TAG_OF = /^<([a-z][\w-]*)/;
 
 export function classOpen(open: string): boolean {
   const withoutLiterals = open.replace(LITERAL_CLASS, '');
@@ -29,7 +34,7 @@ export function classOpen(open: string): boolean {
 
 export const UNKNOWN_CAUSES: { reason: string; hits: (facts: Facts) => boolean }[] = [
   { reason: UNTRACKED_ELEMENT, hits: (f) => f.open === null },
-  { reason: 'the rule lands in a global stylesheet', hits: (f) => f.ask.page !== undefined || Boolean(f.writes?.some((path) => SHEET.test(path) && !MODULE_SHEET.test(path))) },
+  { reason: 'the rule lands in a global stylesheet', hits: (f) => f.ask.page !== undefined || (!f.fresh && Boolean(f.writes?.some((path) => SHEET.test(path) && !MODULE_SHEET.test(path)))) },
   { reason: 'a CSS variable can reach other elements', hits: (f) => CSS_VARIABLE.test(f.ask.value ?? '') },
   { reason: 'the class comes from props or a function', hits: (f) => f.open !== null && classOpen(f.open) }
 ];
@@ -52,13 +57,24 @@ async function openTagOf(root: string, file: string, ask: ImpactAsk): Promise<st
   return end < 0 ? null : text!.slice(start, end + 1);
 }
 
-export async function impactOf(root: string, ask: ImpactAsk, probe: Probe, index: UsageIndex): Promise<Impact> {
+async function isFresh(file: string, open: string | null, ask: ImpactAsk, classes?: ClassesNow): Promise<boolean> {
+  const tag = open?.match(TAG_OF)?.[1];
+  if (!open || !tag || !classes || ask.scope !== Scope.Element || ask.page !== undefined || CLASS_ATTRIBUTE.test(open)) {
+    return false;
+  }
+  const index = await classes();
+  const name = freshClassBase(file, tag);
+
+  return index !== null && !index.has(name);
+}
+
+export async function impactOf(root: string, ask: ImpactAsk, probe: Probe, index: UsageIndex, classes?: ClassesNow): Promise<Impact> {
   const at = liveAtOf(ask.at);
   if (!at) {
     return { kind: ImpactKind.Unknown, reason: UNKNOWN_CAUSES[0].reason };
   }
   const open = await openTagOf(root, at.file, ask);
-  const facts: Facts = { file: at.file, open, ask, writes: open === null ? null : await probe(ask) };
+  const facts: Facts = { file: at.file, open, ask, writes: open === null ? null : await probe(ask), fresh: await isFresh(at.file, open, ask, classes) };
   const cause = UNKNOWN_CAUSES.find((c) => c.hits(facts));
   if (cause) {
     return { kind: ImpactKind.Unknown, reason: cause.reason };
