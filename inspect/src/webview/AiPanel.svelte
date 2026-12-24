@@ -25,7 +25,7 @@
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
   import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, knownModels, menuChats, rememberModels } from './feego-pages';
-  import { PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
+  import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -296,6 +296,13 @@
     const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
 
     return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    if (fpage !== FeegoPage.Model || model || store.state !== AiState.Idle || !store.agent) {
+      return;
+    }
+    tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
   });
 
   function retryModels() {
@@ -842,14 +849,25 @@
         {#if rules.plans}<ul class="plan">{#each item.entries as entry, e (e)}<li data-status={entry.status}>{entry.content}</li>{/each}</ul>{/if}
       {:else if item.kind === ItemKind.Permission}
         <div class="permission" data-testid="ai-permission">
-          {#if phone}
+          {#if column}
+            {@const asked = askedAction(item.tool)}
+            {@const split = splitOptions(item.options)}
+            <div class="permission-head"><span>{asked.title}</span></div>
+            {#if asked.quiet}<p class="permission-quiet">{asked.quiet}</p>{/if}
+            {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
+            <div class="choices">
+              {#if split.deny}<button type="button" data-testid="ai-option" onclick={() => answer(item.id, split.deny!.id, split.deny!.name)}>{PHONE_DENY}</button>{/if}
+              {#if split.allow}<button type="button" class="allow" data-testid="ai-option" onclick={() => answer(item.id, split.allow!.id, split.allow!.name)}>{PHONE_ALLOW}</button>{/if}
+            </div>
+            {#if split.standing}<button type="button" class="standing" data-testid="ai-option" onclick={() => answer(item.id, split.standing!.id, split.standing!.name)}>always allow this</button>{/if}
+          {:else if phone}
             <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs)}</span></div>
             {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
           {:else}
           <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, askedName ?? 'The agent')}</span></div>
           {@render diffs(item.tool.diffs)}
           {/if}
-          <div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{phone ? (option.allows ? PHONE_ALLOW : PHONE_DENY) : option.name}</button>{/each}</div>
+          {#if !column}<div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{phone ? (option.allows ? PHONE_ALLOW : PHONE_DENY) : option.name}</button>{/each}</div>{/if}
         </div>
       {:else if item.kind === ItemKind.Error}
         <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : item.text}</span></p>

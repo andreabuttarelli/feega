@@ -735,9 +735,23 @@
   color: var(--ui-text);
   cursor: pointer;
 }
-||||||| parent of 1b0d6c9808 (Tidy actions, panels and notices in chat layout)
 
-.shell.chat-layout > main .notices,
-.shell.chat-layout > main .held-bar {
-  display: none;
+.shell.chat-layout [data-testid='ai-panel'] .permission-quiet {
+  margin: -6px 0 0;
+  overflow: hidden;
+  color: var(--ui-text-3);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .permission .standing {
+  align-self: center;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--ui-text-3);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }
