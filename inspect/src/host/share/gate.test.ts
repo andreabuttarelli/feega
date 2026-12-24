@@ -211,4 +211,16 @@ describe('editGate', () => {
     expect(gate.check(viewer, media)).toEqual({ ok: false, reason: 'viewers cannot edit' });
     expect(gate.check(viewer, { kind: ToHost.ContentProbe, id: 1, at: 'a:1:1', instances: 1 })).toEqual({ ok: true });
   });
+
+  it('refuses a guest and a viewer every checkpoint, undo-one, show and import message', () => {
+    const gate = editGate(() => 0);
+    const guest = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+    const kinds = [ToHost.Checkpoints, ToHost.CheckpointNow, ToHost.CheckpointBack, ToHost.ChangeUndoOne, ToHost.ImportList, ToHost.ImportSession, ToHost.ImportText, 'show', 'show-result'];
+
+    for (const kind of kinds) {
+      for (const who of [guest, viewer]) {
+        expect(gate.check(who, { kind }).ok, `${kind} for ${who.role}`).toBe(false);
+      }
+    }
+  });
 });
