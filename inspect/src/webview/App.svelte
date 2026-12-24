@@ -4203,6 +4203,8 @@ import { canvasSurface } from './canvas-surface';
   let turnChanged: string[] = [];
   let settling = false;
   let autoFixed = false;
+  let turnStopped = false;
+  const chatToHost = (message: Parameters<typeof toHost>[0]) => (message.kind === ToHost.AiCancel && (turnStopped = true), toHost(message));
   let writtenBlock = '';
 
   $effect(() => {
@@ -4232,6 +4234,7 @@ import { canvasSurface } from './canvas-surface';
       untrack(() => {
         turnBaseline ??= roleLooks;
         settling = false;
+        autoFixed || (turnStopped = false);
       });
       return;
     }
@@ -4239,7 +4242,7 @@ import { canvasSurface } from './canvas-surface';
       if (turnBaseline === null) {
         return;
       }
-      turnChanged = [...siteChecks.changedRoutes()];
+      turnChanged = turnStopped ? [] : [...siteChecks.changedRoutes()];
       settling = turnChanged.length > 0;
       turnChanged.length === 0 && (turnBaseline = null);
     });
@@ -6621,7 +6624,7 @@ import { canvasSurface } from './canvas-surface';
       {/if}
     </div>
   {:else if row.centre === Centre.DesignSystem}
-    <div class="agents-main" data-testid="design-system-main">{#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
+    <div class="agents-main" data-testid="design-system-main">{#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} onwrite={() => toHost({ kind: ToHost.RolesPublish, block: rulesBlock(rolesState.rules) })} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
   {/if}
 </main>
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.right}px" aria-hidden="true"></div>

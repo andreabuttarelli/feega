@@ -1,4 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { join } from 'node:path';
 import { DESIGN_FILE } from './design-rule';
 
@@ -27,3 +28,12 @@ export async function writeRolesBlock(root: string, block: string): Promise<void
     await writeFile(file, next);
   }
 }
+
+export const ROLES_CACHE_FILE = 'roles.md';
+
+export async function writeRolesCache(file: string, block: string): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, block);
+}
+
+export const readRolesCache = (file: string): Promise<string | null> => readFile(file, 'utf8').catch(() => null);

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { ROLES, type Rule } from './design-roles';
 
-  type Props = { rules: Rule[]; exceptions: string[]; onforget: (key: string) => void };
+  type Props = { rules: Rule[]; exceptions: string[]; onforget: (key: string) => void; onwrite: () => void };
 
-  let { rules, exceptions, onforget }: Props = $props();
+  let { rules, exceptions, onforget, onwrite }: Props = $props();
 
   const EXCEPTION_SEPARATOR = '|';
   const nameOf = (key: string) => ROLES[key.split(EXCEPTION_SEPARATOR)[0] as keyof typeof ROLES] ?? null;
@@ -23,6 +23,7 @@
         </li>
       {/each}
     </ul>
+    <button type="button" class="write" data-testid="roles-write" onclick={onwrite}>write these rules in DESIGN.md</button>
   {/if}
   {#if exceptions.length}
     <h3>exceptions</h3>
@@ -87,6 +88,14 @@
   }
 
   small,
+  .write {
+    margin-top: 12px;
+    padding: 10px 16px;
+    border-radius: 20px;
+    background: #262626;
+    color: var(--ui-text);
+  }
+
   .none {
     color: var(--ui-text-3);
   }

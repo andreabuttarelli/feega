@@ -1,4 +1,4 @@
-import { writeRolesBlock } from './design-roles-file';
+import { ROLES_CACHE_FILE, writeRolesBlock, writeRolesCache } from './design-roles-file';
 import { PhoneState, type PhoneView } from './phone-port';
 import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
@@ -1201,6 +1201,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await edits.structure({ op: StructureOp.Add, at, add: { kind: AddKind.Image, src: copied.url, place } }).then((out) => edited(out, null));
   }
 
+  const rolesCacheFile = () => join(platform.flowsCacheDir ? dirname(platform.flowsCacheDir) : join(tmpdir(), 'feega-roles'), ROLES_CACHE_FILE);
   const appRootNow = () => plannedRoot(workspace, root, running?.plan.appDir ?? null);
   const variantPreview = variantPreviews({ root: () => root, plan: () => running?.plan ?? null, launcher: () => join(appRootNow(), LAUNCHER_DIR), bridge: () => (running?.launch === Launch.Vite && !running.attached ? PageBridge.Present : PageBridge.Inject) });
   pageVariantsNow = pageVariants({
@@ -3061,7 +3062,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Dashboards]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.Nav]: (m) => navNow.handle(m),
     [ToHost.NavWrite]: (m) => navNow.handle(m),
-    [ToHost.RolesWrite]: (m) => void writeRolesBlock(appRootNow(), m.block),
+    [ToHost.RolesWrite]: (m) => void writeRolesCache(rolesCacheFile(), m.block),
+    [ToHost.RolesPublish]: (m) => void writeRolesBlock(appRootNow(), m.block),
     [ToHost.DashboardRun]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataWrite]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.ActionPrepare]: (m) => dataNow.handle(m, audienceOf(m)),
