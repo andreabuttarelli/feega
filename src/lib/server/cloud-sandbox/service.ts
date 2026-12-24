@@ -61,6 +61,7 @@ export type Deps = {
   store: SandboxStore;
   shares: SharePort;
   env: Env;
+  webOrigin?: string;
   projectEnv: (projectId: string) => Promise<Record<string, string>>;
   nowMs: () => number;
   host: { spec: string; bytes?: Uint8Array };
@@ -250,8 +251,10 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
   await watchSettling(deps, name, env);
 }
 
+const WEB_ORIGIN = 'https://oh.feega.app';
+
 async function watchSettling(deps: Deps, name: string, env: Record<string, string>): Promise<void> {
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', settleWatcher()], env }).catch(() => undefined);
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', settleWatcher(deps.webOrigin ?? WEB_ORIGIN)], env }).catch(() => undefined);
 }
 
 export enum Switched {
