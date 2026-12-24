@@ -2190,6 +2190,51 @@ describe('stopping a machine that does not answer', () => {
   });
 });
 
+describe('a stop that arrives while the machine is being made', () => {
+  type World = ReturnType<typeof setup>;
+
+  const stopAt = (world: World, moment: 'create' | 'run') => {
+    const act = world.provider[moment].bind(world.provider) as (...args: unknown[]) => Promise<never>;
+    let sent = false;
+    (world.provider as unknown as Record<string, unknown>)[moment] = async (...args: unknown[]) => {
+      const command = args[1] as { detached?: boolean } | undefined;
+      if (sent || (moment === 'run' && !command?.detached)) {
+        return act(...args);
+      }
+
+      sent = true;
+      const made = moment === 'create' ? await act(...args) : null;
+      await stopSandbox(world.deps, (await world.store.byProject(PROJECT))!, StopCause.User);
+
+      return made ?? act(...args);
+    };
+  };
+
+  it.each(['create', 'run'] as const)('ends stopped, never failed, with no machine left on: during %s', async (moment) => {
+    const world = setup();
+    stopAt(world, moment);
+
+    const opened = await openSandbox(world.deps, input());
+
+    expect(opened.outcome).toBe(Outcome.Busy);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+    expect([...world.provider.boxes.values()].filter((box) => box.state === RunState.Running)).toEqual([]);
+  });
+
+  it('goes back to the old machine when it was replacing one, and keeps it', async () => {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    const first = (await world.store.byProject(PROJECT))!;
+    await world.store.move(first.id, [first.state], SandboxState.Failed, { failedStage: 'starting', stoppedAtMs: NOW });
+    stopAt(world, 'run');
+
+    await openSandbox(world.deps, input({ sha: 'def456' }));
+
+    expect(await world.store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Stopped, providerName: first.providerName, baseSha: first.baseSha });
+    expect([...world.provider.boxes.keys()]).toEqual([first.providerName]);
+  });
+});
+
 const LIVE_STATES = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting, SandboxState.Running, SandboxState.Warning, SandboxState.Stopping];
 
 describe.each(LIVE_STATES)('stopping a machine whose row says %s', (state) => {
