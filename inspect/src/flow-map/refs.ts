@@ -191,3 +191,27 @@ export function refsOf(file: string, source: string): RawRef[] {
 
   return refs.sort((a, b) => a.line - b.line);
 }
+
+const OUTSIDE_KEY = /\b(successUrl|success_url|cancelUrl|cancel_url|returnUrl|return_url|redirectTo|emailRedirectTo|redirect_to)\s*[:=]\s*/g;
+const MAIL_KEY = /redirect/i;
+const NEXT_PARAM = /[?&]next=(\/[^&]*)/;
+
+export type OutsideRef = RawRef & { mail: boolean };
+
+export function outsideRefs(file: string, source: string): OutsideRef[] {
+  const text = blanked(source);
+  const refs: OutsideRef[] = [];
+
+  for (const match of text.matchAll(OUTSIDE_KEY)) {
+    const literal = valueAfter(text, match.index + match[0].length);
+    if (!literal) {
+      continue;
+    }
+    const mail = MAIL_KEY.test(match[1]);
+    const next = NEXT_PARAM.exec(literal.value)?.[1];
+    const to = pathOf(next ?? literal.value);
+    to !== null && refs.push({ to, kind: EdgeKind.Redirect, line: lineAt(text, match.index), file, text: null, mail });
+  }
+
+  return refs;
+}

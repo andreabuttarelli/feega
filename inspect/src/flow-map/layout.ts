@@ -140,7 +140,17 @@ export function layoutMap(entries: MapEntry[], screens: MapScreen[], edges: MapE
   for (const edge of edges) {
     const from = slotOf.get(edge.from);
     const to = slotOf.get(edge.to);
-    if (!from || !to || to.col <= from.col) {
+    if (!from || !to || to.col < from.col) {
+      continue;
+    }
+    if (to.col === from.col) {
+      const slot = (spread.get(-from.col - 1) ?? 0) + 1;
+      spread.set(-from.col - 1, slot);
+      const gx = xs[from.col] - COLUMN_GAP / 2 + ((slot % SPREAD_SLOTS) - SPREAD_SLOTS / 2) * SPREAD;
+      const sy = middleOf(from, false);
+      const ey = middleOf(to, false);
+      const loop: Point[] = [{ x: from.box.x, y: sy }, { x: gx, y: sy }, { x: gx, y: ey }, { x: to.box.x, y: ey }];
+      arrows.push({ id: edge.id, from: edge.from, to: edge.to, d: roundedPath(loop, CORNER), points: loop, quiet: false });
       continue;
     }
     const start: Point = { x: from.box.x + width(from.col), y: middleOf(from, from.col === 0 && entryCols === 1) };

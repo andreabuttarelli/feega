@@ -11,12 +11,12 @@ const tidy = (raw: string): string | null => {
 
 const humanized = (route: string): string => {
   if (route === '/') {
-    return 'Home';
+    return 'home';
   }
   const last = route.split('/').filter((part) => !part.startsWith('[')).pop() ?? route;
   const words = last.replace(/[-_]+/g, ' ');
 
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return words.toLowerCase();
 };
 
 export function titleOf(route: string, sources: string[]): string {

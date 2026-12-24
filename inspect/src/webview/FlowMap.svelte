@@ -12,7 +12,8 @@
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
   const MARK_TEXT: Record<Mark, string | null> = { [Mark.Changed]: 'changed', [Mark.Unseen]: 'never opened', [Mark.DeadEnd]: 'we did not find a way on', [Mark.Unreachable]: 'we did not find a link in' };
-  const TAG_MARKS = new Set([Mark.Changed, Mark.Unseen]);
+  const TAG_MARKS = new Set([Mark.Changed]);
+  const HIDDEN_MARKS = new Set([Mark.Unseen]);
 
   let box = $state<HTMLDivElement | null>(null);
   let viewport = $state<Viewport>({ w: 0, h: 0 });
@@ -20,6 +21,7 @@
   let fitted = $state('');
   let entryOn = $state<string | null>(null);
   let hovered = $state<MapEdge | null>(null);
+  let filter = $state<Mark | null>(null);
   let drag: { x: number; y: number; moved: boolean } | null = null;
 
   const spots = $derived(new Map<string, Placement>((map?.layout.placements ?? []).map((one) => [one.id, one])));
@@ -27,7 +29,10 @@
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
   const statesTotal = $derived((map?.screens ?? []).reduce((sum, screen) => sum + screen.states.length + screen.moreStates, 0));
 
-  const dimmed = (id: string) => lit !== null && !lit.nodes.has(id);
+  const countOf = (mark: Mark) => (map?.screens ?? []).filter((screen) => screen.marks.includes(mark)).length;
+  const withMark = $derived(filter === null ? null : new Set((map?.screens ?? []).filter((screen) => screen.marks.includes(filter!)).map((screen) => screen.route)));
+  const dimmed = (id: string) => (lit !== null && !lit.nodes.has(id)) || (withMark !== null && !withMark.has(id) && !id.startsWith('in:'));
+  const toggle = (mark: Mark) => (filter = filter === mark ? null : mark);
 
   function chips(screen: MapScreen): { text: string; hot: boolean }[] {
     const named = screen.states.slice(0, SHOWN_STATES).map((state) => ({ text: state.text, hot: state.kind === StateKind.Error || state.kind === StateKind.NotFound || state.kind === StateKind.Limit }));
@@ -110,8 +115,9 @@
 
       <svg width={map.layout.width} height={map.layout.height}>
         {#each map.layout.arrows as arrow (arrow.id)}
-          {@const on = lit?.edges.has(arrow.id)}
-          <path d={arrow.d} class:on class:dim={lit !== null && !on} />
+          {@const on = lit?.strong.has(arrow.id)}
+          {@const side = lit?.weak.has(arrow.id)}
+          <path d={arrow.d} class:on class:side class:dim={lit !== null && !on && !side} />
           <path d={arrow.d} class="hit" role="presentation" onpointerenter={() => (hovered = edgeById.get(arrow.id) ?? null)} onpointerleave={() => (hovered = null)} onclick={() => (hovered = edgeById.get(arrow.id) ?? null)}><title>{edgeById.has(arrow.id) ? edgeText(edgeById.get(arrow.id)!) : ''}</title></path>
         {/each}
       </svg>
@@ -142,11 +148,11 @@
               {/if}
             </button>
             {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}
-              <span class="tag" class:hot={mark === Mark.Unseen}>{MARK_TEXT[mark]}</span>
+              <span class="tag">{MARK_TEXT[mark]}</span>
             {/each}
             <b class="title">{screen.title}</b>
             <small class="path">{screen.route}</small>
-            {#each screen.marks.filter((mark) => !TAG_MARKS.has(mark)) as mark (mark)}
+            {#each screen.marks.filter((mark) => !TAG_MARKS.has(mark) && !HIDDEN_MARKS.has(mark)) as mark (mark)}
               <small class="quiet">{MARK_TEXT[mark]}</small>
             {/each}
             <div class="chips">
@@ -160,6 +166,8 @@
     </div>
 
     <div class="dock">
+      <button class="pill" class:on={filter === Mark.Changed} onclick={() => toggle(Mark.Changed)}>changed <em>{countOf(Mark.Changed)}</em></button>
+      <button class="pill" class:on={filter === Mark.Unseen} onclick={() => toggle(Mark.Unseen)}>never opened <em class="hot">{countOf(Mark.Unseen)}</em></button>
       <button onclick={() => step(1 / 1.25)} aria-label="Zoom out">−</button>
       <button onclick={fit} aria-label="Fit the map">{percentOf(view.scale)}</button>
       <button onclick={() => step(1.25)} aria-label="Zoom in">+</button>
@@ -220,6 +228,11 @@
   svg path.on {
     stroke: #ff5100;
     stroke-width: 3;
+  }
+  svg path.side {
+    stroke: #ff5100;
+    stroke-width: 1.5;
+    opacity: 0.4;
   }
   svg path.dim {
     opacity: 0.18;
@@ -392,6 +405,25 @@
     color: #f1efe9;
     font: inherit;
     cursor: pointer;
+  }
+  .dock .pill {
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dock .pill.on {
+    box-shadow: inset 0 0 0 1.5px #1f5eff;
+  }
+  .dock em {
+    font-style: normal;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: #1f5eff;
+    font-size: 13px;
+  }
+  .dock em.hot {
+    background: #ff5100;
   }
   .caption {
     position: absolute;

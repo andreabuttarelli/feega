@@ -3,7 +3,7 @@ import { frameworkIdOf, type Endpoint, type PageSource } from './framework';
 import { guardsOf, type Guard } from './guards';
 import { componentsOf } from './imports';
 import { layoutMap } from './layout';
-import { refsOf } from './refs';
+import { outsideRefs, refsOf } from './refs';
 import { resolve } from './resolve';
 import { firstText, mergedStates, serverStates, templateStates, type Found } from './states';
 import { svelteKit } from './sveltekit';
@@ -21,7 +21,6 @@ const ENTRY_KINDS: { kind: EntryKind; pattern: RegExp; note: string }[] = [
   { kind: EntryKind.Auth, pattern: /auth|callback|confirm|verify|oauth|magic|reset|invite/, note: 'an email or a sign-in provider sends the person here' },
   { kind: EntryKind.Endpoint, pattern: /./, note: 'a call from outside ends on a screen' }
 ];
-const PAYMENT_RETURN = /\b(success_url|cancel_url|return_url|successUrl|cancelUrl|returnUrl)\s*[:=]\s*/;
 
 type Site = { raw: RawRef; target: string; via: string | null };
 
@@ -75,7 +74,7 @@ function collapseShared(sites: { from: string; site: Site }[]): { from: string; 
   });
 }
 
-function entriesOf(guards: Guard[], pages: PageSource[], endpoints: Endpoint[], edges: MapEdge[], sitemapTargets: Site[], payment: Site[], endpointRefs: (file: string) => RawRef[], routes: string[]) {
+function entriesOf(guards: Guard[], pages: PageSource[], endpoints: Endpoint[], edges: MapEdge[], sitemapTargets: Site[], payment: Site[], mail: Site[], endpointRefs: (file: string) => RawRef[], routes: string[]) {
   const entries: MapEntry[] = [];
   const out: MapEdge[] = [];
   const entry = (id: string, kind: EntryKind, title: string, note: string, sites: Site[], file: string | null) => {
@@ -98,6 +97,7 @@ function entriesOf(guards: Guard[], pages: PageSource[], endpoints: Endpoint[], 
   const guardSites = guards.map((guard) => ({ raw: { to: guard.target, kind: EdgeKind.Redirect, line: guard.line, file: guard.file, text: null }, target: guard.target, via: null }));
   entry('in:protected', EntryKind.Protected, 'a link to a page', `not signed in yet, ${protectedPages.length} screens ask for it`, guardSites, guards[0]?.file ?? null);
   entry('in:payment', EntryKind.Payment, 'back from the payment', 'paid, or gave up', payment, payment[0]?.raw.file ?? null);
+  entry('in:email', EntryKind.Auth, 'the link in an email', 'the link we send', mail, mail[0]?.raw.file ?? null);
   const linked = new Set(edges.filter((edge) => edge.text?.startsWith('through ')).map((edge) => edge.text!.slice('through '.length)));
   for (const endpoint of endpoints) {
     if ([...linked].some((path) => resolve([endpoint.route], path))) {
@@ -135,27 +135,10 @@ function sitemapSites(files: ProjectFiles, routes: string[]): Site[] {
   });
 }
 
-function paymentSites(files: ProjectFiles, routes: string[]): Site[] {
-  return files.list.flatMap((file) => {
-    const source = files.read(file);
-    if (!PAYMENT_RETURN.test(source)) {
-      return [];
-    }
-    const lines = source.split('\n');
+function outsideSites(files: ProjectFiles, routes: string[]): { payment: Site[]; mail: Site[] } {
+  const sites = files.list.flatMap((file) => outsideRefs(file, files.read(file))).flatMap((raw) => (resolve(routes, raw.to) ? [{ raw, mail: raw.mail, target: resolve(routes, raw.to)!, via: null }] : []));
 
-    return refsOfLines(file, source, lines).flatMap((raw) => (resolve(routes, raw.to) ? [{ raw, target: resolve(routes, raw.to)!, via: null }] : []));
-  });
-}
-
-function refsOfLines(file: string, source: string, lines: string[]): RawRef[] {
-  return source.split('\n').flatMap((line, index) => {
-    if (!PAYMENT_RETURN.test(line)) {
-      return [];
-    }
-    const hit = /(['"`])([^'"`]*?)(\/[A-Za-z0-9_/-]*)(?:[?#][^'"`]*)?\1/.exec(line.slice(line.search(PAYMENT_RETURN)));
-
-    return hit ? [{ to: hit[3] === '' ? HOME : hit[3], kind: EdgeKind.Redirect, line: index + 1, file, text: null }] : [];
-  });
+  return { payment: sites.filter((site) => !site.mail), mail: sites.filter((site) => site.mail) };
 }
 
 function statesOf(files: ProjectFiles, page: PageSource, sources: string[]): Found {
@@ -200,7 +183,8 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
     addEdge(edges, { ...edgeOf(from, site), shared });
   }
   const pageEdges = [...edges.values()];
-  const { entries, out } = entriesOf(guards, pages, endpoints, pageEdges, sitemapSites(files, routes), paymentSites(files, routes), endpointRefs, routes);
+  const outside = outsideSites(files, routes);
+  const { entries, out } = entriesOf(guards, pages, endpoints, pageEdges, sitemapSites(files, routes), outside.payment, outside.mail, endpointRefs, routes);
   const depth = depthsOf(out, pageEdges);
 
   const screens: MapScreen[] = pages.map((page) => {
