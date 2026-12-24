@@ -52,3 +52,16 @@ export function knownModels(agent: string | null): ConfigView[] {
     return [];
   }
 }
+
+export const PLAIN_MODELS: Record<string, { id: string; name: string }[]> = {
+  claude: [
+    { id: 'default', name: 'default' },
+    { id: 'opus', name: 'opus' },
+    { id: 'sonnet', name: 'sonnet' },
+    { id: 'haiku', name: 'haiku' }
+  ]
+};
+
+export const plainModels = (agent: string | null): { id: string; name: string }[] => (agent ? PLAIN_MODELS[agent] ?? [] : []);
+
+export const matchModel = (values: { id: string; name: string }[], plain: string) => values.find((v) => v.id === plain || v.name.toLowerCase().includes(plain) || v.id.toLowerCase().includes(plain));

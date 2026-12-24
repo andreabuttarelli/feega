@@ -362,6 +362,8 @@ import { canvasSurface } from './canvas-surface';
   import { drawShot } from './canvas-shot-draw';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import BoardsBar from './BoardsBar.svelte';
+  import ChangesTab from './ChangesTab.svelte';
+  import BoardsGrid from './BoardsGrid.svelte';
   import BoardsEmpty from './BoardsEmpty.svelte';
   import { readSeed, writeSeed } from './place-seed';
   import FlowsBar from './FlowsBar.svelte';
@@ -1432,7 +1434,7 @@ import { canvasSurface } from './canvas-surface';
       return listedPages.filter((row) => row.route !== NOT_FOUND_PATH).flatMap(tabPageEntries);
     }
     if (kind === SideTab.Boards) {
-      return [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
+      return chatLayout ? null : [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
     }
 
     return null;
@@ -1468,7 +1470,7 @@ import { canvasSurface } from './canvas-surface';
     workTab = tab.id;
     pickSideTab(tab.kind);
     tab.kind === SideTab.Page && tab.arg && workOpen(tab.arg);
-    tab.kind === SideTab.Boards && tab.arg && openBoard(tab.arg);
+    tab.kind === SideTab.Boards && openBoard(tab.arg);
     const own = tab.kind === SideTab.Data && tab.arg ? viewOfKey(tab.arg) : null;
     own && pickData(own);
   }
@@ -1486,6 +1488,11 @@ import { canvasSurface } from './canvas-surface';
     const tab = newTab(kind, entry?.key ?? null, entry?.label ?? TABS[kind].label);
     workTabs = [...workTabs, tab];
     activateWork(tab);
+  }
+
+  function boardInTab(id: string) {
+    workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: id, title: boardOf(id)?.title ?? 'board' } : tab));
+    openBoard(id);
   }
 
   function closeWork(id: string) {
@@ -4130,7 +4137,7 @@ import { canvasSurface } from './canvas-surface';
   const here = () => ({ place: editorMode, board: boards.open });
 
   $effect(() => {
-    if (editorMode !== EditorMode.Boards || !boards.loaded || boards.open !== null || boards.list.length === 0) {
+    if (chatLayout || editorMode !== EditorMode.Boards || !boards.loaded || boards.open !== null || boards.list.length === 0) {
       return;
     }
     const next = boardOf(lastBoard) ? lastBoard : boards.list[0].id;
@@ -6513,6 +6520,12 @@ import { canvasSurface } from './canvas-surface';
     {#if chatLayout && TABS[sideTab].view}
       {@const TabView = TABS[sideTab].view!}
       <div class="tab-view" data-testid="tab-view"><TabView /></div>
+    {/if}
+    {#if chatLayout && sideTab === SideTab.Boards && boards.open === null}
+      <div class="tab-view" data-testid="tab-view"><BoardsGrid boards={boards.list} onopen={boardInTab} onnew={async () => { const id = await newBoard(); id && boardInTab(id); }} /></div>
+    {/if}
+    {#if chatLayout && sideTab === SideTab.Changes}
+      <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
     {/if}
     {#if chatLayout && !phone && noticeLine}<NoticeLine line={noticeLine} />{/if}
     {#if chatLayout && !phone}<ActionPill {canUndo} {canRedo} rows={pillRows} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
