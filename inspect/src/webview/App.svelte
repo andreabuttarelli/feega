@@ -6857,7 +6857,7 @@ import { canvasSurface } from './canvas-surface';
       <button type="button" class="boards-back" data-testid="boards-back" onclick={boardsBack}><ArrowLeft size={16} />boards</button>
     {/if}
     {#if chatLayout && sideTab === SideTab.Changes}
-      <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
+      <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
     {/if}
     {#if chatLayout && !phone && CANVAS_TABS.includes(sideTab)}
       <div class="side-panels" data-testid="side-panels">
