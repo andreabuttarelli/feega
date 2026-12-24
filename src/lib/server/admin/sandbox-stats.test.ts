@@ -94,3 +94,11 @@ describe('the snapshot storage stats', () => {
     expect(snapshotStatsOf([])).toEqual({ count: 0, gigabytes: 0, monthlyMicros: 0, alert: false });
   });
 });
+
+describe('the hours of a reused machine', () => {
+  it('count the minutes it ran, not the time between its first start and its last stop', () => {
+    const reused = { ...session(NOW - 20 * HOUR, NOW - HOUR, 100), durationMs: HOUR };
+
+    expect(sandboxStatsOf({ sessions: [reused], reconciles: [], rows: [], nowMs: NOW }).today.hours).toBe(1);
+  });
+});

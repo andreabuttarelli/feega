@@ -880,3 +880,20 @@ describe('a join and a stop of the same machine', () => {
     expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Running);
   });
 });
+
+describe('a ghost of a reused machine', () => {
+  it('is booked with the minutes the provider says it ran, not with the time asleep between its first start and its stop', async () => {
+    const world = setup();
+    const name = await running(world);
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.book({ providerSessionId: 'reused', sandboxId: row.id, orgId: ORG, projectId: PROJECT, startedAtMs: NOW - 6 * 60 * MINUTE, stoppedAtMs: null, stopReason: null, durationMs: null, activeCpuMs: null, ingressBytes: null, egressBytes: null, costMicros: 0, costIsWorstCase: true, reconciledAtMs: null });
+    await world.store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create', stoppedAtMs: NOW - 60 * MINUTE });
+    world.provider.kill(name);
+    world.provider.sessionList.set(name, [session({ id: 'reused', startedAtMs: NOW - 6 * 60 * MINUTE, stoppedAtMs: NOW - 60 * MINUTE, durationMs: 40 * MINUTE })]);
+
+    await reap(world.deps);
+
+    const booked = (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === 'reused')!;
+    expect(booked).toMatchObject({ stoppedAtMs: NOW - 60 * MINUTE, durationMs: 40 * MINUTE });
+  });
+});

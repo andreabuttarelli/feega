@@ -11,6 +11,7 @@ import { refreshCredentials } from './credential-delivery';
 import { Alert, tell } from './backstop';
 import { Holder, holderOf } from './saved-proof';
 import { DUE, Due, lastLifeOf, startOf } from './due';
+import { ranInMs } from './time-ran';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
@@ -272,12 +273,13 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
 
 const GHOST_STOP_REASON = 'orphan';
 
-async function endOf(deps: Deps, row: SandboxRow | null, one: SessionRecord, nowMs: number): Promise<number> {
-  const reported = row ? (await deps.provider.sessions(row.providerName).catch(() => [])).find((found) => found.id === one.providerSessionId)?.stoppedAtMs ?? null : null;
+async function endOf(deps: Deps, row: SandboxRow | null, one: SessionRecord, nowMs: number): Promise<{ stoppedAtMs: number; ranMs: number | null }> {
+  const found = row ? (await deps.provider.sessions(row.providerName).catch(() => [])).find((session) => session.id === one.providerSessionId) : undefined;
+  const reported = found?.stoppedAtMs ?? null;
   const rebooted = row && row.startedAtMs !== null && row.startedAtMs > one.startedAtMs ? row.startedAtMs : Infinity;
   const known = row ? Math.min(row.stoppedAtMs ?? row.lastActivityAtMs ?? one.startedAtMs, rebooted) : one.startedAtMs;
 
-  return Math.min(Math.max(reported ?? known, one.startedAtMs), nowMs);
+  return { stoppedAtMs: Math.min(Math.max(reported ?? known, one.startedAtMs), nowMs), ranMs: found?.durationMs ?? null };
 }
 
 async function reapGhosts(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
@@ -289,8 +291,8 @@ async function reapGhosts(deps: Deps, tally: Tally, nowMs: number): Promise<void
         return;
       }
 
-      const stoppedAtMs = await endOf(deps, row, one, nowMs);
-      const durationMs = stoppedAtMs - one.startedAtMs;
+      const { stoppedAtMs, ranMs } = await endOf(deps, row, one, nowMs);
+      const durationMs = ranInMs({ startedAtMs: one.startedAtMs, stoppedAtMs, durationMs: ranMs }, 0, nowMs);
       const { micros, worstCase } = bookSession({ durationMs, activeCpuMs: null, deadlineWallMs: durationMs }, one.provider);
       await deps.store.book({ ...one, stoppedAtMs, stopReason: GHOST_STOP_REASON, durationMs, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: nowMs });
       await noteReconcile(deps, ReconcileAction.CloseGhost, { row, providerName: row?.providerName ?? one.providerSessionId }, 'its machine no longer exists');

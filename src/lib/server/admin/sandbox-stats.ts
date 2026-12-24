@@ -1,11 +1,12 @@
 import { runningCost, snapshotMicrosPerMonth } from '$lib/server/cloud-sandbox/cost';
+import { ranInMs } from '$lib/server/cloud-sandbox/time-ran';
 import type { SandboxRow } from '$lib/server/cloud-sandbox/ledger-db';
 import { ALERT_RUNNING_MS, HOUR_MS, SNAPSHOT_ALERT_BYTES } from '$lib/server/cloud-sandbox/limits';
 import type { ProviderKind, ProviderSnapshot } from '$lib/server/cloud-sandbox/provider';
 import { ORPHAN_ACTIONS, type ReconcileRow } from '$lib/server/cloud-sandbox/reconcile';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
 
-export type SpendSession = { provider: ProviderKind; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+export type SpendSession = { provider: ProviderKind; startedAtMs: number; stoppedAtMs: number | null; durationMs?: number | null; costMicros: number };
 
 export type Spend = { hours: number; costMicros: number };
 
@@ -37,7 +38,7 @@ const startOfDay = (nowMs: number) => nowMs - (nowMs % DAY_MS);
 
 function spendSince(sessions: SpendSession[], fromMs: number, nowMs: number): Spend {
   const inside = sessions.filter((one) => (one.stoppedAtMs ?? nowMs) > fromMs);
-  const ms = inside.reduce((sum, one) => sum + (one.stoppedAtMs ?? nowMs) - Math.max(one.startedAtMs, fromMs), 0);
+  const ms = inside.reduce((sum, one) => sum + ranInMs(one, fromMs, nowMs), 0);
   const costMicros = inside.filter((one) => one.startedAtMs >= fromMs).reduce((sum, one) => sum + (one.stoppedAtMs === null ? runningCost(one, nowMs) : one.costMicros), 0);
 
   return { hours: ms / HOUR_MS, costMicros };
