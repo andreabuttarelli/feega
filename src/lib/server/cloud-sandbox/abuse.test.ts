@@ -156,3 +156,43 @@ describe('what to do with a sandbox that blocks the next one', () => {
     expect(swapOf(facts({ live: [{ createdBy: 'bob', orgId: 'org' }] }), [])).toEqual({ takeover: Takeover.Refuse });
   });
 });
+
+describe('the daily hours of a machine that is reused', () => {
+  const at = (iso: string) => Date.parse(iso);
+  const today = at('2026-12-24T09:00:00Z');
+  const OWNER_ROWS = [
+    { startedAtMs: at('2026-12-23T18:18:26Z'), stoppedAtMs: at('2026-12-23T22:20:26Z'), durationMs: 3_300_000 },
+    { startedAtMs: at('2026-12-23T22:50:11Z'), stoppedAtMs: at('2026-12-24T08:46:11Z'), durationMs: 2_400_000 }
+  ];
+
+  it('counts the minutes the machine ran, not the time between its first start and its last stop', () => {
+    expect(gateOf(facts({ allowance: PAID, nowMs: today, sessions: OWNER_ROWS }))).toEqual({ open: true });
+  });
+
+  it('still refuses when the minutes it ran reach the allowance', () => {
+    const sessions = [{ startedAtMs: NOW - 20 * HOUR, stoppedAtMs: NOW - 2 * HOUR, durationMs: 13 * HOUR }];
+
+    expect(gateOf(facts({ allowance: PAID, sessions }))).toMatchObject({ open: false, why: Denial.LimitDaily });
+  });
+
+  it('never counts more than the part of the span inside the last day', () => {
+    const sessions = [{ startedAtMs: NOW - 26 * HOUR, stoppedAtMs: NOW - 23 * HOUR, durationMs: 3 * HOUR }];
+
+    expect(gateOf(facts({ allowance: { ...FREE, dailyHoursPerUser: 1.5 }, sessions }))).toEqual({ open: true });
+  });
+
+  it('counts a session still running from its present start', () => {
+    const sessions = [{ startedAtMs: NOW - 5 * HOUR, stoppedAtMs: null, durationMs: null }];
+
+    expect(gateOf(facts({ sessions }))).toMatchObject({ open: false, why: Denial.LimitDaily });
+  });
+
+  it('says it frees when the oldest run has left the day, by the end of that run', () => {
+    const sessions = [
+      { startedAtMs: NOW - 20 * HOUR, stoppedAtMs: NOW - 12 * HOUR, durationMs: 7 * HOUR },
+      { startedAtMs: NOW - 10 * HOUR, stoppedAtMs: NOW - 3 * HOUR, durationMs: 6 * HOUR }
+    ];
+
+    expect(gateOf(facts({ allowance: PAID, sessions }))).toEqual({ open: false, why: Denial.LimitDaily, retryAtMs: NOW - 12 * HOUR + 24 * HOUR });
+  });
+});
