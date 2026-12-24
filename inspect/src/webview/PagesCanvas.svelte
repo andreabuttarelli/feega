@@ -47,7 +47,8 @@
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, type HostMessage, type Pick } from '../messages';
+  import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, type HostMessage, type Pick, type Source } from '../messages';
+  import { selectorOf } from './page-bridge';
   import { restsNow } from './frame-rest';
   import { DoubleClick, afterDoubleClick } from './double-click-edit';
   import ExampleField from './ExampleField.svelte';
@@ -55,6 +56,7 @@
   import RecordedFlows from './RecordedFlows.svelte';
   import FlowsEmpty from './FlowsEmpty.svelte';
   import ExamplePicker from './ExamplePicker.svelte';
+  import { camera } from './camera-policy.svelte';
   import { cardBridge } from './card-bridge';
   import { PickMode, askViewOf, isElement, pointInCard, slotOf, staleAgainst, worldRect } from './flow-picks';
   import { flowPicks } from './flow-picks.svelte';
@@ -392,6 +394,11 @@
 
   const cameras = camerasOf(untrack(() => base ?? ''));
   const cameraOf = (route: string | null) => (touched && !(route !== null && pageView.mode === PageMode.Single) ? $state.snapshot(view) : null);
+  const focusFrames = $derived.by(() => {
+    const own = focus === null ? [] : layout.frames.filter((f) => f.route === focus);
+
+    return own.length === 0 ? null : own.map((f): Bounds => ({ x: f.x, y: f.y, width: f.width, height: f.height })).reduce((all, one) => unionOf(all, one));
+  });
   const startCamera = untrack(() => cameras.reopened(focus) ?? (focus === null ? restored.view : null));
   const flowsCamera = () => (focus === null ? cameraOf(null) : cameras.reopened(null));
   const stateNow = (): FlowsViewState => prunedView({ ...emptyFlowsView(), view: flowsCamera(), devices: $state.snapshot(devices), open: $state.snapshot(open), navOpen: $state.snapshot(navOpen), removed: $state.snapshot(removed) }, rows.map((r) => r.route));
@@ -484,6 +491,12 @@
     setTimeout(() => rerun(keys), REFRESH_SETTLE_MS);
   }
 
+  export async function pickSource(source: Source) {
+    const card = picks.list[0]?.card ?? (focus === null ? cardFrames[0]?.key : focusKey());
+    const found = card ? await bridge.find(card, selectorOf(source)) : null;
+    found && card && picks.adopt([{ card, pick: found }]);
+  }
+
   export function locate(selector: string) {
     return shell?.locate(selector) ?? Promise.resolve(null);
   }
@@ -547,7 +560,7 @@
     await tick();
     const frames = cards.flatMap((card) => swarmFrame(card.route, card.size) ?? []);
     const around = frames.map((f): Bounds => ({ x: f.x, y: f.y, width: f.width, height: f.height })).reduce<Bounds | null>((all, one) => (all ? unionOf(all, one) : one), null);
-    if (around) {
+    if (around && !camera.steady) {
       shell?.focusOn(around);
     }
     await new Promise((resolve) => setTimeout(resolve, SWARM_SETTLE_MS));
@@ -1624,7 +1637,7 @@
   bind:this={shell}
   frames={layout.frames}
   {bounds}
-  startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
+  startBounds={camera.steady && focusFrames ? focusFrames : focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
   liveOnly={focus === null ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute, lead), woken)}
   scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
   native={singleKey}

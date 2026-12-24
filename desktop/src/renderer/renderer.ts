@@ -698,6 +698,10 @@ const launchPorts: LaunchPorts = {
   pickFolder: () => void bridge.pickFolder(),
   openDir: (dir) => void bridge.openDir(dir),
   newApp: () => showRoute(Route.NewProject),
+  importDesign: (source) => {
+    flowOf(lastState!).pick(source);
+    showRoute(Route.NewProject);
+  },
   signIn: () => void bridge.signIn(),
   cloud: () => void bridge.openLink(Link.Studios),
   retry: (tab) => void bridge.retryTab(tab),

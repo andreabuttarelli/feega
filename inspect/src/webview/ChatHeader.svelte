@@ -11,6 +11,8 @@
   import Layers from '@lucide/svelte/icons/layers';
   import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
   import { onMount } from 'svelte';
+  import PeerAvatars from './PeerAvatars.svelte';
+  import { presence } from './header-presence.svelte';
 
   type Props = { project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]> };
 
@@ -54,6 +56,8 @@
   {:else}
     <h1 class="name plain" data-testid="project-name"><span class="text">{project}</span></h1>
   {/if}
+  {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
+  {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   <span class="grow"></span>
   {#if working.length}
     <button type="button" class="faces" aria-label="Who is working" aria-expanded={open} data-testid="who-faces" onclick={() => (open = !open)}>
@@ -86,6 +90,12 @@
 </header>
 
 <style>
+  .view-only {
+    margin-left: 10px;
+    color: var(--ui-text-3);
+    font-size: 14px;
+  }
+
   .head {
     position: sticky;
     top: 0;
@@ -110,8 +120,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
   }
 
   .grow {

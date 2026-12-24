@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import Plus from '@lucide/svelte/icons/plus';
+  import CircleUser from '@lucide/svelte/icons/circle-user-round';
   import { Tooltip } from 'bits-ui';
   import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
-  import { DeskAct, ProjectKind, TileDot, dotOf, stateWords, tileColour, type MenuProject } from './project-menu';
+  import { DeskAct, ProjectKind, TileDot, abbreviations, dotOf, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
     projects: MenuProject[];
@@ -26,7 +26,11 @@
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
 
+  const MANY_FROM = 2;
+
   const open = $derived(projects.filter((project) => project.kind === ProjectKind.Open));
+  const many = $derived(open.length >= MANY_FROM);
+  const letters = $derived(abbreviations(open.map((project) => project.name)));
 
   function context(event: MouseEvent, key: string) {
     event.preventDefault();
@@ -47,19 +51,20 @@
     <div class="inner">
       <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
       <div class="tiles" data-testid="rail-projects">
-        {#each open as project (project.key)}
-          {@const dot = dotOf(project)}
-          <RailTip label={`${project.name}, ${stateWords(project)}`}>
-            <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
-              <span class="art" style:background={project.icon ? 'none' : tileColour(project.name)}>{#if project.icon}<img src={project.icon} alt="" />{:else}{project.name.trim()[0]?.toUpperCase() ?? '?'}{/if}</span>
-              {#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
-            </button>
-          </RailTip>
-        {/each}
-        <RailTip label="Open a folder"><button type="button" class="add" aria-label="Open a folder" data-testid="rail-add" onclick={() => onact(DeskAct.PickFolder)}><Plus size={18} /></button></RailTip>
+        {#if many}
+          {#each open as project, at (project.key)}
+            {@const dot = dotOf(project)}
+            <RailTip label={`${project.name}, ${stateWords(project)}`}>
+              <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
+                {letters[at]}{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
+              </button>
+            </RailTip>
+          {/each}
+          <RailTip label="Open a folder"><button type="button" class="add" aria-label="Open a folder" data-testid="rail-add" onclick={() => onact(DeskAct.PickFolder)}>+</button></RailTip>
+        {/if}
       </div>
       <div class="bottom">
-        {#if account}<RailTip label={account}><button type="button" class="me" aria-label="Account" data-testid="rail-account" onclick={onaccount}><PersonFace name={account} /></button></RailTip>{/if}
+        <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" onclick={onaccount}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
       </div>
     </div>
   </nav>
@@ -87,23 +92,24 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: 60px;
+    width: 52px;
     height: 100%;
     box-sizing: border-box;
-    padding: 18px 0 12px;
-    --logo-top: 18px;
+    padding: 16px 0 12px;
+    --logo-top: 16px;
   }
 
   .rail.lights .inner {
-    padding-top: 28px;
-    --logo-top: 28px;
+    padding-top: 32px;
+    --logo-top: 32px;
   }
 
   .logo {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
+    margin-bottom: 6px;
   }
 
   .tiles {
@@ -111,92 +117,71 @@
     flex: 1;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     width: 100%;
     min-height: 0;
-    margin-top: 4px;
-    padding: 4px 0;
     overflow-y: auto;
     scrollbar-width: none;
   }
 
   .tile,
-  .add,
-  .me {
+  .add {
     position: relative;
     display: grid;
+    flex: none;
     place-items: center;
     width: 32px;
     height: 32px;
     padding: 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: 10px;
     background: none;
+    color: #8b877f;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 500;
     outline: none;
     cursor: pointer;
   }
 
-  .tile:hover,
-  .add:hover {
-    box-shadow: 0 0 0 4px #1c1c1c;
-    background: #1c1c1c;
+  .tile:hover {
+    color: #f1efe9;
   }
 
-  .tile.on,
-  .tile.on:hover {
-    box-shadow: 0 0 0 4px #262626;
+  .tile.on {
     background: #262626;
+    color: #f1efe9;
   }
 
   .tile:focus-visible,
   .add:focus-visible,
   .me:focus-visible {
-    box-shadow: 0 0 0 4px #262626;
-  }
-
-  .art {
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    color: #fff;
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .art img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
   }
 
   .add {
-    color: var(--ui-text-3);
+    color: #6b675f;
+    font-size: 20px;
+    font-weight: 300;
   }
 
   .add:hover {
-    color: var(--ui-text);
+    color: #f1efe9;
   }
 
   .dot {
     position: absolute;
-    top: -3px;
-    right: -3px;
-    width: 10px;
-    height: 10px;
-    box-sizing: border-box;
+    top: -1px;
+    right: -1px;
+    width: 8px;
+    height: 8px;
+    box-sizing: content-box;
     border: 2px solid #0e0e0e;
     border-radius: 50%;
   }
 
-  .tile.on .dot {
-    border-color: #262626;
-  }
-
   .dot.working {
-    background: #2f6bff;
+    background: #1f5eff;
   }
 
   .dot.decide {
@@ -210,25 +195,38 @@
   .bottom {
     display: grid;
     place-items: center;
-    min-height: 40px;
   }
 
   .me {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
-    width: 28px;
-    height: 28px;
+    background: none;
+    color: #6b675f;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .me:hover {
+    color: #f1efe9;
   }
 
   .me :global(.face) {
-    width: 28px;
-    height: 28px;
-    font-size: 13px;
+    width: 26px;
+    height: 26px;
+    background: #262626;
+    font-size: 12px;
+    font-weight: 500;
   }
 
   .tile-menu {
     position: fixed;
     z-index: 90;
-    width: 240px;
+    width: 220px;
     margin: 0;
   }
 </style>

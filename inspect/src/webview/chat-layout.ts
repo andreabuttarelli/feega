@@ -8,12 +8,8 @@ export enum SideTab {
   DesignSystem = 'design system',
   Data = 'data',
   Changes = 'changes',
-  Studio = 'studio',
-  Components = 'components',
-  Library = 'library'
+  Studio = 'studio'
 }
-
-export const CANVAS_TABS: SideTab[] = [SideTab.Page, SideTab.Components, SideTab.Library];
 
 export enum Extra {
   Boards = 'boards',
@@ -32,4 +28,6 @@ export const CHAT_SLIM_PX = 340;
 
 export const clampChat = (px: number): number => Math.min(CHAT_MAX_PX, Math.max(CHAT_MIN_PX, Math.round(px)));
 
-export const inChatLayout = (settings: Settings | null): boolean => settings?.[SettingKey.Layout] === LayoutChoice.Chat;
+export const bootedInChat = (): boolean => typeof document !== 'undefined' && document.documentElement.dataset.layout === LayoutChoice.Chat;
+
+export const inChatLayout = (settings: Settings | null): boolean => (settings === null ? bootedInChat() : settings[SettingKey.Layout] === LayoutChoice.Chat);

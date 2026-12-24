@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdOpen } from './open-panels';
   import Globe from '@lucide/svelte/icons/globe';
   import Clock from '@lucide/svelte/icons/clock';
   import GitCommit from '@lucide/svelte/icons/git-commit-horizontal';
@@ -13,6 +14,16 @@
   let more = $state(false);
 
   let open = $state(false);
+  let panelEl = $state<HTMLElement | null>(null);
+  let triggerEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!open) {
+      return;
+    }
+
+    return holdOpen({ close: () => (open = false), inside: () => panelEl, ignore: () => [triggerEl] });
+  });
   let tab = $state(DeployTarget.Production);
 
   const facts = $derived(publish.targets.find((one) => one.target === tab) ?? null);
@@ -28,10 +39,10 @@
 </script>
 
 <div class="publish">
-  <button type="button" class="publish-trigger" data-testid="publish-button" aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
+  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
 
   {#if open}
-    <div class="panel" data-testid="publish-panel">
+    <div class="panel" data-testid="publish-panel" bind:this={panelEl}>
       {#if plain}
         <div class="plain-head">
           <strong>put this site online</strong>

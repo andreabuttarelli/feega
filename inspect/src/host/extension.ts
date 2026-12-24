@@ -19,6 +19,7 @@ import { SCAN } from './home/scan-table';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 import { scaffoldProject } from '../../../cli/lib/scaffold/scaffold';
 import { devReload } from './dev-reload';
+import { bootLayout } from './boot-layout';
 import { panelHtml } from './panel-html';
 import { routeOfFile } from './page-route';
 import { keptServers } from './kept-servers';
@@ -35,7 +36,7 @@ import { accountToken } from './account';
 import { cloudApi } from './cloud-api';
 import { editorServer } from './editor-server';
 import type { Platform } from './platform';
-import { SettingKey } from '../settings';
+import { LayoutChoice, SettingKey } from '../settings';
 import { RELAY_URL } from './share/share-host';
 import { cloudShare } from './share/share-port-factory';
 import { policyOf } from './share/p2p/candidates';
@@ -64,7 +65,7 @@ const mediaOf = (context: vscode.ExtensionContext) => vscode.Uri.joinPath(contex
 function render(panel: vscode.WebviewPanel, context: vscode.ExtensionContext) {
   const stamp = Date.now();
   const asset = (name: string) => `${panel.webview.asWebviewUri(vscode.Uri.joinPath(mediaOf(context), name))}?v=${stamp}`;
-  panel.webview.html = panelHtml({ script: asset('panel.js'), style: asset('panel.css'), cspSource: panel.webview.cspSource, nonce: randomBytes(16).toString('base64') });
+  panel.webview.html = panelHtml({ script: asset('panel.js'), style: asset('panel.css'), cspSource: panel.webview.cspSource, nonce: randomBytes(16).toString('base64'), layout: vscode.workspace.getConfiguration().get<string>(SettingKey.Layout) === LayoutChoice.Chat ? LayoutChoice.Chat : bootLayout(process.env, workspaceOf() ?? process.cwd()) });
 }
 
 function panelOf(context: vscode.ExtensionContext): vscode.WebviewPanel {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdOpen } from './open-panels';
   import { pending } from './pending';
   import { DropdownMenu } from 'bits-ui';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -18,13 +19,27 @@
   import type { SupportItem } from '../support';
   import { groupedSettings, helpLinks, type ReportFacts, type SettingKey, type SettingValue, type Settings } from '../settings';
 
-  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined, notes = null, onprojectsignin }: { onprojectsignin?: () => void; notes?: { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null } | null; comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => unknown; onlink: (url: string) => void } = $props();
+  const PLAN_URL = 'https://oh.feega.app/app';
+
+  let { comments = null, oncomments = () => undefined, onconnect = () => undefined, onsettings, commands = [], oncommand = () => undefined, onplugins = () => undefined, values, facts, account, support = [], teams = [], onteam = () => undefined, onmanage = () => undefined, onaccount, onsupport = () => undefined, onsetting, onlink, cloud = null, oncloud = () => undefined, github = null, ongithub = () => undefined, branch = null, onbranch = () => undefined, notes = null, onprojectsignin, onmemory }: { onmemory?: () => void; onprojectsignin?: () => void; notes?: { whatsNew: WhatsNew | null; update: string | null; updateHow: string | null } | null; comments?: { unread: string } | null; oncomments?: () => void; branch?: string | null; onbranch?: () => void; onconnect?: () => void; github?: GithubMenu | null; ongithub?: () => void; cloud?: CloudState | null; oncloud?: (action: CloudAction) => void; onsettings?: () => void; commands?: Contributed[]; oncommand?: (plugin: string, command: string) => void; onplugins?: () => void; values: Settings | null; facts: ReportFacts | null; account: AccountView; support?: SupportItem[]; teams?: Team[]; onteam?: (id: string) => void; onmanage?: () => void; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void; onsupport?: (item: SupportItem) => void; onsetting: (key: SettingKey, value: SettingValue) => unknown; onlink: (url: string) => void } = $props();
 
   const help = $derived(helpLinks(facts));
+  const whatsNewLink = $derived(help.find((link) => link.label === "What's new") ?? help[0]);
+  const helpRows = $derived(help.filter((link) => link.label !== "What's new"));
   const team = $derived(teamMenuOf(teams));
   const cloudRows = $derived(cloud ? cloudRowsOf(cloud) : []);
   const githubRow = $derived(githubRowOf(github));
   const groups = groupedSettings();
+  let open = $state(false);
+
+  $effect(() => {
+    if (!open) {
+      return;
+    }
+
+    return holdOpen({ close: () => (open = false) });
+  });
+
   const typing = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') {
       e.stopPropagation();
@@ -40,7 +55,7 @@
 {/snippet}
 
 <div class="menu">
-  <DropdownMenu.Root>
+  <DropdownMenu.Root bind:open>
     <DropdownMenu.Trigger class="mark" aria-label="Feega menu" data-testid="feega-menu">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
       {#if notes?.update || notes?.whatsNew}<span class="news-dot" data-testid="menu-news-dot"></span>{/if}
@@ -114,14 +129,10 @@
           <DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-comments" onSelect={() => oncomments()}>Comments{#if comments.unread}<span class="badge inline" data-testid="comments-badge">{comments.unread}</span>{/if}</DropdownMenu.Item>
         {/if}
 
-        <DropdownMenu.Item class="dropdown-item fm-item" data-testid="connect-agent" onSelect={() => onconnect()}>Connect your agent</DropdownMenu.Item>
-
-        {#if onsettings}
-          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="open-settings" onSelect={() => onsettings()}>Settings</DropdownMenu.Item>
-        {:else}
-          <DropdownMenu.Sub>
-            {@render sub('Settings')}
-            <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
+        <DropdownMenu.Sub>
+          {@render sub('Settings')}
+          <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
+            {#if onsettings}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="open-settings" onSelect={() => onsettings()}>All settings</DropdownMenu.Item>{/if}
               {#each groups as { group, rows } (group)}
                 <DropdownMenu.Sub>
                   {@render sub(group)}
@@ -147,14 +158,14 @@
                   </DropdownMenu.SubContent>
                 </DropdownMenu.Sub>
               {/each}
-            </DropdownMenu.SubContent>
-          </DropdownMenu.Sub>
-        {/if}
+            {#if onmemory}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-memory" onSelect={() => onmemory()}>Agent memory</DropdownMenu.Item>{/if}
+            {#if onprojectsignin}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-project-sign-in" onSelect={() => onprojectsignin()}>Sign in to the project</DropdownMenu.Item>{/if}
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Sub>
 
-        {#if onprojectsignin}<DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-project-sign-in" onSelect={() => onprojectsignin()}>Sign in to the project</DropdownMenu.Item>{/if}
         {#if notes?.update || notes?.whatsNew}
           <DropdownMenu.Sub>
-            {@render sub('Notices')}
+            {@render sub("What's new")}
             <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
               {#if notes.update}
                 <p class="hint" data-testid="notice-update">Feega {notes.update} is out</p>
@@ -166,14 +177,33 @@
               {/if}
             </DropdownMenu.SubContent>
           </DropdownMenu.Sub>
+        {:else}
+          <DropdownMenu.Item class="dropdown-item fm-item" data-testid="whats-new" onSelect={() => onlink(whatsNewLink.url)}>What's new</DropdownMenu.Item>
         {/if}
 
         <DropdownMenu.Sub>
-          {@render sub('Keyboard shortcuts')}
-          <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4} data-testid="shortcuts-list">
-            {#each SHORTCUTS as row (row.keys)}
-              <p class="hint shortcut"><span>{row.does}</span><kbd>{row.keys}</kbd></p>
+          {@render sub('Help')}
+          <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4}>
+            {#each helpRows as link (link.label)}
+              <DropdownMenu.Item class="dropdown-item fm-item" onSelect={() => onlink(link.url)}>{link.label}</DropdownMenu.Item>
             {/each}
+            <DropdownMenu.Sub>
+              {@render sub('Keyboard shortcuts')}
+              <DropdownMenu.SubContent class="dropdown-menu fm-menu" sideOffset={4} data-testid="shortcuts-list">
+                {#each SHORTCUTS as row (row.keys)}
+                  <p class="hint shortcut"><span>{row.does}</span><kbd>{row.keys}</kbd></p>
+                {/each}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Sub>
+
+            <DropdownMenu.Sub>
+              {@render sub('Support Feega')}
+              <DropdownMenu.SubContent class="dropdown-menu fm-menu fm-support" sideOffset={4}>
+                <SupportList done={support} onact={onsupport} />
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Sub>
+
+            <p class="hint">Feega {facts?.version ?? ''}{facts ? ` · ${facts.framework} · ${facts.styling}` : ''}</p>
           </DropdownMenu.SubContent>
         </DropdownMenu.Sub>
 
@@ -187,19 +217,8 @@
           </DropdownMenu.SubContent>
         </DropdownMenu.Sub>
 
-        <DropdownMenu.Sub>
-          {@render sub('Support Feega')}
-          <DropdownMenu.SubContent class="dropdown-menu fm-menu fm-support" sideOffset={4}>
-            <SupportList done={support} onact={onsupport} />
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Sub>
-
-        <DropdownMenu.Separator class="dropdown-sep" />
-
-        {#each help as link (link.label)}
-          <DropdownMenu.Item class="dropdown-item fm-item" onSelect={() => onlink(link.url)}>{link.label}</DropdownMenu.Item>
-        {/each}
-        <p class="hint">Feega {facts?.version ?? ''}{facts ? ` · ${facts.framework} · ${facts.styling}` : ''}</p>
+        <DropdownMenu.Item class="dropdown-item fm-item" data-testid="connect-agent" onSelect={() => onconnect()}>Connect your agent</DropdownMenu.Item>
+        <DropdownMenu.Item class="dropdown-item fm-item" data-testid="menu-plan" onSelect={() => onlink(PLAN_URL)}>Plan</DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>

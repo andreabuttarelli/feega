@@ -5,13 +5,15 @@
   import { keyOfComponent } from './components';
   import { COMPONENT_DRAG, matchingRows } from './component-picker';
   import type { ComponentPreviews } from './component-previews.svelte';
-  import { LIBRARY_DRAG_TYPE, LibraryTheme, PAGE_HEIGHT_PX, PAGE_WIDTH_PX, liveFrame, pickable, scaleFor } from './library';
+  import { LIBRARY_DRAG_TYPE, pickable } from './library';
+  import LibraryThumb from './LibraryThumb.svelte';
+  import { AddTab } from './layers-strip.svelte';
   import { PickKind } from './picker';
   import PickCard from './PickCard.svelte';
 
-  type Props = { kind: PickKind; library: LibraryEntry[]; rows: ComponentRow[]; previews: ComponentPreviews; waiting: string | null; onlibrary: (item: LibraryEntry) => void; oncomponent: (row: ComponentRow) => void; oncancel: () => void };
+  type Props = { tab: AddTab; ontab: (tab: AddTab) => void; onclose: () => void; library: LibraryEntry[]; rows: ComponentRow[]; previews: ComponentPreviews; waiting: string | null; onlibrary: (item: LibraryEntry) => void; oncomponent: (row: ComponentRow) => void; oncancel: () => void };
 
-  let { kind, library, rows, previews, waiting, onlibrary, oncomponent, oncancel }: Props = $props();
+  let { tab, ontab, onclose, library, rows, previews, waiting, onlibrary, oncomponent, oncancel }: Props = $props();
 
   const PRO_TIER = 'pro';
 
@@ -19,7 +21,9 @@
 
   const entries = $derived(pickable(library, query));
   const found = $derived(matchingRows(rows, query));
-  const label = $derived(kind === PickKind.Library ? 'library' : 'components');
+  const kind = $derived(tab === AddTab.Library ? PickKind.Library : PickKind.Component);
+  const TABS = [AddTab.Yours, AddTab.Library];
+  const label = $derived(tab === AddTab.Library ? 'library' : 'yours');
   const empty = $derived(kind === PickKind.Library ? entries.length === 0 : found.length === 0);
 
   $effect(() => {
@@ -27,9 +31,16 @@
   });
 </script>
 
-<section class="panel" aria-label={label} data-testid="picker-panel" data-kind={kind}>
+<section class="panel" aria-label="add" data-testid="picker-panel" data-kind={kind}>
   <header>
-    <h2>{label}</h2>
+    <div class="head">
+      <div class="tabs" role="tablist">
+        {#each TABS as one (one)}
+          <button type="button" role="tab" class:on={tab === one} aria-selected={tab === one} data-testid="add-tab-{one}" onclick={() => ontab(one)}>{one}</button>
+        {/each}
+      </div>
+      <button type="button" class="close" aria-label="close" data-testid="add-close" onclick={onclose}><X size={16} /></button>
+    </div>
     <input type="search" placeholder="search {label}" aria-label="search {label}" data-testid="picker-search" spellcheck="false" bind:value={query} />
   </header>
 
@@ -45,7 +56,7 @@
       {#each entries as item (item.id)}
         <PickCard name={item.name} tag={item.tier === PRO_TIER ? 'pro' : undefined} dragType={LIBRARY_DRAG_TYPE} dragData={item.id} testid="picker-card" onpick={() => onlibrary(item)}>
           {#snippet thumb(width)}
-            <iframe title={item.name} loading="lazy" tabindex="-1" {...liveFrame(item, LibraryTheme.Light)} style={`width:${PAGE_WIDTH_PX}px;height:${PAGE_HEIGHT_PX}px;transform:scale(${scaleFor(width)})`}></iframe>
+            <LibraryThumb {item} {width} />
           {/snippet}
         </PickCard>
       {/each}
@@ -86,12 +97,49 @@
     gap: 10px;
   }
 
-  h2 {
-    margin: 0;
-    padding: 0 6px;
-    color: var(--ui-text);
-    font-size: 16px;
-    font-weight: 600;
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tabs {
+    display: flex;
+    flex: 1;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 24px;
+    background: var(--ui-input);
+  }
+
+  .tabs button {
+    flex: 1;
+    height: 40px;
+    border: 0;
+    border-radius: 20px;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .tabs button.on {
+    background: var(--ui-orange);
+    color: #fff;
+  }
+
+  .close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    cursor: pointer;
   }
 
   input {
@@ -146,15 +194,6 @@
     gap: 10px;
     min-height: 0;
     overflow: auto;
-  }
-
-  iframe {
-    position: absolute;
-    top: 0;
-    left: 0;
-    border: 0;
-    transform-origin: 0 0;
-    pointer-events: none;
   }
 
   img {

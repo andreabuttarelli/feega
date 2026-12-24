@@ -7,6 +7,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Palette from '@lucide/svelte/icons/palette';
   import FileDiff from '@lucide/svelte/icons/file-diff';
+  import Frame from '@lucide/svelte/icons/frame';
   import BarChart3 from '@lucide/svelte/icons/chart-column';
   import Table2 from '@lucide/svelte/icons/table-2';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
@@ -48,7 +49,8 @@
     [RailIcon.Data]: Database,
     [RailIcon.Cms]: Database,
     [RailIcon.DesignSystem]: Palette,
-    [RailIcon.Changes]: FileDiff
+    [RailIcon.Changes]: FileDiff,
+    [RailIcon.Designs]: Frame
   };
 </script>
 

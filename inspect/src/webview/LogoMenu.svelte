@@ -118,7 +118,7 @@
 <svelte:window onpointerdown={(event) => open && !(event.target as HTMLElement).closest('[data-testid=logo-menu], [data-testid=logo-button]') && close()} onkeydown={(event) => open && keydown(event)} />
 
 <button type="button" class="mark" aria-label="Feega menu" aria-haspopup="menu" aria-expanded={open} data-testid="logo-button" onclick={toggle}>
-  <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
+  <svg width="17" height="17" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
 </button>
 
 {#if open}
@@ -210,11 +210,11 @@
   .mark {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     border: 0;
-    border-radius: 10px;
+    border-radius: 11px;
     background: none;
     outline: none;
     cursor: pointer;
@@ -222,11 +222,6 @@
 
   .mark:focus-visible {
     box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
-  }
-
-  .mark:hover,
-  .mark[aria-expanded='true'] {
-    background: #262626;
   }
 
   .logomenu.header {
@@ -238,7 +233,7 @@
     position: fixed;
     z-index: 80;
     top: var(--logo-top, 14px);
-    left: 64px;
+    left: 56px;
     width: 340px;
     max-height: calc(100vh - 56px);
     box-sizing: border-box;
