@@ -121,7 +121,7 @@ export const lockedPastStop: Step = async (stage) => {
   }
   failures.length === 0 || fail(failures.join(' || '));
 
-  return { note: notes.join('; '), shot: null };
+  return { note: `${notes.join('; ')}. LIMIT: setOffline may not drop an open socket, so a silent line loss on WebKit is not covered here, only journey 35 cuts the line and only in Chromium`, shot: null };
 };
 
 type SheetWatch = { stop: () => Promise<{ frames: number; misses: number }> };
