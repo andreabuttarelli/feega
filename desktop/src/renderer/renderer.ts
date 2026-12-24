@@ -19,6 +19,8 @@ import type { Template } from '../../../cli/lib/scaffold/templates';
 import { Step } from '../../../cli/lib/scaffold/step';
 import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
+import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
+import { launchView, type LaunchPorts } from './launch-shell';
 import { ICON_HOME } from './nav-icons';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
@@ -70,6 +72,9 @@ type Bridge = {
   openUrl: (url: string) => Promise<void>;
   copy: (text: string) => Promise<void>;
   newProject?: HostBridge;
+  queueAsk: (id: string, text: string) => Promise<void>;
+  newAppSwitch: (on: boolean) => void;
+  onRoute: (listener: (route: string) => void) => void;
   onSettings: (listener: () => void) => void;
   onState: (listener: (state: ShellState) => void) => void;
 };
@@ -689,7 +694,29 @@ const TAB_VIEWS: Record<TabStatus, (tab: TabInfo) => View> = {
   [TabStatus.Ready]: (tab) => ({ key: `ready:${tab.id}`, build: () => el('div') })
 };
 
+const launchPorts: LaunchPorts = {
+  pickFolder: () => void bridge.pickFolder(),
+  openDir: (dir) => void bridge.openDir(dir),
+  newApp: () => showRoute(Route.NewProject),
+  signIn: () => void bridge.signIn(),
+  cloud: () => void bridge.openLink(Link.Studios),
+  retry: (tab) => void bridge.retryTab(tab),
+  close: (tab) => void bridge.closeTab(tab),
+  installNode: () => void bridge.openLink(Link.Node),
+  checkNode: () => void bridge.checkNode(),
+  queueAsk: (tab, text) => void bridge.queueAsk(tab, text)
+};
+
+const inLaunchShell = (state: ShellState) => {
+  const tab = state.tabs.find((t) => t.id === state.active);
+
+  return inChatLayout(state.editor) && route === Route.Home && !state.project && !(tab && tab.status === TabStatus.Ready);
+};
+
 const viewOf = (state: ShellState): View => {
+  if (inLaunchShell(state)) {
+    return launchView(state, launchPorts);
+  }
   if (state.node.status === NodeStatus.Problem) {
     return nodeView(state);
   }
@@ -730,8 +757,32 @@ const renderMain = (state: ShellState) => {
   main.replaceChildren(root);
 };
 
+let lastTab: string | null = null;
+
+const stripOf = (state: ShellState, chat: boolean) => {
+  document.getElementById('strip')?.remove();
+  main.classList.remove('with-strip');
+  if (!chat) {
+    return;
+  }
+  const away = route !== Route.Home;
+  const back = el('button', { class: 'back', text: '‹  back', on: () => (showRoute(Route.Home), lastTab && void bridge.activate(lastTab)) });
+  const strip = el('div', {}, ...(away ? [back] : []));
+  strip.id = 'strip';
+  document.body.append(strip);
+  main.classList.toggle('with-strip', away);
+};
+
 function render(state: ShellState) {
   lastState = state;
+  const chat = inChatLayout(state.editor);
+  document.documentElement.classList.toggle('chat-frame', chat);
+  document.documentElement.classList.toggle('full-screen', state.fullScreen);
+  state.active && (lastTab = state.active);
+  stripOf(state, chat);
+  if (chat && route === Route.Home && state.active === null && state.tabs.length > 0 && !state.project) {
+    void bridge.activate(lastTab && state.tabs.some((t) => t.id === lastTab) ? lastTab : state.tabs[0].id);
+  }
   applyChrome(document.documentElement.style, { titlebarInset: barInset(homeHost, state.fullScreen) });
   syncOverlay();
   renderBar(state);
@@ -786,6 +837,8 @@ const startShell = () => {
   setInterval(() => homeVisible() && void bridge.refreshProjects(), PROJECT_REFRESH_MS);
   document.addEventListener('keydown', shellKeys);
   bridge.onSettings(() => showRoute(Route.Settings));
+  bridge.onRoute((next) => next === Route.Marketplace && showRoute(Route.Marketplace));
+  bridge.newAppSwitch(newProjectFlowOn());
   bridge.onState(render);
   void bridge.state().then(render);
 };

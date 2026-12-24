@@ -26,9 +26,14 @@
     onopen: (kind: SideTab, entry: Entry | null) => void;
     onslug: (tab: Tab, value: string, typed: boolean) => void;
     onwide: () => void;
+    onback?: () => void;
+    onforward?: () => void;
+    onreload?: () => void;
+    canback?: boolean;
+    canforward?: boolean;
   };
 
-  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, onwide }: Props = $props();
+  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, onwide, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
   const KINDS = Object.values(SideTab);
@@ -198,6 +203,9 @@
   {#if context}
     {@const target = tabs.find((tab) => tab.id === context!.id)}
     <div class="menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context">
+      {#if onback}<button type="button" class="row" data-testid="ctx-back" disabled={!canback} onclick={() => (onback?.(), close())}>back</button>{/if}
+      {#if onforward}<button type="button" class="row" data-testid="ctx-forward" disabled={!canforward} onclick={() => (onforward?.(), close())}>forward</button>{/if}
+      {#if onreload}<button type="button" class="row" data-testid="ctx-reload" onclick={() => (onreload?.(), close())}>reload</button>{/if}
       <button type="button" class="row" data-testid="ctx-duplicate" onclick={() => (onduplicate(context!.id), close())}>duplicate tab</button>
       <button type="button" class="row" data-testid="ctx-pin" onclick={() => (onpin(context!.id), close())}>{target?.pinned ? 'unpin' : 'pin'}</button>
       <button type="button" class="row" data-testid="ctx-others" onclick={() => (onothers(context!.id), close())}>close others</button>

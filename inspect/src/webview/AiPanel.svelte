@@ -24,7 +24,7 @@
   import { Life } from './glance';
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
-  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, knownModels, menuChats, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, type AsksChoice, knownModels, matchModel, modeOf, menuChats, plainModels, rememberModels } from './feego-pages';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -106,7 +106,7 @@
   const COLUMN_ONE_LINE_PX = 26;
   const INSTALL_HINTS = 2;
   const PAGE_CHIP_NAME = 'Page';
-  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.Agent]: 'agent', [FeegoPage.Model]: 'model', [FeegoPage.Mode]: 'mode', [FeegoPage.Policy]: 'how much it asks', [FeegoPage.History]: 'history' };
+  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.Agent]: 'agent', [FeegoPage.Asks]: 'asks me', [FeegoPage.Model]: 'model', [FeegoPage.History]: 'history' };
   const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
@@ -303,6 +303,19 @@
       return;
     }
     tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
+  });
+
+  let early = $state<Record<string, string>>({});
+  const plain = $derived(menuModel ? [] : plainModels(store.agent));
+
+  $effect(() => {
+    const wanted = store.agent ? early[store.agent] : undefined;
+    const hit = wanted && model ? matchModel(model.values, wanted) : undefined;
+    if (!hit || !model || !store.agent) {
+      return;
+    }
+    early = { ...early, [store.agent]: '' };
+    setConfig(model.id, hit.id);
   });
 
   function retryModels() {
@@ -604,6 +617,12 @@
     plus = false;
   }
 
+  function askMe(choice: AsksChoice) {
+    setPolicy(choice.policy);
+    const mode = modeOf(choice, store.modes);
+    mode && setMode(mode);
+  }
+
   function setMode(id: string) {
     tohost({ kind: ToHost.AiMode, id });
     plus = false;
@@ -761,7 +780,7 @@
   {#if panelOpen && panel}
     <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
-  {#if chatsOpen}
+  {#if chatsOpen && !feegoMenu}
     <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" anchor={feegoMenu ? '[data-testid=ai-more]' : '[data-testid=ai-history]'} onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
   {/if}
   {@render extra?.()}
@@ -1192,8 +1211,7 @@
             <div class="fm-group">
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-agent" onclick={() => (fpage = FeegoPage.Agent)}><Bot size={20} /><span class="fm-name">agent</span><span class="fm-value">{current?.label ?? ''}</span><ChevronRight size={16} /></button>
               {#if model || store.agent}<button type="button" class="fm-row" role="menuitem" data-testid="fm-model" onclick={() => (fpage = FeegoPage.Model)}><Sparkles size={20} /><span class="fm-name">model</span><span class="fm-value">{menuModel ? valueName(menuModel) : ''}</span><ChevronRight size={16} /></button>{/if}
-              {#if store.modes.length}<button type="button" class="fm-row" role="menuitem" data-testid="fm-mode" onclick={() => (fpage = FeegoPage.Mode)}><Cpu size={20} /><span class="fm-name">mode</span><span class="fm-value">{(store.modes.find((one) => one.id === store.mode) ?? store.modes[0]).name}</span><ChevronRight size={16} /></button>{/if}
-              <button type="button" class="fm-row" role="menuitem" data-testid="fm-policy" onclick={() => (fpage = FeegoPage.Policy)}><ShieldCheck size={20} /><span class="fm-name">how much it asks</span><span class="fm-value">{POLICY_ROWS.find((row) => row.id === ai.policy)?.name ?? ''}</span><ChevronRight size={16} /></button>
+              <button type="button" class="fm-row" role="menuitem" data-testid="fm-asks" onclick={() => (fpage = FeegoPage.Asks)}><ShieldCheck size={20} /><span class="fm-name">asks me</span><span class="fm-value">{asksNow(store.mode, ai.policy, store.modes)?.name ?? ''}</span><ChevronRight size={16} /></button>
             </div>
             <div class="fm-group">
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-history" onclick={() => (fpage = FeegoPage.History)}><History size={20} /><span class="fm-name">history</span></button>
@@ -1221,7 +1239,10 @@
                     {/each}
                   {/if}
                 {/if}
-                {#if !model && !modelsLate}<p class="fm-note" data-testid="fm-loading">loading models</p>{/if}
+                {#each plain as one (one.id)}
+                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={store.agent ? early[store.agent] === one.id : false} data-testid="fm-option" onclick={() => (store.agent && (early = { ...early, [store.agent]: one.id }), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if store.agent && early[store.agent] === one.id}<Check size={18} />{/if}</button>
+                {/each}
+                {#if !model && !modelsLate}<p class="fm-note" data-testid="fm-loading">{plain.length ? 'loading the full list' : 'loading models'}</p>{/if}
                 {#if !model && modelsLate}<p class="fm-note" data-testid="fm-failed">{current?.label ?? 'the agent'} did not answer</p><button type="button" class="fm-row" role="menuitem" data-testid="fm-retry" onclick={retryModels}><span class="fm-name">try again</span></button>{/if}
               {:else if fpage === FeegoPage.History}
                 {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
@@ -1244,13 +1265,9 @@
                     {/if}
                   </div>
                 {/each}
-              {:else if fpage === FeegoPage.Mode}
-                {#each store.modes as one (one.id)}
-                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={one.id === store.mode} data-testid="fm-option" onclick={() => (setMode(one.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if one.id === store.mode}<Check size={18} />{/if}</button>
-                {/each}
-              {:else}
-                {#each POLICY_ROWS as row (row.id)}
-                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={row.id === ai.policy} data-testid="fm-option" onclick={() => (setPolicy(row.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{row.name}</span>{#if row.id === ai.policy}<Check size={18} />{/if}</button>
+              {:else if fpage === FeegoPage.Asks}
+                {#each asksFor(store.modes) as one (one.id)}
+                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={one.id === asksNow(store.mode, ai.policy, store.modes)?.id} data-testid="fm-option" onclick={() => (askMe(one), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if one.id === asksNow(store.mode, ai.policy, store.modes)?.id}<Check size={18} />{/if}</button>
                 {/each}
               {/if}
             </div>

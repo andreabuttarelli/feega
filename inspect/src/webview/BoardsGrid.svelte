@@ -1,0 +1,129 @@
+<script lang="ts">
+  import Plus from '@lucide/svelte/icons/plus';
+  import { ItemKind } from '../../../packages/boards/src/model';
+  import type { Board } from '../../../packages/boards/src/model';
+  import { sessionSnaps } from './canvas-session';
+  import { Size } from './sizes';
+
+  type Props = { boards: Board[]; onopen: (id: string) => void; onnew: () => void };
+
+  let { boards, onopen, onnew }: Props = $props();
+
+  const pictureOf = (board: Board): string | null => {
+    const image = board.items.find((item) => item.kind === ItemKind.Image && item.content);
+    if (image) {
+      return image.content;
+    }
+    const frame = board.items.find((item) => item.kind === ItemKind.Frame);
+
+    return frame ? (sessionSnaps.get(`${frame.content}::${Size.Desktop}`)?.url ?? null) : null;
+  };
+</script>
+
+<section class="boards" data-testid="boards-grid">
+  <header>
+    <div>
+      <h1>boards</h1>
+      <p>{boards.length ? 'pick one to open it' : 'no boards yet'}</p>
+    </div>
+    <button type="button" class="plus" aria-label="New board" data-testid="boards-new" onclick={onnew}><Plus size={20} /></button>
+  </header>
+  <div class="grid">
+    {#each boards as board (board.id)}
+      {@const picture = pictureOf(board)}
+      <button type="button" class="card" data-testid="boards-card" onclick={() => onopen(board.id)}>
+        <span class="picture">{#if picture}<img src={picture} alt="" draggable="false" />{/if}</span>
+        <span class="name">{board.title}</span>
+      </button>
+    {/each}
+  </div>
+</section>
+
+<style>
+  .boards {
+    height: 100%;
+    overflow: auto;
+    background: #141414;
+    color: var(--ui-text);
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 56px 24px 24px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.045em;
+  }
+
+  p {
+    margin: 6px 0 0;
+    color: var(--ui-text-2);
+    font-size: 15px;
+  }
+
+  .plus {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 22px;
+    background: #ff5100;
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+    padding: 0 24px 48px;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border: 0;
+    border-radius: 18px;
+    background: #1c1c1c;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .card:hover {
+    background: #242424;
+  }
+
+  .picture {
+    display: block;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #141414;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+  }
+
+  .name {
+    overflow: hidden;
+    font-size: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

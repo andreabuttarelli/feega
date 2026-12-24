@@ -2,9 +2,10 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import AgentAvatar from './AgentAvatar.svelte';
   import PersonFace from './PersonFace.svelte';
+  import ProjectDropdown from './ProjectDropdown.svelte';
   import { Badge } from './agent-badge';
   import { Doer, type Folder } from './who-working';
-  import { Face, showFace } from './chat-registry.svelte';
+  import { bridge, desk, report } from './desk-state.svelte';
   import Layers from '@lucide/svelte/icons/layers';
   import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
   import { onMount } from 'svelte';
@@ -22,15 +23,35 @@
 
   let { project, folders, account }: Props = $props();
   let open = $state(false);
+  let menu = $state(false);
   onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
   const faces = $derived(working.slice(0, FACES_SHOWN));
+
+  $effect(() => report({ working: working.length > 0, waiting: count() }));
+
+  function openMenu() {
+    menu = !menu;
+  }
+
+  function shortcut(event: KeyboardEvent) {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'o' && bridge) {
+      event.preventDefault();
+      menu = !menu;
+    }
+  }
 </script>
 
+<svelte:window onkeydown={shortcut} />
+
 <header class="head" data-testid="chat-header">
-  <h1>{project}<ChevronDown size={18} /></h1>
-  {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={17} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
+  {#if bridge && desk.state}
+    <button type="button" class="name" aria-haspopup="menu" aria-expanded={menu} title="Switch project (Shift+Cmd+O)" data-testid="project-name" onclick={openMenu}><span class="text">{project}</span><ChevronDown size={18} /></button>
+  {:else}
+    <h1 class="name plain" data-testid="project-name"><span class="text">{project}</span></h1>
+  {/if}
+  <span class="grow"></span>
   {#if working.length}
     <button type="button" class="faces" aria-label="Who is working" aria-expanded={open} data-testid="who-faces" onclick={() => (open = !open)}>
       {#each faces as folder (folder.key)}
@@ -47,6 +68,7 @@
       {/each}
     </button>
   {/if}
+  {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={17} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if open && working.length}
     <div class="pop" data-testid="who-pop">
       {#each working as folder (folder.key)}
@@ -55,31 +77,78 @@
       {/each}
     </div>
   {/if}
+  {#if menu && bridge && desk.state}
+    <ProjectDropdown desk={bridge} snapshot={desk.state} working={working.length > 0} waiting={count()} onclose={() => (menu = false)} />
+  {/if}
 </header>
 
 <style>
   .head {
-    position: relative;
+    position: sticky;
+    top: 0;
     display: flex;
+    z-index: 6;
+    flex: none;
     align-items: center;
-    justify-content: space-between;
-    padding: 18px 20px 6px 22px;
+    gap: 10px;
+    height: 52px;
+    min-height: 52px;
+    box-sizing: border-box;
+    padding: 0 14px 0 var(--head-left, 22px);
+    background: var(--chat-surface);
+    -webkit-app-region: drag;
   }
 
-  h1 {
+  .head > :global(*) {
+    -webkit-app-region: no-drag;
+  }
+
+  .grow {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    -webkit-app-region: drag;
+  }
+
+  .name {
     display: flex;
+    flex: 0 1 auto;
     align-items: center;
     gap: 8px;
+    min-width: 0;
     margin: 0;
-    font-size: 34px;
+    padding: 0 8px 0 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 30px;
     font-weight: 500;
     letter-spacing: -0.045em;
-    color: var(--ui-text);
+    line-height: 1;
+    text-transform: lowercase;
+    cursor: pointer;
+  }
+
+  .name.plain {
+    cursor: default;
+  }
+
+  .name .text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .name :global(svg) {
+    flex: none;
+    color: var(--ui-text-2);
   }
 
   .faces {
     display: flex;
-    padding: 6px 8px;
+    padding: 4px 8px;
     border: 0;
     border-radius: 22px;
     background: #1c1c1c;
@@ -104,7 +173,7 @@
   .pop {
     position: absolute;
     z-index: 5;
-    top: 72px;
+    top: 56px;
     right: 20px;
     left: 20px;
     padding: 10px 14px;
@@ -131,7 +200,6 @@
     gap: 6px;
     height: 34px;
     margin-right: 8px;
-    margin-left: auto;
     padding: 0 12px;
     border: 0;
     border-radius: 999px;
