@@ -86,6 +86,7 @@ And to the people whose feedback shaped Feega:
 - [@lestolo](https://github.com/lestolo): hands-on feedback on monorepos, multi-repo workspaces, worktrees and agent setups, which led to workspaces and agent import
 - [@cvqprs](https://github.com/cvqprs): reported the login toggle label, the AI slop checker stuck state and the template preview ([#3559](https://github.com/andreabuttarelli/feega/issues/3559), [#3558](https://github.com/andreabuttarelli/feega/issues/3558), [#3557](https://github.com/andreabuttarelli/feega/issues/3557))
 - [@venx-ecosystem](https://github.com/venx-ecosystem): reported agents missing on Windows and proposed the session handoff prompt ([#3429](https://github.com/andreabuttarelli/feega/issues/3429), [#3430](https://github.com/andreabuttarelli/feega/issues/3430))
+- [@dev_exe_mv](https://x.com/dev_exe_mv): tested Feega in depth and privately reported a reflected XSS, an unchecked Host header and the start regressions of 0.8 ([#3987](https://github.com/andreabuttarelli/feega/pull/3987), [#3990](https://github.com/andreabuttarelli/feega/pull/3990), [#3988](https://github.com/andreabuttarelli/feega/pull/3988), [#3997](https://github.com/andreabuttarelli/feega/pull/3997))
 
 ## License
 
