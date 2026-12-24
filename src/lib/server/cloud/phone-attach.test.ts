@@ -30,7 +30,7 @@ describe('a phone link opened in the browser', () => {
   });
 
   it('refuses a computer of another account, even a teammate of the same team', async () => {
-    const answer = await attachPhone(ports({ find: async () => ({ host: host({ owner_user_id: 'someone-else', shared: true }), orgRole: 'member', member: null }) }), LINK, OWNER, NOW);
+    const answer = await attachPhone(ports({ find: async () => ({ host: host({ owner_user_id: 'someone-else', shared: true }), orgRole: 'developer', member: null }) }), LINK, OWNER, NOW);
 
     expect(answer).toEqual({ outcome: PhoneOutcome.OtherAccount });
   });
