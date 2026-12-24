@@ -355,7 +355,7 @@ const stageLine = (situation: Situation, tab: TabInfo | undefined) => {
 const titleOf = (state: ShellState, tab: TabInfo | undefined, situation: Situation) => (situation === Situation.Idle || situation === Situation.Checking || situation === Situation.NoNode ? '' : (tab?.name ?? state.resuming ?? ''));
 
 const flush = (state: ShellState, ports: LaunchPorts) => {
-  const tab = state.tabs.find((one) => one.id === state.active) ?? state.tabs[0];
+  const tab = state.tabs.find((one) => one.id === state.active) ?? state.tabs.find((one) => one.status !== TabStatus.Ready);
   if (!tab) {
     return;
   }

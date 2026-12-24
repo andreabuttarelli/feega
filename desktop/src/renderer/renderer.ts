@@ -767,7 +767,7 @@ const launchPorts: LaunchPorts = {
     cloud: () => void bridge.openLink(Link.Studios)
   },
   switchTab: (tab) => void bridge.activate(tab),
-  home: () => void bridge.activate(null),
+  home: () => ((homeWanted = true), void bridge.activate(null)),
   signOut: () => void bridge.signOut(),
   newProduct: (text) => {
     flowOf(lastState!).start(text);
@@ -830,11 +830,13 @@ const renderMain = (state: ShellState) => {
 };
 
 let lastTab: string | null = null;
+let homeWanted = false;
 
 const stripOf = (state: ShellState, chat: boolean) => {
   document.getElementById('strip')?.remove();
   main.classList.remove('with-strip');
-  if (!chat) {
+  const projectOpen = state.tabs.some((tab) => tab.id === state.active && tab.status === TabStatus.Ready);
+  if (!chat || projectOpen) {
     return;
   }
   const away = route !== Route.Home && route !== Route.NewProject;
@@ -852,8 +854,9 @@ function render(state: ShellState) {
   document.documentElement.classList.toggle('chat-frame', chat);
   document.documentElement.classList.toggle('full-screen', state.fullScreen);
   state.active && (lastTab = state.active);
+  state.active && (homeWanted = false);
   stripOf(state, chat);
-  if (chat && route === Route.Home && state.active === null && state.tabs.length > 0 && !state.project) {
+  if (chat && route === Route.Home && state.active === null && state.tabs.length > 0 && !state.project && !homeWanted) {
     void bridge.activate(lastTab && state.tabs.some((t) => t.id === lastTab) ? lastTab : state.tabs[0].id);
   }
   applyChrome(document.documentElement.style, { titlebarInset: barInset(homeHost, state.fullScreen) });
