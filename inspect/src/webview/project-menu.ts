@@ -101,10 +101,16 @@ export const dotOf = (project: MenuProject): TileDot => {
   return project.waiting > 0 ? TileDot.Decide : TileDot.None;
 };
 
-export const TILE_COLOURS = ['#ff5100', '#2f6bff', '#ff8a3d', '#1f4fd8'];
+export const abbreviations = (names: string[]): string[] => {
+  const taken = new Set<string>();
 
-export const tileColour = (name: string): string => {
-  const sum = [...name].reduce((total, letter) => total + letter.charCodeAt(0), 0);
+  return names.map((name) => {
+    const letters = [...name.trim().toLowerCase()];
+    const first = letters[0] ?? '?';
+    const candidates = letters.slice(1).map((next) => first + next);
+    const pick = candidates.find((candidate) => !taken.has(candidate)) ?? candidates[0] ?? first;
+    taken.add(pick);
 
-  return TILE_COLOURS[sum % TILE_COLOURS.length];
+    return pick;
+  });
 };

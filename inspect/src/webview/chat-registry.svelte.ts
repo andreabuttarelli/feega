@@ -6,7 +6,6 @@ import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
 import FlowMapTab from './FlowMapTab.svelte';
-import DesignsTab from './DesignsTab.svelte';
 import Frame from '@lucide/svelte/icons/frame';
 import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
@@ -52,7 +51,7 @@ export const showFace = (face: Face) => {
 export type TabKind = { label: string; icon: Component<{ size?: number }>; mode: SwitchMode | null; view: Component | null };
 
 export const TABS: Record<SideTab, TabKind> = {
-  [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Changes, view: DesignsTab },
+  [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Designs, view: null },
   [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
   [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },

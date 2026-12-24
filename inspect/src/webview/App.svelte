@@ -139,6 +139,7 @@
   import type { Proposal } from '../host/proposals/proposal';
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
+  import DesignsTab from './DesignsTab.svelte';
   import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
@@ -250,6 +251,8 @@
   import FigmaImport from './FigmaImport.svelte';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
+  import { heardDesigns, wire } from './designs-read.svelte';
+  import { wroteFiles } from './design-wrote';
   import type { PenpotView } from '../host/penpot/penpot-view';
   import PenpotImport from './PenpotImport.svelte';
   import { ImportSource } from './import-sources';
@@ -976,14 +979,17 @@ import { canvasSurface } from './canvas-surface';
     figmaOpen = true;
     toHost({ kind: ToHost.FigmaStatus });
   };
-  bring.link = (link) => (designSeen(link.url), link.source === ImportSource.Figma ? ((figmaStart = ImportSource.Figma), (figmaOpen = true), toHost({ kind: ToHost.FigmaDiff, file: link.url })) : bring.open(link.source));
+  bring.link = (link, ids) => (designSeen(link.url), link.source === ImportSource.Figma ? ((figmaStart = ImportSource.Figma), (figmaOpen = true), toHost({ kind: ToHost.FigmaDiff, file: link.url, ids })) : bring.open(link.source));
+
+  wire.send = toHost;
 
   $effect(() => {
     designsFor(project || 'project');
   });
 
   $effect(() => {
-    figma?.step === FigmaStep.Applied && untrack(designInCode);
+    const done = figma?.step === FigmaStep.Applied ? figma.applied : undefined;
+    done && wroteFiles(done) && untrack(designInCode);
   });
 
   function openPenpot() {
@@ -1594,6 +1600,14 @@ import { canvasSurface } from './canvas-surface';
     workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: id, title: boardOf(id)?.title ?? 'board' } : tab));
     openBoard(id);
   }
+
+  $effect(() => {
+    if (!chatLayout || sideTab !== SideTab.Boards || boards.open === null) {
+      return;
+    }
+    const picked = boards.selected.length > 0;
+    untrack(() => (picked ? showFace(Face.Controls) : column.face === Face.Controls && showFace(Face.Chat)));
+  });
 
   function boardsBack() {
     workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: null, title: TABS[SideTab.Boards].label } : tab));
@@ -2331,6 +2345,9 @@ import { canvasSurface } from './canvas-surface';
     canInvite: Boolean(profileView?.canInvite),
     roles: profileView?.roles ?? [],
     invited: teamInvited,
+    teams,
+    onchooseteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }),
+    onmanageteam: () => toHost({ kind: ToHost.ManageTeam }),
     onshow: () => toHost({ kind: ToHost.ShareShow }),
     onpair: () => toHost({ kind: ToHost.PairShow }),
     onpairremove: (id) => toHost({ kind: ToHost.PairRemove, id }),
@@ -4136,6 +4153,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.TextDrift]: (m) => (textDrift = { styles: m.styles, excepted: m.excepted, repeated: m.repeated }),
     [ToView.Buttons]: (m) => (buttons = m.report),
     [ToView.Figma]: (m) => (figma = m.view),
+    [ToView.Designs]: (m) => heardDesigns(m.answer),
     [ToView.Penpot]: (m) => (penpot = m.view),
     [ToView.ConnectedApps]: (m) => (connectors.view = m.view),
     [ToView.Edited]: (m) => {
@@ -5412,11 +5430,6 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     const text = problem?.text;
     syncAsk('problem', chatLayout && text ? [{ id: 'problem', text, actions: problem?.at ? [{ label: 'open it', run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }) }] : [], dismiss: { label: 'ok', run: () => (problem = null) } }] : null);
-  });
-
-  $effect(() => {
-    const refs = agentImport.found.map((each) => each.ref);
-    syncAsk('agents', chatLayout && refs.length > 0 && !agentImport.asked ? [{ id: 'agents', text: `I found ${refs.length} ${refs.length === 1 ? 'agent' : 'agents'} on this computer. Bring ${refs.length === 1 ? 'it' : 'them'} in?`, actions: [{ label: 'add', run: () => importAgents(refs) }, { label: 'ignore', run: () => ignoreAgents(refs) }], dismiss: { label: 'later', run: () => toHost({ kind: ToHost.AgentImportAsked }) } }] : null);
   });
 
   $effect(() => {
@@ -6860,7 +6873,7 @@ import { canvasSurface } from './canvas-surface';
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
     {#if pageViewShown}<AddToBoard capture={viewOfPage} testid="page-add-to-board" />{/if}
     {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" aria-label="Play" onclick={() => pageCommand.play++}><Play size={14} /></button>{/if}
-    {@render shareBlock()}
+    {#if !chatLayout}{@render shareBlock()}{/if}
     {@render publishBlock()}
     {#if row.right !== RightPanel.None}<SideToggle side={Side.Right} on={cms ? showPreview : !barClosed && !barYields && !barIdle} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} testid="bar-toggle" onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} />{/if}
     </div>
@@ -6955,7 +6968,7 @@ import { canvasSurface } from './canvas-surface';
       </div>
     {/if}
     {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
-    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} {mode} onmode={chooseTool} />{/if}
+    {#if chatLayout && !phone && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} {mode} onmode={chooseTool}>{#snippet lead()}{#if sideTab === SideTab.Boards}<BoardTools room={boardRoom} />{/if}{/snippet}</ActionPill>{/if}
     {#if chatLayout && SplitView}
       <div class="split-pane" data-testid="split-pane">
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
@@ -7353,6 +7366,8 @@ import { canvasSurface } from './canvas-surface';
       {/if}
       {#if showPreview}<span class="preview-edge" role="separator" aria-orientation="vertical" aria-label="Resize preview" title="Drag to resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (previewSizing = { x: e.clientX, width: previewPx }))} onpointermove={(e) => previewSizing && (previewWidth = previewSizing.width - (e.clientX - previewSizing.x))} onpointerup={() => (previewSizing = null)}></span>{/if}
     </div>
+  {:else if row.centre === Centre.Designs}
+    <DesignsTab />
   {:else if row.centre === Centre.Data}
     <div class="agents-main" data-testid="data-main">
       {#if dataGone}<p class="data-gone" data-testid="data-gone" role="status">This {dataAt?.kind === DataKind.Table ? 'table' : 'view'} was removed elsewhere. What you see is its last state.</p>{/if}

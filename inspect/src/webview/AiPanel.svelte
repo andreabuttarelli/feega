@@ -2,7 +2,7 @@
   import { openLink } from './chat-links';
   import FeegoAsks from './FeegoAsks.svelte';
   import MenuRows from './MenuRows.svelte';
-  import { RowKind, type MenuGroup } from './menu-rows';
+  import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { app as inApp, buyVia } from './app-mode';
   import { followBottom } from './follow-bottom';
   import { tick, untrack, type Snippet } from 'svelte';
@@ -112,7 +112,7 @@
   const COLUMN_ONE_LINE_PX = 26;
   const INSTALL_HINTS = 2;
   const PAGE_CHIP_NAME = 'Page';
-  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.Agent]: 'agent', [FeegoPage.Asks]: 'asks me', [FeegoPage.Model]: 'model', [FeegoPage.History]: 'history', [FeegoPage.Branch]: 'branch' };
+  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.History]: 'chats', [FeegoPage.Branch]: 'branch' };
   const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
@@ -145,6 +145,12 @@
   });
   let wrapped = $state(false);
   let fpage = $state<FeegoPage>(FeegoPage.Root);
+  let rowPage = $state<string | null>(null);
+  const AGENT_PAGE = 'agent';
+
+  $effect(() => {
+    more || (rowPage = null);
+  });
   let micHost = $state<HTMLElement>();
   const ONE_LINE_PX = 44;
   let dropped = $state<string | null>(null);
@@ -318,7 +324,7 @@
 
   $effect(() => {
     modelsLate = false;
-    if (fpage !== FeegoPage.Model || model) {
+    if (rowPage !== AGENT_PAGE || model) {
       return;
     }
     const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
@@ -327,7 +333,7 @@
   });
 
   $effect(() => {
-    if (fpage !== FeegoPage.Model || model || store.state !== AiState.Idle || !store.agent) {
+    if (rowPage !== AGENT_PAGE || model || store.state !== AiState.Idle || !store.agent) {
       return;
     }
     tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
@@ -376,30 +382,44 @@
   const run = $derived(runsHere.at(0) ?? null);
   const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
   const feegoGroups = $derived.by<MenuGroup[]>(() => {
-    const modelOptions = menuModel ? menuModel.values.map((one) => ({ value: one.id, label: one.name })) : plain.map((one) => ({ value: one.id, label: one.name }));
-    const modelValue = menuModel ? menuModel.current : store.agent ? (early[store.agent] ?? '') : '';
     const closing = (run: () => void) => () => ((more = false), run());
+    const picks = (config: NonNullable<typeof menuModel>): MenuRow[] => config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === config.current, run: closing(() => setConfig(config.id, one.id)) }));
+    const earlyPicks: MenuRow[] = plain.map((one) => ({ kind: RowKind.Pick, id: `early-${one.id}`, label: one.name, on: store.agent ? early[store.agent] === one.id : false, run: closing(() => store.agent && (early = { ...early, [store.agent]: one.id })) }));
+    const modelPicks: MenuRow[] = menuModel ? picks(menuModel) : earlyPicks;
+    const effortPicks: MenuRow[] = menuEffort ? [{ kind: RowKind.Head, id: 'thinking-head', label: 'thinking' }, ...picks(menuEffort)] : [];
+    const waiting: MenuRow[] = model
+      ? []
+      : modelsLate
+        ? [{ kind: RowKind.Note, id: 'models-failed', label: `${current?.label ?? 'the agent'} did not answer`, action: { label: 'try again', run: retryModels } }]
+        : [{ kind: RowKind.Note, id: 'models-loading', label: plain.length ? 'loading the full list' : 'loading models' }];
+    const agentName = current?.label ?? '';
+    const modelName = menuModel ? valueName(menuModel) : '';
+    const adds: MenuRow[] = [
+      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'picture', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'file', label: 'file', icon: FileIcon, run: closing(() => fileInput?.click()) },
+      ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
+      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : []),
+      { kind: RowKind.Action, id: 'apps', label: 'apps', icon: Blocks, run: closing(openConnectors) }
+    ];
 
     return [
       [
-        ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'add a picture', run: closing(chooseImages) }]),
-        { kind: RowKind.Action, id: 'file', label: 'add a file', run: closing(() => fileInput?.click()) },
-        ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'add the selection', run: closing(() => (dropped = null)) }] : []),
-        ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', run: closing(() => void shoot()) }] : []),
-        { kind: RowKind.Action, id: 'apps', label: 'apps', run: closing(openConnectors) },
-        { kind: RowKind.Action, id: 'speak', label: 'speak', run: closing(speak) }
+        { kind: RowKind.Page, id: 'add', label: 'add', icon: Plus, groups: [adds] },
+        { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
       ],
       [
-        { kind: RowKind.Many, id: 'agent', label: 'agent', value: store.agent ?? '', options: available.map((one) => ({ value: one.id, label: one.label })), set: pick },
-        ...(model || store.agent ? [{ kind: RowKind.Many as const, id: 'model', label: 'model', value: modelValue, options: modelOptions, set: (value: string) => (menuModel ? setConfig(menuModel.id, value) : store.agent && (early = { ...early, [store.agent]: value })) }] : []),
-        ...(menuEffort ? [{ kind: RowKind.Many as const, id: 'thinking', label: 'thinking', value: menuEffort.current, options: menuEffort.values.map((one) => ({ value: one.id, label: one.name })), set: (value: string) => setConfig(menuEffort.id, value) }] : []),
-        { kind: RowKind.Many, id: 'asks', label: 'asks me', value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name })), set: (value: string) => askFor(value) }
+        {
+          kind: RowKind.Page,
+          id: AGENT_PAGE,
+          label: 'agent',
+          icon: Bot,
+          value: [agentName, modelName].filter(Boolean).join(', '),
+          groups: [[{ kind: RowKind.Head, id: 'model-head', label: 'model' }, ...modelPicks, ...effortPicks, ...waiting], [{ kind: RowKind.Head, id: 'agent-head', label: 'agent' }, ...available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, on: one.id === store.agent, run: () => pick(one.id) }))]]
+        },
+        { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
       ],
-      [
-        { kind: RowKind.Action, id: 'history', label: 'history', run: () => (fpage = FeegoPage.History) },
-        { kind: RowKind.Action, id: 'new', label: 'new chat', run: closing(newChat) },
-        { kind: RowKind.Action, id: 'branch', label: 'branch', run: () => (fpage = FeegoPage.Branch) }
-      ]
+      [{ kind: RowKind.Action, id: 'history', label: 'chats', icon: History, run: () => (fpage = FeegoPage.History) }],
+      [{ kind: RowKind.Action, id: 'branch', label: 'branch', icon: GitBranch, run: () => (fpage = FeegoPage.Branch) }]
     ];
   });
 
@@ -1272,34 +1292,13 @@
         <div class="fmenu" role="menu" data-testid="feego-menu" data-page={fpage} bind:this={menuEl}>
           <span class="fm-mic" bind:this={micHost} aria-hidden="true"><MicButton bind:text {tohost} /></span>
           {#if fpage === FeegoPage.Root}
-            <MenuRows groups={feegoGroups} onclose={() => undefined} />
+            <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
           {:else}
             <div class="fm-head"><button type="button" class="fm-back" aria-label="back" data-testid="fm-back" onclick={() => (fpage = FeegoPage.Root)}><ChevronLeft size={20} /></button><span>{FEEGO_TITLES[fpage]}</span></div>
             <div class="fm-group fm-scroll">
-              {#if fpage === FeegoPage.Agent}
-                {#each available as agent (agent.id)}
-                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={agent.id === store.agent} data-testid="fm-option" onclick={() => (pick(agent.id), (more = true), (fpage = FeegoPage.Model))}><span class="fm-name">{agent.label}</span>{#if agent.id === store.agent}<Check size={18} />{/if}</button>
-                {/each}
-              {:else if fpage === FeegoPage.Model}
-                {#if menuModel}
-                  {#each menuModel.values as value (value.id)}
-                    <button type="button" class="fm-row" role="menuitemradio" aria-checked={value.id === menuModel.current} data-testid="fm-option" onclick={() => (setConfig(menuModel.id, value.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{value.name}</span>{#if value.id === menuModel.current}<Check size={18} />{/if}</button>
-                  {/each}
-                  {#if menuEffort}
-                    <p class="fm-sub">thinking</p>
-                    {#each menuEffort.values as value (value.id)}
-                      <button type="button" class="fm-row" role="menuitemradio" aria-checked={value.id === menuEffort.current} data-testid="fm-effort" onclick={() => (setConfig(menuEffort.id, value.id), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{value.name}</span>{#if value.id === menuEffort.current}<Check size={18} />{/if}</button>
-                    {/each}
-                  {/if}
-                {/if}
-                {#each plain as one (one.id)}
-                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={store.agent ? early[store.agent] === one.id : false} data-testid="fm-option" onclick={() => (store.agent && (early = { ...early, [store.agent]: one.id }), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if store.agent && early[store.agent] === one.id}<Check size={18} />{/if}</button>
-                {/each}
-                {#if !model && !modelsLate}<p class="fm-note" data-testid="fm-loading">{plain.length ? 'loading the full list' : 'loading models'}</p>{/if}
-                {#if !model && modelsLate}<p class="fm-note" data-testid="fm-failed">{current?.label ?? 'the agent'} did not answer</p><button type="button" class="fm-row" role="menuitem" data-testid="fm-retry" onclick={retryModels}><span class="fm-name">try again</span></button>{/if}
-              {:else if fpage === FeegoPage.History}
+              {#if fpage === FeegoPage.History}
+                <button type="button" class="fm-row" role="menuitem" data-testid="fm-new" onclick={() => ((more = false), (fpage = FeegoPage.Root), newChat())}><MessageSquarePlus size={20} /><span class="fm-name">new chat</span></button>
                 {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
-                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
                 {#if !menuChatList.length}<p class="fm-note" data-testid="ai-chat-none">{chatQuery ? 'no match' : 'no chats yet'}</p>{/if}
                 {#each menuChatList as chat (chat.id)}
                   <div class="fm-chat" data-testid="ai-chat-row" data-chat={chat.id}>
@@ -1319,13 +1318,9 @@
                     {/if}
                   </div>
                 {/each}
+                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
               {:else if fpage === FeegoPage.Branch}
                 <FeegoBranches onclose={() => ((more = false), (fpage = FeegoPage.Root))} />
-              {:else if fpage === FeegoPage.Asks}
-                {#each asksFor(store.modes) as one (one.id)}
-                  <button type="button" class="fm-row" role="menuitemradio" aria-checked={one.id === asksNow(store.mode, ai.policy, store.modes)?.id} data-testid="fm-option" onclick={() => (askMe(one), (more = false), (fpage = FeegoPage.Root))}><span class="fm-name">{one.name}</span>{#if one.id === asksNow(store.mode, ai.policy, store.modes)?.id}<Check size={18} />{/if}</button>
-                  {#if isRisky(one, store.modes)}<p class="fm-note" data-testid="fm-risky">{RISKY_HINT}</p>{:else if one.hint}<p class="fm-note" data-testid="fm-hint">{one.hint}</p>{/if}
-                {/each}
               {/if}
             </div>
           {/if}

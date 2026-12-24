@@ -1,7 +1,7 @@
-import { designLinkIn } from './design-link';
+import { designLinkIn, figmaKeyOf } from './design-link';
 import type { ImportSource } from './import-sources';
 
-export type DesignEntry = { source: ImportSource; url: string; name: string; at: number; inCode: boolean };
+export type DesignEntry = { source: ImportSource; url: string; name: string; at: number; inCode: boolean; version?: string | null };
 
 const KEY = 'feega.designs.v1';
 const MAX_KEPT = 40;
@@ -36,11 +36,19 @@ export function designSeen(url: string) {
   }
   const before = designs.list.find((one) => one.url === link.url);
   designs.current = link.url;
-  designs.list = [{ ...link, at: Date.now(), inCode: before?.inCode ?? false }, ...designs.list.filter((one) => one.url !== link.url)];
+  designs.list = [{ ...link, at: Date.now(), inCode: before?.inCode ?? false, version: before?.version }, ...designs.list.filter((one) => one.url !== link.url)];
   write(designs.project, designs.list);
 }
 
 export function designInCode() {
-  designs.list = designs.list.map((one) => (one.url === designs.current ? { ...one, inCode: true } : one));
+  designs.list = designs.list.map((one) => (one.url === designs.current ? { ...one, inCode: true, version: null } : one));
   write(designs.project, designs.list);
+}
+
+export function designVersion(key: string, version: string | null) {
+  const stamped = designs.list.map((one) => (one.inCode && one.version === null && figmaKeyOf(one.url) === key ? { ...one, version } : one));
+  if (stamped.some((one, at) => one !== designs.list[at])) {
+    designs.list = stamped;
+    write(designs.project, designs.list);
+  }
 }
