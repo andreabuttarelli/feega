@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Action, Phase, SLOW_PHASE_MS, bootOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
-import { AUTO_RETRIES, Step, RETRY_WAIT_MS, nextStepOf, opensOnArrival, startsByItself } from './sandbox-open';
+import { AUTO_RETRIES, Failure, NONE_SPENT, Step, RETRY_WAIT_MS, failureOf, nextStepOf, opensOnArrival, spend, startsByItself } from './sandbox-open';
 
 const MEMBER = { warnInMs: null, member: true } as const;
 const SECOND = 1000;
@@ -106,6 +106,23 @@ describe('trying again by itself after a failed start', () => {
 
   it('never restarts a machine the page did not start: a tab left open cannot revive a paused or failed one', () => {
     expect(nextStepOf({ view: failed, member: true, retries: 0, startedHere: false })).toEqual({ step: Step.Show, waitMs: 0 });
+  });
+
+  it('a request cut by a server restart does not use the try kept for the machine failing', () => {
+    const cut = failureOf({ problem: problemOf(null, 'p1')!, opening: false });
+    const spent = spend(NONE_SPENT, cut);
+    const machine = failureOf({ problem: null, opening: false });
+
+    expect(cut).toBe(Failure.Request);
+    expect(machine).toBe(Failure.Machine);
+    expect(nextStepOf({ view: failed, member: true, retries: spent[machine], startedHere: true }).step).toBe(Step.Retry);
+  });
+
+  it('shows the error after one try for each kind of failure', () => {
+    const spent = spend(spend(NONE_SPENT, Failure.Request), Failure.Machine);
+
+    expect(nextStepOf({ view: failed, member: true, retries: spent[Failure.Machine], startedHere: true }).step).toBe(Step.Show);
+    expect(nextStepOf({ view: failed, member: true, retries: spent[Failure.Request], startedHere: true }).step).toBe(Step.Show);
   });
 
   it('never tries again for someone who is not a member', () => {

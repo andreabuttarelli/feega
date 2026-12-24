@@ -9,7 +9,7 @@
   import KeysDialog from '$lib/cloud/ui/KeysDialog.svelte';
   import { Alert, keysAlertOf, type KeysAlert } from '$lib/cloud/client/keys-alert';
   import { envPathOf } from '$lib/projects/paths';
-  import { Step, nextStepOf, opensOnArrival } from '$lib/cloud/client/sandbox-open';
+  import { NONE_SPENT, Step, failureOf, nextStepOf, opensOnArrival, spend } from '$lib/cloud/client/sandbox-open';
   import { stepsOfState } from '$lib/cloud/client/opening-steps';
   import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
   import { Action, Phase, backoffMs, bootOf, branchOf, capNoticeOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
@@ -36,7 +36,7 @@
   let now = $state(Date.now());
   let settled = $state(false);
   let tryingAgain = $state(false);
-  let retries = $state(0);
+  let spent = $state(NONE_SPENT);
   let startedHere = $state(false);
   let phaseSince = $state(Date.now());
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -154,7 +154,7 @@
   });
 
   $effect(() => {
-    const next = nextStepOf({ view, member: data.member, retries, startedHere });
+    const next = nextStepOf({ view, member: data.member, retries: spent[failureOf({ problem, opening })], startedHere });
     untrack(() => {
       if (next.step !== Step.Retry || retryTimer) {
         return;
@@ -167,13 +167,13 @@
 
   $effect(() => {
     if (status.state === 'running' && settled) {
-      untrack(() => ((startedHere = false), (retries = 0)));
+      untrack(() => ((startedHere = false), (spent = NONE_SPENT)));
     }
   });
 
   async function retryNow() {
     retryTimer = null;
-    retries += 1;
+    spent = spend(spent, failureOf({ problem, opening }));
     await open();
     tryingAgain = false;
   }
@@ -240,7 +240,7 @@
       await post('stay');
     }
     if (action === Action.Wake || action === Action.Retry) {
-      retries = 0;
+      spent = NONE_SPENT;
       if (view.phase === Phase.Slow) {
         await post('stop');
       }
