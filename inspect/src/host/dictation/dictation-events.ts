@@ -1,11 +1,19 @@
 export enum HelperEventKind {
   Pid = 'pid',
   Ready = 'ready',
+  Warm = 'warm',
+  Model = 'model',
   Engine = 'engine',
   Level = 'level',
   Text = 'text',
   Error = 'error',
   Exit = 'exit'
+}
+
+export enum ModelState {
+  Ready = 'ready',
+  Missing = 'missing',
+  Unsupported = 'unsupported'
 }
 
 export enum HelperError {
@@ -17,6 +25,8 @@ export enum HelperError {
 export type HelperEvent =
   | { kind: HelperEventKind.Pid; pid: number }
   | { kind: HelperEventKind.Ready; live: boolean }
+  | { kind: HelperEventKind.Warm; live: boolean }
+  | { kind: HelperEventKind.Model; state: ModelState }
   | { kind: HelperEventKind.Engine; name: string }
   | { kind: HelperEventKind.Level; level: number }
   | { kind: HelperEventKind.Text; text: string; final: boolean; segments: { text: string; t: number; d: number }[] }
@@ -45,6 +55,10 @@ export function helperEventOf(line: string): HelperEvent | null {
       return typeof row.pid === 'number' ? { kind: HelperEventKind.Pid, pid: row.pid } : null;
     case HelperEventKind.Ready:
       return { kind: HelperEventKind.Ready, live: row.live === true };
+    case HelperEventKind.Warm:
+      return { kind: HelperEventKind.Warm, live: row.live === true };
+    case HelperEventKind.Model:
+      return Object.values(ModelState).includes(row.state as ModelState) ? { kind: HelperEventKind.Model, state: row.state as ModelState } : null;
     case HelperEventKind.Engine:
       return typeof row.name === 'string' ? { kind: HelperEventKind.Engine, name: row.name } : null;
     case HelperEventKind.Level:

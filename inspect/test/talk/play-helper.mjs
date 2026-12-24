@@ -10,8 +10,7 @@ const DICTATION_DIR = fileURLToPath(new URL('../../src/host/dictation/', import.
 const SWIFT_PLAY = `
 func play(_ path: String) {
   guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { fail("no-input") }
-  listener = live ? listenerFor(locale) : nil
-  emit(["event": "ready", "live": listener != nil])
+  listener = live ? (listener ?? listenerFor(locale)) : nil
   let format = file.processingFormat
   let frames = AVAudioFrameCount(format.sampleRate * 0.085)
   let timer = DispatchSource.makeTimerSource(queue: .main)
@@ -31,7 +30,20 @@ func play(_ path: String) {
     emit(["event": "level", "v": min(1, Double((sum / Float(max(count, 1))).squareRoot()) * 6)])
   }
   playTimer = timer
-  timer.resume()
+  let begin = {
+    emit(["event": "ready", "live": listener != nil])
+    timer.resume()
+  }
+  guard warm else {
+    begin()
+    return
+  }
+  emit(["event": "warm", "live": listener != nil])
+  signal(SIGUSR1, SIG_IGN)
+  let wake = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+  wake.setEventHandler { begin() }
+  wake.resume()
+  playWake = wake
 }
 
 `;
@@ -43,17 +55,15 @@ const PLAY_DISPATCH = `if let at = args.firstIndex(of: "--play"), at + 1 < args.
 
 `;
 
-const FAST_RESULTS = ['[.volatileResults]', '[.volatileResults, .fastResults]'];
-
 const patches = [
-  ['let live = localeId != "-"', 'let live = localeId != "-"\nvar playTimer: DispatchSourceTimer?'],
-  ['  engine.stop()\n  engine.inputNode.removeTap(onBus: 0)', '  if playTimer == nil {\n    engine.stop()\n    engine.inputNode.removeTap(onBus: 0)\n  }\n  playTimer?.cancel()'],
+  ['let live = localeId != "-"', 'let live = localeId != "-"\nvar playTimer: DispatchSourceTimer?\nvar playWake: DispatchSourceSignal?'],
+  ['  if micOpen {', '  if micOpen && playTimer == nil {'],
   ['signal(SIGINT, SIG_IGN)', `${SWIFT_PLAY}signal(SIGINT, SIG_IGN)`],
-  ['switch AVCaptureDevice.authorizationStatus(for: .audio) {', `${PLAY_DISPATCH}switch AVCaptureDevice.authorizationStatus(for: .audio) {`]
+  ['func openMic() {', `${PLAY_DISPATCH}func openMic() {`]
 ];
 
-export function playSourceOf(swift, fast = false) {
-  return [...patches, ...(fast ? [FAST_RESULTS] : [])].reduce((source, [from, to]) => {
+export function playSourceOf(swift) {
+  return patches.reduce((source, [from, to]) => {
     if (!source.includes(from)) {
       throw new Error(`the helper source changed, patch anchor missing: ${from}`);
     }
@@ -71,7 +81,7 @@ export async function buildPlayHelper(outDir) {
     mkdirSync(outDir, { recursive: true });
     const source = join(outDir, 'dictate-play.swift');
     const binary = join(outDir, 'dictate-play');
-    writeFileSync(source, playSourceOf(DICTATE_SOURCE, process.env.FEEGA_PLAY_FAST === '1'));
+    writeFileSync(source, playSourceOf(DICTATE_SOURCE));
     execFileSync('swiftc', ['-O', source, '-o', binary], { stdio: 'inherit' });
 
     return binary;
