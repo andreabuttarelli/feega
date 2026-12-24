@@ -278,6 +278,7 @@
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
+  import SharePanel, { type SharePanelProps } from './SharePanel.svelte';
   import PhoneDialog from './PhoneDialog.svelte';
   import { PhoneState } from '../host/phone-port';
   import PublishButton from './PublishButton.svelte';
@@ -2098,6 +2099,23 @@ import { canvasSurface } from './canvas-surface';
     preview: clientPreview,
     onpreview: (days) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreview, days })),
     onrevoke: (id) => ((clientPreview = null), toHost({ kind: ToHost.ClientPreviewRevoke, id }))
+  });
+  const sharePanel: Omit<SharePanelProps, 'look' | 'anchor'> = $derived({
+    share,
+    account: account.state,
+    pairing,
+    canInvite: Boolean(profileView?.canInvite),
+    roles: profileView?.roles ?? [],
+    invited: teamInvited,
+    onshow: () => toHost({ kind: ToHost.ShareShow }),
+    onpair: () => toHost({ kind: ToHost.PairShow }),
+    onpairremove: (id) => toHost({ kind: ToHost.PairRemove, id }),
+    onstart: (name) => request({ kind: ToHost.ShareStart, name, visibility: 'link' }, [ToView.Share], { done: (reply) => reply.kind === ToView.Share && reply.state !== ShareState.Starting }),
+    onstop: () => request({ kind: ToHost.ShareStop }, [ToView.Share]),
+    onkick: (userId) => toHost({ kind: ToHost.ShareKick, userId }),
+    onrole: (userId, role) => toHost({ kind: ToHost.ShareRole, userId, role }),
+    oninvite: (emails, role) => toHost({ kind: ToHost.TeamInvite, emails, role }),
+    onsignin: () => toHost({ kind: ToHost.SignIn })
   });
   let support = $state<SupportItem[]>([]);
   let agents = $state<AgentId[]>([]);
@@ -6388,11 +6406,19 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 <CloudSaveBar onheight={(px) => (cloudBarPx = px)} onopen={openTab} />
+{#snippet sharePanelRow()}
+  {#if canShare(account)}<SharePanel {...sharePanel} />{/if}
+{/snippet}
+
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
+  {#if chatLayout}
+    {#if canShare(account)}<SharePanel {look} bind:anchor={shareAnchor} {...sharePanel} />{/if}
+  {:else}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
+  {/if}
 {/snippet}
 
 {#snippet feegaBlock()}
@@ -7041,7 +7067,7 @@ import { canvasSurface } from './canvas-surface';
     <PhoneBoardItem item={phoneItem} onwrite={(content) => writeContent(boardId, phoneItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [phoneItem.id])} onremove={() => removeItems(boardId, [phoneItem.id])} onclose={() => (boards.selected = [])} />
   {/if}
   {#if sheetOn === SheetKind.More}
-    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN)} publish={account.visitor ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
+    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN)} publish={account.visitor ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} panel={chatLayout ? sharePanelRow : null} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
   {/if}
 {/if}
 
