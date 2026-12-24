@@ -8,12 +8,10 @@
 
 ### Phone
 - On a phone the live page fills the screen, with pages, boards, Feego and more one tap away
-- Tap a project in the iPhone app and the full editor opens, already signed in
-- Every phone screen is redrawn on one grid
+- Open a project from your phone's browser and its Cloud machine starts and opens
 
 ### Cloud
 - A Cloud project that went to sleep opens again on the same page when you return
-- A progress bar names the step while a project opens
 - Cloud warns you ten minutes before a team limit stops your machine, and says why afterwards
 
 ### Windows and editing
