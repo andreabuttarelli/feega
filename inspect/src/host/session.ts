@@ -731,11 +731,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat || bootLayout() === LayoutChoice.Chat;
   const titlesOfTurns = turnTitles();
-  const heardTitle = (message: Extract<ViewMessage, { kind: ToView.AiEvent }>) => {
-    const chat = message.chat ?? '';
-    message.event.kind === AgentEventKind.Text && titlesOfTurns.text(chat, message.event.text, Date.now());
-    message.event.kind === AgentEventKind.Done && titlesOfTurns.end(chat, Date.now());
-  };
   const recentWords: string[] = [];
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
@@ -753,6 +748,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     alerts: agentAlerts,
     phone,
+    hide: { feed: (chat, text, now) => (checkpointsOn() ? titlesOfTurns.feed(chat, text, now) : text), end: (chat, now) => (checkpointsOn() ? titlesOfTurns.end(chat, now) : { rest: '' }) },
     root: () => root,
     env: agentEnv,
     open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always ? detached.open : openAcpAgent)(launch, deps)),
@@ -762,7 +758,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     view: () => (viewNow ? viewBlock(viewNow) : null),
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm, smoke: smokeTest, published: npmVersions, bundledCli: npmBundledCli, updates: () => platform.settings()[SettingKey.AutoUpdateAgents] !== false }),
-    post: (message) => (message.kind === ToView.AiEvent && (aiStats?.heard(message.event), heardTitle(message)), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
+    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
     images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
@@ -1787,8 +1783,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     });
   const EXTERNAL_SHOT_MS = 30000;
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
-  const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, enabled: checkpointsOn, changes: () => lastRows, stepOf: (id) => edits.snapshot().steps.find((one) => one.change.id === id)?.step ?? null, turnWords: titlesOfTurns.of, lang: () => langOf(recentWords.join(' ')), speaks: () => recentWords.join(' '), agentWriting: () => ai.rows().some((row) => row.running) });
+  const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, enabled: checkpointsOn, changes: () => lastRows, undoOnly: (id) => edits.undoOnly(id), turnWords: titlesOfTurns.of, lang: () => langOf(recentWords.join(' ')), speaks: () => recentWords.join(' '), agentWriting: () => ai.rows().some((row) => row.running) });
   checkpointsNow.watch();
+  void checkpointsNow.baseline().catch(() => undefined);
   const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();

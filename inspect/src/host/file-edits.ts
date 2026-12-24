@@ -835,6 +835,20 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out;
   }
 
+  async function undoOnlyStep(id: number): Promise<Written> {
+    const target = [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0];
+    if (!target) {
+      return { ok: false, reason: NOTHING_TO_UNDO };
+    }
+    const out = await replay([target], [], 'after', 'before', NOTHING_TO_UNDO, Kind.Undo);
+    if (out.ok) {
+      steps.splice(steps.indexOf(target), 1);
+      log.splice(log.indexOf(paths.get(target)!), 1);
+    }
+
+    return out;
+  }
+
   async function undoThroughStep(id: number): Promise<Written> {
     const target = [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0];
     if (!target) {
@@ -1110,6 +1124,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     undoKeepingSettings: () => inTurn(undoKeepingSettings),
     redo: () => inTurn(redoStep),
     undoThrough: (id: number) => inTurn(() => undoThroughStep(id)),
+    undoOnly: (id: number) => inTurn(() => undoOnlyStep(id)),
     later: (id: number): Change[] => {
       const at = log.findIndex((c) => c.id === id);
       return at < 0 ? [] : log.slice(0, at).map((c) => ({ ...c }));

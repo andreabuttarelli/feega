@@ -9,7 +9,6 @@ import { toDrop } from './prune';
 import { retitle } from './retitle';
 import { Reason, goBack, listCheckpoints, makeCheckpoint } from './snapshot';
 import { Lang, Who, editTitle, plainTitle } from './titles';
-import { undoOne } from './undo-one';
 import { pauseDue, PAUSE_MS } from './policy';
 
 const git = runnerOf('git');
@@ -82,24 +81,6 @@ describe('checkpoints', () => {
     await goBack(git, dir, undo);
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     expect(readFileSync(join(dir, 'extra.txt'), 'utf8')).toBe('e');
-  });
-});
-
-describe('undo di una modifica', () => {
-  it('rifiuta se una modifica successiva tocca lo stesso file', async () => {
-    const file = join(dir, 'a.txt');
-    writeFileSync(file, 'later');
-    const step = [{ full: file, before: 'one', after: 'two' }];
-    const out = await undoOne(step);
-    expect(out.ok).toBe(false);
-    expect(readFileSync(file, 'utf8')).toBe('later');
-  });
-
-  it('annulla quando il file è com\'era dopo', async () => {
-    const file = join(dir, 'a.txt');
-    writeFileSync(file, 'two');
-    expect((await undoOne([{ full: file, before: 'one', after: 'two' }])).ok).toBe(true);
-    expect(readFileSync(file, 'utf8')).toBe('one');
   });
 });
 

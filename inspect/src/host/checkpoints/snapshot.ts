@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import type { Runner } from '../git-runner';
 export const CHECKPOINT_REF = 'refs/feega/checkpoints/';
 
 export enum Reason {
+  Start = 'start',
   Pause = 'pause',
   BigTurn = 'big turn',
   Publish = 'publish',
@@ -65,21 +66,67 @@ async function keptPaths(git: Runner, top: string): Promise<string[]> {
   return [...new Set(names(listed.out))].filter((path) => !missing.has(path) && !links.has(path) && isKept(path));
 }
 
-export async function capture(git: Runner, root: string): Promise<string> {
-  const { top } = await placeOf(git, root);
-  const paths = await keptPaths(git, top);
-  const dir = join(tmpdir(), `feega-ck-${randomBytes(6).toString('hex')}`);
+const LOCK_WORDS = /lock/i;
+const LOCK_TRIES = 8;
+const LOCK_WAIT_MS = 120;
+
+const queues = new Map<string, Promise<unknown>>();
+
+const serial = <T>(key: string, work: () => Promise<T>): Promise<T> => {
+  const next = (queues.get(key) ?? Promise.resolve()).then(work, work);
+  queues.set(key, next.catch(() => undefined));
+
+  return next;
+};
+
+async function patient<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt >= LOCK_TRIES || !LOCK_WORDS.test(String(error))) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, LOCK_WAIT_MS * attempt));
+    }
+  }
+}
+
+const keptIndex = (top: string) => {
+  const dir = join(tmpdir(), 'feega-checkpoint-index');
   mkdirSync(dir, { recursive: true });
-  const env = { GIT_INDEX_FILE: join(dir, 'index') };
+
+  return join(dir, `${createHash('sha1').update(top).digest('hex')}.index`);
+};
+
+async function refreshed(git: Runner, top: string): Promise<string> {
+  const paths = await keptPaths(git, top);
+  const env = { GIT_INDEX_FILE: keptIndex(top) };
+  const work = join(tmpdir(), `feega-ck-${randomBytes(6).toString('hex')}`);
+  mkdirSync(work, { recursive: true });
   try {
-    const list = join(dir, 'paths');
+    const held = names((await git.must(top, safely(['ls-files', '-z', '--full-name']), env)).out);
+    const wanted = new Set(paths);
+    const stale = held.filter((path) => !wanted.has(path));
+    if (stale.length > 0) {
+      const gone = join(work, 'gone');
+      await writeFile(gone, stale.join('\0'));
+      await git.must(top, safely(['rm', '--cached', '-q', '--ignore-unmatch', '--pathspec-from-file', gone, '--pathspec-file-nul']), env);
+    }
+    const list = join(work, 'paths');
     await writeFile(list, paths.join('\0'));
     await git.must(top, safely(['add', '--force', '--pathspec-from-file', list, '--pathspec-file-nul']), env);
 
     return (await git.must(top, safely(['write-tree']), env)).out.toString().trim();
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
   }
+}
+
+export async function capture(git: Runner, root: string): Promise<string> {
+  const { top } = await placeOf(git, root);
+
+  return serial(top, () => patient(() => refreshed(git, top)));
 }
 
 const parse = (row: string): Checkpoint | null => {
@@ -121,7 +168,7 @@ async function commitOf(git: Runner, root: string, tree: string, words: Words, p
   const made = await git.must(top, safely(['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', message]), AUTHOR);
   const commit = made.out.toString().trim();
   const ref = `${CHECKPOINT_REF}${String(Date.now()).padStart(15, '0')}-${randomBytes(2).toString('hex')}`;
-  await git.must(top, safely(['update-ref', ref, commit]));
+  await patient(() => git.must(top, safely(['update-ref', ref, commit])));
 
   return { ref, commit, tree, title: words.title, line: words.line, reason: words.reason, at: Date.now() };
 }
