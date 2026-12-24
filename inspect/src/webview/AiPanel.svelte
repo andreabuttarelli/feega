@@ -25,6 +25,7 @@
   import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
   import { FeegoPage } from './feego-menu';
   import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchModel, modeOf, menuChats, plainModels, rememberModels } from './feego-pages';
+  import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -274,6 +275,14 @@
   const steps = $derived(column ? stepsAt(store.items) : new Map());
   let changesOpen = $state<Record<number, boolean>>({});
   let pinned = $state(true);
+  let scrolling = $state(false);
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+  const SCROLL_BAR_MS = 900;
+  const scrolled = () => {
+    scrolling = true;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => (scrolling = false), SCROLL_BAR_MS);
+  };
   let threadEl = $state<HTMLElement>();
   const toEnd = () => threadEl?.scrollTo({ top: threadEl.scrollHeight, behavior: 'smooth' });
   const model = $derived(pickerOf(store.configs, ConfigCategory.Model));
@@ -736,6 +745,8 @@
   </p>
 {/snippet}
 
+<svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} />
+
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
   {#if !phone}
@@ -785,7 +796,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => (underHeader = e.currentTarget.scrollTop > 0)} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth>
+  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth>
     {#if greeting}
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
@@ -818,7 +829,7 @@
     {/if}
     <ImportedTranscript items={store.items.filter((one) => 'imported' in one)} />
     {#each store.items as item, i (i)}
-      {#if 'imported' in item || (greeting && item.kind === ItemKind.Error)}
+      {#if 'imported' in item || (greeting && item.kind === ItemKind.Error) || (column && ((item.kind === ItemKind.Note && !noteView(item.text).shown) || (item.kind === ItemKind.Agent && isOffer(item.text))))}
       {:else if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
         {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}
@@ -839,7 +850,12 @@
               {/each}
             </div>
           {/if}
+          {#if column && sentWords(item.text)}
+            <p>{sentWords(item.text)}</p>
+            <details class="sent"><summary>see what I sent</summary><pre>{item.text}</pre></details>
+          {:else}
           <p>{item.text}</p>
+          {/if}
         </div>
       {:else if item.kind === ItemKind.Peer}
         <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} onopen={openChat} />
@@ -892,14 +908,14 @@
         <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : item.text}</span></p>
         {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
-        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
+        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{column ? noteView(item.text).shown && noteView(item.text).text : item.text}</p>{/if}
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
       {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}
         {#if column}
           {@const folded = steps.get(i)}
           <div class="done" data-testid="ai-changed">
-            {#if folded}<details class="steps"><summary>{stepsLine(folded)}<ChevronRight class="changed-caret" size={12} /></summary><ul>{#each folded.titles as title, t (t)}<li>{title}</li>{/each}</ul></details>{/if}
+            {#if folded && stepsLine(folded)}<details class="steps"><summary>{stepsLine(folded)}<ChevronRight class="changed-caret" size={12} /></summary><ul>{#each folded.titles as title, t (t)}<li>{title}</li>{/each}</ul></details>{/if}
             {#each changed ?? [] as file (file.path)}
               <details class="file-row"><summary><FileIcon size={13} /><span>{file.path.split('/').at(-1)}</span></summary>{@render diffs([file])}</details>
             {/each}

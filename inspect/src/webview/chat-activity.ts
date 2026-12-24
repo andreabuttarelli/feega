@@ -102,5 +102,5 @@ export const stepsAt = (items: Item[]): Map<number, Steps> => {
 export const stepsLine = ({ looked, changed }: Steps): string => {
   const parts = [looked ? `looked at ${looked} ${looked === 1 ? 'file' : 'files'}` : '', changed ? `changed ${changed}` : ''].filter(Boolean);
 
-  return parts.length ? parts.join(', ') : 'worked on it';
+  return parts.join(', ');
 };

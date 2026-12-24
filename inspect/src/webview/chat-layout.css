@@ -755,3 +755,42 @@
   font-size: 14px;
   cursor: pointer;
 }
+
+.shell.chat-layout [data-testid='ai-panel'] .thread {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .thread.scrolling {
+  scrollbar-color: #3a3a3a transparent;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .thread::-webkit-scrollbar {
+  width: 6px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .thread::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .thread.scrolling::-webkit-scrollbar-thumb {
+  background: #3a3a3a;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .sent {
+  margin-top: 6px;
+  color: var(--ui-text-3);
+  font-size: 13px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .sent summary {
+  cursor: pointer;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .sent pre {
+  margin: 6px 0 0;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
