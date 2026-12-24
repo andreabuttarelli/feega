@@ -10,7 +10,7 @@
 <div class="empty" data-testid={testid}>
   <PixelFeego width={FEEGO_PX} />
   <p>{line}</p>
-  {#if action}<button type="button" onclick={onaction}>{action}</button>{/if}
+  {#if action}<button type="button" data-testid="empty-action" onclick={onaction}>{action}</button>{/if}
   {@render children?.()}
 </div>
 

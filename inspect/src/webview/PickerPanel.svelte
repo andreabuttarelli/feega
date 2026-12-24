@@ -125,7 +125,7 @@
   }
 
   .tabs button.on {
-    background: var(--ui-orange);
+    background: var(--sh-hover);
     color: #fff;
   }
 

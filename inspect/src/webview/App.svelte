@@ -38,7 +38,7 @@
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
-  import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
+  import { rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onLinkState, onWrite, request, toHost } from './host';
@@ -1374,6 +1374,7 @@ import { canvasSurface } from './canvas-surface';
       layersOpen[sourceText(a.source)] = true;
     }
     const id = sourceText(picked.source);
+    (rowsAbove(layers, id) ?? []).forEach((row) => (layersOpen[row] = true));
     queueMicrotask(() => document.querySelector(`[data-layer="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }));
   });
 
@@ -1806,15 +1807,17 @@ import { canvasSurface } from './canvas-surface';
     work.wide = wide;
   });
 
+  function pageInTab(route: string) {
+    const open = workTabs.find((tab) => tab.kind === SideTab.Page && tab.arg === route);
+    open ? activateWork(open) : void openWork(SideTab.Page, { key: route, label: route });
+  }
+
   bindWork({
     go: (kind) => {
       const open = workTabs.find((tab) => tab.kind === kind);
       open ? activateWork(open) : void openWork(kind, null);
     },
-    page: (route) => {
-      const open = workTabs.find((tab) => tab.kind === SideTab.Page && tab.arg === route);
-      open ? activateWork(open) : void openWork(SideTab.Page, { key: route, label: route });
-    },
+    page: pageInTab,
     widen: () => toggleWide()
   });
 
@@ -1900,7 +1903,7 @@ import { canvasSurface } from './canvas-surface';
     if (!chatLayout) {
       return;
     }
-    const selected = picked !== null && mode === Mode.Design;
+    const selected = picked !== null && mode === Mode.Design && sideTab === SideTab.Page;
     untrack(() => {
       selected && column.face === Face.Chat && showFace(Face.Controls);
       !selected && column.face === Face.Controls && showFace(Face.Chat);
@@ -1917,7 +1920,7 @@ import { canvasSurface } from './canvas-surface';
   const mismatch = $derived(mismatchLine(pageTitles));
   const chatOfferHere = $derived(chatOffer ?? { line: EMPTY_LINE, asks: mismatch ? [`${mismatch}. Make them one`] : [] });
   const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
-  flowMapHooks.open = workOpen;
+  flowMapHooks.open = pageInTab;
 
   $effect(() => {
     if (!chatLayout) {
@@ -1953,7 +1956,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(startDesk);
-  const currentKey = $derived(deskNow.state?.projects.find((one) => one.current)?.key);
+  const currentProject = $derived(deskNow.state?.projects.find((one) => one.current));
+  const currentKey = $derived(currentProject?.key);
+  const projectName = $derived(project || currentProject?.name || 'project');
 
   let asksTaken = false;
 
@@ -3105,7 +3110,7 @@ import { canvasSurface } from './canvas-surface';
       pendingState = null;
     }
     flows.resume();
-    if (restored && !quietReload && !phone) {
+    if (restored && !quietReload && !phone && !chatLayout) {
       showToast('Page reloaded · scroll and selection kept');
     }
     quietReload = false;
@@ -5555,6 +5560,11 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
+    const wanted = chatLayout && sign !== null && signInOpen && !signInAsked;
+    syncAsk('signin', wanted ? [{ id: 'signin', text: 'some pages of this app ask you to sign in. bring your sign in from the browser and I can open them.', actions: [{ label: 'sign in', run: () => (signInAsked = true) }], dismiss: { label: 'not now', run: skipSignIn } }] : null);
+  });
+
+  $effect(() => {
     const note = telemetryNotice;
     syncAsk('telemetry', chatLayout && note ? [{ id: 'telemetry', text: note, actions: [{ label: 'turn off', run: () => external.link(TELEMETRY_DOCS_URL) }], dismiss: { label: 'ok', run: () => (telemetryNotice = null) } }] : null);
   });
@@ -7318,7 +7328,7 @@ import { canvasSurface } from './canvas-surface';
   {#if connectors.open}<ConnectorsDialog view={connectors.view} onsignin={() => toHost({ kind: ToHost.SignIn })} onlist={(filter) => toHost({ kind: ToHost.AppsList, filter })} onconnect={(toolkit) => toHost({ kind: ToHost.AppsConnect, toolkit })} ondisconnect={(toolkit, filter) => toHost({ kind: ToHost.AppsDisconnect, toolkit, filter })} onclose={closeConnectors} />{/if}
   <DesignSwipe pageUrl={url ?? ''} />
   {#if figmaOpen}<FigmaImport start={figmaStart} onsource={(source) => source === ImportSource.Penpot && openPenpot()} withPenpot={settings?.[SettingKey.Penpot] === true} view={figma} onsignin={() => toHost({ kind: ToHost.SignIn })} onconnect={() => toHost({ kind: ToHost.FigmaConnect })} ondiff={(file) => (designSeen(file), toHost({ kind: ToHost.FigmaDiff, file }))} onpaste={(html) => toHost({ kind: ToHost.FigmaImportPaste, html })} onfile={(base64) => toHost({ kind: ToHost.FigmaImportFile, base64 })} onpictures={(files) => toHost({ kind: ToHost.FigmaImportPictures, files })} onapply={(keys) => toHost({ kind: ToHost.FigmaApply, keys })} onpick={(id, edit) => toHost({ kind: ToHost.FigmaPick, id, edit })} onrecheck={() => toHost({ kind: ToHost.FigmaStatus })} onclose={() => (figmaOpen = false)} onundo={() => toHost({ kind: ToHost.Undo })} onopen={openMade} onplace={(name) => ((leftTab = LeftTab.Components), showToast(`Select an element, then press + on ${name} in Components`))} >{#snippet penpotFlow()}<PenpotImport view={penpot} onkey={(instance, key) => toHost({ kind: ToHost.PenpotKey, instance, key })} onread={(file, consent) => toHost({ kind: ToHost.PenpotRead, file, consent })} ontokens={() => toHost({ kind: ToHost.PenpotTokens })} onboard={(board) => toHost({ kind: ToHost.PenpotBoard, board, at: picked ? sourceText(picked.source) : null })} onapply={(keys) => toHost({ kind: ToHost.PenpotApply, keys })} onopen={(url) => toHost({ kind: ToHost.External, url })} onclose={() => (figmaOpen = false)} />{/snippet}</FigmaImport>{/if}
-  {#if sign && signInOpen}<SignInDialog {sign} kind={signInShown} onsync={(browser) => ((signInAsked = false), toHost({ kind: ToHost.SignInSync, browser }))} onskip={skipSignIn} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
+  {#if sign && signInOpen && (signInAsked || !chatLayout)}<SignInDialog {sign} kind={signInShown} onsync={(browser) => ((signInAsked = false), toHost({ kind: ToHost.SignInSync, browser }))} onskip={skipSignIn} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
   {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
   {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
   {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
@@ -7326,7 +7336,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatColumn()}
-  <ChatColumn scroll={firstChat?.scroll ?? null} controls={elementColumn} logo={railOn ? undefined : logoBlock} project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn scroll={firstChat?.scroll ?? null} controls={elementColumn} logo={railOn ? undefined : logoBlock} project={projectName} folders={workFolders} account={account.email ?? 'you'} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} />{/snippet}

@@ -293,6 +293,10 @@
 </div>
 
 <style>
+  .bar:has(.menu) {
+    z-index: 90;
+  }
+
   .bar {
     position: relative;
     z-index: 30;
@@ -332,11 +336,11 @@
   .tab {
     display: flex;
     position: relative;
-    flex: 0 1 auto;
-    max-width: 240px;
+    flex: 0 0 auto;
+    max-width: 200px;
     align-items: center;
     gap: 7px;
-    min-width: 56px;
+    min-width: 92px;
     height: var(--sh-h32);
     padding: 0 12px;
     border-radius: 16px;
