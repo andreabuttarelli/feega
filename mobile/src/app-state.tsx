@@ -18,6 +18,8 @@ import { mergeAddresses, socketUrls, type Computer, type PairingOffer } from './
 import { OfflineTransport, remembering, Snapshots } from './transport/offline';
 import { Outbox } from './transport/outbox';
 import { pairComputer } from './transport/pair-computer';
+import { WRONG_COMPUTER, pairFlow, sealedPrint, type Enrolling } from './transport/pair-flow';
+import { phoneOwner } from './transport/phone-owner';
 import { Keeper, LinkState, Recovery, recoveryOf } from './transport/reconnect';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transport/relay';
 import { openSocket } from './transport/socket-link';
@@ -64,6 +66,7 @@ type AppState = {
   use: (connection: Connection) => Promise<void>;
   reconnect: () => void;
   pairWith: (offer: PairingOffer) => Promise<void>;
+  pairWithCode: (text: string) => Promise<void>;
   drop: (id: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -117,6 +120,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AccountReach | null>(null);
   const [openChat, setOpenChat] = useState<string | null>(null);
   const [status, setStatus] = useState<Record<string, Status>>({});
+  const enrolling = useRef<Enrolling | null>(null);
   const dropped = useRef(new Set<string>());
   const keeping = useRef(new Set<string>());
   const lastCards = useRef(new Map<string, Proposal[]>());
@@ -196,7 +200,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           throw new Error(NOT_OWNER);
         }
 
-        return relayLinkOf(ticket.url, webFetch, ticket.ownerGrant);
+        const target = await relayLinkOf(ticket.url, webFetch, ticket.ownerGrant);
+        const pending = enrolling.current?.hostId === hostId ? enrolling.current : null;
+        if (pending && (!target.seal || sealedPrint(target.seal.hostKey) !== pending.keyPrint)) {
+          throw new Error(WRONG_COMPUTER);
+        }
+
+        const { device, claimed } = await phoneOwner(persisted, hostId, pending, deviceName());
+
+        return { ...target, owner: { ...target.owner!, device, claimed } };
       },
       link: (link) => relayLinkOf(link, webFetch),
       open: openSocket
@@ -309,6 +321,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [use]
   );
 
+  const pairWithCode = useCallback(
+    (text: string) =>
+      pairFlow(text, {
+        web: API_BASE,
+        signedIn: () => api() !== null,
+        hosts: () => listHosts(api()!),
+        enroll: (code) => void (enrolling.current = code),
+        use
+      }),
+    [api, use]
+  );
+
   useEffect(() => {
     (async () => {
       setOnboarded((await persisted.get(ONBOARDED_KEY)) === '1');
@@ -361,6 +385,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (closing && isLan(closing.connection)) {
         closing.host?.leave();
         await forgetDeviceKey(persisted, closing.connection.computer.hostId);
+      }
+      if (closing && closing.connection.kind === ConnectionKind.Remote) {
+        const { hostId } = closing.connection;
+        await (await phoneOwner(persisted, hostId, null, deviceName())).forget();
+        await forgetDeviceKey(persisted, hostId);
       }
       if (closing && !isTemporary(closing.connection)) {
         closing.host?.close();
@@ -432,6 +461,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       use,
       reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
       pairWith,
+      pairWithCode,
       drop,
       signOut: async () => {
         const staying = linksNow.current.filter((link) => isLan(link.connection));
@@ -441,7 +471,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, pairWith, drop, leaveRemote]
+    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

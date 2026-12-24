@@ -1,3 +1,5 @@
+import { phoneQrOn } from '../../packages/share-protocol/src/phone-link';
+
 export const PRODUCTION_API = 'https://oh.feega.app';
 
 export const apiBaseOf = (raw: string | undefined): string => raw?.trim().replace(/\/+$/, '') || PRODUCTION_API;
@@ -19,3 +21,5 @@ export function supabaseOf(url: string | undefined, key: string | undefined): Su
 export const SUPABASE = supabaseOf(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
 
 export const API_BASE = apiBaseOf(process.env.EXPO_PUBLIC_API_URL);
+
+export const PHONE_QR = phoneQrOn(process.env.EXPO_PUBLIC_FEEGA_PHONE_QR);

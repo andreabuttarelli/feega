@@ -2658,6 +2658,10 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 
 ## A phone sheet inside the page view vanishes in the other modes
 **Signal:** a sheet opened from the bottom bar shows over the page and not over Components or Data, so the test waits for it until timeout. **Cause:** `.view` is not rendered when the centre is a design system or a table, and sheets placed inside it go with it, though `PhoneFrame` is `position: fixed`. **Move:** render phone sheets next to `PhoneTop` and `PhoneNav`, outside any mode's section.
+
+## A new page on oh.feega.app inherits the app's global CSS and a clash of names
+**Signal:** a segmented control shows an outline you never drew, a heading ignores the font you set, a Svelte component throws `store_invalid_shape` (the `/pair` page, 2026-12-23). **Cause:** `src/app.css` styles `.seg`, `h1` and `h2` globally, and a prop called `state` collides with the `$state` rune. **Move:** give your own classes names `app.css` does not use, set `font-family: inherit` on headings, never call a prop `state`, and look at the page in a browser before the PR.
+
 ## A machine installed an old host from npm because the host package variable was unset
 **Signal:** a Cloud site opens but never connects, `boot.log` shows `npm install` of `feega`, and the row says `host_version feega@0.6.6` (2026-12-23). **Cause:** without `SANDBOX_HOST_PACKAGE` the server fell back to the newest changelog heading, which was old, and that host waits for the site before sharing. **Move:** Agent37 does not open without an image tarball (`availabilityOf`), every start writes the package on the row, and a test runs the install step against a marker equal to the variable and expects no `npm`.
 
