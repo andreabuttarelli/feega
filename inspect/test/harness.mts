@@ -262,7 +262,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     files: async () => generatorPages(await listedFiles(appRoot)),
     shown: async (routes) => void reply({ kind: ToView.Routes, routes })
   });
-  const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback]));
+  const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.key === SettingKey.Layout && process.env.LAYOUT_CHAT ? 'chat' : r.fallback]));
   const settingsShown = async () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling }, shell: shellOf(await readFile(join(appRoot, 'package.json'), 'utf8').catch(() => ''), await readdir(appRoot).catch(() => [])) });
   let closed = false;
   void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, { info: undefined, output: '', exit: null, upstream: running.upstream, attached: false }).forEach(reply) });

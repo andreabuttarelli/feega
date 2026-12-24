@@ -158,6 +158,7 @@
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
+<<<<<<< HEAD
   import ProposalCard from './ProposalCard.svelte';
   import { EMPTY_MEMORY, candidatesOf, loadMemory, nextProposal, saveMemory, targetKey } from './view-proposals';
   import type { Memory, Proposal as ViewProposal } from './view-proposals';
@@ -168,6 +169,12 @@
   import { Face, TABS, column, showFace } from './chat-registry.svelte';
   import { newProjectFlowOn } from '../../../packages/home-ui/src/new-project/flag';
   import { Opens as FirstOpens, firstRun, firstRunDone } from './first-run.svelte';
+||||||| 9bcdc0f76f
+  import { TABS } from './chat-registry.svelte';
+=======
+  import { TABS } from './chat-registry.svelte';
+  import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
+>>>>>>> origin/redesign-swipes
   import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
   import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
@@ -4579,6 +4586,13 @@ import { canvasSurface } from './canvas-surface';
       go(proposal.route);
     }
   }
+  $effect(() => {
+    swipeFacts.proposals = proposals;
+    swipeFacts.shapes = proposalOverview?.shape ?? {};
+    swipeFacts.open = openProposal;
+    swipeFacts.leave = () => toHost({ kind: ToHost.PageVariantUse, id: null });
+    swipeFacts.talk = (card) => swipeChat(card, '');
+  });
   let routeBeforeVisit = '/';
 
   function pickPageState(next: PageStateChoice) {
