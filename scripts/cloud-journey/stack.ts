@@ -11,6 +11,7 @@ const PORT_SHIFT = 5000;
 const DATABASE_PORT = 54322 + PORT_SHIFT;
 const API_PORT = 54321 + PORT_SHIFT;
 const OFF = ['studio', 'inbucket'];
+const SWITCH_ON_SQL = 'docs/runbooks/agent37-switch-on.sql';
 const TOOL_PATH = `${process.env.PATH}:${join(homedir(), '.orbstack/bin')}:/opt/homebrew/bin`;
 
 export const DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${DATABASE_PORT}/postgres`;
@@ -34,6 +35,13 @@ export function up(): void {
   run('supabase', ['start', '--workdir', WORKDIR]);
   run('psql', [DATABASE_URL, '-q', '-f', join(ROOT, 'scripts/cloud-journey/stripe-stub.sql')]);
   run('node', ['scripts/db-migrate.mjs'], { DATABASE_URL });
+}
+
+export const applySwitchOn = (): string => run('psql', [DATABASE_URL, '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(ROOT, SWITCH_ON_SQL)]);
+
+export function ensureDatabase(): void {
+  migrated() || up();
+  applySwitchOn();
 }
 
 export function down(): void {
