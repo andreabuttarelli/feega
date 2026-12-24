@@ -13,6 +13,8 @@
   import type { Component, Snippet } from 'svelte';
   import { Scheme } from './focus';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
+  import CloudSave from './CloudSave.svelte';
+  import { cloudWork } from './cloud-work-state.svelte';
   import PhoneFrame from './PhoneFrame.svelte';
   import { pageNameOf } from './phone';
 
@@ -100,6 +102,13 @@
         <div class="row">{@render segmented('theme', SCHEMES, scheme, onscheme)}</div>
       </div>
     </section>
+
+    {#if cloudWork.work}
+      <section>
+        <h3>your work</h3>
+        <div class="group" data-testid="more-cloud-save"><CloudSave /></div>
+      </section>
+    {/if}
 
     <section>
       <h3>history</h3>

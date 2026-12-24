@@ -2,8 +2,8 @@
   import { GitAction, GitAfter, GitFix, GitScope, GitState, ToHost, ToView, type ChangeRow, type HostMessage } from '../messages';
   import { ai } from './ai-state.svelte';
   import { git } from './git-state.svelte';
-  import { barOf, type Bar } from './cloud-bar';
-  import { cloudSave } from './cloud-save';
+  import { CloudAct } from '../cloud-work';
+  import { askCloud } from './cloud-work-state.svelte';
   import { copyOf, expandedOf, fixLabel, gitUi } from './git-view';
   import { request, toHost } from './host';
   import { pending, reportFailure } from './pending';
@@ -75,7 +75,7 @@
       return;
     }
     if (kind === GitFix.CloudSave) {
-      return saveInCloud();
+      return askCloud(CloudAct.Save);
     }
     begin();
     if (kind === GitFix.Pull) {
@@ -87,47 +87,6 @@
     if (kind === GitFix.Identity) {
       return gitRequest({ kind: ToHost.GitIdentity, name, email });
     }
-    settled();
-  }
-
-  const STATUS_POLL_MS = 15_000;
-  let cloudLine = $state<Bar | null>(null);
-
-  $effect(() => {
-    const project = git.view?.cloud;
-    if (!project) {
-      return;
-    }
-
-    const load = async () => (cloudLine = (await barOf(project))?.bar ?? null);
-    void load();
-    const timer = setInterval(load, STATUS_POLL_MS);
-
-    return () => clearInterval(timer);
-  });
-
-  async function pullInCloud() {
-    const project = git.view?.cloud;
-    if (!project) {
-      return;
-    }
-    begin();
-    const reply = await cloudSave(project, fetch, { pull: true });
-    git.result = { action: GitAction.Push, ok: reply.ok, text: reply.text, fix: GitFix.None };
-    if (reply.url) {
-      window.open(reply.url, '_blank');
-    }
-    settled();
-  }
-
-  async function saveInCloud() {
-    const project = git.view?.cloud;
-    if (!project) {
-      return;
-    }
-    begin();
-    const reply = await cloudSave(project);
-    git.result = { action: GitAction.Push, ok: reply.ok, text: reply.text, fix: GitFix.None };
     settled();
   }
 
@@ -184,12 +143,6 @@
       <p class="idle" data-testid="git-idle">No changes to commit</p>
       {#if failed && git.result}<div class="body">{@render alert(git.result.text, git.result.fix, true)}</div>{/if}
       {#if idleNotice}<div class="body">{@render alert(idleNotice.text, idleNotice.fix, false)}</div>{/if}
-    {/if}
-    {#if git.view.cloud}
-      <p class="ok" data-testid="git-cloud-line">
-        {#if cloudLine?.kind === 'saved'}{#if cloudLine.href}<a href={cloudLine.href} target="_blank" rel="noreferrer">{cloudLine.text}</a>{:else}{cloudLine.text}{/if}{/if}
-        <button type="button" class="link" data-testid="git-cloud-pr" disabled={git.pending} use:pending={() => pullInCloud()}>Open pull request</button>
-      </p>
     {/if}
     {#if git.result?.ok}<p class="ok" role="status" data-testid="git-result">{git.result.text}</p>{/if}
     {#if !ui.idle}<div class="bar">

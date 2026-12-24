@@ -32,6 +32,17 @@ export function reconnectingLink<Out, In>({ connect, after, onState, receipts }:
   let socket = connect();
   let attempt = 0;
   let again: (() => void) | null = null;
+  let over = false;
+
+  function finish() {
+    if (over) {
+      return;
+    }
+
+    over = true;
+    again = null;
+    onState('ended');
+  }
 
   function write(current: SocketLike, one: Kept<Out>) {
     current.send(JSON.stringify(one.id === null ? one.message : receipts!.tagged(one.message, one.id, one.sent ? Sent.Again : Sent.First)));
@@ -66,8 +77,11 @@ export function reconnectingLink<Out, In>({ connect, after, onState, receipts }:
       kept = kept.filter(({ id }) => id !== null);
     });
     current.addEventListener('close', (event) => {
+      if (over) {
+        return;
+      }
       if (retryOf(event.code) === Retry.No) {
-        onState('ended');
+        finish();
         return;
       }
       onState('closed');
@@ -103,6 +117,8 @@ export function reconnectingLink<Out, In>({ connect, after, onState, receipts }:
     },
     hurry() {
       again?.();
-    }
+    },
+    end: finish,
+    waiting: () => kept.map(({ message }) => message)
   };
 }

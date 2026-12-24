@@ -29,7 +29,8 @@
 <style>
   .top {
     position: fixed;
-    top: 0;
+    --notch: max(0px, env(safe-area-inset-top) - var(--cloud-bar, 0px));
+    top: var(--cloud-bar, 0px);
     right: 0;
     left: 0;
     z-index: 30;
@@ -37,8 +38,8 @@
     align-items: center;
     gap: 6px;
     box-sizing: border-box;
-    height: calc(52px + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+    height: calc(52px + var(--notch));
+    padding: var(--notch) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
     background: var(--ui-panel);
     color: var(--ui-text);
   }
