@@ -31,5 +31,6 @@ export const JOURNEYS: Journey[] = [
   { id: 15, name: 'a free team is refused', needs: [Need.Database, Need.WebApp, Need.Browsers] },
   { id: 17, name: 'every edit kind, desktop and phone: in the source, and after a stop and reopen', needs: OPEN },
   { id: 18, name: 'open again when the stop warning is at 0 s', needs: OPEN },
+  { id: 19, name: 'come back to a stopped project: fresh context and same tab, desktop and 390', needs: OPEN },
   { id: 16, name: 'iPhone app: its open code against the same server', needs: [Need.Database, Need.WebApp, Need.Tunnel, Need.Relay, Need.Machines, Need.Repo, Need.Phone] }
 ];

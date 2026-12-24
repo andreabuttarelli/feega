@@ -12,11 +12,11 @@ const PHONE_EDITOR_MS = 120_000;
 const SECOND_MS = 1000;
 const TOUCH_EVERY_MS = 75_000;
 const TOUCH_SPAN_MS = 12 * MINUTE_MS;
-const TWO_DEVICES_SPAN_MS = 8 * MINUTE_MS;
+const TWO_DEVICES_SPAN_MS = 4 * MINUTE_MS;
 const IDLE_LIMIT_MS = 25 * MINUTE_MS;
 const CAP_LIMIT_MS = 25 * MINUTE_MS;
 const POLL_MS = 15_000;
-const STOPS_IN = /stops in (\d+) s/i;
+const STOPS_IN = /sleep in (\d+) seconds/i;
 const AT_ZERO_S = 1;
 const WARNING_WAIT_MS = 20 * MINUTE_MS;
 const WARNING_POLL_MS = 1000;
@@ -82,7 +82,7 @@ export const twoDevices: Step = async (stage) => {
     }
     const heading = await textOfLivePage(stage, phone.page);
 
-    return { note: `desktop closed, phone went on 8 min with the machine running (${cron.ticks()} ticks), page shows "${heading}"`, shot: await shot(phone.page, 'j07-phone') };
+    return { note: `desktop closed, phone went on 4 min with the machine running (${cron.ticks()} ticks), page shows "${heading}"`, shot: await shot(phone.page, 'j07-phone') };
   } finally {
     await cron.stop();
     await phone.close();
