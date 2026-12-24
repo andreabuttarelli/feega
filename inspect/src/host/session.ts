@@ -4,6 +4,8 @@ import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
 import { flowMapHost } from './flow-map-host';
+import { checkpointHost } from './checkpoints/checkpoint-host';
+import { Reason } from './checkpoints/snapshot';
 import { loadFlows } from './flow-files';
 import { browserTargets, externalShot } from './external-shot';
 import { bundledLauncher } from './bundled-launcher';
@@ -1005,6 +1007,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await ledger.shotsLoaded.catch(() => undefined);
     lastRows = edits.history().map((change) => ({ ...change, ...reviewed(change), project: app ?? undefined, by: ledger.authors.get(change.id), agent: change.prop === AGENT_PROP }));
     const reached = reaches();
+    checkpointsNow.changed();
     await post({ kind: ToView.History, changes: lastRows, canUndo: reached.some((r) => r.undo !== null), canRedo: reached.some((r) => r.redo !== null) });
     await Promise.allSettled([platform.store(Stored.History, edits.snapshot()), postSession(), ignoredProblems(root).then((entries) => post({ kind: ToView.Ignored, entries }))]);
   }
@@ -1767,6 +1770,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     });
   const EXTERNAL_SHOT_MS = 30000;
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
+  const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, agentWriting: () => ai.rows().some((row) => row.running) });
+  checkpointsNow.watch();
   const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
@@ -2792,6 +2797,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   function close() {
+    void checkpointsNow.close();
     void warm.stopAll();
     parked.stopAll();
     projects.stop();
@@ -3028,6 +3034,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Comments]: comments.show,
     [ToHost.FlowsShow]: flowsNow.show,
     [ToHost.FlowMapShow]: flowMapNow.show,
+    [ToHost.Checkpoints]: checkpointsNow.list,
+    [ToHost.CheckpointNow]: () => void checkpointsNow.make(Reason.ByHand),
+    [ToHost.CheckpointBack]: (m) => checkpointsNow.back(m.ref),
     [ToHost.FlowMapOpened]: (m) => flowMapNow.opened(m.route),
     [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images, m.store),
     [ToHost.ExternalShot]: async (m) => post({ kind: ToView.ExternalShot, id: m.id, shot: await shootExternal(m.url, m.viewport) }),

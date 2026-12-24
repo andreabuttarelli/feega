@@ -566,6 +566,9 @@ export enum ToHost {
   FlowsShow = 'flows-show',
   FlowMapShow = 'flow-map-show',
   FlowMapOpened = 'flow-map-opened',
+  Checkpoints = 'checkpoints',
+  CheckpointNow = 'checkpoint-now',
+  CheckpointBack = 'checkpoint-back',
   FlowSave = 'flow-save',
   ExternalShot = 'external-shot',
   FlowsCacheShow = 'flows-cache-show',
@@ -940,6 +943,10 @@ export type Look = { at: string; route?: string; state?: ElementState; before: A
 
 export type { SettingsSnapshot };
 
+export type CheckpointRow = { ref: string; title: string; line: string; reason: string; at: number; pages: string[]; files: number };
+
+export type ChangeEntryRow = { id: string; title: string; who: string; pages: string[]; files: string[]; at: number; undo: boolean };
+
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
 export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: { list: { slug: string; state: string; back: string; rect: { x: number; y: number; w: number; h: number }; dockWidth: number }[]; order: string[]; width?: number; preview?: boolean }; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number };
@@ -1080,6 +1087,9 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowMap = 'flow-map',
+  Checkpoints = 'checkpoints',
+  TitleUpdated = 'title-updated',
+  CheckpointBack = 'checkpoint-back',
   FlowsCache = 'flows-cache',
   FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
@@ -1406,6 +1416,9 @@ export type HostMessage =
   | { kind: ToHost.FlowsShow }
   | { kind: ToHost.FlowMapShow }
   | { kind: ToHost.FlowMapOpened; route: string }
+  | { kind: ToHost.Checkpoints }
+  | { kind: ToHost.CheckpointNow }
+  | { kind: ToHost.CheckpointBack; ref: string }
   | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[]; store?: PictureStore }
   | { kind: ToHost.ExternalShot; id: number; url: string; viewport: Viewport }
   | { kind: ToHost.FlowsCacheShow }
@@ -1676,6 +1689,9 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowMap; map: FlowMapData }
+  | { kind: ToView.Checkpoints; checkpoints: CheckpointRow[]; entries: ChangeEntryRow[]; possible: boolean; say: string | null }
+  | { kind: ToView.TitleUpdated; id: string; title: string; line: string | null }
+  | { kind: ToView.CheckpointBack; ok: boolean; text: string; undo: string | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
