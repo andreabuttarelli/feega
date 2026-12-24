@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import type { BaseEntry } from '../collect';
 import type { GithubSave } from '../github-write';
 import type { Entry } from '../save-out';
+import { Visibility } from '../visibility';
 
 const AUTHOR = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 const NO_SHA = '0'.repeat(40);
@@ -17,6 +18,7 @@ export type GitHub = GithubSave & Required<Pick<GithubSave, 'matchingRefs' | 'co
   show: (commit: string, path: string) => Buffer | null;
   paths: (commit: string) => string[];
   head: (ref?: string) => string;
+  branches: () => string[];
   fail: { baseEntries: boolean };
   discard: () => void;
 };
@@ -79,8 +81,9 @@ export function gitGithub(): GitHub {
       return { atMs: Number(seconds) * 1000, parent: parent || null };
     },
     defaultBranch: async () => TRUNK,
-    createRef: refused,
-    updateRef: refused,
+    visibility: async () => Visibility.Private,
+    createRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
+    updateRef: async (_repo, branch, sha) => void git(['update-ref', `refs/heads/${branch}`, sha]),
     isMerged: refused,
     deleteRef: refused,
     findPull: refused,
@@ -100,6 +103,7 @@ export function gitGithub(): GitHub {
     dir,
     fail,
     discard: () => rmSync(dir, { recursive: true, force: true }),
+    branches: () => text(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n'),
     head: (ref = TRUNK) => text(['rev-parse', ref]),
     show: (commit, path) => {
       try {

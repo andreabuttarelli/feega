@@ -1,8 +1,8 @@
-import { emptySaved, freshAutosave, type SavedStore, type SavedWork } from './autosave';
+import { emptySaved, fewOf, freshAutosave, type SavedStore, type SavedWork } from './autosave';
 import { collectChanges, MAX_FILE_BYTES, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
 import { holdBack } from '../../../../packages/carry-on/src/secrets';
+import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSaved, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
 
 export type WorkOutContext = {
   run: Run;
@@ -46,7 +46,10 @@ export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
 async function workOut(ctx: WorkOutContext): Promise<SaveResult> {
   const { project, gh, store, run, nowMs } = ctx;
   const previous = await store.get(project.id);
-  const { changes, tooBig } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
+  if (missing) {
+    return notSaved(SaveOutcome.FilesMissing);
+  }
   if (tooBig.length > 0) {
     return { outcome: SaveOutcome.TooBig, message: tooBigMessage(tooBig) };
   }
@@ -64,7 +67,7 @@ async function workOut(ctx: WorkOutContext): Promise<SaveResult> {
   }
 
   const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: freshAutosave(null, nowMs), ref: '', lastSha: null, held: [], lastError: null };
-  await store.put(project.id, { ...base, held, lastError: null, lastSha: result.sha, visible: { branch: result.branch, sha: result.sha, pullUrl: result.pullUrl ?? previous?.visible?.pullUrl ?? null } });
+  await store.put(project.id, { ...base, autosave: { ...base.autosave, savedAtMs: nowMs }, held, lastError: null, lastSha: result.sha, visible: { branch: result.branch, sha: result.sha, pullUrl: result.pullUrl ?? previous?.visible?.pullUrl ?? null } });
 
   return result;
 }
