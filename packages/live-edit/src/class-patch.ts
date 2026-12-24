@@ -2,6 +2,7 @@ import { CLASS_RULE, LiveProp, Side, activeIndex, familyRule, utilityOf, variant
 import type { FileChange, ReadFile } from './files';
 import { ElementState, variantOfState } from './element-state';
 import { classSlot, hasInterpolatedClass, safeIn } from './computed-class';
+import { attributesOf, Delimiter } from './open-tag';
 import { UNTRACKED_ELEMENT } from './refusal';
 
 export type LiveAt = { file: string; line: number; col: number };
@@ -11,7 +12,8 @@ export type LiveChange = { prop: LiveProp; family?: string; value: string; side?
 export type LivePatched = { files: FileChange[]; skipped: string[] };
 
 const EMPTY_ARBITRARY = /\[(?:[\w-]+:)?\]/;
-const CLASS_ATTR = /(\s(?:class|className)=)("([^"{}]*)"|\{)/;
+const CLASS_NAMES = new Set(['class', 'className']);
+const LITERAL_CLASS = new Set([Delimiter.Double, Delimiter.Single]);
 
 export function offsetOf(text: string, at: LiveAt): number {
   const lines = text.split('\n');
@@ -94,8 +96,8 @@ async function classPatch(read: ReadFile, at: LiveAt, change: LiveChange, rule: 
 
   const source = text!;
   const open = source.slice(start, end + 1);
-  const found = open.match(CLASS_ATTR);
-  const literal = found !== null && found[3] !== undefined;
+  const found = attributesOf(source, start).find((attribute) => CLASS_NAMES.has(attribute.name));
+  const literal = found !== undefined && LITERAL_CLASS.has(found.delimiter) && found.value !== null && !/[{}]/.test(found.value);
   const slot = literal ? null : classSlot(open);
   if (!literal && !slot && hasInterpolatedClass(open)) {
     return { files: [], skipped: [`${label(at)}: class is not a literal, not written`] };
@@ -118,7 +120,7 @@ async function classPatch(read: ReadFile, at: LiveAt, change: LiveChange, rule: 
 
   const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
   const attr = /\.(t|j)sx$/.test(at.file) ? 'className' : 'class';
-  const next = found ? open.replace(CLASS_ATTR, `$1"${swapped(found[3] ?? '', rule, made, side, change.viewport ?? 0, state, change.variant)}"`) : added(open, closing, attr, made, joined(change.variant, variantOfState(state)));
+  const next = literal && found ? `${open.slice(0, found.start - start)}${found.name}="${swapped(found.value ?? '', rule, made, side, change.viewport ?? 0, state, change.variant)}"${open.slice(found.end - start)}` : added(open, closing, attr, made, joined(change.variant, variantOfState(state)));
   const after = source.slice(0, start) + next + source.slice(end + 1);
   return { files: after === source ? [] : [{ path: at.file, before: source, after }], skipped: [] };
 }
