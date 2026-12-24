@@ -20,12 +20,13 @@ import { Step } from '../../../cli/lib/scaffold/step';
 import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
-import { launchView, takeThread, type LaunchPorts } from './launch-shell';
+import { launchView, projectRail, type LaunchPorts } from './launch-shell';
+import { takeThread } from './thread';
 import { productView } from './product-shell';
 import { ICON_HOME } from './nav-icons';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
-import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
+import { Link, NodeStatus, TabStatus, UpdateState, type AskOutcome, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { teamPage, type TeamHomeBridge } from './team-home';
 import { NavItem, shellView } from './app-shell';
@@ -75,8 +76,9 @@ type Bridge = {
   newProject?: HostBridge;
   queueAsk: (id: string, text: string) => Promise<void>;
   cloneRepo: (url: string) => Promise<void>;
-  askAgent: (text: string, brief: unknown) => Promise<string | null>;
+  askAgent: (text: string, brief: unknown) => Promise<AskOutcome>;
   chooseAgent: (id: string) => Promise<void>;
+  signInAgent: () => Promise<boolean>;
   holdNewAsk: (text: string) => Promise<void>;
   threadNow: (lines: unknown) => Promise<void>;
   forgetRecent: (dir: string) => Promise<void>;
@@ -740,11 +742,13 @@ const launchPorts: LaunchPorts = {
   holdNewAsk: (text) => void bridge.holdNewAsk(text),
   threadNow: (lines) => void bridge.threadNow(lines),
   chooseAgent: (id) => void bridge.chooseAgent(id),
+  signInAgent: () => bridge.signInAgent(),
   askAgent: (text, brief) => bridge.askAgent(text, brief),
   act: {
     pickFolder: () => void bridge.pickFolder(),
     openDir: (dir, follow) => void bridge.openDir(dir, follow, takeThread()),
     switchTab: (tab, follow) => {
+      takeThread();
       follow && void bridge.queueAsk(tab, follow);
       void bridge.activate(tab);
     },
@@ -763,6 +767,7 @@ const launchPorts: LaunchPorts = {
     cloud: () => void bridge.openLink(Link.Studios)
   },
   switchTab: (tab) => void bridge.activate(tab),
+  home: () => void bridge.activate(null),
   signOut: () => void bridge.signOut(),
   newProduct: (text) => {
     flowOf(lastState!).start(text);
@@ -791,7 +796,7 @@ const viewOf = (state: ShellState): View => {
   }
   const tab = state.tabs.find((t) => t.id === state.active);
   if (tab) {
-    return TAB_VIEWS[tab.status](tab);
+    return tab.status === TabStatus.Ready && inChatLayout(state.editor) ? projectRail(state, launchPorts) : TAB_VIEWS[tab.status](tab);
   }
   if (state.node.status === NodeStatus.Checking && state.tabs.length === 0) {
     return checkingView;

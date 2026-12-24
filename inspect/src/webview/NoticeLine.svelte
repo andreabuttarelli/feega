@@ -28,21 +28,17 @@
 
 <style>
   .line {
-    position: absolute;
-    bottom: 70px;
-    left: 50%;
-    z-index: 100;
     display: flex;
     align-items: center;
     gap: 10px;
     max-width: min(520px, 90%);
     padding: 6px 8px 6px 16px;
-    transform: translateX(-50%);
     border-radius: 20px;
     background: var(--sh-card);
     color: var(--ui-text);
     font-size: var(--sh-t14);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
   }
 
   .text {

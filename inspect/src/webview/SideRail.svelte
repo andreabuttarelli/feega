@@ -7,7 +7,7 @@
   import RailTip from './RailTip.svelte';
   import ProjectDropdown from './ProjectDropdown.svelte';
   import { bridge, desk } from './desk-state.svelte';
-  import { DeskAct, ProjectKind, TileDot, abbreviations, dotOf, stateWords, type MenuProject } from './project-menu';
+  import { DeskAct, TileDot, abbreviations, dotOf, inRail, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
     projects: MenuProject[];
@@ -39,10 +39,7 @@
     }
   }
 
-  const MANY_FROM = 2;
-
-  const open = $derived(projects.filter((project) => project.kind === ProjectKind.Open));
-  const many = $derived(open.length >= MANY_FROM);
+  const open = $derived(inRail(projects));
   const letters = $derived(abbreviations(open.map((project) => project.name)));
 
   function context(event: MouseEvent, key: string) {
@@ -73,16 +70,14 @@
     <div class="inner">
       <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
       <div class="tiles" data-testid="rail-projects">
-        {#if many}
-          {#each open as project, at (project.key)}
-            {@const dot = dotOf(project)}
-            <RailTip label={`${project.name}, ${stateWords(project)}`}>
-              <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
-                {letters[at]}{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
-              </button>
-            </RailTip>
-          {/each}
-        {/if}
+        {#each open as project, at (project.key)}
+          {@const dot = dotOf(project)}
+          <RailTip label={`${project.name}, ${stateWords(project)}`}>
+            <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
+              {letters[at]}{#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
+            </button>
+          </RailTip>
+        {/each}
         <RailTip label="Open another project"><button type="button" class="add" aria-label="Open another project" aria-expanded={adding} data-testid="rail-add" onclick={() => (adding = !adding)}>+</button></RailTip>
       </div>
       <div class="bottom">

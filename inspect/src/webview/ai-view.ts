@@ -1,6 +1,6 @@
 import { AgentId, AiState, type AiCredits, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
-import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
+import { ACP_LOGOS, AGENT_LOGOS, LOGO_IDS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, RULES_OFF_MODES, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
@@ -94,8 +94,6 @@ export const sendBlock = ({ agent, detected, state, credits }: SendContext): Sen
   }
   return state === AiState.Ready || state === AiState.Busy || state === AiState.Starting ? null : SendBlock.Connecting;
 };
-
-const LOGO_IDS: Record<string, AgentId> = { claude: AgentId.ClaudeCode, codex: AgentId.Codex, cursor: AgentId.Cursor, copilot: AgentId.Copilot, gemini: AgentId.Gemini };
 
 export const FEEGA_AGENT = 'feega';
 

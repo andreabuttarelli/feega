@@ -28,6 +28,7 @@ export enum DeskAct {
   OpenCloud = 'open-cloud',
   CloudHome = 'cloud-home',
   Store = 'store',
+  NewProduct = 'new-product',
   InstallUpdate = 'install-update',
   CheckUpdates = 'check-updates',
   CloseProject = 'close-project',
@@ -48,6 +49,7 @@ export type DeskBridge = {
   act: (act: DeskAct, key?: string) => void;
   summary: (summary: DeskSummary) => void;
   takeAsks: () => Promise<string[]>;
+  onAsk: (handle: (text: string) => void) => void;
 };
 
 export const SEARCH_ABOVE = 6;
@@ -82,6 +84,8 @@ export const matching = (projects: MenuProject[], query: string): MenuProject[] 
 
   return needle ? projects.filter((project) => project.name.toLowerCase().includes(needle)) : projects;
 };
+
+export const inRail = (projects: MenuProject[]): MenuProject[] => projects.filter((project) => project.kind === ProjectKind.Open);
 
 export enum TileDot {
   None = 'none',

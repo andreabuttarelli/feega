@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerNode, Source } from '../messages';
-import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows } from './selection';
+import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, rowsAbove, siblingsOf, toggle, visibleRows } from './selection';
 
 const src = (line: number): Source => ({ file: 'a.svelte', line, col: 1 });
 const ref = (line: number, instance = 0) => refOf(src(line), instance);
@@ -13,6 +13,11 @@ const OPEN_ROOT = { 'a.svelte:1:1': true };
 const TREE = [node(1, [node(2), node(3, [node(4), node(5)]), node(6)]), node(7)];
 
 describe('selection', () => {
+  it('names the closed rows above an element, so the tree can open down to it', () => {
+    expect(rowsAbove(TREE, 'a.svelte:5:1')).toEqual(['a.svelte:1:1', 'a.svelte:3:1']);
+    expect(rowsAbove(TREE, 'a.svelte:9:1')).toBeNull();
+  });
+
   it('a plain pick selects one node and anchors on it', () => {
     const sel = only(ref(2));
 

@@ -68,7 +68,7 @@ import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
 import { ShowSource, type Seeing, type StepResult, type Who } from '../agents/show-steps';
 
 const SHOW_ANSWER_MS = 12000;
-import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { AgentEventKind } from './ai/agent-session';
 import { LayoutChoice, SettingKey, StylingChoice } from '../settings';
 import { bootLayout } from './boot-layout';
@@ -236,6 +236,8 @@ import { machineBinding, machineSetup, machineSpawn, pcmOfRecording, recordingEx
 import { recognizerOf } from './dictation/recognizer';
 import { streamerOf } from './dictation/streamer';
 import { dictation } from './dictation/dictation';
+import { converse } from './dictation/converse';
+import { leased } from './dictation/mic-lease';
 import { machinePort, macTranscribe, macWorks } from './dictation/dictation-macos';
 import { rememberedCheck } from './dictation/remembered';
 import { cloudOf, cloudProviderOf } from './dictation/cloud';
@@ -876,10 +878,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const transcribe = (audio: string) => transcribeIn(engines, runners, audio);
   const stream = streamerOf({ partial: recognizer.partial, every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
-  const captureOf = machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale);
+  const captureOf = leased(machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale));
   const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks);
   void binding.ready().then((installed) => (installed ? binding.transcribe(new Int16Array(WARM_UP_SAMPLES)) : undefined));
   const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: captureOf, transcribe, stream, post });
+  const conversation = converse({ ready: voiceSetupNow.ready, recordingPath, spawn: captureOf, transcribe, stream, remove: (path) => rm(path, { force: true }), post, clock: () => Date.now(), every: (run, ms) => { const timer = setInterval(run, ms); return () => clearInterval(timer); } });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
   let personasWatching = personasNow.watch();
@@ -3281,6 +3284,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TalkStart]: () => void voiceSetupNow.ready().then((ready) => (ready ? talk.start() : undefined)),
     [ToHost.TalkStop]: (m) => talk.stop(m.events),
     [ToHost.TalkCancel]: talk.cancel,
+    [ToHost.VoiceTalk]: (m) => void conversation.act(m.action),
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat)),
     [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
     [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),
@@ -3473,6 +3477,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     stop: async () => {
       void settingsNow.then((guard) => guard?.dispose());
       stopAccountWatch?.();
+      void conversation.act(VoiceTalkAction.Cancel);
       remoteWatching.stop();
       forgetOauth();
       close();

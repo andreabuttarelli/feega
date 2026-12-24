@@ -235,6 +235,8 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.VoiceOffer]: Show.Nobody,
   [ToView.Talk]: Show.Nobody,
   [ToView.TalkDone]: Show.Nobody,
+  [ToView.VoiceTalk]: Show.Nobody,
+  [ToView.VoiceTurn]: Show.Nobody,
   [ToView.Partial]: Show.Nobody,
   [ToView.AiEvent]: Show.Nobody,
   [ToView.AiQueue]: Show.Nobody,

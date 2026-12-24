@@ -772,3 +772,17 @@
   --rail-top: 0px;
   --header-fade: 12px;
 }
+
+.chat-stage > .over-pill {
+  position: absolute;
+  bottom: calc(var(--sh-h52) + 28px);
+  left: var(--pill-x, 50%);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sh-gap);
+  max-width: 90%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
