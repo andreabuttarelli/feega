@@ -96,3 +96,11 @@ export function leftForLogin(target: string, origins: readonly string[]): boolea
     return false;
   }
 }
+
+export function withBack(url: string, back: string): string {
+  if (!back) {
+    return url;
+  }
+
+  return url.includes('#') ? `${url}&${back}` : `${url}#${back}`;
+}

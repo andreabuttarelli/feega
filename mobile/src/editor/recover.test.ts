@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Api } from '../transport/relay';
-import { Check, Move, STUCK_LINE, afterEnded, afterPatience, checkMachine, leftForLogin } from './recover';
+import { Check, Move, STUCK_LINE, afterEnded, afterPatience, checkMachine, leftForLogin, withBack } from './recover';
 
 type Answer = { status: number; body?: unknown } | 'offline';
 
@@ -165,5 +165,19 @@ describe('the page the editor shows when the host ends the session', () => {
 
   it.each(['https://relay.feega.app/mobile/enter?code=1', 'https://relay.feega.app/p/home', 'https://other.example/', 'not a url'])('%s is left alone', (url) => {
     expect(leftForLogin(url, origins)).toBe(false);
+  });
+});
+
+describe('coming back to the same page', () => {
+  it('adds the page after a hash', () => {
+    expect(withBack('https://oh.feega.app/mobile/enter?code=1', 'p=home&x=2')).toBe('https://oh.feega.app/mobile/enter?code=1#p=home&x=2');
+  });
+
+  it('joins an existing hash with an ampersand', () => {
+    expect(withBack('https://oh.feega.app/mobile/enter?code=1#k=abc', 'p=home')).toBe('https://oh.feega.app/mobile/enter?code=1#k=abc&p=home');
+  });
+
+  it('leaves the address alone when there is no page to come back to', () => {
+    expect(withBack('https://oh.feega.app/mobile/enter?code=1', '')).toBe('https://oh.feega.app/mobile/enter?code=1');
   });
 });

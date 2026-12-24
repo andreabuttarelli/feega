@@ -8,6 +8,8 @@ export type Ports = {
   outside: (url: string) => void;
   statusBar: (style: StatusBar) => void;
   purchase: () => void;
+  sessionEnded: (back: string) => void;
+  leaveAsked: () => void;
 };
 
 type Heard = { raw: string; from: string; allowed: readonly string[] };
@@ -37,5 +39,9 @@ export function handleWeb({ raw, from, allowed }: Heard, ports: Ports): void {
       return ports.statusBar(message.style);
     case WebKind.Purchase:
       return ports.purchase();
+    case WebKind.SessionEnded:
+      return ports.sessionEnded(message.back);
+    case WebKind.LeaveAsked:
+      return ports.leaveAsked();
   }
 }

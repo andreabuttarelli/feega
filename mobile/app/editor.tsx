@@ -1,17 +1,18 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
+import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { useOpenCloud } from '../src/cloud/use-open';
 import { handleWeb, type Ports } from '../src/editor/handle';
+import { Page, leaving } from '../src/editor/leave';
 import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, STUCK_LIMIT_MS, failureLine } from '../src/editor/lines';
 import { OpeningScreen } from '../src/editor/OpeningScreen';
 import { openingOf } from '../src/editor/opening';
-import { Move, STUCK_LINE, afterEnded, afterPatience, checkMachine, leftForLogin } from '../src/editor/recover';
+import { Move, STUCK_LINE, afterEnded, afterPatience, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
@@ -32,6 +33,10 @@ export default function Editor() {
   const { api } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
+  const comeBack = useRef('');
+  const leaveAllowed = useRef(false);
+  const web = useRef<WebView>(null);
+  const navigation = useNavigation();
   const [sid, setSid] = useState(firstSid);
   const [attempt, setAttempt] = useState(0);
   const insets = useSafeAreaInsets();
@@ -87,7 +92,8 @@ export default function Editor() {
       return;
     }
 
-    setSource({ url: session.url, origins: allowedOrigins(current.base, session.editorOrigin) });
+    setSource({ url: withBack(session.url, comeBack.current), origins: allowedOrigins(current.base, session.editorOrigin) });
+    comeBack.current = '';
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
   }, [api, host, sid, attempt, project, openAgain]);
@@ -149,10 +155,46 @@ export default function Editor() {
     return () => clearTimeout(timer);
   }, [phase, fail]);
 
+  const phaseNow = useRef(phase);
+  phaseNow.current = phase;
+
   const exit = (): void => {
     cloud.cancel();
+    leaveAllowed.current = true;
     leave();
   };
+
+  const asking = useMemo(
+    () =>
+      leaving({
+        ask: () => web.current?.injectJavaScript(ASK_LEAVE_SCRIPT),
+        leave: () => {
+          leaveAllowed.current = true;
+          leave();
+        },
+        after: (ms, run) => {
+          const timer = setTimeout(run, ms);
+
+          return () => clearTimeout(timer);
+        }
+      }),
+    []
+  );
+
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (event) => {
+        if (leaveAllowed.current || phaseNow.current !== Phase.Ready) {
+          return;
+        }
+
+        event.preventDefault();
+        asking.press(Page.Ready);
+      }),
+    [navigation, asking]
+  );
+
+  const reopenNow = useRef<() => void>(() => undefined);
 
 
   const ports: Ports = useMemo(
@@ -161,14 +203,19 @@ export default function Editor() {
         reopened.current = false;
         setPhase(Phase.Ready);
       },
-      back: exit,
+      back: asking.left,
       haptic: (style) => feel(HAPTIC_FEEL[style]),
       share: (url) => void Share.share({ url }),
       outside: (url) => void Linking.openURL(url),
       statusBar: (style) => setStatusBarStyle(BAR_STYLE[style]),
-      purchase: () => router.push('/paywall')
+      purchase: () => router.push('/paywall'),
+      sessionEnded: (back) => {
+        comeBack.current = back;
+        reopenNow.current();
+      },
+      leaveAsked: asking.asked
     }),
-    []
+    [asking]
   );
 
   const origins = source?.origins ?? [];
@@ -210,6 +257,8 @@ export default function Editor() {
     void open();
   };
 
+  reopenNow.current = reopen;
+
   const reopening = cloud.shown;
   const showing = phase !== Phase.Ready || reopening !== null;
 
@@ -218,6 +267,7 @@ export default function Editor() {
       {source ? (
         <WebView
           key={round}
+          ref={web}
           source={{ uri: source.url }}
           style={styles.web}
           injectedJavaScriptBeforeContentLoaded={APP_FLAG_SCRIPT}
