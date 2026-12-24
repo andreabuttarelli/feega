@@ -13,8 +13,10 @@ const humanized = (route: string): string => {
   if (route === '/') {
     return 'home';
   }
-  const last = route.split('/').filter((part) => !part.startsWith('[')).pop() ?? route;
-  const words = last.replace(/[-_]+/g, ' ');
+  const parts = route.split('/').filter((part) => part !== '');
+  const last = parts[parts.length - 1] ?? route;
+  const named = last.startsWith('[') ? `${parts[parts.length - 2] ?? ''} ${last.replace(/[[\].]/g, '')}` : last;
+  const words = named.replace(/[-_]+/g, ' ').trim();
 
   return words.toLowerCase();
 };

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import FlowMap from './FlowMap.svelte';
-  import FlowsBar from './FlowsBar.svelte';
   import { routesOf } from '../flow-map/recorded';
   import { flowList } from './flow-list-state.svelte';
   import { sessionSnaps } from './canvas-session';
@@ -26,8 +25,6 @@
     light.slug && (picked = light.slug);
   });
 
-  const pick = (slug: string) => (picked = picked === slug ? null : slug);
-
   const DEVICE = { w: 1440, h: 900 };
   const FIT = { scale: 1, x: 0, y: 0 };
 
@@ -43,7 +40,7 @@
     }
     const spots = new Map(map.layout.placements.map((one) => [one.id, one]));
     const jobs = map.screens.flatMap((screen): SnapJob[] => {
-      const target = flowMapHooks.targetOf(screen.route);
+      const target = screen.gated ? null : flowMapHooks.targetOf(screen.route);
       const spot = spots.get(screen.route);
 
       return target && spot ? [{ key: keyOf(screen.route), target, x: spot.box.x, y: spot.box.y, width: CARD_W, height: PICTURE_H, device: DEVICE, sources: [...screen.sources] }] : [];
@@ -70,8 +67,5 @@
 </script>
 
 <div class="flow-map-tab" data-testid="flow-map-tab">
-  <div class="flow-map-list">
-    <FlowsBar rows={flowList.rows} {picked} missing={flowList.missing} onopen={pick} onrecord={flowList.record} onfind={flowList.find} onagents={flowList.agents} onfill={flowList.fill} />
-  </div>
   <FlowMap map={flowMapView.map} {snaps} onopen={mapOpened} {path} />
 </div>

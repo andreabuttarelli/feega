@@ -35,12 +35,15 @@ while (Date.now() < until && (await page.locator('[data-testid="map-screen"] img
   await page.waitForTimeout(3000);
 }
 console.log('screens', await page.locator('[data-testid="map-screen"]').count(), 'pictures', await page.locator('[data-testid="map-screen"] img').count(), 'rings', await page.locator('svg.over rect').count());
-for (let i = 0; i < 3; i++) {
-  await page.getByText('+', { exact: true }).last().click();
-  await page.waitForTimeout(300);
-}
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(SHOTS, 'real-1440.png') });
+
+for (let i = 0; i < 2; i++) {
+  await page.getByLabel('Zoom out').click();
+  await page.waitForTimeout(300);
+}
+await page.waitForTimeout(1000);
+await page.screenshot({ path: join(SHOTS, 'real-zoomed-out.png') });
 
 await panel.close();
 process.exit(0);

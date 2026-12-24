@@ -42,7 +42,7 @@ export type MapEdge = { id: string; from: string; to: string; kind: EdgeKind; fi
 
 export type StateLabel = { kind: StateKind; text: string; file: string; line: number };
 
-export type MapScreen = { route: string; title: string; folder: string; file: string; dynamic: boolean; states: StateLabel[]; moreStates: number; marks: Mark[]; depth: number; sources: string[] };
+export type MapScreen = { route: string; title: string; folder: string; file: string; dynamic: boolean; states: StateLabel[]; moreStates: number; marks: Mark[]; depth: number; sources: string[]; gated: boolean };
 
 export type MapEntry = { id: string; kind: EntryKind; title: string; note: string; file: string | null; line: number | null };
 

@@ -1,14 +1,14 @@
 import { roundedPath } from '../webview/flow-route';
 import type { Arrow, Box, MapColumn, MapEdge, MapEntry, MapLayout, MapScreen, Placement, Point } from './types';
 
-export const CARD_W = 264;
-export const PICTURE_H = 165;
+export const CARD_W = 425;
+export const PICTURE_H = 520;
 const TITLE_H = 50;
 const CHIP_H = 26;
 const CHIP_GAP = 6;
 const CHIP_PAD = 26;
 const CHAR_W = 7.4;
-const COLUMN_GAP = 190;
+const COLUMN_GAP = 260;
 const ROW_GAP = 64;
 const FOLDER_GAP = 36;
 const TOP = 130;

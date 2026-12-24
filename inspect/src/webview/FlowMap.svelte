@@ -5,6 +5,7 @@
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
   import { LinkKind } from '../host/route-links';
   import { anchorOf } from './flow-anchors';
+  import { THUMB_WIDTH } from './canvas-capture';
   import type { SnapAnchor } from './canvas-snaps';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
@@ -14,10 +15,10 @@
   let { map, snaps, onopen, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
-  const DEVICE_W = 1440;
   const COL_FAR = 9999;
-  const SCALE = CARD_W / DEVICE_W;
+  const SCALE = CARD_W / THUMB_WIDTH;
   const DRAG_SLOP = 4;
+  const FAR_SCALE = 0.45;
   const MARK_TEXT: Record<Mark, string | null> = { [Mark.Changed]: 'changed', [Mark.Unseen]: 'never opened', [Mark.DeadEnd]: 'we did not find a way on', [Mark.Unreachable]: 'we did not find a link in' };
   const TAG_MARKS = new Set([Mark.Changed]);
   const HIDDEN_MARKS = new Set([Mark.Unseen]);
@@ -37,10 +38,46 @@
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
 
-  type Start = { dot: { x: number; y: number }; ring: { x: number; y: number; w: number; h: number }; d: string };
+  type Start = { head: string; dot: { x: number; y: number }; ring: { x: number; y: number; w: number; h: number }; d: string };
+
+  const HEAD = 9;
+  const OUT = 28;
+  const LANE_STEP = 9;
+  const LANES = 8;
+
+  function routeOf(dot: { x: number; y: number }, from: Placement['box'], to: Placement['box'], lane: number): { x: number; y: number }[] {
+    const slot = (lane % LANES) * LANE_STEP;
+    const targetY = to.y + PICTURE_H / 2;
+    const rightOf = to.x >= from.x + from.w;
+    const toRight = rightOf || (to.x + to.w > from.x && dot.x > from.x + from.w / 2);
+
+    if (rightOf) {
+      const gap = to.x - OUT - slot;
+
+      return [dot, { x: from.x + from.w + OUT + slot, y: dot.y }, { x: gap, y: dot.y }, { x: gap, y: targetY }, { x: to.x, y: targetY }];
+    }
+    if (toRight) {
+      const edge = Math.max(from.x + from.w, to.x + to.w) + OUT + slot;
+
+      return [dot, { x: edge, y: dot.y }, { x: edge, y: targetY }, { x: to.x + to.w, y: targetY }];
+    }
+    const edge = Math.min(from.x, to.x) - OUT - slot;
+
+    return [dot, { x: edge, y: dot.y }, { x: edge, y: targetY }, { x: to.x, y: targetY }];
+  }
+
+  function headOf(points: { x: number; y: number }[]): string {
+    const end = points[points.length - 1];
+    const before = points[points.length - 2] ?? end;
+    const angle = Math.atan2(end.y - before.y, end.x - before.x);
+    const side = (turn: number) => `${end.x - HEAD * Math.cos(angle + turn)},${end.y - HEAD * Math.sin(angle + turn)}`;
+
+    return `${end.x},${end.y} ${side(0.45)} ${side(-0.45)}`;
+  }
 
   const starts = $derived.by(() => {
     const found = new Map<string, Start>();
+    let lane = 0;
     for (const arrow of map?.layout.arrows ?? []) {
       const edge = edgeById.get(arrow.id);
       const spot = edge ? spots.get(edge.from) : undefined;
@@ -53,9 +90,13 @@
       if (!ring) {
         continue;
       }
+      const target = spots.get(edge.to);
+      if (!target) {
+        continue;
+      }
       const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
-      const first = arrow.points[0];
-      found.set(arrow.id, { dot, ring, d: `M ${dot.x} ${dot.y} L ${first.x} ${dot.y} L ${first.x} ${first.y} ${arrow.d.replace(/^M\s*[-\d.]+[ ,]+[-\d.]+/, '')}` });
+      const points = routeOf(dot, spot.box, target.box, lane++);
+      found.set(arrow.id, { head: headOf(points), dot, ring, d: `M ${points.map((point) => `${point.x} ${point.y}`).join(' L ')}` });
     }
 
     return found;
@@ -77,6 +118,14 @@
   const sourceOf = (state: MapScreen['states'][number]) => `${state.file}:${state.line}`;
   const edgeText = (edge: MapEdge) => `${edge.kind} in ${edge.file}:${edge.line}${edge.text ? ` · ${edge.text}` : ''}${edge.count > 1 ? ` · ${edge.count} places` : ''}${edge.shared > 1 ? ` · on ${edge.shared} screens` : ''}`;
 
+  const OPEN_MARGIN = 60;
+
+  function openingView(): CanvasView {
+    const first = (map?.layout.placements ?? []).filter((one) => !one.id.startsWith('in:')).sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y)[0];
+
+    return first ? { scale: 1, x: OPEN_MARGIN - first.box.x, y: OPEN_MARGIN - first.box.y + 30 } : fitView({ x: 0, y: 0, width: map!.layout.width, height: map!.layout.height }, viewport);
+  }
+
   function measure() {
     if (!box) {
       return;
@@ -85,7 +134,7 @@
     const key = `${map?.project}|${map?.layout.width}x${map?.layout.height}`;
     if (map && fitted !== key && viewport.w > 0) {
       fitted = key;
-      view = fitView({ x: 0, y: 0, width: map.layout.width, height: map.layout.height }, viewport);
+      view = openingView();
     }
   }
 
@@ -150,7 +199,8 @@
         {#each map.layout.arrows as arrow (arrow.id)}
           {@const on = lit?.strong.has(arrow.id)}
           {@const side = lit?.weak.has(arrow.id)}
-          <path d={starts.get(arrow.id)?.d ?? arrow.d} class:on class:side class:dim={lit !== null && !on && !side} />
+          {@const start = starts.get(arrow.id)}
+          {#if !start}<path d={arrow.d} class:on class:side class:far={view.scale >= FAR_SCALE} class:dim={lit !== null && !on && !side} />{/if}
           <path d={arrow.d} class="hit" role="presentation" onpointerenter={() => (hovered = edgeById.get(arrow.id) ?? null)} onpointerleave={() => (hovered = null)} onclick={() => (hovered = edgeById.get(arrow.id) ?? null)}><title>{edgeById.has(arrow.id) ? edgeText(edgeById.get(arrow.id)!) : ''}</title></path>
         {/each}
       </svg>
@@ -174,10 +224,10 @@
         {#if spot}
           <div class="node" class:dim={dimmed(screen.route)} style:left={`${spot.box.x}px`} style:top={`${spot.box.y}px`} style:width={`${CARD_W}px`} data-testid="map-screen" data-route={screen.route}>
             <button class="shot" style:height={`${PICTURE_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
-              {#if snaps[screen.route]}
+              {#if snaps[screen.route] && !screen.gated}
                 <img src={snaps[screen.route].url} alt="" loading="lazy" draggable="false" />
               {:else}
-                <span class="skeleton"><strong>{screen.title}</strong><i></i><i class="short"></i><u></u></span>
+                <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
               {/if}
             </button>
             {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}
@@ -197,18 +247,24 @@
         {/if}
       {/each}
       <svg class="over" width={map.layout.width} height={map.layout.height}>
+        {#each map.layout.arrows.filter((arrow) => !starts.has(arrow.id)) as arrow (arrow.id)}
+          <circle class="hollow" cx={arrow.points[0].x} cy={arrow.points[0].y} r="3.5" />
+        {/each}
         {#each [...starts] as [id, start] (id)}
+          <path d={start.d} class="blue" class:on={lit?.strong.has(id)} class:dim={lit !== null && !lit.strong.has(id) && !lit.weak.has(id)} />
           <rect class="ring" x={start.ring.x} y={start.ring.y} width={start.ring.w} height={start.ring.h} rx="2" />
+          <polygon class="head" points={start.head} />
           <circle class="dotstart" cx={start.dot.x} cy={start.dot.y} r="3.5" />
         {/each}
       </svg>
     </div>
 
     <div class="dock">
-      <button class="pill" class:on={filter === Mark.Changed} onclick={() => toggle(Mark.Changed)}>changed <em>{countOf(Mark.Changed)}</em></button>
-      <button class="pill" class:on={filter === Mark.Unseen} onclick={() => toggle(Mark.Unseen)}>never opened <em class="hot">{countOf(Mark.Unseen)}</em></button>
+      {#if countOf(Mark.Changed) > 0}<button class="pill" class:on={filter === Mark.Changed} onclick={() => toggle(Mark.Changed)}>changed <em>{countOf(Mark.Changed)}</em></button>{/if}
+      {#if countOf(Mark.Unseen) > 0}<button class="pill" class:on={filter === Mark.Unseen} onclick={() => toggle(Mark.Unseen)}>never opened <em class="hot">{countOf(Mark.Unseen)}</em></button>{/if}
+      <button onclick={fit} aria-label="Fit the map">fit</button>
       <button onclick={() => step(1 / 1.25)} aria-label="Zoom out">−</button>
-      <button onclick={fit} aria-label="Fit the map">{percentOf(view.scale)}</button>
+      <span class="zoom">{percentOf(view.scale)}</span>
       <button onclick={() => step(1.25)} aria-label="Zoom in">+</button>
     </div>
     <p class="caption">{hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : entryOn ? 'click the way in again to show everything' : 'pick a way in to light its paths'}</p>
@@ -282,10 +338,30 @@
     top: 0;
     pointer-events: none;
   }
+  .hollow {
+    fill: #0e0e0e;
+    stroke: #6f6c66;
+    stroke-width: 1.2;
+  }
+  svg path.blue {
+    stroke: #2b5cff;
+    stroke-width: 1.6;
+  }
+  svg path.far {
+    opacity: 0;
+  }
+  .zoom {
+    padding: 0 6px;
+    font-size: 12px;
+    color: #a09b92;
+  }
   .ring {
     fill: none;
     stroke: #2b5cff;
     stroke-width: 1.2;
+  }
+  .head {
+    fill: #2b5cff;
   }
   .dotstart {
     fill: #2b5cff;
@@ -354,36 +430,13 @@
     object-position: top;
     display: block;
   }
-  .skeleton {
-    display: block;
-    padding: 14px;
-    color: #141414;
-    text-align: left;
-  }
-  .skeleton strong {
-    display: block;
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    margin-bottom: 4px;
-  }
-  .skeleton i {
-    display: block;
-    height: 9px;
-    margin-top: 8px;
-    border-radius: 4px;
-    background: #e4e4e1;
-  }
-  .skeleton i.short {
-    width: 60%;
-  }
-  .skeleton u {
-    display: block;
-    width: 84px;
-    height: 20px;
-    margin-top: 12px;
-    border-radius: 6px;
-    background: #141414;
+  .calm {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    font-size: 12px;
+    color: #8a8a86;
   }
   .tag {
     position: absolute;
