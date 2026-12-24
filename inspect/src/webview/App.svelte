@@ -21,6 +21,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
+  import { Restore, restoreFor } from './edit-refusal';
   import { centerFor, scrollFor } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
@@ -3476,9 +3477,11 @@ import { canvasSurface } from './canvas-surface';
       if (!m.ok) {
         visualCapture.refused();
         reloadAfterCell = false;
-        if (unsavedText) {
-          bridge.restoreText(unsavedText);
-        }
+        const restore: Record<Restore, () => void> = {
+          [Restore.Text]: () => bridge.restoreText(unsavedText!),
+          [Restore.Page]: reloadPreview
+        };
+        restore[restoreFor(unsavedText)]();
         problem = { text: m.reason ?? 'Not saved', at: m.at };
         saved = null;
         return;
