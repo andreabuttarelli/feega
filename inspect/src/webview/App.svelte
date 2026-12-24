@@ -1446,7 +1446,8 @@ import { canvasSurface } from './canvas-surface';
   const hides = (part: Part) => look.hidden.includes(part);
   const active = $derived(switchOf(editorMode));
   const row = $derived(MODES[active]);
-  const chatLayout = $derived(inChatLayout(settings));
+  const panelLayout = $derived(inChatLayout(settings));
+  const chatLayout = $derived(panelLayout && !phone);
   camera.steady = untrack(() => chatLayout);
   let sideTab = $state<SideTab>(SideTab.Page);
   let chatBarOpen = $state(false);
@@ -5443,7 +5444,7 @@ import { canvasSurface } from './canvas-surface';
   let pillMenu = $state(false);
 
   function syncAsk(id: string, ask: Parameters<typeof askFromApp> | null) {
-    ask ? askFromApp(...ask) : withdrawAsk(id);
+    untrack(() => (ask ? askFromApp(...ask) : withdrawAsk(id)));
   }
 
   $effect(() => {
@@ -6854,7 +6855,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
-  {#if chatLayout}
+  {#if panelLayout}
     {#if canShare(account)}<SharePanel {look} bind:anchor={shareAnchor} {...sharePanel} />{/if}
   {:else}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
@@ -7557,7 +7558,7 @@ import { canvasSurface } from './canvas-surface';
     <PhoneBoardItem item={phoneItem} onwrite={(content) => writeContent(boardId, phoneItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [phoneItem.id])} onremove={() => removeItems(boardId, [phoneItem.id])} onclose={() => (boards.selected = [])} />
   {/if}
   {#if sheetOn === SheetKind.More}
-    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN)} publish={account.visitor ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} panel={chatLayout ? sharePanelRow : null} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
+    <PhoneSheet {route} scheme={shownScheme} places={hides(Part.ModeSwitch) ? [] : placesOf(SWITCH_SHOWN)} publish={account.visitor || panelLayout ? null : publishBlock} account={feegaBlock} onplace={(mode) => ((sheets = []), pickSwitch(mode as SwitchMode))} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} panel={panelLayout ? sharePanelRow : null} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
   {/if}
 {/if}
 
