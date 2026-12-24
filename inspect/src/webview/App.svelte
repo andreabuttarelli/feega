@@ -426,7 +426,7 @@ import { canvasSurface } from './canvas-surface';
   import StructureMenu from './StructureMenu.svelte';
   import ImpactLabel from './ImpactLabel.svelte';
   import PreviewBar from './PreviewBar.svelte';
-  import { applyMessage, elementMessage, heldOf, hostWait, muteMessage, phoneWords, type Held } from './preview-gate';
+  import { afterAnswer, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, muteMessage, phoneWords, sourceOfHeld, type Held } from './preview-gate';
   import { detachState } from './detach';
   import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
@@ -3445,8 +3445,8 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null), (proposalOverview = m.overview ?? null)),
     [ToView.Routines]: (m) => ((routineRows = m.routines), (routineProblems = m.problems ?? []), (routineNote = m.note ?? null), backgroundHeard(m)),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
-    [ToView.Preview]: (m) => (held = heldOf(m)),
-    [ToView.PropsPreview]: (m) => (held = heldOf(m)),
+    [ToView.Preview]: (m) => heldIn(heldOf(m)),
+    [ToView.PropsPreview]: (m) => heldIn(heldOf(m)),
     [ToView.Variants]: variantsHeard,
     [ToView.MotionProps]: motionHeard,
     [ToView.UsageProps]: (m) => {
@@ -3483,7 +3483,6 @@ import { canvasSurface } from './canvas-surface';
         saved = null;
         return;
       }
-      held = null;
       problem = null;
       remoteWrite = null;
       if (reloadAfterCell) {
@@ -4976,6 +4975,22 @@ import { canvasSurface } from './canvas-surface';
     classesState.targetKey = null;
   });
   let held = $state<Held | null>(null);
+  let heldRest = $state<Held[]>([]);
+
+  function heldIn(incoming: Held) {
+    const next = lineUp({ current: held, rest: heldRest }, incoming);
+    held = next.current;
+    heldRest = next.rest;
+  }
+
+  function heldNext() {
+    const next = afterAnswer({ current: held, rest: heldRest });
+    held = next.current;
+    heldRest = next.rest;
+  }
+
+  const heldHere = $derived(held !== null && picked !== null && !isElsewhere(held, sourceText(picked.source)));
+  const heldElsewhere = $derived(held !== null && !heldHere);
 
   const impactAsk = $derived(
     picked ? { at: sourceText(picked.source), scope, cls: classTarget ?? undefined, inner: picked.inner, page: picked.page, state: writtenState, breakpoint: target, theme: writtenThemeName } : null
@@ -4983,7 +4998,6 @@ import { canvasSurface } from './canvas-surface';
   const impactKey = $derived(JSON.stringify(impactAsk));
 
   $effect(() => {
-    held = null;
     const ask: ImpactAsk | null = JSON.parse(impactKey);
     if (!ask) {
       impact = null;
@@ -5009,10 +5023,10 @@ import { canvasSurface } from './canvas-surface';
 
   let leavingHeld = $state(false);
 
-  const phoneAsking = $derived(held ? { words: phoneWords(held, impact), leaving: leavingHeld, onall: applyHeld, onhere: elementHeld, oncancel: cancelHeld } : null);
+  const phoneAsking = $derived(held && heldHere ? { words: phoneWords(held, impact), leaving: leavingHeld, onall: applyHeld, onhere: elementHeld, oncancel: cancelHeld } : null);
 
   function closeElementSheet() {
-    if (held) {
+    if (held && heldHere) {
       leavingHeld = true;
       return;
     }
@@ -5036,7 +5050,7 @@ import { canvasSurface } from './canvas-surface';
   function applyHeld() {
     if (held) {
       toHost(applyMessage(held));
-      held = null;
+      heldNext();
     }
   }
 
@@ -5044,16 +5058,17 @@ import { canvasSurface } from './canvas-surface';
     const message = held && elementMessage(held);
     if (message) {
       toHost(message);
-      held = null;
+      heldNext();
     }
   }
 
   function cancelHeld() {
-    held = null;
-    if (picked) {
-      bridge.clear(picked.source, writtenState);
-      refresh();
+    if (!held) {
+      return;
     }
+    bridge.clear(sourceOfHeld(held), writtenState);
+    heldNext();
+    refresh();
   }
 
   function muteHeld() {
@@ -5977,6 +5992,15 @@ import { canvasSurface } from './canvas-surface';
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
       {/if}
 
+      {#if held && heldElsewhere}
+        <div class="held-bar" role="alertdialog" aria-label="Change not saved yet" data-testid="held-bar">
+          <span>Not saved yet</span>
+          <button type="button" class="link" data-action="held-all" onclick={applyHeld}>{elementMessage(held) ? 'Change all' : 'Apply'}</button>
+          {#if elementMessage(held)}<button type="button" class="link" data-action="held-here" onclick={elementHeld}>Only here</button>{/if}
+          <button type="button" class="link" data-action="held-undo" onclick={cancelHeld}>Undo</button>
+        </div>
+      {/if}
+
       <div class="notices" class:expanded={noticesExpanded} class:waiting={!!treesState.compare} role="group" aria-label="Notices" onpointerenter={() => (noticesExpanded = true)} onpointerleave={() => (noticesExpanded = false)} onfocusin={() => (noticesExpanded = true)} onfocusout={() => (noticesExpanded = false)}>
         {#each arrived as id, index (id)}
         {@const depth = arrived.length - 1 - index}
@@ -6149,7 +6173,7 @@ import { canvasSurface } from './canvas-surface';
             <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
           </div>
           {/if}
-          {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
+          {#if held && heldHere}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
           {#if styleLine}<p class="style-note" data-testid="style-note">{styleLine}</p>{/if}
           <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
@@ -7476,6 +7500,24 @@ import { canvasSurface } from './canvas-surface';
     font: inherit;
     font-size: var(--ui-text-sm);
     cursor: pointer;
+  }
+
+  .held-bar {
+    position: absolute;
+    bottom: var(--ui-space-3);
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-float);
+    box-shadow: 0 0 0 1px var(--ui-divider), 0 4px 12px rgb(0 0 0 / 0.15);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    white-space: nowrap;
   }
 
   .notices {
