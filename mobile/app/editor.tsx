@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
@@ -34,9 +34,8 @@ export default function Editor() {
   const cloud = useOpenCloud();
   const reopened = useRef(false);
   const comeBack = useRef('');
-  const leaveAllowed = useRef(false);
-  const web = useRef<WebView>(null);
-  const navigation = useNavigation();
+  const web = useRef<{ injectJavaScript(script: string): void }>(null);
+  const stopPrevent = useRef<() => void>(() => undefined);
   const [sid, setSid] = useState(firstSid);
   const [attempt, setAttempt] = useState(0);
   const insets = useSafeAreaInsets();
@@ -155,12 +154,9 @@ export default function Editor() {
     return () => clearTimeout(timer);
   }, [phase, fail]);
 
-  const phaseNow = useRef(phase);
-  phaseNow.current = phase;
-
   const exit = (): void => {
     cloud.cancel();
-    leaveAllowed.current = true;
+    stopPrevent.current();
     leave();
   };
 
@@ -169,7 +165,7 @@ export default function Editor() {
       leaving({
         ask: () => web.current?.injectJavaScript(ASK_LEAVE_SCRIPT),
         leave: () => {
-          leaveAllowed.current = true;
+          stopPrevent.current();
           leave();
         },
         after: (ms, run) => {
@@ -181,18 +177,7 @@ export default function Editor() {
     []
   );
 
-  useEffect(
-    () =>
-      navigation.addListener('beforeRemove', (event) => {
-        if (leaveAllowed.current || phaseNow.current !== Phase.Ready) {
-          return;
-        }
-
-        event.preventDefault();
-        asking.press(Page.Ready);
-      }),
-    [navigation, asking]
-  );
+  stopPrevent.current = usePreventRemove(phase === Phase.Ready, () => asking.press(Page.Ready));
 
   const reopenNow = useRef<() => void>(() => undefined);
 
