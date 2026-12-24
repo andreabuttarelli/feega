@@ -34,7 +34,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV, projects: Re
     projectEnv: async () => ({}),
     region: 'fra1',
     shares: {
-      fresh: async () => null, visitors: async () => 0,
+      hosting: async () => null, visitors: async () => 0,
       session: async (sid) => ({ sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       start: async () => ({ sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async (sid) => void touched.push(sid),
@@ -843,10 +843,10 @@ describe('a join and a stop of the same machine', () => {
     const world = setup();
     await running(world);
     const row = (await world.store.byProject(PROJECT))!;
-    world.deps.shares.fresh = async () => {
+    world.deps.shares.closed = async () => {
       await world.store.move(row.id, [SandboxState.Running], SandboxState.Stopping);
 
-      return 'sid1';
+      return false;
     };
 
     const reply = await openSandbox(world.deps, OPEN_INPUT);

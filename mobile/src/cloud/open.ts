@@ -15,6 +15,7 @@ const SERVER_ERROR_FROM = 500;
 const CLIENT_ERROR_FROM = 400;
 const UNAUTHORIZED = 401;
 const REFUSED = 'refused';
+const JOINED = 'joined';
 const NEEDS_PLAN = 'needs_plan';
 const FAILED_STATE = 'failed';
 const OPEN_PATH = '/api/cloud/sandbox/open';
@@ -191,6 +192,12 @@ export async function openCloud({ api, projectId, say, stage: seen, cancelled, c
         }
 
         continue;
+      }
+
+      if (reply.body.outcome === JOINED && typeof reply.body.sid === 'string') {
+        say(OPENING_EDITOR);
+
+        return { result: Result.Ready, sid: reply.body.sid };
       }
 
       phase = Phase.Watch;

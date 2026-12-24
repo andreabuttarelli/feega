@@ -5,6 +5,7 @@ import { editMatrix } from './steps-edits';
 import { comeBackStopped } from './steps-return';
 import { comeBackStopping } from './steps-stopping';
 import { phoneOpen } from './steps-phone';
+import { joinElsewhere, lostMachine } from './steps-restore';
 import type { Step } from './stage';
 
 export const REGISTRY: Record<number, Step | undefined> = {
@@ -27,5 +28,7 @@ export const REGISTRY: Record<number, Step | undefined> = {
   17: editMatrix,
   18: reopenAtZero,
   19: comeBackStopped,
-  20: comeBackStopping
+  20: comeBackStopping,
+  21: lostMachine,
+  22: joinElsewhere
 };

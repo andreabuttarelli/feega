@@ -46,6 +46,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
   const ended = new Set<string>();
   const relayClosed = new Set<string>();
   const hostMissing = new Set<string>();
+  const silent = new Set<string>();
   const expiry = { ms: NOW + 12 * 3_600_000 };
   let fresh: string | null = null;
   const deps: Deps = {
@@ -57,7 +58,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
     projectEnv: async () => ({}),
     region: 'fra1',
     shares: {
-      fresh: async () => fresh,
+      hosting: async (_project, _nowMs, except) => (fresh !== null && fresh !== except && !silent.has(fresh) ? fresh : null),
       visitors: async () => 0,
       session: async (sid) => (sid === 'sid1' ? { sid, url: 'https://oh.feega.app/s/sid1', expiresAtMs: expiry.ms, ended: ended.has(sid) } : null),
       start: async (request) => (started.push(request), { sid: `sid${started.length}`, url: `https://oh.feega.app/s/sid${started.length}`, expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
@@ -69,7 +70,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
     }
   };
 
-  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, hostMissing, expiry, setFresh: (sid: string | null) => (fresh = sid) };
+  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, hostMissing, silent, expiry, setFresh: (sid: string | null) => (fresh = sid) };
 }
 
 const mutating = (calls: { op: string }[]) => calls.filter((call) => ['create', 'run', 'write', 'extend', 'retarget', 'stop', 'remove'].includes(call.op));
@@ -102,6 +103,22 @@ describe('opening a sandbox', () => {
 
     expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Joined, sid: 'livesid', state: null });
     expect(provider.calls).toEqual([]);
+  });
+
+  it('starts a machine when the share seen a moment ago has nobody answering behind it', async () => {
+    const { deps, setFresh, silent } = setup();
+    setFresh('left-behind');
+    silent.add('left-behind');
+
+    expect(await openSandbox(deps, input())).toMatchObject({ outcome: Outcome.Started });
+  });
+
+  it('answers with the machine that is starting, not with a share that nobody can enter yet', async () => {
+    const { deps, setFresh } = setup();
+    await openSandbox(deps, input());
+    setFresh('sid1');
+
+    expect(await openSandbox(deps, input())).toMatchObject({ outcome: Outcome.Busy, state: SandboxState.Installing });
   });
 
   it('creates from the base snapshot the deployment names, so the host and the tools are already installed', async () => {
@@ -717,7 +734,7 @@ describe('the lease', () => {
 
     const again = await openSandbox(deps, input());
 
-    expect(again.outcome).toBe(Outcome.Joined);
+    expect(again).toMatchObject({ outcome: Outcome.Running, sid: 'sid1' });
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, warnInMs: null });
   });
 

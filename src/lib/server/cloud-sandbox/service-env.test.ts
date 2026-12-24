@@ -38,7 +38,7 @@ function setup(vars: Record<string, string> = VARS, failure: EnvProblem | null =
       return vars;
     },
     shares: {
-      fresh: async () => null,
+      hosting: async () => null,
       session: async () => null,
       start: async (request) => (shareCalls.push(request), { sid: 'sid1', url: 'https://oh.feega.app/s/sid1', expiresAtMs: NOW + 12 * 3_600_000, ended: false }),
       touch: async () => undefined,

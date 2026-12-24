@@ -54,13 +54,21 @@ export async function autosaveAll(deps: AutosaveDeps): Promise<AutosaveTally> {
   const running = (await deps.store.live()).filter((row) => row.state === SandboxState.Running && row.baseSha);
   tally.machines = running.length;
 
+  const broken: string[] = [];
   for (const row of running) {
     if (deps.inTime && !deps.inTime()) {
       break;
     }
 
-    const verdict = await autosaveMachine(deps, row, Urgency.Quiet);
-    tally[verdict === null ? 'noGithub' : 'ticked']++;
+    try {
+      const verdict = await autosaveMachine(deps, row, Urgency.Quiet);
+      tally[verdict === null ? 'noGithub' : 'ticked']++;
+    } catch (error) {
+      broken.push(`${row.providerName}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (broken.length > 0) {
+    throw new Error(broken.join('; '));
   }
 
   return tally;
