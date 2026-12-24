@@ -55,7 +55,7 @@ const ROWS: Partial<Record<string, PlatformRow>> = { darwin: DARWIN, win32: WIN3
 export const platformRow = (platform: string): PlatformRow => ROWS[platform] ?? LINUX;
 
 export const CHAT_ROW_HEIGHT = 52;
-export const CHAT_LIGHTS = { x: 22, y: 28 };
+export const CHAT_LIGHTS = { x: 8, y: 8 };
 
 export const chatChrome = (platform: string): Record<string, unknown> =>
   platform === 'darwin' ? { trafficLightPosition: CHAT_LIGHTS } : { titleBarOverlay: { ...OVERLAY, height: CHAT_ROW_HEIGHT } };

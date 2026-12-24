@@ -1,8 +1,10 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import AgentAvatar from './AgentAvatar.svelte';
   import PersonFace from './PersonFace.svelte';
   import ProjectDropdown from './ProjectDropdown.svelte';
+  import { LogoPlace } from './logo-menu';
   import { Badge } from './agent-badge';
   import { Doer, type Folder } from './who-working';
   import { bridge, desk, report } from './desk-state.svelte';
@@ -10,7 +12,7 @@
   import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
   import { onMount } from 'svelte';
 
-  type Props = { project: string; folders: Folder[]; account: string };
+  type Props = { project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]> };
 
   const FEEGO_PROVIDER = 'feega';
   const FACES_SHOWN = 2;
@@ -21,7 +23,7 @@
     [Doer.Outside]: () => 'Someone'
   };
 
-  let { project, folders, account }: Props = $props();
+  let { project, folders, account, logo }: Props = $props();
   let open = $state(false);
   let menu = $state(false);
   onMount(start);
@@ -46,6 +48,7 @@
 <svelte:window onkeydown={shortcut} />
 
 <header class="head" data-testid="chat-header">
+  {#if logo}<span class="mark-slot" data-testid="header-logo">{@render logo(LogoPlace.Header)}</span>{/if}
   {#if bridge && desk.state}
     <button type="button" class="name" aria-haspopup="menu" aria-expanded={menu} title="Switch project (Shift+Cmd+O)" data-testid="project-name" onclick={openMenu}><span class="text">{project}</span><ChevronDown size={18} /></button>
   {:else}
@@ -101,6 +104,14 @@
 
   .head > :global(*) {
     -webkit-app-region: no-drag;
+  }
+
+  .mark-slot {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
   }
 
   .grow {
