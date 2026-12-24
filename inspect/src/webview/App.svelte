@@ -427,7 +427,7 @@ import { canvasSurface } from './canvas-surface';
   import StructureMenu from './StructureMenu.svelte';
   import ImpactLabel from './ImpactLabel.svelte';
   import PreviewBar from './PreviewBar.svelte';
-  import { afterAnswer, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, muteMessage, phoneWords, sourceOfHeld, type Held } from './preview-gate';
+  import { afterAnswer, allMessage, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, muteMessage, phoneWords, sourceOfHeld, type Held } from './preview-gate';
   import { detachState } from './detach';
   import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
@@ -5027,7 +5027,7 @@ import { canvasSurface } from './canvas-surface';
 
   let leavingHeld = $state(false);
 
-  const phoneAsking = $derived(held && heldHere ? { words: phoneWords(held, impact), leaving: leavingHeld, onall: applyHeld, onhere: elementHeld, oncancel: cancelHeld } : null);
+  const phoneAsking = $derived(held && heldHere ? { words: phoneWords(held, impact), leaving: leavingHeld, onall: allHeld, onhere: elementHeld, oncancel: cancelHeld } : null);
 
   function closeElementSheet() {
     if (held && heldHere) {
@@ -5054,6 +5054,13 @@ import { canvasSurface } from './canvas-surface';
   function applyHeld() {
     if (held) {
       toHost(applyMessage(held));
+      heldNext();
+    }
+  }
+
+  function allHeld() {
+    if (held) {
+      toHost(allMessage(held));
       heldNext();
     }
   }
