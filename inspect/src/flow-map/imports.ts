@@ -2,15 +2,16 @@ import type { ProjectFiles } from './files';
 import { dirOf } from './framework';
 
 const IMPORT = /\bfrom\s+['"]([^'"]+)['"]/g;
-const EXTENSIONS = ['', '.svelte', '/index.svelte'];
-const ALIASES: [string, string][] = [['$lib/', 'src/lib/']];
+const COMPONENT = /\.(svelte|[jt]sx)$/;
+const EXTENSIONS = ['', '.svelte', '/index.svelte', '.tsx', '.jsx', '/index.tsx', '/index.jsx'];
+const ALIASES: [string, string][] = [['$lib/', 'src/lib/'], ['@/', 'src/'], ['@/', '']];
 const DEPTH = 2;
 
 function candidates(from: string, spec: string): string[] {
-  const alias = ALIASES.find(([prefix]) => spec.startsWith(prefix));
-  const base = alias ? alias[1] + spec.slice(alias[0].length) : spec.startsWith('.') ? join(dirOf(from), spec) : null;
+  const aliased = ALIASES.filter(([prefix]) => spec.startsWith(prefix)).map(([prefix, target]) => target + spec.slice(prefix.length));
+  const bases = aliased.length > 0 ? aliased : spec.startsWith('.') ? [join(dirOf(from), spec)] : [];
 
-  return base === null ? [] : EXTENSIONS.map((extension) => base + extension);
+  return bases.flatMap((base) => EXTENSIONS.map((extension) => base + extension));
 }
 
 function join(dir: string, spec: string): string {
@@ -31,7 +32,7 @@ export function componentsOf(files: ProjectFiles, entry: string): string[] {
     const next: string[] = [];
     for (const file of layer) {
       for (const match of files.read(file).matchAll(IMPORT)) {
-        const hit = candidates(file, match[1]).find((one) => known.has(one) && one.endsWith('.svelte'));
+        const hit = candidates(file, match[1]).find((one) => known.has(one) && COMPONENT.test(one));
         if (hit && !found.has(hit) && hit !== entry) {
           found.add(hit);
           next.push(hit);

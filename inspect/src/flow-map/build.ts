@@ -1,17 +1,18 @@
 import { statesOf as cardStatesOf } from '../host/route-states';
 import { diskFiles, type ProjectFiles } from './files';
-import { frameworkIdOf, type Endpoint, type PageSource } from './framework';
+import { frameworkIdOf, type Endpoint, type Framework, type PageSource } from './framework';
 import { guardsOf, type Guard } from './guards';
 import { componentsOf } from './imports';
 import { layoutMap } from './layout';
 import { outsideRefs, refsOf } from './refs';
 import { resolve } from './resolve';
 import { firstText, mergedStates, serverStates, templateStates, type Found } from './states';
+import { nextJs } from './nextjs';
 import { svelteKit } from './sveltekit';
 import { titleOf } from './titles';
 import { EdgeKind, EntryKind, MapFramework, Mark, StateKind, type FlowMapData, type MapEdge, type MapEntry, type MapScreen, type RawRef, type RecordedPath } from './types';
 
-export type BuildInput = { project: string; files: ProjectFiles; lastLook?: number | null; opened?: string[] | null; recorded?: RecordedPath[] };
+export type BuildInput = { project: string; files: ProjectFiles; lastLook?: number | null; opened?: string[] | null; recorded?: RecordedPath[]; dirty?: string[] | null };
 
 const SHARED_MIN = 3;
 const STATES_KEPT = 8;
@@ -24,6 +25,8 @@ const ENTRY_KINDS: { kind: EntryKind; pattern: RegExp; note: string }[] = [
 ];
 
 type Site = { raw: RawRef; target: string; via: string | null };
+
+const FRAMEWORKS: Partial<Record<MapFramework, Framework>> = { [MapFramework.SvelteKit]: svelteKit, [MapFramework.NextJs]: nextJs };
 
 const emptyMap = (project: string, framework: MapFramework, note: string): FlowMapData => ({ project, framework, note, entries: [], screens: [], edges: [], layout: { placements: [], arrows: [], columns: [], width: 0, height: 0 }, recorded: [] });
 
@@ -133,8 +136,8 @@ function depthsOf(entryEdges: MapEdge[], edges: MapEdge[]): Map<string, number> 
   return depth;
 }
 
-function sitemapSites(files: ProjectFiles, routes: string[]): Site[] {
-  return svelteKit.sitemapFiles(files).flatMap((file) => {
+function sitemapSites(files: ProjectFiles, routes: string[], framework: Framework): Site[] {
+  return framework.sitemapFiles(files).flatMap((file) => {
     const source = files.read(file);
     const paths = [...source.matchAll(/<loc>[^<]*?(\/[^<]*)<\/loc>/g)].map((match) => match[1]);
     const raws = [...paths.map((to) => ({ to, kind: EdgeKind.Link, line: 1, file, text: null })), ...refsOf(file, source)];
@@ -162,14 +165,15 @@ function statesOf(files: ProjectFiles, page: PageSource, sources: string[]): Fou
   return { states: merged.states.slice(0, STATES_KEPT), more: merged.more + Math.max(0, merged.states.length - STATES_KEPT) };
 }
 
-export function buildFlowMap({ project, files, lastLook = null, opened = null, recorded = [] }: BuildInput): FlowMapData {
-  if (frameworkIdOf(files) !== MapFramework.SvelteKit) {
-    return emptyMap(project, MapFramework.Other, 'Feega reads the links of SvelteKit projects for now. Other frameworks are not mapped yet.');
+export function buildFlowMap({ project, files, lastLook = null, opened = null, recorded = [], dirty = null }: BuildInput): FlowMapData {
+  const framework = FRAMEWORKS[frameworkIdOf(files)];
+  if (!framework) {
+    return emptyMap(project, MapFramework.Other, 'Feega reads the links of SvelteKit and Next.js projects for now. Other frameworks are not mapped yet.');
   }
-  const pages = svelteKit.pages(files);
+  const pages = framework.pages(files);
   const routes = pages.map((page) => page.route);
-  const endpoints = svelteKit.endpoints(files);
-  const { guards, consumed } = guardsOf(files, svelteKit, routes);
+  const endpoints = framework.endpoints(files);
+  const { guards, consumed } = guardsOf(files, framework, routes);
   const refCache = new Map<string, RawRef[]>();
   const fileRefs = (file: string) => cached(refCache, file, () => refsOf(file, files.read(file)).filter((ref) => !consumed.has(`${ref.file}:${ref.line}`)));
   const endpointRefs = (file: string) => fileRefs(file).filter((ref) => ref.kind === EdgeKind.Redirect);
@@ -194,7 +198,7 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
   }
   const pageEdges = [...edges.values()];
   const outside = outsideSites(files, routes);
-  const { entries, out } = entriesOf(guards, pages, endpoints, pageEdges, sitemapSites(files, routes), outside.payment, outside.mail, endpointRefs, routes);
+  const { entries, out } = entriesOf(guards, pages, endpoints, pageEdges, sitemapSites(files, routes, framework), outside.payment, outside.mail, endpointRefs, routes);
   const depth = depthsOf(out, pageEdges);
 
   const screens: MapScreen[] = pages.map((page) => {
@@ -202,7 +206,8 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
     const found = statesOf(files, page, sources);
     const reachable = depth.has(page.route);
     const leaves = pageSites.some((one) => one.from === page.route);
-    const changed = lastLook !== null && [...sources, ...page.server].some((file) => (files.mtimes[file] ?? 0) > lastLook);
+    const touched = [...sources, ...page.server];
+    const changed = dirty !== null ? touched.some((file) => dirty.includes(file)) : lastLook !== null && touched.some((file) => (files.mtimes[file] ?? 0) > lastLook);
     const marks = [changed ? Mark.Changed : null, opened !== null && !opened.includes(page.route) ? Mark.Unseen : null, reachable && !leaves ? Mark.DeadEnd : null, reachable ? null : Mark.Unreachable].filter((mark): mark is Mark => mark !== null);
 
     return { route: page.route, title: titleOf(page.route, sources.map((file) => files.read(file))), folder: page.folder, file: page.file, dynamic: page.dynamic, states: found.states, moreStates: found.more, marks, depth: depth.get(page.route) ?? -1, sources: markups.get(page.route)!, gated: guards.some((guard) => guard.applies(page)), cards: cardStatesOf(page.file, files.list, [...sources, ...page.server].map((file) => files.read(file)).join('\n')) };
@@ -210,7 +215,7 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
 
   const all = [...pageEdges, ...out];
 
-  return { project, framework: MapFramework.SvelteKit, note: null, entries, screens, edges: all, layout: layoutMap(entries, screens, all), recorded };
+  return { project, framework: framework.id, note: null, entries, screens, edges: all, layout: layoutMap(entries, screens, all), recorded };
 }
 
 export async function buildFromDisk(root: string, input: Omit<BuildInput, 'files'>): Promise<FlowMapData> {
