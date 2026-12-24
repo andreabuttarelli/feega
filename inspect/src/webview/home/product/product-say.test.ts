@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Moment, Wait, start, type State } from '../../../packages/home-ui/src/new-project/machine';
-import { Source, type Look } from '../../../packages/home-ui/src/new-project/model';
+import { Moment, Wait, start, type State } from '../../../../../packages/home-ui/src/new-project/machine';
+import { Source, type Look } from '../../../../../packages/home-ui/src/new-project/model';
 import { Order, saidOf } from './product-say';
 
 const LOOK = { name: 'x' } as Look;

@@ -5,6 +5,15 @@ export enum Doer {
   Outside = 'outside'
 }
 
+const FACELESS: Record<Doer, boolean> = {
+  [Doer.Feego]: false,
+  [Doer.Agent]: false,
+  [Doer.You]: true,
+  [Doer.Outside]: true
+};
+
+export const hasFace = (doer: Doer): boolean => !FACELESS[doer];
+
 export type Mark = { worker: Doer; name: string; what: string; file: string; at: number };
 
 export type Page = { route: string; file?: string; dynamic: boolean };

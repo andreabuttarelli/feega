@@ -1,5 +1,5 @@
-import { Moment, Wait, allReady, settled, type State } from '../../../packages/home-ui/src/new-project/machine';
-import { ImportProblem, Source, SLOTS } from '../../../packages/home-ui/src/new-project/model';
+import { Moment, Wait, allReady, settled, type State } from '../../../../../packages/home-ui/src/new-project/machine';
+import { ImportProblem, Source, SLOTS } from '../../../../../packages/home-ui/src/new-project/model';
 
 const LEAD_IN = /^(?:(?:voglio|vorrei|vorremmo|facciamo|fammi|creami|crea|costruisci|costruiamo)(?:\s+(?:fare|creare|costruire|farmi))*|(?:i\s+want\s+to|i'd\s+like\s+to|let's|please)?\s*(?:build|make|create)(?:\s+me)?|new\s+product:?|new\s+app:?|nuovo\s+prodotto:?)\s*/i;
 const MAX_IDEA = 48;

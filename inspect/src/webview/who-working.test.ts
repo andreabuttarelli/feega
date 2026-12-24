@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Doer, OUTSIDE_LABEL, foldersOf, type Mark } from './who-working';
+import { Doer, OUTSIDE_LABEL, foldersOf, hasFace, type Mark } from './who-working';
 
 const NOW = 1_000_000;
 const pages = [
@@ -32,5 +32,12 @@ describe('who is working where', () => {
 
   it('leaves a folder quiet after the active window', () => {
     expect(rows([mark(Doer.You, 'src/routes/sources/+page.svelte', NOW - 10 * 60_000)]).every((row) => row.doing === null)).toBe(true);
+  });
+});
+
+describe('who gets a face', () => {
+  it('gives a face to Feego and agents, never to you or to an outside change', () => {
+    expect([Doer.Feego, Doer.Agent].every(hasFace)).toBe(true);
+    expect([Doer.You, Doer.Outside].some(hasFace)).toBe(false);
   });
 });

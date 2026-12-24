@@ -27,4 +27,4 @@ export const SHORTCUTS: ShortcutRow[] = [
   { name: 'Hide the right bar', keys: '⌘\\' }
 ];
 
-export const PLAN_URL = 'https://oh.feega.app/app';
+export const PLAN_URL = 'https://oh.feega.app/app/settings/billing';

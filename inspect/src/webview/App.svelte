@@ -197,7 +197,7 @@
   import { Piece, SHELL, Zone } from './shell-plan';
   import { firstStoreOf, takeFirst } from './first-chat.svelte';
   import { keepWork, workFlushed } from './home/keep-work';
-  import { cardsFor, stageKey, stageLive, stageSize } from './home/stage-picture';
+  import { stageKey, stageLive, stageSize } from './home/stage-picture';
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
   import { Place as HomePlace, hasHome, home, homeTalk, landed } from './home/home.svelte';
@@ -206,6 +206,9 @@
   import HomeList from './home/HomeList.svelte';
   import HomeAsks from './home/HomeAsks.svelte';
   import StageWait from './home/StageWait.svelte';
+  import ProductHead from './home/product/ProductHead.svelte';
+  import ProductStage from './home/product/ProductStage.svelte';
+  import { product } from './home/product/product.svelte';
   import LayersStrip from './LayersStrip.svelte';
   import PickerPanel from './PickerPanel.svelte';
   import { PickKind, type Placing } from './picker';
@@ -2062,7 +2065,6 @@ import { canvasSurface } from './canvas-surface';
   const STAGE_LOOK_MS = 50;
   const STAGE_GIVE_UP_MS = 12_000;
   let stageSeen = $state(false);
-  const stageCards = $derived(home.place === HomePlace.Project ? cardsFor(home.arrival?.stage, untrack(stageNow)) : []);
 
   $effect(() => {
     if (!hasHome || !url || stageSeen) {
@@ -2090,7 +2092,8 @@ import { canvasSurface } from './canvas-surface';
 
   const workNowOf = (): WorkMemory => ({ v: WORK_VERSION, tabs: { tabs: $state.snapshot(workTabs), active: workTab, closed: $state.snapshot(closedTabs) }, split: splitTab, wide, chatWidth, chat: leadStore.chat, scroll: chatScroller()?.scrollTop ?? null, draft: leadStore.typed, locale: shownLocale, cameras: camerasSaved() });
 
-  const stageNow = () => stageKey(shownRoute, camerasSaved()[template.of(shownRoute)], stageSize(document));
+  const stageKeyFor = (stage: { w: number; h: number }) => stageKey(shownRoute, camerasSaved()[template.of(shownRoute)], stage);
+  const stageNow = () => stageKeyFor(stageSize(document));
 
   const workKept = keepWork({ ready: () => home.place === HomePlace.Project, now: workNowOf, send: (kept) => toHost({ kind: ToHost.WorkSave, work: kept }), stage: stageNow, bridge: desktopShell?.home });
 
@@ -2347,6 +2350,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const HOME_TITLE = 'what are we making?';
+  const PRODUCT_TITLE = 'new product';
   const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
@@ -2368,7 +2372,12 @@ import { canvasSurface } from './canvas-surface';
     home.held = [...home.held, text];
   }
 
-  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => greeter.offerAgents(null) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady } : undefined);
+  $effect(() => {
+    void product.flow;
+    atHome && untrack(() => (chatFocus += 1));
+  });
+
+  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady } : undefined);
 
   $effect(() => {
     if (!chatReady || home.held.length === 0) {
@@ -7514,13 +7523,14 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatColumn()}
-  <ChatColumn home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} logo={railOn ? undefined : logoBlock} project={home.place === HomePlace.Home ? HOME_TITLE : projectName} folders={workFolders} account={account.email ?? 'you'} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} logo={railOn ? undefined : logoBlock} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} />{/snippet}
 
 {#snippet homeHead()}
-  {#if home.place === HomePlace.Home}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
+  {#if atHome && !product.flow}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
+  {#if atHome && product.flow}<ProductHead onleave={() => greeter.maker()?.leave()} onfill={(text) => aiDraft(text, firstStore)} />{/if}
 {/snippet}
 
 {#snippet chatTabs()}
@@ -7534,8 +7544,9 @@ import { canvasSurface } from './canvas-surface';
 {#snippet workArea()}
   {#if home.place !== HomePlace.Project}
     <StageWait />
+    {#if product.flow}<div class="product" transition:fade={{ duration: STAGE_FADE_MS }}><ProductStage flow={product.flow} /></div>{/if}
   {:else if sideTab === SideTab.Page && (url ? hasHome && !stageSeen : server !== ServerState.Stopped)}
-    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={(url ? loadingTextOf({ phase, server }) : (phase ?? STARTING_SITE)).toLowerCase()} cards={stageCards} /></div>
+    <div class="stage-wait" out:fade={{ duration: STAGE_FADE_MS }}><StageWait line={(url ? loadingTextOf({ phase, server }) : (phase ?? STARTING_SITE)).toLowerCase()} picture={home.arrival?.stage} keyFor={stageKeyFor} /></div>
   {:else if !url && sideTab === SideTab.Page}
     <div class="tab-view" data-testid="project-start">
         <EmptyState line={startHelp.line} action={startHelp.fix.label} onaction={startHelp.fix.run}>{#if startHelp.fix.label !== SHOW_LOGS.label}<button type="button" class="start-logs" data-testid="project-start-logs" onclick={SHOW_LOGS.run}>show logs</button>{/if}</EmptyState>

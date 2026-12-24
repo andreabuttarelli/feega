@@ -63,10 +63,7 @@ contextBridge.exposeInMainWorld('feega', {
   },
   designRead: (file: string) => call(Channel.DesignRead, file),
   designConnect: () => call(Channel.DesignConnect),
-  threadNow: (lines: unknown) => call(Channel.ThreadNow, lines),
-  holdNewAsk: (text: string) => call(Channel.HoldNewAsk, text),
-  newAppSwitch: (on: boolean) => ipcRenderer.send(Channel.NewAppSwitch, on),
-  onRoute: (listener: (route: string, ask?: unknown) => void) => ipcRenderer.on(Channel.ShowRoute, (_event, route: string, ask?: unknown) => listener(route, ask)),
+  onRoute: (listener: (route: string) => void) => ipcRenderer.on(Channel.ShowRoute, (_event, route: string) => listener(route)),
   homeRoute: (on: boolean) => ipcRenderer.send(Channel.HomeRoute, on),
   onSettings: (listener: () => void) => ipcRenderer.on(Channel.ShowSettings, () => listener()),
   onState: (listener: (state: ShellState) => void) => ipcRenderer.on(Channel.State, (_event, state) => listener(state))

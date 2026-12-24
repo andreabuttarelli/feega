@@ -1,6 +1,8 @@
 <script lang="ts">
   import AgentLogo from './AgentLogo.svelte';
   import { Asking, CREDITS, home, type HomeTalk } from './home.svelte';
+  import ProductAsks from './product/ProductAsks.svelte';
+  import { product } from './product/product.svelte';
 
   let { talk }: { talk: HomeTalk } = $props();
 </script>
@@ -8,7 +10,9 @@
 {#each home.held as text, at (at)}
   <p class="held" data-testid="home-held">{text}</p>
 {/each}
-{#if home.asking === Asking.Which}
+{#if product.flow}
+  <ProductAsks onconnect={() => talk.maker()?.connect()} />
+{:else if home.asking === Asking.Which}
   <div class="rows" data-testid="home-which">
     {#each home.steps as step (step.arg)}<button type="button" onclick={() => talk.run(step)}>{step.label}</button>{/each}
   </div>

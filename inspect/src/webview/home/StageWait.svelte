@@ -1,16 +1,20 @@
 <script lang="ts">
-  import type { StageCard } from './home-bridge';
+  import type { StagePicture } from './home-bridge';
+  import { cardsFor } from './stage-picture';
 
   const LINE_GAP_PX = 14;
   const LINE_ROOM_PX = 110;
 
-  let { line = null, cards = [] }: { line?: string | null; cards?: StageCard[] } = $props();
+  let { line = null, picture = null, keyFor = () => '' }: { line?: string | null; picture?: StagePicture | null; keyFor?: (stage: { w: number; h: number }) => string } = $props();
+  let width = $state(0);
   let height = $state(0);
+
+  const cards = $derived(cardsFor(picture, keyFor({ w: width, h: height })));
 
   const under = $derived(cards.length === 0 ? null : Math.min(cards[0].y + cards[0].h + LINE_GAP_PX, Math.max(0, height - LINE_ROOM_PX)));
 </script>
 
-<div class="wait" data-testid="stage-wait" bind:clientHeight={height}>
+<div class="wait" data-testid="stage-wait" bind:clientWidth={width} bind:clientHeight={height}>
   {#if line !== null}
     {#each cards as card (card.x)}<img class="card" src={card.src} alt="" style:left="{card.x}px" style:top="{card.y}px" style:width="{card.w}px" style:height="{card.h}px" data-testid="stage-wait-card" />{/each}
     {#if cards.length === 0}<i aria-hidden="true"></i>{/if}

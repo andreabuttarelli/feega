@@ -1,4 +1,6 @@
+import type { DesignRead } from '../../../../packages/home-ui/src/new-project/design-importer';
 import type { FirstChat } from '../first-chat.svelte';
+import type { HostBridge } from './product/new-project-ports';
 
 export type Line = { from: 'you' | 'feego'; text: string };
 
@@ -23,12 +25,15 @@ export type HomeView = {
   open: { key: string; name: string }[];
   cloud: { id: string; name: string }[];
   email: string | null;
+  documents: string;
   agent: string | null;
   agents: HomeAgent[];
   moreAgents: (HomeAgent & { install: string })[];
 };
 
 export type AskOutcome = { kind: 'reply'; text: string } | { kind: 'signed-out'; label: string } | { kind: 'none' };
+
+export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void };
 
 export type DesignSource = 'figma' | 'penpot';
 
@@ -50,8 +55,9 @@ export type HomeBridge = {
   clone: (url: string) => void;
   settings: () => void;
   checkUpdates: () => void;
-  newProduct: (idea: string, lines: Line[]) => void;
-  importDesign: (source: DesignSource, link: string) => void;
+  threadNow: (lines: Line[]) => void;
+  onProduct: (handle: () => void) => void;
+  product: ProductBridge;
   onFlush: (handle: () => void) => void;
   flushed: () => void;
   keepStage: (key: string, spots: StageSpot[]) => void;
