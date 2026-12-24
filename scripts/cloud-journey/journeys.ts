@@ -43,5 +43,11 @@ export const JOURNEYS: Journey[] = [
   { id: 28, name: 'a disk made before the fix (template g): second and third edit kept, copy changes at the stop, also after a stop while starting', needs: OPEN },
   { id: 29, name: 'a person removes most files on purpose: files-missing shown, meant save accepted, the next edit saves', needs: OPEN },
   { id: 30, name: 'rebuild on a new template keeps private files: chats, attachments and .env.local, same bytes, old machine gone after', needs: OPEN },
+  { id: 31, name: 'locked past the stop, back in the same tab: a new session address, same page, no hash, on the second page, phone and desktop', needs: OPEN },
+  { id: 32, name: 'phone edits with the sheet on every frame: colour, size, spacing', needs: OPEN },
+  { id: 33, name: 'Save and Pull in Cloud: a feega/ branch on GitHub, a link, no buttons for a viewer, desktop and phone', needs: OPEN },
+  { id: 34, name: 'seconds from an edit on the machine to a new private copy, three times', needs: OPEN },
+  { id: 35, name: 'cut off while editing: the cut-off card, the line back, one edit once, the lost edit named', needs: OPEN },
+  { id: 36, name: 'an untouched tab after the idle stop: went to sleep, no machine for 3 minutes', needs: OPEN },
   { id: 16, name: 'iPhone app: its open code against the same server', needs: [Need.Database, Need.WebApp, Need.Tunnel, Need.Relay, Need.Machines, Need.Repo, Need.Phone] }
 ];

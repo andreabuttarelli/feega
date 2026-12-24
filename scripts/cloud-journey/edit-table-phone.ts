@@ -21,7 +21,7 @@ const SHEET_TIMEOUT_MS = 15_000;
 const PICK_TIMEOUT_MS = 30_000;
 const NOTE_PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
-const sheet = (page: Page) => page.getByTestId('phone-element');
+export const sheet = (page: Page) => page.getByTestId('phone-element');
 
 async function useEditMode(page: Page): Promise<void> {
   const mode = page.getByTestId('phone-mode');
@@ -113,7 +113,7 @@ const OWN_RULE = 'color: #0000ff';
 
 const EDITOR_READY_MS = 90_000;
 
-async function afresh(page: Page): Promise<void> {
+export async function afresh(page: Page): Promise<void> {
   const startedMs = Date.now();
   await page.reload();
   await page.locator('iframe').first().waitFor({ timeout: EDITOR_READY_MS });
@@ -125,7 +125,7 @@ async function afresh(page: Page): Promise<void> {
 
 const fresh = (edit: Edit): Edit => ({ ...edit, run: async (page, pointer) => (await afresh(page), edit.run(page, pointer)) });
 
-const EACH_ON_ITS_OWN: Edit[] = [
+export const EACH_ON_ITS_OWN: Edit[] = [
   { name: 'colour', run: (page) => recolour(page, HEADING, '#ff3300', Answer.Apply), expect: [present('color: #ff3300')] },
   { name: 'font size', run: (page) => withRows(page, HEADING, Tile.Text, 'font-size', '44'), expect: [present('font-size: 44px')] },
   { name: 'weight', run: (page) => chooseIn(page, HEADING, Tile.Text, '300'), expect: [present('font-weight: 300')] },

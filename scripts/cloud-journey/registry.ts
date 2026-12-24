@@ -40,5 +40,11 @@ export const REGISTRY: Record<number, Step | undefined> = {
   27: stoppedFetchingNoSave,
   28: diskBeforeTheFix,
   29: removedOnPurpose,
-  30: rebuildKeepsPrivate
+  30: rebuildKeepsPrivate,
+  31: lockedPastStop,
+  32: phoneSheetStays,
+  33: saveInCloud,
+  34: saveDelay,
+  35: cutOffWhileEditing,
+  36: untouchedTabSleeps
 };
