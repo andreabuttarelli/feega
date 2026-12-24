@@ -8,6 +8,7 @@
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
+  import { studio } from './studio-state.svelte';
   import { ordered, type Entry, type Slugs, type Tab } from './tab-bar';
 
   type Props = {
@@ -36,7 +37,8 @@
   let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, onwide, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
-  const KINDS = Object.values(SideTab);
+
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Studio || studio.present));
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
@@ -164,7 +166,7 @@
     {#if menu}
       <div class="menu" data-testid="tab-menu">
         {#if kind === null}
-          {#each KINDS as one (one)}
+          {#each kinds as one (one)}
             {@const Icon = TABS[one].icon}
             <button type="button" class="row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}</button>
           {/each}

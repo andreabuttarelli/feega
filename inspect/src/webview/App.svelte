@@ -432,6 +432,7 @@ import { canvasSurface } from './canvas-surface';
   import { adoptCache } from './canvas-cache';
   import { adoptFlowMap, flowMapHooks } from './flow-map-state.svelte';
   import { flowList } from './flow-list-state.svelte';
+  import { studio } from './studio-state.svelte';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
@@ -1417,6 +1418,7 @@ import { canvasSurface } from './canvas-surface';
 
   function pickSideTab(next: SideTab) {
     sideTab = next;
+    studio.editing = false;
     const mode = TABS[next].mode;
     mode && pickSwitch(mode);
   }
@@ -1901,6 +1903,37 @@ import { canvasSurface } from './canvas-surface';
   let previewChoice = $state<PreviewChoice>({});
   let cmsLeftClosed = $state(false);
   let inviteOpen = $state(false);
+
+  $effect(() => {
+    if (chatLayout && project) {
+      toHost({ kind: ToHost.Content });
+      toHost({ kind: ToHost.CollectionsList });
+    }
+  });
+
+  $effect(() => {
+    studio.present = collectionSets.length > 0 || Boolean(contentState?.team);
+    studio.pages = contentPages;
+    studio.views = dataViews;
+    studio.sets = collectionSets;
+    studio.dots = pageDotsNow;
+    studio.selection = cmsAt;
+    studio.changes = contentState?.changed.length ?? 0;
+    studio.team = Boolean(contentState?.team);
+    studio.invite = role !== Role.Client;
+    studio.finishLabel = look.finish ?? null;
+    studio.canFinish = !finished && (role === Role.Client || contentState?.team ? studio.changes > 0 : entries.length > 0);
+    studio.open = (selection) => {
+      cmsAt = selection;
+      selection.kind === CollectionKind.Pages && pickPage(selection.route);
+      studio.editing = true;
+    };
+    studio.openView = (id) => (openView(id), (studio.editing = true));
+    studio.link = (link) => external.link(link);
+    studio.inviteClient = () => (inviteOpen = true);
+    studio.schedule = (runAt) => toHost({ kind: ToHost.ContentSchedule, runAt });
+    studio.finish = finishContent;
+  });
   let inviteRequest = $state<{ site: string; emails: string[]; uploadKeys: boolean } | null>(null);
   let handoffFacts = $state<HandoffFacts | null>(null);
   function draftForAgent(prompt: string) {
@@ -6571,7 +6604,7 @@ import { canvasSurface } from './canvas-surface';
   <section class="view" class:docked={barDocked}>
   <AreaBoundary>
     {@render followPill()}
-    {#if chatLayout && TABS[sideTab].view}
+    {#if chatLayout && TABS[sideTab].view && !(sideTab === SideTab.Studio && studio.editing)}
       {@const TabView = TABS[sideTab].view!}
       <div class="tab-view" data-testid="tab-view"><TabView /></div>
     {/if}

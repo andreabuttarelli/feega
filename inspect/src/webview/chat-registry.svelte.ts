@@ -6,6 +6,7 @@ import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
 import FlowMapTab from './FlowMapTab.svelte';
+import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
 import { SwitchMode } from './editor-mode';
@@ -13,6 +14,7 @@ import Database from '@lucide/svelte/icons/database';
 import File from '@lucide/svelte/icons/file';
 import GitCompare from '@lucide/svelte/icons/git-compare';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
+import Newspaper from '@lucide/svelte/icons/newspaper';
 import Palette from '@lucide/svelte/icons/palette';
 import Workflow from '@lucide/svelte/icons/workflow';
 
@@ -50,5 +52,6 @@ export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'own views', icon: Database, mode: SwitchMode.Data, view: null },
-  [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null }
+  [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
+  [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab }
 };
