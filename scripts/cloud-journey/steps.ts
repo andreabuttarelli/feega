@@ -3,6 +3,7 @@ import { Device, addBoard, editHeading, recolourHeading, editorReady, inEditor, 
 import { VM_USD_PER_HOUR } from './agent37-world';
 import { boxNamed, exec, runSeconds } from './machines';
 import { sql } from './person';
+import { pageReport } from './page-trace';
 import { reapOnProductionSchedule, sandboxOf, sessionsOf, type Done, type Stage, type Step } from './stage';
 
 const MICROS = 1_000_000;
@@ -47,7 +48,14 @@ export async function textOfLivePage(stage: Stage, page: Parameters<typeof liveP
     await page.waitForTimeout(HEADING_RETRY_MS);
   }
 
-  return fail(`no heading on the live page of ${stage.repo}: ${last}`);
+  const row = sandboxOf(stage.projectId);
+  const box = row ? await boxNamed(row.providerName).catch(() => null) : null;
+  const sessions = sessionsOf(stage.projectId).map((one) => `${one.stopped ? 'closed' : 'open'}`).join(',');
+
+  const timing = sql(`select coalesce(share_session_id,''), coalesce(deadline_at::text,''), now()::text from cloud_sandboxes where project_id='${stage.projectId}'`);
+  const picture = await shot(page, 'live-page-empty').catch(() => 'no screenshot');
+
+  return fail(`no heading on the live page of ${stage.repo}: ${last}; row ${row?.state ?? 'none'} (sid, deadline, now: ${timing || 'none'}), machine ${box?.status ?? 'none'}, sessions ${sessions || 'none'}, screenshot ${picture}; ${await pageReport(page)}`);
 }
 
 export const firstOpen: Step = async (stage) => {
