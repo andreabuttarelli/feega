@@ -16,6 +16,7 @@ const TWO_DEVICES_SPAN_MS = 4 * MINUTE_MS;
 const IDLE_LIMIT_MS = 25 * MINUTE_MS;
 const CAP_LIMIT_MS = 25 * MINUTE_MS;
 const POLL_MS = 15_000;
+const CLOUD_API = '/api/cloud/sandbox/';
 const STOPS_IN = /sleep in (\d+) seconds/i;
 const AT_ZERO_S = 1;
 const WARNING_WAIT_MS = 20 * MINUTE_MS;
@@ -209,9 +210,14 @@ export const reopenAtZero: Step = async (stage) => {
     const again = await visit(Device.Desktop, stage.api.cookies);
     const reopenedAtMs = Date.now();
     try {
+      const calls: string[] = [];
+      again.page.on('response', async (response) => {
+        const path = new URL(response.url()).pathname;
+        path.startsWith(CLOUD_API) && calls.push(`${(Date.now() - reopenedAtMs) / SECOND_MS | 0}s ${response.request().method()} ${path.replace(CLOUD_API, '')} ${response.status()} ${(await response.text().catch(() => '')).slice(0, 100)}`);
+      });
       await again.page.goto(projectPageUrl(stage.projectId));
       await again.page.waitForURL(/\.localhost:/, { timeout: REOPEN_LIMIT_MS }).catch(async () => {
-        fail(`reopen at 0 s: no editor after ${REOPEN_LIMIT_MS / 1000} s, row ${sandboxOf(stage.projectId)?.state}, page: ${(await wordsOf(again.page)).slice(0, 200)}`);
+        fail(`reopen at 0 s: no editor after ${REOPEN_LIMIT_MS / SECOND_MS} s, row ${sandboxOf(stage.projectId)?.state}, page: ${(await wordsOf(again.page)).slice(0, 200)}; calls: ${calls.filter((call) => !call.includes(' status ')).slice(0, 6).join(' | ')} ; last status: ${calls.filter((call) => call.includes(' status ')).slice(-1)[0] ?? 'none'}`);
       });
       await editorReady(again.page);
       const heading = await textOfLivePage(stage, again.page);
