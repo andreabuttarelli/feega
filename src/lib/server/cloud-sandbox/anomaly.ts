@@ -19,7 +19,9 @@ export const THRESHOLDS: Record<Subject, Record<Metric, number>> = {
   [Subject.Org]: { [Metric.Hours]: 32, [Metric.Opens]: 40, [Metric.Cost]: 6 * MICROS_PER_DOLLAR }
 };
 
-export type Use = { userId: string; orgId: string; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+import type { ProviderKind } from './provider';
+
+export type Use = { provider: ProviderKind; userId: string; orgId: string; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
 
 export type Anomaly = { subject: Subject; id: string; metric: Metric; reason: string };
 

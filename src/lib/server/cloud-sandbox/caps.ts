@@ -1,5 +1,6 @@
 import type { Caps } from './config';
 import { runningCost, snapshotMicrosPerDay } from './cost';
+import type { ProviderKind } from './provider';
 import { DAY_WINDOW_MS, MONTH_WINDOW_MS } from './limits';
 
 export enum CapHit {
@@ -7,7 +8,7 @@ export enum CapHit {
   Monthly = 'monthly'
 }
 
-export type SpentSession = { startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+export type SpentSession = { provider: ProviderKind; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
 
 export type Headroom = { open: true; hit: null } | { open: false; hit: CapHit };
 

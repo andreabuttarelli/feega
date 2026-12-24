@@ -19,7 +19,8 @@ export enum ReconcileAction {
   KeepUnsaved = 'keep_unsaved',
   WarnCapped = 'warn_capped',
   ClearCapped = 'clear_capped',
-  RemoveSecond = 'remove_second'
+  RemoveSecond = 'remove_second',
+  CloseGhost = 'close_ghost'
 }
 
 export const ORPHAN_ACTIONS: ReadonlySet<ReconcileAction | AlertKind> = new Set([ReconcileAction.StopStray, ReconcileAction.StopOrphan, ReconcileAction.RemoveOrphan]);

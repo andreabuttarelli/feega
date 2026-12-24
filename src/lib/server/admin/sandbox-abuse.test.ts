@@ -1,3 +1,4 @@
+import { ProviderKind } from '$lib/server/cloud-sandbox/provider';
 import { describe, expect, it, vi } from 'vitest';
 import { Subject } from '$lib/server/cloud-sandbox/anomaly';
 import type { SandboxRow } from '$lib/server/cloud-sandbox/ledger-db';
@@ -44,7 +45,7 @@ describe('the sandbox abuse view', () => {
 
 describe('the sandbox stats in the view', () => {
   it('reads the week of sessions and reconcile actions, and the rows to inspect', async () => {
-    const sessionsSince = vi.fn(async (_since: number) => [{ startedAtMs: NOW - 3_600_000, stoppedAtMs: NOW, costMicros: 400 }]);
+    const sessionsSince = vi.fn(async (_since: number) => [{ provider: ProviderKind.Vercel, startedAtMs: NOW - 3_600_000, stoppedAtMs: NOW, costMicros: 400 }]);
     const reconcilesSince = vi.fn(async (_since: number) => []);
 
     const view = await loadAbuse(port({ sessionsSince, reconcilesSince }), NOW);

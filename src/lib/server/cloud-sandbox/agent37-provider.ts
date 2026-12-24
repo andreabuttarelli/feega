@@ -1,5 +1,5 @@
 import { AGENT37_BASE_TEMPLATE, AGENT37_DISK_GB, AGENT37_IDLE_SECONDS, BYTES_PER_GB, MEMORY_GB, VCPUS } from './limits';
-import { NotRunning, RunState, type Command, type CreateSpec, type NetworkPolicy, type ProviderSandbox, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
+import { NoRoom, NotRunning, RunState, type Command, type CreateSpec, type NetworkPolicy, type ProviderSandbox, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
 
 export type Reply = { status: number; json: () => Promise<unknown> };
 
@@ -21,6 +21,8 @@ enum Plane {
   Api = 'api',
   Machine = 'machine'
 }
+
+const INSTANCE_LIMIT = 'instance_limit_reached';
 
 export class Agent37Error extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -178,7 +180,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     const error = payload?.error;
     const code = typeof error === 'string' ? error : (error?.code ?? 'unknown');
     const message = typeof error === 'string' ? error : (error?.message ?? '');
-    throw new Agent37Error(reply.status, code, message);
+    throw code === INSTANCE_LIMIT ? new NoRoom() : new Agent37Error(reply.status, code, message);
   };
 
   const missing = (error: unknown) => error instanceof Agent37Error && error.status === NOT_FOUND;

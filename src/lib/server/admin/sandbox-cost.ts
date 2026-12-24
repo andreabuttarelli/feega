@@ -1,6 +1,8 @@
 import { runningCost } from '$lib/server/cloud-sandbox/cost';
 
-export type SandboxSessionRow = { orgId: string; startedAtMs: number; stoppedAtMs: number | null; costMicros: number; costIsWorstCase: boolean };
+import type { ProviderKind } from '$lib/server/cloud-sandbox/provider';
+
+export type SandboxSessionRow = { orgId: string; provider: ProviderKind; startedAtMs: number; stoppedAtMs: number | null; costMicros: number; costIsWorstCase: boolean };
 
 export type SandboxCost = {
   monthToDateMicros: number;

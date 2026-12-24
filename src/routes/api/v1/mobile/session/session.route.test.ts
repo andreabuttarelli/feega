@@ -175,6 +175,38 @@ describe('the editor key of an own computer', () => {
   });
 });
 
+const MISSING_TABLE = { message: 'relation "public.mobile_session_codes" does not exist' };
+
+const withoutMigration = (db: FakeDb): FakeDb =>
+  new Proxy(db, {
+    get: (target, key) => {
+      if (key === 'from') {
+        return (table: string) => (table === 'mobile_session_codes' ? { insert: async () => ({ error: MISSING_TABLE }) } : target.from(table));
+      }
+
+      return Reflect.get(target, key);
+    }
+  });
+
+describe('before the migration is applied', () => {
+  it('answers 503 and no link, so the phone app keeps its old way in', async () => {
+    as(ADA, withoutMigration(seed()));
+
+    const reply = await post({ host: HID });
+
+    expect(reply.status).toBe(503);
+    expect(await reply.json()).toEqual({ error: 'mobile_unavailable' });
+  });
+
+  it('says the link is gone when the table is not there to open it', async () => {
+    const failing = { rpc: async () => ({ data: null, error: MISSING_TABLE }) };
+
+    const reply = await enter({ url: new URL(`${APP}/mobile/enter?code=abc`), locals: { supabase: failing } } as never);
+
+    expect(reply.status).toBe(410);
+  });
+});
+
 describe('GET /mobile/enter', () => {
   it('sends the web view to the editor once, then says the link is used', async () => {
     const db = seed();

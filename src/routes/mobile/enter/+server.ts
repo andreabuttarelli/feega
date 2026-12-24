@@ -19,7 +19,7 @@ function trusted(target: string, siteOrigin: string): boolean {
 
 export const GET: RequestHandler = async ({ url, locals }) => {
   const code = url.searchParams.get('code') ?? '';
-  const target = code ? await redeemCode(dbStore(locals.supabase), code, Date.now()) : null;
+  const target = code ? await redeemCode(dbStore(locals.supabase), code, Date.now()).catch(() => null) : null;
   if (!target || !trusted(target, url.origin)) {
     return new Response(USED, { status: Http.Gone, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   }
