@@ -281,6 +281,7 @@
   const camera = $derived(cameraShown(store.images, ready));
   const current = $derived(ai.agents.find((a) => a.id === store.agent));
   const available = $derived(ai.agents.filter((a) => a.installed));
+  const NEW_CHAT_KEY = 'n';
   const missing = $derived(ai.agents.filter((a) => !a.installed));
   const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined));
 
@@ -510,6 +511,15 @@
     }
 
     menu = false;
+  }
+
+  function newChatKey(event: KeyboardEvent) {
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== NEW_CHAT_KEY) {
+      return;
+    }
+
+    event.preventDefault();
+    newChat();
   }
 
   function newChat() {
@@ -863,7 +873,7 @@
   </p>
 {/snippet}
 
-<svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} />
+<svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && newChatKey(e)} />
 
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
