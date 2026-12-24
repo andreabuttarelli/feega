@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { devProxy } from './dev-proxy';
+import { devProxy, type ProxyOptions } from './dev-proxy';
 
 const PAGE = '<html><head></head><body><h1>Hi</h1></body></html>';
 const DOCUMENT = { accept: 'text/html', 'sec-fetch-dest': 'document' };
@@ -24,10 +24,10 @@ async function appAnswering(answer: () => Answer) {
   return app;
 }
 
-async function previewOf(app: Server) {
+async function previewOf(app: Server, options: ProxyOptions = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bridge-'));
   writeFileSync(join(dir, 'bridge.js'), 'export {};');
-  const proxy = await devProxy(`http://127.0.0.1:${(app.address() as { port: number }).port}`, dir);
+  const proxy = await devProxy(`http://127.0.0.1:${(app.address() as { port: number }).port}`, dir, undefined, options);
   closers.push(() => proxy.close());
 
   return proxy.url;
@@ -57,8 +57,35 @@ describe('a page opened while the dev server is still starting', () => {
     expect(await reply.text()).toContain('location.reload');
   });
 
-  it('keeps a real server error of the page visible', async () => {
-    const url = await previewOf(await appAnswering(() => ({ status: 500, body: '<h1>boom</h1>' })));
+  it('waits through a 500 while the first page compiles', async () => {
+    let compiling = true;
+    const url = await previewOf(await appAnswering(() => (compiling ? { status: 500, body: '<h1>boom</h1>' } : { status: 200, body: PAGE })));
+
+    const first = await fetch(url, { headers: DOCUMENT });
+    const text = await first.text();
+
+    expect(text).toContain('location.reload');
+    expect(text).toContain('compiling the first page');
+    expect(text).not.toContain('boom');
+
+    compiling = false;
+    expect((await fetch(url, { headers: DOCUMENT })).status).toBe(200);
+  });
+
+  it('shows the real 500 once the page answered well before', async () => {
+    let broken = false;
+    const url = await previewOf(await appAnswering(() => (broken ? { status: 500, body: '<h1>boom</h1>' } : { status: 200, body: PAGE })));
+    await fetch(url, { headers: DOCUMENT });
+
+    broken = true;
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(500);
+    expect(await reply.text()).toContain('boom');
+  });
+
+  it('shows the real 500 when the first compile outlasts the wait', async () => {
+    const url = await previewOf(await appAnswering(() => ({ status: 500, body: '<h1>boom</h1>' })), { firstCompileMs: 0 });
 
     const reply = await fetch(url, { headers: DOCUMENT });
 

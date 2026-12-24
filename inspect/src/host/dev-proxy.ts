@@ -40,8 +40,31 @@ const DOCUMENT_DESTINATIONS = new Set(['document', 'iframe']);
 const isPageLoad = (headers: IncomingMessage['headers']) => DOCUMENT_DESTINATIONS.has(String(headers['sec-fetch-dest'] ?? '')) || String(headers.accept ?? '').includes('text/html');
 
 const STARTING_STATUSES = new Set([502, 503, 504]);
+const SERVER_ERROR = 500;
+const FIRST_ERROR_STATUS = 400;
+const FIRST_COMPILE_MS = 60_000;
+
+type Warmth = { born: number; answeredWell: boolean };
+
+const warmths = new WeakMap<ProxyOptions, Warmth>();
+
+const warmthOf = (options: ProxyOptions): Warmth => {
+  const known = warmths.get(options) ?? { born: Date.now(), answeredWell: false };
+  warmths.set(options, known);
+
+  return known;
+};
+
+const stillCompiling = (options: ProxyOptions, status: number): boolean => {
+  const warmth = warmthOf(options);
+  if (status < FIRST_ERROR_STATUS) {
+    warmth.answeredWell = true;
+  }
+
+  return status === SERVER_ERROR && !warmth.answeredWell && Date.now() - warmth.born < (options.firstCompileMs ?? FIRST_COMPILE_MS);
+};
 const STARTING_RELOAD_MS = 800;
-const STARTING_PAGE = `<!doctype html><meta charset="utf-8"><title>starting</title><script>setTimeout(function(){location.reload()},${STARTING_RELOAD_MS})</script>`;
+const STARTING_PAGE = `<!doctype html><meta charset="utf-8"><title>starting</title><style>html{background:#141414;color:#8b877f;font:14px system-ui;display:grid;place-items:center;height:100%}</style><body>compiling the first page...</body><script>setTimeout(function(){location.reload()},${STARTING_RELOAD_MS})</script>`;
 
 function reloadWhenUp(res: ServerResponse) {
   res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '1', ...feegaHeaders(FeegaServer.Proxy) }).end(STARTING_PAGE);
@@ -59,7 +82,7 @@ export enum ProxyRole {
   External = 'external'
 }
 
-export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string };
+export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string; firstCompileMs?: number };
 
 let originPorts: OriginPorts | null = null;
 
@@ -585,7 +608,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
   const cookie = remote || !synced ? undefined : withCarried(carried, jar.header(typeof base.cookie === 'string' ? base.cookie : undefined, requestPath), requestPath);
   const headers = cookie ? { ...base, cookie } : base;
   const upstream = requestOf(target)({ host: target.hostname, port: portOf(target), path: req.url, method: req.method, headers }, (reply) => {
-    if (isPageLoad(req.headers) && STARTING_STATUSES.has(reply.statusCode ?? 0)) {
+    if (isPageLoad(req.headers) && (STARTING_STATUSES.has(reply.statusCode ?? 0) || stillCompiling(options, reply.statusCode ?? 0))) {
       reply.resume();
       reloadWhenUp(res);
       return;
