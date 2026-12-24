@@ -54,5 +54,6 @@ export const mismatchLine = (titles: PageTitle[]): string | null => {
 };
 
 const TAB_NAME_MAX = 24;
+const HOME = '/';
 
-export const tabNamesOf = (titles: PageTitle[]): Record<string, string> => Object.fromEntries(titles.filter((one) => one.text.length <= TAB_NAME_MAX).map((one) => [one.route, one.text]));
+export const tabNamesOf = (titles: PageTitle[]): Record<string, string> => Object.fromEntries(titles.filter((one) => one.route !== HOME && one.text.length <= TAB_NAME_MAX).map((one) => [one.route, one.text]));

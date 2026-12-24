@@ -39,10 +39,26 @@ export function extend(sel: Selection, ref: Ref, rows: Ref[]): Selection {
   return { refs: from <= to ? span : span.reverse(), anchor: sel.anchor };
 }
 
-const isOpen = (node: LayerNode, open: Record<string, boolean>) => Boolean(open[node.source ? sourceKey(node.source) : `group:${node.name}`]);
+const rowKey = (node: LayerNode): string => (node.source ? sourceKey(node.source) : `group:${node.name}`);
+
+const isOpen = (node: LayerNode, open: Record<string, boolean>) => Boolean(open[rowKey(node)]);
 
 export function visibleRows(nodes: LayerNode[], open: Record<string, boolean>): Ref[] {
   return nodes.flatMap((node) => [...(node.source ? [refOf(node.source, node.instance)] : []), ...(isOpen(node, open) ? visibleRows(node.children, open) : [])]);
+}
+
+export function rowsAbove(nodes: LayerNode[], wanted: string): string[] | null {
+  for (const node of nodes) {
+    if (rowKey(node) === wanted) {
+      return [];
+    }
+    const below = rowsAbove(node.children, wanted);
+    if (below) {
+      return [rowKey(node), ...below];
+    }
+  }
+
+  return null;
 }
 
 const refsOf = (nodes: LayerNode[]): Ref[] => nodes.flatMap((n) => (n.source ? [refOf(n.source, n.instance)] : []));

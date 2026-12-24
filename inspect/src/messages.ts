@@ -718,6 +718,7 @@ export enum ToHost {
   TalkStart = 'talk-start',
   TalkStop = 'talk-stop',
   TalkCancel = 'talk-cancel',
+  VoiceTalk = 'voice-talk',
   AiAnswer = 'ai-answer',
   AiMode = 'ai-mode',
   AiConfig = 'ai-config',
@@ -998,6 +999,26 @@ export const TALK_NOTICES: Partial<Record<TalkState, string>> = {
   [TalkState.Unheard]: 'Could not read your words. Your recording is kept in .feega/talks'
 };
 
+export enum VoiceTalkAction {
+  StartHold = 'start-hold',
+  StartLocked = 'start-locked',
+  Lock = 'lock',
+  Finish = 'finish',
+  Cancel = 'cancel',
+  Pause = 'pause',
+  Resume = 'resume'
+}
+
+export enum VoiceTalkState {
+  Off = 'off',
+  Preparing = 'preparing',
+  Listening = 'listening',
+  Paused = 'paused',
+  NeedsSetup = 'needs-setup',
+  Denied = 'denied',
+  Failed = 'failed'
+}
+
 export type VoiceDownload = { what: string; source: string; bytes: number };
 
 export enum DictationState {
@@ -1132,6 +1153,8 @@ export enum ToView {
   VoiceOffer = 'voice-offer',
   Talk = 'talk',
   TalkDone = 'talk-done',
+  VoiceTalk = 'voice-talk',
+  VoiceTurn = 'voice-turn',
   Partial = 'partial',
   AiEvent = 'ai-event',
   AiQueue = 'ai-queue',
@@ -1576,6 +1599,7 @@ export type HostMessage =
   | { kind: ToHost.TalkStart }
   | { kind: ToHost.TalkStop; events: TalkEvent[] }
   | { kind: ToHost.TalkCancel }
+  | { kind: ToHost.VoiceTalk; action: VoiceTalkAction }
   | { kind: ToHost.Usage; event: WebviewUsage; dims?: WebviewUsageDims }
   | { kind: ToHost.AiAnswer; id: string; optionId: string | null; chat?: string }
   | { kind: ToHost.AiMode; id: string; chat?: string }
@@ -1787,6 +1811,8 @@ export type ViewMessage =
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }
+  | { kind: ToView.VoiceTalk; state: VoiceTalkState; level?: number; text?: string; notice?: string }
+  | { kind: ToView.VoiceTurn; text: string }
   | { kind: ToView.Partial; text: string }
   | { kind: ToView.VoiceOffer; downloads: VoiceDownload[] }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }

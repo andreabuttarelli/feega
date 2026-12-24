@@ -389,23 +389,25 @@
   .dock {
     position: absolute;
     left: 50%;
-    bottom: 26px;
+    bottom: 18px;
     transform: translateX(-50%);
     display: flex;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 34px;
-    background: #181818;
-    border: 1px solid #2e2e2e;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--sh-card);
+    box-shadow: var(--sh-shadow);
   }
   .dock button {
+    white-space: nowrap;
     min-width: 46px;
-    height: 40px;
+    height: var(--sh-h40);
     border: 0;
     border-radius: 20px;
-    background: #262626;
+    background: transparent;
     color: #f1efe9;
     font: inherit;
+    font-size: var(--sh-t14);
     cursor: pointer;
   }
   .dock .pill {
@@ -422,18 +424,19 @@
     padding: 1px 8px;
     border-radius: 10px;
     background: #1f5eff;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
   .dock em.hot {
     background: #ff5100;
   }
   .caption {
     position: absolute;
-    left: 20px;
-    bottom: 34px;
+    left: 50%;
+    bottom: calc(var(--sh-h40) + 44px);
     margin: 0;
+    transform: translateX(-50%);
     color: #8b877f;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
   .note {
     margin: 40px;
