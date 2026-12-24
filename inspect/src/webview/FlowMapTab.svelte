@@ -46,7 +46,7 @@
       const target = flowMapHooks.targetOf(screen.route);
       const spot = spots.get(screen.route);
 
-      return target && spot ? [{ key: keyOf(screen.route), target, x: spot.box.x, y: spot.box.y, width: CARD_W, height: PICTURE_H, device: DEVICE, sources: screen.sources }] : [];
+      return target && spot ? [{ key: keyOf(screen.route), target, x: spot.box.x, y: spot.box.y, width: CARD_W, height: PICTURE_H, device: DEVICE, sources: [...screen.sources] }] : [];
     });
     queue.want(jobs, FIT, { w: map.layout.width, h: map.layout.height });
   });
