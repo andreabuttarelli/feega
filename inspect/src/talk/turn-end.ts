@@ -5,8 +5,9 @@ export enum TurnVerdict {
 
 export type TurnInput = { text: string; silentMs: number; stableMs: number; command?: boolean; caughtUp?: boolean };
 
-const FINISHED_SILENCE_MS = 900;
-const CONTINUING_SILENCE_MS = 2000;
+const FINISHED_SILENCE_MS = 1300;
+const CONTINUING_SILENCE_MS = 2200;
+const COMMAND_SILENCE_MS = 800;
 const STABLE_TEXT_MS = 300;
 const MIN_WORDS = 2;
 const MIN_COMMAND_WORDS = 1;
@@ -29,13 +30,21 @@ function asksForMore(text: string): boolean {
   return last !== undefined && ASKS_FOR_MORE.has(last.toLowerCase());
 }
 
+function silenceFor(heard: string, command: boolean): number {
+  if (asksForMore(heard)) {
+    return CONTINUING_SILENCE_MS;
+  }
+
+  return command ? COMMAND_SILENCE_MS : FINISHED_SILENCE_MS;
+}
+
 export function turnVerdict({ text, silentMs, stableMs, command = false, caughtUp = true }: TurnInput): TurnVerdict {
   const heard = text.trim();
   const enough = command ? MIN_COMMAND_WORDS : MIN_WORDS;
   if (wordCount(heard) < enough || stableMs < STABLE_TEXT_MS) {
     return TurnVerdict.Wait;
   }
-  const spoken = asksForMore(heard) ? CONTINUING_SILENCE_MS : FINISHED_SILENCE_MS;
+  const spoken = silenceFor(heard, command);
   const needed = caughtUp ? spoken : Math.max(spoken, STALE_TEXT_SILENCE_MS);
 
   return silentMs >= needed ? TurnVerdict.End : TurnVerdict.Wait;

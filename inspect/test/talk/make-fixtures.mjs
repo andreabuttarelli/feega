@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UTTERANCES } from './utterances.mjs';
+import { JUDGE_LOUD_ROOMS, JUDGE_UTTERANCES } from './utterances-judge.mjs';
 
 const RATE = 16_000;
 const LEAD_MS = 1000;
@@ -76,9 +77,9 @@ function lastVoiceMs(speech) {
   return 0;
 }
 
-export function makeFixtures(dir) {
+export function makeFixtures(dir, utterances = UTTERANCES, louds = LOUD_ROOMS) {
   mkdirSync(dir, { recursive: true });
-  const manifest = UTTERANCES.map((utterance, index) => {
+  const manifest = utterances.map((utterance, index) => {
     const aiff = join(dir, `${utterance.id}.aiff`);
     const clean = join(dir, `${utterance.id}.clean.wav`);
     execFileSync('say', ['-v', utterance.voice, '-o', aiff, utterance.script]);
@@ -87,13 +88,13 @@ export function makeFixtures(dir) {
     const lead = (RATE * LEAD_MS) / MS;
     const tail = (RATE * TAIL_MS) / MS;
     const total = lead + speech.length + tail;
-    const noise = roomNoise(total, LOUD_ROOMS.has(utterance.id) ? LOUD_ROOM_RMS : QUIET_ROOM_RMS, index + 7);
+    const noise = roomNoise(total, louds.has(utterance.id) ? LOUD_ROOM_RMS : QUIET_ROOM_RMS, index + 7);
     const mixed = noise.map((value, i) => value + (i >= lead && i < lead + speech.length ? speech[i - lead] : 0));
     writeFileSync(join(dir, `${utterance.id}.wav`), wavOf(mixed));
     rmSync(aiff);
     rmSync(clean);
 
-    return { ...utterance, file: join(dir, `${utterance.id}.wav`), speechEndMs: LEAD_MS + lastVoiceMs(speech), loudRoom: LOUD_ROOMS.has(utterance.id) };
+    return { ...utterance, file: join(dir, `${utterance.id}.wav`), speechEndMs: LEAD_MS + lastVoiceMs(speech), loudRoom: louds.has(utterance.id) };
   });
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
@@ -101,5 +102,6 @@ export function makeFixtures(dir) {
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-  console.log(`${makeFixtures(process.argv[2]).length} files in ${process.argv[2]}`);
+  const judge = process.argv[3] === 'judge';
+  console.log(`${makeFixtures(process.argv[2], judge ? JUDGE_UTTERANCES : UTTERANCES, judge ? JUDGE_LOUD_ROOMS : LOUD_ROOMS).length} files in ${process.argv[2]}`);
 }

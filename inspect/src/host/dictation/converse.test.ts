@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ToView, VoiceTalkAction, VoiceTalkState, type ViewMessage } from '../../messages';
+import { ToView, TurnHow, VoiceTalkAction, VoiceTalkState, type ViewMessage } from '../../messages';
 import { converse, type ConversePort } from './converse';
-import { HelperEventKind, type HelperEvent } from './dictation-events';
+import { HelperEventKind, ModelState, type HelperEvent } from './dictation-events';
 import type { Helper } from './dictation';
 import type { Transcript } from './whisper';
 
@@ -9,16 +9,18 @@ const TICK_MS = 100;
 const QUIET = 0.02;
 const VOICE = 0.5;
 
-type Take = { audio: string; on: (event: HelperEvent) => void; stopped: boolean; helper: Helper };
+type Take = { audio: string; on: (event: HelperEvent) => void; stopped: boolean; woken: boolean; helper: Helper };
 
-function world(options: { ready?: boolean; transcript?: Transcript | null; live?: boolean; spawnFails?: boolean } = {}) {
-  const { ready = true, transcript = null, live = true, spawnFails = false } = options;
+function world(options: { ready?: boolean; transcript?: Transcript | null; live?: boolean; spawnFails?: boolean; warmable?: boolean; model?: ModelState } = {}) {
+  const { ready = true, transcript = null, live = true, spawnFails = false, warmable = false, model } = options;
+  const installs: number[] = [];
   let now = 1_000_000;
   let tick: (() => void) | null = null;
   const posted: ViewMessage[] = [];
   const takes: Take[] = [];
   const removed: string[] = [];
   let counter = 0;
+  let expire: (() => void) | null = null;
 
   const port: ConversePort = {
     ready: async () => ready,
@@ -27,10 +29,29 @@ function world(options: { ready?: boolean; transcript?: Transcript | null; live?
       if (spawnFails) {
         throw new Error('no helper');
       }
-      const take: Take = { audio, on, stopped: false, helper: { stop: () => (take.stopped = true) } };
+      const take: Take = { audio, on, stopped: false, woken: true, helper: { stop: () => (take.stopped = true) } };
       takes.push(take);
 
       return take.helper;
+    },
+    warm: warmable
+      ? async (on, audio) => {
+          const take: Take = { audio, on, stopped: false, woken: false, helper: { stop: () => (take.stopped = true), wake: () => (take.woken = true) } };
+          takes.push(take);
+
+          return take.helper;
+        }
+      : undefined,
+    model: model ? async () => ({ state: model, offer: 'Italian needs Apple\'s speech model on this Mac, about 340 MB.' }) : undefined,
+    installModel: async () => {
+      installs.push(1);
+
+      return ModelState.Ready;
+    },
+    after: (run) => {
+      expire = run;
+
+      return () => (expire = null);
     },
     transcribe: async () => transcript,
     stream: () => () => undefined,
@@ -72,10 +93,15 @@ function world(options: { ready?: boolean; transcript?: Transcript | null; live?
       now += ms;
       tick?.();
     },
+    installs,
     flush,
+    expire: () => expire?.(),
+    expiring: () => expire !== null,
     ticking: () => tick !== null
   };
 }
+
+const hows = (posted: ViewMessage[]) => posted.filter((message) => message.kind === ToView.VoiceTurn).map((message) => (message as { how: TurnHow }).how);
 
 const turns = (posted: ViewMessage[]) => posted.filter((message) => message.kind === ToView.VoiceTurn).map((message) => (message as { text: string }).text);
 
@@ -148,26 +174,26 @@ async function speak(w: ReturnType<typeof world>, text: string, voiceMs: number)
 }
 
 describe('hands free: finding the end of the turn', () => {
-  it('sends the turn about 900 ms after a finished sentence', async () => {
+  it('sends the turn about 1.3 s after a finished sentence', async () => {
     const w = world();
     await locked(w);
     await speak(w, 'make the button bigger.', 500);
-    await w.run(800, QUIET);
+    await w.run(1100, QUIET);
     expect(turns(w.posted)).toEqual([]);
 
-    await w.run(200, QUIET);
+    await w.run(300, QUIET);
 
     expect(turns(w.posted)).toEqual(['make the button bigger.']);
   });
 
-  it('waits up to 2 s when the last word asks for more', async () => {
+  it('waits up to 2.2 s when the last word asks for more', async () => {
     const w = world();
     await locked(w);
     await speak(w, 'make it bigger and', 300);
-    await w.run(1500, QUIET);
+    await w.run(2000, QUIET);
     expect(turns(w.posted)).toEqual([]);
 
-    await w.run(700, QUIET);
+    await w.run(400, QUIET);
 
     expect(turns(w.posted)).toEqual(['make it bigger and']);
   });
@@ -229,13 +255,13 @@ describe('hands free: finding the end of the turn', () => {
     const w = world();
     await locked(w);
     await speak(w, 'first thing.', 400);
-    await w.run(1000, QUIET);
+    await w.run(1500, QUIET);
     expect(w.current().stopped).toBe(false);
 
     await w.run(500, QUIET);
     await w.run(300, VOICE);
     w.say('first thing. second thing.');
-    await w.run(1000, QUIET);
+    await w.run(1500, QUIET);
 
     expect(turns(w.posted)).toEqual(['first thing.', 'second thing.']);
     expect(w.takes).toHaveLength(1);
@@ -245,7 +271,7 @@ describe('hands free: finding the end of the turn', () => {
     const w = world();
     await locked(w);
     await speak(w, 'make the button bigger.', 400);
-    await w.run(1000, QUIET);
+    await w.run(1500, QUIET);
 
     expect(w.posted).toContainEqual({ kind: ToView.VoiceTalk, state: VoiceTalkState.Listening, text: '' });
   });
@@ -255,7 +281,7 @@ describe('hands free: finding the end of the turn', () => {
     await locked(w);
     await w.run(5 * 60 * 1000, QUIET);
     await speak(w, 'make the button bigger.', 400);
-    await w.run(1000, QUIET);
+    await w.run(1500, QUIET);
     const first = w.current();
     expect(first.stopped).toBe(true);
     await w.exit();
@@ -272,7 +298,7 @@ describe('hands free: finding the end of the turn', () => {
     await w.run(5000, 0.24);
     await w.run(500, 0.5);
     w.say('make the button bigger.');
-    await w.run(1000, 0.24);
+    await w.run(1500, 0.24);
 
     expect(turns(w.posted)).toEqual(['make the button bigger.']);
   });
@@ -281,7 +307,7 @@ describe('hands free: finding the end of the turn', () => {
     const w = world({ live: false, transcript: { text: 'spostalo a sinistra', segments: [] } });
     await locked(w);
     await speak(w, 'spostalo a sinistra', 400);
-    await w.run(1000, QUIET);
+    await w.run(1500, QUIET);
     const first = w.current();
     expect(first.stopped).toBe(true);
     await w.exit();
@@ -406,5 +432,179 @@ describe('ending without sending', () => {
     await Promise.all([talk.act(VoiceTalkAction.StartLocked), talk.act(VoiceTalkAction.StartLocked)]);
 
     expect(w.takes).toHaveLength(1);
+  });
+});
+
+describe('going on right after a send', () => {
+  it('marks words said within 2.5 s of the last send as joining it', async () => {
+    const w = world();
+    await locked(w);
+    await speak(w, 'make the header smaller.', 500);
+    await w.run(1500, QUIET);
+    await w.run(600, VOICE);
+    w.say('make the header smaller. and bolder.');
+    await w.run(1500, QUIET);
+
+    expect(turns(w.posted)).toEqual(['make the header smaller.', 'and bolder.']);
+    expect(hows(w.posted)).toEqual([TurnHow.New, TurnHow.Joins]);
+  });
+
+  it('does not mark words said after 2.5 s as joining', async () => {
+    const w = world();
+    await locked(w);
+    await speak(w, 'make the header smaller.', 500);
+    await w.run(1500, QUIET);
+    await w.run(3000, QUIET);
+    await w.run(600, VOICE);
+    w.say('make the header smaller. now the footer.');
+    await w.run(1500, QUIET);
+
+    expect(hows(w.posted)).toEqual([TurnHow.New, TurnHow.New]);
+  });
+});
+
+describe('warming the engine before the microphone', () => {
+  it('prepares a helper on the first touch and does not wake the microphone', async () => {
+    const w = world({ warmable: true });
+    await converse(w.port).act(VoiceTalkAction.Warm);
+
+    expect(w.takes).toHaveLength(1);
+    expect(w.current().woken).toBe(false);
+  });
+
+  it('a conversation uses the warm helper and wakes it instead of spawning another', async () => {
+    const w = world({ warmable: true });
+    const talk = converse(w.port);
+    await talk.act(VoiceTalkAction.Warm);
+    await talk.act(VoiceTalkAction.StartLocked);
+
+    expect(w.takes).toHaveLength(1);
+    expect(w.current().woken).toBe(true);
+  });
+
+  it('warming twice prepares one helper', async () => {
+    const w = world({ warmable: true });
+    const talk = converse(w.port);
+    await talk.act(VoiceTalkAction.Warm);
+    await talk.act(VoiceTalkAction.Warm);
+
+    expect(w.takes).toHaveLength(1);
+  });
+
+  it('a warm helper nobody used is stopped when it gets old', async () => {
+    const w = world({ warmable: true });
+    await converse(w.port).act(VoiceTalkAction.Warm);
+    w.expire();
+
+    expect(w.current().stopped).toBe(true);
+  });
+
+  it('without a warm option, warming does nothing', async () => {
+    const w = world();
+    await converse(w.port).act(VoiceTalkAction.Warm);
+
+    expect(w.takes).toHaveLength(0);
+  });
+
+  it('cancel keeps no microphone open and a used warm helper is not stopped by the expiry', async () => {
+    const w = world({ warmable: true });
+    const talk = converse(w.port);
+    await talk.act(VoiceTalkAction.Warm);
+    await talk.act(VoiceTalkAction.StartLocked);
+
+    expect(w.expiring()).toBe(false);
+  });
+});
+
+describe('a speech model missing on this Mac', () => {
+  it('asks before downloading, says the size, and opens no microphone', async () => {
+    const w = world({ model: ModelState.Missing });
+    await converse(w.port).act(VoiceTalkAction.StartLocked);
+
+    expect(states(w.posted)).toEqual([VoiceTalkState.Preparing, VoiceTalkState.NeedsModel]);
+    expect(w.posted).toContainEqual({ kind: ToView.VoiceTalk, state: VoiceTalkState.NeedsModel, notice: "Italian needs Apple's speech model on this Mac, about 340 MB." });
+    expect(w.takes).toHaveLength(0);
+    expect(w.installs).toHaveLength(0);
+  });
+
+  it('downloads only when told to, then is ready for the next hold', async () => {
+    const w = world({ model: ModelState.Missing });
+    const talk = converse(w.port);
+    await talk.act(VoiceTalkAction.StartLocked);
+    await talk.act(VoiceTalkAction.InstallModel);
+
+    expect(w.installs).toHaveLength(1);
+    expect(states(w.posted).at(-1)).toBe(VoiceTalkState.Off);
+  });
+
+  it('with the model there, it listens as usual', async () => {
+    const w = world({ model: ModelState.Ready });
+    await converse(w.port).act(VoiceTalkAction.StartLocked);
+
+    expect(w.takes).toHaveLength(1);
+  });
+
+  it('a language Apple does not support is left to the other engine', async () => {
+    const w = world({ model: ModelState.Unsupported });
+    await converse(w.port).act(VoiceTalkAction.StartLocked);
+
+    expect(w.takes).toHaveLength(1);
+  });
+
+  it('never downloads by itself when nothing asked for it', async () => {
+    const w = world({ model: ModelState.Missing });
+    const talk = converse(w.port);
+    await talk.act(VoiceTalkAction.StartHold);
+    await talk.act(VoiceTalkAction.Warm);
+
+    expect(w.installs).toHaveLength(0);
+  });
+});
+
+describe('the engine rewrites words after the turn was sent', () => {
+  it('sends the corrected turn as a replacement within 2.5 s', async () => {
+    const w = world();
+    await locked(w);
+    await speak(w, 'round the corners of the ango', 500);
+    await w.run(1500, QUIET);
+    w.say('round the corners of the angoli.');
+    await w.run(500, QUIET);
+
+    expect(turns(w.posted)).toEqual(['round the corners of the ango', 'round the corners of the angoli.']);
+    expect(hows(w.posted)).toEqual([TurnHow.New, TurnHow.Replaces]);
+  });
+
+  it('does not send the words of a rewrite again as a new turn', async () => {
+    const w = world();
+    await locked(w);
+    await speak(w, 'adheada a footer and a sidebar', 500);
+    await w.run(1500, QUIET);
+    w.say('add a header a footer and a sidebar.');
+    await w.run(2500, QUIET);
+
+    expect(turns(w.posted)).toEqual(['adheada a footer and a sidebar', 'add a header a footer and a sidebar.']);
+  });
+
+  it('says nothing when only the punctuation changed', async () => {
+    const w = world();
+    await locked(w);
+    await speak(w, 'make the button bigger', 500);
+    await w.run(1500, QUIET);
+    w.say('Make the button bigger.');
+    await w.run(500, QUIET);
+
+    expect(turns(w.posted)).toEqual(['make the button bigger']);
+  });
+
+  it('drops a correction that comes after 2.5 s', async () => {
+    const w = world();
+    await locked(w);
+    await speak(w, 'round the corners of the ango', 500);
+    await w.run(1500, QUIET);
+    await w.run(3000, QUIET);
+    w.say('round the corners of the angoli.');
+    await w.run(500, QUIET);
+
+    expect(turns(w.posted)).toEqual(['round the corners of the ango']);
   });
 });

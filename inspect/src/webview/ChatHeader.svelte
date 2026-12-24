@@ -28,7 +28,7 @@
   onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
-  const faces = $derived(working.slice(0, FACES_SHOWN));
+  const faces = $derived(working.filter((folder) => folder.doing?.worker !== Doer.You).slice(0, FACES_SHOWN));
 
   $effect(() => report({ working: working.length > 0, waiting: count() }));
 </script>
@@ -39,14 +39,12 @@
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
   {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   <span class="grow"></span>
-  {#if working.length}
+  {#if faces.length}
     <button type="button" class="faces" aria-label="Who is working" aria-expanded={open} data-testid="who-faces" onclick={() => (open = !open)}>
       {#each faces as folder (folder.key)}
         {@const doing = folder.doing!}
         {#if doing.worker === Doer.Feego}
           <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={22} badge={Badge.Hidden} still />
-        {:else if doing.worker === Doer.You}
-          <PersonFace name={account} />
         {:else if doing.worker === Doer.Agent}
           <PersonFace name={doing.name} />
         {:else}

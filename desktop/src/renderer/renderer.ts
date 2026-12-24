@@ -1,10 +1,10 @@
 import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
-import { createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
-import { newProjectFlowOn, scriptedAgentIds, scriptedFaults, slowMs } from '../../../packages/home-ui/src/new-project/flag';
-import { figmaImporter, type FigmaTokens } from '../../../packages/home-ui/src/new-project/figma-look';
-import { REAL_PACE, type Faults, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
+import { AskScreen, createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
+import { newProjectFlowOn, slowMs } from '../../../packages/home-ui/src/new-project/flag';
+import { designImporter, type DesignRead } from '../../../packages/home-ui/src/new-project/design-importer';
+import type { ConnectAnswer } from '../main/new-project/design-read';
 import { barInset, desktopHost } from './home-host';
 import { hostPorts, type HostBridge } from './new-project-ports';
 import library from 'feega:library-items';
@@ -73,7 +73,9 @@ type Bridge = {
   clearProject: () => Promise<void>;
   openUrl: (url: string) => Promise<void>;
   copy: (text: string) => Promise<void>;
-  newProject?: HostBridge;
+  newProject: HostBridge;
+  designRead: (file: string) => Promise<DesignRead>;
+  designConnect: () => Promise<ConnectAnswer>;
   queueAsk: (id: string, text: string) => Promise<void>;
   cloneRepo: (url: string) => Promise<void>;
   askAgent: (text: string, brief: unknown) => Promise<AskOutcome>;
@@ -258,7 +260,7 @@ const accountMenu = (state: ShellState) => {
     ...(state.email ? [menuRow('sign out', run(() => bridge.signOut()))] : []),
     menuRow('quit feega', run(() => bridge.quit()), shortcuts().quit)
   ];
-  return el('div', { class: 'menu' }, ...rows);
+  return el('div', { class: inChatLayout(state.editor) ? 'menu by-face' : 'menu' }, ...rows);
 };
 
 const switchEl = (on: boolean, change: (next: boolean) => void) => {
@@ -604,21 +606,14 @@ const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(
 let legacyForm = false;
 let flow: Flow | null = null;
 
-const portsOf = () => {
-  if (bridge.newProject) {
-    return hostPorts(bridge.newProject);
-  }
-
-  return { maker: scriptedMaker(REAL_PACE, scriptedFaults() as Faults), agents: scriptedAgents(scriptedAgentIds()), builder: scriptedBuilder(REAL_PACE) };
-};
-
-const figmaTokensOf = (host: object) => (host as { figmaTokens?: FigmaTokens['tokens'] }).figmaTokens;
+const portsOf = () => hostPorts(bridge.newProject);
 
 const flowOf = (state: ShellState): Flow => {
   flow ??= createFlow({
+    askScreen: inChatLayout(state.editor) ? AskScreen.Calm : AskScreen.Form,
     documents: state.documents,
     slowMs: slowMs(),
-    importer: figmaTokensOf(bridge) ? figmaImporter({ tokens: figmaTokensOf(bridge)! }) : scriptedImporter(REAL_PACE),
+    importer: designImporter((file) => bridge.designRead(file)),
     ...portsOf(),
     pickFolder: () => bridge.pickParent(),
     connect: async () => undefined,
@@ -738,7 +733,17 @@ const launchPorts: LaunchPorts = {
   checkNode: () => void bridge.checkNode(),
   queueAsk: (tab, text) => void bridge.queueAsk(tab, text),
   forget: (dir) => void bridge.forgetRecent(dir),
-  leave: () => showRoute(Route.Home),
+  leave: () => {
+    flow = null;
+    takeThread();
+    showRoute(Route.Home);
+  },
+  connectFigma: async () => {
+    const answer = await bridge.designConnect();
+    if (answer.kind === 'signed-out') {
+      await bridge.signIn();
+    }
+  },
   holdNewAsk: (text) => void bridge.holdNewAsk(text),
   threadNow: (lines) => void bridge.threadNow(lines),
   chooseAgent: (id) => void bridge.chooseAgent(id),
@@ -767,7 +772,8 @@ const launchPorts: LaunchPorts = {
     cloud: () => void bridge.openLink(Link.Studios)
   },
   switchTab: (tab) => void bridge.activate(tab),
-  home: () => void bridge.activate(null),
+  home: () => ((homeWanted = true), void bridge.activate(null)),
+  account: () => void bridge.menu(MenuState.Open),
   signOut: () => void bridge.signOut(),
   newProduct: (text) => {
     flowOf(lastState!).start(text);
@@ -830,11 +836,13 @@ const renderMain = (state: ShellState) => {
 };
 
 let lastTab: string | null = null;
+let homeWanted = false;
 
 const stripOf = (state: ShellState, chat: boolean) => {
   document.getElementById('strip')?.remove();
   main.classList.remove('with-strip');
-  if (!chat) {
+  const projectOpen = route === Route.Home && state.tabs.some((tab) => tab.id === state.active && tab.status === TabStatus.Ready);
+  if (!chat || projectOpen) {
     return;
   }
   const away = route !== Route.Home && route !== Route.NewProject;
@@ -852,8 +860,9 @@ function render(state: ShellState) {
   document.documentElement.classList.toggle('chat-frame', chat);
   document.documentElement.classList.toggle('full-screen', state.fullScreen);
   state.active && (lastTab = state.active);
+  state.active && (homeWanted = false);
   stripOf(state, chat);
-  if (chat && route === Route.Home && state.active === null && state.tabs.length > 0 && !state.project) {
+  if (chat && route === Route.Home && state.active === null && state.tabs.length > 0 && !state.project && !homeWanted) {
     void bridge.activate(lastTab && state.tabs.some((t) => t.id === lastTab) ? lastTab : state.tabs[0].id);
   }
   applyChrome(document.documentElement.style, { titlebarInset: barInset(homeHost, state.fullScreen) });

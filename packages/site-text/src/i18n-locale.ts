@@ -47,6 +47,15 @@ export function defaultLocaleOf(files: ProjectFiles, locales: string[]): string 
   return null;
 }
 
+export type Clash = { route: string; lang: string };
+
+export function localeClash(context: PageContext, locales: string[]): Clash | null {
+  const route = fromRoute(context.route, locales);
+  const lang = fromLang(context.lang, locales);
+
+  return route && lang && !same(route, lang) ? { route, lang } : null;
+}
+
 export type Detection = { locale: string | null; from: 'route' | 'query' | 'lang' | 'config' | 'only' | null };
 
 export function detectLocale(context: PageContext, locales: string[], files: ProjectFiles): Detection {

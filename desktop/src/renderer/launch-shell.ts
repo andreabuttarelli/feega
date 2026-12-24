@@ -40,8 +40,10 @@ export type LaunchPorts = {
   signInAgent: () => Promise<boolean>;
   switchTab: (tab: string) => void;
   home: () => void;
+  account: () => void;
   signOut: () => void;
   newProduct: (text: string) => void;
+  connectFigma: () => Promise<void>;
 };
 
 const RECENTS_SHOWN = 4;
@@ -95,7 +97,7 @@ const composerWith = (input: HTMLInputElement, send: () => void, onFace?: () => 
   return form;
 };
 
-export const composerOf = (placeholder: string, send: (text: string) => void) => {
+export const composerOf = (placeholder: string, send: (text: string) => void, onFace?: () => void) => {
   const input = el('input', {}) as HTMLInputElement;
   input.placeholder = placeholder;
   input.setAttribute('aria-label', 'Write to Feego');
@@ -106,8 +108,9 @@ export const composerOf = (placeholder: string, send: (text: string) => void) =>
       return;
     }
     input.value = '';
+    input.dispatchEvent(new Event('input'));
     send(text);
-  });
+  }, onFace);
 };
 
 const choice = (text: string, on: () => void, hint = '') => el('button', { class: 'choice', on }, el('span', { text }), el('span', { class: 'hint', text: hint }));
@@ -185,11 +188,11 @@ export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   const tiles = state.tabs.map((tab, at) => {
     const dot = tab.status === TabStatus.Failed ? [el('span', { class: 'dot failed' })] : [];
 
-    return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
+    return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, testid: 'rail-project', on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
   });
   const open = state.tabs.some((tab) => tab.status === TabStatus.Ready && tab.id === state.active);
-  const add = state.tabs.length > 0 ? [el('button', { class: 'add', text: '+', title: open ? 'projects and new product' : 'open a folder', on: open ? ports.home : ports.pickFolder })] : [];
-  const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'sign in', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: () => (state.email ? ports.signOut() : ports.signIn()) });
+  const add = state.tabs.length > 0 ? [el('button', { class: 'add', text: '+', testid: 'rail-add', title: open ? 'projects and new product' : 'open a folder', on: open ? ports.home : ports.pickFolder })] : [];
+  const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'account and settings', testid: 'rail-account', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: ports.account });
 
   return el('nav', { class: 'launch-rail' }, el('div', { class: 'logo', html: LOGO_FEEGA }), el('div', { class: 'tiles' }, ...tiles, ...add), face);
 };
@@ -355,7 +358,7 @@ const stageLine = (situation: Situation, tab: TabInfo | undefined) => {
 const titleOf = (state: ShellState, tab: TabInfo | undefined, situation: Situation) => (situation === Situation.Idle || situation === Situation.Checking || situation === Situation.NoNode ? '' : (tab?.name ?? state.resuming ?? ''));
 
 const flush = (state: ShellState, ports: LaunchPorts) => {
-  const tab = state.tabs.find((one) => one.id === state.active) ?? state.tabs[0];
+  const tab = state.tabs.find((one) => one.id === state.active) ?? state.tabs.find((one) => one.status !== TabStatus.Ready);
   if (!tab) {
     return;
   }

@@ -1,4 +1,4 @@
-import { CLEAN_SLOT, SLOTS, Source, type BuildFailure, type FailReason, type BuildLine, type Imported, type Look, type Options } from './model';
+import { CLEAN_SLOT, SLOTS, Source, type BuildFailure, type FailReason, type BuildLine, type Imported, type ImportProblem, type Look, type Options } from './model';
 import { fitsSlot } from './slots';
 
 export enum Moment {
@@ -28,6 +28,7 @@ export type State = {
   lines: BuildLine[];
   done: boolean;
   failure: BuildFailure | null;
+  problem: ImportProblem | null;
 };
 
 export type Action =
@@ -46,13 +47,14 @@ export type Action =
   | { kind: 'line'; line: BuildLine }
   | { kind: 'finished' }
   | { kind: 'failed'; reason: BuildFailure }
-  | { kind: 'revise' };
+  | { kind: 'revise' }
+  | { kind: 'problem'; problem: ImportProblem };
 
 type Of<K extends Action['kind']> = Extract<Action, { kind: K }>;
 
 type Reducers = { [K in Action['kind']]: (state: State, action: Of<K>) => State };
 
-export const start = (options: Options): State => ({ moment: Moment.Ask, request: '', source: Source.NewLook, options, optionsOpen: false, round: 0, columns: {}, picked: null, imported: null, lines: [], done: false, failure: null });
+export const start = (options: Options): State => ({ moment: Moment.Ask, request: '', source: Source.NewLook, options, optionsOpen: false, round: 0, columns: {}, picked: null, imported: null, lines: [], done: false, failure: null, problem: null });
 
 export const canSubmit = (state: State) => state.request.trim().length > 0;
 
@@ -66,7 +68,7 @@ export const settled = (state: State) => SLOTS.every((slot) => state.columns[slo
 
 export const allReady = (state: State) => SLOTS.every((slot) => state.columns[slot]?.wait === Wait.Ready);
 
-const toLooks = (state: State): State => ({ ...state, moment: Moment.Looks, columns: {}, picked: null, imported: null });
+const toLooks = (state: State): State => ({ ...state, moment: Moment.Looks, columns: {}, picked: null, imported: null, problem: null });
 
 const fromImport = (state: State, imported: Imported): State => ({ ...state, imported, columns: { 0: { wait: Wait.Ready, look: imported.look } }, picked: 0 });
 
@@ -108,7 +110,8 @@ const REDUCERS: Reducers = {
   line: (state, { line }) => ({ ...state, lines: [...state.lines, line] }),
   finished: (state) => ({ ...state, done: true }),
   failed: (state, { reason }) => ({ ...state, failure: reason }),
-  revise: (state) => ({ ...state, moment: Moment.Looks, failure: null })
+  revise: (state) => ({ ...state, moment: Moment.Looks, failure: null }),
+  problem: (state, { problem }) => ({ ...state, moment: Moment.Ask, columns: {}, picked: null, imported: null, problem })
 };
 
 export const reduce = (state: State, action: Action): State => (REDUCERS[action.kind] as (state: State, action: Action) => State)(state, action);

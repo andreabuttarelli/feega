@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Brief, CLEAN, FREE } from './fixtures';
 import { Moment, Wait, allReady, chosenLook, reduce, start, type Action, type State } from './machine';
-import { BuildFailure, Framework, Source, type Look } from './model';
+import { BuildFailure, Framework, ImportProblem, Source, type Look } from './model';
 
 const OPTIONS = { framework: Framework.Next, folder: '/Users/marta/Documents', name: 'nocturne' };
 const LOOK = CLEAN[Brief.Site];
@@ -84,5 +84,19 @@ describe('new project moments', () => {
     expect(failed.failure).toBe(BuildFailure.ScaffoldFailed);
     expect(play(failed, { kind: 'choose' }).failure).toBeNull();
     expect(play(failed, { kind: 'revise' })).toMatchObject({ moment: Moment.Looks, failure: null, picked: 0 });
+  });
+
+  it('goes back to asking when a file cannot be read, and says why', () => {
+    const state = play(start(OPTIONS), { kind: 'source', source: Source.Figma }, { kind: 'type', request: 'figma design' }, { kind: 'submit' }, { kind: 'problem', problem: ImportProblem.NotConnected });
+
+    expect(state.moment).toBe(Moment.Ask);
+    expect(state.problem).toBe(ImportProblem.NotConnected);
+    expect(state.source).toBe(Source.Figma);
+  });
+
+  it('forgets the problem when the person tries again', () => {
+    const stuck = play(start(OPTIONS), { kind: 'type', request: 'figma design' }, { kind: 'problem', problem: ImportProblem.SignedOut });
+
+    expect(play(stuck, { kind: 'submit' }).problem).toBeNull();
   });
 });

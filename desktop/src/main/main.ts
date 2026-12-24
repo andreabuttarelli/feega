@@ -65,6 +65,7 @@ import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
 import { agentChoices, moreAgents } from './new-project/agent-link';
 import { newProjectHost } from './new-project/host';
+import { registerDesignRead } from './new-project/design-read';
 import { cliEnv } from './cli-env';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 
@@ -662,6 +663,7 @@ app.whenReady().then(() => {
     handle: (channel, handler) => ipcMain.handle(channel, handler as Parameters<typeof ipcMain.handle>[1]),
     push: (message) => window.webContents.send(Channel.NewProjectEvent, message)
   });
+  registerDesignRead(ipcMain.handle.bind(ipcMain) as Parameters<typeof registerDesignRead>[0], { api: teamsApi.figma, openExternal: (url) => void (shellUrlAllowed(url) && shell.openExternal(url)) });
   ipcMain.handle(Channel.ClearProject, () => {
     project = null;
     publish();
