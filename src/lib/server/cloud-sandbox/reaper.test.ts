@@ -792,3 +792,76 @@ describe('a session left open by a machine that no longer exists', () => {
     expect(open.stoppedAtMs).toBeNull();
   });
 });
+
+const OPEN_INPUT = { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE };
+
+describe('a join and a stop of the same machine', () => {
+  it('the join wins: a machine the reaper judged overdue, then extended, is not stopped', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.clock.nowMs = NOW + SANDBOX_TIMEOUT_MS + REAP_GRACE_MS + 1;
+    const view = world.provider.view;
+    let joined = false;
+    world.provider.view = async (box) => {
+      if (!joined) {
+        joined = true;
+        await activity(world.deps, { projectId: PROJECT, userId: 'ada' });
+      }
+
+      return view(box);
+    };
+
+    const tally = await reap(world.deps);
+
+    expect(tally.stopped).toBe(0);
+    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Running);
+  });
+
+  it('the join wins: a machine the reaper judged idle, then extended, is not stopped', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.clock.nowMs = NOW + IDLE_WINDOW_MS + REAP_GRACE_MS + 1;
+    const view = world.provider.view;
+    let joined = false;
+    world.provider.view = async (box) => {
+      if (!joined) {
+        joined = true;
+        await activity(world.deps, { projectId: PROJECT, userId: 'ada' });
+      }
+
+      return view(box);
+    };
+
+    const tally = await reap(world.deps);
+
+    expect(tally.idle).toBe(0);
+    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Running);
+  });
+
+  it('the stop wins: a join that read the row running answers stopping, not joined', async () => {
+    const world = setup();
+    await running(world);
+    const row = (await world.store.byProject(PROJECT))!;
+    world.deps.shares.fresh = async () => {
+      await world.store.move(row.id, [SandboxState.Running], SandboxState.Stopping);
+
+      return 'sid1';
+    };
+
+    const reply = await openSandbox(world.deps, OPEN_INPUT);
+
+    expect(reply).toMatchObject({ outcome: Outcome.Busy, state: SandboxState.Stopping });
+  });
+
+  it('the stop takes the row only while the deadline is the one it read', async () => {
+    const world = setup();
+    await running(world);
+    const row = (await world.store.byProject(PROJECT))!;
+
+    const parked = await world.store.move(row.id, [SandboxState.Running], SandboxState.Stopping, {}, { deadlineAtMs: (row.deadlineAtMs ?? 0) + 1 });
+
+    expect(parked).toBeNull();
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Running);
+  });
+});

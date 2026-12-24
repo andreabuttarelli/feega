@@ -10,6 +10,7 @@ import { ReconcileAction } from './reconcile';
 import { refreshCredentials } from './credential-delivery';
 import { Alert, tell } from './backstop';
 import { Holder, holderOf } from './saved-proof';
+import { DUE, Due, lastLifeOf, startOf } from './due';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
@@ -47,19 +48,15 @@ const SERVING: ReadonlySet<SandboxState> = new Set([SandboxState.Running, Sandbo
 
 type Case = { row: SandboxRow; view: ProviderView; nowMs: number; overCap: boolean };
 
-const startOf = (row: SandboxRow) => row.startedAtMs ?? row.createdAtMs;
-
-const lastLifeOf = (row: SandboxRow) => Math.max(row.lastActivityAtMs ?? 0, startOf(row));
-
 const RULES: { when: (input: Case) => boolean; verdict: Verdict }[] = [
   { when: ({ view }) => GONE.has(view.state), verdict: Verdict.Close },
   { when: ({ row, nowMs }) => BUILDING.has(row.state) && nowMs - startOf(row) > STUCK_MS, verdict: Verdict.Fail },
-  { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs - startOf(row) > MAX_SESSION_MS, verdict: Verdict.Expire },
-  { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs > (row.deadlineAtMs ?? 0) + REAP_GRACE_MS, verdict: Verdict.Overdue },
+  { when: ({ row, nowMs }) => DUE[Due.Expired](row, nowMs), verdict: Verdict.Expire },
+  { when: ({ row, nowMs }) => DUE[Due.Overdue](row, nowMs), verdict: Verdict.Overdue },
   { when: ({ row, overCap }) => SERVING.has(row.state) && overCap && row.capStopAtMs === null, verdict: Verdict.CapWarn },
   { when: ({ row, overCap, nowMs }) => SERVING.has(row.state) && overCap && row.capStopAtMs !== null && nowMs >= row.capStopAtMs, verdict: Verdict.Cap },
   { when: ({ row, overCap }) => SERVING.has(row.state) && !overCap && row.capStopAtMs !== null, verdict: Verdict.CapClear },
-  { when: ({ row, nowMs }) => SERVING.has(row.state) && nowMs - lastLifeOf(row) > IDLE_WINDOW_MS + REAP_GRACE_MS, verdict: Verdict.Idle },
+  { when: ({ row, nowMs }) => DUE[Due.Idle](row, nowMs), verdict: Verdict.Idle },
   { when: ({ row, view }) => row.state === SandboxState.Stopping && BILLING.has(view.state), verdict: Verdict.Restop }
 ];
 
@@ -100,12 +97,12 @@ const heldTooLong = (deps: Deps, dueAtMs: number): boolean => deps.nowMs() - due
 const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise<unknown>> = {
   [Verdict.Close]: (deps, row) => closeRow(deps, row),
   [Verdict.Fail]: (deps, row) => fail(deps, row, FAILED_STAGE_STUCK),
-  [Verdict.Expire]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Expired),
-  [Verdict.Overdue]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Overdue),
+  [Verdict.Expire]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Expired, Due.Expired),
+  [Verdict.Overdue]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Overdue, Due.Overdue),
   [Verdict.CapWarn]: (deps, row) => deps.store.patch(row.id, [row.state], { capStopAtMs: deps.nowMs() + CAP_GRACE_MS }),
   [Verdict.CapClear]: (deps, row) => deps.store.patch(row.id, [row.state], { capStopAtMs: null }),
   [Verdict.Cap]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, startOf(row) + MAX_SESSION_MS) ? StopCause.Forced : StopCause.Capped),
-  [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Idle),
+  [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Idle, Due.Idle),
   [Verdict.Restop]: (deps, row) => stopSandbox(deps, row, StopCause.Restop),
   [Verdict.Orphan]: (deps, _row, name) => deps.provider.remove(name),
   [Verdict.OrphanStop]: (deps, _row, name) => deps.provider.stop(name),
@@ -133,6 +130,9 @@ async function settle(deps: Deps, tally: Tally, verdict: Acting, row: SandboxRow
     console.error(JSON.stringify({ event: 'sandbox_cap_warning_failed', providerName: name, message: error instanceof Error ? error.message : String(error) }));
 
     return settle(deps, tally, Verdict.Cap, row, name);
+  }
+  if (done === StopResult.Kept) {
+    return;
   }
   if (done === StopResult.Unsaved) {
     console.warn(JSON.stringify({ event: 'sandbox_held_unsaved', providerName: name, verdict }));
