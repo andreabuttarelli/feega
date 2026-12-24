@@ -6421,7 +6421,7 @@ import { canvasSurface } from './canvas-surface';
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
     {#if shown === ViewKind.PagesCanvas}{@render structureMenu()}{@render addMenuView()}{/if}
-    {#if shown !== ViewKind.PagesCanvas && url}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
+    {#if (shown !== ViewKind.PagesCanvas || chatLayout) && url}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} generation={previewGeneration} />{/if}
 
     {#if nativeLine}
