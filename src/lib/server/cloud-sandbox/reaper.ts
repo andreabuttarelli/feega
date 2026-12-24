@@ -11,10 +11,11 @@ import { refreshCredentials } from './credential-delivery';
 import { Alert, tell } from './backstop';
 import { Holder, holderOf } from './saved-proof';
 import { DUE, Due, lastLifeOf, startOf } from './due';
+import { ranInMs } from './time-ran';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number; shares: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -74,7 +75,7 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0, warned: 0, relented: 0, ghosts: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0, warned: 0, relented: 0, ghosts: 0, shares: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
@@ -272,12 +273,13 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
 
 const GHOST_STOP_REASON = 'orphan';
 
-async function endOf(deps: Deps, row: SandboxRow | null, one: SessionRecord, nowMs: number): Promise<number> {
-  const reported = row ? (await deps.provider.sessions(row.providerName).catch(() => [])).find((found) => found.id === one.providerSessionId)?.stoppedAtMs ?? null : null;
+async function endOf(deps: Deps, row: SandboxRow | null, one: SessionRecord, nowMs: number): Promise<{ stoppedAtMs: number; ranMs: number | null }> {
+  const found = row ? (await deps.provider.sessions(row.providerName).catch(() => [])).find((session) => session.id === one.providerSessionId) : undefined;
+  const reported = found?.stoppedAtMs ?? null;
   const rebooted = row && row.startedAtMs !== null && row.startedAtMs > one.startedAtMs ? row.startedAtMs : Infinity;
   const known = row ? Math.min(row.stoppedAtMs ?? row.lastActivityAtMs ?? one.startedAtMs, rebooted) : one.startedAtMs;
 
-  return Math.min(Math.max(reported ?? known, one.startedAtMs), nowMs);
+  return { stoppedAtMs: Math.min(Math.max(reported ?? known, one.startedAtMs), nowMs), ranMs: found?.durationMs ?? null };
 }
 
 async function reapGhosts(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
@@ -289,13 +291,27 @@ async function reapGhosts(deps: Deps, tally: Tally, nowMs: number): Promise<void
         return;
       }
 
-      const stoppedAtMs = await endOf(deps, row, one, nowMs);
-      const durationMs = stoppedAtMs - one.startedAtMs;
+      const { stoppedAtMs, ranMs } = await endOf(deps, row, one, nowMs);
+      const durationMs = ranInMs({ startedAtMs: one.startedAtMs, stoppedAtMs, durationMs: ranMs }, 0, nowMs);
       const { micros, worstCase } = bookSession({ durationMs, activeCpuMs: null, deadlineWallMs: durationMs }, one.provider);
       await deps.store.book({ ...one, stoppedAtMs, stopReason: GHOST_STOP_REASON, durationMs, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: nowMs });
       await noteReconcile(deps, ReconcileAction.CloseGhost, { row, providerName: row?.providerName ?? one.providerSessionId }, 'its machine no longer exists');
       tally.ghosts++;
     });
+  }
+}
+
+async function reapShares(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
+  const served = new Set((await deps.store.live()).map((row) => row.shareSessionId));
+
+  for (const sid of (await deps.shares.neverHosted?.(nowMs)) ?? []) {
+    if (served.has(sid)) {
+      continue;
+    }
+
+    await deps.shares.close(sid, nowMs);
+    console.warn(JSON.stringify({ event: 'share_never_hosted', sid }));
+    tally.shares++;
   }
 }
 
@@ -370,6 +386,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   const seen = await reapLive(deps, tally, nowMs, inTime);
   await reapStrays(deps, tally, seen, nowMs, inTime);
   await attempt(tally, 'ghosts', () => reapGhosts(deps, tally, nowMs));
+  await attempt(tally, 'shares', () => reapShares(deps, tally, nowMs));
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen, inTime));
   await reapIdle(deps, tally, nowMs, inTime);
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
