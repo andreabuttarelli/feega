@@ -26,7 +26,7 @@ writeFileSync(join(root, '.gitignore'), 'node_modules\n.svelte-kit\n');
 const propose = async (id: string, line: string, route: string, file: string, from: string, to: string) => {
   const made = await createVariant(root, { name: id, routes: [route] });
   await writeOverride(root, made.id, file, readFileSync(join(root, file), 'utf8').replace(from, to));
-  await saveProposal(root, { id, agent: 'Designer', project: 'site', route, line, variant: made.id, signal: { kind: 'manual', fingerprint: made.id }, state: ProposalState.Ready, at: new Date().toISOString() });
+  await saveProposal(root, { id, agent: 'Designer', project: 'site', route, line, variant: made.id, signal: { kind: 'manual', fingerprint: made.id }, state: ProposalState.Ready, at: new Date().toISOString(), ...(id === 'p1' ? { sees: 'The title fits on one line.' } : {}) });
 };
 
 const idleAgent: OpenAgent = async () => {
@@ -46,10 +46,13 @@ page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 120), (e
 await page.setViewportSize({ width: 1440, height: 900 });
 
 await page.locator('[data-testid=swipes-count]').waitFor({ timeout: 40_000 }).catch(async () => { await page.screenshot({ path: '/private/tmp/claude-501/fail.png' }); console.log('probe', await page.evaluate(() => ({ col: !!document.querySelector('[data-testid=chat-column]'), who: !!document.querySelector('[data-testid=who-working]'), shell: document.querySelector('.shell')?.className, rail: !!document.querySelector('[data-testid=agent-rail]') }))); throw new Error('no card'); });
+
 await page.screenshot({ path: join(SHOTS, '00-icon-with-dot.png') });
 await page.locator('[data-testid=swipes-count]').click();
 await page.locator('[data-testid=chat-proposal]').waitFor();
 await page.waitForTimeout(3000);
+console.log('PASS|FAIL icon grey once opened:', !(await page.locator('[data-testid=swipes-count].on').count()));
+console.log('line:', await page.locator('[data-testid=swipe-line]').innerText());
 const frameShot = async (): Promise<string> => {
   const box = await page.evaluate(() => {
     const frames = [...document.querySelectorAll('iframe')].map((one) => one.getBoundingClientRect()).filter((r) => r.width > 400 && r.left > 500);
@@ -156,6 +159,7 @@ await page.locator('[data-testid=chat-proposal]').waitFor();
 await page.locator('[data-testid=chat-proposal-yes]').click();
 await page.waitForTimeout(1500);
 check('a card whose question is gone leaves by itself', (await page.locator('[data-testid=chat-proposal]').count()) === 0 && (await page.locator('[data-testid=swipe-failure]').count()) === 0);
+await page.evaluate(() => localStorage.setItem('feega.newProjectFlow', '1'));
 await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('feega.firstrun')).forEach((k) => localStorage.removeItem(k)));
 await page.reload();
 await page.locator('[data-testid=face-first-run]').waitFor({ timeout: 40_000 });

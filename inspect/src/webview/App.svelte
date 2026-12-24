@@ -4641,7 +4641,7 @@ import { canvasSurface } from './canvas-surface';
       findings: [...(failingLine(siteChecks.heard) ? [failingLine(siteChecks.heard)!] : []), ...(mismatch ? [`${mismatch}. Make them one`] : [])],
       newProjectOn: newProjectFlowOn(),
       ask: draftForAgent,
-      choose: (what) => startChoices(stubSteps(), (picked) => draftForAgent(pickedRequest(what, picked))),
+      choose: async (what) => startChoices(await stubSteps(), (picked) => draftForAgent(pickedRequest(what, picked))),
       open: (opens) => FIRST_OPEN[opens](),
       leave: () => ((firstRun.context = null), column.face === Face.FirstRun && showFace(Face.Chat))
     };

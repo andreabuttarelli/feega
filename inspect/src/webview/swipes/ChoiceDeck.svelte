@@ -6,6 +6,7 @@
   import { choiceCard, closeChoices, pickOption } from './choices.svelte';
 
   const SWIPE_PX = 60;
+  const PAGE_WIDTH = 1280;
 
   const card = $derived(choiceCard());
   const preview = $derived(card?.preview.kind === CardKind.Choice ? card.preview : null);
@@ -13,6 +14,8 @@
 
   let at = $state(0);
   let from = $state<number | null>(null);
+  let stageWidth = $state(PAGE_WIDTH);
+  let stageHeight = $state(0);
 
   const option = $derived(options[at] ?? null);
 
@@ -46,8 +49,12 @@
       <button type="button" class="x" aria-label="Close" data-testid="choice-close" onclick={closeChoices}><X size={16} /></button>
     </header>
 
-    <div class="stage" role="presentation" onpointerdown={(event) => (from = event.clientX)} onpointerup={release} onpointercancel={() => (from = null)}>
-      <img src={option.picture} alt={option.label} draggable="false" data-testid="choice-picture" />
+    <div class="stage" role="presentation" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight} onpointerdown={(event) => (from = event.clientX)} onpointerup={release} onpointercancel={() => (from = null)}>
+      {#if option.page}
+        <iframe srcdoc={option.page} title={option.label} sandbox="" tabindex="-1" style:transform="scale({stageWidth / PAGE_WIDTH})" style:height="{stageHeight / (stageWidth / PAGE_WIDTH)}px" data-testid="choice-page"></iframe>
+      {:else}
+        <img src={option.picture} alt={option.label} draggable="false" data-testid="choice-picture" />
+      {/if}
     </div>
     <p class="label" data-testid="choice-label">{option.label}</p>
 
@@ -88,10 +95,9 @@
   }
 
   .stage {
-    display: grid;
+    position: relative;
     flex: 1;
     min-height: 140px;
-    place-items: center;
     overflow: hidden;
     border-radius: 16px;
     background: #111;
@@ -99,7 +105,19 @@
     touch-action: pan-y;
   }
 
+  iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1280px;
+    border: 0;
+    pointer-events: none;
+    transform-origin: 0 0;
+  }
+
   img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
