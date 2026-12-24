@@ -5409,11 +5409,6 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    const refs = agentImport.found.map((each) => each.ref);
-    syncAsk('agents', chatLayout && refs.length > 0 && !agentImport.asked ? [{ id: 'agents', text: `I found ${refs.length} ${refs.length === 1 ? 'agent' : 'agents'} on this computer. Bring ${refs.length === 1 ? 'it' : 'them'} in?`, actions: [{ label: 'add', run: () => importAgents(refs) }, { label: 'ignore', run: () => ignoreAgents(refs) }], dismiss: { label: 'later', run: () => toHost({ kind: ToHost.AgentImportAsked }) } }] : null);
-  });
-
-  $effect(() => {
     syncAsk('server', chatLayout && server === ServerState.Stopped ? [{ id: 'server', text: 'The project does not start.', actions: [{ label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) }, { label: 'show logs', run: () => openLogs(true) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
   });
 
