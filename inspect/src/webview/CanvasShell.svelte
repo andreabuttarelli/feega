@@ -1033,11 +1033,12 @@
     if (still !== null) {
       return;
     }
-    if (panMode && camera.steady && !held && e.button === PRIMARY_BUTTON && !(e.target as Element).closest('[data-over-page]')) {
+    const overPage = (e.target as Element).closest('[data-over-page]') !== null;
+    if (panMode && camera.steady && !held && e.button === PRIMARY_BUTTON && !overPage) {
       pendingDrag(e);
       return;
     }
-    if (e.button === MIDDLE_BUTTON || ((held || panMode) && e.button === PRIMARY_BUTTON)) {
+    if (e.button === MIDDLE_BUTTON || ((held || panMode) && e.button === PRIMARY_BUTTON && !overPage)) {
       e.preventDefault();
       e.stopPropagation();
       drag(e);
