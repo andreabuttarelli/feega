@@ -260,6 +260,15 @@
           "default": true,
           "description": "Offer Penpot next to Figma when importing a design."
         },
+        "feegaInspect.layout": {
+          "type": "string",
+          "enum": [
+            "classic",
+            "chat"
+          ],
+          "default": "classic",
+          "description": "Experimental. Classic keeps the editor as it is. Chat puts who is working where, one chat with Feega and the live page side by side."
+        },
         "feegaInspect.syncSelection": {
           "type": "boolean",
           "default": true,

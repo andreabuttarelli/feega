@@ -58,7 +58,7 @@ import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
 import { StartCause, factsOf, stopSpawned } from '../../inspect/src/host/dev-server';
-import { settingsWith } from '../../inspect/src/settings';
+import { LAYOUT_ENV, settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
 import { runPlugin, terminalIo } from './plugin-cli';
 import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
@@ -466,6 +466,7 @@ async function main(): Promise<number> {
     return runSignIn({ say, openBrowser: openUrl, store: fileAccountStore(), signal: abort.signal, mode: args.mode, appUrl: process.env.FEEGA_APP_URL });
   }
   await offerCommand();
+  args.layout && (process.env[LAYOUT_ENV] = args.layout);
 
   const found = args.url ? args.dir : await appRoot(args);
   if (!found) {

@@ -152,6 +152,11 @@
   import ModeRail from './ModeRail.svelte';
   import RailTip from './RailTip.svelte';
   import ChatWindows from './ChatWindows.svelte';
+  import ChatColumn from './ChatColumn.svelte';
+  import LayoutTabs from './LayoutTabs.svelte';
+  import WhoWorking from './WhoWorking.svelte';
+  import { SideTab, inChatLayout } from './chat-layout';
+  import { WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
   import { RailMark } from './chat-window-states';
   import type { Rect } from './window-geometry';
@@ -359,7 +364,7 @@ import { canvasSurface } from './canvas-surface';
   import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
   import PageModeSwitch from './PageModeSwitch.svelte';
   import { tabTitle } from './tab-title';
-  import { BottomBar, PAGE_MODES as VIEW_MODES, cardOf, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
+  import { BottomBar, PAGE_MODES as VIEW_MODES, PageMode, cardOf, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -1362,6 +1367,45 @@ import { canvasSurface } from './canvas-surface';
   const hides = (part: Part) => look.hidden.includes(part);
   const active = $derived(switchOf(editorMode));
   const row = $derived(MODES[active]);
+  const chatLayout = $derived(inChatLayout(settings));
+  let sideTab = $state<SideTab>(SideTab.Page);
+  let chatBarOpen = $state(false);
+  let workNow = $state(Date.now());
+  let seenFiles = $state<Touched[]>([]);
+  let remoteMarks = $state<Mark[]>([]);
+
+  function pickSideTab(next: SideTab) {
+    sideTab = next;
+    next === SideTab.Map && pickSwitch(SwitchMode.Flows);
+    next === SideTab.Page && pickSwitch(SwitchMode.Design);
+  }
+
+  const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
+  const workMarks = $derived<Mark[]>([
+    ...Object.values(treeActivity.latest).flatMap((one) => (one.file ? [{ worker: Doer.Feega, name: 'Feego', what: one.what, file: one.file, at: one.at }] : [])),
+    ...changes.flatMap((one) => one.files.map((file) => ({ worker: one.agent ? Doer.Agent : Doer.You, name: one.by ?? '', what: one.agent ? 'editing' : 'you edited', file, at: one.time }))),
+    ...remoteMarks
+  ]);
+  const workFolders = $derived(foldersOf({ pages: listedPages, marks: workMarks, seen: seenFiles, now: workNow }));
+  const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    const tick = setInterval(() => (workNow = Date.now()), WORK_TICK_MS);
+    return () => clearInterval(tick);
+  });
+
+  $effect(() => {
+    chatLayout && pageView.mode !== PageMode.Single && (pageView.mode = PageMode.Single);
+  });
+
+  $effect(() => {
+    if (chatLayout && chatLead) {
+      untrack(() => wins.list.some((one) => one.slug === chatLead.slug) || wins.open(chatLead));
+    }
+  });
   const cms = $derived(active === SwitchMode.Cms);
   const dataMode = $derived(active === SwitchMode.Data);
   const listed = $derived(cms || dataMode);
@@ -3497,7 +3541,7 @@ import { canvasSurface } from './canvas-surface';
       problem = { text: m.text };
       m.text === HOST_WAIT_NOTICE && waitForHost();
     },
-    [ToView.RemoteWrite]: (m) => (remoteWrite = { path: m.path, agent: m.agent }),
+    [ToView.RemoteWrite]: (m) => ((remoteWrite = { path: m.path, agent: m.agent }), (remoteMarks = [...remoteMarks, { worker: Doer.Agent, name: m.agent, what: 'editing', file: m.path, at: Date.now() }].slice(-WORK_LOG_CAP))),
     [ToView.Design]: (m) => (design = m.items),
     [ToView.Ignored]: (m) => (ignoredEntries = m.entries),
     [ToView.Drift]: (m) => (drift = { styles: m.styles, excepted: m.excepted }),
@@ -3609,7 +3653,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
+    [ToView.FilesChanged]: (m) => ((seenFiles = [...seenFiles, ...m.files.map((file) => ({ file, at: Date.now() }))].slice(-WORK_LOG_CAP)), m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.layout, m.account), (swarmText = m.swarm)),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
@@ -5788,8 +5832,8 @@ import { canvasSurface } from './canvas-surface';
   {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} />{/if}
 {/snippet}
 
-<div class="shell" class:phone style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
-<AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
+<div class="shell" class:phone class:chat-layout={chatLayout} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
+{#if !chatLayout}<AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
   <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={swipe.cards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open ? (swipe.open = false) : openSwipe())} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
   {/snippet}
@@ -5798,9 +5842,9 @@ import { canvasSurface } from './canvas-surface';
   {/snippet}
   <BranchesButton open={worktrees.open} ontoggle={() => (worktrees.open = !worktrees.open)} />
   <ConnectorsButton />
-</ModeRail></AreaBoundary>
-<div class="win-gap" style:width="{phone ? 0 : wins.insets.left}px" aria-hidden="true"></div>
-<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+</ModeRail></AreaBoundary>{/if}
+<div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
+<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
@@ -5857,7 +5901,9 @@ import { canvasSurface } from './canvas-surface';
   {#if !phone}
   <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
   <AreaBoundary>
-    {#if flowsBar}
+    {#if chatLayout}
+      <WhoWorking project={project || 'project'} folders={workFolders} current={shownRoute} account={account.email ?? 'you'} onopen={workOpen} />
+    {:else if flowsBar}
       <FlowsBar missing={missingPictures} onfill={() => void pictures.poke()} rows={flows.state.flows.map((entry) => ({ slug: entry.flow.slug, name: entry.flow.name, mark: flowMarks[entry.flow.slug] ?? FlowMark.None }))} onopen={(slug) => (landing = { kind: FocusKind.Flow, slug })} onrecord={recordFlow} onfind={() => askAiAbout(FLOWS_PROMPT)} onagents={() => askAiAbout(AGENT_FLOWS_PROMPT)} />
     {:else if boardsBar}
       <BoardsBar live={layers} {picked} selected={selectedKeys} hidden={hiddenNow} locked={lockedNow} open={layersOpen} dragging={layerDrag} inner={innerActions} />
@@ -5905,6 +5951,10 @@ import { canvasSurface } from './canvas-surface';
   {#snippet followPill()}
     <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
   {/snippet}
+  {#if chatLayout && chatLead}
+    <ChatColumn def={chatLead} store={wins.store(chatLead.slug)} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+    <LayoutTabs tab={sideTab} route={shownRoute} onpick={pickSideTab} />
+  {/if}
   <section class="view" class:docked={barDocked}>
   <AreaBoundary>
     {@render followPill()}
@@ -6329,7 +6379,7 @@ import { canvasSurface } from './canvas-surface';
     <div class="agents-main" data-testid="design-system-main"><DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
   {/if}
 </main>
-<div class="win-gap" style:width="{phone ? 0 : wins.insets.right}px" aria-hidden="true"></div>
+<div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.right}px" aria-hidden="true"></div>
 {#snippet opening(slug: string | null)}
   {#if slug === follows.state.agent && follows.state.mode === Following.Asked}
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
@@ -6339,7 +6389,7 @@ import { canvasSurface } from './canvas-surface';
   <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened && !fromRequest ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
   {/if}
 {/snippet}
-<AreaBoundary><ChatWindows windows={wins} {phone} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
+{#if !chatLayout}<AreaBoundary><ChatWindows windows={wins} {phone} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>{/if}
 <WorktreeFrame oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
 </div>
 

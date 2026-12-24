@@ -10,7 +10,7 @@ import { feegaHome } from './feega-home';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FileShow, ToView } from '../messages';
-import { SETTINGS_FILE_ENV, settingsWith, type SettingValue } from '../settings';
+import { SETTINGS_FILE_ENV, settingsOverriddenBy, settingsWith, type SettingValue } from '../settings';
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { fileAccountStore, type AccountStore } from './account';
 import { machineAgents } from './agents';
@@ -193,7 +193,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     version,
     launcher,
     ...transport,
-    settings: () => settingsWith((row) => currentSettings()[row.key]),
+    settings: () => settingsWith((row) => settingsOverriddenBy(env)[row.key] ?? currentSettings()[row.key]),
     setSetting: async (key, value) => {
       currentSettings()[key] = value;
       await save(settingsPath, settings);
