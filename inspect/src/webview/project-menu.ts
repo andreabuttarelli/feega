@@ -84,6 +84,8 @@ export const matching = (projects: MenuProject[], query: string): MenuProject[] 
   return needle ? projects.filter((project) => project.name.toLowerCase().includes(needle)) : projects;
 };
 
+export const inRail = (projects: MenuProject[]): MenuProject[] => projects.filter((project) => project.kind === ProjectKind.Open);
+
 export enum TileDot {
   None = 'none',
   Working = 'working',
