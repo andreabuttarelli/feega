@@ -64,6 +64,15 @@ await page.screenshot({ path: join(SHOTS, 'real-1440.png') });
 await page.locator('[data-testid="map-screen"] .whole').first().click({ position: { x: 200, y: 400 } });
 await page.waitForTimeout(400);
 await page.screenshot({ path: join(SHOTS, 'real-selected.png') });
+const before = await page.getByTestId('map-edge').count();
+const heads = page.getByTestId('map-arrowhead');
+if ((await heads.count()) > 0) {
+  const target = await heads.first().evaluate((node) => node.closest('g')?.querySelector('polygon')?.getAttribute('points') ?? '');
+  await heads.first().dispatchEvent('click');
+  await page.waitForTimeout(300);
+  const tops = await page.locator('.node').evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)));
+  console.log('edge labels', before, 'arrow click, node tops', JSON.stringify(tops), target.length > 0);
+}
 console.log('picked', await page.locator('.whole.picked').count(), 'open pill', await page.locator('.pick').count());
 await page.keyboard.press('Escape');
 console.log('after esc', await page.locator('.whole.picked').count());

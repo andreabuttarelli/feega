@@ -18,6 +18,7 @@
   const DRAG_SLOP = 4;
   const FAR_SCALE = 0.45;
   const NAME_PX = 13;
+  const EDGE_PAD = 28;
   const MENU_OPEN_MIN_SCALE = 0.7;
   const HEAD_FONT_MAX = 30;
   const stuck = (top: number, height: number) => Math.min(Math.max(0, -view.y / view.scale - top), height - HEAD_H);
@@ -40,10 +41,11 @@
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
 
-  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number };
+  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number; dots: { x: number; y: number }[]; end: { x: number; y: number } };
 
   const HEAD = 9;
   const GROUP_SNAP = 8;
+  const lineKey = (route: string, ring: Ring) => `${route}>${ring.aim.to}|${Math.round((ring.y + ring.h / 2) / GROUP_SNAP)}`;
   const STUB_PX = 24;
 
   function headOf(points: { x: number; y: number }[]): string {
@@ -128,15 +130,16 @@
       if (menuSpot && shown.has(menuKey(ring)) && !(selected.kind === Pick.Page && selected.id === route)) {
         continue;
       }
-      const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`;
+      const key = lineKey(route, ring);
       if (first.has(key)) {
         found[first.get(key)!].count++;
+        found[first.get(key)!].dots.push({ x: ring.x + ring.w, y: ring.y + ring.h / 2 });
         continue;
       }
       const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
       first.set(key, found.length);
       asked.push({ id: key, from: route, to: ring.aim.to!, start: dot });
-      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1 });
+      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot });
     }
     if (menuSpot) {
       sharedKeys.forEach((one, index) => {
@@ -147,7 +150,7 @@
         const dot = { x: menuSpot.x + menuSpot.w, y: menuSpot.y + MENU_HEAD + index * MENU_ROW + MENU_ROW / 2 };
         const id = `menu|${one}`;
         asked.push({ id, from: 'menu', to: sample.ring.aim.to!, start: dot });
-        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1 });
+        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot });
       });
     }
     const cards = [...spots.values()].map((one) => ({ id: one.id, x: one.box.x, y: one.box.y, w: one.box.w, h: one.box.h }));
@@ -166,7 +169,7 @@
       const edge = { x: from.x + from.w, y: points[0].y };
       const stubbed = line.from === 'menu' ? points : [edge, ...points.slice(1)];
 
-      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points) };
+      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points), end: points[points.length - 1] };
     });
   });
 
@@ -277,6 +280,29 @@
     entryOn = entryOn === id ? null : id;
   }
 
+  function toTop(route: string) {
+    const spot = spots.get(route);
+    if (!spot) {
+      return;
+    }
+    view = { scale: view.scale, x: OPEN_MARGIN - spot.box.x * view.scale, y: OPEN_MARGIN - spot.box.y * view.scale + 30 };
+  }
+
+  const offscreen = $derived(
+    lines.flatMap((line) => {
+      if (chosen === null || !chosen.lines.has(line.id)) {
+        return [];
+      }
+      const x = line.end.x * view.scale + view.x;
+      const y = line.end.y * view.scale + view.y;
+      if (x >= 0 && x <= viewport.w && y >= 0 && y <= viewport.h) {
+        return [];
+      }
+
+      return [{ id: line.id, to: line.to, x: Math.min(Math.max(x, EDGE_PAD), viewport.w - EDGE_PAD), y: Math.min(Math.max(y, EDGE_PAD), viewport.h - EDGE_PAD) }];
+    })
+  );
+
   const fit = () => map && (view = fitView({ x: 0, y: 0, width: map.layout.width, height: map.layout.height }, viewport));
   const step = (factor: number) => (view = zoomAround(view, factor, { x: viewport.w / 2, y: viewport.h / 2 }));
 </script>
@@ -351,25 +377,33 @@
         {#each lines as line (line.id)}
           {@const on = line.id === ringOn || (chosen !== null && chosen.lines.has(line.id)) || (line.ring.aim.edge !== null && lit?.strong.has(line.ring.aim.edge) === true)}
           {@const quiet = chosen !== null && !chosen.lines.has(line.id)}
-          <linearGradient id={`fade-${line.id}`} gradientUnits="userSpaceOnUse" x1={line.dot.x} y1="0" x2={line.fadeTo} y2="0"><stop offset="0" stop-color="#2b5cff" stop-opacity="0.9" /><stop offset="1" stop-color="#2b5cff" stop-opacity="0" /></linearGradient>
+          {#each line.dots as dot, index (index)}
+            <linearGradient id={`fade-${line.id}-${index}`} gradientUnits="userSpaceOnUse" x1={dot.x} y1="0" x2={dot.x + STUB_PX} y2="0"><stop offset="0" stop-color="#2b5cff" stop-opacity="0.9" /><stop offset="1" stop-color="#2b5cff" stop-opacity="0" /></linearGradient>
+          {/each}
           <g class:rest={!on} class:faint={quiet}>
-            {#if on}
+            {#if on && line.count === 1}
               <path d={line.full} class="blue" />
             {:else}
-              <path d={line.stub} class="stubline" stroke={`url(#fade-${line.id})`} />
+              {#each line.dots as dot, index (index)}
+                <path d={`M ${dot.x} ${dot.y} L ${dot.x + STUB_PX} ${dot.y}`} class="stubline" style:stroke={`url(#fade-${line.id}-${index})`} />
+              {/each}
               <path d={line.d} class="blue" />
             {/if}
-            <polygon class="head" points={line.head} />
+            <polygon class="head" points={line.head} role="presentation" data-testid="map-arrowhead" onclick={() => toTop(line.to)} />
           </g>
           {#if line.count > 1}<text class="times" x={line.dot.x + 8} y={line.dot.y - 8}>×{line.count}</text>{/if}
         {/each}
         {#each rings as { route, ring }, index (`${route}|${index}`)}
-          {@const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`}
+          {@const key = lineKey(route, ring)}
           <rect class="ring" class:faint={chosen !== null && !chosen.lines.has(key) && !(selected.kind === Pick.Page && selected.id === route)} class:stays={ring.aim.goes === Goes.Stays || ring.aim.goes === Goes.Anchor} class:out={ring.aim.goes === Goes.Outside} x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx="2" role="presentation" onpointerenter={() => ((ringOn = key), (ringText = `${nameOf(ring)}: ${aimText(ring)}`))} onpointerleave={() => ((ringOn = null), (ringText = null))} onclick={(event) => (event.stopPropagation(), pick(Pick.Line, key))} ondblclick={() => onopen(route)} />
           {#if ring.aim.goes === Goes.Outside}<text class="times" x={ring.x + ring.w + 3} y={ring.y + 10}>↗</text>{/if}
         {/each}
       </svg>
     </div>
+
+    {#each offscreen as edge (edge.id)}
+      <button class="edge" data-testid="map-edge" style:left={`${edge.x}px`} style:top={`${edge.y}px`} onclick={() => toTop(edge.to)}>{map?.screens.find((one) => one.route === edge.to)?.title ?? edge.to}</button>
+    {/each}
 
     <div class="dock">
       {#if countOf(Mark.Changed) > 0}<button class="pill" class:on={filter === Mark.Changed} onclick={() => toggle(Mark.Changed)}>changed <em>{countOf(Mark.Changed)}</em></button>{/if}
@@ -409,20 +443,24 @@
   }
   h1 {
     position: absolute;
+    z-index: 2;
     left: 40px;
-    top: 10px;
+    top: 28px;
     margin: 0;
-    font-size: 48px;
+    font-size: 13px;
     font-weight: 500;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.01em;
+    background: #0e0e0e;
   }
   .sub {
     position: absolute;
     left: 42px;
-    top: 68px;
+    z-index: 2;
+    top: 48px;
     margin: 0;
     color: #a09b92;
-    font-size: 17px;
+    font-size: 12px;
+    background: #0e0e0e;
   }
   svg {
     position: absolute;
@@ -435,11 +473,11 @@
     stroke-width: 2;
   }
   svg path.on {
-    stroke: #ff5100;
+    stroke: #2b5cff;
     stroke-width: 3;
   }
   svg path.side {
-    stroke: #ff5100;
+    stroke: #2b5cff;
     stroke-width: 1.5;
     opacity: 0.4;
   }
@@ -500,9 +538,12 @@
   }
   .head .title {
     margin: 0;
+    background: #0e0e0e;
+    padding-right: 4px;
     font-weight: 500;
   }
   .head .path {
+    background: #0e0e0e;
     color: #8a8a86;
   }
   .head .chip {
@@ -597,6 +638,9 @@
   }
   .col {
     position: absolute;
+    z-index: 2;
+    background: #0e0e0e;
+    padding: 0 6px 0 0;
     top: 94px;
     font-size: 22px;
     font-weight: 500;
@@ -627,8 +671,31 @@
     font-size: 13px;
     line-height: 1.25;
   }
+  .edge {
+    position: absolute;
+    z-index: 5;
+    transform: translate(-50%, -50%);
+    width: auto;
+    height: auto;
+    max-width: 160px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 16px;
+    padding: 2px 8px;
+    border: 1px solid #2b5cff;
+    border-radius: 999px;
+    background: #0e0e0e;
+    color: #f1efe9;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  svg.over polygon.head {
+    pointer-events: all;
+    cursor: pointer;
+  }
   .entry.picked {
-    box-shadow: inset 0 0 0 2px #ff5100;
+    box-shadow: inset 0 0 0 2px #2b5cff;
   }
   .node {
     position: absolute;

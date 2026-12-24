@@ -1037,7 +1037,7 @@
       {:else if item.kind === ItemKind.Error}
         {#if askedAny || toneOf(item.text) === LineTone.Info}
         {@const view = errorView(item.text)}
-        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && !column && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : view.short}</span>{#if view.details && !(phone && !column)}<details class="error-details"><summary>details</summary><pre>{view.details}</pre></details>{/if}</p>
+        <div class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && !column && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : view.short}</span>{#if view.details && !(phone && !column)}<details class="error-details"><summary>details</summary><pre>{view.details}</pre></details>{/if}</div>
         {/if}
         {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
