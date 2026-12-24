@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, SLOW_PHASE_MS, bootOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
-import { AUTO_RETRIES, Failure, NONE_SPENT, Step, RETRY_WAIT_MS, failureOf, nextStepOf, opensOnArrival, spend, startsByItself } from './sandbox-open';
+import { Action, Phase, SLOW_PHASE_MS, STOPPING_SLOW_MS, bootOf, pollMsOf, capNoticeOf, problemOf, viewOf, type ViewInput } from './sandbox-view';
+import { AUTO_RETRIES, Failure, NONE_SPENT, reopensAfterStop, Step, RETRY_WAIT_MS, failureOf, nextStepOf, opensOnArrival, spend, startsByItself } from './sandbox-open';
 
 const MEMBER = { warnInMs: null, member: true } as const;
 const SECOND = 1000;
@@ -61,6 +61,38 @@ describe('which machines are checked on arrival', () => {
 
   it('leaves a machine that is already starting alone', () => {
     expect(opensOnArrival({ state: 'installing', member: true })).toBe(false);
+  });
+});
+
+describe('a machine that is still stopping when the person comes back', () => {
+  const stopping = { ...MEMBER, state: 'stopping', settled: true } as const;
+
+  it('says it saves the last changes then opens, never paused, with no tap for a member', () => {
+    expect(viewOf(stopping)).toEqual({ phase: Phase.Opening, message: 'saving your last changes, then opening', action: Action.None });
+  });
+
+  it('polls as fast as the other steps', () => {
+    expect(pollMsOf('stopping')).toBe(pollMsOf('starting'));
+  });
+
+  it('keeps waiting past the usual slow time, then says so plainly after three minutes and offers to try again', () => {
+    expect(viewOf({ ...stopping, phaseMs: SLOW_PHASE_MS + 1 }).phase).toBe(Phase.Opening);
+    expect(viewOf({ ...stopping, phaseMs: STOPPING_SLOW_MS + 1 })).toMatchObject({ phase: Phase.Slow, message: 'Still saving your last changes, then opening. This is taking longer than usual.', action: Action.Retry });
+  });
+
+  it.each(['stopped', 'failed', 'deleted', null])('opens by itself once it turns %s, for a member who was waiting', (now) => {
+    expect(reopensAfterStop({ was: 'stopping', now, member: true })).toBe(true);
+  });
+
+  it('does not open by itself for a viewer, nor when it was not stopping, nor while still stopping or already running', () => {
+    expect(reopensAfterStop({ was: 'stopping', now: 'stopped', member: false })).toBe(false);
+    expect(reopensAfterStop({ was: 'running', now: 'stopped', member: true })).toBe(false);
+    expect(reopensAfterStop({ was: 'stopping', now: 'stopping', member: true })).toBe(false);
+    expect(reopensAfterStop({ was: 'stopping', now: 'running', member: true })).toBe(false);
+  });
+
+  it('counts the answer busy as waiting: no try is spent', () => {
+    expect(nextStepOf({ view: viewOf(stopping), member: true, retries: 0, startedHere: true })).toEqual({ step: Step.Show, waitMs: 0 });
   });
 });
 

@@ -36,3 +36,5 @@ export function nextStepOf({ view, member, retries, startedHere }: { view: View;
 }
 
 export const opensOnArrival = (input: { state: string | null; member: boolean }): boolean => startsByItself(input) || (input.member && SERVING_STATES.has(input.state));
+
+export const reopensAfterStop = ({ was, now, member }: { was: string | null; now: string | null; member: boolean }): boolean => member && was === 'stopping' && STARTS_FROM.has(now);

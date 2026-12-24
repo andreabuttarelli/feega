@@ -710,6 +710,27 @@ describe('the lease', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, warnInMs: null });
   });
 
+  it('an open that joins the live share keeps the machine too, the old deadline is never shown', async () => {
+    const { deps, clock, store, setFresh } = await running();
+    clock.nowMs = ((await store.byProject(PROJECT))!.deadlineAtMs as number) + 5_000;
+    setFresh('sid1');
+
+    const again = await openSandbox(deps, input());
+
+    expect(again.outcome).toBe(Outcome.Joined);
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, warnInMs: null });
+  });
+
+  it('an open that hands the page a new share also keeps the machine, the old deadline is never shown', async () => {
+    const { deps, clock, store, relayClosed } = await running();
+    clock.nowMs = ((await store.byProject(PROJECT))!.deadlineAtMs as number) + 5_000;
+    relayClosed.add('sid1');
+
+    await openSandbox(deps, input());
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, warnInMs: null });
+  });
+
   it('an open after the provider stopped the machine wakes it, without a second machine', async () => {
     const { deps, provider, clock, store } = await running();
     clock.nowMs = ((await store.byProject(PROJECT))!.deadlineAtMs as number) + 5_000;

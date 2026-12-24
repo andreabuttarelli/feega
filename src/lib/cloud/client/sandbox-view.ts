@@ -87,6 +87,7 @@ const BACKOFF_BASE_MS = 2000;
 const BACKOFF_MAX_MS = 30_000;
 
 export const SLOW_PHASE_MS = 90 * MS_PER_SECOND;
+export const STOPPING_SLOW_MS = 180 * MS_PER_SECOND;
 const TRYING_AGAIN = 'trying again';
 const BOOT_POLL_MS = 1500;
 const STEADY_POLL_MS = 4000;
@@ -94,7 +95,8 @@ const STEADY_POLL_MS = 4000;
 const STAGE_MESSAGE: Record<string, string> = {
   creating: 'creating the sandbox',
   installing: 'fetching the repository',
-  starting: 'installing and starting'
+  starting: 'installing and starting',
+  stopping: 'saving your last changes, then opening'
 };
 
 export const pollMsOf = (state: string | null): number => (state && state in STAGE_MESSAGE ? BOOT_POLL_MS : STEADY_POLL_MS);
@@ -176,7 +178,8 @@ function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAg
 
 export function viewOf(input: ViewInput): View {
   const view = baseViewOf(input);
-  if (view.phase !== Phase.Opening || view.message === TRYING_AGAIN || (input.phaseMs ?? 0) <= SLOW_PHASE_MS) {
+  const slowAfterMs = input.state === 'stopping' ? STOPPING_SLOW_MS : SLOW_PHASE_MS;
+  if (view.phase !== Phase.Opening || view.message === TRYING_AGAIN || (input.phaseMs ?? 0) <= slowAfterMs) {
     return view;
   }
 

@@ -46,8 +46,12 @@ const TOO_LONG = 'This is taking too long, so the machine was stopped. Try again
 const STAGE_LINE: Record<string, string> = {
   creating: 'Creating the machine',
   installing: 'Fetching your repository',
-  starting: 'Installing and starting'
+  starting: 'Installing and starting',
+  stopping: 'Saving your last changes, then opening'
 };
+
+const STOPPING_STATE = 'stopping';
+const STARTABLE: ReadonlySet<string> = new Set(['stopped', 'deleted']);
 
 const BOOTING: ReadonlySet<string> = new Set(Object.keys(STAGE_LINE));
 const SERVING: ReadonlySet<string> = new Set(['running', 'warning']);
@@ -207,6 +211,13 @@ export async function openCloud({ api, projectId, say, stage: seen, cancelled, c
       say(OPENING_EDITOR);
 
       return { result: Result.Ready, sid };
+    }
+
+    if (lastStage === STOPPING_STATE && state && STARTABLE.has(state)) {
+      lastStage = '';
+      phase = Phase.Open;
+
+      continue;
     }
 
     if (state === FAILED_STATE) {

@@ -18,6 +18,13 @@ describe('steps from the states the page reads', () => {
     expect(states(stepsOfState({ ...idle, state: 'installing' }))).toEqual([`${StepId.Waking}:${StepState.Done}`, `${StepId.Files}:${StepState.Active}`, `${StepId.Starting}:${StepState.Todo}`, `${StepId.Ready}:${StepState.Todo}`]);
   });
 
+  it('puts saving first while the last machine is stopping, then the usual steps, none done', () => {
+    const list = stepsOfState({ ...idle, state: 'stopping' });
+
+    expect(states(list)).toEqual([`${StepId.Saving}:${StepState.Active}`, `${StepId.Waking}:${StepState.Todo}`, `${StepId.Files}:${StepState.Todo}`, `${StepId.Starting}:${StepState.Todo}`, `${StepId.Ready}:${StepState.Todo}`]);
+    expect(progressOf({ steps: list, nowMs: SINCE, memory: null }).label).toBe('saving your last changes, then opening');
+  });
+
   it('reads the app starting inside a running machine as starting', () => {
     expect(stepsOfState({ ...idle, state: 'running', appState: 'starting' }).find((step) => step.state === StepState.Active)?.id).toBe(StepId.Starting);
   });

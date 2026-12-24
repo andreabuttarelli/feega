@@ -636,6 +636,16 @@ describe('reconciling the provider with the ledger', () => {
     expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
   });
 
+  it('closes a row stuck stopping once its sandbox is stopped: a row never stays stopping for good', async () => {
+    const world = setup();
+    const name = await stray(world, SandboxState.Stopping);
+    world.provider.kill(name);
+
+    await reap(world.deps);
+
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
   it('keeps reaping the other rows when one of them fails', async () => {
     const world = setup();
     const first = await running(world);
