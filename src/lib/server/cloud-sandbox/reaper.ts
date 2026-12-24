@@ -12,7 +12,7 @@ import { Alert, tell } from './backstop';
 import { Holder, holderOf } from './saved-proof';
 import { DUE, Due, lastLifeOf, startOf } from './due';
 import { ranInMs } from './time-ran';
-import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
+import { carriedOver, StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number; shares: number };
@@ -244,7 +244,9 @@ async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: stri
     return { second: false, proven: false };
   }
 
-  return { second: true, proven: holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None };
+  const workKept = holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None;
+
+  return { second: true, proven: workKept && (await carriedOver(deps, owner.providerName)) };
 }
 
 async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number, inTime: InTime): Promise<void> {

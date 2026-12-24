@@ -1606,6 +1606,17 @@ describe('starting again after a failed start', () => {
     expect(world.provider.boxes.has(old)).toBe(true);
   });
 
+  it('keeps the old machine until its private files are counted on the new one', async () => {
+    const world = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    world.provider.answer('-ge "$size"', { exitCode: 0, stdout: 'missed\n', stderr: '' });
+    await openSandbox(world.deps, input());
+
+    await ready(world);
+
+    expect(world.provider.boxes.has(old)).toBe(true);
+  });
+
   it('books the sessions of the old machine before it removes it', async () => {
     const world = await failedOnce();
     const old = nameOf(ORG, PROJECT);
@@ -1894,6 +1905,18 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect(ops(provider.calls)).toContain('create');
     expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
     expect((await store.byProject(PROJECT))).toMatchObject({ state: SandboxState.Installing, providerName: `${name}-b` });
+  });
+
+  it('that a newer image replaces hands its private files over and goes to sleep again', async () => {
+    const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+    deps.host = { spec: '/vercel/feega-host-new.tgz' };
+    provider.answer('cat /vercel/.feega-private.list', { exitCode: 0, stdout: '5 .feega/chats/a.json\n', stderr: '' });
+    provider.answer('.feega/chats', { exitCode: 0, stdout: '0\n', stderr: '' });
+
+    await openSandbox(deps, input());
+
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    expect(provider.boxes.get(`${name}-b`)!.files.get('/vercel/.feega-private.list')).toBe('5 .feega/chats/a.json\n');
   });
 
   it('wipes the last run before the row says starting, so its ready stage and share line are never read as this start (production, 23 December 2026)', async () => {
