@@ -18,6 +18,7 @@ export enum ResultKind {
   Markdown = 'markdown',
   Button = 'button',
   Form = 'form',
+  Interactive = 'interactive',
   Error = 'error'
 }
 
@@ -38,6 +39,7 @@ type Body =
   | { kind: ResultKind.Markdown; title: string; text: string }
   | { kind: ResultKind.Button; title: string; label: string }
   | { kind: ResultKind.Form; title: string; fields: Field[]; submit: string }
+  | { kind: ResultKind.Interactive; title: string; html: string; css?: string; js?: string; height?: number; data: Record<string, Row[]>; errors: Record<string, string> }
   | { kind: ResultKind.Error; title: string; problem: string };
 
 export type TableWrites = { key: string[]; columns: string[]; ops: FnOp[]; types: Record<string, ColumnType> };
@@ -52,13 +54,14 @@ export type FnView = { file: string; names: string[]; reads: string[]; key: stri
 
 export type RunDeps = { read: (source: BlockSource) => Promise<Row[]>; readText: (path: string) => Promise<string>; now: () => number };
 
-type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText']; clock: () => number };
+type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText']; clock: () => number; read: (source: BlockSource) => Promise<Row[]> };
 
 const DAY_MS = 86_400_000;
 const PERCENT = 100;
 const TENTH = 10;
 const TOP_DEFAULT = 5;
 const FULL_ROW = 12;
+export const INTERACTIVE_ROWS_MAX = 500;
 
 const SPAN: Record<BlockKind, number> = {
   [BlockKind.Metric]: 3,
@@ -72,7 +75,8 @@ const SPAN: Record<BlockKind, number> = {
   [BlockKind.List]: 6,
   [BlockKind.Markdown]: FULL_ROW,
   [BlockKind.Button]: 3,
-  [BlockKind.Form]: 6
+  [BlockKind.Form]: 6,
+  [BlockKind.Interactive]: 6
 };
 
 const num = (cell: Cell | undefined): number | null => (typeof cell === 'number' && Number.isFinite(cell) ? cell : null);
@@ -93,7 +97,7 @@ function sortedBy(rows: Row[], sort: string): Row[] {
 
 type Scoped = { now: Row[]; before: Row[] | null };
 
-type Sourceless = BlockKind.Markdown | BlockKind.Button | BlockKind.Form;
+type Sourceless = BlockKind.Markdown | BlockKind.Button | BlockKind.Form | BlockKind.Interactive;
 type Data = Exclude<Block, { kind: Sourceless }>;
 
 function scope(block: Data, rows: Row[], { state, spans }: Context): Scoped {
@@ -204,7 +208,21 @@ const BLOCKS: { [K in BlockKind]: Run<K> } = {
   }),
   [BlockKind.Markdown]: async (block, _rows, ctx) => ({ kind: ResultKind.Markdown, title: block.title ?? '', text: block.text ?? (await ctx.readText(block.path ?? '')) }),
   [BlockKind.Button]: (block) => ({ kind: ResultKind.Button, title: block.title ?? '', label: block.label }),
-  [BlockKind.Form]: (block) => ({ kind: ResultKind.Form, title: block.title ?? '', fields: block.fields, submit: block.submit })
+  [BlockKind.Form]: (block) => ({ kind: ResultKind.Form, title: block.title ?? '', fields: block.fields, submit: block.submit }),
+  [BlockKind.Interactive]: async (block, _rows, ctx) => {
+    const data: Record<string, Row[]> = {};
+    const errors: Record<string, string> = {};
+    for (const [name, source] of Object.entries(block.sources ?? {})) {
+      try {
+        data[name] = (await ctx.read(source)).slice(0, INTERACTIVE_ROWS_MAX);
+      } catch (error) {
+        data[name] = [];
+        errors[name] = (error as Error).message;
+      }
+    }
+
+    return { kind: ResultKind.Interactive, title: block.title ?? '', html: block.html, ...(block.css && { css: block.css }), ...(block.js && { js: block.js }), ...(block.height && { height: block.height }), data, errors };
+  }
 };
 
 function reader(read: RunDeps['read']) {
@@ -243,8 +261,8 @@ const optionsOf = (fields: string[], rows: Row[]): Record<string, string[]> => O
 export async function runDashboard(id: string, dashboard: Dashboard, deps: RunDeps, asked?: ControlState): Promise<DashboardResult> {
   const state = asked ?? initialControls(dashboard.controls);
   const now = deps.now();
-  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText, clock: deps.now };
   const source = reader(deps.read);
+  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText, clock: deps.now, read: source.read };
   const blocks = await Promise.all(dashboard.blocks.map((block) => runBlock(block, source.read, ctx)));
   const options = optionsOf(dashboard.controls?.filters ?? [], await source.loaded());
 
