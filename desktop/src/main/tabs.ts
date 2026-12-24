@@ -287,6 +287,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     open,
     close,
     relayout: layout,
+    reloadAll: () => tabs.forEach((tab) => tab.info.url && void tab.view.webContents.loadURL(tab.info.url)),
     retry: async (id: string) => {
       const dir = tabs.get(id)?.info.dir;
       await close(id);

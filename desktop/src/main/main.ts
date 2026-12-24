@@ -563,6 +563,7 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.SetEditorSetting, (_event, key: SettingKey, value: SettingValue) => {
     editor.set(key, value);
     applyFrame();
+    key === SettingKey.Layout && tabs.reloadAll();
     publish();
   });
   ipcMain.handle(Channel.SetPreferences, (_event, change: Partial<Preferences>) => {

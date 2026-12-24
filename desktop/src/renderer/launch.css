@@ -156,7 +156,10 @@ html.chat-frame #main.with-strip {
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
+  box-sizing: border-box;
+  width: 100%;
   padding: 0 20px;
+  border: 0;
   border-radius: 24px;
   background: #1c1c1c;
   color: #f1efe9;
@@ -167,6 +170,10 @@ html.chat-frame #main.with-strip {
 
 .launch .choice:hover {
   background: #262626;
+}
+
+.launch .choice > :first-child {
+  white-space: nowrap;
 }
 
 .launch .choice .hint {
