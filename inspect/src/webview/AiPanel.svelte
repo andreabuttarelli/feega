@@ -5,7 +5,12 @@
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { app as inApp, buyVia } from './app-mode';
   import { followBottom } from './follow-bottom';
-  import { tick, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import VoiceRing from './VoiceRing.svelte';
+  import { browserIntro, voiceTalk } from './voice-talk.svelte';
+  import { Pending, VoiceIntent } from '../talk/voice-commands';
+  import { TalkMode } from '../talk/conversation';
+  import { VoiceTalkState } from '../messages';
   import { Popover, Tooltip } from 'bits-ui';
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
   import { LineTone, toneOf } from './error-line';
@@ -745,6 +750,33 @@
     tohost({ kind: ToHost.AiRetry });
   }
 
+  const pendingOf = (): Pending | null => (store.items.findLast((item) => item.kind === ItemKind.Permission) ? Pending.Permission : null);
+
+  const answerByVoice = (intent: VoiceIntent.Yes | VoiceIntent.No) => {
+    const asked = store.items.findLast((item) => item.kind === ItemKind.Permission);
+    const option = asked?.kind === ItemKind.Permission ? asked.options.find((one) => one.allows === (intent === VoiceIntent.Yes)) : undefined;
+    asked && option && answer(asked.id, option.id, option.name);
+  };
+
+  onMount(() => {
+    voiceTalk.bind({
+      tohost,
+      send: (spoken) => ((text = spoken), send()),
+      chat: () => ({ working: busy, answering: false, pending: pendingOf(), draft: text }),
+      stop: () => tohost({ kind: ToHost.AiCancel }),
+      undo: () => tohost({ kind: ToHost.Undo }),
+      answer: answerByVoice,
+      openMenu: () => (more = true),
+      closeMenu: () => (more = false),
+      intro: browserIntro
+    });
+    const detach = voiceTalk.attach();
+
+    return () => (detach(), voiceTalk.unbind());
+  });
+
+  const talking = $derived(voiceTalk.view.mode !== TalkMode.Off);
+
   function answer(id: string, optionId: string | null, name: string) {
     aiAnswered(id, name, store);
     tohost({ kind: ToHost.AiAnswer, id, optionId });
@@ -1287,7 +1319,10 @@
     {#if phone}
       <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length))} data-testid="phone-composer" data-state={store.state}>
         {#if column && (chip || files.length || pictures.length)}<div class="attached">{@render attached()}</div>{/if}
-        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (more = !more)}><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (more = !more)} voice={voiceTalk}><VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        {#if voiceTalk.view.notice}
+          <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
+        {/if}
         {@render field()}
         {@render submit()}
       </div>
@@ -1369,6 +1404,24 @@
 {/snippet}
 
 <style>
+  .voice-note {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    margin: 0;
+    font-size: 12px;
+    color: var(--ui-muted);
+  }
+
+  .voice-note button {
+    margin-left: 6px;
+    font: inherit;
+    color: var(--ui-accent);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
   :global(.tabs:has([data-testid='ai-panel'])) {
     display: flex;
     flex-direction: column;

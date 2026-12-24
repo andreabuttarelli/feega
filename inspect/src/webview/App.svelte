@@ -551,6 +551,7 @@ import { canvasSurface } from './canvas-surface';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
+  import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
   import { BACKGROUND_KINDS, Destination } from './background-kinds';
   import type { BackgroundItem } from './background-agents';
@@ -4362,6 +4363,8 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiCredits]: aiHeard,
     [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
     [ToView.VoiceOffer]: voiceOfferHeard,
+    [ToView.VoiceTalk]: voiceTalk.heard,
+    [ToView.VoiceTurn]: voiceTalk.heard,
     [ToView.Partial]: liveHeard,
     [ToView.Talk]: talkHeard,
     [ToView.TalkDone]: (m) => sendTalk(m.text),
