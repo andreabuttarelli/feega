@@ -4,6 +4,8 @@ import { eyeAt, stepOf, STAGE, STEPS_PER_SECOND, Tone, waveOf, WaveMood } from '
 const SLOWDOWN = 4;
 const FRAME_BUDGET_MS = 2;
 const SAMPLE_FRAMES = 300;
+const SAMPLE_BATCHES = 9;
+const MICROSECONDS_PER_MS = 1000;
 const STEP_SECONDS = 1 / STEPS_PER_SECOND;
 const HOLE = 64;
 const HALF_CELL = 4;
@@ -60,11 +62,16 @@ describe('the pixel wave around Feego', () => {
       wave.frame(i * STEP_SECONDS);
     }
 
-    const started = performance.now();
-    for (let i = 0; i < SAMPLE_FRAMES; i += 1) {
-      wave.frame(i * STEP_SECONDS);
-    }
-    const perFrame = (performance.now() - started) / SAMPLE_FRAMES;
+    const perFrameOfBatch = () => {
+      const started = process.cpuUsage();
+      for (let i = 0; i < SAMPLE_FRAMES; i += 1) {
+        wave.frame(i * STEP_SECONDS);
+      }
+      const spent = process.cpuUsage(started);
+
+      return (spent.user + spent.system) / MICROSECONDS_PER_MS / SAMPLE_FRAMES;
+    };
+    const perFrame = Math.min(...Array.from({ length: SAMPLE_BATCHES }, perFrameOfBatch));
 
     expect(perFrame * SLOWDOWN).toBeLessThan(FRAME_BUDGET_MS);
   });

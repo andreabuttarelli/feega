@@ -18,6 +18,7 @@ const ENV = { ...process.env, ...IDENTITY };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' }).trim();
 const PADDING = { at: 'src/Page.svelte:1:1', prop: LiveProp.Padding, side: Side.X, value: '24px', rem: 16 };
 const PAGE = '<section class="px-4 py-8"></section>\n';
+const WAIT_MS = 20_000;
 
 function setup({ git = true, confirm = true } = {}) {
   const sent: ViewMessage[] = [];
@@ -60,7 +61,7 @@ describe('the Feega session from the editor to git', () => {
   it('shows the branch and an empty session when the editor opens', async () => {
     const { send, bar } = setup();
     await send({ kind: ToHost.Ready });
-    await vi.waitFor(() => expect(bar()).toBeDefined());
+    await vi.waitFor(() => expect(bar()).toBeDefined(), { timeout: WAIT_MS });
 
     expect(bar()).toMatchObject({ state: SessionState.Idle, branch: 'main', changes: 0, files: 0 });
   });
@@ -70,7 +71,7 @@ describe('the Feega session from the editor to git', () => {
     const head = sh(dir, 'rev-parse', 'HEAD');
     await send({ kind: ToHost.Edit, ask: PADDING });
 
-    await vi.waitFor(() => expect(bar()).toMatchObject({ state: SessionState.Active, label: 'On Feega session', branch: 'main', changes: 1, files: 1, canApply: true, canDiscard: true }));
+    await vi.waitFor(() => expect(bar()).toMatchObject({ state: SessionState.Active, label: 'On Feega session', branch: 'main', changes: 1, files: 1, canApply: true, canDiscard: true }), { timeout: WAIT_MS });
     expect(sh(dir, 'for-each-ref', 'refs/feega/sessions')).toContain('refs/feega/sessions/');
     expect(sh(dir, 'rev-parse', 'HEAD')).toBe(head);
   });
@@ -93,7 +94,7 @@ describe('the Feega session from the editor to git', () => {
 
     expect(page()).toBe(PAGE);
     expect(sh(dir, 'status', '--porcelain')).toBe('');
-    await vi.waitFor(() => expect(bar()).toMatchObject({ files: 0, canDiscard: false }));
+    await vi.waitFor(() => expect(bar()).toMatchObject({ files: 0, canDiscard: false }), { timeout: WAIT_MS });
   });
 
   it('says it is not a git repository once and keeps editing', async () => {

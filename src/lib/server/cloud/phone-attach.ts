@@ -12,7 +12,9 @@ import { listMemberships } from '$lib/server/repos/orgs';
 
 export { PhoneOutcome };
 
-export type PhoneAnswer = { outcome: PhoneOutcome.Ready; url: string; name: string; platform: string | null } | { outcome: Exclude<PhoneOutcome, PhoneOutcome.Ready> };
+type Refusal = Exclude<PhoneOutcome, PhoneOutcome.Ready>;
+
+export type PhoneAnswer = { outcome: PhoneOutcome.Ready; url: string; name: string; platform: string | null } | { outcome: Refusal };
 
 export type Found = { host: HostRow; orgRole: OrgRole | null; member: HostMemberRow | null };
 
@@ -21,7 +23,7 @@ export type PhoneAttachPorts = {
   attach: (host: HostRow) => Promise<Attach | null>;
 };
 
-const REFUSALS: Partial<Record<Admission, PhoneOutcome>> = {
+const REFUSALS: Partial<Record<Admission, Refusal>> = {
   [Admission.NotMember]: PhoneOutcome.OtherAccount,
   [Admission.NotShared]: PhoneOutcome.OtherAccount,
   [Admission.Revoked]: PhoneOutcome.Removed,
@@ -32,7 +34,7 @@ const REFUSALS: Partial<Record<Admission, PhoneOutcome>> = {
 
 const sha256 = (data: Uint8Array) => new Uint8Array(createHash('sha256').update(data).digest());
 
-const matches = (hostKey: string | null, keyPrint: string): boolean => hostKey !== null && keyPrintOf(hostKey, sha256) === keyPrint;
+const matches = (hostKey: string | null | undefined, keyPrint: string): boolean => typeof hostKey === 'string' && keyPrintOf(hostKey, sha256) === keyPrint;
 
 export async function attachPhone({ find, attach }: PhoneAttachPorts, link: { hostId: string; keyPrint: string }, userId: string, now: number): Promise<PhoneAnswer> {
   const found = await find(link.hostId);
