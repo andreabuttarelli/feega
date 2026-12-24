@@ -40,6 +40,14 @@ export const stallCause = (preview: Preview): StartCause | null => STALL_CAUSES[
 
 export const emptyText = (preview: Preview): string => EMPTY_TEXT[preview];
 
-export const loadedPage = (notice: unknown): boolean => notice !== PAGE_LOADING;
+const LOADING_BY_SERVER: Partial<Record<ServerState, string>> = {
+  [ServerState.Installing]: 'Adding what the page needs…'
+};
+
+const LOADING_DEFAULT = 'Loading the page…';
+
+export const loadingTextOf = ({ phase, server }: { phase: string | null; server: ServerState }): string => phase ?? LOADING_BY_SERVER[server] ?? LOADING_DEFAULT;
+
+export const loadedPage =(notice: unknown): boolean => notice !== PAGE_LOADING;
 
 export const serverAfterLoad = (server: ServerState, preview: Preview): ServerState => (server === ServerState.Reloading && (preview === Preview.NoBridge || preview === Preview.PageNotLoaded) ? ServerState.Running : server);
