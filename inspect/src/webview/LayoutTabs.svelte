@@ -4,11 +4,11 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { Folder } from './who-working';
   import { TABS } from './chat-registry.svelte';
-  import { DEVICE_CHOICES, EXTRAS, SIDE_TABS, SideTab, type Extra } from './chat-layout';
+  import { EXTRAS, SIDE_TABS, SideTab, type Extra } from './chat-layout';
 
-  type Props = { tab: SideTab; route: string; pageName: string; pages: Folder[]; onpage: (route: string) => void; device: string; wide: boolean; onpick: (tab: SideTab) => void; ondevice: (size: string) => void; onwide: () => void; onextra: (extra: Extra) => void };
+  type Props = { tab: SideTab; route: string; pageName: string; pages: Folder[]; onpage: (route: string) => void; wide: boolean; onpick: (tab: SideTab) => void; onwide: () => void; onextra: (extra: Extra) => void };
 
-  let { tab, route, pageName, pages, onpage, device, wide, onpick, ondevice, onwide, onextra }: Props = $props();
+  let { tab, route, pageName, pages, onpage, wide, onpick, onwide, onextra }: Props = $props();
   let menu = $state<HTMLDetailsElement>();
   let pagesMenu = $state<HTMLDetailsElement>();
 </script>
@@ -31,13 +31,6 @@
     {/each}
   </div>
   <span class="grow"></span>
-  {#if tab === SideTab.Page}
-    <div class="devices" role="group" aria-label="Device" data-testid="side-devices">
-      {#each DEVICE_CHOICES as choice (choice.size)}
-        <button type="button" class:on={device === choice.size} aria-pressed={device === choice.size} data-testid="side-device" onclick={() => ondevice(choice.size)}>{choice.label}</button>
-      {/each}
-    </div>
-  {/if}
   <details class="more" bind:this={menu}>
     <summary aria-label="More views" data-testid="side-more">more</summary>
     <div class="menu">
@@ -63,8 +56,7 @@
     padding: 12px 20px 4px 12px;
   }
 
-  .tabs,
-  .devices {
+  .tabs {
     display: flex;
     gap: 4px;
     padding: 4px;
@@ -92,11 +84,6 @@
   button.on {
     background: var(--ui-input);
     color: var(--ui-text);
-  }
-
-  .devices button {
-    padding: 5px 10px;
-    font-size: 13px;
   }
 
   .grow {

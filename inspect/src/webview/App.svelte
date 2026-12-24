@@ -6008,12 +6008,16 @@ import { canvasSurface } from './canvas-surface';
   {/snippet}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <LayoutTabs tab={sideTab} route={shownRoute} pageName={titleByRoute[shownRoute] ?? labelOfRoute(shownRoute)} pages={workFolders} onpage={workOpen} device={sideDevice} {wide} onpick={pickSideTab} ondevice={pickDevice} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
+    <LayoutTabs tab={sideTab} route={shownRoute} pageName={titleByRoute[shownRoute] ?? labelOfRoute(shownRoute)} pages={workFolders} onpage={workOpen} {wide} onpick={pickSideTab} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
   <AreaBoundary>
     {@render followPill()}
+    {#if chatLayout && TABS[sideTab].view}
+      {@const TabView = TABS[sideTab].view!}
+      <div class="tab-view" data-testid="tab-view"><TabView /></div>
+    {/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
@@ -6614,6 +6618,14 @@ import { canvasSurface } from './canvas-surface';
   main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .tab-view {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    overflow: auto;
+    background: var(--ui-bg);
   }
 
   .swipes-routines {
