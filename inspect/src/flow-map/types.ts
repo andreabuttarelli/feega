@@ -38,11 +38,11 @@ export enum Mark {
 
 export type RawRef = { to: string; kind: EdgeKind; line: number; file: string; text: string | null };
 
-export type MapEdge = { id: string; from: string; to: string; kind: EdgeKind; file: string; line: number; text: string | null; count: number; shared: number };
+export type MapEdge = { id: string; from: string; to: string; kind: EdgeKind; file: string; line: number; path: string; text: string | null; count: number; shared: number };
 
 export type StateLabel = { kind: StateKind; text: string; file: string; line: number };
 
-export type MapScreen = { route: string; title: string; folder: string; file: string; dynamic: boolean; states: StateLabel[]; moreStates: number; marks: Mark[]; depth: number };
+export type MapScreen = { route: string; title: string; folder: string; file: string; dynamic: boolean; states: StateLabel[]; moreStates: number; marks: Mark[]; depth: number; sources: string[] };
 
 export type MapEntry = { id: string; kind: EntryKind; title: string; note: string; file: string | null; line: number | null };
 

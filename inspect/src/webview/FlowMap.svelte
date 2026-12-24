@@ -3,13 +3,20 @@
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
   import { CARD_W, PICTURE_H } from '../flow-map/layout';
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
+  import { LinkKind } from '../host/route-links';
+  import { anchorOf } from './flow-anchors';
+  import type { SnapAnchor } from './canvas-snaps';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
-  type Props = { map: FlowMapData | null; pictures: Record<string, string>; onopen: (route: string) => void; path?: string[] | null };
+  type Snapped = { url: string; height: number; anchors: SnapAnchor[] };
+  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; path?: string[] | null };
 
-  let { map, pictures, onopen, path = null }: Props = $props();
+  let { map, snaps, onopen, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
+  const DEVICE_W = 1440;
+  const COL_FAR = 9999;
+  const SCALE = CARD_W / DEVICE_W;
   const DRAG_SLOP = 4;
   const MARK_TEXT: Record<Mark, string | null> = { [Mark.Changed]: 'changed', [Mark.Unseen]: 'never opened', [Mark.DeadEnd]: 'we did not find a way on', [Mark.Unreachable]: 'we did not find a link in' };
   const TAG_MARKS = new Set([Mark.Changed]);
@@ -29,6 +36,30 @@
   const drawnEdges = $derived((map?.edges ?? []).filter((edge) => drawn.has(edge.id)));
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
+
+  type Start = { dot: { x: number; y: number }; ring: { x: number; y: number; w: number; h: number }; d: string };
+
+  const starts = $derived.by(() => {
+    const found = new Map<string, Start>();
+    for (const arrow of map?.layout.arrows ?? []) {
+      const edge = edgeById.get(arrow.id);
+      const spot = edge ? spots.get(edge.from) : undefined;
+      const anchors = edge ? snaps[edge.from]?.anchors : undefined;
+      if (!edge || !spot || !anchors || edge.kind === 'redirect') {
+        continue;
+      }
+      const hit = anchorOf({ file: edge.file, line: edge.line, col: COL_FAR, kind: LinkKind.Attribute, path: edge.path }, anchors);
+      const ring = hit && hit.y * SCALE + hit.h * SCALE <= PICTURE_H ? { x: spot.box.x + hit.x * SCALE, y: spot.box.y + hit.y * SCALE, w: Math.max(hit.w * SCALE, 6), h: Math.max(hit.h * SCALE, 6) } : null;
+      if (!ring) {
+        continue;
+      }
+      const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
+      const first = arrow.points[0];
+      found.set(arrow.id, { dot, ring, d: `M ${dot.x} ${dot.y} L ${first.x} ${dot.y} L ${first.x} ${first.y} ${arrow.d.replace(/^M\s*[-\d.]+[ ,]+[-\d.]+/, '')}` });
+    }
+
+    return found;
+  });
   const statesTotal = $derived((map?.screens ?? []).reduce((sum, screen) => sum + screen.states.length + screen.moreStates, 0));
 
   const countOf = (mark: Mark) => (map?.screens ?? []).filter((screen) => screen.marks.includes(mark)).length;
@@ -119,7 +150,7 @@
         {#each map.layout.arrows as arrow (arrow.id)}
           {@const on = lit?.strong.has(arrow.id)}
           {@const side = lit?.weak.has(arrow.id)}
-          <path d={arrow.d} class:on class:side class:dim={lit !== null && !on && !side} />
+          <path d={starts.get(arrow.id)?.d ?? arrow.d} class:on class:side class:dim={lit !== null && !on && !side} />
           <path d={arrow.d} class="hit" role="presentation" onpointerenter={() => (hovered = edgeById.get(arrow.id) ?? null)} onpointerleave={() => (hovered = null)} onclick={() => (hovered = edgeById.get(arrow.id) ?? null)}><title>{edgeById.has(arrow.id) ? edgeText(edgeById.get(arrow.id)!) : ''}</title></path>
         {/each}
       </svg>
@@ -143,8 +174,8 @@
         {#if spot}
           <div class="node" class:dim={dimmed(screen.route)} style:left={`${spot.box.x}px`} style:top={`${spot.box.y}px`} style:width={`${CARD_W}px`} data-testid="map-screen" data-route={screen.route}>
             <button class="shot" style:height={`${PICTURE_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
-              {#if pictures[screen.route]}
-                <img src={pictures[screen.route]} alt="" loading="lazy" draggable="false" />
+              {#if snaps[screen.route]}
+                <img src={snaps[screen.route].url} alt="" loading="lazy" draggable="false" />
               {:else}
                 <span class="skeleton"><strong>{screen.title}</strong><i></i><i class="short"></i><u></u></span>
               {/if}
@@ -165,6 +196,12 @@
           </div>
         {/if}
       {/each}
+      <svg class="over" width={map.layout.width} height={map.layout.height}>
+        {#each [...starts] as [id, start] (id)}
+          <rect class="ring" x={start.ring.x} y={start.ring.y} width={start.ring.w} height={start.ring.h} rx="2" />
+          <circle class="dotstart" cx={start.dot.x} cy={start.dot.y} r="3.5" />
+        {/each}
+      </svg>
     </div>
 
     <div class="dock">
@@ -238,6 +275,20 @@
   }
   svg path.dim {
     opacity: 0.18;
+  }
+  svg.over {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+  }
+  .ring {
+    fill: none;
+    stroke: #2b5cff;
+    stroke-width: 1.2;
+  }
+  .dotstart {
+    fill: #2b5cff;
   }
   svg path.hit {
     stroke: transparent;

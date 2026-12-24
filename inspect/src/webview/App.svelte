@@ -460,6 +460,7 @@ import { canvasSurface } from './canvas-surface';
   import type { FilesChange } from './files-change';
   import { adoptCache } from './canvas-cache';
   import { adoptFlowMap, flowMapHooks } from './flow-map-state.svelte';
+  import { capturer } from './canvas-capture';
   import { flowList } from './flow-list-state.svelte';
   import { holdOpen, closeAllPanels } from './open-panels';
   import { studio } from './studio-state.svelte';
@@ -1921,6 +1922,12 @@ import { canvasSurface } from './canvas-surface';
   const chatOfferHere = $derived(chatOffer ?? { line: EMPTY_LINE, asks: mismatch ? [`${mismatch}. Make them one`] : [] });
   const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
   flowMapHooks.open = pageInTab;
+  flowMapHooks.capture = (job, signal) => capturer(url, bridge.appearance, desktopShell?.snapPage)(job, signal);
+  flowMapHooks.targetOf = (route) => {
+    const row = flowsPages.find((page) => page.route === route);
+
+    return row ? (row.dynamic ? (row.examples[0]?.path ?? null) : row.route) : route;
+  };
 
   $effect(() => {
     if (!chatLayout) {
