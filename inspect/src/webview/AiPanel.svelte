@@ -459,7 +459,7 @@
   });
 
   $effect(() => {
-    if (autoPicked || !ai.listed) {
+    if (home || autoPicked || !ai.listed) {
       return;
     }
 

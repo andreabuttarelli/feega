@@ -85,7 +85,7 @@ const tileMark = (state: ShellState) => state.tabs.map((tab) => `${tab.id}${tab.
 
 export const projectRail = (state: ShellState, ports: LaunchPorts): View => ({
   key: `rail:${state.active}:${tileMark(state)}:${state.email ?? ''}`,
-  build: () => el('div', { class: 'launch' }, launchRail(state, ports), el('section', { class: 'launch-chat' }), el('div', { class: 'launch-top' }), el('div', { class: 'launch-stage' }))
+  build: () => el('div', { class: 'launch' }, launchRail(state, ports), el('section', { class: 'launch-chat' }), el('div', { class: 'launch-stage' }))
 });
 
 export const launchRail = (state: ShellState, ports: LaunchPorts) => {
