@@ -161,3 +161,10 @@
 .shell.chat-layout [data-testid='component-library-count'] {
   display: none;
 }
+
+.shell.chat-layout .panel-more.wide {
+  width: auto;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 15px;
+}

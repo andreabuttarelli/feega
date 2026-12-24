@@ -117,7 +117,7 @@
     <div class="hero">
       <h1>design system</h1>
       {#if calm}
-        <PanelMenu label="Design system menu" rows={[{ id: 'bring-in', label: 'bring in a design', sub: [{ id: 'figma-open', label: 'Figma', run: onfigma }, { id: 'penpot-open', label: 'Penpot', run: onpenpot }] }]} />
+        <PanelMenu label="Bring in a design" text="bring in a design" rows={[{ id: 'figma-open', label: 'Figma', run: onfigma }, { id: 'penpot-open', label: 'Penpot', run: onpenpot }]} />
       {/if}
       <div class="imports">
         {#each IMPORTS as entry (entry.tool)}
