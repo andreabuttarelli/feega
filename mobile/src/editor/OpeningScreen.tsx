@@ -1,9 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { color, face, radius, space, type } from '../theme';
 import { PixelWave } from '../ui/pixel/PixelWave';
-import { LEAVE_LINE, barCells, percentLine, titleOf, type Opening } from './opening';
+import { LEAVE_LINE, barCells, percentLine, stageOf, titleOf, type Opening } from './opening';
 
-const STAGE = { width: 390, height: 300, cx: 195, cy: 150 };
 const CELLS = 24;
 const CELL_HEIGHT = 12;
 const CELL_GAP = 3;
@@ -12,11 +11,12 @@ const EMPTY_CELL = '#222222';
 type Props = { name: string; opening: Opening };
 
 export function OpeningScreen({ name, opening }: Props) {
+  const { width } = useWindowDimensions();
   const filled = barCells(opening.progress, CELLS);
 
   return (
     <View style={styles.center}>
-      <PixelWave stage={STAGE} />
+      <PixelWave stage={stageOf(width)} />
       <View style={styles.inset}>
       <Text style={styles.title}>{titleOf(name)}</Text>
       <View style={styles.bar} accessibilityRole="progressbar" accessibilityLabel={opening.words}>

@@ -17,3 +17,7 @@ export const barCells = (progress: number, cells: number): number => Math.round(
 export const titleOf = (name: string): string => `opening ${name}`.trim();
 
 export const percentLine = (percent: number | null): string => (percent === null ? '' : `${percent}%`);
+
+const STAGE_HEIGHT = 300;
+
+export const stageOf = (width: number) => ({ width, height: STAGE_HEIGHT, cx: width / 2, cy: STAGE_HEIGHT / 2 });
