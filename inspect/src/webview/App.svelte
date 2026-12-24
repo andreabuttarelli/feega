@@ -158,6 +158,7 @@
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
   import { Face, TABS, showFace } from './chat-registry.svelte';
+  import { newProjectFlowOn } from '../../../packages/home-ui/src/new-project/flag';
   import { Opens as FirstOpens, firstRun, firstRunDone } from './first-run.svelte';
   import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
   import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
@@ -4141,7 +4142,7 @@ import { canvasSurface } from './canvas-surface';
       project: project || 'project',
       findings: mismatch ? [`${mismatch}. Make them one`] : [],
       examples: [...dataLists.tables.map((table) => `your ${table.title} table`), ...listedPages.filter((page) => !page.dynamic).map((page) => `the ${page.route} page`)].slice(0, 3),
-      newProjectOn: false,
+      newProjectOn: newProjectFlowOn(),
       ask: draftForAgent,
       open: (opens) => FIRST_OPEN[opens](),
       leave: () => ((firstRun.context = null), showFace(Face.Chat))

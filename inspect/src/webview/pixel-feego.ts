@@ -1,4 +1,3 @@
-const CELL = 18;
 const COLS = 50;
 const ROWS = 45;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -76,7 +75,13 @@ function body(paint: Paint) {
   }
 }
 
-export function drawFeego(canvas: HTMLCanvasElement, t: number) {
+export type Grid = { cell: number; gap: number };
+
+export const gridFor = (shownWidth: number, ratio: number): Grid => ({ cell: Math.max(2, Math.round((shownWidth * ratio) / COLS)), gap: Math.max(1, Math.round(ratio)) });
+
+export const canvasSize = (grid: Grid) => ({ width: COLS * grid.cell, height: ROWS * grid.cell });
+
+export function drawFeego(canvas: HTMLCanvasElement, t: number, grid: Grid) {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     return;
@@ -85,11 +90,9 @@ export function drawFeego(canvas: HTMLCanvasElement, t: number) {
   const stepped = Math.floor(t * 10) / 10;
   const paint: Paint = (col, row, colour) => {
     ctx.fillStyle = colour;
-    ctx.fillRect(col * CELL + 1, row * CELL + 1, CELL - 2, CELL - 2);
+    ctx.fillRect(col * grid.cell, row * grid.cell, grid.cell - grid.gap, grid.cell - grid.gap);
   };
   halo(paint, stepped);
   head(paint, t);
   body(paint);
 }
-
-export const FEEGO_SIZE = { width: COLS * CELL, height: 810 };
