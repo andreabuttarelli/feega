@@ -7627,7 +7627,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatColumn()}
-  <ChatColumn home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} />{/snippet}

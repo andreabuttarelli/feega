@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOAT_MARGIN_PX, SHRUNK_PX, defaultFloat, floatFrom, floatRaw, shownRect } from './chat-float';
+import { FLOAT_MARGIN_PX, SHRUNK_PX, defaultFloat, floatFrom, floatRaw, raisedRect, shownRect } from './chat-float';
 
 const area = { x: 0, y: 0, w: 1400, h: 860 };
 
@@ -44,5 +44,25 @@ describe('shownRect', () => {
 
   it('open is the rect itself', () => {
     expect(shownRect({ x: 10, y: 300, w: 360, h: 480, shrunk: false })).toEqual({ x: 10, y: 300, w: 360, h: 480 });
+  });
+});
+
+describe('raisedRect', () => {
+  it('grows upwards to the default height and keeps the bottom edge', () => {
+    expect(raisedRect({ x: 10, y: 400, w: 360, h: 300, shrunk: false }, area)).toEqual({ x: 10, y: 220, w: 360, h: 480 });
+  });
+
+  it('lifts a shrunk window above its pill', () => {
+    expect(raisedRect({ x: 10, y: 400, w: 360, h: 480, shrunk: true }, area)).toEqual({ x: 10, y: 400, w: 360, h: 480 });
+  });
+
+  it('stays inside the window', () => {
+    const lifted = raisedRect({ x: 10, y: 20, w: 360, h: 200, shrunk: false }, area);
+
+    expect(lifted.y).toBeGreaterThanOrEqual(0);
+  });
+
+  it('leaves a tall window as it is', () => {
+    expect(raisedRect({ x: 10, y: 100, w: 360, h: 600, shrunk: false }, area)).toEqual({ x: 10, y: 100, w: 360, h: 600 });
   });
 });

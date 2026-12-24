@@ -65,6 +65,7 @@
     bar?: Snippet;
   };
 
+  let lowered = $state(false);
   let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null, onfont, onstructure, place = Place.Sheet, scope = null, scales = null, focusTick = 0, above, bar }: Props = $props();
 
   const column = $derived(place === Place.Column);
@@ -257,6 +258,7 @@
     class="sheet"
     class:column
     class:paneled={column && bar !== undefined}
+    class:lowered
     class:tall={detent === Detent.Tall && !column}
     class:asked={asking !== null}
     class:peeking
@@ -269,6 +271,7 @@
     data-detent={detent}
     data-peeking={peeking ? '' : undefined}
   >
+    {#if column && bar}<button type="button" class="scrim" aria-label="Close the controls" data-testid="controls-scrim" onclick={onclose}></button>{/if}
     {#if !column}<div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
       <button type="button" class="history" aria-label="Undo" data-testid="phone-undo" disabled={!canUndo} onpointerdown={(e) => e.stopPropagation()} onclick={onundo}><Undo2 size={20} /></button>
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
@@ -278,7 +281,7 @@
     </div>{/if}
 
     <div class="body" role="presentation" onpointerdown={pressDown}>
-      <div class="title-row">
+      <div class="title-row" role="presentation" onclick={() => (lowered = false)}>
         {#if open}
           <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{open === Tile.More ? ALL_CONTROLS : tileLabelOf(open, kind)}</span></button>
         {:else if pick.ownText && !column}
@@ -349,7 +352,7 @@
 
     {#if column}
       {#if above}{@render above()}{/if}
-      <div class="pillbar"><PhoneAsk about={nameOf(kind).toLowerCase()} chip={nameOf(kind)} {focusTick} {onask} /></div>
+      <div class="pillbar"><PhoneAsk about={nameOf(kind).toLowerCase()} chip={nameOf(kind)} {focusTick} onask={(text) => ((lowered = bar !== undefined), onask(text))} /></div>
     {/if}
 
     {#if asking}
@@ -738,6 +741,62 @@
     font-size: var(--sh-t36);
   }
 
+  .sheet.paneled {
+    --sheet-top: calc(var(--head-h, 52px) + 56px);
+    position: absolute;
+    inset: var(--sheet-top) 0 0;
+    flex: none;
+    border-top: 1px solid rgb(255 255 255 / 0.14);
+    border-radius: 16px 16px 0 0;
+    background: var(--sh-sheet);
+    box-shadow: 0 -10px 30px rgb(0 0 0 / 0.45);
+    animation: rise 180ms cubic-bezier(0.65, 0, 0.35, 1) both;
+    transition: top 180ms cubic-bezier(0.65, 0, 0.35, 1);
+    pointer-events: auto;
+  }
+
+  .sheet.paneled.lowered {
+    --sheet-top: 50%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sheet.paneled {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  .scrim {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: 100vh;
+    padding: 0;
+    border: 0;
+    background: rgb(0 0 0 / 0.45);
+    cursor: pointer;
+  }
+
+  .sheet.paneled.lowered .scrim {
+    display: none;
+  }
+
+  .sheet.paneled .close {
+    width: var(--sh-h28);
+    height: var(--sh-h28);
+    background: var(--sh-press);
+    color: var(--ui-text);
+  }
+
+  .sheet.paneled .close:hover {
+    background: var(--sh-raised);
+  }
+
+  .sheet.paneled .pillbar {
+    background: var(--chat-surface);
+  }
+
   .sheet.paneled .body {
     gap: 0;
     padding: 0;
@@ -774,6 +833,10 @@
     overscroll-behavior: contain;
     border-top: 1px solid var(--ui-divider);
     font-size: var(--sh-t12);
+  }
+
+  .panel :global(.sides.quad) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sheet.column .name.text {

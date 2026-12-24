@@ -34,6 +34,13 @@ export const floatFrom = (raw: string | null, area: Rect): Float => {
 
 export const shownRect = (float: Float): Rect => (float.shrunk ? { x: float.x, y: float.y + float.h - SHRUNK_PX, w: float.w, h: SHRUNK_PX } : { x: float.x, y: float.y, w: float.w, h: float.h });
 
+export const raisedRect = (float: Float, area: Rect): Rect => {
+  const h = Math.min(Math.max(float.h, FLOAT_SIZE.h), area.h);
+  const bottom = float.y + float.h;
+
+  return { x: float.x, y: Math.max(area.y, bottom - h), w: float.w, h };
+};
+
 export const savedFloat = (project: string, area: Rect): Float => {
   try {
     return floatFrom(localStorage.getItem(KEY + project), area);

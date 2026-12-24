@@ -7,7 +7,7 @@
   import { ColumnWidth, clampChat } from './chat-layout';
   import { clampPanel, saveWidth } from './controls-bar';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
-  import { FLOAT_MIN, defaultFloat, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
+  import { FLOAT_MIN, defaultFloat, raisedRect, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
   import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
   import { toggle as toggleSwipes } from './swipes/swipe-deck.svelte';
 
@@ -67,7 +67,8 @@
   let settling = $state(false);
 
   const areaOf = (): Rect => ({ x: 0, y: 0, w: shell?.clientWidth ?? 1200, h: shell?.clientHeight ?? 800 });
-  const shown = $derived(shownRect(float));
+  const raised = $derived(floating && panel);
+  const shown = $derived(raised ? raisedRect(float, areaOf()) : shownRect(float));
 
   $effect(() => {
     if (!floating) {
@@ -144,7 +145,7 @@
 
   let column: HTMLElement | null = null;
   onMount(() => {
-    const open = () => float.shrunk && shrink();
+    const open = () => float.shrunk && !raised && shrink();
     const watch = new MutationObserver(open);
     column = shell?.querySelector('.chat-column') ?? null;
     column?.addEventListener('focusin', open);
@@ -162,11 +163,11 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk} class:holding class:settling bind:this={shell} style:--cl-chat="{columnPx}px" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} style:--cl-chat="{columnPx}px" data-testid="chat-shell" onpointerdown={headDown}>
   {@render zone(Zone.Column)}
   {#if floating}
-    <div class="float-frame" data-testid="chat-float" data-shrunk={float.shrunk ? '' : undefined}>
-      {#if !float.shrunk}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
+    <div class="float-frame" data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
+      {#if !float.shrunk || raised}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
       <div class="float-actions">
         {#if float.shrunk}<button type="button" aria-label="Swipes" data-testid="float-swipes" onclick={() => toggleSwipes()}><Layers size={14} /></button>{/if}
         <button type="button" aria-label={float.shrunk ? 'Open chat' : 'Shrink chat'} data-testid="float-shrink" onclick={shrink}>{#if float.shrunk}<Maximize2 size={14} />{:else}<Minus size={14} />{/if}</button>
