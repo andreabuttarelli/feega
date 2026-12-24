@@ -38,13 +38,15 @@ const EDITS: { [K in EditOp]: (spec: Spec, edit: Extract<ViewEdit, { op: K }>) =
   [EditOp.Icon]: (spec, { icon }) => (tabIconOf(icon) ? { ok: true, spec: { ...spec, icon } } : { ok: false, problem: `${icon} is not an icon a view can have` })
 };
 
+export const editedSpec = (spec: unknown, edit: ViewEdit): Edited => (EDITS[edit.op] as (spec: Spec, edit: ViewEdit) => Edited)(stable(spec as Spec), edit);
+
 export async function applyViewEdit(root: string, id: string, edit: ViewEdit): Promise<Applied> {
   const store = dashboardStore(root);
   const raw = await store.raw(id);
   if (!raw.ok) {
     return raw;
   }
-  const edited = (EDITS[edit.op] as (spec: Spec, edit: ViewEdit) => Edited)(stable(raw.spec as Spec), edit);
+  const edited = editedSpec(raw.spec, edit);
   if (!edited.ok) {
     return edited;
   }
