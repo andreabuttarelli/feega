@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { QUIET_MS, TICK_MS, Urgency, Verdict, autosaveTick, memorySaved, type SavedWork, type TickContext } from './autosave';
 import { Backstop, OVERRUN_LIMIT_MS, saveOrCopy, type BackstopDeps } from './backstop';
 import { NOT_FETCHED, changesProbe, filesProbe, lastRunWipe } from './bootstrap';
-import { Few } from './collect';
+import { Few, MAX_FILE_BYTES } from './collect';
 import { memoryCopies } from './copy';
 import type { SandboxRow } from './ledger-db';
 import { SandboxState } from './states';
@@ -222,6 +222,25 @@ describe('a stop that cannot ask', () => {
 
     expect(await saveOrCopy(silent(T0 + TICK_MS), row)).toEqual({ stop: false, how: Backstop.Held });
     expect(await saveOrCopy(silent(T0 + OVERRUN_LIMIT_MS + TICK_MS), row)).toEqual({ stop: true, how: Backstop.Overrun });
+  });
+});
+
+describe.each([Visibility.Private, Visibility.Public])('one file too heavy to save, %s repository', (visibility) => {
+  it('does not hold back the rest, and is named', async () => {
+    const { store, tick, saved, filesOf } = world(visibility);
+    const { box } = await saved();
+    box.write('film.mp4', 'x'.repeat(MAX_FILE_BYTES + 1));
+    box.write('.env', 'KEY=1\n');
+    box.write(BOARD, 'after the film\n');
+
+    await autosaveTick(tick(box, T0 + 10 * TICK_MS));
+
+    const work = (await store.get('p1'))!;
+    expect(work.lastError).toBeNull();
+    expect(work.autosave.savedAtMs).toBe(T0 + 10 * TICK_MS);
+    expect(filesOf(work)).toContain(BOARD);
+    expect(filesOf(work)).not.toContain('film.mp4');
+    expect(work.held.map((file) => file.path).sort()).toEqual(['.env', 'film.mp4']);
   });
 });
 

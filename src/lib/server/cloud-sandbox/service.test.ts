@@ -908,7 +908,7 @@ describe('the status', () => {
     await world.store.move(row.id, [SandboxState.Installing], SandboxState.Starting);
     world.provider.setStage(name, 'failed:share:feega: share failed: the relay refused the connection (410)');
 
-    expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'feega: share failed: the relay refused the connection (410)' });
+    expect(await statusOf(world.deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'share', failedReason: 'share failed: the relay refused the connection (410)' });
   });
 
   it.each([SandboxState.Installing, SandboxState.Starting])('fails a sandbox that stays %s past the ceiling', async (state) => {

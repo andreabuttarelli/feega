@@ -58,7 +58,7 @@ async function copyOf(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
   }
 
   const previous = (await deps.saved.get(row.projectId)) ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs());
-  await deps.saved.put(row.projectId, { ...previous, copy: { path: result.path, expiresAtMs: result.expiresAtMs } });
+  await deps.saved.put(row.projectId, { ...previous, copy: { path: result.path, expiresAtMs: result.expiresAtMs }, held: result.held ?? previous.held });
 
   return true;
 }

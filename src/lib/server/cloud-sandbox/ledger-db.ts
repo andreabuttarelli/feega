@@ -361,7 +361,7 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
     },
 
     async snapshotBytesOf(orgId) {
-      const rows = await many(sandboxes().select('snapshot_bytes').eq('org_id', orgId));
+      const rows = await many(sandboxes().select('snapshot_bytes').eq('org_id', orgId).neq('state', SandboxState.Deleted));
 
       return rows.reduce((sum, row) => sum + (count(row.snapshot_bytes) ?? 0), 0);
     },
