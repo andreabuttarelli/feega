@@ -1,20 +1,35 @@
 <script lang="ts">
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import type { Folder } from './who-working';
   import { DEVICE_CHOICES, EXTRAS, SIDE_TABS, SideTab, type Extra } from './chat-layout';
 
-  type Props = { tab: SideTab; route: string; device: string; wide: boolean; onpick: (tab: SideTab) => void; ondevice: (size: string) => void; onwide: () => void; onextra: (extra: Extra) => void };
+  type Props = { tab: SideTab; route: string; pageName: string; pages: Folder[]; onpage: (route: string) => void; device: string; wide: boolean; onpick: (tab: SideTab) => void; ondevice: (size: string) => void; onwide: () => void; onextra: (extra: Extra) => void };
 
-  let { tab, route, device, wide, onpick, ondevice, onwide, onextra }: Props = $props();
+  let { tab, route, pageName, pages, onpage, device, wide, onpick, ondevice, onwide, onextra }: Props = $props();
   let menu = $state<HTMLDetailsElement>();
+  let pagesMenu = $state<HTMLDetailsElement>();
 </script>
 
 <div class="side-tabs" data-testid="side-tabs">
   <div class="tabs" role="tablist" aria-label="Right side">
     {#each SIDE_TABS as one (one)}
-      <button type="button" role="tab" aria-selected={tab === one} class:on={tab === one} data-testid="side-tab" onclick={() => onpick(one)}>{one}</button>
+      {#if one === SideTab.Page}
+        <details class="pages" bind:this={pagesMenu}>
+          <summary role="tab" aria-selected={tab === one} class:on={tab === one} data-testid="side-tab" onclick={() => onpick(one)}>{pageName}<ChevronDown size={14} /></summary>
+          <div class="menu start" data-testid="page-menu">
+            {#each pages.filter((one) => one.route !== null) as entry (entry.key)}
+              <button type="button" class:on={entry.route === route} data-testid="page-menu-row" onclick={() => (onpage(entry.route!), pagesMenu?.removeAttribute('open'))}>{entry.title ?? entry.label}<small>{entry.route}</small></button>
+            {/each}
+          </div>
+        </details>
+      {:else}
+        <button type="button" role="tab" aria-selected={tab === one} class:on={tab === one} data-testid="side-tab" onclick={() => onpick(one)}>{one}</button>
+      {/if}
     {/each}
   </div>
+  <span class="grow"></span>
   {#if tab === SideTab.Page}
     <div class="devices" role="group" aria-label="Device" data-testid="side-devices">
       {#each DEVICE_CHOICES as choice (choice.size)}
@@ -22,7 +37,6 @@
       {/each}
     </div>
   {/if}
-  <span class="route" data-testid="side-route">{route}</span>
   <details class="more" bind:this={menu}>
     <summary aria-label="More views" data-testid="side-more">more</summary>
     <div class="menu">
@@ -52,6 +66,9 @@
   .devices {
     display: flex;
     gap: 4px;
+    padding: 4px;
+    border-radius: 26px;
+    background: #181818;
   }
 
   button {
@@ -81,24 +98,40 @@
     font-size: 13px;
   }
 
-  .devices {
-    padding-left: 8px;
-  }
-
-  @container (max-width: 700px) {
-    .route {
-      display: none;
-    }
-  }
-
-  .route {
+  .grow {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-align: right;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 14px;
+  }
+
+  .pages {
+    position: relative;
+  }
+
+  .pages summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ui-text-2);
+  }
+
+  .pages summary.on {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .menu.start {
+    right: auto;
+    left: 0;
+    min-width: 220px;
+    max-height: 60vh;
+    overflow: auto;
+  }
+
+  .menu small {
+    display: block;
+    font-size: 12px;
     color: var(--ui-text-3);
   }
 

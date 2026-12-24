@@ -137,11 +137,10 @@
   color: #fff;
 }
 
-.shell.chat-layout [data-testid='ai-model-chip'] {
-  font-size: 0;
+.shell.chat-layout [data-testid='canvas-zoom'] {
+  display: none;
 }
 
-.shell.chat-layout [data-testid='ai-model-chip']::after {
-  content: 'model';
-  font-size: 13px;
+.shell.chat-layout > main:not(.side-open) > .left {
+  display: none !important;
 }

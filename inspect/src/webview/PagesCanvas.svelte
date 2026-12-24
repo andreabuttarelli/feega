@@ -1427,6 +1427,15 @@
       focus !== null && togglePlay();
     }
   });
+  const FILL = 0.9;
+
+  const filling = (box: Bounds): Bounds => {
+    const width = box.width * FILL;
+    const reach = pageView.area.w > 0 ? (width * pageView.area.h) / pageView.area.w : box.height;
+
+    return { x: box.x + (box.width - width) / 2, y: box.y, width, height: Math.min(box.height, reach) };
+  };
+
   let seenDevice = pageCommand.device?.n ?? 0;
   $effect(() => {
     const asked = pageCommand.device;
@@ -1434,14 +1443,11 @@
       const frame = layout.frames.find((f) => f.size === asked.size);
       if (asked.size === ALL_DEVICES && shell && layout.frames.length) {
         seenDevice = asked.n;
-        const all = layout.bounds;
-        const reach = pageView.area.w > 0 ? (all.width * pageView.area.h) / pageView.area.w : all.height;
-        shell.focusOn({ ...all, height: Math.min(all.height, reach) });
+        shell.focusOn(filling(bounds));
       }
       if (frame && shell) {
         seenDevice = asked.n;
-        const reach = pageView.area.w > 0 ? (frame.width * pageView.area.h) / pageView.area.w : frame.height;
-        shell.focusOn({ x: frame.x, y: frame.y, width: frame.width, height: Math.min(frame.height, reach) });
+        shell.focusOn(filling({ x: frame.x, y: frame.y, width: frame.width, height: frame.height }));
       }
     }
   });
