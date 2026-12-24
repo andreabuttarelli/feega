@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
@@ -8,30 +9,32 @@
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
-  import { ordered, type Entry, type Slugs, type Tab } from './tab-bar';
+  import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
 
   type Props = {
     tabs: Tab[];
     active: string;
     wide: boolean;
     entries: (kind: SideTab) => Entry[] | null;
-    slugs: (tab: Tab) => Slugs | null;
+    lists: (tab: Tab) => TabList | null;
     onselect: (tab: Tab) => void;
     onclose: (id: string) => void;
     onpin: (id: string) => void;
     onduplicate: (id: string) => void;
     onothers: (id: string) => void;
     onreopen: () => void;
+    recent: Tab[];
+    onrestore: (id: string) => void;
     onmove: (dragged: string, onto: string) => void;
     onopen: (kind: SideTab, entry: Entry | null) => void;
-    onslug: (tab: Tab, value: string, typed: boolean) => void;
+    onlist: (tab: Tab, key: string, how: Pick) => void;
     splitId: string | null;
     cansplit: (tab: Tab) => boolean;
     onsplit: (id: string) => void;
     onwide: () => void;
   };
 
-  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, splitId, cansplit, onsplit, onwide }: Props = $props();
+  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide }: Props = $props();
 
   const MIDDLE = 1;
   const KINDS = Object.values(SideTab);
@@ -50,12 +53,24 @@
 
     return needle ? list.filter((one) => `${one.label} ${one.hint ?? ''}`.toLowerCase().includes(needle)) : list;
   });
+  const RECENT_SHOWN = 5;
+
+  const found = $derived.by(() => {
+    const needle = query.trim().toLowerCase();
+    if (kind !== null || !needle) {
+      return [];
+    }
+    const kinds = KINDS.filter((one) => TABS[one].label.includes(needle)).map((one) => ({ kind: one, entry: null as Entry | null, label: TABS[one].label, where: '' }));
+    const inside = KINDS.flatMap((one) => (entries(one) ?? []).filter((entry) => `${entry.label} ${entry.hint ?? ''}`.toLowerCase().includes(needle)).slice(0, 8).map((entry) => ({ kind: one, entry: entry as Entry | null, label: entry.label, where: TABS[one].label })));
+
+    return [...kinds, ...inside];
+  });
   const slugTab = $derived(tabs.find((tab) => tab.id === slugFor) ?? null);
-  const slugList = $derived(slugTab ? slugs(slugTab) : null);
+  const slugList = $derived(slugTab ? lists(slugTab) : null);
   const slugShown = $derived.by(() => {
     const needle = slugQuery.trim().toLowerCase();
 
-    return (slugList?.examples ?? []).filter((one) => !needle || `${one.label} ${one.path}`.toLowerCase().includes(needle));
+    return (slugList?.items ?? []).filter((one) => !needle || one.label.toLowerCase().includes(needle));
   });
 
   function close() {
@@ -82,15 +97,23 @@
     close();
   }
 
-  function chooseSlug(value: string, typed: boolean) {
-    slugTab && onslug(slugTab, value, typed);
+  function chooseSlug(key: string, how: Pick) {
+    slugTab && onlist(slugTab, key, how);
     close();
   }
+
+  const howOf = (event: MouseEvent): Pick => (event.metaKey || event.ctrlKey ? Pick.New : Pick.Same);
 
   function keys(event: KeyboardEvent) {
     const meta = event.metaKey || event.ctrlKey;
     if (event.key === 'Escape') {
       close();
+      return;
+    }
+    if (meta && !event.shiftKey && event.key.toLowerCase() === 't') {
+      event.preventDefault();
+      close();
+      menu = true;
       return;
     }
     if (meta && !event.shiftKey && event.key.toLowerCase() === 'w') {
@@ -129,7 +152,7 @@
   <div class="wt-strip" role="group" aria-label="Open views">
     {#each ordered(tabs) as tab (tab.id)}
       {@const Icon = TABS[tab.kind].icon}
-      {@const slug = slugs(tab)}
+      {@const slug = lists(tab)}
       <div
         class="tab"
         class:on={tab.id === active}
@@ -168,10 +191,29 @@
     {#if menu}
       <div class="menu" data-testid="tab-menu">
         {#if kind === null}
-          {#each KINDS as one (one)}
-            {@const Icon = TABS[one].icon}
-            <button type="button" class="row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}</button>
-          {/each}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="find" placeholder="Search everything" autofocus bind:value={query} data-testid="tab-search-all" />
+          {#if query.trim()}
+            <div class="list">
+              {#each found as one (`${one.kind}|${one.entry?.key ?? ''}`)}
+                {@const Icon = TABS[one.kind].icon}
+                <button type="button" class="row" data-testid="tab-found" onclick={() => (onopen(one.kind, one.entry), close())}><Icon size={15} />{one.label}{#if one.where}<small>{one.where}</small>{/if}</button>
+              {/each}
+              {#if found.length === 0}<p class="none">Nothing found</p>{/if}
+            </div>
+          {:else}
+            {#each KINDS as one (one)}
+              {@const Icon = TABS[one].icon}
+              <button type="button" class="row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
+            {/each}
+            {#if recent.length > 0}
+              <p class="head">recently closed</p>
+              {#each recent.slice(-RECENT_SHOWN).reverse() as old (old.id)}
+                {@const Icon = TABS[old.kind].icon}
+                <button type="button" class="row" data-testid="tab-recent" onclick={() => (onrestore(old.id), close())}><Icon size={15} />{old.title}</button>
+              {/each}
+            {/if}
+          {/if}
         {:else}
           <button type="button" class="row back" data-testid="tab-back" onclick={() => (kind = null)}>{TABS[kind].label}</button>
           <!-- svelte-ignore a11y_autofocus -->
@@ -194,12 +236,13 @@
   {#if slugTab && slugList}
     <div class="menu slug" data-testid="slug-menu">
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="find" placeholder={slugList.examples.length ? 'Search values' : 'Type a value'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugQuery.trim() && (slugShown.length === 0 || !slugList.examples.length) && chooseSlug(slugQuery.trim(), true)} data-testid="slug-search" />
+      <input class="find" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
       <div class="list">
-        {#each slugShown as example (example.path)}
-          <button type="button" class="row" data-testid="slug-entry" onclick={() => chooseSlug(example.path, false)}><span class="check">{#if example.path === slugTab.arg}<Check size={13} />{/if}</span>{example.label}</button>
+        {#each slugShown as item (item.key)}
+          <button type="button" class="row" data-testid="slug-entry" onclick={(event) => chooseSlug(item.key, howOf(event))}><span class="check">{#if item.key === slugTab.arg}<Check size={13} />{/if}</span>{item.label}</button>
         {/each}
-        {#if slugShown.length === 0}<p class="none">{slugQuery.trim() ? 'Enter to open this value' : 'No values found. Type one.'}</p>{/if}
+        {#if slugShown.length === 0}<p class="none">{slugList.typed && slugQuery.trim() ? 'Enter to open this value' : slugList.typed ? 'Nothing found. Type one.' : 'Nothing found'}</p>{/if}
+        {#if slugList.extra}<button type="button" class="row" data-testid="slug-extra" onclick={() => chooseSlug(slugList.extra!.key, Pick.Same)}><span class="check"></span>{slugList.extra.label}</button>{/if}
       </div>
     </div>
   {/if}
@@ -489,6 +532,17 @@
     flex-direction: column;
     max-height: 50vh;
     overflow: auto;
+  }
+
+  .head {
+    margin: 10px 12px 4px;
+    color: var(--ui-text-3);
+    font-size: 12px;
+  }
+
+  .row :global(.more) {
+    margin-left: auto;
+    color: var(--ui-text-3);
   }
 
   .none {

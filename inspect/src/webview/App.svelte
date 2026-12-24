@@ -162,7 +162,7 @@
   import NoticeLine from './NoticeLine.svelte';
   import { bindWork, work } from './work-tabs.svelte';
   import { camera } from './camera-policy.svelte';
-  import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
+  import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type TabList, Pick as TabPick, type Tab as WorkTab } from './tab-bar';
   import { bestOf, fillRoute, paramsOf } from '../route-match';
   import type { PageRow } from './pages';
   import WhoWorking from './WhoWorking.svelte';
@@ -1471,10 +1471,34 @@ import { canvasSurface } from './canvas-surface';
     return listedPages.find((row) => row.route === best) ?? null;
   };
 
-  const tabSlugs = (tab: WorkTab): TabSlugs | null => {
-    const row = tab.kind === SideTab.Page ? patternOf(tab.arg) : null;
+  const slugList = (tab: WorkTab): TabList | null => {
+    const row = patternOf(tab.arg);
 
-    return row ? { pattern: row.route, name: slugPrefixOf(row.route) || row.route, examples: row.examples.map((example) => ({ path: example.path, label: example.label })) } : null;
+    return row ? { name: slugPrefixOf(row.route) || row.route, items: row.examples.map((example) => ({ key: example.path, label: example.label })), typed: true, extra: null } : null;
+  };
+
+  const ownList = (): TabList => ({
+    name: 'views',
+    items: [...dataLists.tables.map((one) => ({ key: viewKey(DataKind.Table, one.id), label: one.title })), ...dataLists.views.map((one) => ({ key: viewKey(one.kind, one.id), label: one.title }))],
+    typed: false,
+    extra: { key: NEW_VIEW, label: 'new view' }
+  });
+
+  const boardsList = (): TabList => ({ name: 'boards', items: boards.list.map((one) => ({ key: one.id, label: one.title })), typed: false, extra: { key: NEW_BOARD, label: 'new board' } });
+
+  const TAB_LISTS: Record<SideTab, (tab: WorkTab) => TabList | null> = {
+    [SideTab.Page]: slugList,
+    [SideTab.Map]: () => null,
+    [SideTab.Boards]: boardsList,
+    [SideTab.DesignSystem]: () => null,
+    [SideTab.Data]: ownList,
+    [SideTab.Changes]: () => null
+  };
+
+  const tabLists = (tab: WorkTab): TabList | null => {
+    const list = TAB_LISTS[tab.kind](tab);
+
+    return list && (list.items.length > 0 || list.typed) ? list : null;
   };
 
   const slugPrefixOf = (pattern: string): string => pattern.split('/').find((part) => part !== '' && !part.startsWith('[') && !part.startsWith('(')) ?? '';
@@ -1505,7 +1529,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   async function openWork(kind: SideTab, entry: TabEntry | null) {
-    const open = entry && entry.key !== NEW_VIEW && entry.key !== NEW_BOARD ? workTabs.find((tab) => tab.kind === kind && tab.arg === entry.key) : null;
+    const open = entry === null ? workTabs.find((tab) => tab.kind === kind) : entry.key !== NEW_VIEW && entry.key !== NEW_BOARD ? workTabs.find((tab) => tab.kind === kind && tab.arg === entry.key) : null;
     if (open) {
       activateWork(open);
       return;
@@ -1551,6 +1575,17 @@ import { canvasSurface } from './canvas-surface';
     next.back && activateWork(next.back);
   }
 
+  function restoreWork(id: string) {
+    const old = closedTabs.find((tab) => tab.id === id);
+    if (!old) {
+      return;
+    }
+    closedTabs = closedTabs.filter((tab) => tab.id !== id);
+    const back = newTab(old.kind, old.arg, old.title);
+    workTabs = [...workTabs, back];
+    activateWork(back);
+  }
+
   function duplicateWork(id: string) {
     const next = tabDuplicated(workTabs, id);
     workTabs = next.tabs;
@@ -1563,11 +1598,23 @@ import { canvasSurface } from './canvas-surface';
     here && activateWork(here);
   }
 
-  function slugWork(tab: WorkTab, value: string, typed: boolean) {
-    const row = patternOf(tab.arg);
+  async function listWork(tab: WorkTab, key: string, how: TabPick) {
+    if (key === NEW_VIEW) {
+      draftForAgent(NEW_VIEW_REQUEST);
+      return;
+    }
+    const row = tab.kind === SideTab.Page ? patternOf(tab.arg) : null;
     const param = row ? paramsOf(row.route)[0]?.name : undefined;
-    const path = typed && row && param ? (fillRoute(row.route, { [param]: value }) ?? value) : value;
-    const next = { ...tab, arg: path, title: tabTitleOf(path) };
+    const typed = how === TabPick.Typed && row && param ? (fillRoute(row.route, { [param]: key }) ?? key) : key;
+    const made = key === NEW_BOARD ? await newBoard() : null;
+    const arg = made ?? typed;
+    const found = tabLists(tab)?.items.find((one) => one.key === arg);
+    const title = tab.kind === SideTab.Page ? tabTitleOf(arg) : (found?.label ?? (made ? (boardOf(made)?.title ?? 'board') : tab.title));
+    if (how === TabPick.New) {
+      openWork(tab.kind, { key: arg, label: title });
+      return;
+    }
+    const next = { ...tab, arg, title };
     workTabs = workTabs.map((one) => (one.id === tab.id ? next : one));
     activateWork(next);
   }
@@ -6574,7 +6621,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout}<TabActionsFeed share={shareBlock} publish={publishBlock} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} slugs={tabSlugs} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onslug={slugWork} splitId={splitTab} cansplit={canSplit} onsplit={(id) => (splitTab = id)} onwide={toggleWide} />
+    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={(id) => (splitTab = id)} onwide={toggleWide} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
