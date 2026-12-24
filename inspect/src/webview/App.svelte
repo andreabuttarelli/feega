@@ -1595,6 +1595,14 @@ import { canvasSurface } from './canvas-surface';
     openBoard(id);
   }
 
+  $effect(() => {
+    if (!chatLayout || sideTab !== SideTab.Boards || boards.open === null) {
+      return;
+    }
+    const picked = boards.selected.length > 0;
+    untrack(() => (picked ? showFace(Face.Controls) : column.face === Face.Controls && showFace(Face.Chat)));
+  });
+
   function boardsBack() {
     workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: null, title: TABS[SideTab.Boards].label } : tab));
     openBoard(null);
@@ -6924,7 +6932,7 @@ import { canvasSurface } from './canvas-surface';
       </div>
     {/if}
     {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
-    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
+    {#if chatLayout && !phone && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments}>{#snippet lead()}{#if sideTab === SideTab.Boards}<BoardTools room={boardRoom} />{/if}{/snippet}</ActionPill>{/if}
     {#if chatLayout && SplitView}
       <div class="split-pane" data-testid="split-pane">
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
