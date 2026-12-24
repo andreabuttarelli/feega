@@ -1,5 +1,6 @@
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import { livePage } from './browser';
+import { pageReport } from './page-trace';
 
 export enum Pointer {
   Mouse = 'mouse',
@@ -49,17 +50,17 @@ async function pointAt(page: Page, pointer: Pointer, x: number, y: number): Prom
 const LIVE_READY_MS = 60_000;
 const LIVE_POLL_MS = 500;
 
-export async function liveReady(page: Page): Promise<void> {
+export async function liveReady(page: Page): Promise<number> {
   const startedMs = Date.now();
   while (Date.now() - startedMs < LIVE_READY_MS) {
     const frame = livePage(page);
     const text = frame ? await frame.locator('body').innerText({ timeout: BLANK_PROBE_MS }).catch(() => '') : '';
     if (text.trim() !== '') {
-      return;
+      return Date.now() - startedMs;
     }
     await sleep(LIVE_POLL_MS);
   }
-  throw new Error('the live page never showed');
+  throw new Error(`the live page never showed after ${LIVE_READY_MS / 1000} s: ${await pageReport(page)}`);
 }
 
 export async function pick(page: Page, pointer: Pointer, selector: string): Promise<void> {
@@ -160,3 +161,20 @@ export async function lostAfterReopen(source: Source, edits: Edit[], outcomes: O
 }
 
 export const problemsOf = (outcomes: Outcome[]): string[] => outcomes.filter((outcome) => !outcome.landed).map((outcome) => `${outcome.name} (${outcome.why})`);
+
+const REFUSAL = /could not be saved/i;
+
+export async function noRefusal(page: Page): Promise<void> {
+  const text = await page.locator('body').innerText();
+  if (REFUSAL.test(text)) {
+    throw new Error('the editor said the change could not be saved');
+  }
+}
+
+export async function leaveByBlur(page: Page, field: Locator, value: string): Promise<void> {
+  await field.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type(value);
+  await page.keyboard.press('Tab');
+  await sleep(SETTLE_MS);
+}

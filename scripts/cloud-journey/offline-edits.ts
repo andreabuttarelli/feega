@@ -4,6 +4,7 @@ import { DESKTOP_EDITS } from './edit-table';
 import { PHONE_EDITS } from './edit-table-phone';
 import { lostAfterReopen, problemsOf, runEdits, Pointer, type Edit, type Source } from './edit-kit';
 import { MEMBER, authUrl, startHost, startRig, type Host, type OfflineState } from './offline-rig';
+import { tracePage } from './page-trace';
 import { TOOL_PATH } from './proc';
 
 const SOURCE_DIRS = ['src', 'index.html'];
@@ -45,6 +46,7 @@ async function resetProject(state: OfflineState): Promise<void> {
 async function opened(browser: Browser, state: OfflineState, pointer: Pointer): Promise<Page> {
   const context = await browser.newContext(pointer === Pointer.Touch ? { ...devices['iPhone 13'], viewport: PHONE_SIZE, hasTouch: true } : { viewport: DESKTOP_SIZE });
   const page = await context.newPage();
+  tracePage(page);
   await page.goto(await authUrl(state, MEMBER));
   await page.getByText('Layers').or(page.locator('iframe')).first().waitFor({ timeout: 90_000 });
   await page.getByRole('button', { name: /not now/i }).click({ timeout: 4000 }).catch(() => undefined);

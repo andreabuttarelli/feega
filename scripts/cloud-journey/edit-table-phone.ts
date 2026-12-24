@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import { livePage } from './browser';
-import { Answer, absent, answer, liveReady, present, settle, times, type Edit } from './edit-kit';
+import { Answer, absent, answer, leaveByBlur, liveReady, noRefusal, present, settle, times, type Edit } from './edit-kit';
 
 const HEADING = 'h1';
 const BUTTON = 'button';
@@ -114,8 +114,12 @@ const OWN_RULE = 'color: #0000ff';
 const EDITOR_READY_MS = 90_000;
 
 async function afresh(page: Page): Promise<void> {
+  const startedMs = Date.now();
   await page.reload();
   await page.locator('iframe').first().waitFor({ timeout: EDITOR_READY_MS });
+  const frameMs = Date.now() - startedMs;
+  const liveMs = await liveReady(page);
+  console.log(`phone start: iframe after ${frameMs} ms, live page after ${frameMs + liveMs} ms`);
   await settle();
 }
 
@@ -158,7 +162,22 @@ const EACH_ON_ITS_OWN: Edit[] = [
     expect: [present('border-radius: 9px')]
   },
   { name: 'shared colour: change all', run: (page) => recolour(page, FIRST_LINK, '#00ff00', Answer.Apply), expect: [present(SHARED_RULE), absent('61dafb')] },
-  { name: 'shared colour: only here', run: (page) => recolour(page, SECOND_LINK, '#0000ff', Answer.ElementOnly), expect: [present(OWN_RULE), times(SHARED_RULE, 1)] }
+  { name: 'shared colour: only here', run: (page) => recolour(page, SECOND_LINK, '#0000ff', Answer.ElementOnly), expect: [present(OWN_RULE), times(SHARED_RULE, 1)] },
+  {
+    name: 'same value',
+    run: async (page) => (await withRows(page, HEADING, Tile.Text, 'font-size', '44'), await noRefusal(page)),
+    expect: [times('font-size: 44px', 1)]
+  },
+  {
+    name: 'same value, left by blur',
+    run: async (page) => {
+      await select(page, HEADING);
+      await openTile(page, Tile.Text);
+      await leaveByBlur(page, page.getByTestId('phone-control').getByLabel('font-size', { exact: true }).first(), '44');
+      await noRefusal(page);
+    },
+    expect: [times('font-size: 44px', 1)]
+  }
 ];
 
 export const PHONE_EDITS: Edit[] = EACH_ON_ITS_OWN.map(fresh);

@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import { Answer, absent, answer, pick, present, press, settle, times, typeInto, type Edit, type Pointer } from './edit-kit';
+import { Answer, absent, answer, leaveByBlur, noRefusal, pick, present, press, settle, times, typeInto, type Edit, type Pointer } from './edit-kit';
 
 const HEADING = 'h1';
 const BUTTON = 'button';
@@ -97,5 +97,19 @@ export const DESKTOP_EDITS: Edit[] = [
     name: 'shared colour: only here',
     run: (page, pointer) => recolourLink(page, pointer, SECOND_LINK, /^This element$/, '#0000ff', Answer.Apply),
     expect: [present(OWN_RULE), times(SHARED_RULE, 1)]
+  },
+  {
+    name: 'same value',
+    run: async (page, pointer) => (await onHeading(page, pointer, 'font-size', '44'), await noRefusal(page)),
+    expect: [times('font-size: 44px', 1)]
+  },
+  {
+    name: 'same value, left by blur',
+    run: async (page, pointer) => {
+      await pick(page, pointer, HEADING);
+      await leaveByBlur(page, page.getByTestId('right-bar').getByLabel('font-size', { exact: true }).first(), '44');
+      await noRefusal(page);
+    },
+    expect: [times('font-size: 44px', 1)]
   }
 ];

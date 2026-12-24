@@ -2,6 +2,7 @@ import { chromium, devices, webkit, type Browser, type BrowserContext, type Loca
 import { join } from 'node:path';
 import type { Cookie } from './person';
 import { Port, SHOTS, urlOf } from './paths';
+import { tracePage } from './page-trace';
 
 export enum Device {
   Desktop = 'desktop',
@@ -41,6 +42,7 @@ export async function visit(device: Device, cookies: Cookie[]): Promise<Visit> {
   const context = await browser.newContext(options);
   await context.addCookies(cookies);
   const page = await context.newPage();
+  tracePage(page);
 
   return { page, context, close: () => context.close() };
 }
