@@ -1,5 +1,6 @@
 import { APP_DIR, MACHINE_MADE_FILE, NOT_FETCHED, filesGuard } from './bootstrap';
 import { isOnMachine, pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
+import { HeldReason, type Held } from '../../../../packages/carry-on/src/secrets';
 import type { Change, FileMode } from './save-out';
 
 export type Run = (script: string) => Promise<string>;
@@ -99,6 +100,8 @@ async function contentOf(run: Run, sha: string): Promise<string> {
   }
 }
 
+export const heldBySize = (tooBig: TooBig[]): Held[] => tooBig.map(({ path }) => ({ path, reason: HeldReason.TooBig }));
+
 function missingOf(present: number, base: BaseEntry[], few: Few): Missing | null {
   const expected = base.filter((entry) => !isOnMachine(entry.path)).length;
   const gone = expected > 0 && (present === 0 || (few === Few.Doubted && expected >= FEW_FILES && present * 2 < expected));
@@ -120,14 +123,12 @@ export async function collectChanges(run: Run, base: BaseEntry[], few = Few.Doub
   const gone = base.filter((entry) => !present.has(entry.path) && !isOnMachine(entry.path));
   const sizes = await sizeMap(run, [...new Set(changed.map((entry) => entry.sha))]);
   const tooBig = changed.filter((entry) => (sizes.get(entry.sha) ?? 0) > MAX_FILE_BYTES).map((entry) => ({ path: entry.path, bytes: sizes.get(entry.sha)! }));
-  if (tooBig.length > 0) {
-    return { changes: [], tooBig };
-  }
+  const heavy = new Set(tooBig.map((file) => file.path));
 
   const changes: Change[] = [];
-  for (const entry of changed) {
+  for (const entry of changed.filter((one) => !heavy.has(one.path))) {
     changes.push({ path: entry.path, mode: entry.mode as FileMode, base64: await contentOf(run, entry.sha) });
   }
 
-  return { changes: [...changes, ...gone.map((entry): Change => ({ path: entry.path, deleted: true }))], tooBig: [] };
+  return { changes: [...changes, ...gone.map((entry): Change => ({ path: entry.path, deleted: true }))], tooBig };
 }

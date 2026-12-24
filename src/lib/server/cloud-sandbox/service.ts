@@ -38,6 +38,7 @@ import { Holder, holderOf } from './saved-proof';
 import { carriedAll, carriedProbe, privateOf, type Private } from './machine-private';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
+import type { Held } from '../../../../packages/carry-on/src/secrets';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
 
@@ -1082,6 +1083,19 @@ async function logTiming(deps: Deps, row: SandboxRow): Promise<void> {
   console.info(JSON.stringify(timingOf({ projectId: row.projectId, startedAtMs: row.startedAtMs, nowMs: deps.nowMs(), marks: facts?.marks ?? {} })));
 }
 
+const HELD_SHOWN = 5;
+
+function heldSentence(held: Held[]): string[] {
+  if (held.length === 0) {
+    return [];
+  }
+
+  const names = held.slice(0, HELD_SHOWN).map((file) => file.path).join(', ');
+  const more = held.length > HELD_SHOWN ? ` and ${held.length - HELD_SHOWN} more` : '';
+
+  return [`Not saved, only on this machine: ${names}${more}.`];
+}
+
 async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
   const saved = await deps.saved?.get(row.projectId);
   if (!saved) {
@@ -1098,7 +1112,8 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     error: saved.lastError,
     copyUntilMs: copyIsNewest(saved) ? null : (saved.copy?.expiresAtMs ?? null),
     hasCopy: Boolean(saved.copy),
-    notes: (saved.clashes ?? []).map(sentenceOf),
+    notes: [...(saved.clashes ?? []).map(sentenceOf), ...heldSentence(saved.held)],
+    heldFiles: saved.held.map((file) => file.path),
     privateOnly: saved.wip === WipPlace.PrivateCopy,
     owner: row.repo.split('/')[0],
     allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null

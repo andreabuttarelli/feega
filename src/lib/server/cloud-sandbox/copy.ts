@@ -2,11 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SavedWork } from './autosave';
 import { gzipSync } from 'node:zlib';
 import { APP_DIR, CopyKind, filesGuard } from './bootstrap';
-import { collectChanges, type Few, type Missing, type Run } from './collect';
+import { collectChanges, heldBySize, type Few, type Missing, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import type { Change } from './save-out';
-import { SECRET_CONTENT_ERE, holdBack } from '../../../../packages/carry-on/src/secrets';
+import { SECRET_CONTENT_ERE, holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -40,7 +40,7 @@ export type CopyStore = {
   read: (path: string) => Promise<Uint8Array>;
 };
 
-export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string; tooBig?: boolean; missing?: Missing };
+export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number; held?: Held[] } | { ok: false; message: string; tooBig?: boolean; missing?: Missing };
 
 export type Delta = { base: string; files: { path: string; mode: string; base64: string }[]; deleted: string[] };
 
@@ -100,11 +100,9 @@ async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk 
   if (missing) {
     return { ok: false, message: 'Most files are gone on the machine.', missing };
   }
-  if (tooBig.length > 0) {
-    return failed(`These files are over the size limit: ${tooBig.map((file) => file.path).join(', ')}.`, true);
-  }
 
-  const bytes = gzipSync(JSON.stringify(deltaOf(delta.baseSha, holdBack(changes).sent)));
+  const { sent, held } = holdBack(changes);
+  const bytes = gzipSync(JSON.stringify(deltaOf(delta.baseSha, sent)));
   if (bytes.length > COPY_MAX_BYTES) {
     return failed(`The copy would be ${Math.round(bytes.length / 1_000_000)} MB, over the ${COPY_MAX_BYTES / 1_000_000} MB limit.`, true);
   }
@@ -112,7 +110,7 @@ async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk 
   const path = `${orgId}/${projectId}/${nowMs}${DELTA_SUFFIX}`;
   await store.put(path, bytes);
 
-  return { ok: true, path, bytes: bytes.length, expiresAtMs: nowMs + COPY_TTL_MS };
+  return { ok: true, path, bytes: bytes.length, expiresAtMs: nowMs + COPY_TTL_MS, held: [...held, ...heldBySize(tooBig)] };
 }
 
 export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
