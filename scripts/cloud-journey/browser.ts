@@ -2,7 +2,7 @@ import { chromium, devices, webkit, type Browser, type BrowserContext, type Loca
 import { join } from 'node:path';
 import type { Cookie } from './person';
 import { Port, SHOTS, urlOf } from './paths';
-import { tracePage } from './page-trace';
+import { pageReport, tracePage } from './page-trace';
 
 export enum Device {
   Desktop = 'desktop',
@@ -36,11 +36,13 @@ const browserOf = (device: Device): Promise<Browser> => {
   return started;
 };
 
+export const withLocalhost = (cookies: Cookie[]): Cookie[] => [...cookies, ...cookies.map((cookie) => ({ ...cookie, url: `http://localhost:${Port.App}` }))];
+
 export async function visit(device: Device, cookies: Cookie[]): Promise<Visit> {
   const browser = await browserOf(device);
   const options = device === Device.Phone ? { ...devices['iPhone 13'], viewport: PHONE, hasTouch: true } : { viewport: DESKTOP };
   const context = await browser.newContext(options);
-  await context.addCookies(cookies);
+  await context.addCookies(withLocalhost(cookies));
   const page = await context.newPage();
   tracePage(page);
 
@@ -71,15 +73,25 @@ async function sampleBar(page: Page, startedMs: number): Promise<Bar | null> {
 }
 
 const CLOUD_API = '/api/cloud/sandbox/';
+const STATUS_SHOWN = 2;
+
+const callsShown = (calls: string[]): string => {
+  const others = calls.filter((call) => !call.includes(' status '));
+  const statuses = calls.filter((call) => call.includes(' status '));
+
+  return [...others, ...statuses.slice(0, 1), ...statuses.slice(-STATUS_SHOWN)].join(' | ') || 'none';
+};
+
+const GOTO_TIMEOUT_MS = 90_000;
 
 export async function watchOpening(page: Page, projectId: string): Promise<Opening> {
   const startedMs = Date.now();
   const calls: string[] = [];
   page.on('response', async (response) => {
     const path = new URL(response.url()).pathname;
-    path.startsWith(CLOUD_API) && calls.push(`${response.request().method()} ${path} ${response.status()} ${(await response.text().catch(() => '')).slice(0, 120)}`);
+    path.startsWith(CLOUD_API) && calls.push(`${((Date.now() - startedMs) / 1000).toFixed(1)}s ${response.request().method()} ${path.replace(CLOUD_API, '')} ${response.status()} ${(await response.text().catch(() => '')).slice(0, 120)}`);
   });
-  await page.goto(projectPageUrl(projectId));
+  await page.goto(projectPageUrl(projectId), { waitUntil: 'domcontentloaded', timeout: GOTO_TIMEOUT_MS });
   const bars: Bar[] = [];
   while (!inEditor(page) && Date.now() - startedMs < EDITOR_TIMEOUT_MS) {
     const bar = await sampleBar(page, startedMs);
@@ -91,7 +103,7 @@ export async function watchOpening(page: Page, projectId: string): Promise<Openi
     await sleep(SAMPLE_MS);
   }
   if (!inEditor(page)) {
-    throw new Error(`no editor after ${EDITOR_TIMEOUT_MS / 1000} s, page shows: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}; calls: ${calls.slice(-8).join(' | ') || 'none'}`);
+    throw new Error(`no editor after ${EDITOR_TIMEOUT_MS / 1000} s, page shows: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}; calls: ${callsShown(calls)}; ${await pageReport(page)}`);
   }
 
   return { bars, seconds: (Date.now() - startedMs) / 1000, startedMs };
@@ -108,7 +120,9 @@ const LOADING_POLL_MS = 250;
 
 export type Seen = { editorS: number; liveS: number; loadingS: number };
 
-export const wordsOfSeen = (seen: Seen): string => `editor ${seen.editorS.toFixed(0)} s, page live ${seen.liveS.toFixed(0)} s, loading line shown ${seen.loadingS.toFixed(1)} s`;
+const liveWords = (liveS: number): string => (Number.isNaN(liveS) ? `not within ${LIVE_TIMEOUT_MS / 1000} s` : `${liveS.toFixed(0)} s`);
+
+export const wordsOfSeen = (seen: Seen): string => `editor ${seen.editorS.toFixed(0)} s, page live ${liveWords(seen.liveS)}, loading line shown ${seen.loadingS.toFixed(1)} s`;
 
 export async function seenAfter(page: Page, startedMs: number, ready: Locator = page.getByText(LAYERS).first()): Promise<Seen> {
   await ready.waitFor({ timeout: EDITOR_TIMEOUT_MS });
@@ -116,10 +130,10 @@ export async function seenAfter(page: Page, startedMs: number, ready: Locator = 
   const editorAtMs = Date.now();
   let loadingAtMs: number | null = null;
   let loadingEndMs: number | null = null;
-  while (Date.now() - editorAtMs < LIVE_TIMEOUT_MS && loadingEndMs === null) {
+  while (Date.now() - editorAtMs < LIVE_TIMEOUT_MS) {
     const showing = (await page.getByTestId('preview-loading').count().catch(() => 0)) > 0;
     showing && loadingAtMs === null && (loadingAtMs = Date.now());
-    !showing && loadingAtMs !== null && (loadingEndMs = Date.now());
+    !showing && loadingAtMs !== null && loadingEndMs === null && (loadingEndMs = Date.now());
     const frame = livePage(page);
     const live = frame ? await frame.locator('h1').first().isVisible().catch(() => false) : false;
     if (live && !showing) {
@@ -133,6 +147,22 @@ export async function seenAfter(page: Page, startedMs: number, ready: Locator = 
 }
 
 const LIVE_FRAME_URL = /\.localhost:\d+\/(?!feega-not-found)/;
+
+const FRAME_WAIT_MS = 60_000;
+const FRAME_POLL_MS = 250;
+
+export async function frameOf(page: Page) {
+  const untilMs = Date.now() + FRAME_WAIT_MS;
+  while (Date.now() < untilMs) {
+    const frame = livePage(page);
+    if (frame) {
+      return frame;
+    }
+    await sleep(FRAME_POLL_MS);
+  }
+
+  throw new Error(`no live page frame in ${FRAME_WAIT_MS / 1000} s, frames: ${page.frames().map((frame) => frame.url()).join(' ')}`);
+}
 
 export const livePage = (page: Page) => page.frames().filter((frame) => frame !== page.mainFrame() && LIVE_FRAME_URL.test(frame.url()))[0];
 
@@ -152,7 +182,7 @@ const EDIT_ATTEMPTS = 3;
 const EDIT_SETTLE_MS = 3000;
 
 async function typeIntoHeading(page: Page, text: string): Promise<void> {
-  const box = await livePage(page).locator('h1').first().boundingBox({ timeout: 30_000 });
+  const box = await (await frameOf(page)).locator('h1').first().boundingBox({ timeout: 30_000 });
   if (!box) {
     throw new Error('the heading of the live page has no box');
   }
@@ -171,7 +201,7 @@ async function typeIntoHeading(page: Page, text: string): Promise<void> {
 export async function editHeading(page: Page, text: string): Promise<void> {
   for (let attempt = 0; attempt < EDIT_ATTEMPTS; attempt++) {
     await typeIntoHeading(page, text).catch(() => undefined);
-    const shown = await livePage(page).locator('h1').first().innerText({ timeout: 5000 }).catch(() => '');
+    const shown = (await livePage(page)?.locator('h1').first().innerText({ timeout: 5000 }).catch(() => '')) ?? '';
     if (shown === text) {
       return;
     }
@@ -185,7 +215,7 @@ const WAITING_FOR_HOST = /waiting for the host to approve/i;
 export type Recoloured = { computed: string; held: boolean };
 
 export async function recolourHeading(page: Page, hex: string): Promise<Recoloured> {
-  const heading = livePage(page).locator('h1').first();
+  const heading = (await frameOf(page)).locator('h1').first();
   const box = await heading.boundingBox({ timeout: 30_000 });
   if (!box) {
     throw new Error('the heading of the live page has no box');

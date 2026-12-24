@@ -2671,3 +2671,9 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## The phone sheet blinks or jumps on a tap
 **Signal:** on the phone the sheet of an element vanishes for about 100 ms on every tap of a value, or slides up again after a touch on its grip, or jumps by a hundred px when a question appears. **Cause:** the sheet was hidden on pointer down, `animation: none` while dragging made the opening animation start over on release, and the question sat in the flow of the sheet. **Move:** run `scripts/cloud-journey/sheet-still.ts`: it reads the sheet at every frame through taps, edits and reloads, and fails if it hides, moves or mounts again. Nothing that comes and goes may take room in the sheet, and an opening animation is never switched off and on.
+
+## The journey rig served an old build for a day
+**Signal:** a journey fails on a defect that the merged code already fixed, and `.vercel/output` is older than the commit (2026-12-24). **Cause:** the rig reused any existing build output. **Move:** the build is stamped with the commit and a hash of the source diff and rebuilt when the stamp differs, the table starts with `served app <stamp>`, and a held port stops the run. Read the stamp before trusting a table.
+
+## `pkill -f` with a pattern that names the script ended the shell that ran it
+**Signal:** a command that stops a process by pattern returns nothing and the rest of the command line never runs (2026-12-24). **Move:** list the pids with `pgrep`, check the command of each, and kill by pid.

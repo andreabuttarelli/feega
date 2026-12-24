@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
 import { Device, editHeading, editorReady, projectPageUrl, shot, visit, watchOpening } from './browser';
 import { startCron } from './cron';
+import { Port, urlOf } from './paths';
 import { removeAllJourneyBoxes } from './machines';
 import { sql } from './person';
 import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
@@ -40,6 +41,17 @@ async function openedEditor(stage: Stage, device: Device) {
   return { ...person, seconds: opening.seconds };
 }
 
+type Notice = { warnInMs: number | null; capStopsAtMs: number | null };
+
+async function noticeOf(page: Page, projectId: string): Promise<Notice> {
+  const reply = await page.request.get(`${urlOf(Port.App)}/api/cloud/sandbox/status?project=${projectId}`).catch(() => null);
+  const body = reply ? ((await reply.json().catch(() => ({}))) as Partial<Notice>) : {};
+
+  return { warnInMs: body.warnInMs ?? null, capStopsAtMs: body.capStopsAtMs ?? null };
+}
+
+const secondsToDeadline = (stage: Stage): number => Number(sql(`select coalesce(extract(epoch from (deadline_at - now())), 0) from cloud_sandboxes where project_id='${stage.projectId}'`) || 0);
+
 export const smallTouches: Step = async (stage) => {
   await resetProject(stage);
   const person = await openedEditor(stage, Device.Desktop);
@@ -47,11 +59,14 @@ export const smallTouches: Step = async (stage) => {
   const states = new Set<string>();
   const banners = new Set<string>();
   let touches = 0;
+  let lowestLeftS = Number.POSITIVE_INFINITY;
   try {
+    await textOfLivePage(stage, person.page);
     const endMs = Date.now() + TOUCH_SPAN_MS;
     while (Date.now() < endMs) {
-      await editHeading(person.page, `Touch ${touches}`).catch(() => fail(`touch ${touches} could not be made in the editor`));
+      await editHeading(person.page, `Touch ${touches}`).catch((error) => fail(`touch ${touches} could not be made in the editor: ${error instanceof Error ? error.message.split('\n')[0] : error}`));
       touches += 1;
+      lowestLeftS = Math.min(lowestLeftS, secondsToDeadline(stage));
       states.add(sandboxOf(stage.projectId)?.state ?? 'missing');
       const banner = await bannerIn(person.page);
       banner && banners.add(banner);
@@ -61,7 +76,7 @@ export const smallTouches: Step = async (stage) => {
     bad.length === 0 || fail(`the machine was ${bad.join(', ')} while the person kept touching it (${touches} touches, ${cron.ticks()} reaper ticks)`);
     banners.size === 0 || fail(`a banner showed while the person was working: ${[...banners].join(', ')}`);
 
-    return { note: `${touches} touches in 12 min, ${cron.ticks()} reaper ticks, machine always running, no banner`, shot: await shot(person.page, 'j08-touches') };
+    return { note: `${touches} touches in 12 min, ${cron.ticks()} reaper ticks, machine always running, no banner, lowest time left before the stop ${Math.round(lowestLeftS)} s`, shot: await shot(person.page, 'j08-touches') };
   } finally {
     await cron.stop();
     await person.close();
@@ -97,17 +112,19 @@ export const idleThenSleep: Step = async (stage) => {
   const states: string[] = [];
   const banners = new Set<string>();
   const startedMs = Date.now();
+  let warnedInMs: number | null = null;
   try {
     while (Date.now() - startedMs < IDLE_LIMIT_MS && sandboxOf(stage.projectId)?.state !== 'stopped') {
       const state = sandboxOf(stage.projectId)?.state ?? 'missing';
       states[states.length - 1] !== state && states.push(state);
+      warnedInMs = (await noticeOf(person.page, stage.projectId)).warnInMs ?? warnedInMs;
       const banner = await bannerIn(person.page);
       banner && banners.add(banner);
       await sleep(POLL_MS);
     }
     const minutes = ((Date.now() - startedMs) / MINUTE_MS).toFixed(1);
     sandboxOf(stage.projectId)?.state === 'stopped' || fail(`still ${sandboxOf(stage.projectId)?.state} after ${minutes} min idle: ${states.join(' > ')}`);
-    states.includes('warning') || fail(`it stopped after ${minutes} min without a warning state: ${states.join(' > ')}`);
+    warnedInMs !== null || fail(`it stopped after ${minutes} min and /status never gave warnInMs: ${states.join(' > ')}`);
     banners.size > 0 || fail(`it stopped but the page never showed a banner (states ${states.join(' > ')})`);
     await person.close();
 
@@ -115,7 +132,7 @@ export const idleThenSleep: Step = async (stage) => {
     const heading = await textOfLivePage(stage, again.page);
     await again.close();
 
-    return { note: `idle ${minutes} min: ${states.join(' > ')}, banner "${[...banners].join('/')}", reopened in ${again.seconds.toFixed(0)} s, heading "${heading}"`, shot: null };
+    return { note: `idle ${minutes} min: ${states.join(' > ')}, warnInMs seen ${warnedInMs}, banner "${[...banners].join('/')}", reopened in ${again.seconds.toFixed(0)} s, heading "${heading}"`, shot: null };
   } finally {
     await cron.stop();
     await person.close().catch(() => undefined);
@@ -161,15 +178,17 @@ export const capReached: Step = async (stage) => {
   const cron = startCron();
   const states: string[] = [];
   const startedMs = Date.now();
+  let capNoticeAtMs: number | null = null;
   try {
     while (Date.now() - startedMs < CAP_LIMIT_MS && sandboxOf(stage.projectId)?.state !== 'stopped') {
       const state = sandboxOf(stage.projectId)?.state ?? 'missing';
       states[states.length - 1] !== state && states.push(state);
+      capNoticeAtMs = (await noticeOf(person.page, stage.projectId)).capStopsAtMs ?? capNoticeAtMs;
       await sleep(POLL_MS);
     }
     const stoppedBy = sandboxOf(stage.projectId)?.state;
     stoppedBy === 'stopped' || fail(`the cap of ${cap.toFixed(4)} USD was never enforced: ${states.join(' > ')} after 25 min`);
-    states.includes('warning') || fail(`the cap stopped the machine with no warning before: ${states.join(' > ')}`);
+    capNoticeAtMs !== null || fail(`the cap stopped the machine and /status never gave capStopsAtMs before: ${states.join(' > ')}`);
 
     const reply = await callProduct(stage, '/api/cloud/sandbox/open', { project: stage.projectId });
     const body = (await reply.json().catch(() => ({}))) as { outcome?: string; why?: string };
@@ -180,7 +199,7 @@ export const capReached: Step = async (stage) => {
     await page.page.getByText(/daily sandbox limit/i).first().waitFor({ timeout: 60_000 }).catch(() => fail('the page does not say the daily limit was reached'));
     await page.close();
 
-    return { note: `warned (${states.join(' > ')}), stopped at the cap, reopen refused with the reason`, shot: null };
+    return { note: `warned (capStopsAtMs ${capNoticeAtMs}, ${states.join(' > ')}), stopped at the cap, reopen refused with the reason`, shot: null };
   } finally {
     await cron.stop();
     await person.close().catch(() => undefined);

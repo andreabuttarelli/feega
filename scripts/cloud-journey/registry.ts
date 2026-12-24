@@ -4,7 +4,10 @@ import { capReached, idleThenSleep, reopenAtZero, restartMidOpen, smallTouches, 
 import { editMatrix } from './steps-edits';
 import { comeBackStopped } from './steps-return';
 import { comeBackStopping } from './steps-stopping';
+import { tryAgainAfterStop } from './steps-retry';
+import { diskBeforeTheFix, firstEditIsSaved, publicStopLeavesNoRefs, removedOnPurpose, rebuildKeepsPrivate, stopWhileFetchingKeepsCopy, stoppedFetchingNoSave } from './steps-saving';
 import { phoneOpen } from './steps-phone';
+import { cutOffWhileEditing, lockedPastStop, phoneSheetStays, saveDelay, saveInCloud, untouchedTabSleeps } from './steps-cloud-back';
 import { joinElsewhere, lostMachine } from './steps-restore';
 import type { Step } from './stage';
 
@@ -30,5 +33,19 @@ export const REGISTRY: Record<number, Step | undefined> = {
   19: comeBackStopped,
   20: comeBackStopping,
   21: lostMachine,
-  22: joinElsewhere
+  22: joinElsewhere,
+  23: tryAgainAfterStop,
+  24: stopWhileFetchingKeepsCopy,
+  25: publicStopLeavesNoRefs,
+  26: firstEditIsSaved,
+  27: stoppedFetchingNoSave,
+  28: diskBeforeTheFix,
+  29: removedOnPurpose,
+  30: rebuildKeepsPrivate,
+  31: lockedPastStop,
+  32: phoneSheetStays,
+  33: saveInCloud,
+  34: saveDelay,
+  35: cutOffWhileEditing,
+  36: untouchedTabSleeps
 };
