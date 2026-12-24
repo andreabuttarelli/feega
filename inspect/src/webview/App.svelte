@@ -431,6 +431,7 @@ import { canvasSurface } from './canvas-surface';
   import type { FilesChange } from './files-change';
   import { adoptCache } from './canvas-cache';
   import { adoptFlowMap, flowMapHooks } from './flow-map-state.svelte';
+  import { flowList } from './flow-list-state.svelte';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
@@ -2616,6 +2617,15 @@ import { canvasSurface } from './canvas-surface';
   const autoReplayOn = $derived(settings?.[SettingKey.AutoReplayFlows] !== false);
   const pictures = pictureFiller({ flows: () => flows.state.flows, replay: flows.fill, ready: () => url !== '' && flows.state.phase === RecordPhase.Idle });
   const missingPictures = $derived(pictures.missing());
+
+  $effect(() => {
+    flowList.rows = flows.state.flows.map((entry) => ({ slug: entry.flow.slug, name: entry.flow.name, mark: flowMarks[entry.flow.slug] ?? FlowMark.None, urls: entry.flow.steps.map((step) => step.url) }));
+    flowList.missing = missingPictures;
+    flowList.record = () => void recordFlow();
+    flowList.find = () => askAiAbout(FLOWS_PROMPT);
+    flowList.agents = () => askAiAbout(AGENT_FLOWS_PROMPT);
+    flowList.fill = () => void pictures.poke();
+  });
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),
     ...flows.state.flows.filter((one) => hostedOrigins([one.flow], hostedHosts).length > 0).map((one) => one.flow.slug)
