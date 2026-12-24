@@ -3,15 +3,13 @@
   import X from '@lucide/svelte/icons/x';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { Decision, pullOf } from '../../../packages/swipe-model/src';
-  import { PictureSide } from '../host/proposals/pictures';
-  import { ToHost } from '../messages';
+    import { ToHost } from '../messages';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
   import { toHost } from './host';
-  import Shot from './swipes/Shot.svelte';
-  import { Face, showFace } from './chat-registry.svelte';
-  import { canUndo, confirm, current, decide, facts, failure, pictures, progress, proposalOf, staleOf, start, undo, unsure, upNext, wantPictures } from './swipes/swipe-deck.svelte';
-  import { lowerTitle } from './swipes/swipe-words';
+  import CardBody from './swipes/CardBody.svelte';
+  import { Shape, wordsOf } from './swipes/card-words';
+  import { canUndo, close, confirm, current, decide, facts, failure, progress, proposalOf, shapeOf, start, undo, unsure, upNext, wantPictures } from './swipes/swipe-deck.svelte';
   import type { FaceProps } from './chat-registry.svelte';
 
   let { def }: FaceProps = $props();
@@ -30,8 +28,7 @@
   const behind = $derived(upNext().slice(0, 2));
   const pull = $derived(pullOf(dx, dy));
   const proposal = $derived(top ? proposalOf(top) : null);
-  const shots = $derived(proposal ? pictures[proposal.id] : undefined);
-  const stale = $derived(top ? staleOf(top) : null);
+  const words = $derived(top ? wordsOf(top, shapeOf(top)) : null);
   const total = $derived(progress());
 
   onMount(start);
@@ -117,8 +114,8 @@
     if (!top) {
       return;
     }
+    close();
     facts.talk(top);
-    showFace(Face.Chat);
   }
 </script>
 
@@ -126,7 +123,7 @@
 
 <div class="face" data-testid="face-swipes" aria-label="Swipes with {def.name}">
   <header>
-    <button type="button" class="back" data-testid="swipes-back" onclick={() => showFace(Face.Chat)}>back to chat</button>
+    <button type="button" class="back" data-testid="swipes-back" onclick={close}>close</button>
     {#if top}<span class="count" data-testid="swipes-progress">{total.done + 1} of {total.total}</span>{/if}
     {#if canUndo()}<button type="button" class="undo" data-testid="swipes-undo" aria-label="Undo" onclick={() => undo()}><Undo2 size={16} />undo</button>{/if}
   </header>
@@ -134,24 +131,18 @@
   {#if top}
     <div class="stage" role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
       {#each [...behind].reverse() as card, index (card.id)}
-        <div class="card peek" style:--depth={behind.length - index} aria-hidden="true"><h3>{lowerTitle(card.title)}</h3></div>
+        <div class="card peek" style:--depth={behind.length - index} aria-hidden="true"><h3>{wordsOf(card).title}</h3></div>
       {/each}
       {#key top.id}
         <article class="card" class:dragged={dragging} style:transform="translate3d({pull.x}px, {pull.y}px, 0) rotate({pull.x * TILT}deg)" data-testid="swipe-card">
-          <h3>{lowerTitle(top.title)}</h3>
-          <p class="why">{top.why}</p>
-          <div class="shots">
-            <Shot picture={shots?.[PictureSide.Before]} label="before" />
-            <Shot picture={shots?.[PictureSide.After]} label="after" />
-          </div>
-          {#if stale}<p class="warn" role="alert" data-testid="swipe-stale">{stale}</p>{/if}
+          <CardBody card={top} big />
           {#if failure()}<p class="warn" role="alert" data-testid="swipe-failure">{failure()}</p>{/if}
-          {#if proposal}
-            <button type="button" class="hold" class:on={showingBefore} data-testid="swipes-hold" onpointerdown={() => hold(true)} onpointerup={() => hold(false)} onpointerleave={() => showingBefore && hold(false)}>hold to see before</button>
+          {#if proposal && words?.shape === Shape.Change}
+            <button type="button" class="hold" class:on={showingBefore} data-testid="swipes-hold" onpointerdown={() => hold(true)} onpointerup={() => hold(false)} onpointerleave={() => showingBefore && hold(false)}>hold to see before on the page</button>
           {/if}
           <div class="actions">
             <button type="button" class="no" aria-label="Refuse" data-testid="swipes-no" onclick={() => choose(Decision.No)}><X size={16} /></button>
-            <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}bring it into your code</button>
+            <button type="button" class="yes" data-testid="swipes-yes" onclick={() => (unsure() ? confirm() : choose(Decision.Yes))}>{unsure() ? 'sure? ' : ''}{words?.yes}</button>
             <button type="button" class="feego" aria-label="Talk to Feego about this" data-testid="swipes-talk" onclick={talk}>
               <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={44} badge={Badge.Hidden} still />
             </button>
@@ -162,7 +153,7 @@
   {:else}
     <div class="end" data-testid="swipes-end">
       <h3>that is all</h3>
-      <button type="button" class="yes" data-testid="swipes-done" onclick={() => showFace(Face.Chat)}>back to chat</button>
+      <button type="button" class="yes" data-testid="swipes-done" onclick={close}>close</button>
     </div>
   {/if}
 </div>
