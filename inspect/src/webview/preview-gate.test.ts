@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { Approver, HOST_WAIT_GAVE_UP, HOST_WAIT_MS, HOST_WAIT_NOTICE, ImpactKind, ToView, type EditAsk, type Impact } from '../messages';
-import { heldOf, hostWait, phoneWords, type Held } from './preview-gate';
+import { afterAnswer, heldOf, hostWait, isElsewhere, lineUp, phoneWords, sourceOfHeld, type Held } from './preview-gate';
 
 const ask: EditAsk = { at: 'src/Hero.svelte:1:1', prop: LiveProp.Color, value: 'blue', css: { color: 'blue' }, cls: { name: 'hero', file: 'src/Hero.css' } };
 const files = [{ path: 'src/Hero.css', line: 1, removed: ['color: red;'], added: ['color: blue;'] }];
@@ -88,5 +88,46 @@ describe('a change that waits for the host', () => {
     time.tick(HOST_WAIT_MS);
 
     expect(log).toEqual([]);
+  });
+});
+
+describe('questions that wait while the user picks something else', () => {
+  const at = (where: string): Held => held({ ask: { ...ask, at: where } });
+
+  it('keeps the first question and lines the second one up behind it', () => {
+    const first = at('src/A.svelte:1:1');
+    const second = at('src/B.svelte:2:2');
+
+    expect(lineUp({ current: first, rest: [] }, second)).toEqual({ current: first, rest: [second] });
+  });
+
+  it('shows the question when nothing is waiting', () => {
+    const only = at('src/A.svelte:1:1');
+
+    expect(lineUp({ current: null, rest: [] }, only)).toEqual({ current: only, rest: [] });
+  });
+
+  it('replaces the question about the same element instead of stacking it', () => {
+    const first = at('src/A.svelte:1:1');
+    const again = { ...at('src/A.svelte:1:1'), reason: 'newer' };
+
+    expect(lineUp({ current: first, rest: [] }, again)).toEqual({ current: again, rest: [] });
+  });
+
+  it('moves to the next question after an answer, and to none after the last', () => {
+    const next = at('src/B.svelte:2:2');
+
+    expect(afterAnswer({ current: at('src/A.svelte:1:1'), rest: [next] })).toEqual({ current: next, rest: [] });
+    expect(afterAnswer({ current: next, rest: [] })).toEqual({ current: null, rest: [] });
+  });
+
+  it('knows a question is about another element than the one picked', () => {
+    expect(isElsewhere(at('src/A.svelte:1:1'), 'src/B.svelte:2:2')).toBe(true);
+    expect(isElsewhere(at('src/A.svelte:1:1'), 'src/A.svelte:1:1')).toBe(false);
+    expect(isElsewhere(at('src/A.svelte:1:1'), null)).toBe(true);
+  });
+
+  it('gets the source of the question to put the page back', () => {
+    expect(sourceOfHeld(at('src/components/Hero.tsx:4:10'))).toEqual({ file: 'src/components/Hero.tsx', line: 4, col: 10 });
   });
 });

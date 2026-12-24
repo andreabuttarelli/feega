@@ -67,3 +67,30 @@ export function hostWait({ set, current, goBack, say }: HostWaitDeps) {
 
   return { start: () => set(giveUp, HOST_WAIT_MS) };
 }
+
+const placeOf = (held: Held): string => ('prop' in held.ask ? held.ask.at : held.ask.usage);
+
+export type HeldLine = { current: Held | null; rest: Held[] };
+
+export function lineUp({ current, rest }: HeldLine, incoming: Held): HeldLine {
+  if (!current) {
+    return { current: incoming, rest };
+  }
+  if (placeOf(current) === placeOf(incoming)) {
+    return { current: incoming, rest };
+  }
+
+  return { current, rest: [...rest.filter((one) => placeOf(one) !== placeOf(incoming)), incoming] };
+}
+
+export const afterAnswer = ({ rest }: HeldLine): HeldLine => ({ current: rest[0] ?? null, rest: rest.slice(1) });
+
+export const isElsewhere = (held: Held, pickedAt: string | null): boolean => placeOf(held) !== pickedAt;
+
+const SOURCE_TEXT = /^(.*):(\d+):(\d+)$/;
+
+export function sourceOfHeld(held: Held): { file: string; line: number; col: number } {
+  const [, file, line, col] = SOURCE_TEXT.exec(placeOf(held))!;
+
+  return { file, line: Number(line), col: Number(col) };
+}
