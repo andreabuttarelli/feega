@@ -1,7 +1,10 @@
 import { el, type View } from '../../../packages/home-ui/src/dom';
 import { canvasSize, drawFeego, gridFor } from '../../../inspect/src/webview/pixel-feego';
 import { abbreviations } from '../../../inspect/src/webview/project-menu';
-import { ICON_CLOUD, ICON_FOLDER_OPEN, ICON_NEW, LOGO_FEEGA, LOGO_FIGMA, LOGO_PENPOT } from './launch-icons';
+import { ICON_CLOUD, ICON_FOLDER_OPEN, ICON_NEW, ICON_USER, LOGO_FEEGA, LOGO_FIGMA, LOGO_PENPOT } from './launch-icons';
+import { ACTIONS, candidatesOf, type ActionPorts } from './launch-actions';
+import { agentBrief, parseAgentReply } from './agent-reply';
+import { ActionId, matchIntent, type Step } from './intent';
 import { Source } from '../../../packages/home-ui/src/new-project/model';
 import { NodeStatus, type RecentInfo, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
@@ -26,6 +29,8 @@ export type LaunchPorts = {
   checkNode: () => void;
   queueAsk: (tab: string, text: string) => void;
   forget: (dir: string) => void;
+  act: ActionPorts;
+  askAgent?: (text: string, brief: ReturnType<typeof agentBrief>) => Promise<string | null>;
   switchTab: (tab: string) => void;
   signOut: () => void;
   newProduct: (text: string) => void;
@@ -91,7 +96,7 @@ const actionRow = (kind: 'new' | 'open', icon: string, name: string, line: strin
 const chip = (logo: string, name: string, on: () => void) => el('button', { class: 'chip', on }, el('span', { class: 'logo', html: logo }), el('span', { text: name }));
 
 const designChips = (ports: LaunchPorts) =>
-  el('div', { class: 'design' }, el('span', { class: 'label', text: 'bring in a design' }), el('div', { class: 'chips' }, chip(LOGO_FIGMA, 'figma', () => ports.importDesign(Source.Figma)), chip(LOGO_PENPOT, 'penpot', () => ports.importDesign(Source.Penpot))));
+  el('div', { class: 'design' }, el('span', { class: 'label', text: 'bring in a design' }), el('div', { class: 'chips' }, chip(LOGO_FIGMA, 'Figma', () => ports.importDesign(Source.Figma)), chip(LOGO_PENPOT, 'Penpot', () => ports.importDesign(Source.Penpot))));
 
 const forgetMenu = (event: MouseEvent, dir: string, ports: LaunchPorts) => {
   event.preventDefault();
@@ -149,15 +154,57 @@ const rail = (state: ShellState, ports: LaunchPorts) => {
         })
       : [];
   const add = state.tabs.length >= MANY_FROM ? [el('button', { class: 'add', text: '+', title: 'open a folder', on: ports.pickFolder })] : [];
-  const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'sign in', text: state.email ? state.email[0].toUpperCase() : '', on: () => (state.email ? ports.signOut() : ports.signIn()) });
+  const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'sign in', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: () => (state.email ? ports.signOut() : ports.signIn()) });
 
   return el('nav', { class: 'launch-rail' }, el('div', { class: 'logo', html: LOGO_FEEGA }), el('div', { class: 'tiles' }, ...tiles, ...add), face);
+};
+
+const say = (log: HTMLElement, text: string) => {
+  const line: Line = { from: 'feego', text };
+  thread.push(line);
+  log.append(bubble(line));
+};
+
+const run = (log: HTMLElement, ports: LaunchPorts, step: Step) => {
+  say(log, ACTIONS[step.action].line(step));
+  ACTIONS[step.action].run(ports.act, step);
+};
+
+const pickRows = (log: HTMLElement, ports: LaunchPorts, steps: Step[]) => {
+  const rows = steps.map((step) => el('button', { class: 'row pick', on: () => run(log, ports, step) }, el('span', { class: 'ico', html: ICON_FOLDER_OPEN }), el('span', { class: 'name', text: step.label })));
+  log.append(el('div', { class: 'recents' }, ...rows));
+};
+
+const converse = async (state: ShellState, ports: LaunchPorts, text: string, log: HTMLElement) => {
+  const candidates = candidatesOf(state);
+  const outcome = matchIntent(text, candidates);
+  if (outcome.kind === 'do') {
+    run(log, ports, outcome.step);
+    return;
+  }
+  if (outcome.kind === 'pick') {
+    say(log, 'which one?');
+    pickRows(log, ports, outcome.steps);
+    return;
+  }
+  const raw = ports.askAgent ? await ports.askAgent(text, agentBrief(candidates)) : null;
+  const reply = raw ? parseAgentReply(raw, candidates) : null;
+  if (reply?.kind === 'do') {
+    run(log, ports, reply.step);
+    return;
+  }
+  if (reply?.kind === 'say') {
+    say(log, reply.text);
+    return;
+  }
+  say(log, 'no agent is connected to answer that. pick a project instead.');
+  pickRows(log, ports, candidates.slice(0, RECENTS_SHOWN).map((one) => ({ action: ActionId.OpenProject, arg: one.key, label: one.name, follow: '' })));
 };
 
 const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situation, ports: LaunchPorts): HTMLElement[] => {
   const name = tab?.name ?? state.resuming ?? '';
   if (situation === Situation.Opening) {
-    return [el('div', { class: 'bubble feego', text: `opening ${name}. you can write to me meanwhile, i will pass it on once it is open.` })];
+    return [el('div', { class: 'bubble feego', text: `opening ${name}. you can write to me meanwhile, I will pass it on once it is open.` })];
   }
   if (situation === Situation.Failed) {
     return [
@@ -166,10 +213,10 @@ const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situati
     ];
   }
   if (situation === Situation.NoNode) {
-    return [el('div', { class: 'bubble feego', text: state.node.message || 'feega needs node.js to run your project.' }), el('div', { class: 'choices' }, choice('install node.js', ports.installNode), choice('check again', ports.checkNode))];
+    return [el('div', { class: 'bubble feego', text: state.node.message || 'Feega needs Node.js to run your project.' }), el('div', { class: 'choices' }, choice('install Node.js', ports.installNode), choice('check again', ports.checkNode))];
   }
   if (situation === Situation.Checking) {
-    return [el('div', { class: 'bubble feego', text: 'one moment, checking that node.js is here.' })];
+    return [el('div', { class: 'bubble feego', text: 'one moment, checking that Node.js is here.' })];
   }
   const lines: HTMLElement[] = [];
   const actions = [];
@@ -223,7 +270,7 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
       flush(state, ports);
       const log = el('div', { class: 'launch-log' }, ...thread.map(bubble));
       const input = el('input', {}) as HTMLInputElement;
-      input.placeholder = situation === Situation.Opening ? `write to feego while ${tab?.name ?? state.resuming ?? 'it'} opens` : 'ask feego';
+      input.placeholder = situation === Situation.Opening ? `write to Feego while ${tab?.name ?? state.resuming ?? 'it'} opens` : 'ask Feego';
       input.setAttribute('aria-label', 'Write to Feego');
       const send = () => {
         const text = input.value.trim();
@@ -235,16 +282,16 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
         log.append(bubble({ from: 'you', text }));
         if (situation === Situation.Opening) {
           tab ? ports.queueAsk(tab.id, text) : held.push(text);
-          const reply: Line = { from: 'feego', text: 'got it. it will be in my chat when the project is open.' };
+          const reply: Line = { from: 'feego', text: 'got it. It will be in my chat when the project is open.' };
           thread.push(reply);
           log.append(bubble(reply));
           return;
         }
-        if (situation === Situation.Idle && state.newApp) {
-          ports.newProduct(text);
+        if (situation === Situation.Idle) {
+          void converse(state, ports, text, log);
           return;
         }
-        const reply: Line = { from: 'feego', text: 'pick a project first, then i can work on it.' };
+        const reply: Line = { from: 'feego', text: 'pick a project first, then I can work on it.' };
         thread.push(reply);
         log.append(bubble(reply));
       };
@@ -252,7 +299,7 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
       input.addEventListener('input', () => arrow.classList.toggle('ready', input.value.trim().length > 0));
       const form = el('form', { class: 'launch-composer' }, el('span', { class: 'face' }), input, arrow);
       form.addEventListener('submit', (event) => (event.preventDefault(), send()));
-      const header = el('div', { class: 'launch-head' }, el('span', { class: 'launch-name', text: situation === Situation.Idle ? ASK : titleOf(state, tab, situation) || 'feega' }));
+      const header = el('div', { class: 'launch-head' }, el('span', { class: 'launch-name', text: situation === Situation.Idle ? ASK : titleOf(state, tab, situation) || 'Feega' }));
       const chat = el('section', { class: 'launch-chat' }, header, el('div', { class: 'launch-scroll' }, ...sayings(state, tab, situation, ports), log), form);
       const top = el('div', { class: 'launch-top' });
 

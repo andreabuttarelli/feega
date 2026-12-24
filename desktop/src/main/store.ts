@@ -7,13 +7,13 @@ const MAX_RECENTS = 12;
 
 export type Recent = { dir: string; at: number };
 
-export type Settings = LastSession & { recents: Recent[]; skipped: boolean; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean };
+export type Settings = LastSession & { sessionSaved: boolean; recents: Recent[]; skipped: boolean; preferences: Preferences; createdProject: boolean; inviteDismissed: boolean };
 
 export const AUTO_PORT = 0;
 
 const DEFAULT_PREFERENCES: Preferences = { editorPort: AUTO_PORT, reopenOnLaunch: true, automaticUpdates: true, cloud: false };
 
-const EMPTY: Settings = { recents: [], skipped: false, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false };
+const EMPTY: Settings = { sessionSaved: false, recents: [], skipped: false, openDirs: [], activeDir: null, preferences: DEFAULT_PREFERENCES, createdProject: false, inviteDismissed: false };
 
 export const inviteWanted = (settings: Settings, email: string | null): boolean => settings.createdProject && !settings.inviteDismissed && email === null;
 
@@ -48,7 +48,7 @@ export function settingsStore(userData: string) {
     unskip: () => save({ ...current, skipped: false }),
     created: () => save({ ...current, createdProject: true }),
     dismissInvite: () => save({ ...current, inviteDismissed: true }),
-    remember: (openDirs: string[], activeDir: string | null) => save({ ...current, openDirs, activeDir }),
+    remember: (openDirs: string[], activeDir: string | null) => save({ ...current, openDirs, activeDir, sessionSaved: true }),
     prefer: (change: Partial<Preferences>) => save({ ...current, preferences: { ...current.preferences, ...change } })
   };
 }

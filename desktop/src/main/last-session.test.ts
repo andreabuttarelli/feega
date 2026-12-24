@@ -15,4 +15,13 @@ describe('reopening the last session', () => {
   it('opens nothing when no tab was open', () => {
     expect(reopenPlan({ openDirs: [], activeDir: null }, exists)).toEqual({ dirs: [], active: null });
   });
+
+  it('reopens the most recent folder when no session was ever saved', () => {
+    const exists = (dir: string) => dir !== '/gone';
+    expect(reopenPlan({ openDirs: [], activeDir: null, recents: [{ dir: '/gone' }, { dir: '/b' }] }, exists)).toEqual({ dirs: ['/b'], active: '/b' });
+  });
+
+  it('stays empty when the person closed everything', () => {
+    expect(reopenPlan({ openDirs: [], activeDir: null, sessionSaved: true, recents: [{ dir: '/b' }] }, () => true)).toEqual({ dirs: [], active: null });
+  });
 });

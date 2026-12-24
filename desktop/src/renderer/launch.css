@@ -205,7 +205,7 @@ html.chat-frame #main.with-strip {
   flex: none;
   align-items: center;
   gap: 10px;
-  margin: 0 18px 18px;
+  margin: 0 22px 18px;
   padding: 9px;
   border-radius: 24px;
   background: #1c1c1c;
@@ -411,7 +411,12 @@ html.chat-frame #main.with-strip {
 
 .launch-rail .me.quiet {
   background: none;
-  border: 1.5px solid #6b675f;
+  color: #6b675f;
+}
+
+.launch-rail .me svg {
+  width: 22px;
+  height: 22px;
 }
 
 .launch .ask {

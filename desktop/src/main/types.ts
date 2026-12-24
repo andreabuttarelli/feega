@@ -119,6 +119,7 @@ export enum Channel {
   TakeAsks = 'take-asks',
   QueueAsk = 'queue-ask',
   ForgetRecent = 'forget-recent',
+  CloneRepo = 'clone-repo',
   ShowRoute = 'show-route',
   NewAppSwitch = 'new-app-switch'
 }

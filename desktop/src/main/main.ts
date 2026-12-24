@@ -40,6 +40,7 @@ import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
 import { chatLayoutOn, deskState } from './desk';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { cloneRepo } from './clone';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
 import { firstLaunchWanted } from './first-project';
@@ -147,6 +148,7 @@ app.whenReady().then(() => {
   let newAppOn = false;
   const summaries = new Map<string, DeskSummary>();
   const queuedAsks = new Map<string, string[]>();
+  const followsByDir = new Map<string, string[]>();
   const chatNow = () => chatLayoutOn({ editor: editor.get() });
   const resumePlan = settings.get().preferences.reopenOnLaunch && chatNow() ? reopenPlan(settings.get(), existsSync) : null;
   const resumingName = resumePlan?.active ? basename(resumePlan.active) : null;
@@ -508,10 +510,16 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(Channel.TakeAsks, (event) => {
     const id = tabs.tabOf(event.sender);
-    const asks = (id && queuedAsks.get(id)) || [];
+    const dir = tabs.list().find((info) => info.id === id)?.dir ?? '';
+    const asks = [...((id && queuedAsks.get(id)) || []), ...(followsByDir.get(dir) ?? [])];
     id && queuedAsks.delete(id);
+    followsByDir.delete(dir);
 
     return asks;
+  });
+  ipcMain.handle(Channel.CloneRepo, async (_event, url: string) => {
+    const cloned = await cloneRepo(url, app.getPath('documents'), (args) => new Promise<void>((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))), existsSync);
+    cloned.ok && openDir(cloned.dir);
   });
   ipcMain.handle(Channel.ForgetRecent, (_event, dir: string) => {
     settings.forget(dir);
@@ -546,7 +554,10 @@ app.whenReady().then(() => {
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace'))
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
-  ipcMain.handle(Channel.OpenDir, (_event, dir: string) => openDir(dir));
+  ipcMain.handle(Channel.OpenDir, (_event, dir: string, follow = '') => {
+    follow && followsByDir.set(dir, [...(followsByDir.get(dir) ?? []), follow]);
+    openDir(dir);
+  });
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
   ipcMain.on(Channel.Immersive, (_event, on: boolean) => tabs.immersive(on));

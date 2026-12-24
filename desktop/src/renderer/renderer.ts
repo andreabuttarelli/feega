@@ -44,7 +44,7 @@ type Bridge = {
   refreshProjects: () => Promise<void>;
   openInBrowser: (projectId: string) => Promise<void>;
   cloneProject: (projectId: string) => Promise<void>;
-  openDir: (dir: string) => Promise<void>;
+  openDir: (dir: string, follow?: string) => Promise<void>;
   closeTab: (id: string) => Promise<void>;
   retryTab: (id: string) => Promise<void>;
   activate: (id: string | null) => Promise<void>;
@@ -73,6 +73,7 @@ type Bridge = {
   copy: (text: string) => Promise<void>;
   newProject?: HostBridge;
   queueAsk: (id: string, text: string) => Promise<void>;
+  cloneRepo: (url: string) => Promise<void>;
   forgetRecent: (dir: string) => Promise<void>;
   newAppSwitch: (on: boolean) => void;
   onRoute: (listener: (route: string) => void) => void;
@@ -723,6 +724,27 @@ const launchPorts: LaunchPorts = {
   checkNode: () => void bridge.checkNode(),
   queueAsk: (tab, text) => void bridge.queueAsk(tab, text),
   forget: (dir) => void bridge.forgetRecent(dir),
+  act: {
+    pickFolder: () => void bridge.pickFolder(),
+    openDir: (dir, follow) => void bridge.openDir(dir, follow),
+    switchTab: (tab, follow) => {
+      follow && void bridge.queueAsk(tab, follow);
+      void bridge.activate(tab);
+    },
+    newProduct: (idea) => {
+      flowOf(lastState!).start(idea);
+      showRoute(Route.NewProject);
+    },
+    importDesign: (source, link) => {
+      flowOf(lastState!).pick(source, link);
+      showRoute(Route.NewProject);
+    },
+    clone: (url) => void bridge.cloneRepo(url),
+    settings: () => showRoute(Route.Settings),
+    signIn: () => void bridge.signIn(),
+    checkUpdates: () => void bridge.checkUpdates(),
+    cloud: () => void bridge.openLink(Link.Studios)
+  },
   switchTab: (tab) => void bridge.activate(tab),
   signOut: () => void bridge.signOut(),
   newProduct: (text) => {
