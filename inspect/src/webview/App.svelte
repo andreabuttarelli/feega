@@ -444,6 +444,7 @@ import { canvasSurface } from './canvas-surface';
   import { adoptCache } from './canvas-cache';
   import { adoptFlowMap, flowMapHooks } from './flow-map-state.svelte';
   import { flowList } from './flow-list-state.svelte';
+  import { holdOpen, closeAllPanels } from './open-panels';
   import { studio } from './studio-state.svelte';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import AddWebPage from './AddWebPage.svelte';
@@ -1926,6 +1927,20 @@ import { canvasSurface } from './canvas-surface';
   let previewChoice = $state<PreviewChoice>({});
   let cmsLeftClosed = $state(false);
   let inviteOpen = $state(false);
+  let moreOpen = $state(false);
+
+  $effect(() => {
+    if (!moreOpen) {
+      return;
+    }
+
+    return holdOpen({ close: () => (moreOpen = false) });
+  });
+
+  $effect(() => {
+    void [sideTab, workTab, project, shownRoute];
+    closeAllPanels();
+  });
 
   $effect(() => {
     if (chatLayout && project) {
@@ -6519,7 +6534,7 @@ import { canvasSurface } from './canvas-surface';
 </script>
 
 {#snippet moreMenu(side: 'top' | 'bottom')}
-      <DropdownMenu.Root>
+      <DropdownMenu.Root bind:open={moreOpen}>
         <DropdownMenu.Trigger class={`more-toggle${motionOn || !warningsOn || logs.open ? " on" : ""}`} title="More" aria-label="More" data-testid="more-toggle">
           <Ellipsis size={13} />
           {#if logs.unseen}<span class="badge" data-testid="logs-badge">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}
@@ -6565,7 +6580,7 @@ import { canvasSurface } from './canvas-surface';
 
 <CloudSaveBar onheight={(px) => (cloudBarPx = px)} onopen={openTab} />
 {#snippet sharePanelRow()}
-  {#if canShare(account)}<SharePanel {...sharePanel} />{/if}
+  {#if canShare(account)}<SharePanel testid={null} {...sharePanel} />{/if}
 {/snippet}
 
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdOpen } from './open-panels';
   import { pending } from './pending';
   import { DropdownMenu } from 'bits-ui';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -25,6 +26,16 @@
   const cloudRows = $derived(cloud ? cloudRowsOf(cloud) : []);
   const githubRow = $derived(githubRowOf(github));
   const groups = groupedSettings();
+  let open = $state(false);
+
+  $effect(() => {
+    if (!open) {
+      return;
+    }
+
+    return holdOpen({ close: () => (open = false) });
+  });
+
   const typing = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') {
       e.stopPropagation();
@@ -40,7 +51,7 @@
 {/snippet}
 
 <div class="menu">
-  <DropdownMenu.Root>
+  <DropdownMenu.Root bind:open>
     <DropdownMenu.Trigger class="mark" aria-label="Feega menu" data-testid="feega-menu">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#ff5a1f" /><circle cx="11" cy="5" r="3.2" fill="#ff8a3d" /><circle cx="5" cy="11" r="3.2" fill="#ff8a3d" /><circle cx="11" cy="11" r="3.2" fill="#ff5a1f" /></svg>
       {#if notes?.update || notes?.whatsNew}<span class="news-dot" data-testid="menu-news-dot"></span>{/if}
