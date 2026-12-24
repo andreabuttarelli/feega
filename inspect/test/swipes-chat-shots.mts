@@ -42,7 +42,7 @@ const panel = await openPanel(root, DARK, undefined, { env: () => ({ path: ['/bi
 const { page } = panel;
 page.setDefaultTimeout(30_000);
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('console', m.type(), m.text().slice(0, 300)));
-page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 300)));
+page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 120), (e.stack ?? '').split('\n').slice(0, 8).join(' | ').slice(0, 900)));
 await page.setViewportSize({ width: 1440, height: 900 });
 
 await page.locator('[data-testid=chat-proposal]').waitFor({ timeout: 40_000 }).catch(async () => { await page.screenshot({ path: '/private/tmp/claude-501/fail.png' }); console.log('probe', await page.evaluate(() => ({ col: !!document.querySelector('[data-testid=chat-column]'), who: !!document.querySelector('[data-testid=who-working]'), shell: document.querySelector('.shell')?.className, rail: !!document.querySelector('[data-testid=agent-rail]') }))); throw new Error('no card'); });
