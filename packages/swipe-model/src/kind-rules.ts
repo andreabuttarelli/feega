@@ -4,7 +4,8 @@ export enum CardKind {
   AgentWork = 'agent-work',
   Problem = 'problem',
   Outside = 'outside',
-  Offer = 'offer'
+  Offer = 'offer',
+  Choice = 'choice'
 }
 
 export enum Tier {
@@ -33,6 +34,7 @@ export const KIND_RULES: Record<CardKind, KindRule> = {
   [CardKind.Outside]: { tier: Tier.Waiting, risk: Risk.LeavesComputer, groupable: false, yesUndoable: false, noUndoable: true },
   [CardKind.AgentWork]: { tier: Tier.Waiting, risk: Risk.Safe, groupable: true, yesUndoable: false, noUndoable: false },
   [CardKind.ContentChange]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: true, noUndoable: true },
+  [CardKind.Choice]: { tier: Tier.Waiting, risk: Risk.Safe, groupable: false, yesUndoable: false, noUndoable: true },
   [CardKind.Offer]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: false, noUndoable: false },
   [CardKind.PageChange]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: true, noUndoable: true }
 };

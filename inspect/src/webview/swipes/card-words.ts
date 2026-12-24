@@ -17,6 +17,7 @@ export const PRESENTATION: Record<CardKind, Presentation> = {
   [CardKind.AgentWork]: { shape: Shape.Change, yes: () => 'bring it into your code' },
   [CardKind.Problem]: { shape: Shape.Problem, yes: () => 'fix it' },
   [CardKind.Offer]: { shape: Shape.Question, yes: (card) => card.yesLabel.toLowerCase() },
+  [CardKind.Choice]: { shape: Shape.Message, yes: () => 'this one' },
   [CardKind.Outside]: { shape: Shape.Message, yes: (card) => card.yesLabel.toLowerCase() }
 };
 
@@ -50,12 +51,13 @@ const routeOfProblem = (card: DeckCard): string | null => {
 
 const countWords = (count: number, found: string): string => (ERROR_WORD.test(found) ? (count === 1 ? 'has an error' : `has ${count} errors`) : count === 1 ? 'has something to look at' : `has ${count} things to look at`);
 
-const changeLine = (card: DeckCard, shape?: ProposalShape): string => {
+const changeLine = (card: DeckCard): string => {
   const preview = card.preview;
-  const where = preview.kind === CardKind.PageChange ? pageName(preview.route) : 'your project';
-  const lines = shape ? [shape.added ? `${shape.added} added` : '', shape.removed ? `${shape.removed} removed` : ''].filter(Boolean).join(', ') : '';
+  if (preview.kind === CardKind.PageChange) {
+    return `Looks different on ${pageName(preview.route)}.`;
+  }
 
-  return lines ? `Changes ${where}: ${lines}.` : `Changes ${where}.`;
+  return preview.kind === CardKind.AgentWork ? preview.summary : 'Changes what your visitors read.';
 };
 
 const problemWords = (card: DeckCard): Pick<Words, 'title' | 'line'> => {
@@ -66,15 +68,17 @@ const problemWords = (card: DeckCard): Pick<Words, 'title' | 'line'> => {
   return { title, line: PROBLEM_LINES[broke.toLowerCase()] ?? (broke && broke !== card.title ? broke : NOTHING_NOTICED) };
 };
 
-const questionWords = (card: DeckCard): Pick<Words, 'title' | 'line' | 'findings'> => {
+const FIX_IT = 'fix it';
+
+const questionWords = (card: DeckCard): Pick<Words, 'shape' | 'yes' | 'title' | 'line' | 'findings'> => {
   const text = withoutCost(card.preview.kind === CardKind.Offer ? card.preview.summary || card.title : card.title);
   const found = FOUND.exec(text);
   const findings = card.preview.kind === CardKind.Offer ? card.preview.findings.map(withoutCost) : [];
   if (!found) {
-    return { title: lowerTitle(text), line: '', findings };
+    return { shape: Shape.Question, yes: card.yesLabel.toLowerCase(), title: lowerTitle(text), line: '', findings };
   }
 
-  return { title: `${pageName(found[2])} ${countWords(Number(found[1]), found[3])}`, line: PROBLEM_LINES[found[3].toLowerCase()] ?? 'Do you want Feego to fix it?', findings: [] };
+  return { shape: Shape.Problem, yes: FIX_IT, title: `${pageName(found[2])} ${countWords(Number(found[1]), found[3])}`, line: PROBLEM_LINES[found[3].toLowerCase()] ?? 'Do you want Feego to fix it?', findings: [] };
 };
 
 export function wordsOf(card: DeckCard, shape?: ProposalShape): Words {
@@ -85,10 +89,10 @@ export function wordsOf(card: DeckCard, shape?: ProposalShape): Words {
     return { ...base, ...problemWords(card), findings: [] };
   }
   if (kind === Shape.Question) {
-    return { ...base, ...questionWords(card) };
+    return { ...questionWords(card) };
   }
   if (kind === Shape.Change) {
-    return { ...base, title: lowerTitle(card.title), line: changeLine(card, shape), findings: [] };
+    return { ...base, title: lowerTitle(card.title), line: changeLine(card), findings: [] };
   }
 
   return { ...base, title: lowerTitle(card.title), line: card.why, findings: [] };
