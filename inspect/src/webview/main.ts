@@ -14,4 +14,7 @@ watchErrors(toHost);
 
 const clientMode = new URLSearchParams(location.search).has(CONTENT_MODE);
 
-mount(clientMode ? ContentApp : App, { target: document.getElementById('app')! });
+const target = document.getElementById('app')!;
+
+target.replaceChildren();
+mount(clientMode ? ContentApp : App, { target });

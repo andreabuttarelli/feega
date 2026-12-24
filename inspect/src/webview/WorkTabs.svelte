@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Boxes from '@lucide/svelte/icons/boxes';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -34,6 +35,7 @@
     cansplit: (tab: Tab) => boolean;
     onsplit: (id: string) => void;
     onwide: () => void;
+    onadd: () => void;
     onback?: () => void;
     onforward?: () => void;
     onreload?: () => void;
@@ -41,7 +43,7 @@
     canforward?: boolean;
   };
 
-  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
+  let { tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
 
@@ -81,14 +83,6 @@
     return (slugList?.items ?? []).filter((one) => !needle || one.label.toLowerCase().includes(needle));
   });
 
-  $effect(() => {
-    if (!menu && !slugFor && !context) {
-      return;
-    }
-
-    return holdOpen({ close, back: () => (menu && kind !== null ? ((kind = null), true) : false) });
-  });
-
   function close() {
     menu = false;
     kind = null;
@@ -122,10 +116,6 @@
 
   function keys(event: KeyboardEvent) {
     const meta = event.metaKey || event.ctrlKey;
-    if (event.key === 'Escape') {
-      close();
-      return;
-    }
     if (meta && !event.shiftKey && event.key.toLowerCase() === 't') {
       event.preventDefault();
       close();
@@ -143,10 +133,22 @@
     }
   }
 
-  function outside(event: PointerEvent) {
-    const inside = (event.target as HTMLElement).closest('[data-testid=tab-menu], [data-testid=tab-plus], [data-testid=slug-menu], [data-testid=slug-arrow], [data-testid=tab-context]');
-    !inside && close();
-  }
+  let menuEl = $state<HTMLElement | null>(null);
+  let slugEl = $state<HTMLElement | null>(null);
+  let ctxEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!menu && !slugFor && !context) {
+      return;
+    }
+
+    return holdOpen({
+      close,
+      back: () => (kind !== null ? ((kind = null), true) : false),
+      inside: () => menuEl ?? slugEl ?? ctxEl,
+      ignore: () => [...document.querySelectorAll('[data-testid=tab-plus], [data-testid=slug-arrow]')]
+    });
+  });
 
   function aux(event: MouseEvent, id: string) {
     if (event.button === MIDDLE) {
@@ -162,7 +164,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onpointerdown={outside} />
+<svelte:window onkeydown={keys} />
 
 <div class="bar" data-testid="tab-bar">
   <div class="wt-strip" role="group" aria-label="Open views">
@@ -205,7 +207,7 @@
   <div class="plus">
     <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>
     {#if menu}
-      <div class="menu" data-testid="tab-menu">
+      <div class="menu" data-testid="tab-menu" bind:this={menuEl}>
         {#if kind === null}
           <!-- svelte-ignore a11y_autofocus -->
           <input class="find" placeholder="Search everything" autofocus bind:value={query} data-testid="tab-search-all" />
@@ -218,6 +220,7 @@
               {#if found.length === 0}<p class="none">Nothing found</p>{/if}
             </div>
           {:else}
+            <button type="button" class="row" data-testid="tab-add" onclick={() => (onadd(), close())}><Boxes size={15} />add</button>
             {#each kinds as one (one)}
               {@const Icon = TABS[one].icon}
               <button type="button" class="row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
@@ -250,7 +253,7 @@
   </button>
 
   {#if slugTab && slugList}
-    <div class="menu slug" data-testid="slug-menu">
+    <div class="menu slug" data-testid="slug-menu" bind:this={slugEl}>
       <!-- svelte-ignore a11y_autofocus -->
       <input class="find" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
       <div class="list">
@@ -269,7 +272,7 @@
 
   {#if context}
     {@const target = tabs.find((tab) => tab.id === context!.id)}
-    <div class="menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context">
+    <div class="menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context" bind:this={ctxEl}>
       {#if onback}<button type="button" class="row" data-testid="ctx-back" disabled={!canback} onclick={() => (onback?.(), close())}>back</button>{/if}
       {#if onforward}<button type="button" class="row" data-testid="ctx-forward" disabled={!canforward} onclick={() => (onforward?.(), close())}>forward</button>{/if}
       {#if onreload}<button type="button" class="row" data-testid="ctx-reload" onclick={() => (onreload?.(), close())}>reload</button>{/if}

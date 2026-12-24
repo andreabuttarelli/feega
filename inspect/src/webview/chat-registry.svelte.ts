@@ -6,16 +6,15 @@ import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
 import FlowMapTab from './FlowMapTab.svelte';
+import DesignsTab from './DesignsTab.svelte';
 import Frame from '@lucide/svelte/icons/frame';
 import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
 import { SwitchMode } from './editor-mode';
-import Boxes from '@lucide/svelte/icons/boxes';
 import Database from '@lucide/svelte/icons/database';
 import File from '@lucide/svelte/icons/file';
 import GitCompare from '@lucide/svelte/icons/git-compare';
-import Library from '@lucide/svelte/icons/library';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import Newspaper from '@lucide/svelte/icons/newspaper';
 import Palette from '@lucide/svelte/icons/palette';
@@ -51,16 +50,14 @@ export const showFace = (face: Face) => {
 export type TabKind = { label: string; icon: Component<{ size?: number }>; mode: SwitchMode | null; view: Component | null };
 
 export const TABS: Record<SideTab, TabKind> = {
-  [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Designs, view: null },
+  [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Designs, view: DesignsTab },
   [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
   [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
-  [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab },
-  [SideTab.Components]: { label: 'components', icon: Boxes, mode: SwitchMode.Design, view: null },
-  [SideTab.Library]: { label: 'library', icon: Library, mode: SwitchMode.Design, view: null }
+  [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab }
 };
 
 export { askFromApp as FEEGO_CAN_ASK_FROM_THE_APP } from './feego-asks.svelte';

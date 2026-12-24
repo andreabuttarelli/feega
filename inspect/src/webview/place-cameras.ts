@@ -1,4 +1,4 @@
-import { camera } from './camera-policy.svelte';
+import { camera, template } from './camera-policy.svelte';
 import type { CanvasView, Viewport } from './canvas-view';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -20,7 +20,7 @@ export function placeCameras() {
         return;
       }
       page = { route, view };
-      byRoute.set(route, view);
+      view && byRoute.set(template.of(route), view);
     },
 
     entered(route: string | null, from: string | null): CanvasView | null {
@@ -29,7 +29,7 @@ export function placeCameras() {
       }
 
       if (camera.steady) {
-        return byRoute.get(route) ?? null;
+        return byRoute.get(template.of(route)) ?? null;
       }
 
       return from === null && page?.route === route ? page.view : null;

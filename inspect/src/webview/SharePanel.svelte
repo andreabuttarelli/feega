@@ -430,7 +430,7 @@
     width: 320px;
     max-height: calc(100vh - 64px);
     overflow-y: auto;
-    padding: 12px;
+    padding: 10px;
     border-radius: 28px;
     background: #1c1c1c;
     box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
@@ -441,14 +441,14 @@
     inset: auto 0 0 0;
     width: auto;
     max-height: 88vh;
-    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    padding: 10px 10px max(10px, env(safe-area-inset-bottom));
     border-radius: 28px 28px 0 0;
   }
 
   section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
 
   .main-page {
@@ -573,12 +573,13 @@
   .under .line {
     flex: 1;
     padding-right: 0;
-    font-size: 14px;
+    font-size: 13px;
+    white-space: nowrap;
   }
 
   .quiet {
     flex: none;
-    height: 32px;
+    height: 28px;
     padding: 0 10px;
     border: 0;
     border-radius: 16px;
@@ -595,9 +596,9 @@
   }
 
   .main {
-    height: 44px;
+    height: 42px;
     border: 0;
-    border-radius: 22px;
+    border-radius: 21px;
     background: var(--ui-orange);
     color: #fff;
     font: inherit;
@@ -625,10 +626,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 48px;
+    height: 44px;
     padding: 0 8px;
     border: 0;
-    border-radius: 24px;
+    border-radius: 22px;
     background: none;
     color: var(--ui-text);
     font: inherit;

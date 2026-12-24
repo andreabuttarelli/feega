@@ -1,4 +1,6 @@
-export type PanelAssets = { script: string; style: string; cspSource: string; nonce: string; theme?: PanelTheme };
+import { LayoutChoice } from '../settings';
+
+export type PanelAssets = { script: string; style: string; cspSource: string; nonce: string; theme?: PanelTheme; layout?: LayoutChoice };
 
 export type PanelTheme = { bodyClass: string; variables: Record<string, string> };
 
@@ -12,7 +14,13 @@ const LOCAL_SOCKETS = 'ws://localhost:* ws://127.0.0.1:*';
 const themeStyle = (theme?: PanelTheme) =>
   theme ? `<style>:root{${Object.entries(theme.variables).map(([name, value]) => `${name}:${value}`).join(';')}}</style>\n` : '';
 
-export function panelHtml({ script, style, cspSource, nonce, theme }: PanelAssets): string {
+const BOOT_STYLE = `<style>html[data-layout=chat],html[data-layout=chat] body{margin:0;background:#0e0e0e}#boot-shell{display:grid;grid-template-columns:560px minmax(0,1fr);gap:12px;box-sizing:border-box;height:100vh;padding:12px}#boot-shell .boot-chat{border-radius:22px;background:#1c1c1c}#boot-shell .boot-view{display:grid;place-items:center;border-radius:22px;background:#161616}#boot-shell .boot-dot{width:14px;height:14px;border-radius:50%;background:#ff5100;animation:boot-pulse 1s ease-in-out infinite alternate}@keyframes boot-pulse{from{opacity:.25}to{opacity:1}}</style>
+`;
+const BOOT_SHELL = '<div id="boot-shell"><div class="boot-chat"></div><div class="boot-view"><div class="boot-dot"></div></div></div>';
+
+export function panelHtml({ script, style, cspSource, nonce, theme, layout = LayoutChoice.Classic }: PanelAssets): string {
+  const chat = layout === LayoutChoice.Chat;
+
   const csp = [
     `default-src 'none'`,
     `frame-src 'self' ${LOCAL_FRAMES} ${PRO_PREVIEWS}`,
@@ -26,17 +34,17 @@ export function panelHtml({ script, style, cspSource, nonce, theme }: PanelAsset
   ].join('; ');
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-layout="${layout}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${ICON_LINK}
 <link rel="stylesheet" href="${style}">
-${themeStyle(theme)}<title>Feega</title>
+${themeStyle(theme)}${chat ? BOOT_STYLE : ''}<title>Feega</title>
 </head>
 <body class="${theme?.bodyClass ?? ''}">
-<div id="app"></div>
+<div id="app">${chat ? BOOT_SHELL : ''}</div>
 <script nonce="${nonce}" src="${script}"></script>
 </body>
 </html>`;
