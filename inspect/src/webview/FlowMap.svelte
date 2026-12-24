@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
   import { Pick, litBy, type Selection } from '../flow-map/selection';
-  import { CARD_W, CROP_H } from '../flow-map/layout';
+  import { CARD_W, CROP_H, HEAD_H } from '../flow-map/layout';
   import { aimsOf } from '../flow-map/aims';
   import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
   import { Goes, ringsOf, type Aim, type Ring, type Way } from '../flow-map/rings';
@@ -18,6 +18,9 @@
   const DRAG_SLOP = 4;
   const FAR_SCALE = 0.45;
   const NAME_PX = 13;
+  const MENU_OPEN_MIN_SCALE = 0.7;
+  const HEAD_FONT_MAX = 30;
+  const stuck = (top: number, height: number) => Math.min(Math.max(0, -view.y / view.scale - top), height - HEAD_H);
   const MARK_TEXT: Record<Mark, string | null> = { [Mark.Changed]: 'changed', [Mark.Unseen]: 'never opened', [Mark.DeadEnd]: 'we did not find a way on', [Mark.Unreachable]: 'we did not find a link in' };
   const TAG_MARKS = new Set([Mark.Changed]);
   const HIDDEN_MARKS = new Set([Mark.Unseen]);
@@ -62,7 +65,7 @@
         continue;
       }
       const aims = aimsOf(screen.route, snap.ways, map!.edges, routes);
-      for (const ring of ringsOf({ x: spot.box.x, y: spot.box.y }, snap.ways, CARD_W / snap.width, (way) => aims.get(way) as Aim)) {
+      for (const ring of ringsOf({ x: spot.box.x, y: spot.box.y + HEAD_H }, snap.ways, CARD_W / snap.width, (way) => aims.get(way) as Aim)) {
         all.push({ route: screen.route, ring });
       }
     }
@@ -98,9 +101,17 @@
     }
     const x = Math.min(...doors.map((one) => one.box.x));
     const w = Math.max(...doors.map((one) => one.box.w));
-    const y = Math.max(...doors.map((one) => one.box.y + one.box.h)) + MENU_GAP;
+    const h = MENU_HEAD + sharedKeys.length * MENU_ROW;
+    const sorted = [...doors].sort((one, two) => one.box.y - two.box.y);
+    const free = sorted.find((door, index) => {
+      const next = sorted[index + 1];
 
-    return { id: 'menu', x, y, w, h: MENU_HEAD + sharedKeys.length * MENU_ROW };
+      return next !== undefined && next.box.y - (door.box.y + door.box.h + MENU_GAP) - h >= MENU_GAP;
+    });
+    const last = sorted[sorted.length - 1];
+    const y = (free ?? last).box.y + (free ?? last).box.h + MENU_GAP;
+
+    return { id: 'menu', x, y, w, h };
   });
 
   const lines = $derived.by(() => {
@@ -193,7 +204,13 @@
   function openingView(): CanvasView {
     const first = (map?.layout.placements ?? []).filter((one) => !one.id.startsWith('in:')).sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y)[0];
 
-    return first ? { scale: 1, x: OPEN_MARGIN - first.box.x, y: OPEN_MARGIN - first.box.y + 30 } : fitView({ x: 0, y: 0, width: map!.layout.width, height: map!.layout.height }, viewport);
+    const left = Math.min(...(map?.layout.placements ?? []).map((one) => one.box.x));
+    const span = first ? first.box.x + first.box.w - left + 2 * OPEN_MARGIN : 0;
+    const wide = Math.min(1, viewport.w / Math.max(span, 1));
+    const withMenu = first !== undefined && wide >= MENU_OPEN_MIN_SCALE;
+    const scale = withMenu ? wide : 1;
+
+    return first ? { scale, x: OPEN_MARGIN - (withMenu ? left : first.box.x) * scale, y: OPEN_MARGIN - first.box.y * scale + 30 } : fitView({ x: 0, y: 0, width: map!.layout.width, height: map!.layout.height }, viewport);
   }
 
   function measure() {
@@ -308,6 +325,16 @@
         {@const spot = spots.get(screen.route)}
         {#if spot}
           <div class="node" class:dim={dimmed(screen.route)} style:left={`${spot.box.x}px`} style:top={`${spot.box.y}px`} style:width={`${CARD_W}px`} data-testid="map-screen" data-route={screen.route}>
+            <div class="head" style:height={`${HEAD_H}px`} style:transform={`translateY(${stuck(spot.box.y, spot.box.h)}px)`}>
+              <b class="title" style:font-size={`${Math.min(NAME_PX / view.scale, HEAD_FONT_MAX)}px`}>{screen.title}</b>
+              <small class="path" style:font-size={`${Math.min(NAME_PX / view.scale, HEAD_FONT_MAX)}px`}>{screen.route}</small>
+              {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}<span class="tag">{MARK_TEXT[mark]}</span>{/each}
+              {#each chips(screen).slice(0, 1) as chip (chip.text)}<span class="chip" class:hot={chip.hot}>{chip.text}</span>{/each}
+              {#if screen.states.length > 1}<span class="chip">+{screen.states.length - 1}</span>{/if}
+              {#if selected.kind === Pick.Page && selected.id === screen.route}
+                <span class="pick"><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask Feego</button></span>
+              {/if}
+            </div>
             {#if snaps[screen.route] && !screen.gated}
               <button class="whole" class:picked={selected.kind === Pick.Page && selected.id === screen.route} onclick={() => pick(Pick.Page, screen.route)} ondblclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
                 <img src={snaps[screen.route].url} alt="" draggable="false" style:width={`${CARD_W}px`} />
@@ -317,22 +344,6 @@
                 <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
               </button>
             {/if}
-            {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}
-              <span class="tag">{MARK_TEXT[mark]}</span>
-            {/each}
-            <b class="title" style:font-size={`${NAME_PX / view.scale}px`}>{screen.title}</b>
-            {#if selected.kind === Pick.Page && selected.id === screen.route}
-              <span class="pick" style:font-size={`${NAME_PX / view.scale}px`}><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask Feego</button></span>
-            {/if}
-            <small class="path" style:font-size={`${NAME_PX / view.scale}px`}>{screen.route}</small>
-            {#each screen.marks.filter((mark) => !TAG_MARKS.has(mark) && !HIDDEN_MARKS.has(mark)) as mark (mark)}
-              <small class="quiet">{MARK_TEXT[mark]}</small>
-            {/each}
-            <div class="chips">
-              {#each chips(screen) as chip}
-                <span class:hot={chip.hot} title={screen.states.find((state) => state.text === chip.text) ? sourceOf(screen.states.find((state) => state.text === chip.text)!) : ''}>{chip.text}</span>
-              {/each}
-            </div>
           </div>
         {/if}
       {/each}
@@ -474,10 +485,35 @@
   .ring.out {
     stroke-dasharray: 3 2;
   }
-  .pick {
+  .head {
     position: absolute;
+    left: 0;
     right: 0;
-    bottom: 0;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    color: #f2eee6;
+  }
+  .head .title {
+    margin: 0;
+    font-weight: 500;
+  }
+  .head .path {
+    color: #8a8a86;
+  }
+  .head .chip {
+    padding: 1px 8px;
+    border: 1px solid #ff5100;
+    border-radius: 999px;
+    color: #ff5100;
+    font-size: 11px;
+  }
+  .pick {
+    margin-left: auto;
     display: flex;
     gap: 4px;
   }
@@ -489,6 +525,28 @@
     color: #fff;
     font: inherit;
     cursor: pointer;
+  }
+  .menu {
+    position: absolute;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border: 1px solid #3a3a38;
+    border-radius: 12px;
+    background: #141414;
+    color: #cfcbc2;
+    font-size: 12px;
+    line-height: 26px;
+    display: flex;
+    flex-direction: column;
+  }
+  .menu b {
+    line-height: 20px;
+    margin-bottom: 8px;
+  }
+  .menu span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   g.faint,
   .ring.faint {
@@ -511,6 +569,7 @@
   }
   .whole {
     position: relative;
+    margin-top: 36px;
     display: block;
     width: 100%;
     padding: 0;
@@ -579,6 +638,7 @@
   }
   .shot {
     display: block;
+    margin-top: 36px;
     width: 100%;
     padding: 0;
     border: 0;

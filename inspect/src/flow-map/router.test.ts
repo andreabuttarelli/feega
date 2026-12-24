@@ -15,19 +15,19 @@ function seeded(seed: number) {
 
 function randomMap(seed: number) {
   const next = seeded(seed);
-  const columns = 1 + Math.floor(next() * 5);
+  const columns = 1 + Math.floor(next() * 8);
   const cards: Card[] = [];
   for (let col = 0; col < columns; col++) {
     let y = 80;
     const count = 1 + Math.floor(next() * 4);
     for (let row = 0; row < count; row++) {
-      const h = 200 + Math.floor(next() * 600);
+      const h = 200 + Math.floor(next() * 5800);
       cards.push({ id: `c${col}-${row}`, x: col * (CARD_W + 260), y, w: CARD_W, h });
       y += h + 60;
     }
   }
   const lines: RouteLine[] = [];
-  const count = 1 + Math.floor(next() * 14);
+  const count = 1 + Math.floor(next() * 40);
   for (let one = 0; one < count; one++) {
     const from = cards[Math.floor(next() * cards.length)];
     const to = cards[Math.floor(next() * cards.length)];
@@ -56,7 +56,7 @@ function crosses(card: Card, a: Pt, b: Pt): boolean {
 
 describe('routeLines', () => {
   it('keeps every segment out of every card except the first stub in its own picture', () => {
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 300; seed++) {
       const { cards, lines } = randomMap(seed);
       const routes = routeLines(cards, lines);
       for (const line of lines) {

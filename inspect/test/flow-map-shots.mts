@@ -53,7 +53,7 @@ const outside = await page.evaluate(() => {
     return !pictures.some((pic) => box.left >= pic.left - 2 && box.right <= pic.right + 2 && box.top >= pic.top - 2 && box.bottom <= pic.bottom + 2);
   }).length;
 });
-console.log('menu', await page.getByTestId('map-menu').count(), await page.getByTestId('map-menu').allInnerTexts());
+console.log('menu', await page.getByTestId('map-menu').count(), await page.getByTestId('map-menu').allInnerTexts(), JSON.stringify(await page.getByTestId('map-menu').boundingBox()));
 console.log('rings outside their picture', outside);
 if (outside > 0) {
   process.exitCode = 1;

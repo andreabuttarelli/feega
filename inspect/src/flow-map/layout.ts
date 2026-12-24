@@ -4,7 +4,7 @@ import type { Arrow, Box, MapColumn, MapEdge, MapEntry, MapLayout, MapScreen, Pl
 export const CARD_W = 425;
 export const CROP_H = 266;
 export const PICTURE_H = CROP_H;
-const TITLE_H = 50;
+export const HEAD_H = 36;
 const CHIP_H = 26;
 const CHIP_GAP = 6;
 const CHIP_PAD = 26;
@@ -47,11 +47,7 @@ export function chipTexts(screen: MapScreen): string[] {
   return rest > 0 ? [...named, `${rest} more ${rest === 1 ? 'state' : 'states'}`] : named;
 }
 
-const heightOf = (screen: MapScreen, picture: number): number => {
-  const rows = chipRows(chipTexts(screen));
-
-  return picture + TITLE_H + (rows > 0 ? 10 + rows * CHIP_H + (rows - 1) * CHIP_GAP : 0);
-};
+const heightOf = (picture: number): number => HEAD_H + picture;
 
 type Slot = { id: string; col: number; box: Box; pic: number };
 
@@ -73,7 +69,7 @@ function placeScreens(screens: MapScreen[], firstCol: number, pictures: Pictures
     for (const screen of group.screens) {
       y += folder !== '' && folder !== screen.folder ? FOLDER_GAP : 0;
       const pic = pictures[screen.route] ?? PICTURE_H;
-      const height = heightOf(screen, pic);
+      const height = heightOf(pic);
       if (y > TOP && y + height - TOP > MAX_COLUMN_H) {
         col++;
         y = TOP;

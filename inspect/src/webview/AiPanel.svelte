@@ -14,7 +14,7 @@
   import { VoiceTalkState } from '../messages';
   import { Popover, Tooltip } from 'bits-ui';
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
-  import { LineTone, toneOf } from './error-line';
+  import { LineTone, errorView, toneOf } from './error-line';
   import Info from '@lucide/svelte/icons/info';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -294,6 +294,7 @@
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
   const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
+  const askedAny = $derived(store.items.some((item) => item.kind === ItemKind.User));
   const gate = $derived(phone && ai.agents.length > 0 ? phoneGate({ where, noAgent: available.length === 0, outOfCredits }) : null);
   const GATE_ACTIONS: Record<GateAction, () => void> = {
     [GateAction.Help]: () => openOffer(HELP_URL),
@@ -1024,7 +1025,10 @@
           {#if !column}<div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{phone ? (option.allows ? PHONE_ALLOW : PHONE_DENY) : option.name}</button>{/each}</div>{/if}
         </div>
       {:else if item.kind === ItemKind.Error}
-        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : item.text}</span></p>
+        {#if askedAny || toneOf(item.text) === LineTone.Info}
+        {@const view = errorView(item.text)}
+        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && !column && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : view.short}</span>{#if view.details && !(phone && !column)}<details class="error-details"><summary>details</summary><pre>{view.details}</pre></details>{/if}</p>
+        {/if}
         {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{column ? noteView(item.text).shown && noteView(item.text).text : item.text}</p>{/if}
