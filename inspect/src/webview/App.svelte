@@ -181,7 +181,11 @@
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
   import { pickedRequest, startChoices } from './swipes/choices.svelte';
   import { stubSteps } from './swipes/choice-stub';
-  import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
+  import { CANVAS_TABS, CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
+  import LayersStrip from './LayersStrip.svelte';
+  import PickerPanel from './PickerPanel.svelte';
+  import { PickKind, type Placing } from './picker';
+  import { strip, toggleStrip, where } from './layers-strip.svelte';
   import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
   import { RailMark } from './chat-window-states';
@@ -1334,6 +1338,8 @@ import { canvasSurface } from './canvas-surface';
     const id = sourceText(picked.source);
     queueMicrotask(() => document.querySelector(`[data-layer="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }));
   });
+
+  const toggleLeft = () => (chatLayout ? toggleStrip() : ((leftClosed = !leftClosed), savePrefs()));
 
   const LEFT_DEFAULT_PX = 300;
   const CMS_LEFT_PX = 232;
@@ -3176,7 +3182,7 @@ import { canvasSurface } from './canvas-surface';
   const savedPreview = (row: ComponentRow, entry: Saved) =>
     'variant' in entry ? { kind: ToHost.ComponentPreviewSave, file: row.file, png: entry.png, label: entry.variant.label } : { kind: ToHost.ComponentPreviewSave, file: row.file, png: entry.png, variants: entry.variants };
 
-  const shots = componentPreviews({ shoot: shootComponent, save: (row, entry) => toHost(savedPreview(row, entry)), paused: () => focus !== null || row.centre !== Centre.DesignSystem });
+  const shots = componentPreviews({ shoot: shootComponent, save: (row, entry) => toHost(savedPreview(row, entry)), paused: () => focus !== null || (row.centre !== Centre.DesignSystem && !(chatLayout && sideTab === SideTab.Components)) });
 
   $effect(() => {
     focus;
@@ -5307,6 +5313,37 @@ import { canvasSurface } from './canvas-surface';
 
   const libraryAt = $derived(libraryTarget(picked?.source ?? null, layers));
 
+  let placing = $state<Placing | null>(null);
+
+  function insertPlaced(what: Placing, target: Source) {
+    placing = null;
+    if (what.kind === PickKind.Library) {
+      insertLibrary(what.id, target, AddPlace.After);
+      return;
+    }
+    toHost({ kind: ToHost.ComponentInsert, file: what.row.file, name: what.row.name, at: sourceText(target), place: AddPlace.After });
+  }
+
+  function pickToInsert(what: Placing) {
+    picked ? insertPlaced(what, picked.source) : (placing = what);
+  }
+
+  $effect(() => {
+    const target = picked?.source;
+    const waiting = untrack(() => placing);
+    waiting && target && untrack(() => insertPlaced(waiting, target));
+  });
+
+  $effect(() => {
+    sideTab === SideTab.Library && untrack(() => toHost({ kind: ToHost.LibraryList }));
+    sideTab === SideTab.Components || sideTab === SideTab.Library || (placing = null);
+  });
+
+  $effect(() => {
+    where.pick = picked;
+    where.onselect = (source) => void select(source, 0);
+  });
+
   function insertPicked(id: string) {
     if (!libraryAt) {
       return;
@@ -6362,8 +6399,8 @@ import { canvasSurface } from './canvas-surface';
     const shortcuts: Record<string, () => void> = {
       z: () => toHost({ kind: isRedo(e, isMac) ? ToHost.Redo : ToHost.Undo }),
       y: () => isRedo(e, isMac) && toHost({ kind: ToHost.Redo }),
-      '\\': () => (e.shiftKey ? ((leftClosed = !leftClosed), savePrefs()) : toggleBar()),
-      '|': () => ((leftClosed = !leftClosed), savePrefs()),
+      '\\': () => (e.shiftKey ? toggleLeft() : toggleBar()),
+      '|': () => toggleLeft(),
       h: () => e.shiftKey && picked && toggleFlag('hidden', picked.source),
       l: () => e.shiftKey && picked && toggleFlag('locked', picked.source),
       '[': () => go(history.back()),
@@ -6572,7 +6609,7 @@ import { canvasSurface } from './canvas-surface';
       {#snippet layersTree()}
       <LayersHead disabled={!picked} onadd={(kind) => addElement(kind)} onlibrary={openLibrary} />
       <div class="layers" role="tree" aria-label="Layers" data-testid="layers">
-        <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
+        {@render layersList()}
       </div>
       {/snippet}
     </PagesAndLayers>
@@ -6590,6 +6627,9 @@ import { canvasSurface } from './canvas-surface';
   </AreaBoundary>
   </aside>
   {/if}
+  {#snippet layersList()}
+    <LayersTree nodes={layers} flags={problemFlags} {picked} selected={selectedKeys} badge={badgeOf(elementState)} open={layersOpen} onselect={selectRow} onhover={hoverLayer} onopen={(at) => toHost({ kind: ToHost.Open, at })} onmove={moveLayer} onusage={moveUsage} dragging={layerDrag} hidden={hiddenNow} locked={lockedNow} ontoggle={toggleFlag} oncontext={openLayerMenu} onadd={layerAdd} onfocus={(node) => viewing === View.Page && enterFocus(rowFocus(node))} ondelete={deleteRow} />
+  {/snippet}
   {#snippet followPill()}
     <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
   {/snippet}
@@ -6616,6 +6656,14 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if chatLayout && sideTab === SideTab.Changes}
       <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
+    {/if}
+    {#if chatLayout && !phone && CANVAS_TABS.includes(sideTab)}
+      <div class="side-panels" data-testid="side-panels">
+        <LayersStrip open={strip.open} ontoggle={toggleStrip}><div class="layers" role="tree" aria-label="Layers" data-testid="layers">{@render layersList()}</div></LayersStrip>
+        {#if sideTab === SideTab.Components || sideTab === SideTab.Library}
+          <PickerPanel kind={sideTab === SideTab.Library ? PickKind.Library : PickKind.Component} library={libraryItems} rows={projectComponents} previews={shots} waiting={placing?.name ?? null} onlibrary={(item) => pickToInsert({ kind: PickKind.Library, id: item.id, name: item.name })} oncomponent={(row) => pickToInsert({ kind: PickKind.Component, row, name: row.name })} oncancel={() => (placing = null)} />
+        {/if}
+      </div>
     {/if}
     {#if chatLayout && !phone && noticeLine}<NoticeLine line={noticeLine} />{/if}
     {#if chatLayout && !phone}<ActionPill {canUndo} {canRedo} rows={pillRows} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
