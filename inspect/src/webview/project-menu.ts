@@ -28,6 +28,7 @@ export enum DeskAct {
   OpenCloud = 'open-cloud',
   CloudHome = 'cloud-home',
   Store = 'store',
+  NewProduct = 'new-product',
   InstallUpdate = 'install-update',
   CheckUpdates = 'check-updates',
   CloseProject = 'close-project',

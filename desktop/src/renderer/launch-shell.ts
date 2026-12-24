@@ -39,6 +39,7 @@ export type LaunchPorts = {
   askAgent?: (text: string, brief: ReturnType<typeof agentBrief>) => Promise<AskOutcome>;
   signInAgent: () => Promise<boolean>;
   switchTab: (tab: string) => void;
+  home: () => void;
   signOut: () => void;
   newProduct: (text: string) => void;
 };
@@ -177,19 +178,17 @@ const stageOf = (title: string, line: string) => {
   return el('div', { class: 'launch-stage' }, canvas, el('div', { class: TITLE_ROW, text: title }), el('div', { class: 'launch-line', text: line }));
 };
 
-const MANY_FROM = 2;
+export const projectRail = (state: ShellState, ports: LaunchPorts): View => ({ key: `rail:${state.active}:${state.tabs.length}:${state.email ?? ''}`, build: () => el('div', { class: 'launch rail-only' }, launchRail(state, ports)) });
 
 export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   const letters = abbreviations(state.tabs.map((tab) => tab.name));
-  const tiles =
-    state.tabs.length >= MANY_FROM
-      ? state.tabs.map((tab, at) => {
-          const dot = tab.status === TabStatus.Failed ? [el('span', { class: 'dot failed' })] : [];
+  const tiles = state.tabs.map((tab, at) => {
+    const dot = tab.status === TabStatus.Failed ? [el('span', { class: 'dot failed' })] : [];
 
-          return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
-        })
-      : [];
-  const add = state.tabs.length >= MANY_FROM ? [el('button', { class: 'add', text: '+', title: 'open a folder', on: ports.pickFolder })] : [];
+    return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
+  });
+  const open = state.tabs.some((tab) => tab.status === TabStatus.Ready && tab.id === state.active);
+  const add = state.tabs.length > 0 ? [el('button', { class: 'add', text: '+', title: open ? 'projects and new product' : 'open a folder', on: open ? ports.home : ports.pickFolder })] : [];
   const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'sign in', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: () => (state.email ? ports.signOut() : ports.signIn()) });
 
   return el('nav', { class: 'launch-rail' }, el('div', { class: 'logo', html: LOGO_FEEGA }), el('div', { class: 'tiles' }, ...tiles, ...add), face);

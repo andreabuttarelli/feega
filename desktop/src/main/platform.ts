@@ -62,4 +62,6 @@ export const chatChrome = (platform: string): Record<string, unknown> =>
 
 export const CHAT_STRIP = 28;
 
+export const CHAT_RAIL_WIDTH = 52;
+
 export const chatTop = (platform: string, fullScreen: boolean): number => (platform === 'darwin' && !fullScreen ? CHAT_STRIP : 0);

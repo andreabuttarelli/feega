@@ -38,7 +38,7 @@ type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; or
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { top?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log };
+export type HostConfig = { top?: () => number; left?: () => number; options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log };
 
 export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFile, config: HostConfig) {
   const tabs = new Map<string, Tab>();
@@ -52,9 +52,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   const layout = () => {
     const [width, height] = window.getContentSize();
     const top = immersive ? 0 : (config.top?.() ?? CHROME_HEIGHT);
+    const left = immersive ? 0 : (config.left?.() ?? 0);
     for (const [id, tab] of tabs) {
       tab.view.setVisible(!overlay && id === active && tab.info.status === TabStatus.Ready);
-      tab.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+      tab.view.setBounds({ x: left, y: top, width: Math.max(0, width - left), height: Math.max(0, height - top) });
     }
   };
 

@@ -685,3 +685,9 @@ html.chat-frame #main.with-strip {
   border: 0;
   cursor: pointer;
 }
+
+.launch.rail-only {
+  grid-template-columns: 52px;
+  grid-template-rows: minmax(0, 1fr);
+  padding: calc(var(--strip) + 8px) 0 8px 0;
+}

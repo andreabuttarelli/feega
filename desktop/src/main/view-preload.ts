@@ -8,6 +8,7 @@ import type { DeskAct, DeskState, DeskSummary } from '../../../inspect/src/webvi
 hearClicks(window, { clicked: (click) => ipcRenderer.send(Channel.ClickHeard, click) });
 
 contextBridge.exposeInMainWorld('feegaDesktop', {
+  ownsRail: true,
   pathOf: (file: File): string => webUtils.getPathForFile(file),
   show: (alert: Alert): Promise<void> => ipcRenderer.invoke(Channel.Alert, alert),
   clear: (chat: string) => void ipcRenderer.invoke(Channel.AlertClear, chat),

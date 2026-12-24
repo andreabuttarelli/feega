@@ -50,7 +50,7 @@ import { diskTree } from './app-tree';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
-import { CHAT_LIGHTS, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
+import { CHAT_LIGHTS, CHAT_RAIL_WIDTH, CHAT_ROW_HEIGHT, chatChrome, chatTop, platformRow } from './platform';
 import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
@@ -244,6 +244,7 @@ app.whenReady().then(() => {
   });
   const tabs = tabHost(window, publish, pids, {
     top: () => (chatNow() ? chatTop(process.platform, fullScreen.on()) : CHROME_HEIGHT),
+    left: () => (chatNow() ? CHAT_RAIL_WIDTH : 0),
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
     closed: (id) => (alerts.closed(id), dock.closed(id)),
@@ -571,7 +572,8 @@ app.whenReady().then(() => {
       return dir ? shell.showItemInFolder(dir) : undefined;
     },
     [DeskAct.CloudHome]: () => shell.openExternal(`${CLOUD_BASE}/app`),
-    [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace'))
+    [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace')),
+    [DeskAct.NewProduct]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'new-project'))
   };
   ipcMain.handle(Channel.DeskAct, (_event, act: DeskAct, key: string) => DESK_ACTS[act]?.(key));
   const openWithThread = async (dir: string, lines: ThreadLine[]) => {

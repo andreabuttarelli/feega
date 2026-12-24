@@ -20,7 +20,7 @@ import { Step } from '../../../cli/lib/scaffold/step';
 import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
-import { launchView, type LaunchPorts } from './launch-shell';
+import { launchView, projectRail, type LaunchPorts } from './launch-shell';
 import { takeThread } from './thread';
 import { productView } from './product-shell';
 import { ICON_HOME } from './nav-icons';
@@ -767,6 +767,7 @@ const launchPorts: LaunchPorts = {
     cloud: () => void bridge.openLink(Link.Studios)
   },
   switchTab: (tab) => void bridge.activate(tab),
+  home: () => void bridge.activate(null),
   signOut: () => void bridge.signOut(),
   newProduct: (text) => {
     flowOf(lastState!).start(text);
@@ -795,7 +796,7 @@ const viewOf = (state: ShellState): View => {
   }
   const tab = state.tabs.find((t) => t.id === state.active);
   if (tab) {
-    return TAB_VIEWS[tab.status](tab);
+    return tab.status === TabStatus.Ready && inChatLayout(state.editor) ? projectRail(state, launchPorts) : TAB_VIEWS[tab.status](tab);
   }
   if (state.node.status === NodeStatus.Checking && state.tabs.length === 0) {
     return checkingView;
