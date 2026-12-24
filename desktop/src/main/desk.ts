@@ -1,5 +1,6 @@
 import { ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
+import { projectIcon } from './project-icon';
 import { TabStatus, UpdateState, type ShellState } from './types';
 
 const RECENT_SHOWN = 8;
@@ -22,7 +23,8 @@ const openProjects = (state: ShellState, summaries: Map<string, DeskSummary>): M
     working: (summaries.get(tab.id) ?? IDLE).working,
     waiting: (summaries.get(tab.id) ?? IDLE).waiting,
     current: tab.id === state.active,
-    at: 0
+    at: 0,
+    icon: projectIcon(tab.dir)
   }));
 
 const recentProjects = (state: ShellState): MenuProject[] => {
@@ -31,7 +33,7 @@ const recentProjects = (state: ShellState): MenuProject[] => {
   return state.recents
     .filter((recent) => !open.has(recent.dir))
     .slice(0, RECENT_SHOWN)
-    .map((recent) => ({ key: recent.dir, kind: ProjectKind.Recent, name: recent.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: recent.at }));
+    .map((recent) => ({ key: recent.dir, kind: ProjectKind.Recent, name: recent.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: recent.at, icon: null }));
 };
 
 const cloudProjects = (state: ShellState): CloudProject[] => state.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name }));
