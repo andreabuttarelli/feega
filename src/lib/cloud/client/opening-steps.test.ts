@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { StepId, StepState, progressOf } from '../../../../packages/opening-progress/src';
-import { stepsOfState } from './opening-steps';
+import { stepsOfPhase, stepsOfState } from './opening-steps';
 
 const SINCE = 1000;
 const idle = { appState: null, usable: false, sinceMs: SINCE };
@@ -31,5 +31,20 @@ describe('steps from the states the page reads', () => {
 
   it('is ready only when the project is usable', () => {
     expect(stepsOfState({ ...idle, state: 'running', usable: true }).every((step) => step.state === StepState.Done)).toBe(true);
+  });
+});
+
+describe('steps from the phases of a project that runs in the browser', () => {
+  const active = (phase: string) => stepsOfPhase(phase, SINCE).find((step) => step.state === StepState.Active)?.id;
+
+  it.each([
+    ['', StepId.Waking],
+    ['booting the VM', StepId.Waking],
+    ['fetching the repository', StepId.Files],
+    ['installing dependencies', StepId.Installing],
+    ['restoring dependencies', StepId.Installing],
+    ['starting Feega', StepId.Starting]
+  ])('reads "%s" as %s', (phase, step) => {
+    expect(active(phase)).toBe(step);
   });
 });

@@ -2,6 +2,8 @@
   import { ThemePref, applyTheme, parseThemePref, resolvedTheme } from '$lib/theme';
   import '../app.css';
   import { page } from '$app/stores';
+  import { afterNavigate } from '$app/navigation';
+  import { watchReturn } from '$lib/fresh-build-page';
   import CookieBanner from '$lib/components/CookieBanner.svelte';
   import { identifyUser, setAnalyticsOptOut, setInternalViewer, trackBookingClicks } from '$lib/analytics';
   import { initConsent } from '$lib/consent';
@@ -10,6 +12,10 @@
   let { children, data } = $props();
 
   onMount(() => document.documentElement.removeAttribute('data-hydrating'));
+
+  let returns: ReturnType<typeof watchReturn> | null = null;
+  onMount(() => ((returns = watchReturn()), returns.stop));
+  afterNavigate(() => returns?.forget());
 
   setAnalyticsOptOut(data?.analyticsOptOut === true);
   $effect(() => {
