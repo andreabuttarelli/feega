@@ -1505,6 +1505,11 @@ import { canvasSurface } from './canvas-surface';
     openBoard(id);
   }
 
+  function boardsBack() {
+    workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: null, title: TABS[SideTab.Boards].label } : tab));
+    openBoard(null);
+  }
+
   function closeWork(id: string) {
     const next = tabClosed(workTabs, id, workTab);
     workTabs = next.tabs;
@@ -6534,6 +6539,9 @@ import { canvasSurface } from './canvas-surface';
     {#if chatLayout && sideTab === SideTab.Boards && boards.open === null}
       <div class="tab-view" data-testid="tab-view"><BoardsGrid boards={boards.list} onopen={boardInTab} onnew={async () => { const id = await newBoard(); id && boardInTab(id); }} /></div>
     {/if}
+    {#if chatLayout && sideTab === SideTab.Boards && boards.open !== null}
+      <button type="button" class="boards-back" data-testid="boards-back" onclick={boardsBack}><ArrowLeft size={16} />boards</button>
+    {/if}
     {#if chatLayout && sideTab === SideTab.Changes}
       <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
     {/if}
@@ -7139,6 +7147,25 @@ import { canvasSurface } from './canvas-surface';
   main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .boards-back {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px 0 10px;
+    border: 0;
+    border-radius: 18px;
+    background: #1c1c1c;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
   }
 
   .tab-view {

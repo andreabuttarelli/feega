@@ -2,7 +2,6 @@ export enum FeegoPage {
   Root = 'root',
   Agent = 'agent',
   Model = 'model',
-  Mode = 'mode',
-  Policy = 'policy',
+  Asks = 'asks',
   History = 'history'
 }
