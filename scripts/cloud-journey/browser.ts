@@ -191,6 +191,8 @@ export async function recolourHeading(page: Page, hex: string): Promise<Recolour
 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await sleep(1500);
+  (await page.getByTestId('right-bar').first().isVisible().catch(() => false)) || (await page.getByTestId('bar-toggle').click().catch(() => undefined));
+  await sleep(1500);
   const field = page.getByTestId('right-bar').getByLabel('Fill hex').first();
   await field.scrollIntoViewIfNeeded();
   await field.click();
@@ -198,7 +200,7 @@ export async function recolourHeading(page: Page, hex: string): Promise<Recolour
   await page.keyboard.type(`#${hex}`);
   await page.keyboard.press('Enter');
   await sleep(COLOUR_SETTLE_MS);
-  const apply = page.getByRole('button', { name: /^apply$/i });
+  const apply = page.locator('[data-action=preview-apply]');
   (await apply.count()) > 0 && (await apply.first().click().catch(() => undefined));
   await sleep(COLOUR_SETTLE_MS);
 

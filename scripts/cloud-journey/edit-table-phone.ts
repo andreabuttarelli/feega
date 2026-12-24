@@ -143,19 +143,19 @@ const EACH_ON_ITS_OWN: Edit[] = [
   {
     name: 'undo',
     run: async (page) => {
-      await chooseIn(page, HEADING, Tile.Text, '800');
+      await withRows(page, PICTURE, Tile.Corners, 'radius', '6');
       await undoOnce(page);
     },
-    expect: [absent('font-weight: 800')]
+    expect: [absent('border-radius: 6px')]
   },
   {
     name: 'redo',
     run: async (page) => {
-      await chooseIn(page, HEADING, Tile.Text, '800');
+      await withRows(page, PICTURE, Tile.Corners, 'radius', '9');
       await undoOnce(page);
       await redoOnce(page);
     },
-    expect: [present('font-weight: 800')]
+    expect: [present('border-radius: 9px')]
   },
   { name: 'shared colour: change all', run: (page) => recolour(page, FIRST_LINK, '#00ff00', Answer.Apply), expect: [present(SHARED_RULE), absent('61dafb')] },
   { name: 'shared colour: only here', run: (page) => recolour(page, SECOND_LINK, '#0000ff', Answer.ElementOnly), expect: [present(OWN_RULE), times(SHARED_RULE, 1)] }
