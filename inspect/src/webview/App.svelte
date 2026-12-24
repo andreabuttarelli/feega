@@ -1733,6 +1733,17 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
+    if (!chatLayout || sideTab !== SideTab.Page) {
+      return;
+    }
+    const title = tabTitleOf(playNav.active ? playNav.route : shownRoute);
+    untrack(() => {
+      const here = workTabs.find((tab) => tab.id === workTab);
+      here && here.kind === SideTab.Page && here.title !== title && (workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, title } : tab)));
+    });
+  });
+
+  $effect(() => {
     work.tabs = workTabs;
     work.active = workTab;
     work.wide = wide;
