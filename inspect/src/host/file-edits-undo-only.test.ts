@@ -17,8 +17,9 @@ function app() {
   writeFileSync(join(root, 'src/B.svelte'), SECTION);
   const edits = fileEdits(root, () => StylingChoice.Auto);
   const read = (file: string) => readFileSync(join(root, `src/${file}.svelte`), 'utf8');
+  const touch = (file: string, text: string) => writeFileSync(join(root, `src/${file}.svelte`), text);
 
-  return { edits, read };
+  return { edits, read, touch };
 }
 
 describe('undoing one change alone', () => {
@@ -67,5 +68,32 @@ describe('undoing one change alone', () => {
     await edits.redo();
 
     expect(read('A')).toBe(SECTION);
+  });
+
+  it('undoes a joined group all or not at all', async () => {
+    const { edits, read } = app();
+    await edits.edit(padding('A', '24px'));
+    await edits.edit(padding('B', '32px'));
+    const [second, first] = edits.history();
+
+    expect((await edits.undoOnly([first.id, second.id])).ok).toBe(true);
+    expect(read('A')).toBe(SECTION);
+    expect(read('B')).toBe(SECTION);
+    expect(edits.history()).toHaveLength(0);
+  });
+
+  it('writes nothing when any step of the group clashes with a later change', async () => {
+    const { edits, read, touch } = app();
+    await edits.edit(padding('A', '24px'));
+    await edits.edit(padding('B', '32px'));
+    const [second, first] = edits.history();
+    touch('A', '<section class="px-9"></section>\n');
+    const changedB = read('B');
+
+    const out = await edits.undoOnly([first.id, second.id]);
+
+    expect(out.ok).toBe(false);
+    expect(read('B')).toBe(changedB);
+    expect(edits.history()).toHaveLength(2);
   });
 });

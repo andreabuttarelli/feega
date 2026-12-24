@@ -1783,7 +1783,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     });
   const EXTERNAL_SHOT_MS = 30000;
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
-  const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, enabled: checkpointsOn, changes: () => lastRows, undoOnly: (id) => edits.undoOnly(id), turnWords: titlesOfTurns.of, lang: () => langOf(recentWords.join(' ')), speaks: () => recentWords.join(' '), agentWriting: () => ai.rows().some((row) => row.running) });
+  const checkpointsNow = checkpointHost({ root: () => root, git: runnerOf('git'), post, enabled: checkpointsOn, changes: () => lastRows, undoOnly: (ids) => edits.undoOnly(ids), turnWords: titlesOfTurns.of, lang: () => langOf(recentWords.join(' ')), speaks: () => recentWords.join(' '), agentWriting: () => ai.rows().some((row) => row.running) });
   checkpointsNow.watch();
   void checkpointsNow.baseline().catch(() => undefined);
   const flowMapNow = flowMapHost({ root: () => root, post, cacheDir: platform.flowsCacheDir });
@@ -3421,7 +3421,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return (handlers[message.kind] as (m: HostMessage) => unknown)(message);
     }
     const id = editIdOf(message);
-    const write = () => (kind === EditKind.Other || (editKind = kind), apply(id === null ? message : untracked(message)));
+    const write = async () => (await checkpointsNow.ready(), kind === EditKind.Other || (editKind = kind), apply(id === null ? message : untracked(message)));
 
     return queue.run(() => (id === null ? write() : appliedOnce(id, message, write)));
   }

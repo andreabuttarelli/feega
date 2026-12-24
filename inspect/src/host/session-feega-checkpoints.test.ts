@@ -156,6 +156,17 @@ describe('checkpoints in a real session', () => {
     expect(sh(app.dir, 'status', '--porcelain')).not.toContain('feega');
   }, 60_000);
 
+  it('an edit sent at once waits for the baseline, so the baseline keeps the original', async () => {
+    const app = open(LayoutChoice.Chat);
+    await app.send({ kind: ToHost.Edit, ask: PADDING });
+    await eventually(() => app.refs().length >= 1, 'baseline');
+    const [oldest] = sh(app.dir, 'for-each-ref', '--sort=refname', '--format=%(refname)', CHECKPOINTS).split('\n');
+
+    expect(sh(app.dir, 'show', `${oldest}:src/Page.svelte`)).toBe(PAGE);
+    expect(readFileSync(join(app.dir, 'src/Page.svelte'), 'utf8')).not.toBe(PAGE);
+    await app.session.stop();
+  }, 60_000);
+
   it('classic layout: no ref ever appears', async () => {
     process.env.FEEGA_CHECKPOINT_PAUSE_MS = '300';
     const app = open(LayoutChoice.Classic);

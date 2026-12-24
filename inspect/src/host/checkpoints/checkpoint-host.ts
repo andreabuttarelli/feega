@@ -28,7 +28,7 @@ export type CheckpointDeps = {
   now?: () => number;
   enabled?: () => boolean;
   changes?: () => ChangeRow[];
-  undoOnly?: (id: number) => Promise<{ ok: boolean }>;
+  undoOnly?: (ids: number[]) => Promise<{ ok: boolean }>;
   turnWords?: (at: number) => TurnWords | null;
 };
 
@@ -103,12 +103,10 @@ export function checkpointHost(deps: CheckpointDeps) {
       await deps.post({ kind: ToView.ChangeUndone, id, ok: false, text: 'That change is gone.' });
       return;
     }
-    for (const one of [...entry.ids].reverse()) {
-      const out = await deps.undoOnly(one);
-      if (!out.ok) {
-        await deps.post({ kind: ToView.ChangeUndone, id, ok: false, text: CLASH_SAY });
-        return;
-      }
+    const out = await deps.undoOnly(entry.ids);
+    if (!out.ok) {
+      await deps.post({ kind: ToView.ChangeUndone, id, ok: false, text: CLASH_SAY });
+      return;
     }
     await deps.post({ kind: ToView.ChangeUndone, id, ok: true, text: 'Undone.' });
   }
@@ -162,7 +160,17 @@ export function checkpointHost(deps: CheckpointDeps) {
     await list();
   }
 
-  async function baseline() {
+  let baselined: Promise<void> = Promise.resolve();
+
+  const ready = () => baselined;
+
+  function baseline() {
+    baselined = takeBaseline().catch(() => undefined);
+
+    return baselined;
+  }
+
+  async function takeBaseline() {
     if (!enabled() || !(await hasGit(deps.git, deps.root())) || (await listCheckpoints(deps.git, deps.root())).length > 0) {
       return;
     }
@@ -184,5 +192,5 @@ export function checkpointHost(deps: CheckpointDeps) {
     await make(Reason.Closing);
   }
 
-  return { list, make, back, changed, watch, close, undoChange, baseline };
+  return { list, make, back, changed, watch, close, undoChange, baseline, ready };
 }
