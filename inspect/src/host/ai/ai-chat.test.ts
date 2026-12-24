@@ -190,6 +190,23 @@ describe('switching the provider mid-chat', () => {
   });
 });
 
+describe('the model after a provider switch', () => {
+  it('never reaches the new provider session or the saved choice', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.setConfig('model', 'haiku');
+    const before = t.configured.length;
+
+    await t.chat.switchAgent(AcpId.Grok);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.configured.slice(before)).toEqual([]);
+    expect(t.saved()[0].chosen).toEqual({});
+    t.chat.close();
+  });
+});
+
 describe('switching a chat to a team agent and back', () => {
   const designer = { slug: 'designer', name: 'Designer', prompt: 'You are the Designer.', team: '' };
 

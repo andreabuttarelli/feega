@@ -5,10 +5,11 @@ import { PillWord, pillWordOf, voiceTalk, type ChatView, type VoiceTalkPort } fr
 
 const HOLD_MS = 250;
 
-function setup(chat: Partial<ChatView> = {}, intro?: VoiceTalkPort['intro']) {
+function setup(chat: Partial<ChatView> = {}, intro?: VoiceTalkPort['intro'], menuShown = false) {
   const sent: HostMessage[] = [];
   const said: string[] = [];
   const log: string[] = [];
+  let menu = false;
   const view: ChatView = { working: false, answering: false, pending: null, draft: '', ...chat };
   const port: VoiceTalkPort = {
     tohost: (message) => void sent.push(message),
@@ -17,8 +18,9 @@ function setup(chat: Partial<ChatView> = {}, intro?: VoiceTalkPort['intro']) {
     stop: () => void log.push('stop'),
     undo: () => void log.push('undo'),
     answer: (intent) => void log.push(`answer ${intent}`),
-    openMenu: () => void log.push('open-menu'),
-    closeMenu: () => void log.push('close-menu'),
+    openMenu: () => ((menu = true), void log.push('open-menu')),
+    closeMenu: () => ((menu = false), void log.push('close-menu')),
+    menuOpen: () => menuShown && menu,
     intro
   };
   voiceTalk.bind(port);
@@ -40,6 +42,19 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   voiceTalk.unbind();
   vi.useRealTimers();
+});
+
+describe('a second short press', () => {
+  it('closes the menu the first one opened and starts nothing', () => {
+    const { sent, log } = setup({}, undefined, true);
+    const tap = () => (voiceTalk.press(300), voiceTalk.release());
+    tap();
+    vi.advanceTimersByTime(100);
+    tap();
+
+    expect(log).toEqual(['open-menu', 'close-menu']);
+    expect(actions(sent)).toEqual([]);
+  });
 });
 
 describe('the face as a button', () => {

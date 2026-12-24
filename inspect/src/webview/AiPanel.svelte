@@ -762,12 +762,13 @@
     voiceTalk.bind({
       tohost,
       send: (spoken) => ((text = spoken), send()),
-      chat: () => ({ working: busy, answering: false, pending: pendingOf(), draft: text }),
+      chat: () => ({ working: busy, answering: busy && store.items.at(-1)?.kind === ItemKind.Agent, pending: pendingOf(), draft: text }),
       stop: () => tohost({ kind: ToHost.AiCancel }),
       undo: () => tohost({ kind: ToHost.Undo }),
       answer: answerByVoice,
       openMenu: () => (more = !more),
       closeMenu: () => (more = false),
+      menuOpen: () => more,
       intro: browserIntro
     });
     const detach = voiceTalk.attach();

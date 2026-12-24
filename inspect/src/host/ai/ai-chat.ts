@@ -133,13 +133,13 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean };
+type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean; later: { agent: AcpId; role: RoleStart | null } | null };
 
 const THINKING = 'thinking';
 const RESUME_NOTE = 'Your previous attempt stopped answering. The files you already wrote are still there. Check them and carry on from where you stopped.';
 const STUCK_TEXT = 'Feega got stuck. Try again.';
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: false });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: false, later: null });
 
 export type AiChatDeps = {
   settingUp?: (slug: string | null) => boolean;
@@ -588,7 +588,9 @@ export function aiChat(deps: AiChatDeps) {
       const after = chat.afterTurn;
       chat.afterTurn = null;
       after?.();
-      void switchWhenIdle(chat);
+      const later = chat.later;
+      chat.later = null;
+      later ? void switchAgent(later.agent, record.id, later.role).then(() => switchWhenIdle(chat)) : void switchWhenIdle(chat);
     }
   };
 
@@ -744,6 +746,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   async function start(agent: AcpId, role: RoleStart | null = null, placed?: (chat: string) => void, request?: string): Promise<string | null> {
+    const was = active;
     const chat = created(agent, role);
     placed?.(chat.record.id);
     active = chat.record.id;
@@ -752,7 +755,7 @@ export function aiChat(deps: AiChatDeps) {
       if (!chat.record.items.length) {
         chats.delete(chat.record.id);
         switcher.forget(chat.record.id);
-        active = rows()[0]?.id ?? null;
+        active = was && chats.has(was) ? was : (rows()[0]?.id ?? null);
       }
       snapshot(request ? undefined : current(), request);
       postChats();
@@ -795,7 +798,11 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     const { record } = chat;
-    if ((agent === record.agent && (role?.slug ?? null) === (record.slug ?? null)) || chat.busy || chat.opening) {
+    if (chat.busy) {
+      chat.later = { agent, role };
+      return;
+    }
+    if ((agent === record.agent && (role?.slug ?? null) === (record.slug ?? null)) || chat.opening) {
       return;
     }
     await halt(chat);

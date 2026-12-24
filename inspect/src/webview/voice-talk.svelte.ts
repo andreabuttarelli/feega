@@ -13,6 +13,7 @@ export type VoiceTalkPort = {
   answer: (intent: VoiceIntent.Yes | VoiceIntent.No) => void;
   openMenu: () => void;
   closeMenu: () => void;
+  menuOpen: () => boolean;
   intro?: { seen: () => boolean; mark: () => void };
 };
 
@@ -144,7 +145,7 @@ function apply(effect: Effect) {
     return;
   }
   if (effect === Effect.OpenMenu) {
-    port?.openMenu();
+    port?.menuOpen() ? port.closeMenu() : port?.openMenu();
   } else if (effect === Effect.CloseMenu) {
     port?.closeMenu();
   }
@@ -292,7 +293,7 @@ export const voiceTalk = {
       dispatch(Gesture.Released);
       return;
     }
-    const doubled = machine.mode === TalkMode.Off && pressedAt - lastTapAt < DOUBLE_PRESS_MS;
+    const doubled = machine.mode === TalkMode.Off && !port?.menuOpen() && pressedAt - lastTapAt < DOUBLE_PRESS_MS;
     lastTapAt = doubled ? 0 : pressedAt;
     dispatch(doubled ? Gesture.DoubleTapped : Gesture.Tapped);
   },
