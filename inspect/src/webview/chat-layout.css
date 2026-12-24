@@ -403,3 +403,25 @@
 .shell.chat-layout .phone-row button:focus-visible {
   box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
 }
+
+.shell.chat-layout > main.controls-face > .right {
+  top: 84px;
+  right: auto;
+  bottom: 12px;
+  left: 12px;
+  display: block !important;
+  width: calc(var(--cl-chat, 560px) - 24px);
+  border-radius: 22px;
+  background: var(--chat-surface);
+  box-shadow: none;
+}
+
+.shell.chat-layout > main > .agents-main {
+  grid-column: 3;
+  grid-row: 2;
+  min-width: 0;
+  margin: 0 12px 12px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #161616;
+}
