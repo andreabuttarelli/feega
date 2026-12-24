@@ -98,7 +98,7 @@
   import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
   import type { DashboardRow } from '../host/data/dashboard-store';
   import type { ControlState } from '../host/data/dashboard-controls';
-  import { EMPTY_NAV, NavTargetKind, type Nav, type NavTarget } from '../host/nav/nav-spec';
+  import { EMPTY_NAV, NavIcon, NavTargetKind, type Nav, type NavTarget } from '../host/nav/nav-spec';
   import { orderedBy } from '../host/nav/nav-ops';
   import { dropPin, livePins, unpinned } from './nav-pins';
   import { highlightSelector } from './data-view';
@@ -157,11 +157,14 @@
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
+  import ProposalCard from './ProposalCard.svelte';
+  import { EMPTY_MEMORY, candidatesOf, loadMemory, nextProposal, saveMemory, targetKey } from './view-proposals';
+  import type { Memory, Proposal as ViewProposal } from './view-proposals';
   import RoleCard from './RoleCard.svelte';
   import RolesList from './RolesList.svelte';
   import { rolesState } from './roles-state.svelte';
   import { differences, exceptionKey, fixRequest, loadExceptions, looksByRoute, rulesBlock, rulesOf, saveExceptions, type Looks } from './design-roles';
-  import { Face, TABS, showFace } from './chat-registry.svelte';
+  import { Face, TABS, column, showFace } from './chat-registry.svelte';
   import { newProjectFlowOn } from '../../../packages/home-ui/src/new-project/flag';
   import { Opens as FirstOpens, firstRun, firstRunDone } from './first-run.svelte';
   import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
@@ -4130,6 +4133,70 @@ import { canvasSurface } from './canvas-surface';
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
 
   const railPins = $derived(livePins(nav, { views: dataLists.views.map((v) => v.id), tables: dataLists.tables.map((t) => t.id), pages: listedPages.map((page) => page.route) }));
+  const PROPOSAL_TICK_MS = 30000;
+  let proposalMemory = $state<Memory>(EMPTY_MEMORY);
+  let proposalFor = '';
+  let proposal = $state<ViewProposal | null>(null);
+
+  const rememberProposal = (next: Memory) => ((proposalMemory = next), saveMemory(project || 'project', next));
+
+  const countOpen = (target: NavTarget) => {
+    const key = targetKey(target);
+    chatLayout && rememberProposal({ ...proposalMemory, opens: { ...proposalMemory.opens, [key]: (proposalMemory.opens[key] ?? 0) + 1 } });
+  };
+
+  $effect(() => {
+    if (!chatLayout || !project || proposalFor === project) {
+      return;
+    }
+    proposalFor = project;
+    const loaded = loadMemory(project);
+    rememberProposal({ ...loaded, sessions: loaded.sessions + 1 });
+  });
+
+  const proposalLabels = $derived<Record<string, string>>({
+    ...Object.fromEntries(dataLists.tables.map((table) => [`${NavTargetKind.Table}:${table.id}`, table.title])),
+    ...Object.fromEntries(dataLists.views.map((view) => [`${NavTargetKind.View}:${view.id}`, view.title])),
+    ...Object.fromEntries(listedPages.map((page) => [`${NavTargetKind.Page}:${page.route}`, page.route]))
+  });
+
+  function weighProposal() {
+    if (!chatLayout || proposal || rolesState.asked || column.face === Face.FirstRun) {
+      return;
+    }
+    const observed = {
+      opens: candidatesOf(proposalMemory.opens, proposalLabels),
+      tables: collectionSets.filter((set) => set.entries.length > 0).map((set) => ({ target: { kind: NavTargetKind.Table, id: set.id }, label: set.name, count: set.entries.length }))
+    };
+    const working = leadState === AiState.Busy || siteChecks.changedRoutes().length > 0;
+    proposal = nextProposal(observed, proposalMemory, { now: Date.now(), working }, nav.pins.map((pin) => pin.target));
+  }
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    const tick = setInterval(() => untrack(weighProposal), PROPOSAL_TICK_MS);
+    return () => clearInterval(tick);
+  });
+
+  function keepProposal() {
+    const one = proposal;
+    proposal = null;
+    if (!one) {
+      return;
+    }
+    const icon = one.target.kind === NavTargetKind.Table ? NavIcon.Table : NavIcon.Page;
+    writeNav({ ...nav, pins: [...nav.pins, { target: one.target, label: one.label, icon }] });
+    rememberProposal({ ...proposalMemory, lastAt: Date.now(), pinned: [...proposalMemory.pinned, targetKey(one.target)] });
+  }
+
+  function declineProposal() {
+    const one = proposal;
+    proposal = null;
+    one && rememberProposal({ ...proposalMemory, lastAt: Date.now(), declined: [...proposalMemory.declined, one.signal] });
+  }
+
   const roleLooks = $derived(looksByRoute(siteChecks.heard));
   const leadState = $derived(chatLead ? wins.store(chatLead.slug)?.state : null);
   let turnBaseline: Record<string, Looks> | null = null;
@@ -4247,6 +4314,7 @@ import { canvasSurface } from './canvas-surface';
   const writeNav = (next: Nav) => toHost({ kind: ToHost.NavWrite, nav: next });
 
   function openNavPin(target: NavTarget) {
+    countOpen(target);
     if (target.kind === NavTargetKind.Page) {
       pickSwitch(SwitchMode.Design);
       openPage(target.id);
@@ -4259,6 +4327,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function pickData(next: DataSelection) {
+    countOpen({ kind: next.kind === DataKind.Table ? NavTargetKind.Table : NavTargetKind.View, id: next.id });
     dataAt = next;
     next.kind === DataKind.Dashboard && runDashboard(next.id);
     next.kind === DataKind.View && ((dataOpen = next.id), (dataOutcomes = {}), (dataBusy = true), toHost({ kind: ToHost.DataRun, id: next.id }));
@@ -6124,6 +6193,7 @@ import { canvasSurface } from './canvas-surface';
   {#snippet followPill()}
     <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
   {/snippet}
+  {#if chatLayout && proposal && !rolesState.asked}<ProposalCard {proposal} onkeep={keepProposal} ondecline={declineProposal} />{/if}
   {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
