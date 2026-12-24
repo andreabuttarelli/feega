@@ -9,8 +9,10 @@ import { Channel } from '../types';
 import { builder } from './builder';
 import { registerNewProject, type NewProjectPush } from './ipc';
 import { lookMaker } from './look-maker';
+import { SKIP_INSTALL_ENV, skippingInstall } from './skip-install';
 
 export type NewProjectHostDeps = {
+  preferred: () => string | null;
   env: NodeJS.ProcessEnv;
   catalog: () => Promise<Catalog>;
   open: (dir: string) => void;
@@ -22,8 +24,8 @@ const LOOK_TIMEOUT_MS = 90_000;
 
 const FIRST_LOOK = 0;
 
-export function newProjectHost({ env, catalog, open, handle, push }: NewProjectHostDeps) {
-  const link = agentLink(env);
+export function newProjectHost({ env, catalog, open, handle, push, preferred }: NewProjectHostDeps) {
+  const link = agentLink(env, preferred);
 
   const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
 
@@ -39,7 +41,7 @@ export function newProjectHost({ env, catalog, open, handle, push }: NewProjectH
 
   registerNewProject(handle, {
     maker: lookMaker({ turn, clean: (request) => looksFor(request.text, FIRST_LOOK)[FIRST_LOOK] }),
-    builder: builder({ catalog, ports: nodePorts, agent: link.connected, open }),
+    builder: builder({ catalog, ports: process.env[SKIP_INSTALL_ENV] ? skippingInstall(process.env[SKIP_INSTALL_ENV], nodePorts) : nodePorts, agent: link.connected, open }),
     agents: link.installed,
     push
   });

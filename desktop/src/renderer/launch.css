@@ -634,3 +634,32 @@ html.chat-frame #main.with-strip {
 .product .np-col.waiting .np-mood {
   display: none;
 }
+
+.product .launch-head {
+  gap: 10px;
+  padding-left: 14px;
+}
+
+.product-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #8b877f;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.product-back:hover {
+  background: #262626;
+  color: #f1efe9;
+}
+
+.product .np-cta {
+  text-transform: lowercase;
+}

@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
     summary: (summary: DeskSummary) => void ipcRenderer.send(Channel.DeskSummary, summary),
     takeAsks: (): Promise<string[]> => ipcRenderer.invoke(Channel.TakeAsks)
   },
+  firstChat: (): FirstChat | null => ipcRenderer.sendSync(Channel.FirstChat),
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),
   onClose: (handle: (id: string) => void) => void ipcRenderer.on(Channel.CloseView, (_event, id: string) => handle(id)),
   onOpen: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat))

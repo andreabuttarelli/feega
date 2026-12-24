@@ -20,7 +20,7 @@ import { Step } from '../../../cli/lib/scaffold/step';
 import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
-import { launchView, type LaunchPorts } from './launch-shell';
+import { launchView, takeThread, type LaunchPorts } from './launch-shell';
 import { productView } from './product-shell';
 import { ICON_HOME } from './nav-icons';
 import type { SignInProvider } from '../../../inspect/src/messages';
@@ -45,7 +45,7 @@ type Bridge = {
   refreshProjects: () => Promise<void>;
   openInBrowser: (projectId: string) => Promise<void>;
   cloneProject: (projectId: string) => Promise<void>;
-  openDir: (dir: string, follow?: string) => Promise<void>;
+  openDir: (dir: string, follow?: string, lines?: unknown) => Promise<void>;
   closeTab: (id: string) => Promise<void>;
   retryTab: (id: string) => Promise<void>;
   activate: (id: string | null) => Promise<void>;
@@ -76,6 +76,9 @@ type Bridge = {
   queueAsk: (id: string, text: string) => Promise<void>;
   cloneRepo: (url: string) => Promise<void>;
   askAgent: (text: string, brief: unknown) => Promise<string | null>;
+  chooseAgent: (id: string) => Promise<void>;
+  holdNewAsk: (text: string) => Promise<void>;
+  threadNow: (lines: unknown) => Promise<void>;
   forgetRecent: (dir: string) => Promise<void>;
   newAppSwitch: (on: boolean) => void;
   onRoute: (listener: (route: string) => void) => void;
@@ -719,7 +722,7 @@ const TAB_VIEWS: Record<TabStatus, (tab: TabInfo) => View> = {
 
 const launchPorts: LaunchPorts = {
   pickFolder: () => void bridge.pickFolder(),
-  openDir: (dir) => void bridge.openDir(dir),
+  openDir: (dir) => void bridge.openDir(dir, undefined, takeThread()),
   newApp: () => showRoute(Route.NewProject),
   importDesign: (source) => {
     flowOf(lastState!).pick(source);
@@ -734,10 +737,13 @@ const launchPorts: LaunchPorts = {
   queueAsk: (tab, text) => void bridge.queueAsk(tab, text),
   forget: (dir) => void bridge.forgetRecent(dir),
   leave: () => showRoute(Route.Home),
+  holdNewAsk: (text) => void bridge.holdNewAsk(text),
+  threadNow: (lines) => void bridge.threadNow(lines),
+  chooseAgent: (id) => void bridge.chooseAgent(id),
   askAgent: (text, brief) => bridge.askAgent(text, brief),
   act: {
     pickFolder: () => void bridge.pickFolder(),
-    openDir: (dir, follow) => void bridge.openDir(dir, follow),
+    openDir: (dir, follow) => void bridge.openDir(dir, follow, takeThread()),
     switchTab: (tab, follow) => {
       follow && void bridge.queueAsk(tab, follow);
       void bridge.activate(tab);

@@ -138,7 +138,7 @@ const opened = (state: State, slot: number, on: LooksHandlers) => {
       el('span', { class: 'np-open-hint', text: OPEN_HINT }),
       el('span', { class: 'grow' }),
       pill('Back', 'outline', () => on.open(null)),
-      pill('Use this look', 'np-cta', () => on.use(slot))
+      pill('This one', 'np-cta', () => on.use(slot))
     ),
     el('div', { class: 'np-open-stage' }, el('div', { class: 'np-desktop' }, sampleOf(look, Device.Desktop)), el('div', { class: 'np-phone' }, sampleOf(look, Device.Phone)))
   );
@@ -197,7 +197,7 @@ const importedBody = (state: State) => {
 
 const bar = (state: State, on: LooksHandlers) => {
   const ready = chosenLook(state) !== null;
-  const choose = pill(state.source === Source.NewLook ? 'Use this look' : 'Use this design system', 'np-cta', on.choose);
+  const choose = pill(state.source === Source.NewLook ? 'This one' : 'Use this design system', 'np-cta', on.choose);
   choose.toggleAttribute('disabled', !ready);
   const more = pill('Two more', 'outline', on.more);
   more.toggleAttribute('disabled', !settled(state));
