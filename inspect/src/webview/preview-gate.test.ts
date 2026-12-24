@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
-import { Approver, HOST_WAIT_GAVE_UP, HOST_WAIT_MS, HOST_WAIT_NOTICE, ImpactKind, ToView, type EditAsk, type Impact } from '../messages';
-import { afterAnswer, heldOf, hostWait, isElsewhere, lineUp, phoneWords, sourceOfHeld, type Held } from './preview-gate';
+import { Approver, Gate, HOST_WAIT_GAVE_UP, HOST_WAIT_MS, HOST_WAIT_NOTICE, ImpactKind, ToHost, ToView, type EditAsk, type Impact } from '../messages';
+import { Scope } from '@feega/live-edit/scoped-rule';
+import { afterAnswer, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, phoneWords, sourceOfHeld, type Held } from './preview-gate';
 
 const ask: EditAsk = { at: 'src/Hero.svelte:1:1', prop: LiveProp.Color, value: 'blue', css: { color: 'blue' }, cls: { name: 'hero', file: 'src/Hero.css' } };
 const files = [{ path: 'src/Hero.css', line: 1, removed: ['color: red;'], added: ['color: blue;'] }];
@@ -29,10 +30,14 @@ describe('the question about a change on a phone', () => {
     expect(words).toEqual({ sentence: 'This colour is used in 8 places.', all: 'Change all', here: 'Only here' });
   });
 
-  it('offers only all when the change cannot be kept to the element', () => {
+  it('offers only here too when the change has no class target', () => {
     const { cls: _cls, ...alone } = ask;
 
-    expect(phoneWords(held({ ask: alone }), shared(3)).here).toBeNull();
+    expect(phoneWords(held({ ask: alone }), shared(3)).here).toBe('Only here');
+  });
+
+  it('offers only all for a text change', () => {
+    expect(phoneWords(held({ ask: { ...ask, prop: LiveProp.Text } }), shared(3)).here).toBeNull();
   });
 
   it('says a change of unknown reach may touch other places, without the technical reason', () => {
@@ -129,5 +134,28 @@ describe('questions that wait while the user picks something else', () => {
 
   it('gets the source of the question to put the page back', () => {
     expect(sourceOfHeld(at('src/components/Hero.tsx:4:10'))).toEqual({ file: 'src/components/Hero.tsx', line: 4, col: 10 });
+  });
+});
+
+describe('the two ways to apply a held style change, the same on desktop and phone', () => {
+  const { cls: _cls, ...plain } = ask;
+  const elementAsk: EditAsk = { ...plain, scope: Scope.Element };
+  const sent = (message: ReturnType<typeof applyMessage> | null) => (message && 'ask' in message ? message : null);
+
+  it.each([
+    ['an element ask', elementAsk],
+    ['a class ask', ask]
+  ])('%s: Change all writes the rule, Only here gives the element its own class', (_name, base) => {
+    const all = sent(applyMessage(held({ ask: base })));
+    const here = sent(elementMessage(held({ ask: base })));
+
+    expect(all).toMatchObject({ kind: ToHost.Edit, gate: Gate.Apply });
+    expect((all!.ask as EditAsk).scope === Scope.Class || (all!.ask as EditAsk).cls !== undefined).toBe(true);
+    expect(here).toMatchObject({ kind: ToHost.Edit, gate: Gate.Apply, ask: { scope: Scope.Element } });
+    expect((here!.ask as EditAsk).cls).toBeUndefined();
+  });
+
+  it('a text change has no Only here', () => {
+    expect(elementMessage(held({ ask: { ...elementAsk, prop: LiveProp.Text } }))).toBeNull();
   });
 });
