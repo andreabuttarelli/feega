@@ -38,6 +38,7 @@ const STAGE_WIDTH = 300;
 const TICK_MS = 100;
 const SECOND_MS = 1000;
 const TITLE_ROW = 'launch-title';
+const ASK = 'what are we making?';
 const ARROW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>';
 
 const FRIENDLY: [RegExp, string][] = [
@@ -170,7 +171,7 @@ const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situati
   if (situation === Situation.Checking) {
     return [el('div', { class: 'bubble feego', text: 'one moment, checking that node.js is here.' })];
   }
-  const lines: HTMLElement[] = [el('h2', { class: 'ask', text: 'what are we making?' })];
+  const lines: HTMLElement[] = [];
   const actions = [];
   if (state.newApp) {
     actions.push(actionRow('new', ICON_NEW, 'new product', 'tell me the idea', ports.newApp));
@@ -251,7 +252,7 @@ export const launchView = (state: ShellState, ports: LaunchPorts): View => {
       input.addEventListener('input', () => arrow.classList.toggle('ready', input.value.trim().length > 0));
       const form = el('form', { class: 'launch-composer' }, el('span', { class: 'face' }), input, arrow);
       form.addEventListener('submit', (event) => (event.preventDefault(), send()));
-      const header = el('div', { class: 'launch-head' }, el('span', { class: 'launch-name', text: titleOf(state, tab, situation) || 'feega' }));
+      const header = el('div', { class: 'launch-head' }, el('span', { class: 'launch-name', text: situation === Situation.Idle ? ASK : titleOf(state, tab, situation) || 'feega' }));
       const chat = el('section', { class: 'launch-chat' }, header, el('div', { class: 'launch-scroll' }, ...sayings(state, tab, situation, ports), log), form);
       const top = el('div', { class: 'launch-top' });
 
