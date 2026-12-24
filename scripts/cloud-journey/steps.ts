@@ -11,7 +11,7 @@ const COST_TOLERANCE = 0.1;
 const MIN_BAR_STEPS = 3;
 const STOP_TIMEOUT_MS = 20 * 60_000;
 const SAVE_TIMEOUT_MS = 16 * 60_000;
-const EDITED_TEXT = 'Journey edit';
+export const EDITED_TEXT = 'Journey edit';
 const ORIGINAL_TEXT = 'Vite + React';
 const APP_FILE = '/vercel/app/src/App.jsx';
 const SECOND_MS = 1000;
@@ -95,10 +95,10 @@ const savedRowOf = (projectId: string): string => sql(`select coalesce(last_erro
 let colourLanded = false;
 
 const COLOUR_HEX = 'ff3300';
-const COLOUR_RGB = 'rgb(255, 51, 0)';
+export const COLOUR_RGB = 'rgb(255, 51, 0)';
 const COLOUR_SOURCE = 'ff3300|255, ?51, ?0';
 const BOARD_NAME = 'Journey board';
-const BOARD_NOTE = 'Journey note';
+export const BOARD_NOTE = 'Journey note';
 const BOARD_DIR = '/vercel/app/.feega/boards';
 
 async function sourceMatches(stage: Stage, pattern: string): Promise<boolean> {
@@ -123,14 +123,14 @@ async function soonInSource(stage: Stage, pattern: string): Promise<boolean> {
   return false;
 }
 
-async function boardFiles(stage: Stage): Promise<string> {
+export async function boardFiles(stage: Stage): Promise<string> {
   const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
   const box = (await boxNamed(row.providerName)) ?? fail('no machine');
 
   return (await exec(box.id, `cd ${BOARD_DIR} && ls -R . && cat */*.txt`)).stdout;
 }
 
-const archiveOf = (projectId: string): string => sql(`select coalesce(archive_path,'') from cloud_saved_work where project_id='${projectId}'`).trim();
+export const archiveOf = (projectId: string): string => sql(`select coalesce(archive_path,'') from cloud_saved_work where project_id='${projectId}'`).trim();
 
 const autosaveRefs = (stage: Stage): string => {
   const repo = stage.github.repos.get(stage.repo) ?? fail('no fake repo');

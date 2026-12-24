@@ -1,0 +1,147 @@
+import { execFileSync } from 'node:child_process';
+import { Device, editHeading, editorReady, livePage, visit, watchOpening, type Visit } from './browser';
+import { removeAllJourneyBoxes } from './machines';
+import { callProduct, resetProject, stopViaProduct } from './project';
+import { sandboxOf, type Stage, type Step } from './stage';
+import { archiveOf, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
+
+const OPEN_PATH = '/api/cloud/sandbox/open';
+const FETCH_WINDOW_MS = 90_000;
+const CATCH_POLL_MS = 100;
+const FIRST_EDIT_TEXT = 'First edit';
+const LAST_EDIT_TEXT = 'Last edit';
+const WATCH_SPAN_MS = 20_000;
+const WATCH_POLL_MS = 1000;
+const SOURCE_SETTLE_MS = 3000;
+const SAVED_LINE = '[data-testid=saved-line]';
+const FEEGA_REFS = ['refs/heads/feega', 'refs/feega'];
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function stopWhileFetching(stage: Stage): Promise<void> {
+  void callProduct(stage, OPEN_PATH, { project: stage.projectId }).catch(() => undefined);
+  const deadline = Date.now() + FETCH_WINDOW_MS;
+  while (sandboxOf(stage.projectId)?.state !== 'installing') {
+    const state = sandboxOf(stage.projectId)?.state;
+    state === 'running' && fail('the row went past "fetching the repository" before the stop was sent, nothing tested');
+    Date.now() < deadline || fail(`the row never said installing in ${FETCH_WINDOW_MS / 1000} s (row ${state ?? 'missing'}), nothing tested`);
+    await sleep(CATCH_POLL_MS);
+  }
+
+  const said = await stopViaProduct(stage);
+  sandboxOf(stage.projectId)?.state === 'stopped' || fail(`the stop sent while fetching ended with the row ${sandboxOf(stage.projectId)?.state}: ${said}`);
+}
+
+async function openedAgain(stage: Stage): Promise<{ person: Visit; heading: string }> {
+  const person = await visit(Device.Desktop, stage.api.cookies);
+  await watchOpening(person.page, stage.projectId);
+  await editorReady(person.page);
+
+  return { person, heading: await textOfLivePage(stage, person.page) };
+}
+
+const feegaRefsOf = (stage: Stage): string => {
+  const repo = stage.github.repos.get(stage.repo) ?? fail('no fake repo');
+
+  return execFileSync('git', ['--git-dir', repo.gitDir, 'for-each-ref', ...FEEGA_REFS], { encoding: 'utf8' }).trim();
+};
+
+export const stopWhileFetchingKeepsCopy: Step = async (stage) => {
+  await resetProject(stage);
+  await editAndSave(stage);
+  const copyBefore = archiveOf(stage.projectId) || fail('no private copy after the save');
+  await stopViaProduct(stage);
+  await removeAllJourneyBoxes();
+  await stopWhileFetching(stage);
+  const copyAfter = archiveOf(stage.projectId);
+  copyAfter === copyBefore || fail(`the saved copy was ${copyBefore} before the stop while fetching and "${copyAfter}" after`);
+
+  const { person, heading } = await openedAgain(stage);
+  try {
+    heading === EDITED_TEXT || fail(`after the stop while fetching the page shows "${heading}", the text is gone`);
+    const colour = await livePage(person.page).locator('h1').first().evaluate((element) => getComputedStyle(element).color);
+    colour === COLOUR_RGB || fail(`after the stop while fetching the heading is ${colour}, the colour is gone`);
+    (await boardFiles(stage)).includes(BOARD_NOTE) || fail('after the stop while fetching the board note is gone');
+
+    return { note: `stopped while fetching, same copy ${copyAfter.split('/').pop()}, text, colour and board back`, shot: null };
+  } finally {
+    await person.close();
+  }
+};
+
+export const publicStopLeavesNoRefs: Step = async (stage) => {
+  stage.github.repos.get(stage.repo)?.visibility === 'public' || fail('journey 25 needs the public repo');
+  await resetProject(stage);
+  await editAndSave(stage);
+  const person = await visit(Device.Desktop, stage.api.cookies);
+  try {
+    await watchOpening(person.page, stage.projectId);
+    await editorReady(person.page);
+    await textOfLivePage(stage, person.page);
+    await editHeading(person.page, LAST_EDIT_TEXT);
+    await person.page.waitForTimeout(SOURCE_SETTLE_MS);
+    (await sourceHas(stage, LAST_EDIT_TEXT)) || fail('the last edit is not in the source on the machine before the stop');
+  } finally {
+    await person.close();
+  }
+
+  await stopViaProduct(stage);
+  const refs = feegaRefsOf(stage);
+  refs === '' || fail(`after a normal stop the fake GitHub holds ${refs.split('\n').length} Feega refs: ${refs.slice(0, 200)}`);
+  archiveOf(stage.projectId) || fail('no private copy after the stop');
+
+  await removeAllJourneyBoxes();
+  const again = await openedAgain(stage);
+  try {
+    again.heading === LAST_EDIT_TEXT || fail(`the private copy did not hold the last edit: after a restore the page shows "${again.heading}"`);
+
+    return { note: 'no refs/heads/feega/* and no refs/feega/* on GitHub, the private copy restored the last edit', shot: null };
+  } finally {
+    await again.person.close();
+  }
+};
+
+export const firstEditIsSaved: Step = async (stage) => {
+  await resetProject(stage);
+  const person = await visit(Device.Desktop, stage.api.cookies);
+  try {
+    await watchOpening(person.page, stage.projectId);
+    await editorReady(person.page);
+    await textOfLivePage(stage, person.page);
+    await editHeading(person.page, FIRST_EDIT_TEXT);
+
+    const endMs = Date.now() + WATCH_SPAN_MS;
+    while (Date.now() < endMs) {
+      const said = (await person.page.locator(SAVED_LINE).count()) > 0;
+      said && archiveOf(stage.projectId) === '' && fail(`the page said "${await person.page.locator(SAVED_LINE).first().innerText()}" while no private copy existed yet`);
+      await sleep(WATCH_POLL_MS);
+    }
+  } finally {
+    await person.close();
+  }
+
+  await removeAllJourneyBoxes();
+  const again = await openedAgain(stage);
+  try {
+    again.heading === FIRST_EDIT_TEXT || fail(`after the machine was deleted the page shows "${again.heading}", the first edit is gone`);
+
+    return { note: 'first edit made at once, never "Saved" before a private copy existed, back after the machine was deleted', shot: null };
+  } finally {
+    await again.person.close();
+  }
+};
+
+export const stoppedFetchingNoSave: Step = async (stage) => {
+  await resetProject(stage);
+  await stopWhileFetching(stage);
+  archiveOf(stage.projectId) === '' || fail('a private copy exists although nothing was ever saved, the test needs none');
+
+  const { person, heading } = await openedAgain(stage);
+  try {
+    heading || fail('the site shows no heading after a stop while fetching with nothing saved');
+
+    return { note: `stopped while fetching, nothing saved, opened again: the site shows "${heading}"`, shot: null };
+  } finally {
+    await person.close();
+  }
+};

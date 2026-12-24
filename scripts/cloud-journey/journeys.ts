@@ -36,5 +36,9 @@ export const JOURNEYS: Journey[] = [
   { id: 21, name: 'the machine is gone: text, colour and board come back on a new one from the private copy', needs: OPEN },
   { id: 22, name: 'the project is already hosted live elsewhere: the page goes in, no second machine', needs: OPEN },
   { id: 23, name: 'try again after the machine stopped: the old link and the phone code reach a machine, never an empty share', needs: OPEN },
+  { id: 24, name: 'stop while fetching: the saved copy before and after is the same, text, colour and board come back', needs: OPEN },
+  { id: 25, name: 'normal stop of a public repo: no Feega refs on GitHub, the private copy holds the last edit', needs: OPEN },
+  { id: 26, name: 'first edit at once: never Saved before a private copy exists, and it survives a deleted machine', needs: OPEN },
+  { id: 27, name: 'stopped while fetching with nothing saved: the site shows, never an empty project', needs: OPEN },
   { id: 16, name: 'iPhone app: its open code against the same server', needs: [Need.Database, Need.WebApp, Need.Tunnel, Need.Relay, Need.Machines, Need.Repo, Need.Phone] }
 ];
