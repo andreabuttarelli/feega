@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { entriesOf, setValue, valueOf } from './i18n-json';
-import { detectLocale, routingOf, switchTo } from './i18n-locale';
+import { detectLocale, localeClash, routingOf, switchTo } from './i18n-locale';
 import { Library, Routing } from './i18n-library';
 import { messageFiles, localesOf, type ProjectFiles } from './i18n-files';
 import { Outcome, referenceOf, resolveReference, writeTranslation, type Found } from './i18n-resolve';
@@ -191,6 +191,14 @@ describe('switching language', () => {
 
   it('sets the library cookie and keeps the page', () => {
     expect(switchTo({ ...base, locale: 'en', route: { routing: Routing.Cookie, cookie: 'NEXT_LOCALE' } })).toEqual({ url: base.current, cookie: { name: 'NEXT_LOCALE', value: 'en' } });
+  });
+
+  it('finds the address and the page shown in two languages', () => {
+    const locales = ['en', 'it'];
+
+    expect(localeClash({ route: '/en/pricing', lang: 'it' }, locales)).toEqual({ route: 'en', lang: 'it' });
+    expect(localeClash({ route: '/en/pricing', lang: 'en-US' }, locales)).toBeNull();
+    expect(localeClash({ route: '/pricing', lang: 'en' }, locales)).toBeNull();
   });
 
   it('reads the strategy from the library config', () => {
