@@ -60,7 +60,7 @@
 
   h1 {
     margin: 0;
-    font-size: 28px;
+    font-size: var(--sh-t28);
     font-weight: 600;
     letter-spacing: -0.045em;
   }
@@ -68,14 +68,14 @@
   p {
     margin: 6px 0 0;
     color: var(--ui-text-2);
-    font-size: 15px;
+    font-size: var(--sh-t15);
   }
 
   .plus {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     border: 0;
     border-radius: var(--sh-r-card);
     background: var(--sh-warm);
@@ -126,7 +126,7 @@
 
   .name {
     overflow: hidden;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

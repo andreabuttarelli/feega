@@ -48,14 +48,14 @@
 
   h2 {
     margin: 0 0 12px;
-    font-size: 20px;
+    font-size: var(--sh-t20);
     font-weight: 500;
     letter-spacing: -0.03em;
   }
 
   h3 {
     margin: 18px 0 8px;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     font-weight: 500;
     color: var(--ui-text-3);
   }

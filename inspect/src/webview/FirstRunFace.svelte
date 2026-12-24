@@ -108,7 +108,7 @@
 
   h2 {
     margin: 0;
-    font-size: 38px;
+    font-size: var(--sh-t38);
     font-weight: 500;
     letter-spacing: -0.045em;
     line-height: 1;
@@ -155,7 +155,7 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 42px;
+    height: var(--sh-h42);
     padding: 0 12px;
     border: 0;
     outline: 0;

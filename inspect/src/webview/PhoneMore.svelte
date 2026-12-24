@@ -79,13 +79,13 @@
     background: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: 18px;
+    font-size: var(--sh-t18);
     font-weight: 500;
   }
 
   .expert .head {
     color: var(--ui-text-2);
-    font-size: 16px;
+    font-size: var(--sh-t16);
     font-weight: 400;
   }
 
@@ -107,13 +107,13 @@
   }
 
   .action {
-    min-height: 48px;
+    min-height: var(--sh-h48);
     padding: 0 18px;
     border: 0;
     border-radius: 24px;
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 </style>

@@ -17,8 +17,8 @@
 .shell.chat-layout .panel-more {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: var(--sh-h36);
+  height: var(--sh-h36);
   border: 0;
   border-radius: 18px;
   background: var(--sh-card);
@@ -41,26 +41,26 @@
 .shell.chat-layout [data-testid='data-onboarding'] p {
   max-width: 340px;
   color: var(--ui-text);
-  font-size: 16px;
+  font-size: var(--sh-t16);
   line-height: 1.45;
 }
 
 .shell.chat-layout [data-testid='data-onboarding'] .solid {
-  height: 44px;
+  height: var(--sh-h44);
   padding: 0 22px;
   border-radius: var(--sh-r-card);
   background: var(--ui-orange);
   color: #fff;
-  font-size: 15px;
+  font-size: var(--sh-t15);
 }
 
 .shell.chat-layout [data-testid='data-home'] {
   padding: 24px;
-  font-size: 16px;
+  font-size: var(--sh-t16);
 }
 
 .shell.chat-layout [data-testid='data-view'] {
-  font-size: 15px;
+  font-size: var(--sh-t15);
 }
 
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] {
@@ -84,23 +84,23 @@
 }
 
 .shell.chat-layout [data-testid='data-view'] .titles h2 {
-  font-size: 28px;
+  font-size: var(--sh-t28);
   font-weight: 600;
   letter-spacing: -0.045em;
   text-transform: lowercase;
 }
 
 .shell.chat-layout [data-testid='data-view'] .titles .desc {
-  font-size: 15px;
+  font-size: var(--sh-t15);
   color: var(--ui-text-2);
 }
 
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .search {
-  height: 44px;
+  height: var(--sh-h44);
   padding: 0 16px;
   border-radius: var(--sh-r-card);
   background: var(--sh-card);
-  font-size: 15px;
+  font-size: var(--sh-t15);
 }
 
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .search input {
@@ -108,29 +108,29 @@
 }
 
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] .sorter {
-  height: 44px;
+  height: var(--sh-h44);
   padding: 0 16px;
   border-radius: var(--sh-r-card);
   background: var(--sh-card);
 }
 
 .shell.chat-layout [data-testid='data-table'] {
-  font-size: 15px;
+  font-size: var(--sh-t15);
 }
 
 .shell.chat-layout [data-testid='data-table'] th {
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 48px;
+  height: var(--sh-h48);
   border: 0;
   background: var(--sh-panel);
-  font-size: 13px;
+  font-size: var(--sh-t13);
   font-weight: 500;
 }
 
 .shell.chat-layout [data-testid='data-table'] td {
-  height: 48px;
+  height: var(--sh-h48);
   padding-block: 0;
   border: 0;
 }
@@ -153,7 +153,7 @@
 
 .shell.chat-layout [data-testid='component-card'] .name {
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--sh-t15);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -166,5 +166,5 @@
   width: auto;
   padding: 0 20px;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--sh-t15);
 }

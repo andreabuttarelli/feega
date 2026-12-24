@@ -1452,6 +1452,10 @@ import { canvasSurface } from './canvas-surface';
   const panelLayout = $derived(inChatLayout(settings));
   const skin = $derived(skinOf(settings, phone));
   const chatLayout = $derived(skin === Skin.Chat);
+
+  $effect.pre(() => {
+    document.documentElement.dataset.skin = skin;
+  });
   camera.steady = untrack(() => chatLayout);
   let sideTab = $state<SideTab>(SideTab.Page);
   let workNow = $state(Date.now());
@@ -1898,6 +1902,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(startDesk);
+  const currentKey = $derived(deskNow.state?.projects.find((one) => one.current)?.key);
 
   let asksTaken = false;
 
@@ -6894,7 +6899,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet logoBlock(place: LogoPlace)}
-  <LogoMenu {place} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
+  <LogoMenu project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
 {/snippet}
 
 {#snippet publishBlock()}

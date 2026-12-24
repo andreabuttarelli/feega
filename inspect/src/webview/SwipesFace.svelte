@@ -174,7 +174,7 @@
     align-items: center;
     gap: 12px;
     padding: 6px 0 14px;
-    font-size: 14px;
+    font-size: var(--sh-t14);
   }
 
   .count {
@@ -232,7 +232,7 @@
 
   h3 {
     margin: 0;
-    font-size: 34px;
+    font-size: var(--sh-t34);
     font-weight: 500;
     letter-spacing: -0.05em;
     line-height: 1.04;
@@ -241,7 +241,7 @@
   .why {
     margin: 0;
     color: #b9b4aa;
-    font-size: 15px;
+    font-size: var(--sh-t15);
   }
 
   .shots {
@@ -260,7 +260,7 @@
   .warn {
     margin: 0;
     color: #ff8a57;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .hold {
@@ -271,7 +271,7 @@
     background: var(--sh-raised);
     color: #b9b4aa;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--sh-t12);
     cursor: pointer;
   }
 
@@ -289,7 +289,7 @@
   .no,
   .yes,
   .feego {
-    height: 48px;
+    height: var(--sh-h48);
     border: 0;
     border-radius: 999px;
     font: inherit;
@@ -298,7 +298,7 @@
   }
 
   .no {
-    width: 48px;
+    width: var(--sh-h48);
     background: var(--sh-raised);
     color: #f1efe9;
   }
@@ -312,7 +312,7 @@
 
   .feego {
     display: grid;
-    width: 48px;
+    width: var(--sh-h48);
     place-items: center;
     background: transparent;
   }

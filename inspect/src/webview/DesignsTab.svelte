@@ -110,14 +110,14 @@
 
   h1 {
     margin: 0 0 20px;
-    font-size: 38px;
+    font-size: var(--sh-t38);
     font-weight: 500;
     letter-spacing: -0.045em;
   }
 
   h2 {
     margin: 28px 0 10px;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     font-weight: 500;
     color: var(--ui-text-3);
   }
@@ -182,7 +182,7 @@
   em {
     color: var(--sh-warm);
     font-style: normal;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .changed {

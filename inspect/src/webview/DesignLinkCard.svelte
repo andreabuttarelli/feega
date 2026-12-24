@@ -50,7 +50,7 @@
 
   .pic {
     width: 56px;
-    height: 40px;
+    height: var(--sh-h40);
     border-radius: var(--ui-radius-sm, 10px);
     object-fit: cover;
     object-position: top;

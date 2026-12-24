@@ -41,7 +41,7 @@
     border-radius: 20px;
     background: var(--sh-card);
     color: var(--ui-text);
-    font-size: 14px;
+    font-size: var(--sh-t14);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   }
 
@@ -54,7 +54,7 @@
 
   .act {
     flex: none;
-    height: 28px;
+    height: var(--sh-h28);
     padding: 0 12px;
     border: 0;
     border-radius: 14px;
@@ -68,8 +68,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--sh-h28);
+    height: var(--sh-h28);
     padding: 0;
     border: 0;
     border-radius: 14px;

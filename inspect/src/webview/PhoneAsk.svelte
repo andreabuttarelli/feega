@@ -37,9 +37,9 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 54px;
+    min-height: var(--sh-h54);
     padding: 0 8px;
-    border-radius: 27px;
+    border-radius: calc(var(--sh-h54) / 2);
     background: var(--ui-input);
   }
 
@@ -49,20 +49,20 @@
     border-radius: 12px;
     background: var(--ui-bg);
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .ask input {
     flex: 1;
     min-width: 0;
-    height: 44px;
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     background: none;
     box-shadow: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
     outline: none;
     user-select: text;
     -webkit-user-select: text;
@@ -72,8 +72,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     border-radius: 50%;

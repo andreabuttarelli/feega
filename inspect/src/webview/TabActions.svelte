@@ -25,12 +25,12 @@
 
   .actions :global(.review-trigger),
   .actions :global(.publish-trigger) {
-    height: 32px;
+    height: var(--sh-h32);
     padding: 0 14px;
     border: 0;
     border-radius: 16px;
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     text-transform: lowercase;
     cursor: pointer;
   }
@@ -63,7 +63,7 @@
 
   .actions :global(.panel .primary),
   :global(body:has(.chat-layout) .review-popover .primary) {
-    height: 44px;
+    height: var(--sh-h44);
     border-radius: var(--sh-r-card);
     background: var(--ui-orange);
     color: #fff;

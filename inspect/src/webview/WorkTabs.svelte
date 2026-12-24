@@ -304,7 +304,7 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
-    height: 52px;
+    height: var(--sh-h52);
     margin: 0 12px;
     padding: 0 4px;
     background: transparent;
@@ -339,11 +339,11 @@
     align-items: center;
     gap: 7px;
     min-width: 56px;
-    height: 32px;
+    height: var(--sh-h32);
     padding: 0 12px;
     border-radius: 16px;
     color: var(--ui-text-2);
-    font-size: 14px;
+    font-size: var(--sh-t14);
     white-space: nowrap;
     cursor: pointer;
   }
@@ -409,7 +409,14 @@
     display: grid;
   }
 
+  .x::after {
+    content: '';
+    position: absolute;
+    inset: calc((20px - var(--sh-h28)) / 2);
+  }
+
   .x {
+    position: relative;
     z-index: 1;
     display: grid;
     place-items: center;
@@ -452,7 +459,7 @@
     border-radius: var(--sh-r-card);
     background: rgb(255 255 255 / 0.06);
     color: var(--ui-text-2);
-    font-size: 15px;
+    font-size: var(--sh-t15);
   }
 
   .act:hover {
@@ -465,8 +472,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: var(--sh-h32);
+    height: var(--sh-h32);
     padding: 0;
     border: 0;
     border-radius: 50%;

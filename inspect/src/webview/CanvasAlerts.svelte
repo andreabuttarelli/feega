@@ -104,11 +104,17 @@
     border-radius: 50%;
     background: #77736b;
     color: #fff;
-    font-size: 10px;
+    font-size: var(--sh-t10);
     font-weight: 700;
     line-height: 1;
     cursor: pointer;
     pointer-events: auto;
+  }
+
+  .mark::after {
+    content: '';
+    position: absolute;
+    inset: calc((14px - var(--sh-h28)) / 2);
   }
 
   .mark[data-tone='breaks'] {
@@ -145,7 +151,7 @@
   }
 
   .row button {
-    height: 36px;
+    height: var(--sh-h36);
     padding: 0 16px;
     border: 0;
     border-radius: 18px;

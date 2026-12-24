@@ -1,4 +1,6 @@
 <script lang="ts">
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import X from '@lucide/svelte/icons/x';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Bug from '@lucide/svelte/icons/bug';
@@ -37,10 +39,11 @@
     onconnect: () => void;
     onlink: (url: string) => void;
     updates?: Updates;
+    project?: { reveal: () => void; close: () => void };
     place?: LogoPlace;
   };
 
-  let { account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, place = LogoPlace.Rail }: Props = $props();
+  let { account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail }: Props = $props();
 
   let open = $state(false);
   let page = $state<LogoPage>(LogoPage.Root);
@@ -140,6 +143,12 @@
 {#if place === LogoPlace.Header}<button type="button" class="fm-row" role="menuitem" data-testid="menu-account" onclick={() => show(LogoPage.Account)}><CircleUser size={20} /><span class="fm-name">account</span><span class="fm-value">{accountValue}</span><ChevronRight size={16} /></button>{/if}
         <button type="button" class="fm-row" role="menuitem" data-testid="menu-plan" onclick={() => run(() => onlink(PLAN_URL))}><CreditCard size={20} /><span class="fm-name">plan</span></button>
       </div>
+      {#if project}
+        <div class="fm-group">
+          <button type="button" class="fm-row" role="menuitem" data-testid="menu-reveal" onclick={() => run(project.reveal)}><FolderOpen size={20} /><span class="fm-name">show the folder</span></button>
+          <button type="button" class="fm-row" role="menuitem" data-testid="menu-close-project" onclick={() => run(project.close)}><X size={20} /><span class="fm-name">close this project</span></button>
+        </div>
+      {/if}
       <div class="fm-group">
         <button type="button" class="fm-row" role="menuitem" data-testid="connect-agent" onclick={() => run(onconnect)}><Plug size={20} /><span class="fm-name">connect your agent</span></button>
         <button type="button" class="fm-row" role="menuitem" data-testid="menu-plugins" onclick={() => show(LogoPage.Plugins)}><Puzzle size={20} /><span class="fm-name">plugins</span><ChevronRight size={16} /></button>
@@ -220,8 +229,8 @@
   .mark {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: var(--sh-h36);
+    height: var(--sh-h36);
     padding: 0;
     border: 0;
     border-radius: 11px;
@@ -257,14 +266,14 @@
   .fm-field {
     width: 50%;
     min-width: 0;
-    height: 36px;
+    height: var(--sh-h36);
     padding: 0 12px;
     border: 0;
     border-radius: 12px;
     background: var(--sh-hover);
     color: var(--ui-text);
     font: inherit;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     outline: none;
   }
 </style>

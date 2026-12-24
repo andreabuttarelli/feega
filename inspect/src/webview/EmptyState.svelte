@@ -24,7 +24,7 @@
     gap: var(--sh-gap);
     height: 100%;
     color: var(--ui-text-2);
-    font-size: 18px;
+    font-size: var(--sh-t18);
     text-align: center;
   }
 
@@ -34,7 +34,7 @@
   }
 
   button {
-    height: 40px;
+    height: var(--sh-h40);
     margin-top: var(--sh-gap);
     padding: 0 18px;
     border: 0;
@@ -42,7 +42,7 @@
     background: var(--sh-warm);
     color: #fff;
     font: inherit;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     cursor: pointer;
   }
 </style>

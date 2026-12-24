@@ -30,7 +30,7 @@
 }
 
 .shell.chat-layout [data-testid='tab-bar'] {
-  height: 52px;
+  height: var(--sh-h52);
   margin: 8px 12px 0;
   border-radius: 0;
   background: none;
@@ -50,14 +50,14 @@
   z-index: 50;
   top: 20px;
   right: 18px;
-  height: 32px;
+  height: var(--sh-h32);
   padding: 0 14px;
   border: 0;
   border-radius: 16px;
   background: var(--sh-warm);
   color: #fff;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--sh-t13);
   font-weight: 500;
   text-transform: lowercase;
   cursor: pointer;

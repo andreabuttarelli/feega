@@ -32,7 +32,7 @@
     border-radius: 24px;
     background: var(--sh-card);
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .ask p {
@@ -46,12 +46,12 @@
   }
 
   button {
-    height: 40px;
+    height: var(--sh-h40);
     padding: 0 18px;
     border: 0;
     border-radius: 20px;
     font: inherit;
-    font-size: 15px;
+    font-size: var(--sh-t15);
     cursor: pointer;
   }
 

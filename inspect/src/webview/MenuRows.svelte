@@ -82,9 +82,9 @@
 <style>
   .fm-sub,
   .fm-note {
-    margin: 8px 14px 4px;
+    margin: 6px var(--sh-row-pad) 4px;
     color: var(--ui-text-3);
-    font-size: 15px;
+    font-size: var(--sh-t15);
   }
 
   .fm-group {
@@ -93,8 +93,8 @@
   }
 
   .fm-group + .fm-group {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top: var(--sh-menu-pad);
+    padding-top: var(--sh-menu-pad);
   }
 
   .fm-row {
@@ -108,8 +108,8 @@
   .track {
     position: relative;
     flex: none;
-    width: 36px;
-    height: 22px;
+    width: calc(var(--sh-switch) * 1.64);
+    height: var(--sh-switch);
     border-radius: 11px;
     background: #3a3a3a;
     transition: background 120ms;
@@ -123,15 +123,15 @@
     position: absolute;
     top: 3px;
     left: 3px;
-    width: 16px;
-    height: 16px;
+    width: calc(var(--sh-switch) - 6px);
+    height: calc(var(--sh-switch) - 6px);
     border-radius: 50%;
     background: #fff;
     transition: transform 120ms;
   }
 
   .track.on .thumb {
-    transform: translateX(14px);
+    transform: translateX(calc(var(--sh-switch) * 0.64));
   }
 
   .fm-row:has(:focus-visible) {

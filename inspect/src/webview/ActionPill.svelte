@@ -98,7 +98,7 @@
     gap: 2px;
     padding: 4px;
     transform: translateX(-50%);
-    border-radius: 22px;
+    border-radius: 999px;
     background: #0a0a0a;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   }
@@ -106,8 +106,8 @@
   .btn {
     display: grid;
     place-items: center;
-    min-width: 34px;
-    height: 34px;
+    min-width: var(--sh-h34);
+    height: var(--sh-h34);
     padding: 0;
     border: 0;
     border-radius: 17px;
@@ -119,7 +119,7 @@
   .code {
     padding: 0 10px;
     font: inherit;
-    font-size: 14px;
+    font-size: var(--sh-t14);
     text-transform: lowercase;
   }
 

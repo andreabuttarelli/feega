@@ -5,6 +5,8 @@
   import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
+  import ProjectDropdown from './ProjectDropdown.svelte';
+  import { bridge, desk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, TileDot, abbreviations, dotOf, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
@@ -28,6 +30,14 @@
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
   let face = $state(false);
+  let adding = $state(false);
+
+  function shortcut(event: KeyboardEvent) {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'o') {
+      event.preventDefault();
+      adding = !adding;
+    }
+  }
 
   const MANY_FROM = 2;
 
@@ -56,7 +66,7 @@
   const target = event.target as HTMLElement;
   menu && !target.closest('[data-testid=tile-menu]') && (menu = null);
   face && !target.closest('[data-testid=face-panel], [data-testid=rail-account]') && (face = false);
-}} onkeydown={(event) => event.key === 'Escape' && ((menu = null), (face = false))} />
+}} onkeydown={(event) => (event.key === 'Escape' && ((menu = null), (face = false)), shortcut(event))} />
 
 <Tooltip.Provider delayDuration={400}>
   <nav class="rail" aria-label="Projects" data-testid="side-rail">
@@ -72,8 +82,8 @@
               </button>
             </RailTip>
           {/each}
-          <RailTip label="Open a folder"><button type="button" class="add" aria-label="Open a folder" data-testid="rail-add" onclick={() => onact(DeskAct.PickFolder)}>+</button></RailTip>
         {/if}
+        <RailTip label="Open another project"><button type="button" class="add" aria-label="Open another project" aria-expanded={adding} data-testid="rail-add" onclick={() => (adding = !adding)}>+</button></RailTip>
       </div>
       <div class="bottom">
         <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (face = !face)}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
@@ -81,6 +91,8 @@
     </div>
   </nav>
 </Tooltip.Provider>
+
+{#if adding && bridge && desk.state}<ProjectDropdown desk={bridge} snapshot={desk.state} onclose={() => (adding = false)} />{/if}
 
 {#if face}
   <div class="face-panel fmenu" role="menu" data-testid="face-panel">

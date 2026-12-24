@@ -37,7 +37,7 @@
   .warn {
     margin: 0;
     color: #ff8a57;
-    font-size: 12.5px;
+    font-size: var(--sh-t12-5);
   }
 
   .actions {
@@ -46,7 +46,7 @@
   }
 
   button {
-    height: 44px;
+    height: var(--sh-h44);
     border: 0;
     border-radius: 999px;
     font: inherit;
@@ -56,7 +56,7 @@
 
   .no {
     display: grid;
-    width: 44px;
+    width: var(--sh-h44);
     place-items: center;
     background: var(--sh-raised);
     color: #f1efe9;

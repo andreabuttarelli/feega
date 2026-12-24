@@ -114,7 +114,7 @@
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--sh-t12);
     font-weight: 500;
     cursor: pointer;
   }
@@ -136,7 +136,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .tabs {
@@ -197,7 +197,7 @@
   }
 
   .primary {
-    height: 32px;
+    height: var(--sh-h32);
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: var(--ui-accent);
@@ -219,7 +219,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--sh-t12);
     opacity: 0.65;
     text-decoration: underline;
     cursor: pointer;
@@ -233,7 +233,7 @@
     padding: 8px;
     border-radius: var(--ui-radius-sm);
     background: rgb(0 0 0 / 0.3);
-    font-size: 11px;
+    font-size: var(--sh-t11);
     white-space: pre-wrap;
   }
 
@@ -241,12 +241,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   .dots {
-    width: 32px;
-    height: 32px;
+    width: var(--sh-h32);
+    height: var(--sh-h32);
     border: 0;
     border-radius: 16px;
     background: none;
@@ -266,14 +266,14 @@
   }
 
   .plain-row {
-    min-height: 48px;
+    min-height: var(--sh-h48);
     padding: 0 14px;
     border: 0;
     border-radius: 16px;
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
     text-align: left;
     cursor: pointer;
   }
