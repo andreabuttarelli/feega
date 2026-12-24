@@ -1769,6 +1769,30 @@ import { canvasSurface } from './canvas-surface';
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
 
+  const CHAT_EDIT_PX = 320;
+  const TOOL_KEY = 'feega-canvas-tool';
+
+  function chooseTool(next: Mode) {
+    setMode(next);
+    try {
+      localStorage.setItem(TOOL_KEY, next);
+    } catch {}
+  }
+
+  let toolSet = false;
+
+  $effect(() => {
+    if (!chatLayout || toolSet) {
+      return;
+    }
+    toolSet = true;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(TOOL_KEY);
+    } catch {}
+    setMode(saved === Mode.Design ? Mode.Design : Mode.Navigate);
+  });
+
   let reachSet = false;
 
   $effect(() => {
@@ -1845,7 +1869,7 @@ import { canvasSurface } from './canvas-surface';
   let chatPx = $state(CHAT_DEFAULT_PX);
   let sidebarOpen = $state(false);
   let sideDevice = $state<string>(Size.Desktop);
-  const columnsVars = $derived(chatLayout ? `--cl-left:0px;--cl-chat:${wide ? CHAT_SLIM_PX : chatPx}px;` : '');
+  const columnsVars = $derived(chatLayout ? `--cl-left:0px;--cl-chat:${wide ? CHAT_SLIM_PX : chatLayout && mode === Mode.Design ? CHAT_EDIT_PX : chatPx}px;` : '');
 
   function pickDevice(size: string) {
     sideDevice = size;
@@ -6608,6 +6632,16 @@ import { canvasSurface } from './canvas-surface';
       pickSwitch(editorMode === EditorMode.Flows ? SwitchMode.Design : SwitchMode.Flows);
       return;
     }
+    if (chatLayout && !typing(e) && !editing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const key = e.key.toLowerCase();
+      key === 'e' && (e.preventDefault(), chooseTool(Mode.Design));
+      key === 'h' && (e.preventDefault(), chooseTool(Mode.Navigate));
+    }
+    if (chatLayout && e.key === 'Escape' && !editing && !picked && mode === Mode.Design) {
+      e.preventDefault();
+      chooseTool(Mode.Navigate);
+      return;
+    }
     if (chatLayout && picked && e.key === 'Escape' && !editing) {
       e.preventDefault();
       closeElementSheet();
@@ -6921,7 +6955,7 @@ import { canvasSurface } from './canvas-surface';
       </div>
     {/if}
     {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
-    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
+    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} {mode} onmode={chooseTool} />{/if}
     {#if chatLayout && SplitView}
       <div class="split-pane" data-testid="split-pane">
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
