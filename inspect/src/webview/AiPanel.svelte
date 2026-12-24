@@ -1223,6 +1223,9 @@
             <div class="fm-group">
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-picture" disabled={imageRow.disabled} onclick={() => ((more = false), chooseImages())}><ImageIcon size={20} /><span class="fm-name">add a picture</span></button>
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-file" onclick={() => ((more = false), fileInput?.click())}><FileIcon size={20} /><span class="fm-name">add a file</span></button>
+              {#if selectionOff}<button type="button" class="fm-row" role="menuitem" data-testid="fm-selection" onclick={() => ((dropped = null), (more = false))}><MousePointerClick size={20} /><span class="fm-name">add the selection</span></button>{/if}
+              {#if camera}<button type="button" class="fm-row" role="menuitem" data-testid="fm-shot" disabled={shooting} onclick={() => ((more = false), void shoot())}><Camera size={20} /><span class="fm-name">screenshot</span></button>{/if}
+              <button type="button" class="fm-row" role="menuitem" data-testid="fm-apps" onclick={() => ((more = false), openConnectors())}><Blocks size={20} /><span class="fm-name">apps</span></button>
               <button type="button" class="fm-row" role="menuitem" data-testid="fm-speak" onclick={() => ((more = false), speak())}><Mic size={20} /><span class="fm-name">speak</span></button>
             </div>
             <div class="fm-group">
@@ -1263,6 +1266,7 @@
                 {#if !model && modelsLate}<p class="fm-note" data-testid="fm-failed">{current?.label ?? 'the agent'} did not answer</p><button type="button" class="fm-row" role="menuitem" data-testid="fm-retry" onclick={retryModels}><span class="fm-name">try again</span></button>{/if}
               {:else if fpage === FeegoPage.History}
                 {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
+                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">bring in chats from another tool</span></button>
                 {#if !menuChatList.length}<p class="fm-note" data-testid="ai-chat-none">{chatQuery ? 'no match' : 'no chats yet'}</p>{/if}
                 {#each menuChatList as chat (chat.id)}
                   <div class="fm-chat" data-testid="ai-chat-row" data-chat={chat.id}>
