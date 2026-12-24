@@ -19,11 +19,13 @@
 
   let { pick, palette, names, scales = null, onpreview, onchange }: Props = $props();
 
+  const NORMAL_LEADING = 1.2;
+
   let colourOpen = $state<string | null>(null);
   let split = $state<string[]>([]);
 
   const rows = $derived(names.flatMap((name) => eachOf(name, split.includes(name))).map((name) => ROWS.find((row) => row.name === name)!).filter(Boolean));
-  const numberOf = (row: NumberRow) => row.read(pick.styles);
+  const numberOf = (row: NumberRow) => (row.name === 'line-height' && pick.styles['line-height'] === 'normal' ? Math.round(parseFloat(pick.styles['font-size'] ?? '16') * NORMAL_LEADING) : row.read(pick.styles));
   const cssOf = (row: NumberRow, n: number) => `${n}${row.unit === 'px' ? 'px' : ''}`;
   const toggle = (name: string) => (split = split.includes(name) ? split.filter((one) => one !== name) : [...split, name]);
 </script>
@@ -141,6 +143,7 @@
 
   .num :global(.field) {
     height: 48px;
+    border-radius: 14px;
     padding: 0 12px;
   }
 

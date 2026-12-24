@@ -263,13 +263,13 @@
     data-detent={detent}
     data-peeking={peeking ? '' : undefined}
   >
-    <div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
+    {#if !column}<div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
       <button type="button" class="history" aria-label="Undo" data-testid="phone-undo" disabled={!canUndo} onpointerdown={(e) => e.stopPropagation()} onclick={onundo}><Undo2 size={20} /></button>
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
       <span class="grip"></span>
       <button type="button" class="history" aria-label={`Duplicate this ${nameOf(kind)}`} data-testid="phone-duplicate" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Duplicate)}><Copy size={20} /></button>
       <button type="button" class="history" aria-label={`Delete this ${nameOf(kind)}`} data-testid="phone-delete" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Delete)}><Trash size={20} /></button>
-    </div>
+    </div>{/if}
 
     <div class="body" role="presentation" onpointerdown={pressDown}>
       <div class="title-row">
@@ -279,6 +279,10 @@
           <input class="name" type="text" enterkeyhint="done" autocomplete="off" aria-label={`Text of this ${nameOf(kind).toLowerCase()}`} data-testid="phone-text" bind:value={draft} onchange={() => ontext(draft)} />
         {:else}
           <h1 data-testid="phone-element-name">{nameOf(kind)}</h1>
+        {/if}
+        {#if column && !open}
+          <button type="button" class="history" aria-label={`Duplicate this ${nameOf(kind)}`} data-testid="phone-duplicate" onclick={() => onstructure(StructureOp.Duplicate)}><Copy size={20} /></button>
+          <button type="button" class="history" aria-label={`Delete this ${nameOf(kind)}`} data-testid="phone-delete" onclick={() => onstructure(StructureOp.Delete)}><Trash size={20} /></button>
         {/if}
         <button type="button" class="close" aria-label="Close" data-testid="phone-element-close" onclick={onclose}><X size={18} /></button>
       </div>
@@ -290,8 +294,7 @@
       {#if column && scope}
         <div class="scope" role="radiogroup" aria-label="Where the change lands" data-testid="controls-scope">
           <button type="button" role="radio" aria-checked={scope.all} class:on={scope.all} onclick={scope.onall}>every size</button>
-          <button type="button" role="radio" aria-checked={!scope.all} class:on={!scope.all} onclick={scope.onthis}>this size only</button>
-          <span>{scope.label}</span>
+          <button type="button" role="radio" aria-checked={!scope.all} class:on={!scope.all} onclick={scope.onthis}>{scope.label}</button>
         </div>
       {/if}
 

@@ -38,7 +38,10 @@ const shot = async (name: string) => (await page.waitForTimeout(700), page.scree
 const at = (id: string) => page.locator(`[data-testid="${id}"]`);
 let frame = page.frameLocator('iframe').nth(0);
 
-await page.waitForTimeout(25_000);
+await page.waitForTimeout(10_000);
+for (let n = 0; n < 75 && !(await Promise.all(page.frames().map((f) => f.locator('#title').count()))).some(Boolean); n++) {
+  await page.waitForTimeout(2000);
+}
 await shot('0-chat');
 console.log('frames', await page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('data-testid') || f.className)));
 await page.waitForTimeout(2500);
@@ -51,8 +54,10 @@ for (const n of [0, 1]) {
     break;
   }
 }
-await page.mouse.click(756, 327);
-await page.waitForTimeout(1200);
+for (let tries = 0; tries < 6 && (await at('face-controls').count()) === 0; tries++) {
+  await page.mouse.click(756, 327);
+  await page.waitForTimeout(2000);
+}
 await at('face-controls').waitFor();
 await at('phone-element').waitFor();
 await shot('1-title');
@@ -70,7 +75,7 @@ await page.waitForTimeout(4000);
 console.log('size was', was, 'rule after:', titleRule(), written().match(/@media[^{]*\{[^}]*\{[^}]*\}/g));
 await shot('3-size-bigger');
 
-await at('phone-undo').click();
+await page.keyboard.press('Meta+z');
 await page.waitForTimeout(4000);
 console.log('rule after undo:', titleRule());
 

@@ -214,7 +214,7 @@
   import { boardTitle } from './phone-board';
   import { pickFlow } from './phone-flow';
   import PhoneElement from './PhoneElement.svelte';
-  import { Place as ElementPlace } from './phone-element';
+  import { Place as ElementPlace, scopeLabel } from './phone-element';
   import CloseButton from './CloseButton.svelte';
   import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
   import NoticesStack from './Notices.svelte';
@@ -623,7 +623,7 @@ import { canvasSurface } from './canvas-surface';
   let themes = $state<Theme[]>([DEFAULT_THEME_ENTRY]);
   let themeName = $state(DEFAULT_THEME);
   const writtenThemeName = $derived(writtenTheme(themeName));
-  const homeReach = (of: AppShell) => (writesOf(of) === Writes.Base ? ALL_SIZES : FOLLOW);
+  const homeReach = (of: AppShell) => (chatLayout || writesOf(of) === Writes.Base ? ALL_SIZES : FOLLOW);
   let reach = $state(FOLLOW);
   let server = $state(ServerState.Detecting);
   let restarting = $state(false);
@@ -1590,6 +1590,12 @@ import { canvasSurface } from './canvas-surface';
   });
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
+
+  let reachSet = false;
+
+  $effect(() => {
+    chatLayout && !reachSet && ((reachSet = true), (reach = ALL_SIZES));
+  });
 
   $effect(() => {
     if (!chatLayout) {
@@ -6156,7 +6162,7 @@ import { canvasSurface } from './canvas-surface';
     const cmdEarly = e.metaKey || e.ctrlKey;
     const earlyLetter = letterOf(e);
     if (cmdEarly && (earlyLetter === 'z' || (earlyLetter === 'y' && isRedo(e, isMac)))) {
-      const inRightBar = Boolean((e.target as HTMLElement | null)?.closest?.('[data-field], .right, .panel'));
+      const inRightBar = Boolean((e.target as HTMLElement | null)?.closest?.('[data-field], .right, .panel, [data-testid="phone-element"]'));
       if (!typing(e) || inRightBar) {
         e.preventDefault();
         toHost({ kind: isRedo(e, isMac) ? ToHost.Redo : ToHost.Undo });
@@ -6166,6 +6172,11 @@ import { canvasSurface } from './canvas-surface';
     if (isFlowsKey(e) && !typing(e) && !editing) {
       e.preventDefault();
       pickSwitch(editorMode === EditorMode.Flows ? SwitchMode.Design : SwitchMode.Flows);
+      return;
+    }
+    if (chatLayout && picked && e.key === 'Escape' && !editing) {
+      e.preventDefault();
+      closeElementSheet();
       return;
     }
     if (canvasShown && pageFocus === null) {
@@ -6276,7 +6287,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet elementColumn(above: import('svelte').Snippet)}
   {#if picked && mode === Mode.Design}
-    <PhoneElement place={ElementPlace.Column} {above} pick={picked} {palette} {editing} {scales} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onheight={() => undefined} onlift={() => undefined} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} focusTick={chatFocus} scope={{ label: reachBadge, all: reach === ALL_SIZES, onall: () => (reach = ALL_SIZES), onthis: () => (reach = FOLLOW) }} />
+    <PhoneElement place={ElementPlace.Column} {above} pick={picked} {palette} {editing} {scales} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onheight={() => undefined} onlift={() => undefined} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} focusTick={chatFocus} scope={{ label: scopeLabel(frameScope?.device), all: reach === ALL_SIZES, onall: () => (reach = ALL_SIZES), onthis: () => (reach = FOLLOW) }} />
   {/if}
 {/snippet}
 
