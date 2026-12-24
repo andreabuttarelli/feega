@@ -300,7 +300,7 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   await bookSessions(deps, row);
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
   if (rebuiltOver) {
-    await retreatTo(deps, row, rebuiltOver);
+    await retreatTo(deps, row, rebuiltOver, SandboxState.Failed);
   }
 }
 
@@ -310,17 +310,21 @@ const isThere = async (deps: Deps, name: string): Promise<boolean> => {
   return view !== null && view.state !== RunState.Missing;
 };
 
-async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<string | null> {
+type Old = { name: string; baseSha: string | null };
+
+const markOf = (row: SandboxRow): string => `${row.providerName} ${row.baseSha ?? ''}`.trim();
+
+async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<Old | null> {
   const answer = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', rebuildMarkProbe()] }).catch(() => null);
-  const old = answer?.stdout.trim() ?? '';
+  const [old, baseSha = null] = (answer?.stdout.trim() ?? '').split(' ');
   const known = namesOf(row.orgId, row.projectId).includes(old) && old !== row.providerName;
 
-  return known && (await isThere(deps, old)) ? old : null;
+  return known && (await isThere(deps, old)) ? { name: old, baseSha } : null;
 }
 
-async function retreatTo(deps: Deps, row: SandboxRow, old: string): Promise<void> {
+async function retreatTo(deps: Deps, row: SandboxRow, old: Old, state: SandboxState): Promise<void> {
   await deps.provider.remove(row.providerName).catch(() => undefined);
-  await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
+  await deps.store.patch(row.id, [state], { providerName: old.name, ...(old.baseSha && { baseSha: old.baseSha }) });
 }
 
 export async function carriedOver(deps: Deps, name: string): Promise<boolean> {
@@ -368,7 +372,7 @@ async function workIsKept(deps: Deps, row: SandboxRow): Promise<boolean> {
 }
 
 async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
-  const old = await rebuiltFrom(deps, row);
+  const old = (await rebuiltFrom(deps, row))?.name;
   if (!old) {
     return;
   }
@@ -533,8 +537,14 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   const share = await sharedFor(deps, input);
   const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
   const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, hostVersion: deps.host.spec, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
-  await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
-  await deliverCredential(deps, moved ?? claimed);
+  if (!moved) {
+    await deps.provider.stop(name).catch(() => undefined);
+
+    return true;
+  }
+
+  await recordStart(deps, moved, view.sessionId, nowMs);
+  await deliverCredential(deps, moved);
   const env = await envOf(deps, share, hostedOf(input));
   const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
@@ -549,6 +559,8 @@ async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise
     await deps.provider.remove(name);
   }
 }
+
+const STOPPED_BY_SOMEONE: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped]);
 
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
   const nowMs = deps.nowMs();
@@ -579,16 +591,27 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     ]);
     made = true;
     if (row) {
-      await deps.provider.write(name, REBUILD_MARK, row.providerName);
+      await deps.provider.write(name, REBUILD_MARK, markOf(row));
       await handOver(deps, name, kept);
     }
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
-    await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
-    await deliverCredential(deps, moved ?? claimed);
+    if (!moved) {
+      await deps.provider.remove(name);
+
+      return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
+    }
+
+    await recordStart(deps, moved, view.sessionId, nowMs);
+    await deliverCredential(deps, moved);
     await bootstrap(deps, name, share, starting);
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
+    const now = await deps.store.byProject(input.project.id);
+    if (made && now && STOPPED_BY_SOMEONE.has(now.state)) {
+      return opened(Outcome.Busy, now);
+    }
+
     console.error(JSON.stringify({ event: 'sandbox_create_failed', project: input.project.id, machine: name, rebuild: Boolean(row), made, reason: String(error).slice(0, ERROR_CHARS) }));
     await fail(deps, made ? { ...claimed, providerName: name } : claimed, FAILED_STAGE_CREATE);
     throw error;
@@ -905,6 +928,7 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
     return StopResult.Unsaved;
   }
 
+  const replaced = BUILDING_STATES.has(row.state) ? await rebuiltFrom(deps, row) : null;
   const claim = await claimOf(deps, row, due);
   if (claim === null) {
     return StopResult.Kept;
@@ -921,6 +945,9 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
   }
 
   await (parked ? closeRow(deps, parked) : bookSessions(deps, row));
+  if (replaced) {
+    await retreatTo(deps, row, replaced, SandboxState.Stopped);
+  }
 
   return StopResult.Stopped;
 }
