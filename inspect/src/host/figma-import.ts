@@ -98,6 +98,7 @@ export type FigmaHostDeps = {
   openExternal: (url: string) => unknown;
   scan: () => Promise<Item[]>;
   write: (rows: ImportRow[], drafts: Draft[], fonts: string[], from: DesignTool) => Promise<WriteResult>;
+  answers?: (route: string) => Promise<unknown>;
   components?: () => ComponentsDeps | null;
 };
 
@@ -105,7 +106,7 @@ export type ReviewDeps = Pick<FigmaHostDeps, 'scan' | 'write'>;
 
 const SIGNED_OUT: FigmaView = { step: FigmaStep.SignedOut, team: null, connectedBy: null, canManage: false };
 
-export function figmaHost({ api, signedIn, shown, openExternal, scan, write, components }: FigmaHostDeps) {
+export function figmaHost({ api, signedIn, shown, openExternal, scan, write, answers, components }: FigmaHostDeps) {
   let offered: DiffRow[] = [];
   let note: string | undefined;
   let offer: Offer | null = null;
@@ -284,6 +285,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
       await shown(diffView(out.reason));
       return;
     }
+    await Promise.all((offer ? (madeOf(offer, drafts).pages ?? []) : []).map(({ route }) => answers?.(route)));
     await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [], ...(offer && madeOf(offer, drafts)) } });
   }
 

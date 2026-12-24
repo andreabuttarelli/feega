@@ -1080,6 +1080,7 @@ export enum ToView {
   Plugins = 'plugins',
   PluginDryRun = 'plugin-dry-run',
   Reload = 'reload',
+  PageReady = 'page-ready',
   DevStopped = 'dev-stopped',
   Impact = 'impact',
   Preview = 'preview',
@@ -1706,6 +1707,7 @@ export type ViewMessage =
   | { kind: ToView.Plugins; catalog: Catalog; canInstall: boolean }
   | { kind: ToView.PluginDryRun; request: number; manifest: Manifest; code: string }
   | { kind: ToView.Reload }
+  | { kind: ToView.PageReady; route: string }
   | { kind: ToView.DevStopped; stop: DevStop | null }
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }

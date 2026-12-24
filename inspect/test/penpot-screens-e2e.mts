@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { assertLiveHeading } from './live-frames';
 
 const SHOTS = process.env.SHOTS_DIR!;
 const WIDTH = Number(process.env.SHOT_W ?? 1440);
@@ -135,6 +136,7 @@ assert.match(readFileSync(join(project, 'src/routes/home/+page.svelte'), 'utf8')
 await page.locator('[data-testid=figma-open-page]').click();
 await page.waitForTimeout(12 * SECONDS);
 await shot('p3-page-on-canvas.png');
+await assertLiveHeading(page, '/home', 'Design in Penpot', { color: 'rgb(255, 255, 255)' });
 
 await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
 await page.waitForTimeout(6 * SECONDS);
