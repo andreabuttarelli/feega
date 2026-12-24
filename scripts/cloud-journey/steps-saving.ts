@@ -57,8 +57,8 @@ const feegaRefsOf = (stage: Stage): string => {
 export const stopWhileFetchingKeepsCopy: Step = async (stage) => {
   await resetProject(stage);
   await editAndSave(stage);
-  const copyBefore = archiveOf(stage.projectId) || fail('no private copy after the save');
   await stopViaProduct(stage);
+  const copyBefore = archiveOf(stage.projectId) || fail('no private copy after the stop');
   await removeAllJourneyBoxes();
   await stopWhileFetching(stage);
   const running = (await journeyBoxes()).filter((box) => box.status === 'running');

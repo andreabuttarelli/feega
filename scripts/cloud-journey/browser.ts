@@ -80,6 +80,8 @@ const callsShown = (calls: string[]): string => {
   return [...others, ...statuses.slice(0, 1), ...statuses.slice(-STATUS_SHOWN)].join(' | ') || 'none';
 };
 
+const GOTO_TIMEOUT_MS = 90_000;
+
 export async function watchOpening(page: Page, projectId: string): Promise<Opening> {
   const startedMs = Date.now();
   const calls: string[] = [];
@@ -87,7 +89,7 @@ export async function watchOpening(page: Page, projectId: string): Promise<Openi
     const path = new URL(response.url()).pathname;
     path.startsWith(CLOUD_API) && calls.push(`${((Date.now() - startedMs) / 1000).toFixed(1)}s ${response.request().method()} ${path.replace(CLOUD_API, '')} ${response.status()} ${(await response.text().catch(() => '')).slice(0, 120)}`);
   });
-  await page.goto(projectPageUrl(projectId));
+  await page.goto(projectPageUrl(projectId), { waitUntil: 'domcontentloaded', timeout: GOTO_TIMEOUT_MS });
   const bars: Bar[] = [];
   while (!inEditor(page) && Date.now() - startedMs < EDITOR_TIMEOUT_MS) {
     const bar = await sampleBar(page, startedMs);
