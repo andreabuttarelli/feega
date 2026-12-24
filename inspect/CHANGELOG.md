@@ -11,11 +11,11 @@
 - Open a project from your phone's browser and its Cloud machine starts and opens
 
 ### Cloud
-- A Cloud project that went to sleep opens again on the same page when you return
+- A Cloud project that went to sleep opens again when you return
 - Cloud warns you ten minutes before a team limit stops your machine, and says why afterwards
 
 ### Windows and editing
-- Links open without a shell on Windows, and Publish deploy scripts run with Git sh
+- On Windows links open reliably, and Publish runs your deploy script with Git sh
 - Edits rewrite the real class attribute, single quotes included, and match nested closing tags
 
 ### Thanks
