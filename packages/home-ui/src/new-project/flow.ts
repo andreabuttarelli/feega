@@ -4,10 +4,10 @@ import { askView } from './ask-view';
 import { buildView } from './build-view';
 import { defaultsFor, followRequest, projectName } from './defaults';
 import { Moment, Wait, chosenLook, reduce, start, type Action, type Column, type State } from './machine';
-import { looksView, type LooksView } from './looks-view';
+import { LooksStyle, looksView, type LooksView } from './looks-view';
 import { rememberFramework, rememberedFramework } from './flag';
 import { requestKindOf, resolveFramework } from './kinds';
-import { AUTOMATIC, FREE_SLOTS, FailReason, Framework, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent, type Options } from './model';
+import { AUTOMATIC, FREE_SLOTS, FailReason, Framework, ImportFailure, ImportProblem, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent, type Options } from './model';
 
 export enum AskScreen {
   Form = 'form',
@@ -121,9 +121,15 @@ export function createFlow(deps: FlowDeps): Flow {
     run += 1;
     const token = run;
     apply({ kind: 'column', slot: 0, column: { wait: Wait.Working, role: 'Read', doing: `Reading your ${state.source === Source.Figma ? 'Figma' : 'Penpot'} file`, step: 1, steps: 2 } });
-    const imported = await deps.importer.read(state.source as Source.Figma | Source.Penpot, link, state.request);
-    if (token === run) {
-      apply({ kind: 'imported', imported });
+    try {
+      const imported = await deps.importer.read(state.source as Source.Figma | Source.Penpot, link, state.request);
+      if (token === run) {
+        apply({ kind: 'imported', imported });
+      }
+    } catch (error) {
+      if (token === run) {
+        apply({ kind: 'problem', problem: error instanceof ImportFailure ? error.problem : ImportProblem.Unreadable });
+      }
     }
   };
 
@@ -254,7 +260,7 @@ export function createFlow(deps: FlowDeps): Flow {
 
   const SCREENS: Record<Moment, () => HTMLElement> = {
     [Moment.Ask]: () => (deps.askScreen === AskScreen.Calm ? el('div', { class: 'np-calm' }) : askForm()),
-    [Moment.Looks]: () => looksView(state, looks, looksHandlers),
+    [Moment.Looks]: () => looksView(state, looks, deps.askScreen === AskScreen.Calm ? { ...looksHandlers, open: (slot) => slot !== null && looksHandlers.pick(slot) } : looksHandlers, deps.askScreen === AskScreen.Calm ? LooksStyle.Chat : LooksStyle.Classic),
     [Moment.Building]: () => buildView(state, buildHandlers)
   };
 

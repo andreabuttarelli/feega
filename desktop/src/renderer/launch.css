@@ -910,3 +910,41 @@ html.chat-frame #main.with-strip {
 .product .np-calm {
   min-height: 100%;
 }
+
+.product .ask-chip.connect {
+  text-transform: none;
+  background: #ff5100;
+  color: #fff;
+}
+
+.product .ask-chip.connect:hover {
+  background: #ff6a26;
+  color: #fff;
+}
+
+.product .np-col.picked {
+  border-color: #1f5eff;
+  background: #1b1b1b;
+}
+
+.product .np-bar {
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.product .np-bar .pill,
+.product .np-col .pill {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.product .pill.np-cta {
+  background: #ff5100;
+  color: #fff;
+}
+
+.product .pill.np-cta:hover:not(:disabled) {
+  background: #ff6a26;
+}

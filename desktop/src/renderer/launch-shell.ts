@@ -42,6 +42,7 @@ export type LaunchPorts = {
   home: () => void;
   signOut: () => void;
   newProduct: (text: string) => void;
+  connectFigma: () => Promise<void>;
 };
 
 const RECENTS_SHOWN = 4;
@@ -106,6 +107,7 @@ export const composerOf = (placeholder: string, send: (text: string) => void, on
       return;
     }
     input.value = '';
+    input.dispatchEvent(new Event('input'));
     send(text);
   }, onFace);
 };

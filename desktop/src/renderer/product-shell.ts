@@ -2,9 +2,9 @@ import { el, type View } from '../../../packages/home-ui/src/dom';
 import type { Flow } from '../../../packages/home-ui/src/new-project/flow';
 import { EXAMPLES } from '../../../packages/home-ui/src/new-project/fixtures';
 import { Moment } from '../../../packages/home-ui/src/new-project/machine';
-import { Source } from '../../../packages/home-ui/src/new-project/model';
+import { ImportProblem, Source } from '../../../packages/home-ui/src/new-project/model';
 import type { ShellState } from '../main/types';
-import { sayOf } from './idea';
+import { problemSay, sayOf } from './idea';
 import { composerOf, launchRail, rememberLine, threadBubbles, type LaunchPorts } from './launch-shell';
 import { LOGO_FIGMA, LOGO_PENPOT } from './launch-icons';
 import { optionsCard } from './options-card';
@@ -67,14 +67,36 @@ export const productView = (state: ShellState, ports: LaunchPorts, flow: Flow, s
   build: () => {
     const log = el('div', { class: 'launch-log' }, ...threadBubbles());
     const line = bubble('feego', sayOf(flow.state()));
+    let shown = line.textContent;
+    let sent = false;
+    let problemShown: ImportProblem | null = null;
     flow.watch(() => {
-      line.textContent = sayOf(flow.state());
+      const state = flow.state();
+      if (state.problem !== problemShown) {
+        problemShown = state.problem;
+        state.problem && explain(state.problem);
+      }
+      const next = sayOf(state);
+      if (next === shown) {
+        return;
+      }
+      shown = next;
+      if (state.problem) {
+        return;
+      }
+      sent ? log.append(bubble('feego', next)) : (line.textContent = next);
     });
+    const explain = (problem: ImportProblem) => {
+      const { text, button } = problemSay(problem);
+      reply(text);
+      button && log.append(el('div', { class: 'ask-chips' }, el('button', { class: 'ask-chip connect', text: button, on: () => void ports.connectFigma() })));
+    };
     const reply = (text: string) => {
       rememberLine('feego', text);
       log.append(bubble('feego', text));
     };
     const send = (text: string) => {
+      sent = true;
       rememberLine('you', text);
       log.append(bubble('you', text));
       ports.threadNow(threadLines());
@@ -97,9 +119,11 @@ export const productView = (state: ShellState, ports: LaunchPorts, flow: Flow, s
         flow.looks.change(said.slot, said.words);
       }
       if (said.order === Order.Request) {
+        dropOptions();
         flow.start(said.text);
       }
       if (said.order === Order.Design) {
+        dropOptions();
         flow.pick(said.source, said.link);
         flow.start(said.text || `${said.source} design`);
       }
@@ -113,9 +137,14 @@ export const productView = (state: ShellState, ports: LaunchPorts, flow: Flow, s
         showOptions();
       }
     };
+    const optionNodes: HTMLElement[] = [];
+    const dropOptions = () => optionNodes.splice(0).forEach((node) => node.remove());
     const showOptions = () => {
+      dropOptions();
+      const card = optionsCard(flow);
       reply(OPTIONS_LINE);
-      log.append(optionsCard(flow));
+      optionNodes.push(log.lastElementChild as HTMLElement, card);
+      log.append(card);
       log.lastElementChild?.scrollIntoView({ block: 'end' });
     };
     const faceMenu = () => {

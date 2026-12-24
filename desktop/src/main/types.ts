@@ -114,6 +114,8 @@ export enum Channel {
   CreateTeam = 'create-team',
   AcceptInvite = 'accept-invite',
   NewProjectAgents = 'np-agents',
+  DesignRead = 'np-design-read',
+  DesignConnect = 'np-design-connect',
   NewProjectMake = 'np-make',
   NewProjectChange = 'np-change',
   NewProjectBuild = 'np-build',
