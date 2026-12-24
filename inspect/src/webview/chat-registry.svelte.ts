@@ -46,9 +46,9 @@ export type TabKind = { label: string; icon: Component<{ size?: number }>; mode:
 
 export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
-  [SideTab.Map]: { label: 'flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
-  [SideTab.Boards]: { label: 'board', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
+  [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
+  [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
-  [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
+  [SideTab.Data]: { label: 'own views', icon: Database, mode: SwitchMode.Data, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null }
 };

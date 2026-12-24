@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { join } from 'node:path';
 import { DESIGN_FILE } from './design-rule';
+import { stateDirFor } from './state-dir';
 
 const START = '<!-- feega:roles -->';
 const END = '<!-- /feega:roles -->';
@@ -29,7 +30,9 @@ export async function writeRolesBlock(root: string, block: string): Promise<void
   }
 }
 
-export const ROLES_CACHE_FILE = 'roles.md';
+const ROLES_CACHE_FILE = 'roles.md';
+
+export const rolesCacheFile = (root: string, env: NodeJS.ProcessEnv = process.env): string => join(stateDirFor(root, env), ROLES_CACHE_FILE);
 
 export async function writeRolesCache(file: string, block: string): Promise<void> {
   await mkdir(dirname(file), { recursive: true });

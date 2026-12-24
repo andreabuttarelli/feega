@@ -158,6 +158,7 @@
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
+  import { NEW_VIEW, NEW_VIEW_REQUEST, viewKey, viewOfKey } from './own-views';
   import ProposalCard from './ProposalCard.svelte';
   import { EMPTY_MEMORY, candidatesOf, loadMemory, nextProposal, saveMemory, targetKey } from './view-proposals';
   import type { Memory, Proposal as ViewProposal } from './view-proposals';
@@ -1404,6 +1405,9 @@ import { canvasSurface } from './canvas-surface';
     if (kind === SideTab.Page) {
       return workFolders.flatMap((one) => (one.route === null ? [] : [{ key: one.route, label: one.title ?? one.label, hint: one.route }]));
     }
+    if (kind === SideTab.Data) {
+      return [{ key: NEW_VIEW, label: 'New view' }, ...dataLists.views.map((one) => ({ key: viewKey(one.kind, one.id), label: one.title, hint: 'view' })), ...dataLists.tables.map((one) => ({ key: viewKey(DataKind.Table, one.id), label: one.title, hint: 'table' }))];
+    }
     if (kind === SideTab.Boards) {
       return [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
     }
@@ -1416,9 +1420,15 @@ import { canvasSurface } from './canvas-surface';
     pickSideTab(tab.kind);
     tab.kind === SideTab.Page && tab.arg && workOpen(tab.arg);
     tab.kind === SideTab.Boards && tab.arg && openBoard(tab.arg);
+    const own = tab.kind === SideTab.Data && tab.arg ? viewOfKey(tab.arg) : null;
+    own && pickData(own);
   }
 
   async function openWork(kind: SideTab, entry: TabEntry | null) {
+    if (entry?.key === NEW_VIEW) {
+      draftForAgent(NEW_VIEW_REQUEST);
+      return;
+    }
     if (entry?.key === NEW_BOARD) {
       const id = await newBoard();
       id && openWork(kind, { key: id, label: boardOf(id)?.title ?? 'board' });
@@ -4272,9 +4282,10 @@ import { canvasSurface } from './canvas-surface';
     if (!chatLayout) {
       return;
     }
-    rolesState.rules = rulesOf(roleLooks);
-    const block = rulesBlock(rolesState.rules);
-    if (block !== writtenBlock && rolesState.rules.length > 0) {
+    const rules = rulesOf(roleLooks);
+    untrack(() => (rolesState.rules = rules));
+    const block = rulesBlock(rules);
+    if (block !== writtenBlock && rules.length > 0) {
       writtenBlock = block;
       toHost({ kind: ToHost.RolesWrite, block });
     }
@@ -4352,7 +4363,7 @@ import { canvasSurface } from './canvas-surface';
     }
     firstRunStarted = true;
     const FIRST_OPEN: Record<FirstOpens, () => void> = {
-      [FirstOpens.Deck]: () => undefined,
+      [FirstOpens.Deck]: () => showFace(Face.Swipes),
       [FirstOpens.Canvas]: () => pickSideTab(SideTab.Page)
     };
     firstRun.context = {
@@ -4361,7 +4372,7 @@ import { canvasSurface } from './canvas-surface';
       newProjectOn: newProjectFlowOn(),
       ask: draftForAgent,
       open: (opens) => FIRST_OPEN[opens](),
-      leave: () => ((firstRun.context = null), showFace(Face.Chat))
+      leave: () => ((firstRun.context = null), column.face === Face.FirstRun && showFace(Face.Chat))
     };
     showFace(Face.FirstRun);
   });
