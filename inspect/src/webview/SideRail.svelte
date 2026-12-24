@@ -1,88 +1,79 @@
 <script lang="ts">
-  import type { Component, Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
-  import Store from '@lucide/svelte/icons/store';
   import { Tooltip } from 'bits-ui';
-  import { NavIcon, type NavPin, type NavTarget } from '../host/nav/nav-spec';
+  import PersonFace from './PersonFace.svelte';
+  import { LogoPlace } from './logo-menu';
   import RailTip from './RailTip.svelte';
-  import { SideTab } from './chat-layout';
-  import { TABS } from './chat-registry.svelte';
-  import { PIN_ICONS } from './pin-icons';
-  import { MODES, type SwitchMode } from './editor-mode';
+  import { DeskAct, ProjectKind, TileDot, dotOf, stateWords, tileColour, type MenuProject } from './project-menu';
 
   type Props = {
-    kinds: SideTab[];
-    active: SideTab;
-    news: SwitchMode[];
-    pins: NavPin[];
-    activePin: NavTarget | null;
-    changes: number;
-    onkind: (kind: SideTab) => void;
-    onpin: (target: NavTarget) => void;
-    onstore?: () => void;
-    logo: Snippet;
+    projects: MenuProject[];
+    account: string | null;
+    onact: (act: DeskAct, key?: string) => void;
+    onaccount: () => void;
+    logo: Snippet<[LogoPlace]>;
     lights: boolean;
   };
 
-  const MAX_SHOWN = 7;
+  const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
+    { act: DeskAct.CloseProject, label: 'close' },
+    { act: DeskAct.OpenBrowser, label: 'open in browser' },
+    { act: DeskAct.ShowFolder, label: 'show the folder' }
+  ];
 
-  let { kinds, active, news, pins, activePin, changes, onkind, onpin, onstore, logo, lights }: Props = $props();
+  let { projects, account, onact, onaccount, logo, lights }: Props = $props();
 
-  let more = $state(false);
+  let menu = $state<{ key: string; x: number; y: number } | null>(null);
 
-  type Item = { key: string; label: string; shortcut?: string; icon: Component<{ size?: number }>; on: boolean; fresh: boolean; run: () => void };
+  const open = $derived(projects.filter((project) => project.kind === ProjectKind.Open));
 
-  const kindItems = $derived<Item[]>(
-    kinds.map((kind) => {
-      const spec = TABS[kind];
-      const mode = spec.mode;
+  function context(event: MouseEvent, key: string) {
+    event.preventDefault();
+    menu = { key, x: event.clientX, y: event.clientY };
+  }
 
-      return { key: kind, label: spec.label, shortcut: mode ? MODES[mode].shortcut : undefined, icon: spec.icon, on: kind === active && activePin === null, fresh: mode !== null && news.includes(mode), run: () => onkind(kind) };
-    })
-  );
-  const pinItems = $derived<Item[]>(pins.map((pin) => ({ key: `${pin.target.kind}:${pin.target.id}`, label: pin.label, icon: PIN_ICONS[pin.icon as NavIcon], on: activePin?.kind === pin.target.kind && activePin.id === pin.target.id, fresh: false, run: () => onpin(pin.target) })));
-  const all = $derived([...kindItems, ...pinItems]);
-  const shown = $derived(all.slice(0, MAX_SHOWN));
-  const rest = $derived(all.slice(MAX_SHOWN));
-  const ChangesIcon = TABS[SideTab.Changes].icon;
+  function choose(act: DeskAct) {
+    const key = menu?.key;
+    menu = null;
+    onact(act, key);
+  }
 </script>
 
-<svelte:window onpointerdown={(event) => more && !(event.target as HTMLElement).closest('[data-testid=rail-more], [data-testid=rail-plus]') && (more = false)} />
+<svelte:window onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=tile-menu]') && (menu = null)} onkeydown={(event) => event.key === 'Escape' && (menu = null)} />
 
 <Tooltip.Provider delayDuration={400}>
-  <nav class="rail" class:lights aria-label="Views" data-testid="side-rail">
+  <nav class="rail" class:lights aria-label="Projects" data-testid="side-rail">
     <div class="inner">
-      <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo()}</RailTip></div>
-      <div class="views" data-testid="rail-views">
-        {#each shown as item (item.key)}
-          {@const Icon = item.icon}
-          <RailTip label={item.label} shortcut={item.shortcut}>
-            <button type="button" class="target" class:on={item.on} aria-label={item.label} aria-pressed={item.on} data-testid="rail-item" data-kind={item.key} onclick={item.run}><Icon size={20} />{#if item.fresh}<span class="dot" aria-label="New work here"></span>{/if}</button>
+      <div class="logo" data-testid="rail-logo"><RailTip label="Feega menu">{@render logo(LogoPlace.Rail)}</RailTip></div>
+      <div class="tiles" data-testid="rail-projects">
+        {#each open as project (project.key)}
+          {@const dot = dotOf(project)}
+          <RailTip label={`${project.name}, ${stateWords(project)}`}>
+            <button type="button" class="tile" class:on={project.current} aria-label={project.name} aria-pressed={project.current} data-testid="rail-project" oncontextmenu={(event) => context(event, project.key)} onclick={() => onact(DeskAct.Switch, project.key)}>
+              <span class="art" style:background={project.icon ? 'none' : tileColour(project.name)}>{#if project.icon}<img src={project.icon} alt="" />{:else}{project.name.trim()[0]?.toUpperCase() ?? '?'}{/if}</span>
+              {#if dot !== TileDot.None}<span class="dot {dot}" data-testid="tile-dot" data-dot={dot}></span>{/if}
+            </button>
           </RailTip>
         {/each}
-        {#if rest.length || onstore}
-          <div class="plus">
-            <RailTip label="More"><button type="button" class="target" class:on={more} aria-label="More views" aria-expanded={more} data-testid="rail-plus" onclick={() => (more = !more)}><Plus size={20} /></button></RailTip>
-            {#if more}
-              <div class="more" role="menu" data-testid="rail-more">
-                {#each rest as item (item.key)}
-                  {@const Icon = item.icon}
-                  <button type="button" class="row" role="menuitem" onclick={() => (more = false, item.run())}><Icon size={20} /><span>{item.label}</span></button>
-                {/each}
-                {#if onstore}<button type="button" class="row" role="menuitem" data-testid="rail-store" onclick={() => ((more = false), onstore())}><Store size={20} /><span>templates and store</span></button>{/if}
-              </div>
-            {/if}
-          </div>
-        {/if}
+        <RailTip label="Open a folder"><button type="button" class="add" aria-label="Open a folder" data-testid="rail-add" onclick={() => onact(DeskAct.PickFolder)}><Plus size={18} /></button></RailTip>
       </div>
       <div class="bottom">
-        <RailTip label={changes > 0 ? `Changes, ${changes}` : 'Changes'}>
-          <button type="button" class="target" class:on={active === SideTab.Changes && activePin === null} aria-label="Changes" data-testid="rail-changes" onclick={() => onkind(SideTab.Changes)}><ChangesIcon size={20} />{#if changes > 0}<span class="dot" aria-label="{changes} changes"></span>{/if}</button>
-        </RailTip>
+        {#if account}<RailTip label={account}><button type="button" class="me" aria-label="Account" data-testid="rail-account" onclick={onaccount}><PersonFace name={account} /></button></RailTip>{/if}
       </div>
     </div>
   </nav>
 </Tooltip.Provider>
+
+{#if menu}
+  <div class="tile-menu fmenu" role="menu" data-testid="tile-menu" style:left="{menu.x}px" style:top="{menu.y}px" style:width="220px">
+    <div class="fm-group">
+      {#each MENU_ACTS as row (row.act)}
+        <button type="button" class="fm-row" role="menuitem" onclick={() => choose(row.act)}><span class="fm-name">{row.label}</span></button>
+      {/each}
+    </div>
+  </div>
+{/if}
 
 <style>
   .rail {
@@ -96,107 +87,148 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    width: 52px;
+    width: 60px;
     height: 100%;
     box-sizing: border-box;
-    padding: 12px 0;
+    padding: 18px 0 12px;
+    --logo-top: 18px;
   }
 
   .rail.lights .inner {
-    padding-top: 60px;
+    padding-top: 28px;
+    --logo-top: 28px;
   }
 
   .logo {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
   }
 
-  .views {
+  .tiles {
     display: flex;
     flex: 1;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+    width: 100%;
     min-height: 0;
-    margin-top: 10px;
+    margin-top: 4px;
+    padding: 4px 0;
+    overflow-y: auto;
+    scrollbar-width: none;
   }
 
-  .target {
+  .tile,
+  .add,
+  .me {
     position: relative;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
+    border-radius: 12px;
     background: none;
-    color: var(--ui-text-2);
+    outline: none;
     cursor: pointer;
   }
 
-  .target:hover {
-    background: #262626;
-    color: var(--ui-text);
+  .tile:hover,
+  .add:hover {
+    box-shadow: 0 0 0 4px #1c1c1c;
+    background: #1c1c1c;
   }
 
-  .target.on {
-    background: var(--ui-text, #f1efe9);
-    color: #0e0e0e;
+  .tile.on,
+  .tile.on:hover {
+    box-shadow: 0 0 0 4px #262626;
+    background: #262626;
+  }
+
+  .tile:focus-visible,
+  .add:focus-visible,
+  .me:focus-visible {
+    box-shadow: 0 0 0 4px #262626;
+  }
+
+  .art {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .add {
+    color: var(--ui-text-3);
+  }
+
+  .add:hover {
+    color: var(--ui-text);
   }
 
   .dot {
     position: absolute;
-    top: 7px;
-    right: 7px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ui-orange, #ff5100);
-  }
-
-  .plus {
-    position: relative;
-  }
-
-  .more {
-    position: fixed;
-    z-index: 70;
-    left: 60px;
-    width: 260px;
-    margin-top: -40px;
-    padding: 8px;
-    border-radius: 28px;
-    background: #1c1c1c;
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    width: 100%;
-    min-height: 48px;
+    top: -3px;
+    right: -3px;
+    width: 10px;
+    height: 10px;
     box-sizing: border-box;
-    padding: 0 14px;
-    border: 0;
-    border-radius: 16px;
-    background: none;
-    color: var(--ui-text);
-    font: inherit;
-    font-size: 16px;
-    text-align: left;
-    cursor: pointer;
+    border: 2px solid #0e0e0e;
+    border-radius: 50%;
   }
 
-  .row:hover {
-    background: #262626;
+  .tile.on .dot {
+    border-color: #262626;
   }
 
-  .row :global(svg) {
-    color: var(--ui-text-2);
+  .dot.working {
+    background: #2f6bff;
+  }
+
+  .dot.decide {
+    background: #ff5100;
+  }
+
+  .dot.failed {
+    background: #ff3b30;
+  }
+
+  .bottom {
+    display: grid;
+    place-items: center;
+    min-height: 40px;
+  }
+
+  .me {
+    border-radius: 50%;
+    width: 28px;
+    height: 28px;
+  }
+
+  .me :global(.face) {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
+
+  .tile-menu {
+    position: fixed;
+    z-index: 90;
+    width: 240px;
+    margin: 0;
   }
 </style>

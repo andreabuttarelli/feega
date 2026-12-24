@@ -1,5 +1,7 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
+  import type { LogoPlace } from './logo-menu';
   import ChatHeader from './ChatHeader.svelte';
   import type { Folder } from './who-working';
   import type { ChatState } from './ai-state.svelte';
@@ -8,9 +10,9 @@
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]> };
 
-  let { def, store, project, folders, account, ...shared }: Props = $props();
+  let { def, store, project, folders, account, logo, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
   let columnH = $state(0);
   let headH = $state(0);
@@ -18,7 +20,7 @@
 </script>
 
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
-  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {account} /></div>
+  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {account} {logo} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
   <Face {def} {store} {shared} />
 </section>

@@ -62,3 +62,5 @@ export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Components]: { label: 'components', icon: Boxes, mode: SwitchMode.Design, view: null },
   [SideTab.Library]: { label: 'library', icon: Library, mode: SwitchMode.Design, view: null }
 };
+
+export { askFromApp as FEEGO_CAN_ASK_FROM_THE_APP } from './feego-asks.svelte';

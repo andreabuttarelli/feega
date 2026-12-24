@@ -528,6 +528,16 @@ app.whenReady().then(() => {
       return found?.repo ? shell.openExternal(`${CLOUD_BASE}/app/p/${found.repo.replace('/', '--')}`) : shell.openExternal(`${CLOUD_BASE}/app`);
     },
     [DeskAct.InstallUpdate]: () => updates.install(),
+    [DeskAct.CheckUpdates]: () => updates.check(CheckMode.Manual),
+    [DeskAct.CloseProject]: (key) => tabs.close(key),
+    [DeskAct.OpenBrowser]: (key) => {
+      const url = tabs.list().find((tab) => tab.id === key)?.url;
+      return url ? shell.openExternal(url) : undefined;
+    },
+    [DeskAct.ShowFolder]: (key) => {
+      const dir = tabs.list().find((tab) => tab.id === key)?.dir;
+      return dir ? shell.showItemInFolder(dir) : undefined;
+    },
     [DeskAct.CloudHome]: () => shell.openExternal(`${CLOUD_BASE}/app`),
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace'))
   };

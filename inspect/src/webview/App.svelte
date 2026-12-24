@@ -155,11 +155,17 @@
   import ChatColumn from './ChatColumn.svelte';
   import WorkTabs from './WorkTabs.svelte';
   import SideRail from './SideRail.svelte';
+  import LogoMenu from './LogoMenu.svelte';
+  import { LogoPlace } from './logo-menu';
   import { bridge as deskBridge, desk as deskNow, frameClasses, startDesk } from './desk-state.svelte';
   import { DeskAct } from './project-menu';
   import TabActionsFeed from './TabActionsFeed.svelte';
   import ActionPill from './ActionPill.svelte';
+  import { RowKind, languageName, type MenuGroup } from './menu-rows';
+  import { playBar } from './play-bar.svelte';
+  import { playNav } from './play-nav.svelte';
   import NoticeLine from './NoticeLine.svelte';
+  import { askFromApp, withdrawAsk } from './feego-asks.svelte';
   import { bindWork, work } from './work-tabs.svelte';
   import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
   import { bestOf, fillRoute, paramsOf } from '../route-match';
@@ -254,6 +260,7 @@
   import PluginBrowser from './PluginBrowser.svelte';
   import RevertDialog from './RevertDialog.svelte';
   import AppPicker from './AppPicker.svelte';
+  import { appOffers } from './app-offers.svelte';
   import ProjectMenu from './ProjectMenu.svelte';
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
@@ -1673,13 +1680,7 @@ import { canvasSurface } from './canvas-surface';
     }
   };
   let railHidden = $state(readRailHidden());
-  const railOn = $derived(chatLayout && !phone && !wide && !railHidden);
-  const railKinds = $derived((Object.keys(TABS) as SideTab[]).filter((kind) => kind !== SideTab.Changes && (kind !== SideTab.Data || dataLists.tables.length > 0 || dataLists.views.length > 0)));
-
-  function railKind(kind: SideTab) {
-    const open = workTabs.find((tab) => tab.kind === kind);
-    open ? activateWork(open) : void openWork(kind, null);
-  }
+  const railOn = $derived(chatLayout && !phone && !wide && !railHidden && deskNow.state !== null);
 
   function railShortcut(event: KeyboardEvent) {
     if (!chatLayout || !(event.metaKey || event.ctrlKey) || event.key !== '.') {
@@ -3912,7 +3913,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.App]: (m) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
-    [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
+    [ToView.Apps]: (m) => ((appOffers.apps = m.apps), (appOffers.current = m.current), (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null)),
     [ToView.History]: (m) => ((changes = m.changes), (canUndo = m.canUndo), (canRedo = m.canRedo)),
     [ToView.Session]: (m) => (sessionView = m.view),
     [ToView.EditDestination]: (m) => (editView = m.view),
@@ -5169,22 +5170,31 @@ import { canvasSurface } from './canvas-surface';
     askAiAbout(`Fix these problems:\n${lines.join('\n')}`);
   }
 
-  const pillRows = $derived<{ id: string; label: string; run: () => void }[]>([
-    { id: 'theme', label: shownScheme === Scheme.Dark ? 'light theme' : 'dark theme', run: () => switchScheme(shownScheme === Scheme.Dark ? Scheme.Light : Scheme.Dark) },
-    { id: 'browser', label: 'open in browser', run: openInBrowser },
-    { id: 'refresh', label: 'refresh', run: () => go(route) },
-    ...(allProblems.length ? [{ id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
-    { id: 'motion', label: motionOn ? 'motion off' : 'motion on', run: toggleMotion },
-    { id: 'logs', label: logs.open ? 'hide logs' : 'show logs', run: () => openLogs(!logs.open) }
+  const SCHEME_CHOICES = [
+    { value: Scheme.Light, label: 'light' },
+    { value: Scheme.Dark, label: 'dark' },
+    { value: Scheme.Device, label: 'auto' }
+  ];
+
+  const pillGroups = $derived<MenuGroup[]>([
+    [
+      { kind: RowKind.Action, id: 'browser', label: 'open in browser', run: openInBrowser },
+      { kind: RowKind.Action, id: 'refresh', label: 'refresh', run: () => go(route) },
+      ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
+      ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
+    ],
+    [
+      { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
+      { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
+      { kind: RowKind.Toggle, id: 'badges', label: 'problem badges', on: badgeVisibility === BadgeVisibility.Shown, set: toggleBadges },
+      { kind: RowKind.Few, id: 'theme', label: 'theme', value: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : Scheme.Device, options: SCHEME_CHOICES, set: (value) => switchScheme(value as Scheme) },
+      ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeInfo?.active ?? localeInfo?.defaultLocale ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
+    ]
   ]);
 
+  const translateMissingPrompt = (codes: string[]) => `Translate every missing text of this project into ${codes.join(', ')}. Write them in the translations file and keep the existing ones.`;
+
   const noticeLine = $derived.by(() => {
-    if (problem) {
-      return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: () => (problem = null) };
-    }
-    if (noSource && !noSourceDismissed) {
-      return { id: 'nosource', text: 'Feega cannot edit this app yet', sticky: true, label: 'let Feega start the server', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }), close: () => (noSourceDismissed = true) };
-    }
     if (remoteWrite) {
       return { id: `r:${remoteWrite.path}`, text: `${remoteWrite.agent} changed ${remoteWrite.path}`, sticky: false, label: 'undo', run: undoRemoteWrite, close: () => (remoteWrite = null) };
     }
@@ -5195,6 +5205,38 @@ import { canvasSurface } from './canvas-surface';
       return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
     }
     return null;
+  });
+
+  let pillMenu = $state(false);
+
+  function syncAsk(id: string, ask: Parameters<typeof askFromApp> | null) {
+    ask ? askFromApp(...ask) : withdrawAsk(id);
+  }
+
+  $effect(() => {
+    syncAsk('nosource', chatLayout && noSource && !noSourceDismissed ? [{ id: 'nosource', text: 'Feega cannot edit this app yet.', actions: matchedGuess ? [{ label: 'ask Feego', run: openAgents }] : [{ label: 'let Feega start the server', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) }], dismiss: { label: 'not now', run: () => (noSourceDismissed = true) } }] : null);
+  });
+
+  $effect(() => {
+    const text = problem?.text;
+    syncAsk('problem', chatLayout && text ? [{ id: 'problem', text, actions: problem?.at ? [{ label: 'open it', run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }) }] : [], dismiss: { label: 'ok', run: () => (problem = null) } }] : null);
+  });
+
+  $effect(() => {
+    const refs = agentImport.found.map((each) => each.ref);
+    syncAsk('agents', chatLayout && refs.length > 0 && !agentImport.asked ? [{ id: 'agents', text: `I found ${refs.length} ${refs.length === 1 ? 'agent' : 'agents'} on this computer. Bring ${refs.length === 1 ? 'it' : 'them'} in?`, actions: [{ label: 'add', run: () => importAgents(refs) }, { label: 'ignore', run: () => ignoreAgents(refs) }], dismiss: { label: 'later', run: () => toHost({ kind: ToHost.AgentImportAsked }) } }] : null);
+  });
+
+  $effect(() => {
+    syncAsk('server', chatLayout && server === ServerState.Stopped ? [{ id: 'server', text: 'The project does not start.', actions: [{ label: 'try again', run: () => toHost({ kind: ToHost.Server, action: ServerAction.RestartUnderFeega }) }, { label: 'show logs', run: () => openLogs(true) }], dismiss: { label: 'not now', run: () => undefined } }] : null);
+  });
+
+  $effect(() => {
+    playBar.chat = chatLayout;
+    playBar.locales = localeCodes;
+    playBar.active = localeInfo?.active ?? localeInfo?.defaultLocale ?? null;
+    playBar.pick = pickLocale;
+    playBar.browser = openInBrowser;
   });
 
   let pendingSelect: Source | null = null;
@@ -5308,6 +5350,13 @@ import { canvasSurface } from './canvas-surface';
   let libraryOpen = $state(false);
   let workspaceView = $state<{ layout: WorkspaceLayout; projects: Project[]; current: string | null } | null>(null);
   let appChoices = $state<{ apps: AppOffer[]; current: string | null } | null>(null);
+
+  $effect(() => {
+    if (appOffers.asked) {
+      appOffers.asked = false;
+      appChoices = { apps: appOffers.apps, current: appOffers.current };
+    }
+  });
   let revertNeeds = $state<Extract<ViewMessage, { kind: ToView.RevertNeeds }> | null>(null);
   let libraryItems = $state<LibraryEntry[]>([]);
 
@@ -6514,6 +6563,10 @@ import { canvasSurface } from './canvas-surface';
   <FeegaMenu onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject ?? cloudWork.work?.project, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && (share?.cloudProject ?? cloudWork.work) ? window.open(envPageUrlOf(share?.cloudProject ?? cloudWork.work!.project), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
 {/snippet}
 
+{#snippet logoBlock(place: LogoPlace)}
+  <LogoMenu {place} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
+{/snippet}
+
 {#snippet publishBlock()}
   {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} plain={chatLayout} />{/if}
 {/snippet}
@@ -6530,7 +6583,7 @@ import { canvasSurface } from './canvas-surface';
   <ConnectorsButton />
 </ModeRail></AreaBoundary>{/if}
 {#if chatLayout && deskNow.state?.updateReady}<button type="button" class="desk-update" data-testid="desk-update" onclick={() => deskBridge?.act(DeskAct.InstallUpdate)}>update ready, restart</button>{/if}
-{#if chatLayout && !phone}<AreaBoundary><SideRail kinds={railKinds} active={sideTab} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} pins={railPins} activePin={pinActive} changes={changes.length} onkind={railKind} onpin={openNavPin} onstore={deskBridge ? () => deskBridge.act(DeskAct.Store) : undefined} logo={feegaBlock} lights={deskNow.state?.platform === 'darwin' && !deskNow.state.fullScreen} /></AreaBoundary>{/if}
+{#if railOn}<AreaBoundary><SideRail projects={deskNow.state?.projects ?? []} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} onact={(act, key) => deskBridge?.act(act, key)} onaccount={() => desktopShell?.openSettings()} logo={logoBlock} lights={deskNow.state?.platform === 'darwin' && !deskNow.state.fullScreen} /></AreaBoundary>{/if}
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
 <main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:controls-face={chatLayout && column.face === Face.Controls} class:side-open={sidebarOpen} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}
@@ -6646,7 +6699,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
   {#if chatLayout}<TabActionsFeed share={shareBlock} publish={publishBlock} />{/if}
   {#if chatLayout && chatLead}
-    <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+    <ChatColumn logo={railOn ? undefined : logoBlock} project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} slugs={tabSlugs} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onslug={slugWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
@@ -6674,8 +6727,8 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </div>
     {/if}
-    {#if chatLayout && !phone && noticeLine}<NoticeLine line={noticeLine} />{/if}
-    {#if chatLayout && !phone}<ActionPill {canUndo} {canRedo} rows={pillRows} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
+    {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
+    {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeCodes.length > 1 ? (localeInfo?.active ?? localeInfo?.defaultLocale ?? '--') : null} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
