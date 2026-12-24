@@ -361,7 +361,7 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
     },
 
     async snapshotBytesOf(orgId) {
-      const rows = await many(sandboxes().select('snapshot_bytes').eq('org_id', orgId));
+      const rows = await many(sandboxes().select('snapshot_bytes').eq('org_id', orgId).neq('state', SandboxState.Deleted));
 
       return rows.reduce((sum, row) => sum + (count(row.snapshot_bytes) ?? 0), 0);
     },
@@ -382,7 +382,7 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
       const owners = await many(sandboxes().select('id, created_by').in('id', [...new Set(rows.map((row) => row.sandboxId))]));
       const ownerOf = new Map(owners.map((row) => [row.id as string, row.created_by as string]));
 
-      return rows.filter((row) => ownerOf.has(row.sandboxId)).map((row) => ({ userId: ownerOf.get(row.sandboxId) as string, orgId: row.orgId, provider: row.provider, startedAtMs: row.startedAtMs, stoppedAtMs: row.stoppedAtMs, costMicros: row.costMicros }));
+      return rows.filter((row) => ownerOf.has(row.sandboxId)).map((row) => ({ userId: ownerOf.get(row.sandboxId) as string, orgId: row.orgId, provider: row.provider, startedAtMs: row.startedAtMs, stoppedAtMs: row.stoppedAtMs, durationMs: row.durationMs, costMicros: row.costMicros }));
     },
 
     async recent(limit) {

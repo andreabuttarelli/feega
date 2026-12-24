@@ -309,7 +309,7 @@ describe('the reaper', () => {
       world.clock.nowMs = NOW + ageMs;
       world.provider.boxes.get(name)!.deadlineMs = NOW + ageMs + 3_600_000;
       const row = (await world.store.byProject(PROJECT))!;
-      await world.store.patch(row.id, [row.state], { deadlineAtMs: NOW + ageMs + 3_600_000 });
+      await world.store.patch(row.id, [row.state], { startedAtMs: NOW + ageMs, deadlineAtMs: NOW + ageMs + 3_600_000 });
 
       return { world, name, second };
     };
@@ -795,6 +795,21 @@ describe('a session left open by a machine that no longer exists', () => {
 
 const OPEN_INPUT = { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE };
 
+describe('shares left live by an open that died', () => {
+  it('are closed, except the one a machine is serving', async () => {
+    const world = setup();
+    await running(world);
+    const closed: string[] = [];
+    world.deps.shares.neverHosted = async () => ['empty', 'sid1'];
+    world.deps.shares.close = async (sid) => void closed.push(sid);
+
+    const tally = await reap(world.deps);
+
+    expect(closed).toEqual(['empty']);
+    expect(tally.shares).toBe(1);
+  });
+});
+
 describe('a join and a stop of the same machine', () => {
   it('the join wins: a machine the reaper judged overdue, then extended, is not stopped', async () => {
     const world = setup();
@@ -863,5 +878,43 @@ describe('a join and a stop of the same machine', () => {
 
     expect(parked).toBeNull();
     expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Running);
+  });
+});
+
+describe('a ghost of a reused machine', () => {
+  it('is booked with the minutes the provider says it ran, not with the time asleep between its first start and its stop', async () => {
+    const world = setup();
+    const name = await running(world);
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.book({ providerSessionId: 'reused', sandboxId: row.id, orgId: ORG, projectId: PROJECT, startedAtMs: NOW - 6 * 60 * MINUTE, stoppedAtMs: null, stopReason: null, durationMs: null, activeCpuMs: null, ingressBytes: null, egressBytes: null, costMicros: 0, costIsWorstCase: true, reconciledAtMs: null });
+    await world.store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create', stoppedAtMs: NOW - 60 * MINUTE });
+    world.provider.kill(name);
+    world.provider.sessionList.set(name, [session({ id: 'reused', startedAtMs: NOW - 6 * 60 * MINUTE, stoppedAtMs: NOW - 60 * MINUTE, durationMs: 40 * MINUTE })]);
+
+    await reap(world.deps);
+
+    const booked = (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === 'reused')!;
+    expect(booked).toMatchObject({ stoppedAtMs: NOW - 60 * MINUTE, durationMs: 40 * MINUTE });
+  });
+});
+
+describe('a tick that lands while a machine is being made', () => {
+  it.each([RunState.Missing, RunState.Stopped])('leaves the row alone while the provider still says %s', async (seen) => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.view = async (name) => ({ name, state: seen, sessionId: null, deadlineMs: null });
+    world.clock.nowMs = NOW + MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(0);
+    expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Installing);
+  });
+
+  it('closes it once it is older than a boot that stalled', async () => {
+    const world = setup();
+    await openSandbox(world.deps, { userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: null, account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE });
+    world.provider.kill(nameOf(ORG, PROJECT));
+    world.clock.nowMs = NOW + 2 * MINUTE;
+
+    expect((await reap(world.deps)).closed).toBe(1);
   });
 });

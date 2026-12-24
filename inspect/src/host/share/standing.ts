@@ -42,9 +42,9 @@ const APPROVER: Record<Standing, Approver> = {
 
 export const approverOf = (standing: Standing): Approver => APPROVER[standing];
 
-const OWNER_SAYS: ReadonlySet<string> = new Set([ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose, ToHost.AiStart, ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiList, ToHost.AiRename, ToHost.AiDelete]);
+const OWNER_SAYS: ReadonlySet<string> = new Set([ToHost.CloudWork, ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose, ToHost.AiStart, ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiList, ToHost.AiRename, ToHost.AiDelete]);
 
-const OWNER_HEARS: ReadonlySet<string> = new Set([ToView.Welcome, ToView.AiAgents, ToView.AgentDefs, ToView.AiChats, ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiQueue, ToView.AiUpgrade, ToView.AiPolicy, ToView.AgentRuns, ToView.Subagents, ToView.MessageRefused, ToView.Proposals]);
+const OWNER_HEARS: ReadonlySet<string> = new Set([ToView.CloudWork, ToView.Welcome, ToView.AiAgents, ToView.AgentDefs, ToView.AiChats, ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiQueue, ToView.AiUpgrade, ToView.AiPolicy, ToView.AgentRuns, ToView.Subagents, ToView.MessageRefused, ToView.Proposals]);
 
 export const ownerMaySay = (kind: unknown): boolean => typeof kind === 'string' && (OWNER_SAYS.has(kind) || phoneMaySay(kind));
 

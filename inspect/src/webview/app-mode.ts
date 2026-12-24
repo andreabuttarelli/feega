@@ -12,6 +12,7 @@ export type App = {
   outside: (url: string) => void;
   statusBar: (style: StatusBar) => void;
   purchase: () => void;
+  sessionEnded: (back: string) => void;
 };
 
 export function appOf(win: Inside): App | null {
@@ -28,7 +29,8 @@ export function appOf(win: Inside): App | null {
     share: (url) => say({ type: WebKind.Share, url }),
     outside: (url) => say({ type: WebKind.Outside, url }),
     statusBar: (style) => say({ type: WebKind.StatusBar, style }),
-    purchase: () => say({ type: WebKind.Purchase })
+    purchase: () => say({ type: WebKind.Purchase }),
+    sessionEnded: (back) => say({ type: WebKind.SessionEnded, back })
   };
 }
 

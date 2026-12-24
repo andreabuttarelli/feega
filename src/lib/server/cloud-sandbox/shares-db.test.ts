@@ -126,6 +126,24 @@ describe('the share sessions of a project', () => {
   });
 });
 
+describe('the shares that never had a host', () => {
+  const old = { last_seen_at: null, started_at: new Date(NOW - 11 * MINUTE).toISOString() };
+
+  it('are the ones never seen for 10 minutes whose host is not there now', async () => {
+    relayAnswers((url) => (url.includes('hosted') ? 200 : 503));
+    const { shares } = setup([session({ ...old, id: 'empty' }), session({ ...old, id: 'hosted' }), session({ ...old, id: 'young', started_at: new Date(NOW - 5 * MINUTE).toISOString() }), session({ ...old, id: 'desktop', team_project_id: null }), session({ id: 'seen' })]);
+
+    expect(await shares.neverHosted!(NOW)).toEqual(['empty']);
+  });
+
+  it('leave out one the relay did not answer for', async () => {
+    vi.stubGlobal('fetch', async () => Promise.reject(new Error('timed out')));
+    const { shares } = setup([session({ ...old })]);
+
+    expect(await shares.neverHosted!(NOW)).toEqual([]);
+  });
+});
+
 describe('the host token audience and the end of a share', () => {
   it('signs the host token for the host audience, which the relay requires after the legacy cutoff', async () => {
     const { shares } = setup();

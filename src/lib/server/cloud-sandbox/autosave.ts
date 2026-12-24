@@ -1,12 +1,12 @@
-import { APP_DIR } from './bootstrap';
-import { collectChanges, type Run } from './collect';
+import { APP_DIR, NOT_FETCHED, filesGuard } from './bootstrap';
+import { Few, collectChanges, heldBySize, type Run } from './collect';
 import type { Clash } from './clash';
 import { copyOut, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, GithubRefused, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
 import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import { holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
-import { Visibility, WipPlace, wipPlaceOf } from './visibility';
+import { WipPlace, visibilityOf, wipPlaceOf, type Visibility } from './visibility';
 
 export const QUIET_MS = 60_000;
 export const MAX_GAP_MS = 300_000;
@@ -16,6 +16,7 @@ export const BACKOFF_MAX_MS = 600_000;
 export const FAILURES_BEFORE_WARNING = 3;
 
 const COMMIT_MESSAGE = 'Feega autosave [skip ci]';
+const NEVER = 0;
 const TOO_BIG_ERROR = 'too-big';
 const SLUG_MAX = 40;
 
@@ -53,7 +54,11 @@ export type SavedWork = {
   wip?: WipPlace | null;
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
+  aside?: { path: string; atMs: number } | null;
+  fewMeantAt?: string | null;
 };
+
+export const fewOf = (saved: SavedWork | null, baseSha: string): Few => (saved?.fewMeantAt === baseSha ? Few.Meant : Few.Doubted);
 
 export type SavedStore = {
   get: (projectId: string) => Promise<SavedWork | null>;
@@ -73,7 +78,7 @@ export type TickContext = {
   project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
 };
 
-export const freshAutosave = (savedTree: string | null, nowMs: number): Autosave => ({ seenTree: savedTree, changedAtMs: nowMs, dirtySinceMs: null, savedTree, savedAtMs: nowMs, failures: 0, retryAtMs: 0 });
+export const freshAutosave = (savedTree: string | null, nowMs: number): Autosave => ({ seenTree: savedTree, changedAtMs: nowMs, dirtySinceMs: null, savedTree, savedAtMs: savedTree === null ? NEVER : nowMs, failures: 0, retryAtMs: 0 });
 
 export function observe(state: Autosave, tree: string, nowMs: number, urgency: Urgency = Urgency.Quiet): { state: Autosave; verdict: Verdict } {
   if (tree === state.savedTree) {
@@ -96,7 +101,7 @@ const saved = (state: Autosave, tree: string, nowMs: number): Autosave => ({ ...
 
 const failed = (state: Autosave, nowMs: number): Autosave => ({ ...state, failures: state.failures + 1, retryAtMs: nowMs + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** state.failures) });
 
-const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
+const treeScript = (): string => [`${filesGuard()} || { echo ${NOT_FETCHED}; exit 0; }`, `cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 
@@ -117,9 +122,9 @@ export const autosaveRefOf = (project: { id: string; name: string }): string => 
 async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {
   const { gh, project, run, nowMs } = ctx;
   const ref = previous?.ref || autosaveRefOf(project);
-  const { changes, tooBig } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
-  if (tooBig.length > 0) {
-    throw new Error(`too big: ${tooBig.map((file) => file.path).join(', ')}`);
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha), fewOf(previous, project.baseSha));
+  if (missing) {
+    throw new Error(SaveOutcome.FilesMissing);
   }
 
   const { sent, held } = holdBack(changes);
@@ -128,7 +133,7 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held: [...held, ...heldBySize(tooBig)], clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null, aside: previous?.aside ?? null, fewMeantAt: previous?.fewMeantAt ?? null };
 }
 
 async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<SavedWork> {
@@ -137,21 +142,29 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
     throw new Error('no private copy store');
   }
 
-  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, delta: { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha } });
+  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, delta: { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha, few: fewOf(base, project.baseSha) } });
   if (!made.ok) {
-    throw new Error(made.tooBig ? TOO_BIG_ERROR : made.message);
+    throw new Error(made.missing ? SaveOutcome.FilesMissing : made.tooBig ? TOO_BIG_ERROR : made.message);
   }
   if (base.copy) {
     await copies.remove(base.copy.path).catch(() => undefined);
   }
 
-  return { ...base, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, wip: WipPlace.PrivateCopy, lastError: null };
+  return { ...base, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, held: made.held ?? base.held, wip: WipPlace.PrivateCopy, lastError: null };
+}
+
+async function untouched({ gh, project, run }: TickContext, previous: SavedWork | null): Promise<boolean> {
+  if (previous?.lastSha || previous?.copy) {
+    return false;
+  }
+
+  const { changes, tooBig, missing } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
+
+  return changes.length === 0 && tooBig.length === 0 && !missing;
 }
 
 async function placeOf(ctx: TickContext): Promise<WipPlace> {
-  const visibility = (await ctx.gh.visibility?.(ctx.project.repo)) ?? Visibility.Private;
-
-  return (ctx.wip ?? wipPlaceOf)(visibility);
+  return (ctx.wip ?? wipPlaceOf)(await visibilityOf(ctx.gh, ctx.project.repo));
 }
 
 function errorOf(project: TickContext['project'], error: unknown): string {
@@ -174,8 +187,15 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
   busy.add(project.id);
   try {
     const tree = (await run(treeScript())).trim();
+    if (tree === NOT_FETCHED) {
+      return Verdict.Wait;
+    }
+    if (tree === '') {
+      throw new Error('the machine gave no file tree');
+    }
+
     const previous = await store.get(project.id);
-    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs, ctx.urgency);
+    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(null, nowMs), tree, nowMs, ctx.urgency);
     const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
     if (verdict !== Verdict.Save) {
       await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: state });
@@ -184,6 +204,12 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     }
 
     try {
+      if (await untouched(ctx, previous)) {
+        await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: { ...saved(state, tree, nowMs), savedAtMs: state.savedAtMs }, lastError: null });
+
+        return Verdict.Idle;
+      }
+
       await store.put(project.id, (await placeOf(ctx)) === WipPlace.PrivateCopy ? await writePrivate(ctx, state, tree, base) : await write(ctx, state, tree, previous));
     } catch (error) {
       await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: errorOf(project, error) });

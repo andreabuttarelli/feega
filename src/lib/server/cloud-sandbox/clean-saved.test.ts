@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanSaved, type Cleaning } from './clean-saved';
 import { COPY_TTL_MS, memoryCopies } from './copy';
-import { emptySaved, type SavedWork } from './autosave';
+import { emptySaved, freshAutosave, type SavedWork } from './autosave';
 
 const NOW = Date.UTC(2026, 11, 22);
 const DAY = 86_400_000;
@@ -25,7 +25,9 @@ function setup(rows: Record<string, SavedWork>) {
   return { cleaning, world, copies, stored };
 }
 
-const withCopy = (path: string, ageDays: number): SavedWork => ({ ...emptySaved('org-1', 'abc123', NOW), lastSha: 'c0de0001', copy: { path, expiresAtMs: NOW - ageDays * DAY + COPY_TTL_MS } });
+const onGithub: SavedWork = { ...emptySaved('org-1', 'abc123', NOW), autosave: freshAutosave('tree', NOW) };
+
+const withCopy = (path: string, ageDays: number): SavedWork => ({ ...onGithub, lastSha: 'c0de0001', copy: { path, expiresAtMs: NOW - ageDays * DAY + COPY_TTL_MS } });
 
 describe('cleaning up refs and copies', () => {
   it('keeps a copy inside its 14 days', async () => {

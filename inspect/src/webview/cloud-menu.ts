@@ -7,7 +7,7 @@ type Entry = { action: CloudAction; label: (state: CloudState) => string; shown:
 
 export const CLOUD_STARTING: CloudState = { signIn: CloudSignIn.Unavailable, ready: false };
 
-const ENV_PAGE = 'https://oh.feega.app/app/env';
+export const ENV_PAGE = 'https://oh.feega.app/app/env';
 const CONNECT = 'Connect GitHub';
 const JOIN = 'Connect GitHub to join this session';
 

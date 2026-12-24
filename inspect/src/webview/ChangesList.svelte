@@ -13,6 +13,8 @@
   import BlastBadge from './BlastBadge.svelte';
   import DiffView from './DiffView.svelte';
   import FeegaSettings from './FeegaSettings.svelte';
+  import CloudSave from './CloudSave.svelte';
+  import { cloudWork } from './cloud-work-state.svelte';
   import GitCommit from './GitCommit.svelte';
   import { isSettings } from '../host/settings-safe/settings-path';
   import { git } from './git-state.svelte';
@@ -255,7 +257,7 @@
     <FeegaSettings rows={settingsRows} />
   </div>
   <div class="dock" data-testid="changes-dock">
-    <GitCommit {changes} {onai} {onscm} />
+    {#if cloudWork.work}<CloudSave />{:else}<GitCommit {changes} {onai} {onscm} />{/if}
     {#if changes.length || copyable}<div class="footer">
       {#if confirming === ALL}
         <div class="confirm" role="alertdialog" aria-label="Discard all changes" data-testid="discard-confirm">
