@@ -64,4 +64,10 @@ describe('/auth/confirm', () => {
     expect(out.location.startsWith('/')).toBe(true);
     expect(out.location.startsWith('//')).toBe(false);
   });
+
+  it('refuses a next path that leaves the app through a backslash', async () => {
+    const out = await confirm(`token_hash=h1&type=signup&next=${encodeURIComponent('/\\evil.example')}`);
+
+    expect(out.location).toBe('/');
+  });
 });
