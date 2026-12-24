@@ -148,6 +148,11 @@ await lift();
 await waitFor(() => !/font-size:\s*48px/.test(titleRule()), 'the new size in the source');
 assert.match(titleRule(), /font-size:\s*\d+px/, 'the size is written as a length');
 
+const typed = page.locator('[data-testid="phone-control"] [data-row="font-size"] .field input');
+await typed.fill('33');
+await typed.press('Enter');
+await waitFor(() => /font-size:\s*33px/.test(titleRule()), 'the typed size with its unit');
+
 await clear('phone-back').tap();
 const text = clear('phone-text');
 await text.fill('Ship it today');
@@ -155,7 +160,7 @@ await text.blur();
 await waitFor(() => written().includes('Ship it today'), 'the new text in the source');
 assert.ok(!written().includes('Plan your launch in an afternoon'), 'the old text is gone from the source');
 
-for (const [done, step] of [[() => written().includes('Ship it today'), 'text'], [() => /font-size:\s*\d+px/.test(titleRule()) && !/font-size:\s*48px/.test(titleRule()), 'size'], [() => titleRule() === coloured, 'colour']] as const) {
+for (const [done, step] of [[() => written().includes('Ship it today'), 'text'], [() => /font-size:\s*33px/.test(titleRule()), 'typed size'], [() => /font-size:\s*\d+px/.test(titleRule()) && !/font-size:\s*48px/.test(titleRule()), 'size'], [() => titleRule() === coloured, 'colour']] as const) {
   assert.ok(done(), `before undoing the ${step}`);
   await page.waitForFunction(() => !(document.querySelector('[data-testid="phone-undo"]') as HTMLButtonElement | null)?.disabled);
   await clear('phone-undo').tap();

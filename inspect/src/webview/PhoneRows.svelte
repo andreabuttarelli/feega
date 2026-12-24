@@ -28,7 +28,7 @@
   {#if row.control === Control.Number}
     <div class="num" data-row={row.name}>
       <span class="label">{ROW_LABEL[row.name] ?? row.label}</span>
-      <Field name={row.name} px={numberOf(row)} unit={row.unit} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
+      <Field name={row.name} px={numberOf(row)} unit={row.unit} units={row.units} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
       <input
         class="range"
         type="range"

@@ -3,6 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { sourceCache } from './source-cache';
 import { isGoogleFont } from './google-font';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
+import { bareLength } from '@feega/live-edit/bare-length';
 import { cssModuleRule, type ClassUses } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
 import type { Structured } from '@feega/live-edit/move-into';
@@ -291,6 +292,10 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   async function edited(ask: EditAsk, extra: FileChange[] = [], mode = Commit.Write, view: ReadFile = readNow()): Promise<Written> {
     meta = { at: ask.at, prop: ask.prop, value: ask.value ?? '', scope: ask.cls ? `class .${ask.cls.name}` : (ask.scope ?? ''), ...noted(ask) };
     const written = (changes: FileChange[], token: string, note?: string) => writtenAll([...changes, ...extra.filter((e) => !changes.some((c) => c.path === e.path))], token, note, mode);
+    const bare = bareLength(ask.css);
+    if (bare) {
+      return { ok: false, reason: `${bare} needs a unit, like ${bare === 'font-size' ? '16px' : '8px'}` };
+    }
     const breakpoint = ask.breakpoint === undefined ? undefined : targetOf(await breakpointsOf(root), ask.breakpoint);
     if (breakpoint === null) {
       return { ok: false, reason: `${ask.breakpoint} is not a breakpoint of this project` };

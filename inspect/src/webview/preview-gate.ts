@@ -8,14 +8,23 @@ export type Held = { ask: EditAsk | ApplyAsk; reason: string; files: DiffFile[];
 
 export const heldOf = ({ ask, reason, files, by }: Extract<ViewMessage, { kind: ToView.Preview | ToView.PropsPreview }>): Held => ({ ask, reason, files, by: by?.approver === Approver.Self ? undefined : by?.name });
 
-export const applyMessage = (held: Held): HostMessage => ('prop' in held.ask ? { kind: ToHost.Edit, ask: held.ask, gate: Gate.Apply } : { kind: ToHost.ApplyProps, ask: held.ask, gate: Gate.Apply });
+const isStyleAsk = (ask: EditAsk | ApplyAsk): ask is EditAsk => 'prop' in ask && ask.prop !== LiveProp.Text && ask.prop !== LiveProp.Class;
+
+export function applyMessage(held: Held): HostMessage {
+  if (!('prop' in held.ask)) {
+    return { kind: ToHost.ApplyProps, ask: held.ask, gate: Gate.Apply };
+  }
+  const ask = isStyleAsk(held.ask) && !held.ask.cls ? { ...held.ask, scope: Scope.Class } : held.ask;
+
+  return { kind: ToHost.Edit, ask, gate: Gate.Apply };
+}
 
 export const muteMessage = (): HostMessage => ({ kind: ToHost.Setting, key: SettingKey.PreviewUnknown, value: false });
 
 export const summaryOf = (files: DiffFile[]): string => files.map((f) => `${f.path}:${f.line}`).join(', ');
 
 export function elementMessage(held: Held): HostMessage | null {
-  if (!('prop' in held.ask) || !held.ask.cls) {
+  if (!isStyleAsk(held.ask)) {
     return null;
   }
   const { cls: _cls, ...ask } = held.ask;
