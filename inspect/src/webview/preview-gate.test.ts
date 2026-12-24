@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
 import { Approver, Gate, HOST_WAIT_GAVE_UP, HOST_WAIT_MS, HOST_WAIT_NOTICE, ImpactKind, ToHost, ToView, type EditAsk, type Impact } from '../messages';
 import { Scope } from '@feega/live-edit/scoped-rule';
-import { afterAnswer, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, phoneWords, sourceOfHeld, type Held } from './preview-gate';
+import { afterAnswer, allMessage, allMessage, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, phoneWords, sourceOfHeld, type Held } from './preview-gate';
 
 const ask: EditAsk = { at: 'src/Hero.svelte:1:1', prop: LiveProp.Color, value: 'blue', css: { color: 'blue' }, cls: { name: 'hero', file: 'src/Hero.css' } };
 const files = [{ path: 'src/Hero.css', line: 1, removed: ['color: red;'], added: ['color: blue;'] }];
@@ -150,9 +150,14 @@ describe('the two ways to apply a held style change, the same on desktop and pho
     const here = sent(elementMessage(held({ ask: base })));
 
     expect(all).toMatchObject({ kind: ToHost.Edit, gate: Gate.Apply });
-    expect((all!.ask as EditAsk).scope === Scope.Class || (all!.ask as EditAsk).cls !== undefined).toBe(true);
+    expect(all!.ask).toEqual(base);
     expect(here).toMatchObject({ kind: ToHost.Edit, gate: Gate.Apply, ask: { scope: Scope.Element } });
     expect((here!.ask as EditAsk).cls).toBeUndefined();
+  });
+
+  it('on the phone, Change all asks for the class scope and leaves a class target alone', () => {
+    expect(sent(allMessage(held({ ask: elementAsk })))!.ask).toEqual({ ...elementAsk, scope: Scope.Class });
+    expect(sent(allMessage(held({ ask })))!.ask).toEqual(ask);
   });
 
   it('a text change has no Only here', () => {

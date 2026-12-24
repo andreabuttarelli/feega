@@ -3238,7 +3238,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 
-  const askKey = (ask: EditAsk | ApplyAsk) => JSON.stringify(ask);
+  const askKey = (ask: EditAsk | ApplyAsk) => JSON.stringify({ ...ask, scope: undefined, cls: undefined });
 
   const approvedAsk = (message: Authored) => ((message.kind === ToHost.Edit || message.kind === ToHost.ApplyProps) && message.gate === Gate.Apply ? message.ask : null);
 

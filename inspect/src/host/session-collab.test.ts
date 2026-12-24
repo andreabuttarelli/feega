@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
+import { Scope } from '@feega/live-edit/scoped-rule';
 import { Approver, Gate, ShareState, ToHost, ToView, type Authored, type EditAsk, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
@@ -126,6 +127,15 @@ describe('guest edits in the host session', () => {
 
     expect(text('src/components/Hero.css')).toContain('color: blue');
     expect(history().changes[0].by).toBe('Ada');
+  });
+
+  it('lets a Cloud member answer the question with another scope than the one asked', async () => {
+    const { send, text } = setup();
+    await send({ kind: ToHost.Edit, ask: hero, by: MEMBER_ADA });
+
+    await send({ kind: ToHost.Edit, ask: { ...hero, scope: Scope.Class }, gate: Gate.Apply, by: MEMBER_ADA });
+
+    expect(text('src/components/Hero.css')).toContain('color: blue');
   });
 
   it('never lets a member approve the question of another member', async () => {
