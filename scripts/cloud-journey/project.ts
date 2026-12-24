@@ -27,7 +27,6 @@ export async function stopViaProduct(stage: Stage): Promise<string> {
 
 export async function resetProject(stage: Stage): Promise<void> {
   await removeAllJourneyBoxes();
-  sql(`update share_sessions set status='closed' where team_project_id='${stage.projectId}' and status='live'`);
   sql(`delete from cloud_sandboxes where project_id='${stage.projectId}'`);
   sql(`delete from cloud_saved_work where project_id='${stage.projectId}'`);
 }
