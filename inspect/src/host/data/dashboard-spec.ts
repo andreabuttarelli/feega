@@ -6,6 +6,7 @@ import { FileFormat } from './data-model';
 import { parseAnyAction, parseFnSource, parseFunctions, parseWritable, readsOf, type AnyAction, type FnConfig, type FnSource, type Writable } from './fn-spec';
 import { parseRemote, type Remote } from './remote-spec';
 import { BlockSourceKind, insideRepository } from './spec-kit';
+import { INTERACTIVE_HEIGHT, INTERACTIVE_PART_MAX, INTERACTIVE_SOURCES_MAX } from './interactive-limits';
 
 export { BlockSourceKind };
 
@@ -382,9 +383,6 @@ function parseMarkdown(raw: Raw, at: string, layout: Layout): Parsed<Block> {
   return { ok: true, value: { kind: BlockKind.Markdown, ...layout, text: body, path } };
 }
 
-export const INTERACTIVE_PART_MAX = 60_000;
-export const INTERACTIVE_SOURCES_MAX = 6;
-export const INTERACTIVE_HEIGHT = { min: 80, max: 800 };
 const SOURCE_NAME = /^[A-Za-z_]\w{0,31}$/;
 const FROM_THE_NETWORK = /<script[^>]*\ssrc\s*=|<link\b|@import|<iframe|<object|<embed|url\(\s*["']?(https?:)?\/\//i;
 

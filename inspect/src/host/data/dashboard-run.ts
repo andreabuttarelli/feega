@@ -5,6 +5,7 @@ import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, ty
 import { columnTypeOf } from './column-types';
 import type { Cell, ColumnType, Row } from './data-model';
 import type { FnOp } from './fn-spec';
+import { INTERACTIVE_ROWS_MAX } from './interactive-limits';
 
 export enum ResultKind {
   Metric = 'metric',
@@ -61,7 +62,6 @@ const PERCENT = 100;
 const TENTH = 10;
 const TOP_DEFAULT = 5;
 const FULL_ROW = 12;
-export const INTERACTIVE_ROWS_MAX = 500;
 
 const SPAN: Record<BlockKind, number> = {
   [BlockKind.Metric]: 3,
