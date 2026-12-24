@@ -3301,7 +3301,7 @@ import { canvasSurface } from './canvas-surface';
 
   function reloadFramesOf(route: string) {
     for (const frame of document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')) {
-      if (!URL.canParse(frame.src) || new URL(frame.src).pathname !== route) {
+      if (!URL.canParse(frame.src) || new URL(frame.src).pathname !== speak(route)) {
         continue;
       }
 
@@ -3314,7 +3314,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     pageLoaded = false;
-    liveFrame.src = pageUrlOf(route, url);
+    liveFrame.src = pageUrlOf(speak(route), url);
   }
 
   let injected: { source: Source; css: Record<string, string>; inner?: string; state?: ElementState } | null = null;
@@ -3753,7 +3753,7 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => {
       bridged = false;
       pageLoaded = false;
-      node.src = pageUrlOf(pendingGo ?? route, url);
+      node.src = pageUrlOf(speak(pendingGo ?? route), url);
       pendingGo = null;
     });
   }
@@ -5024,7 +5024,7 @@ import { canvasSurface } from './canvas-surface';
     flashTimer = setTimeout(() => (agentFlash = null), AGENT_FLASH_MS);
   }
 
-  const localeAsk = (origin = Origin.Page) => ({ lang: bridge.lang(), route, origin });
+  const localeAsk = (origin = Origin.Page) => ({ lang: shownLocale ?? bridge.lang(), route: speak(route), origin });
 
   let translation = $state<TranslationInfo | null>(null);
   let format = $state<FormatInfo | null>(null);
