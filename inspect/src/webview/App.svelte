@@ -5611,9 +5611,19 @@ import { canvasSurface } from './canvas-surface';
 
   const previewPage = () => (pageViewShown ? pageCommand.play++ : openInBrowser());
 
+  const COMMENTS_ASK = 'comments';
+
   function openComments() {
     if (picked && cloud.enabled) {
       startComment();
+      return;
+    }
+    if (chatLayout) {
+      askFromApp(
+        cloud.enabled
+          ? { id: COMMENTS_ASK, text: 'pick an element on the page, then press comments.', actions: [], dismiss: { label: 'ok', run: () => undefined } }
+          : { id: COMMENTS_ASK, text: 'comments start when you share the project. people open the link and write on the page.', actions: [{ label: 'share', run: () => shareAnchor?.click() }], dismiss: { label: 'not now', run: () => undefined } }
+      );
       return;
     }
     leftTab = LeftTab.Comments;
