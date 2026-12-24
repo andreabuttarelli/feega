@@ -235,4 +235,28 @@ describe('cssModuleRule', () => {
       expect(out.ok && out.changes).toEqual([{ path: 'src/App.css', before: SHEET, after: '.App-link {\n  color: red;\n}\n' }]);
     });
   });
+
+  describe('a plain class used once in this file and also elsewhere in the project', () => {
+    const ONCE = `import './App.css';\n\nexport const App = () => <a className="App-link" href="a">Learn</a>;\n`;
+    const SHEET = '.App-link {\n  color: blue;\n}\n';
+    const link = { file: 'src/App.jsx', line: 3, col: 26 };
+    const run = (count: number | null) => cssModuleRule(files({ 'src/App.jsx': ONCE, 'src/App.css': SHEET }), link, { color: 'red' }, undefined, Scope.Element, undefined, undefined, undefined, undefined, async () => count);
+    const changedOf = (out: Awaited<ReturnType<typeof cssModuleRule>>) => Object.fromEntries((out.ok ? out.changes : []).map((c) => [c.path, c.after]));
+
+    it('gives the element its own class and leaves the shared rule alone', async () => {
+      const changed = changedOf(await run(3));
+
+      expect(changed['src/App.jsx']).toContain('className="App-link appA"');
+      expect(changed['src/App.css']).toBe(`${SHEET}\n.appA {\n  color: red;\n}\n`);
+    });
+
+    it('an index that is not ready counts as shared, the safe side', async () => {
+      expect(changedOf(await run(null))['src/App.jsx']).toContain('className="App-link appA"');
+    });
+
+    it('a class the index sees only here keeps editing its own rule', async () => {
+      expect((await run(1)).ok && (await run(1)).ok).toBe(true);
+      expect(changedOf(await run(1))['src/App.css']).toBe('.App-link {\n  color: red;\n}\n');
+    });
+  });
 });

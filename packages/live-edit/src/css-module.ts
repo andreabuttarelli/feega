@@ -6,6 +6,8 @@ import type { Css } from './style-attr';
 import { ElementState, pseudoOf } from './element-state';
 import { UNTRACKED_ELEMENT } from './refusal';
 
+export type ClassUses = (name: string) => Promise<number | null>;
+
 export type ModuleWritten = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
 const MODULE_IMPORT = /import\s+(\w+)\s+from\s+['"](\.{1,2}\/[^'"]+\.module\.css)['"];?/;
@@ -23,6 +25,8 @@ const IMPORT_END = /(?:\bfrom\s+|^import\s+)['"][^'"\n]+['"](;?)[ \t]*$/gm;
 const dirOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
 const baseOf = (file: string) => file.slice(file.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
 const camelBase = (file: string) => baseOf(file).charAt(0).toLowerCase() + baseOf(file).slice(1);
+
+export const freshClassBase = (file: string, tag: string) => `${camelBase(file)}${tag.charAt(0).toUpperCase()}${tag.slice(1)}`;
 
 function joinPath(dir: string, relative: string): string {
   const parts = dir.split('/').filter(Boolean);
@@ -70,6 +74,7 @@ type Ask = {
   ruleName: (name: string) => string;
   media?: string | null;
   within?: string | null;
+  uses?: ClassUses;
 };
 
 async function sheetsOf(ask: Ask): Promise<{ path: string; before: string }[]> {
@@ -84,10 +89,23 @@ async function sheetsOf(ask: Ask): Promise<{ path: string; before: string }[]> {
   return sheets;
 }
 
+async function onlyHere({ scope, text, uses }: Ask, classes: string[]): Promise<string[]> {
+  if (scope === Scope.Class) {
+    return classes;
+  }
+  const here = classes.filter((c) => usesOfPlain(text, c) === 1);
+  if (!uses) {
+    return here;
+  }
+  const counts = await Promise.all(here.map(uses));
+
+  return here.filter((_, i) => counts[i] !== null && counts[i]! <= 1);
+}
+
 async function plainRule(ask: Ask): Promise<ModuleWritten> {
   const { text, css, viewport, scope, ruleName, media, within, at } = ask;
   const classes = ask.open.match(PLAIN_CLASS)?.[1].split(/\s+/).filter(Boolean) ?? [];
-  const owned = classes.filter((c) => scope === Scope.Class || usesOfPlain(text, c) === 1);
+  const owned = await onlyHere(ask, classes);
   const sheets = await sheetsOf(ask);
   const declared = new Map(Object.entries(css));
   for (const { path, before } of sheets) {
@@ -124,7 +142,7 @@ async function plainNewClass(ask: Ask, sheetPath: string | undefined, kept: stri
   }
   const before = (await read(sheetPath)) ?? '';
   const tag = open.match(TAG_NAME)![1];
-  const base = `${camelBase(at.file)}${tag.charAt(0).toUpperCase()}${tag.slice(1)}`;
+  const base = freshClassBase(at.file, tag);
   const name = freeName(before, base);
   const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
   const classAttr = ` className="${[...kept, name].join(' ')}"`;
@@ -163,7 +181,7 @@ function kindOf(open: string): ClassKind {
   return CLASS_ANY.test(open) ? ClassKind.Plain : ClassKind.None;
 }
 
-export async function cssModuleRule(read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope = Scope.Element, inner?: string, state = ElementState.Default, media?: string | null, within?: string | null): Promise<ModuleWritten> {
+export async function cssModuleRule(read: ReadFile, at: LiveAt, css: Css, viewport?: number, scope = Scope.Element, inner?: string, state = ElementState.Default, media?: string | null, within?: string | null, uses?: ClassUses): Promise<ModuleWritten> {
   const ruleName = (name: string) => `${name}${pseudoOf(state)}${inner ? ` ${inner}` : ''}`;
   const source = await read(at.file);
   const start = source === null ? -1 : offsetOf(source, at);
@@ -174,7 +192,7 @@ export async function cssModuleRule(read: ReadFile, at: LiveAt, css: Css, viewpo
 
   const text = source!;
   const open = text.slice(start, end + 1);
-  return CLASS_WRITERS[kindOf(open)]({ read, at, text, open, start, end, css, viewport, scope, ruleName, media, within });
+  return CLASS_WRITERS[kindOf(open)]({ read, at, text, open, start, end, css, viewport, scope, ruleName, media, within, uses });
 }
 
 async function moduleRule(ask: Ask): Promise<ModuleWritten> {
@@ -193,7 +211,7 @@ async function moduleRule(ask: Ask): Promise<ModuleWritten> {
   const before = (await read(modulePath)) ?? '';
   const declared = new Map(Object.entries(css));
   const tag = open.match(TAG_NAME)![1];
-  const base = `${camelBase(at.file)}${tag.charAt(0).toUpperCase()}${tag.slice(1)}`;
+  const base = freshClassBase(at.file, tag);
   const names = used?.names ?? [];
   const ruled = (name: string) => hasRule(before, `.${name}`) && usesOfModule(text, binding, name) === 1;
   const kept = scope === Scope.Class ? names[0] : (ownOf(names, base) ?? names.find(ruled));

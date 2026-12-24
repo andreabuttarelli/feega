@@ -93,6 +93,11 @@ export function classIndex(root: string, { now = Date.now, watch, factsFile }: O
       }
       return built;
     },
+    names: async (): Promise<Set<string>> => {
+      await (built ??= refresh());
+
+      return new Set([...seen.values()].flatMap(({ facts }) => [...facts.rules.map((rule) => rule.name), ...facts.uses.map((use) => use.name)]));
+    },
     invalidate,
     dispose: () => {
       watching?.dispose();
@@ -134,3 +139,20 @@ export function classOf(index: ClassIndex, target: ClassTarget): ClassInfo | und
   const entry = [...index.values()].find((e) => e.name === target.name && e.rules.some((r) => r.file === target.file));
   return entry && infoOf(entry);
 }
+
+const READY_MS = 1500;
+
+async function within<T>(wait: Promise<T>, waitMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), waitMs)));
+
+  return Promise.race([wait, late]).finally(() => clearTimeout(timer));
+}
+
+export async function plainUses(store: Pick<ClassStore, 'snapshot'>, name: string, waitMs = READY_MS): Promise<number | null> {
+  const index = await within(store.snapshot(), waitMs);
+
+  return index?.get(name)?.uses.length ?? null;
+}
+
+export const knownNames = (store: Pick<ClassStore, 'names'>, waitMs = READY_MS) => within(store.names(), waitMs);
