@@ -10,7 +10,8 @@ const POLL_FAST_MS = 1500;
 type Server = { statuses: Record<string, unknown>[]; opened: number; answers: Record<string, unknown>[] };
 
 const STARTED = { outcome: 'started', sid: null, state: 'creating' };
-const JOINED = { outcome: 'joined', sid: 'dead-share', state: null };
+const JOINED = { outcome: 'joined', sid: 'on-a-laptop', state: null };
+const NOTHING_STARTED = { outcome: 'busy', sid: null, state: null };
 const RETRY_WAIT_MS = 4000;
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -84,13 +85,42 @@ describe('a member arrives at a project page', () => {
     expect(document.body.textContent).not.toMatch(/paused/i);
   });
 
-  it('when the open answers that it joined a share that is gone: the page is still stopped, so it opens again instead of staying paused', async () => {
-    const fake = server(['stopped'], [JOINED]);
+  it('when the project is shared from a computer: goes into that session', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/app/sandbox/x', replace });
+    server([null], [JOINED]);
 
     await arrive();
-    await later(RETRY_WAIT_MS + POLL_FAST_MS);
+    await later(POLL_FAST_MS);
 
-    expect(fake.opened).toBe(2);
+    expect(replace).toHaveBeenCalledWith('/s/on-a-laptop');
     expect(document.body.textContent).not.toMatch(/paused/i);
+  });
+
+  it('when an open starts nothing: opens again by itself and never says paused in between', async () => {
+    const fake = server([null], [NOTHING_STARTED]);
+
+    await arrive();
+    await later(POLL_FAST_MS);
+    expect(document.body.textContent).not.toMatch(/paused/i);
+
+    await later(RETRY_WAIT_MS);
+    expect(fake.opened).toBe(2);
+  });
+
+  it('when every open starts nothing: says it did not open with a try again, which opens once more', async () => {
+    const fake = server([null], Array(8).fill(NOTHING_STARTED));
+
+    await arrive();
+    await later(RETRY_WAIT_MS * 6);
+
+    expect(document.body.textContent).not.toMatch(/paused/i);
+    expect(document.body.textContent).toMatch(/did not open/i);
+    const before = fake.opened;
+    const again = [...document.querySelectorAll('button')].find((button) => /try again/i.test(button.textContent ?? ''));
+    again!.click();
+    await later(0);
+
+    expect(fake.opened).toBe(before + 1);
   });
 });

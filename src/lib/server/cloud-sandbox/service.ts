@@ -39,7 +39,7 @@ import { WipPlace } from './visibility';
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
 
 export type SharePort = {
-  fresh: (projectId: string, nowMs: number) => Promise<string | null>;
+  hosting: (projectId: string, nowMs: number, except: string | null) => Promise<string | null>;
   session: (sid: string) => Promise<SharedSession | null>;
   visitors: (sid: string, exceptUserId: string) => Promise<number>;
   start: (request: { orgId: string; hostId: string; projectName: string; projectId: string }, nowMs: number) => Promise<SharedSession>;
@@ -127,7 +127,6 @@ const STALLED_REASON = 'The machine stopped making progress. Try again.';
 const ERROR_CHARS = 300;
 const STAGE_STOP_FAILED = 'stop_failed';
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
-const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
 
 const REFUSAL_OF: Record<Availability, Refusal | null> = {
   [Availability.Open]: null,
@@ -629,15 +628,6 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return reshare(deps, row, input);
   }
 
-  const live = await deps.shares.fresh(input.project.id, deps.nowMs());
-  if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
-    const serving = row !== null && SERVING_STATES.includes(row.state);
-    if ((await leaseKept(deps, input)) || !serving) {
-      return { outcome: Outcome.Joined, sid: live, state: null };
-    }
-
-    return open(deps, input);
-  }
   if (row && SERVING_STATES.includes(row.state)) {
     const kept = await leaseKept(deps, input);
 
@@ -645,6 +635,11 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   }
   if (row && isLive(row.state)) {
     return opened(Outcome.Busy, row);
+  }
+
+  const elsewhere = await deps.shares.hosting(input.project.id, deps.nowMs(), row?.shareSessionId ?? null);
+  if (elsewhere) {
+    return opened(Outcome.Joined, null, elsewhere);
   }
 
   if (row?.state === SandboxState.Failed && (await startedTooOften(deps, row))) {

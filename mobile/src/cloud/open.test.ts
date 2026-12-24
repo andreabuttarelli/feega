@@ -54,6 +54,13 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(r.calls.every((call) => call.authorization === 'Bearer phone-token')).toBe(true);
   });
 
+  it('goes into the session of a computer that shares the project, instead of waiting for a machine', async () => {
+    const r = rig({ open: [{ status: 200, body: { outcome: 'joined', sid: 'laptop', state: null } }], status: [state(null, { sid: null })] });
+
+    expect(await r.run()).toEqual({ result: Result.Ready, sid: 'laptop' });
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
+  });
+
   it('never says paused while a machine that was off is starting', async () => {
     const r = rig({ open: [started], status: [state('stopped'), state('stopped'), state('running')] });
 
