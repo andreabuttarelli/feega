@@ -1,15 +1,17 @@
 import type { Api } from '../transport/relay';
 
 const SESSION_PATH = '/api/v1/mobile/session';
-const CLIENT_ERROR_FROM = 400;
-const SERVER_ERROR_FROM = 500;
+const UNAUTHORIZED = 401;
+const FORBIDDEN = 403;
 const CONFLICT = 409;
+const REFUSALS: ReadonlySet<number> = new Set([UNAUTHORIZED, FORBIDDEN]);
 
 const attachPath = (hostId: string): string => `/api/v1/hosts/${encodeURIComponent(hostId)}/attach`;
 
 export enum SessionFailure {
   Offline = 'offline',
   Refused = 'refused',
+  Ended = 'ended',
   Server = 'server'
 }
 
@@ -59,8 +61,12 @@ async function oneTimeLink(api: Api, target: { host: string } | { sid: string })
     return { ok: false, failure: SessionFailure.Offline };
   }
 
-  if (reply.status >= CLIENT_ERROR_FROM && reply.status < SERVER_ERROR_FROM && reply.status !== CONFLICT) {
+  if (REFUSALS.has(reply.status)) {
     return { ok: false, failure: SessionFailure.Refused };
+  }
+
+  if (reply.status === CONFLICT) {
+    return { ok: false, failure: SessionFailure.Ended };
   }
 
   const body = (await reply.json().catch(() => ({}))) as { url?: unknown; editorOrigin?: unknown };

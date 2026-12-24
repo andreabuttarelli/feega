@@ -17,17 +17,17 @@ export type Allowance = { concurrentPerUser: number; concurrentPerOrg: number; d
 
 export type Account = { emailConfirmed: boolean; createdAtMs: number };
 
-export type LiveSandbox = { createdBy: string; orgId: string };
+export type LiveSandbox = { createdBy: string; orgId: string; projectId?: string };
 
-export type Span = Ran;
+export type Span = Ran & { projectId?: string };
 
 export type Facts = { account: Account; allowance: Allowance; userId: string; orgId: string; live: LiveSandbox[]; sessions: Span[]; paused: boolean; nowMs: number };
 
 export type Gate = { open: true } | { open: false; why: Denial; retryAtMs: number | null };
 
-const insideDay = (span: Span, nowMs: number) => ranInMs(span, nowMs - DAY_WINDOW_MS, nowMs);
+export const insideDay = (span: Span, nowMs: number) => ranInMs(span, nowMs - DAY_WINDOW_MS, nowMs);
 
-const usedMs = (sessions: Span[], nowMs: number) => sessions.reduce((sum, span) => sum + insideDay(span, nowMs), 0);
+export const usedMs = (sessions: Span[], nowMs: number) => sessions.reduce((sum, span) => sum + insideDay(span, nowMs), 0);
 
 const liveOf = ({ live, userId, orgId }: Facts) => ({ user: live.filter((one) => one.createdBy === userId).length, org: live.filter((one) => one.orgId === orgId).length });
 

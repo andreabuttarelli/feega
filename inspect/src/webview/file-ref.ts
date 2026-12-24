@@ -17,6 +17,8 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
 const LINE_SUFFIX = /^(.*?):(\d+)(?::\d+)?$/;
 const LINE_ANCHOR = /^L(\d+)(?:C\d+)?(?:-L?(\d+)(?:C\d+)?)?$/;
 const FILE_SCHEME = 'file://';
+const WINDOWS_FILE = /^\/[A-Za-z]:[\\/]/;
+const WINDOWS_PATH = /^[A-Za-z]:[\\/]/;
 
 const lines = (line: number | undefined, endLine: number | undefined): Pick<FileRef, 'line' | 'endLine'> => {
   if (line === undefined) {
@@ -54,9 +56,10 @@ const refOf = (target: string, accepts: (path: string) => boolean): FileRef | nu
 
 export function linkRef(target: string): FileRef | null {
   if (target.startsWith(FILE_SCHEME)) {
-    const path = decoded(target.slice(FILE_SCHEME.length).replace(/^[^/]*/, ''));
+    const raw = decoded(target.slice(FILE_SCHEME.length).replace(/^[^/]*/, ''));
+    const path = raw !== null && WINDOWS_FILE.test(raw) ? raw.slice(1) : raw;
 
-    return path === null ? null : refOf(path, (value) => value.startsWith('/'));
+    return path === null ? null : refOf(path, (value) => value.startsWith('/') || WINDOWS_PATH.test(value));
   }
 
   if (SCHEME.test(target)) {

@@ -4,7 +4,8 @@ import { OrgAction } from '$lib/org-roles';
 import type { Signed } from '$lib/server/cli-auth';
 import { Http, reject } from '$lib/server/cloud/access';
 import { openProject } from '$lib/server/cloud/project-access';
-import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf } from '$lib/server/cloud/plan';
+import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf, TIER_LADDER } from '$lib/server/cloud/plan';
+import { boughtTierOf } from '$lib/server/cloud/bought-tier';
 import { env } from '$env/dynamic/private';
 import { grantProTry } from '$lib/server/subscription/pro-credits';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
@@ -12,6 +13,7 @@ import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
+import { limitReplyOf } from './limit-reply';
 import { githubFactsOf } from './github-facts';
 import { savedViewOf } from '$lib/cloud/client/saved-view';
 import { saveOrCopy } from './backstop';
@@ -101,6 +103,7 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     await checkWrite({ port: portOf(call.hub as Installations | null), repo: project.repo, store: deps.saved, project, baseSha: facts?.sha ?? null, nowMs: deps.nowMs() });
   }
   const saved = (await deps.saved?.get(project.id)) ?? null;
+  const allowance = allowanceOf(state, await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, creditsSwitchOf(env)), creditsSwitchOf(env), await boughtTierOf(supabase, project.orgId));
   const opened = await openSandbox(deps, {
     userId,
     orgId: project.orgId,
@@ -108,10 +111,13 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     sha: facts?.sha ?? saved?.baseSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
-    allowance: allowanceOf(state, await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, creditsSwitchOf(env)), creditsSwitchOf(env))
+    allowance
   });
+  const limit = await limitReplyOf({ db: supabase, opened, orgId: project.orgId, userId, current: allowance, ladder: TIER_LADDER });
 
-  return json(await withNames(supabase, opened));
+  const { recap: _recap, ...reply } = (await withNames(supabase, opened)) as Opened & { recap?: unknown };
+
+  return json({ ...reply, ...(limit && { limit }) });
 }
 
 export async function appHandler(call: Call, body: Record<string, unknown>): Promise<Response> {

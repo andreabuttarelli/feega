@@ -187,7 +187,7 @@ export default function Projects() {
           </Art>
         )}
       </Centered>
-      <CloudOpening shown={cloud.shown} onRetry={() => retry()} onLeave={cloud.cancel} />
+      <CloudOpening shown={cloud.shown} onRetry={() => retry()} onLeave={cloud.cancel} onStop={cloud.freeUp} />
       {pairing ? <OwnComputerSheet onClose={() => setPairing(false)} /> : null}
     </Screen>
   );

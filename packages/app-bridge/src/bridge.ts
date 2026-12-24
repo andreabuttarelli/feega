@@ -8,7 +8,8 @@ export enum WebKind {
   Outside = 'feega:open-external',
   StatusBar = 'feega:status-bar',
   Purchase = 'feega:purchase',
-  SessionEnded = 'feega:session-ended'
+  SessionEnded = 'feega:session-ended',
+  LeaveAsked = 'feega:leave-asked'
 }
 
 export enum Haptic {
@@ -35,7 +36,8 @@ export type WebMessage =
   | { type: WebKind.Outside; url: string }
   | { type: WebKind.StatusBar; style: StatusBar }
   | { type: WebKind.Purchase }
-  | { type: WebKind.SessionEnded; back: string };
+  | { type: WebKind.SessionEnded; back: string }
+  | { type: WebKind.LeaveAsked };
 
 const OPEN_SCHEMES: ReadonlySet<string> = new Set(['https:', 'http:', 'mailto:', 'tel:']);
 const INSIDE_SCHEMES: ReadonlySet<string> = new Set(['about:', 'data:', 'blob:']);
@@ -79,6 +81,8 @@ export function parseWebMessage(raw: string): WebMessage | null {
       return { type: WebKind.Back };
     case WebKind.Purchase:
       return { type: WebKind.Purchase };
+    case WebKind.LeaveAsked:
+      return { type: WebKind.LeaveAsked };
     case WebKind.Haptic:
       return typeof data.style === 'string' && HAPTICS.has(data.style) ? { type: WebKind.Haptic, style: data.style as Haptic } : null;
     case WebKind.SessionEnded:
@@ -137,3 +141,5 @@ window.${APP_FLAG} = { platform: 'ios' };
 })();
 true;
 `;
+
+export const ASK_LEAVE_SCRIPT = `window.feegaAskLeave ? window.feegaAskLeave() : window.ReactNativeWebView.postMessage(JSON.stringify({ type: '${WebKind.Back}' })); true;`;

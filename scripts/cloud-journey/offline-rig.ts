@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { newSid } from '../../packages/share-protocol/src/sid';
 import { Audience, signToken } from '../../packages/share-protocol/src/token';
-import { HOUR_S, LOOPBACK, SECRET, bootRelay, nowS, sleep, token, type Relay } from '../../relay/e2e/rig';
+import { HOUR_S, LOOPBACK, SECRET, bootRelay, freePort, nowS, sleep, token, type Relay } from '../../relay/e2e/rig';
 import { MIRRORS, ROOT, SCRATCH } from './paths';
 import { TOOL_PATH } from './proc';
 import { TEST_REPO } from './repo';
@@ -26,10 +26,20 @@ const run = (command: string, args: string[], cwd: string): void => {
   execFileSync(command, args, { cwd, stdio: 'inherit', env: { ...process.env, PATH: TOOL_PATH } });
 };
 
-function freshProject(): string {
+const DEV_PORT = /--port \d+/g;
+const AUTHOR = ['-c', 'user.name=journey', '-c', 'user.email=journey@localhost'];
+
+async function ownPort(project: string): Promise<void> {
+  const manifest = join(project, 'package.json');
+  writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(DEV_PORT, `--port ${await freePort()}`));
+  run('git', [...AUTHOR, 'commit', '--quiet', '-am', 'Use a free port'], project);
+}
+
+async function freshProject(): Promise<string> {
   const project = join(OFFLINE_DIR, 'project');
   rmSync(project, { recursive: true, force: true });
   run('git', ['clone', '--quiet', mirrorOf(TEST_REPO), project], OFFLINE_DIR);
+  await ownPort(project);
   run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], project);
 
   return project;
@@ -77,7 +87,7 @@ export async function startHost(state: OfflineState): Promise<Host> {
 export async function startRig(): Promise<{ state: OfflineState; relay: Relay; host: Host }> {
   mkdirSync(OFFLINE_DIR, { recursive: true });
   const relay = await bootRelay();
-  const state: OfflineState = { relayPort: relay.port, sid: newSid(), project: freshProject(), home: mkdtempSync(join(OFFLINE_DIR, 'home-')) };
+  const state: OfflineState = { relayPort: relay.port, sid: newSid(), project: await freshProject(), home: mkdtempSync(join(OFFLINE_DIR, 'home-')) };
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
   const host = await startHost(state);
 

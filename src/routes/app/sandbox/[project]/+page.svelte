@@ -5,6 +5,7 @@
   import { leaveOnPageHide } from '$lib/cloud/leave-beacon';
   import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
+  import LimitScreen from '$lib/cloud/ui/LimitScreen.svelte';
   import KeysChip from '$lib/cloud/ui/KeysChip.svelte';
   import KeysDialog from '$lib/cloud/ui/KeysDialog.svelte';
   import { Alert, keysAlertOf, type KeysAlert } from '$lib/cloud/client/keys-alert';
@@ -274,6 +275,12 @@
     await poll();
   }
 
+  async function stopThenOpen(projectId: string) {
+    await post('stop', projectId);
+    await open();
+    await poll();
+  }
+
   async function act(action: Action) {
     if (action === Action.Swap && view.swap) {
       await post('stop', view.swap.projectId);
@@ -313,6 +320,10 @@
 </script>
 
 <svelte:head><title>{data.name} - Feega</title></svelte:head>
+
+{#if view.limit}
+  <LimitScreen payload={view.limit} onstop={stopThenOpen} />
+{/if}
 
 <BootStatus opening={openingView} repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} onchoose={choose} log={() => ''} />
 

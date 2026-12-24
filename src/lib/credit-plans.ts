@@ -22,7 +22,9 @@ export const LOOKUP_PREFIX: Record<AddOnKind, string> = {
 
 type LookupKeys = { eur: string; usd: string };
 
-export type CreditPlan = { id: string; kind: AddOnKind.AiCredits; price: number; lookupKeys: LookupKeys; credits: number; creditsIn: Record<CreditCurrency, number> };
+export type Entitlement = { hoursPerDay: number; machines: number };
+
+export type CreditPlan = { id: string; kind: AddOnKind.AiCredits; price: number; lookupKeys: LookupKeys; credits: number; creditsIn: Record<CreditCurrency, number>; entitlement: Entitlement };
 
 export type AddOnPlan = CreditPlan;
 
@@ -31,7 +33,14 @@ const lookupKeys = (kind: AddOnKind, price: number): LookupKeys => ({
   usd: `${LOOKUP_PREFIX[kind]}${price}_usd`
 });
 
+export const ENTITLEMENT_OF_PRICE: Record<number, Entitlement> = {
+  20: { hoursPerDay: 12, machines: 2 },
+  50: { hoursPerDay: 18, machines: 3 },
+  100: { hoursPerDay: 24, machines: 4 }
+};
+
 const creditPlan = (price: number): CreditPlan => ({
+  entitlement: ENTITLEMENT_OF_PRICE[price],
   id: `credits_${price}`,
   kind: AddOnKind.AiCredits,
   price,
@@ -60,3 +69,9 @@ export function changeBetween(from: AddOnPlan, to: AddOnPlan): PlanChange {
 }
 
 export const creditsOf = (plan: CreditPlan, currency: CreditCurrency): number => plan.creditsIn[currency];
+
+export const STORE_PLAN_PRICE: Readonly<Record<string, number>> = {
+  'app.feega.mobile.credits.s.monthly': 20,
+  'app.feega.mobile.credits.m.monthly': 50,
+  'app.feega.mobile.credits.l.monthly': 100
+};

@@ -1,3 +1,4 @@
+import { returnPathOf } from '$lib/return-path';
 import type { User } from '@supabase/supabase-js';
 import type { Db } from '$lib/server/db/client';
 import { isGithubNickname, namesFromAuth } from '$lib/onboarding/provider-name';
@@ -47,12 +48,7 @@ export type OnboardingDeps = {
 
 const ONBOARDING_DEPS: OnboardingDeps = { enterApp, listMemberships, saveName, renameOrg };
 
-export function safeNext(value: string | null | undefined): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) {
-    return DASHBOARD_PATH;
-  }
-  return value;
-}
+export const safeNext = (value: string | null | undefined): string => returnPathOf(value) ?? DASHBOARD_PATH;
 
 export function onboardingUrl(next: string): string {
   return `${ONBOARDING_PATH}?${NEXT_PARAM}=${encodeURIComponent(next)}`;
