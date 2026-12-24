@@ -37,12 +37,14 @@ function fsPathOf(pathname: string): string | null {
   return drive ? drive[1] : absolute;
 }
 
+const folded = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path);
+
 function insideRoot(root: string, file: string): boolean {
   try {
     const base = realpathSync(root);
     const target = nearestReal(file);
 
-    return target === base || target.startsWith(base + sep);
+    return folded(target) === folded(base) || folded(target).startsWith(folded(base + sep));
   } catch {
     return false;
   }
