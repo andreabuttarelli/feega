@@ -35,6 +35,7 @@
   import { FeegoPage } from './feego-menu';
   import FeegoBranches from './FeegoBranches.svelte';
   import { holdOpen } from './open-panels';
+  import { configsAfterSwitch } from './agent-configs';
   import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchModel, modeOf, menuChats, plainModels, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
@@ -67,6 +68,7 @@
   import Type from '@lucide/svelte/icons/type';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Bot from '@lucide/svelte/icons/bot';
+  import Brain from '@lucide/svelte/icons/brain';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
@@ -153,7 +155,9 @@
   let wrapped = $state(false);
   let fpage = $state<FeegoPage>(FeegoPage.Root);
   let rowPage = $state<string | null>(null);
-  const AGENT_PAGE = 'agent';
+  const SEARCH_FROM_MODELS = 10;
+  const AGENT_PAGE = 'model';
+  const LIST_PAGES = new Set([AGENT_PAGE, 'provider', 'reasoning']);
 
   $effect(() => {
     more || (rowPage = null);
@@ -331,7 +335,7 @@
 
   $effect(() => {
     modelsLate = false;
-    if (rowPage !== AGENT_PAGE || model) {
+    if (!rowPage || !LIST_PAGES.has(rowPage) || model) {
       return;
     }
     const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
@@ -340,7 +344,7 @@
   });
 
   $effect(() => {
-    if (rowPage !== AGENT_PAGE || model || store.state !== AiState.Idle || !store.agent) {
+    if (!rowPage || !LIST_PAGES.has(rowPage) || model || store.state !== AiState.Idle || !store.agent) {
       return;
     }
     tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
@@ -416,14 +420,9 @@
         { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
       ],
       [
-        {
-          kind: RowKind.Page,
-          id: AGENT_PAGE,
-          label: 'agent',
-          icon: Bot,
-          value: [agentName, modelName].filter(Boolean).join(', '),
-          groups: [[{ kind: RowKind.Head, id: 'model-head', label: 'model' }, ...modelPicks, ...effortPicks, ...waiting], [{ kind: RowKind.Head, id: 'agent-head', label: 'agent' }, ...available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, on: one.id === store.agent, run: () => pick(one.id) }))]]
-        },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, on: one.id === store.agent, run: () => pick(one.id) }))] },
+        { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (modelsLate ? 'its own choice' : 'loading models'), search: modelPicks.length >= SEARCH_FROM_MODELS, groups: [[...modelPicks, ...waiting]] },
+        ...(menuEffort ? [{ kind: RowKind.Page as const, id: 'reasoning', label: 'reasoning', icon: Brain, value: valueName(menuEffort), groups: [effortPicks.filter((row) => row.kind === RowKind.Pick)] }] : []),
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
       ],
       [{ kind: RowKind.Action, id: 'history', label: 'chats', icon: History, run: () => (fpage = FeegoPage.History) }],
@@ -494,6 +493,7 @@
 
   function pick(id: string) {
     if (id !== store.agent) {
+      store.configs = configsAfterSwitch({ was: store.agent, now: id, held: store.configs });
       store.agent = id;
       onprovider?.(id);
 

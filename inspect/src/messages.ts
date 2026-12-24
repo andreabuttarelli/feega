@@ -1826,7 +1826,7 @@ export type ViewMessage =
   | { kind: ToView.VoiceOffer; downloads: VoiceDownload[] }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
-  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
+  | { kind: ToView.AiEvent; event: AgentEvent; chat?: string; agent?: AcpId }
   | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
   | { kind: ToView.AiUpgrade; upgrade: Upgrade; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }

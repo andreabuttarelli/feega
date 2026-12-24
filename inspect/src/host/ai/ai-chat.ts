@@ -460,13 +460,13 @@ export function aiChat(deps: AiChatDeps) {
     return { kind: AgentEventKind.Tool, tool };
   };
 
-  const heard = (chat: Chat, raw: AgentEvent, at?: number) => {
+  const heard = (chat: Chat, raw: AgentEvent, at?: number, from?: AcpId) => {
     const event = unpictured(raw);
     if (event.kind !== AgentEventKind.Done && event.kind !== AgentEventKind.Failed) {
-      deliver(chat, event, at);
+      deliver(chat, event, at, from);
       return;
     }
-    chat.settling = recorded(chat).then(() => deliver(chat, event, at));
+    chat.settling = recorded(chat).then(() => deliver(chat, event, at, from));
   };
 
   const explained = (agent: AcpId, event: AgentEvent): AgentEvent => {
@@ -522,8 +522,11 @@ export function aiChat(deps: AiChatDeps) {
     return event;
   };
 
-  const deliver = (chat: Chat, raw: AgentEvent, at?: number) => {
+  const deliver = (chat: Chat, raw: AgentEvent, at?: number, from?: AcpId) => {
     const { record } = chat;
+    if (from && from !== record.agent && raw.kind === AgentEventKind.Config) {
+      return;
+    }
     if (restarting.has(chat) && (raw.kind === AgentEventKind.Done || raw.kind === AgentEventKind.Failed)) {
       return;
     }
@@ -549,7 +552,7 @@ export function aiChat(deps: AiChatDeps) {
       charged(chat, tokens);
     }
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
-    post({ kind: ToView.AiEvent, event, chat: record.id });
+    post({ kind: ToView.AiEvent, event, chat: record.id, agent: from ?? record.agent });
     event.kind === AgentEventKind.Permission && postChats();
     subagents.heard(record.id, event) && (postSubagents(), void switchWhenIdle(chat));
     chat.writing = writing(chat.writing, event);
@@ -672,7 +675,7 @@ export function aiChat(deps: AiChatDeps) {
         failed(SIGN_IN_FOR_FEEGA, record.id);
         return false;
       }
-      const session = await deps.open(launch, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
+      const session = await deps.open(launch, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at, agent.id) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {

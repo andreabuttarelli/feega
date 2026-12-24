@@ -12,6 +12,7 @@ import type { ContextUsage } from './context-usage';
 import type { RunView } from '../host/agent-runs/run-view';
 import type { SubagentView } from '../host/ai/subagents';
 import type { Entered } from '../host/agent-runs/entry';
+import { configsAfterEvent, configsAfterSwitch } from './agent-configs';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 
 export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, missing: {}, draft: null, runs: [], subagents: [], entered: null, switching: IDLE, run: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
@@ -66,7 +67,7 @@ function eventInto(store: ChatState, message: Extract<ViewMessage, { kind: ToVie
   } else if (message.event.kind === AgentEventKind.Usage) {
     store.usage = { used: message.event.used, size: message.event.size };
   } else if (message.event.kind === AgentEventKind.Config) {
-    store.configs = message.event.options;
+    store.configs = configsAfterEvent({ shown: store.agent, from: message.agent, held: store.configs, options: message.event.options });
   } else {
     store.items = heard(store.items, message.event);
   }
@@ -95,7 +96,7 @@ export function aiHeard(message: ViewMessage) {
     shown.length === 0 && snapshotInto(ai, message);
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
-      store.configs = message.agent && store.agent && message.agent !== store.agent ? [] : store.configs;
+      store.configs = configsAfterSwitch({ was: store.agent, now: message.agent ?? store.agent, held: store.configs });
       store.state = message.state;
       store.agent = message.agent ?? null;
       store.images = message.images ?? store.images;
