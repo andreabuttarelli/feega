@@ -48,6 +48,8 @@ const isClientView = (view: unknown) => (view as { audience?: unknown }).audienc
 
 const toClientList = forClient((message) => ({ ...message, views: (message.views as unknown[]).filter(isClientView) }));
 const toClientResult = forClient((message) => (isClientView(message.result) ? message : null));
+const toEditorFlags: Filter = (message, _origin, visitor) => (canEdit(visitor.role) ? { text: JSON.stringify({ ...message, changes: [] }) } : hidden());
+
 const toClientWritten = forClient((message) => (isClientView(message) ? message : null));
 
 const MEMBER = (visitor: VisitorInfo, webUrl: string, host?: string) => ({ state: AccountState.SignedIn, email: visitor.name, visitor: { role: visitor.role, kind: VisitorKind.Member, url: `${webUrl}${PROFILE_PATH}`, host } });
@@ -179,7 +181,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.ActionDone]: Show.Nobody,
   [ToView.DataWritten]: toClientWritten,
   [ToView.Settings]: Show.Nobody,
-  [ToView.History]: Show.Nobody,
+  [ToView.History]: toEditorFlags,
   [ToView.Session]: Show.Nobody,
   [ToView.EditDestination]: Show.Nobody,
   [ToView.EditAsk]: Show.Nobody,

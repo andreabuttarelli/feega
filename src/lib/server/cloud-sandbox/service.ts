@@ -594,6 +594,7 @@ const SERVING_STATES: SandboxState[] = [SandboxState.Running, SandboxState.Warni
 
 async function reshare(deps: Deps, row: SandboxRow, input: OpenInput): Promise<Opened> {
   const share = await restartOnNewShare(deps, row, { projectId: input.project.id, projectName: input.project.name, orgId: input.orgId, userId: input.userId, appDir: input.appDir ?? null });
+  await activity(deps, { projectId: input.project.id, userId: input.userId });
 
   return opened(Outcome.Running, { ...row, shareSessionId: share.sid }, share.sid);
 }
@@ -620,6 +621,8 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
 
   const live = await deps.shares.fresh(input.project.id, deps.nowMs());
   if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
+    await activity(deps, { projectId: input.project.id, userId: input.userId });
+
     return { outcome: Outcome.Joined, sid: live, state: null };
   }
   if (row && SERVING_STATES.includes(row.state)) {

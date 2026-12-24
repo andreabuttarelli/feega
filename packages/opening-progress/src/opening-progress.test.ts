@@ -16,6 +16,12 @@ const at = (active: StepId, usual: number | null = null): Step[] => {
 const run = (steps: Step[], nowMs: number, memory: Memory | null = null) => progressOf({ steps, nowMs, memory });
 
 describe('opening progress', () => {
+  it('names saving the last changes while that step is active', () => {
+    const steps = [step(StepId.Saving, StepState.Active, T0), step(StepId.Waking, StepState.Todo), step(StepId.Files, StepState.Todo), step(StepId.Starting, StepState.Todo), step(StepId.Ready, StepState.Todo)];
+
+    expect(run(steps, T0 + SECOND).label).toBe('saving your last changes, then opening');
+  });
+
   it('moves forward as real steps finish', () => {
     const waking = run(at(StepId.Waking), T0 + SECOND).fraction;
     const files = run(at(StepId.Files), T0 + SECOND).fraction;

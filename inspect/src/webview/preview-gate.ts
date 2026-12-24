@@ -10,13 +10,15 @@ export const heldOf = ({ ask, reason, files, by }: Extract<ViewMessage, { kind: 
 
 const isStyleAsk = (ask: EditAsk | ApplyAsk): ask is EditAsk => 'prop' in ask && ask.prop !== LiveProp.Text && ask.prop !== LiveProp.Class;
 
-export function applyMessage(held: Held): HostMessage {
-  if (!('prop' in held.ask)) {
-    return { kind: ToHost.ApplyProps, ask: held.ask, gate: Gate.Apply };
-  }
-  const ask = isStyleAsk(held.ask) && !held.ask.cls ? { ...held.ask, scope: Scope.Class } : held.ask;
+export const applyMessage = (held: Held): HostMessage => ('prop' in held.ask ? { kind: ToHost.Edit, ask: held.ask, gate: Gate.Apply } : { kind: ToHost.ApplyProps, ask: held.ask, gate: Gate.Apply });
 
-  return { kind: ToHost.Edit, ask, gate: Gate.Apply };
+export function allMessage(held: Held): HostMessage {
+  const message = applyMessage(held);
+  if (message.kind !== ToHost.Edit || !isStyleAsk(message.ask) || message.ask.cls) {
+    return message;
+  }
+
+  return { ...message, ask: { ...message.ask, scope: Scope.Class } };
 }
 
 export const muteMessage = (): HostMessage => ({ kind: ToHost.Setting, key: SettingKey.PreviewUnknown, value: false });
