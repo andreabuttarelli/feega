@@ -26,6 +26,7 @@ import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
 import { keysSend } from './keys-send-cli';
 import { sandboxLeased } from './lease';
+import { sandboxWork } from './cloud-work';
 import { sandboxChooser, startAppOf } from './sandbox-apps';
 import { ProjectChoice } from '../../inspect/src/host/platform';
 import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
@@ -479,7 +480,7 @@ async function main(): Promise<number> {
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);
-  const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(wired, accountApi) : wired;
+  const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(sandboxWork(wired, accountApi), accountApi) : wired;
   const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer });
   let session: ReturnType<typeof inspectSession> | null = null;
 

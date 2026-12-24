@@ -10,6 +10,7 @@ export type SavedSummary = {
   owner?: string | null;
   privateOnly?: boolean;
   notes?: string[];
+  heldFiles?: string[];
 };
 
 export const NOT_CONNECTED = 'github-not-connected';

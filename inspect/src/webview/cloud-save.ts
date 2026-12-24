@@ -1,21 +1,28 @@
-const SAVE_PATH = '/api/cloud/sandbox/save';
-const OFFLINE = 'Could not reach Feega. Try again.';
+import { CloudAct, type CloudDone } from '../cloud-work';
 
 export type CloudSaved = { ok: boolean; text: string; url?: string };
 
-export async function cloudSave(project: string, send: typeof fetch = fetch, { pull = false }: { pull?: boolean } = {}): Promise<CloudSaved> {
-  try {
-    const response = await send(SAVE_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pull ? { project, pull } : { project }) });
-    const body = await response.json();
-    if (!body.branch) {
-      return { ok: Boolean(body.ok), text: String(body.message ?? OFFLINE) };
-    }
-    if (!pull) {
-      return { ok: true, text: `Saved to GitHub on ${body.branch}.` };
-    }
+const UNREACHED: CloudSaved = { ok: false, text: 'Could not reach Feega. Try again.' };
 
-    return body.pullUrl ? { ok: true, text: `Pull request opened on ${body.branch}.`, url: body.pullUrl } : { ok: true, text: `Saved on ${body.branch}. ${body.pullError ?? ''}`.trim() };
-  } catch {
-    return { ok: false, text: OFFLINE };
+const pulled = ({ branch, pullUrl, pullError }: CloudDone): CloudSaved => (pullUrl ? { ok: true, text: `Pull request opened on ${branch}.`, url: pullUrl } : { ok: true, text: `Saved on ${branch}. ${pullError ?? ''}`.trim() });
+
+const SAID: Partial<Record<CloudAct, (done: CloudDone) => CloudSaved>> = {
+  [CloudAct.Save]: ({ branch }) => ({ ok: true, text: `Saved to GitHub on ${branch}.` }),
+  [CloudAct.Pull]: pulled,
+  [CloudAct.Copy]: ({ url }) => ({ ok: true, text: 'Your copy is ready.', url })
+};
+
+export function savedOf(act: CloudAct, done: CloudDone | null): CloudSaved | null {
+  const said = SAID[act];
+  if (!said) {
+    return null;
   }
+  if (!done) {
+    return UNREACHED;
+  }
+  if (!done.branch && !done.url) {
+    return { ok: done.ok, text: done.message ?? UNREACHED.text };
+  }
+
+  return said(done);
 }

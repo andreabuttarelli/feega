@@ -202,6 +202,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Agents]: Show.Nobody,
   [ToView.Adapters]: Show.Nobody,
   [ToView.Welcome]: Show.Nobody,
+  [ToView.CloudWork]: Show.Nobody,
   [ToView.StillThere]: Show.Editors,
   [ToView.StarPrompt]: Show.Nobody,
   [ToView.SkillHint]: Show.Nobody,

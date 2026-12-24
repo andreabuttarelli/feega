@@ -18,10 +18,12 @@ export const ADAPTER_DIR = '/vercel/feega-adapters';
 export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 
 export const STAGE_FILE = '/vercel/.feega-stage';
-const BASELINE_FILE = '/vercel/.feega-baseline';
+export const BASELINE_FILE = '/vercel/.feega-baseline';
 export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
 const FILES_FILE = '/vercel/.feega-files';
 export const NOT_FETCHED = 'none';
+export const PRIVATE_FILE = '/vercel/.feega-private.tgz';
+export const PRIVATE_LIST = '/vercel/.feega-private.list';
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -51,7 +53,7 @@ const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
 const APP_FILE = '/vercel/.feega-app';
 const ENV_REPORT = '/vercel/.feega-env';
-const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
+export const ENV_EXAMPLES = ['.env.example', '.env.sample', '.env.template', '.env.dist'];
 const MAX_ENV_REPORT_BYTES = 400;
 const ENV_SEARCH_DEPTH = 5;
 const STOP_WAIT_HALF_SECONDS = 20;
@@ -246,6 +248,8 @@ export function deltaFetchLine({ repo, from, to, ticket, url, file }: { repo: st
   return `curl -fsSL -H "Authorization: Bearer ${bearer}" -o ${file} "${target}?repo=${repo}&from=${from}&to=${to}"`;
 }
 
+export const unpackPrivate = (): string => `if [ -f ${PRIVATE_FILE} ]; then tar xzf ${PRIVATE_FILE} -C ${APP_DIR} || true; rm -f ${PRIVATE_FILE}; fi`;
+
 export function dropLoopLinks(dir: string): string {
   const own = 'case "$(cd "$(dirname "$link")" && pwd -P)/" in "$(readlink -f "$link")"/*) rm -f "$link";; esac';
 
@@ -363,6 +367,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     fetchLine(name, commit, archive),
     `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
     `rm -f ${REPO_ARCHIVE}`,
+    unpackPrivate(),
     dropLoopLinks(APP_DIR),
     seedEnv(),
     'git init -q',
@@ -614,7 +619,14 @@ export function parseFailure(stored: string): Failure {
   return at < 0 ? { stage: stored, reason: '' } : { stage: stored.slice(0, at), reason: stored.slice(at + 1) };
 }
 
-export const storeFailure = ({ stage, reason }: Failure): string => (reason ? `${stage}:${reason}` : stage);
+const STORED_CHARS = 60;
+const OWN_NAME = /^feega: /;
+
+export function storeFailure({ stage, reason }: Failure): string {
+  const whole = reason ? `${stage}:${reason}` : stage;
+
+  return whole.length <= STORED_CHARS ? whole : `${stage}:${reason.replace(OWN_NAME, '')}`.slice(0, STORED_CHARS);
+}
 
 export function stageOf(output: string): Stage | null {
   const text = output.trim();

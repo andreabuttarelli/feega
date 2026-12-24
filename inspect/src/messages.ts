@@ -1,3 +1,4 @@
+import type { CloudAct, CloudWork } from './cloud-work';
 import type { TalkEvent } from './talk/timeline';
 import type { SessionRow } from './host/import-chat/list';
 import type { Origin } from './host/import-chat/plan';
@@ -421,6 +422,7 @@ export enum FileShow {
 export enum ToHost {
   Active = 'active',
   Stay = 'stay',
+  CloudWork = 'cloud-work',
   Publish = 'publish',
   PublishInfo = 'publish-info',
   FieldHold = 'field-hold',
@@ -1015,6 +1017,7 @@ export enum TabRow {
 
 export enum ToView {
   StillThere = 'still-there',
+  CloudWork = 'cloud-work',
   FieldHolds = 'field-holds',
   Publish = 'publish',
   Motion = 'motion',
@@ -1290,6 +1293,7 @@ export type HostMessage =
   | { kind: ToHost.Undo }
   | { kind: ToHost.Active }
   | { kind: ToHost.Stay }
+  | { kind: ToHost.CloudWork; act: CloudAct }
   | { kind: ToHost.AgentPause; on: boolean }
   | { kind: ToHost.AgentUndo; id: string }
   | { kind: ToHost.AgentRunApprove; id: string }
@@ -1727,6 +1731,7 @@ export type ViewMessage =
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
+  | { kind: ToView.CloudWork; act: CloudAct; work: CloudWork | null; for?: string }
   | { kind: ToView.StillThere; seconds: number | null; because?: 'idle' | 'cap' }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }

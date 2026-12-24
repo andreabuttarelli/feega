@@ -1,5 +1,5 @@
 import { APP_DIR, NOT_FETCHED, filesGuard } from './bootstrap';
-import { Few, collectChanges, type Run } from './collect';
+import { Few, collectChanges, heldBySize, type Run } from './collect';
 import type { Clash } from './clash';
 import { copyOut, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
@@ -126,9 +126,6 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   if (missing) {
     throw new Error(SaveOutcome.FilesMissing);
   }
-  if (tooBig.length > 0) {
-    throw new Error(`too big: ${tooBig.map((file) => file.path).join(', ')}`);
-  }
 
   const { sent, held } = holdBack(changes);
   const entries: Entry[] = await Promise.all(sent.map(async (change): Promise<Entry> => ('deleted' in change ? { path: change.path, mode: '100644', type: 'blob', sha: null } : { path: change.path, mode: change.mode, type: 'blob', sha: await gh.blob(project.repo, change.base64) })));
@@ -136,7 +133,7 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null, aside: previous?.aside ?? null, fewMeantAt: previous?.fewMeantAt ?? null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held: [...held, ...heldBySize(tooBig)], clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null, aside: previous?.aside ?? null, fewMeantAt: previous?.fewMeantAt ?? null };
 }
 
 async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<SavedWork> {
@@ -153,7 +150,7 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
     await copies.remove(base.copy.path).catch(() => undefined);
   }
 
-  return { ...base, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, wip: WipPlace.PrivateCopy, lastError: null };
+  return { ...base, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, held: made.held ?? base.held, wip: WipPlace.PrivateCopy, lastError: null };
 }
 
 async function untouched({ gh, project, run }: TickContext, previous: SavedWork | null): Promise<boolean> {

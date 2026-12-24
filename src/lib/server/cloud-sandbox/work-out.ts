@@ -1,5 +1,5 @@
 import { emptySaved, fewOf, freshAutosave, type SavedStore, type SavedWork } from './autosave';
-import { collectChanges, MAX_FILE_BYTES, type Run } from './collect';
+import { collectChanges, heldBySize, MAX_FILE_BYTES, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { holdBack } from '../../../../packages/carry-on/src/secrets';
 import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSaved, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
@@ -50,11 +50,13 @@ async function workOut(ctx: WorkOutContext): Promise<SaveResult> {
   if (missing) {
     return notSaved(SaveOutcome.FilesMissing);
   }
-  if (tooBig.length > 0) {
+
+  const { sent, held: secret } = holdBack(changes);
+  const held = [...secret, ...heldBySize(tooBig)];
+  if (sent.length === 0 && tooBig.length > 0) {
     return { outcome: SaveOutcome.TooBig, message: tooBigMessage(tooBig) };
   }
 
-  const { sent, held } = holdBack(changes);
   const result = await saveWork(gh, { repo: project.repo, baseSha: project.baseSha, name: project.name, changes: sent, existing: previous?.visible ?? null, pull: ctx.pull, nowMs });
   if (result.outcome !== SaveOutcome.Saved) {
     return result;
