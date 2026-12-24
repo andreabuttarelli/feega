@@ -4,7 +4,7 @@
   import PersonFace from './PersonFace.svelte';
   import { Badge } from './agent-badge';
   import { Doer, type Folder } from './who-working';
-  import { Face, showFace } from './chat-registry.svelte';
+  import { Face, column, showFace } from './chat-registry.svelte';
   import { count, start } from './swipes/swipe-deck.svelte';
   import { onMount } from 'svelte';
 
@@ -29,6 +29,7 @@
 
 <header class="head" data-testid="chat-header">
   <h1>{project}<ChevronDown size={18} /></h1>
+  <button type="button" class="toggle" data-testid="face-toggle" aria-pressed={column.face === Face.Controls} onclick={() => showFace(column.face === Face.Controls ? Face.Chat : Face.Controls)}>{column.face === Face.Controls ? 'chat' : 'controls'}</button>
   {#if count() > 1}<button type="button" class="waiting" data-testid="swipes-count" aria-label="{count()} waiting" onclick={() => showFace(Face.Swipes)}>{count()}</button>{/if}
   {#if working.length}
     <button type="button" class="faces" aria-label="Who is working" aria-expanded={open} data-testid="who-faces" onclick={() => (open = !open)}>
@@ -121,6 +122,24 @@
   .pop b {
     color: var(--ui-text);
     font-weight: 600;
+  }
+
+  .toggle {
+    margin-left: 14px;
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #1c1c1c;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .toggle:hover,
+  .toggle[aria-pressed='true'] {
+    background: #262626;
+    color: var(--ui-text);
   }
 
   .waiting {

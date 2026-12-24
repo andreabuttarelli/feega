@@ -154,7 +154,10 @@
   import ChatWindows from './ChatWindows.svelte';
   import ChatColumn from './ChatColumn.svelte';
   import WorkTabs from './WorkTabs.svelte';
-  import { closed as tabClosed, moved as tabMoved, newTab, pinned as pinToggled, type Entry as TabEntry, type Tab as WorkTab } from './tab-bar';
+  import { bindWork, work } from './work-tabs.svelte';
+  import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
+  import { fillRoute, paramsOf } from '../route-match';
+  import type { PageRow } from './pages';
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
@@ -1397,8 +1400,13 @@ import { canvasSurface } from './canvas-surface';
 
   let workTabs = $state<WorkTab[]>([newTab(SideTab.Page, null, 'page')]);
   let workTab = $state(workTabs[0].id);
+  let closedTabs = $state<WorkTab[]>([]);
+  let tabsLoaded = $state(false);
 
+  const TABS_RESTORE_MS = 600;
   const NEW_BOARD = 'new-board';
+  const TABS_KEY = 'feega.tabs.v1';
+  const tabsKey = $derived(`${TABS_KEY}.${project}`);
 
   const tabEntries = (kind: SideTab): TabEntry[] | null => {
     if (kind === SideTab.Page) {
@@ -1409,6 +1417,24 @@ import { canvasSurface } from './canvas-surface';
     }
 
     return null;
+  };
+
+  const patternOf = (path: string | null): PageRow | null => (path === null ? null : (listedPages.find((row) => row.dynamic && (row.examples.some((example) => example.path === path) || matchRoute(row.route, path))) ?? null));
+
+  const tabSlugs = (tab: WorkTab): TabSlugs | null => {
+    const row = tab.kind === SideTab.Page ? patternOf(tab.arg) : null;
+
+    return row ? { pattern: row.route, examples: row.examples.map((example) => ({ path: example.path, label: example.label })) } : null;
+  };
+
+  const slugPrefixOf = (pattern: string): string => pattern.split('/').find((part) => part !== '' && !part.startsWith('[') && !part.startsWith('(')) ?? '';
+
+  const tabTitleOf = (path: string): string => {
+    const text = titleByRoute[path] ?? labelOfRoute(path);
+    const row = patternOf(path);
+    const prefix = row ? slugPrefixOf(row.route) : '';
+
+    return prefix ? `${prefix}: ${text}` : text;
   };
 
   function activateWork(tab: WorkTab) {
@@ -1431,17 +1457,102 @@ import { canvasSurface } from './canvas-surface';
 
   function closeWork(id: string) {
     const next = tabClosed(workTabs, id, workTab);
-    workTabs = next.workTabs;
-    next.active !== workTab && activateWork(workTabs.find((tab) => tab.id === next.active)!);
+    workTabs = next.tabs;
+    next.gone && (closedTabs = tabRemembered(closedTabs, next.gone));
+    const target = workTabs.find((tab) => tab.id === next.active)!;
+    (next.active !== workTab || next.fresh) && activateWork(target);
+  }
+
+  function reopenWork() {
+    const next = tabReopened(workTabs, closedTabs);
+    workTabs = next.tabs;
+    closedTabs = next.stack;
+    next.back && activateWork(next.back);
+  }
+
+  function duplicateWork(id: string) {
+    const next = tabDuplicated(workTabs, id);
+    workTabs = next.tabs;
+    next.copy && activateWork(next.copy);
+  }
+
+  function othersWork(id: string) {
+    workTabs = tabOnlyThis(workTabs, id);
+    const here = workTabs.find((tab) => tab.id === id);
+    here && activateWork(here);
+  }
+
+  function slugWork(tab: WorkTab, value: string, typed: boolean) {
+    const row = patternOf(tab.arg);
+    const param = row ? paramsOf(row.route)[0]?.name : undefined;
+    const path = typed && row && param ? (fillRoute(row.route, { [param]: value }) ?? value) : value;
+    const next = { ...tab, arg: path, title: tabTitleOf(path) };
+    workTabs = workTabs.map((one) => (one.id === tab.id ? next : one));
+    activateWork(next);
   }
 
   $effect(() => {
-    const here = workTabs.find((tab) => tab.id === workTab);
-    if (!chatLayout || !here || here.kind !== SideTab.Page || sideTab !== SideTab.Page) {
+    if (!chatLayout || tabsLoaded || !project) {
       return;
     }
-    const title = titleByRoute[shownRoute] ?? labelOfRoute(shownRoute);
-    (here.arg !== shownRoute || here.title !== title) && untrack(() => (workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, arg: shownRoute, title } : tab))));
+    untrack(() => {
+      let saved: TabSaved | null = null;
+      try {
+        saved = tabParsed(localStorage.getItem(tabsKey));
+      } catch {
+        saved = null;
+      }
+      tabsLoaded = true;
+      if (!saved) {
+        return;
+      }
+      workTabs = saved.tabs;
+      closedTabs = saved.closed;
+      workTab = saved.active;
+      const here = saved.tabs.find((tab) => tab.id === saved.active);
+      here && setTimeout(() => activateWork(here), TABS_RESTORE_MS);
+    });
+  });
+
+  $effect(() => {
+    const snapshot = JSON.stringify({ tabs: workTabs, active: workTab, closed: closedTabs });
+    if (!tabsLoaded) {
+      return;
+    }
+    try {
+      localStorage.setItem(tabsKey, snapshot);
+    } catch {
+      return;
+    }
+  });
+
+  $effect(() => {
+    if (!chatLayout || sideTab !== SideTab.Page) {
+      return;
+    }
+    const route = shownRoute;
+    const title = tabTitleOf(route);
+    untrack(() => {
+      const here = workTabs.find((tab) => tab.id === workTab);
+      if (!here || here.kind !== SideTab.Page || (here.arg === route && here.title === title)) {
+        return;
+      }
+      workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, arg: route, title } : tab));
+    });
+  });
+
+  $effect(() => {
+    work.tabs = workTabs;
+    work.active = workTab;
+    work.wide = wide;
+  });
+
+  bindWork({
+    go: (kind) => {
+      const open = workTabs.find((tab) => tab.kind === kind);
+      open ? activateWork(open) : void openWork(kind, null);
+    },
+    widen: () => toggleWide()
   });
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
@@ -6150,7 +6261,7 @@ import { canvasSurface } from './canvas-surface';
   <ConnectorsButton />
 </ModeRail></AreaBoundary>{/if}
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
-<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:side-open={sidebarOpen} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:controls-face={chatLayout && column.face === Face.Controls} class:side-open={sidebarOpen} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
@@ -6261,7 +6372,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onwide={toggleWide} />
+    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} slugs={tabSlugs} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onslug={slugWork} onwide={toggleWide} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
