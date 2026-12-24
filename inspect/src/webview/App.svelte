@@ -156,7 +156,7 @@
   import WorkTabs from './WorkTabs.svelte';
   import { bindWork, work } from './work-tabs.svelte';
   import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type Slugs as TabSlugs, type Tab as WorkTab } from './tab-bar';
-  import { fillRoute, paramsOf } from '../route-match';
+  import { bestOf, fillRoute, paramsOf } from '../route-match';
   import type { PageRow } from './pages';
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
@@ -1409,12 +1409,21 @@ import { canvasSurface } from './canvas-surface';
   const TABS_KEY = 'feega.tabs.v1';
   const tabsKey = $derived(`${TABS_KEY}.${project}`);
 
+  const tabPageEntries = (row: PageRow): TabEntry[] => {
+    const name = slugPrefixOf(row.route);
+    if (!row.dynamic) {
+      return [{ key: row.route, label: titleByRoute[row.route] ?? labelOfRoute(row.route), hint: row.route }];
+    }
+    if (row.examples.length === 0) {
+      return [{ key: row.route, label: name || row.route, hint: 'type a value' }];
+    }
+
+    return row.examples.map((example) => ({ key: example.path, label: name ? `${name}: ${example.label}` : example.label, hint: example.path }));
+  };
+
   const tabEntries = (kind: SideTab): TabEntry[] | null => {
     if (kind === SideTab.Page) {
-      return workFolders.flatMap((one) => (one.route === null ? [] : [{ key: one.route, label: one.title ?? one.label, hint: one.route }]));
-    }
-    if (kind === SideTab.Data) {
-      return [{ key: NEW_VIEW, label: 'New view' }, ...dataLists.views.map((one) => ({ key: viewKey(one.kind, one.id), label: one.title, hint: 'view' })), ...dataLists.tables.map((one) => ({ key: viewKey(DataKind.Table, one.id), label: one.title, hint: 'table' }))];
+      return listedPages.filter((row) => row.route !== NOT_FOUND_PATH).flatMap(tabPageEntries);
     }
     if (kind === SideTab.Boards) {
       return [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
@@ -1423,7 +1432,15 @@ import { canvasSurface } from './canvas-surface';
     return null;
   };
 
-  const patternOf = (path: string | null): PageRow | null => (path === null ? null : (listedPages.find((row) => row.dynamic && (row.examples.some((example) => example.path === path) || matchRoute(row.route, path))) ?? null));
+  const patternOf = (path: string | null): PageRow | null => {
+    if (path === null || listedPages.some((row) => !row.dynamic && row.route === path)) {
+      return null;
+    }
+    const owner = listedPages.find((row) => row.dynamic && row.examples.some((example) => example.path === path));
+    const best = owner?.route ?? bestOf(listedPages.filter((row) => row.dynamic).map((row) => row.route), path);
+
+    return listedPages.find((row) => row.route === best) ?? null;
+  };
 
   const tabSlugs = (tab: WorkTab): TabSlugs | null => {
     const row = tab.kind === SideTab.Page ? patternOf(tab.arg) : null;
@@ -1536,15 +1553,21 @@ import { canvasSurface } from './canvas-surface';
     }
   });
 
+  let lastShown = '';
+
   $effect(() => {
     if (!chatLayout || sideTab !== SideTab.Page) {
       return;
     }
     const route = shownRoute;
     const title = tabTitleOf(route);
+    if (`${route}|${title}` === lastShown) {
+      return;
+    }
+    lastShown = `${route}|${title}`;
     untrack(() => {
       const here = workTabs.find((tab) => tab.id === workTab);
-      if (!here || here.kind !== SideTab.Page || (here.arg === route && here.title === title)) {
+      if (!here || here.kind !== SideTab.Page) {
         return;
       }
       workTabs = workTabs.map((tab) => (tab.id === here.id ? { ...tab, arg: route, title } : tab));
@@ -4705,7 +4728,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     swipeFacts.proposals = proposals;
     swipeFacts.shapes = proposalOverview?.shape ?? {};
-    swipeFacts.open = openProposal;
+    swipeFacts.open = (proposal) => !proposal.data && (toHost({ kind: ToHost.PageVariantUse, id: proposal.variant }), workOpen(proposal.route));
     swipeFacts.leave = () => toHost({ kind: ToHost.PageVariantUse, id: null });
     swipeFacts.talk = (card) => swipeChat(card, '');
   });

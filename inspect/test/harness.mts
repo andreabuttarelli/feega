@@ -519,6 +519,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.PageVariantsList) {
       await variantsShown();
     }
+    if (m.kind === ToHost.PageVariantUse) console.log("USE", m.id, new Error().stack?.split("\n").length);
     if (m.kind === ToHost.PageVariantNew || m.kind === ToHost.PageVariantUse) {
       await (m.kind === ToHost.PageVariantNew ? variants.create(m.name as string, m.route as string) : variants.use(m.id as string | null));
       await appShown();
