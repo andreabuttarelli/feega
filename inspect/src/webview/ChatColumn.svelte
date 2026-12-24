@@ -11,9 +11,9 @@
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]> };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]> };
 
-  let { def, store, project, folders, account, scroll = null, logo, controls, ...shared }: Props = $props();
+  let { def, store, project, folders, scroll = null, logo, controls, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
   let columnH = $state(0);
   let headH = $state(0);
@@ -27,7 +27,7 @@
 </script>
 
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
-  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {account} {logo} /></div>
+  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
   <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat}><ChatFace {def} {store} {shared} /></div>
   {#if column.face !== Kind.Chat}<Face {def} {store} {shared} {controls} />{/if}

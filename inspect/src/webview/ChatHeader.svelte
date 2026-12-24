@@ -4,7 +4,7 @@
   import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
   import { Badge } from './agent-badge';
-  import { Doer, type Folder } from './who-working';
+  import { Doer, hasFace, type Folder } from './who-working';
   import { report } from './desk-state.svelte';
   import Layers from '@lucide/svelte/icons/layers';
   import { count, start, toggle, ui } from './swipes/swipe-deck.svelte';
@@ -12,7 +12,7 @@
   import PeerAvatars from './PeerAvatars.svelte';
   import { presence } from './header-presence.svelte';
 
-  type Props = { project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]> };
+  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]> };
 
   const FEEGO_PROVIDER = 'feega';
   const FACES_SHOWN = 2;
@@ -23,12 +23,12 @@
     [Doer.Outside]: () => 'Someone'
   };
 
-  let { project, folders, account, logo }: Props = $props();
+  let { project, folders, logo }: Props = $props();
   let open = $state(false);
   onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
-  const faces = $derived(working.filter((folder) => folder.doing?.worker !== Doer.You).slice(0, FACES_SHOWN));
+  const faces = $derived(working.filter((folder) => hasFace(folder.doing!.worker)).slice(0, FACES_SHOWN));
 
   $effect(() => report({ working: working.length > 0, waiting: count() }));
 </script>
@@ -45,10 +45,8 @@
         {@const doing = folder.doing!}
         {#if doing.worker === Doer.Feego}
           <AgentAvatar seed="designer" provider={FEEGO_PROVIDER} label="Feego" size={22} badge={Badge.Hidden} still />
-        {:else if doing.worker === Doer.Agent}
-          <PersonFace name={doing.name} />
         {:else}
-          <PersonFace name={account} />
+          <PersonFace name={doing.name} />
         {/if}
       {/each}
     </button>
