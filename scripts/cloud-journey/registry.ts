@@ -3,6 +3,7 @@ import { failedBoot, freeTeam, missingKeys, newCommits, oddRepos, olderTemplate 
 import { capReached, idleThenSleep, reopenAtZero, restartMidOpen, smallTouches, twoDevices } from './steps-long';
 import { editMatrix } from './steps-edits';
 import { comeBackStopped } from './steps-return';
+import { comeBackStopping } from './steps-stopping';
 import { phoneOpen } from './steps-phone';
 import type { Step } from './stage';
 
@@ -25,5 +26,6 @@ export const REGISTRY: Record<number, Step | undefined> = {
   16: phoneOpen,
   17: editMatrix,
   18: reopenAtZero,
-  19: comeBackStopped
+  19: comeBackStopped,
+  20: comeBackStopping
 };
