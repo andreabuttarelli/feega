@@ -2119,7 +2119,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!files.length) {
       return { blocked: false, found };
     }
-    author && remember(askKey(ask), author);
+    author && remember(askKey(ask, author), author);
     await post({ kind: ToView.Preview, ask, reason, files, by: author });
     return { blocked: true, found };
   }
@@ -2132,7 +2132,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!plan.ok || !plan.cautions.length) {
       return false;
     }
-    author && remember(askKey(ask), author);
+    author && remember(askKey(ask, author), author);
     await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change, ...plan.others]), by: author });
     return true;
   }
@@ -3238,7 +3238,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 
-  const askKey = (ask: EditAsk | ApplyAsk) => JSON.stringify({ ...ask, scope: undefined, cls: undefined });
+  const strictKey = (ask: EditAsk | ApplyAsk) => JSON.stringify(ask);
+
+  const looseKey = (ask: EditAsk | ApplyAsk) => JSON.stringify({ ...ask, scope: undefined, cls: undefined });
+
+  const askKey = (ask: EditAsk | ApplyAsk, by: Author | undefined) => (by?.approver === Approver.Self ? looseKey(ask) : strictKey(ask));
 
   const approvedAsk = (message: Authored) => ((message.kind === ToHost.Edit || message.kind === ToHost.ApplyProps) && message.gate === Gate.Apply ? message.ask : null);
 
@@ -3260,7 +3264,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const approvesOwn = (message: Authored) => message.by?.approver === Approver.Self;
 
   function approverOf(message: Authored, ask: EditAsk | ApplyAsk): { author: Author | undefined; allowed: boolean } {
-    const found = forget(askKey(ask), message.by);
+    const found = forget(askKey(ask, message.by), message.by);
 
     return { author: found, allowed: !message.by || (approvesOwn(message) && found !== undefined) };
   }

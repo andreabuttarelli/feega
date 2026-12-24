@@ -32,3 +32,14 @@ describe('Change all on an element that has a class', () => {
     expect(readFileSync(join(root, 'src/App.css'), 'utf8')).toContain(`${name}: ${value};`);
   });
 });
+
+describe('an edit that changes nothing', () => {
+  it('is refused instead of reported as saved', async () => {
+    const root = project();
+    const out = await fileEdits(root).edit({ at: 'src/App.jsx:4:5', prop: LiveProp.Color, value: 'red', css: { color: 'red' }, scope: Scope.Class });
+
+    expect(out.ok).toBe(false);
+    expect(!out.ok && out.reason).toBe('Nothing was written to the source');
+    expect(readFileSync(join(root, 'src/App.css'), 'utf8')).toBe(CSS);
+  });
+});
