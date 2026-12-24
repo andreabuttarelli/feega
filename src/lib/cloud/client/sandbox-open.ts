@@ -2,6 +2,7 @@ import { Phase, type View } from './sandbox-view';
 
 export const AUTO_RETRIES = 1;
 export const RETRY_WAIT_MS = 4000;
+export const MAX_REOPENS = 2;
 
 const STARTS_FROM: ReadonlySet<string | null> = new Set([null, 'stopped', 'failed', 'deleted']);
 
@@ -38,3 +39,5 @@ export function nextStepOf({ view, member, retries, startedHere }: { view: View;
 export const opensOnArrival = (input: { state: string | null; member: boolean }): boolean => startsByItself(input) || (input.member && SERVING_STATES.has(input.state));
 
 export const reopensAfterStop = ({ was, now, member }: { was: string | null; now: string | null; member: boolean }): boolean => member && was === 'stopping' && STARTS_FROM.has(now);
+
+export const staysAsleep = ({ state, member, reopens }: { state: string | null; member: boolean; reopens: number }): boolean => startsByItself({ state, member }) && reopens < MAX_REOPENS;

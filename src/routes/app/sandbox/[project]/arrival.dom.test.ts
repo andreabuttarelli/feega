@@ -1,0 +1,96 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '$lib/i18n';
+import Page from './+page.svelte';
+
+const PROJECT = '11111111-1111-4111-8111-111111111111';
+const DATA = { project: PROJECT, name: 'shop', member: true, canManage: true };
+const POLL_FAST_MS = 1500;
+
+type Server = { statuses: Record<string, unknown>[]; opened: number; answers: Record<string, unknown>[] };
+
+const STARTED = { outcome: 'started', sid: null, state: 'creating' };
+const JOINED = { outcome: 'joined', sid: 'dead-share', state: null };
+const RETRY_WAIT_MS = 4000;
+
+let mounted: ReturnType<typeof mount> | null = null;
+
+function server(states: (string | null)[], answers: Record<string, unknown>[] = []): Server {
+  const fake: Server = { statuses: states.map((state) => ({ state, sid: null, warnInMs: null })), opened: 0, answers };
+
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (String(url).includes('/sandbox/open')) {
+      fake.opened += 1;
+      const answer = fake.answers.shift() ?? STARTED;
+      answer === STARTED && (fake.statuses = [{ state: 'creating', sid: null, warnInMs: null }]);
+
+      return new Response(JSON.stringify(answer), { status: 200 });
+    }
+
+    const next = fake.statuses.length > 1 ? fake.statuses.shift()! : fake.statuses[0];
+
+    return new Response(JSON.stringify(next), { status: 200 });
+  });
+
+  return fake;
+}
+
+async function arrive() {
+  mounted = mount(Page, { target: document.body, props: { data: DATA as never } });
+  flushSync();
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+const later = async (ms: number) => {
+  await vi.advanceTimersByTimeAsync(ms);
+  flushSync();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  mounted && unmount(mounted);
+  mounted = null;
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('a member arrives at a project page', () => {
+  it('while the last machine is stopping: says it saves, never paused, then opens by itself once it is stopped', async () => {
+    const fake = server(['stopping', 'stopping', 'stopped']);
+
+    await arrive();
+
+    expect(document.body.textContent).toMatch(/saving your last changes/i);
+    expect(document.body.textContent).not.toMatch(/paused/i);
+    expect(fake.opened).toBe(0);
+
+    await later(POLL_FAST_MS * 3);
+
+    expect(fake.opened).toBe(1);
+    expect(document.body.textContent).not.toMatch(/paused/i);
+  });
+
+  it('when the first answer already says stopped: opens at once', async () => {
+    const fake = server(['stopped']);
+
+    await arrive();
+    await later(POLL_FAST_MS);
+
+    expect(fake.opened).toBe(1);
+    expect(document.body.textContent).not.toMatch(/paused/i);
+  });
+
+  it('when the open answers that it joined a share that is gone: the page is still stopped, so it opens again instead of staying paused', async () => {
+    const fake = server(['stopped'], [JOINED]);
+
+    await arrive();
+    await later(RETRY_WAIT_MS + POLL_FAST_MS);
+
+    expect(fake.opened).toBe(2);
+    expect(document.body.textContent).not.toMatch(/paused/i);
+  });
+});
