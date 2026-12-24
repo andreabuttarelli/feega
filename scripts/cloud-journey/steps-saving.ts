@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { Device, editHeading, editorReady, livePage, visit, watchOpening, type Visit } from './browser';
-import { exec, removeAllJourneyBoxes } from './machines';
+import { exec, journeyBoxes, removeAllJourneyBoxes } from './machines';
+import { templateOf } from './app';
 import { callProduct, machineOf, resetProject, stopViaProduct } from './project';
 import { reapOnce, sandboxOf, type Stage, type Step } from './stage';
 import { archiveOf, BOARD_NOTE, boardFiles, COLOUR_RGB, EDITED_TEXT, editAndSave, fail, sourceHas, textOfLivePage } from './steps';
@@ -60,6 +61,8 @@ export const stopWhileFetchingKeepsCopy: Step = async (stage) => {
   await stopViaProduct(stage);
   await removeAllJourneyBoxes();
   await stopWhileFetching(stage);
+  const running = (await journeyBoxes()).filter((box) => box.status === 'running');
+  running.length === 0 || fail(`after the stop while fetching ${running.length} journey machines are running: ${running.map((box) => box.name).join(', ')}`);
   const copyAfter = archiveOf(stage.projectId);
   copyAfter === copyBefore || fail(`the saved copy was ${copyBefore} before the stop while fetching and "${copyAfter}" after`);
 
@@ -262,4 +265,43 @@ export const removedOnPurpose: Step = async (stage) => {
   after === null || fail(`one more edit after the meant save was not saved, /status says ${after}`);
 
   return { note: `${count} files, ${count - KEPT_FILES} deleted: ${FILES_MISSING} shown, /save meant:true answered ${answer.slice(0, 40)}, the next edit saved with error null`, shot: null };
+};
+
+const PRIVATE_FILES = ['.feega/chats/a.json', '.feega/attachments/b.png', '.env.local'];
+const PICTURE_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+const writePrivateFiles = (box: string): Promise<unknown> => exec(box, `cd ${APP_DIR} && mkdir -p .feega/chats .feega/attachments && echo '{"journey":"chat"}' > .feega/chats/a.json && echo ${PICTURE_BASE64} | base64 -d > .feega/attachments/b.png && echo 'JOURNEY_PRIVATE=kept' > .env.local`);
+
+async function privateSums(boxId: string): Promise<string> {
+  const done = await exec(boxId, `cd ${APP_DIR} && sha256sum ${PRIVATE_FILES.join(' ')} 2>&1`);
+
+  return done.stdout.trim();
+}
+
+export const rebuildKeepsPrivate: Step = async (stage) => {
+  const current = stage.settings.templateLetter;
+  await stopViaProduct(stage).catch(() => undefined);
+  await resetProject(stage);
+  await stage.restart({ template: OLD_TEMPLATE });
+  try {
+    await (await openedAgain(stage)).person.close();
+    const old = (await machineOf(stage)) ?? fail('no machine on the old template');
+    await writePrivateFiles(old.id);
+    const before = await privateSums(old.id);
+    before.split('\n').length === PRIVATE_FILES.length && !before.includes('No such file') || fail(`the three private files were not written on the old machine: ${before}`);
+    await stopViaProduct(stage);
+    (await journeyBoxes()).some((box) => box.id === old.id) || fail('the old machine is gone before the new one was opened');
+
+    await stage.restart({ template: current });
+    await (await openedAgain(stage)).person.close();
+    const fresh = (await machineOf(stage)) ?? fail('no machine after the switch');
+    fresh.id !== old.id && fresh.template === templateOf(current) || fail(`after the switch the machine is ${fresh.id} on ${fresh.template}`);
+    const after = await privateSums(fresh.id);
+    after === before || fail(`the private files differ on the new machine. before: ${before.replace(/\n/g, ' | ')} after: ${after.replace(/\n/g, ' | ')}`);
+    (await journeyBoxes()).some((box) => box.id === old.id) && fail('the old machine is still there after the new one opened');
+
+    return { note: `chats, attachments and .env.local carried to ${fresh.id} with the same bytes, the old machine removed after`, shot: null };
+  } finally {
+    await stage.restart({ template: current });
+  }
 };

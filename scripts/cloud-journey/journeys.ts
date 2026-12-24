@@ -42,5 +42,6 @@ export const JOURNEYS: Journey[] = [
   { id: 27, name: 'stopped while fetching with nothing saved: the site shows, never an empty project', needs: OPEN },
   { id: 28, name: 'a disk made before the fix (template g): second and third edit kept, copy changes at the stop, also after a stop while starting', needs: OPEN },
   { id: 29, name: 'a person removes most files on purpose: files-missing shown, meant save accepted, the next edit saves', needs: OPEN },
+  { id: 30, name: 'rebuild on a new template keeps private files: chats, attachments and .env.local, same bytes, old machine gone after', needs: OPEN },
   { id: 16, name: 'iPhone app: its open code against the same server', needs: [Need.Database, Need.WebApp, Need.Tunnel, Need.Relay, Need.Machines, Need.Repo, Need.Phone] }
 ];

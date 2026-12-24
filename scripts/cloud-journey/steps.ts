@@ -155,6 +155,21 @@ async function settleProbe(stage: Stage): Promise<string> {
   return probed ? `${probed.stdout}${probed.stderr}`.trim() : 'no machine to probe';
 }
 
+const NO_TICK_WAIT_MS = 60_000;
+const NO_TICK_POLL_MS = 1000;
+
+async function secondsUntilSaved(stage: Stage, sinceMs: number): Promise<number | null> {
+  const deadline = Date.now() + NO_TICK_WAIT_MS;
+  while (Date.now() < deadline) {
+    if (autosaveRefs(stage) !== '') {
+      return (Date.now() - sinceMs) / SECOND_MS;
+    }
+    await new Promise((resolve) => setTimeout(resolve, NO_TICK_POLL_MS));
+  }
+
+  return null;
+}
+
 export const editAndSave: Step = async (stage) => {
   const person = await visit(Device.Desktop, stage.api.cookies);
   try {
@@ -173,15 +188,17 @@ export const editAndSave: Step = async (stage) => {
     !colour.held && !colourLanded && problems.push(`the colour change did not land: page ${colour.computed}`);
 
     await addBoard(person.page, BOARD_NAME, BOARD_NOTE);
+    const lastEditMs = Date.now();
     const files = (await boardFiles(stage)) || fail('no board files on the machine');
     files.includes(BOARD_NOTE) || fail(`the board note is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
     files.includes('.png') || fail(`the board picture is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
 
-    autosaveRefs(stage) === '' && console.log(`settle probe before waiting for a reaper tick:\n${await settleProbe(stage)}`);
-    const ticks = await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS);
+    const withoutTickS = await secondsUntilSaved(stage, lastEditMs);
+    withoutTickS === null && console.log(`settle probe before waiting for a reaper tick:\n${await settleProbe(stage)}`);
+    const ticks = withoutTickS === null ? await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS) : 0;
     autosaveRefs(stage) !== '' && problems.length === 0 || fail([...problems, autosaveRefs(stage) === '' ? `no saved copy (private copy for a public repo, a ref on GitHub for a private one) after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}` : ''].filter(Boolean).join('; '));
 
-    return { note: `text, colour and board on screen and on the machine, saved on GitHub after ${ticks} reaper ticks`, shot: await shot(person.page, 'j02-edit') };
+    return { note: `text, colour and board on screen and on the machine, saved on GitHub ${withoutTickS === null ? `after ${ticks} reaper ticks` : `${withoutTickS.toFixed(0)} s after the last edit, no reaper tick`}`, shot: await shot(person.page, 'j02-edit') };
   } finally {
     await person.close();
   }
