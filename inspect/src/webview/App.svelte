@@ -3489,6 +3489,9 @@ import { canvasSurface } from './canvas-surface';
       }
       problem = null;
       remoteWrite = null;
+      if (m.unchanged) {
+        return;
+      }
       if (reloadAfterCell) {
         reloadAfterCell = false;
         reloadPreview();
