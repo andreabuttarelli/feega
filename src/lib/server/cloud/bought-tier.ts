@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { AddOnKind, ENTITLEMENT_OF_PRICE, planForLookupKey, type Entitlement } from '$lib/credit-plans';
+import { AddOnKind, ENTITLEMENT_OF_PRICE, STORE_PLAN_PRICE, planForLookupKey, type Entitlement } from '$lib/credit-plans';
 import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { STORE_GRANT_REF_PREFIX } from '$lib/server/ai-credits/store-plan';
 import type { Db } from '$lib/server/db/client';
-import { STORE_PLAN_CREDITS, STORE_PLAN_PRICE } from '$lib/server/subscription/store-credits';
+import { STORE_PLAN_CREDITS } from '$lib/server/subscription/store-credits';
 
 export type Bought = { webLookupKey: string | null; webLive: boolean; storeCredits: number[] };
 

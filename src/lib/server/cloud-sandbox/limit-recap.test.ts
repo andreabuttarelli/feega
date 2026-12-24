@@ -9,6 +9,7 @@ const NOW = Date.UTC(2026, 11, 24, 12, 0);
 const FREE: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: true };
 const PAID: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
 const TIER_50: Allowance = { ...PAID, concurrentPerUser: 3, dailyHoursPerUser: 18 };
+const LADDER = [{ allowance: PAID, priceEur: 20, credits: 2000, creditHours: 100, storeProduct: 'app.feega.mobile.credits.s.monthly' }, { allowance: TIER_50, priceEur: 50, credits: 5000, creditHours: 250, storeProduct: 'app.feega.mobile.credits.m.monthly' }];
 const OWNER: Viewer = { canBuy: true, askNames: [] };
 const NAMES = { p1: 'leads', p2: 'bakery' };
 
@@ -44,10 +45,10 @@ describe('the recap behind a limit', () => {
 });
 
 describe('the limit payload', () => {
-  const input = { recap: recapOf(facts()), retryAtMs: NOW + 7 * HOUR, current: FREE, ladder: [PAID, TIER_50], names: NAMES, viewer: OWNER };
+  const input = { recap: recapOf(facts()), retryAtMs: NOW + 7 * HOUR, current: FREE, ladder: LADDER, names: NAMES, viewer: OWNER };
 
   it('offers the plan when it lifts the hours that were hit', () => {
-    expect(limitPayloadOf({ ...input, why: Denial.LimitDaily })).toMatchObject({ limit: Limit.Day, offer: { hoursPerDay: 12, machines: 2 }, freesAtMs: NOW + 7 * HOUR, top: [{ name: 'leads', ms: 2 * HOUR }, { name: 'bakery', ms: 2 * HOUR }] });
+    expect(limitPayloadOf({ ...input, why: Denial.LimitDaily })).toMatchObject({ limit: Limit.Day, offer: { hoursPerDay: 12, machines: 2, priceEur: 20, credits: 2000 }, freesAtMs: NOW + 7 * HOUR, top: [{ name: 'leads', ms: 2 * HOUR }, { name: 'bakery', ms: 2 * HOUR }] });
   });
 
   it('offers nothing on the top plan', () => {
@@ -68,10 +69,10 @@ describe('the limit payload', () => {
 });
 
 describe('the next step up', () => {
-  const input = { recap: recapOf(facts()), retryAtMs: NOW + HOUR, ladder: [PAID, TIER_50], names: NAMES, viewer: OWNER };
+  const input = { recap: recapOf(facts()), retryAtMs: NOW + HOUR, ladder: LADDER, names: NAMES, viewer: OWNER };
 
   it('offers the tier above for a person already on the first tier', () => {
-    expect(limitPayloadOf({ ...input, why: Denial.LimitDaily, current: PAID })?.offer).toEqual({ hoursPerDay: 18, machines: 3 });
+    expect(limitPayloadOf({ ...input, why: Denial.LimitDaily, current: PAID })?.offer).toMatchObject({ hoursPerDay: 18, machines: 3, priceEur: 50 });
   });
 
   it('offers nothing at the top tier', () => {

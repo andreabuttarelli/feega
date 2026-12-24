@@ -22,11 +22,19 @@ describe('what each bought tier allows a person', () => {
     expect(allowanceOf(state, TrialMode.Off, CreditsSwitch.On, ENTITLEMENT_OF_PRICE[100])).toEqual(base);
   });
 
+  it('the ladder says the price, the credits and the store product of every step', () => {
+    expect(TIER_LADDER.map((step) => [step.priceEur, step.credits, step.creditHours, step.storeProduct])).toEqual([
+      [20, 2000, 100, 'app.feega.mobile.credits.s.monthly'],
+      [50, 5000, 250, 'app.feega.mobile.credits.m.monthly'],
+      [100, 10000, 500, 'app.feega.mobile.credits.l.monthly']
+    ]);
+  });
+
   it('keeps the free try as it is', () => {
     expect(allowanceOf(PlanState.FreeTeam, TrialMode.On, CreditsSwitch.On, null).dailyHoursPerUser).toBe(8);
   });
 
   it('the ladder climbs one step at a time and ends at 24 hours and 4 machines', () => {
-    expect(TIER_LADDER.map((step) => [step.dailyHoursPerUser, step.concurrentPerUser])).toEqual([[12, 2], [18, 3], [24, 4]]);
+    expect(TIER_LADDER.map((step) => [step.allowance.dailyHoursPerUser, step.allowance.concurrentPerUser])).toEqual([[12, 2], [18, 3], [24, 4]]);
   });
 });

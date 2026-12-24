@@ -8,7 +8,8 @@ import { allCloudPriceIds } from '$lib/server/cloud-price-env';
 import { editorCount } from '$lib/server/team/seat-billing';
 import type { Allowance } from '$lib/server/cloud-sandbox/abuse';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
-import { ADD_ON_PLANS, type Entitlement } from '$lib/credit-plans';
+import { ADD_ON_PLANS, STORE_PLAN_PRICE, type Entitlement } from '$lib/credit-plans';
+import { MACHINE_HOUR_CREDITS } from '$lib/machine-rates';
 import { freeWindowOpen } from './free-window';
 import { Visibility } from './sessions';
 
@@ -110,7 +111,17 @@ const higher = (a: Allowance, b: Allowance): Allowance => ({
   concurrentPerOrg: Math.max(a.concurrentPerOrg, b.concurrentPerOrg)
 });
 
-export const TIER_LADDER: readonly Allowance[] = ADD_ON_PLANS.map((plan) => tierAllowance(plan.entitlement)).sort((a, b) => a.dailyHoursPerUser - b.dailyHoursPerUser);
+export type TierStep = { allowance: Allowance; priceEur: number; credits: number; creditHours: number; storeProduct: string | null };
+
+const storeProductOf = (price: number): string | null => Object.entries(STORE_PLAN_PRICE).find(([, one]) => one === price)?.[0] ?? null;
+
+export const TIER_LADDER: readonly TierStep[] = ADD_ON_PLANS.map((plan) => ({
+  allowance: tierAllowance(plan.entitlement),
+  priceEur: plan.price,
+  credits: plan.credits,
+  creditHours: Math.floor(plan.credits / MACHINE_HOUR_CREDITS),
+  storeProduct: storeProductOf(plan.price)
+})).sort((a, b) => a.allowance.dailyHoursPerUser - b.allowance.dailyHoursPerUser);
 
 export function allowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch = CreditsSwitch.Off, tier: Entitlement | null = null): Allowance {
   const base = baseAllowanceOf(state, trial, credits);

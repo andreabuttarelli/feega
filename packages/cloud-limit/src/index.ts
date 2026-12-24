@@ -10,12 +10,9 @@ export enum Surface {
   App = 'app'
 }
 
-export enum Tail {
-  OpenOnComputer = 'open_on_computer',
-  Back = 'back'
-}
-
 export type Machine = { projectId: string; name: string };
+
+export type Offer = { hoursPerDay: number; machines: number; priceEur: number; credits: number; creditHours: number; storeProduct: string | null };
 
 export type LimitPayload = {
   limit: Limit;
@@ -24,22 +21,26 @@ export type LimitPayload = {
   machines: { allowed: number; running: Machine[] } | null;
   freesAtMs: number | null;
   top: { name: string; ms: number }[];
-  offer: { hoursPerDay: number; machines: number } | null;
+  offer: Offer | null;
   viewer: { canBuy: boolean; askNames: string[] };
 };
+
+export type Row = { name: string; time: string; fraction: number };
 
 export type Screen = {
   limit: Limit;
   title: string;
   lead: string;
   bar: { fraction: number; label: string } | null;
-  top: string | null;
+  rowsTitle: string | null;
+  rows: Row[];
+  more: string | null;
   frees: string | null;
   running: Machine[];
-  offer: { label: string; gives: string } | null;
+  offer: { label: string; price: string | null; gives: string; storeProduct: string | null } | null;
   ask: string | null;
   support: string | null;
-  tail: Tail[];
+  computer: { label: string; note: string } | null;
 };
 
 type Input = { payload: LimitPayload; surface: Surface; nowMs: number; zone?: string };
@@ -85,10 +86,20 @@ function freesLine(freesAtMs: number | null, nowMs: number, zone?: string): stri
   return `Opens again ${tomorrow}at ${clockOf(freesAtMs, zone)}`;
 }
 
-function topLine(top: LimitPayload['top']): string | null {
-  const used = [...top].filter((one) => one.ms > 0).sort((a, b) => b.ms - a.ms).slice(0, TOP_SHOWN);
+const ROWS_TITLE: Record<Limit, string | null> = {
+  [Limit.Day]: 'Most used today',
+  [Limit.Machines]: null,
+  [Limit.Credits]: 'What used them',
+  [Limit.Money]: 'Most used today'
+};
 
-  return used.length ? `Most used: ${used.map((one) => `${one.name} ${durationOf(one.ms)}`).join(', ')}` : null;
+function rowsOf(top: LimitPayload['top']): { rows: Row[]; more: string | null } {
+  const used = [...top].filter((one) => one.ms > 0).sort((a, b) => b.ms - a.ms);
+  const biggest = used[0]?.ms ?? 1;
+  const rows = used.slice(0, TOP_SHOWN).map((one) => ({ name: one.name, time: durationOf(one.ms), fraction: one.ms / biggest }));
+  const left = used.length - rows.length;
+
+  return { rows, more: left > 0 ? `and ${left} more` : null };
 }
 
 function barOf({ usedMs, allowedMs }: LimitPayload): Screen['bar'] {
@@ -113,14 +124,26 @@ function leadOf({ limit, allowedMs, machines }: LimitPayload): string {
   return "Your team's use reached its limit for now.";
 }
 
-const WEB_LABEL: Record<Limit, (offer: NonNullable<LimitPayload['offer']>) => string> = {
+const LABEL: Record<Limit, (offer: Offer) => string> = {
   [Limit.Day]: (offer) => `Raise to ${offer.hoursPerDay} hours a day`,
   [Limit.Machines]: (offer) => `Raise to ${offer.machines} machines at once`,
   [Limit.Credits]: () => 'Add credits',
   [Limit.Money]: () => SEE_PLANS
 };
 
-const labelOf = (limit: Limit, offer: NonNullable<LimitPayload['offer']>, surface: Surface): string => (surface === Surface.App ? SEE_PLANS : WEB_LABEL[limit](offer));
+const GIVES: Record<Limit, (offer: Offer) => string> = {
+  [Limit.Day]: (offer) => `${offer.machines} machines at once`,
+  [Limit.Machines]: (offer) => `${offer.hoursPerDay} hours a day`,
+  [Limit.Credits]: (offer) => `${offer.credits} credits, about ${offer.creditHours} hours`,
+  [Limit.Money]: () => ''
+};
+
+const offerOf = (limit: Limit, offer: Offer, surface: Surface): NonNullable<Screen['offer']> => ({
+  label: LABEL[limit](offer),
+  price: surface === Surface.Web ? `${offer.priceEur} € a month, VAT excluded` : null,
+  gives: GIVES[limit](offer),
+  storeProduct: offer.storeProduct
+});
 
 const namesOf = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
@@ -128,10 +151,7 @@ function askLine(askNames: string[]): string {
   return askNames.length ? `Only ${namesOf(askNames)} can change the plan. Ask them.` : 'Ask the owner of your team to change the plan.';
 }
 
-const TAIL: Record<Surface, Tail[]> = {
-  [Surface.Web]: [Tail.OpenOnComputer, Tail.Back],
-  [Surface.App]: [Tail.Back]
-};
+const COMPUTER = { label: 'Work on your computer', note: 'No daily hours there. Run npx feega or use the desktop app.' };
 
 export function screenOf({ payload, surface, nowMs, zone }: Input): Screen {
   const { limit, offer, viewer } = payload;
@@ -142,12 +162,13 @@ export function screenOf({ payload, surface, nowMs, zone }: Input): Screen {
     title: TITLE[limit],
     lead: leadOf(payload),
     bar: barOf(payload),
-    top: topLine(payload.top),
+    rowsTitle: rowsOf(payload.top).rows.length ? ROWS_TITLE[limit] : null,
+    ...rowsOf(payload.top),
     frees: freesLine(payload.freesAtMs, nowMs, zone),
     running: payload.machines?.running ?? [],
-    offer: selling ? { label: labelOf(limit, offer, surface), gives: `${offer.hoursPerDay} hours a day and ${offer.machines} machines at once` } : null,
+    offer: selling ? offerOf(limit, offer, surface) : null,
     ask: offer !== null && !viewer.canBuy ? askLine(viewer.askNames) : null,
     support: offer === null ? SUPPORT : null,
-    tail: TAIL[surface]
+    computer: surface === Surface.Web ? COMPUTER : null
   };
 }

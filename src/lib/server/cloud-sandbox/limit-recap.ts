@@ -2,6 +2,7 @@ import { Limit, type LimitPayload } from '../../../../packages/cloud-limit/src';
 import { Denial, insideDay, usedMs, type Allowance, type Facts } from './abuse';
 import { CapHit } from './caps';
 import { HOUR_MS } from './limits';
+import type { TierStep } from '$lib/server/cloud/plan';
 
 export type Viewer = LimitPayload['viewer'];
 
@@ -38,7 +39,7 @@ const LIFTS: Record<Limit, (current: Allowance, next: Allowance) => boolean> = {
   [Limit.Money]: () => false
 };
 
-type PayloadInput = { why: Denial | CapHit; recap: Recap; retryAtMs: number | null; current: Allowance; ladder: readonly Allowance[]; names: Record<string, string>; viewer: Viewer };
+type PayloadInput = { why: Denial | CapHit; recap: Recap; retryAtMs: number | null; current: Allowance; ladder: readonly TierStep[]; names: Record<string, string>; viewer: Viewer };
 
 export function limitPayloadOf({ why, recap, retryAtMs, current, ladder, names, viewer }: PayloadInput): LimitPayload | null {
   const limit = LIMIT_OF[why];
@@ -48,7 +49,7 @@ export function limitPayloadOf({ why, recap, retryAtMs, current, ladder, names, 
 
   const named = (projectId: string) => names[projectId] ?? projectId;
   const day = limit === Limit.Day;
-  const next = ladder.find((step) => LIFTS[limit](current, step));
+  const next = ladder.find((step) => LIFTS[limit](current, step.allowance));
 
   return {
     limit,
@@ -56,8 +57,8 @@ export function limitPayloadOf({ why, recap, retryAtMs, current, ladder, names, 
     allowedMs: day ? recap.allowedMs : null,
     machines: limit === Limit.Machines ? { allowed: recap.allowedMachines, running: recap.running.map((projectId) => ({ projectId, name: named(projectId) })) } : null,
     freesAtMs: day ? retryAtMs : null,
-    top: day || limit === Limit.Money ? recap.top.map((one) => ({ name: named(one.projectId), ms: one.ms })) : [],
-    offer: next ? { hoursPerDay: next.dailyHoursPerUser, machines: next.concurrentPerUser } : null,
+    top: limit === Limit.Machines ? [] : recap.top.map((one) => ({ name: named(one.projectId), ms: one.ms })),
+    offer: next ? { hoursPerDay: next.allowance.dailyHoursPerUser, machines: next.allowance.concurrentPerUser, priceEur: next.priceEur, credits: next.credits, creditHours: next.creditHours, storeProduct: next.storeProduct } : null,
     viewer
   };
 }

@@ -69,3 +69,9 @@ export function changeBetween(from: AddOnPlan, to: AddOnPlan): PlanChange {
 }
 
 export const creditsOf = (plan: CreditPlan, currency: CreditCurrency): number => plan.creditsIn[currency];
+
+export const STORE_PLAN_PRICE: Readonly<Record<string, number>> = {
+  'app.feega.mobile.credits.s.monthly': 20,
+  'app.feega.mobile.credits.m.monthly': 50,
+  'app.feega.mobile.credits.l.monthly': 100
+};

@@ -5,8 +5,9 @@ import { Denial, type Allowance } from './abuse';
 import { CapHit } from './caps';
 import { limitPayloadOf, type Recap, type Viewer } from './limit-recap';
 import type { Opened } from './service';
+import type { TierStep } from '$lib/server/cloud/plan';
 
-type Input = { db: SupabaseClient; opened: Opened; orgId: string; userId: string; current: Allowance; ladder: readonly Allowance[] };
+type Input = { db: SupabaseClient; opened: Opened; orgId: string; userId: string; current: Allowance; ladder: readonly TierStep[] };
 
 const NO_RECAP: Recap = { usedMs: 0, allowedMs: 0, top: [], running: [], allowedMachines: 0 };
 
