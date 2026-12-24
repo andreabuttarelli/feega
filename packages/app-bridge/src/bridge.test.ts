@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_FLAG, Haptic, Navigation, StatusBar, WebKind, appFlagScript, navigationOf, parseWebMessage, trustedSender } from './bridge';
+import { APP_FLAG, ASK_LEAVE_SCRIPT, Haptic, Navigation, StatusBar, WebKind, appFlagScript, navigationOf, parseWebMessage, trustedSender } from './bridge';
 
 const ALLOWED = ['https://oh.feega.app', 'https://abcdefghij.feega.cloud'];
 
@@ -13,6 +13,7 @@ describe('messages from the editor', () => {
     expect(parseWebMessage('{"type":"feega:status-bar","style":"dark"}')).toEqual({ type: WebKind.StatusBar, style: StatusBar.Dark });
     expect(parseWebMessage('{"type":"feega:purchase"}')).toEqual({ type: WebKind.Purchase });
     expect(parseWebMessage('{"type":"feega:leave-asked"}')).toEqual({ type: WebKind.LeaveAsked });
+    expect(ASK_LEAVE_SCRIPT).toContain('window.feegaAskLeave() : window.ReactNativeWebView.postMessage(JSON.stringify({ type: \'feega:leave-project\' }))');
   });
 
   it('drops anything it does not know or that is badly shaped', () => {
@@ -50,5 +51,30 @@ describe('telling the editor it is in the app', () => {
     expect(script).toContain(APP_FLAG);
     expect(script).toContain('viewport-fit=cover');
     expect(script.trim().endsWith('true;')).toBe(true);
+  });
+});
+
+describe('asking the editor whether the person may leave', () => {
+  const run = (askLeave?: () => void) => {
+    const posted: string[] = [];
+    const page = { feegaAskLeave: askLeave, ReactNativeWebView: { postMessage: (text: string) => posted.push(text) } };
+    new Function('window', ASK_LEAVE_SCRIPT)(page);
+
+    return posted;
+  };
+
+  it('leaves at once when the editor has no such function', () => {
+    expect(run()).toEqual(['{"type":"feega:leave-project"}']);
+  });
+
+  it('asks and posts nothing itself when the editor answers', () => {
+    let asked = 0;
+
+    expect(run(() => void (asked += 1))).toEqual([]);
+    expect(asked).toBe(1);
+  });
+
+  it('posts nothing when the editor is silent, so the app timer decides', () => {
+    expect(run(() => undefined)).toEqual([]);
   });
 });

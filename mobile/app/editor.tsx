@@ -34,7 +34,7 @@ export default function Editor() {
   const cloud = useOpenCloud();
   const reopened = useRef(false);
   const comeBack = useRef('');
-  const web = useRef<{ injectJavaScript(script: string): void }>(null);
+  const web = useRef<WebView<object>>(null);
   const stopPrevent = useRef<() => void>(() => undefined);
   const [sid, setSid] = useState(firstSid);
   const [attempt, setAttempt] = useState(0);
