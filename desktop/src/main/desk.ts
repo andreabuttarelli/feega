@@ -1,0 +1,46 @@
+import { ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
+import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
+import { TabStatus, UpdateState, type ShellState } from './types';
+
+const RECENT_SHOWN = 8;
+const IDLE: DeskSummary = { working: false, waiting: 0 };
+
+const STATUS: Record<TabStatus, ProjectStatus> = {
+  [TabStatus.Starting]: ProjectStatus.Starting,
+  [TabStatus.Ready]: ProjectStatus.Ready,
+  [TabStatus.Failed]: ProjectStatus.Failed
+};
+
+export const chatLayoutOn = (state: Pick<ShellState, 'editor'>): boolean => inChatLayout(state.editor);
+
+const openProjects = (state: ShellState, summaries: Map<string, DeskSummary>): MenuProject[] =>
+  state.tabs.map((tab) => ({
+    key: tab.id,
+    kind: ProjectKind.Open,
+    name: tab.name,
+    status: STATUS[tab.status],
+    working: (summaries.get(tab.id) ?? IDLE).working,
+    waiting: (summaries.get(tab.id) ?? IDLE).waiting,
+    current: tab.id === state.active,
+    at: 0
+  }));
+
+const recentProjects = (state: ShellState): MenuProject[] => {
+  const open = new Set(state.tabs.map((tab) => tab.dir));
+
+  return state.recents
+    .filter((recent) => !open.has(recent.dir))
+    .slice(0, RECENT_SHOWN)
+    .map((recent) => ({ key: recent.dir, kind: ProjectKind.Recent, name: recent.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: recent.at }));
+};
+
+const cloudProjects = (state: ShellState): CloudProject[] => state.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name }));
+
+export const deskState = (state: ShellState, summaries: Map<string, DeskSummary>, platform: string): DeskState => ({
+  projects: [...openProjects(state, summaries), ...recentProjects(state)],
+  cloud: cloudProjects(state),
+  signedIn: state.email !== null,
+  fullScreen: state.fullScreen,
+  platform,
+  updateReady: state.update.state === UpdateState.Ready
+});
