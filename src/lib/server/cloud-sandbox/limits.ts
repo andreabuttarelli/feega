@@ -24,6 +24,7 @@ export const STUCK_MS = 15 * MINUTE_MS;
 export const BOOT_STALL_MS = 90_000;
 export const ORPHAN_STOP_AFTER_MS = STUCK_MS;
 export const ORPHAN_DELETE_AFTER_MS = DAY_MS;
+export const NEVER_HOSTED_MS = 10 * MINUTE_MS;
 export const START_WINDOW_MS = STUCK_MS;
 export const MAX_STARTS = 3;
 export const SNAPSHOT_GRACE_MS = HOUR_MS;

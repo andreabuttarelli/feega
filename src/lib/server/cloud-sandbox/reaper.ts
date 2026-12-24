@@ -14,7 +14,7 @@ import { DUE, Due, lastLifeOf, startOf } from './due';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number; warned: number; relented: number; ghosts: number; shares: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -74,7 +74,7 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0, warned: 0, relented: 0, ghosts: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0, warned: 0, relented: 0, ghosts: 0, shares: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
@@ -299,6 +299,20 @@ async function reapGhosts(deps: Deps, tally: Tally, nowMs: number): Promise<void
   }
 }
 
+async function reapShares(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
+  const served = new Set((await deps.store.live()).map((row) => row.shareSessionId));
+
+  for (const sid of (await deps.shares.neverHosted?.(nowMs)) ?? []) {
+    if (served.has(sid)) {
+      continue;
+    }
+
+    await deps.shares.close(sid, nowMs);
+    console.warn(JSON.stringify({ event: 'share_never_hosted', sid }));
+    tally.shares++;
+  }
+}
+
 async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime): Promise<void> {
   for (const row of await deps.store.idle(nowMs - IDLE_DELETE_MS)) {
     if (!inTime()) {
@@ -370,6 +384,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   const seen = await reapLive(deps, tally, nowMs, inTime);
   await reapStrays(deps, tally, seen, nowMs, inTime);
   await attempt(tally, 'ghosts', () => reapGhosts(deps, tally, nowMs));
+  await attempt(tally, 'shares', () => reapShares(deps, tally, nowMs));
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen, inTime));
   await reapIdle(deps, tally, nowMs, inTime);
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
