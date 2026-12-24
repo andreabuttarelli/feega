@@ -260,7 +260,7 @@ const accountMenu = (state: ShellState) => {
     ...(state.email ? [menuRow('sign out', run(() => bridge.signOut()))] : []),
     menuRow('quit feega', run(() => bridge.quit()), shortcuts().quit)
   ];
-  return el('div', { class: 'menu' }, ...rows);
+  return el('div', { class: inChatLayout(state.editor) ? 'menu by-face' : 'menu' }, ...rows);
 };
 
 const switchEl = (on: boolean, change: (next: boolean) => void) => {
@@ -773,6 +773,7 @@ const launchPorts: LaunchPorts = {
   },
   switchTab: (tab) => void bridge.activate(tab),
   home: () => ((homeWanted = true), void bridge.activate(null)),
+  account: () => void bridge.menu(MenuState.Open),
   signOut: () => void bridge.signOut(),
   newProduct: (text) => {
     flowOf(lastState!).start(text);
@@ -840,7 +841,7 @@ let homeWanted = false;
 const stripOf = (state: ShellState, chat: boolean) => {
   document.getElementById('strip')?.remove();
   main.classList.remove('with-strip');
-  const projectOpen = state.tabs.some((tab) => tab.id === state.active && tab.status === TabStatus.Ready);
+  const projectOpen = route === Route.Home && state.tabs.some((tab) => tab.id === state.active && tab.status === TabStatus.Ready);
   if (!chat || projectOpen) {
     return;
   }

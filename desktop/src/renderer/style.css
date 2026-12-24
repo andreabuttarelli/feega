@@ -613,6 +613,13 @@ html[data-platform='linux'] #bar {
   animation: rise 200ms var(--ease) both;
 }
 
+.menu.by-face {
+  top: auto;
+  right: auto;
+  bottom: 12px;
+  left: 56px;
+}
+
 .menu .who {
   display: flex;
   align-items: center;

@@ -40,6 +40,7 @@ export type LaunchPorts = {
   signInAgent: () => Promise<boolean>;
   switchTab: (tab: string) => void;
   home: () => void;
+  account: () => void;
   signOut: () => void;
   newProduct: (text: string) => void;
   connectFigma: () => Promise<void>;
@@ -187,11 +188,11 @@ export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   const tiles = state.tabs.map((tab, at) => {
     const dot = tab.status === TabStatus.Failed ? [el('span', { class: 'dot failed' })] : [];
 
-    return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
+    return el('button', { class: `tile${tab.id === state.active ? ' on' : ''}`, title: tab.name, testid: 'rail-project', on: () => ports.switchTab(tab.id) }, letters[at], ...dot);
   });
   const open = state.tabs.some((tab) => tab.status === TabStatus.Ready && tab.id === state.active);
-  const add = state.tabs.length > 0 ? [el('button', { class: 'add', text: '+', title: open ? 'projects and new product' : 'open a folder', on: open ? ports.home : ports.pickFolder })] : [];
-  const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'sign in', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: () => (state.email ? ports.signOut() : ports.signIn()) });
+  const add = state.tabs.length > 0 ? [el('button', { class: 'add', text: '+', testid: 'rail-add', title: open ? 'projects and new product' : 'open a folder', on: open ? ports.home : ports.pickFolder })] : [];
+  const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'account and settings', testid: 'rail-account', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: ports.account });
 
   return el('nav', { class: 'launch-rail' }, el('div', { class: 'logo', html: LOGO_FEEGA }), el('div', { class: 'tiles' }, ...tiles, ...add), face);
 };
