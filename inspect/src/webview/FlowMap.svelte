@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
   import { Pick, litBy, type Selection } from '../flow-map/selection';
-  import { CARD_W, CROP_H, HEAD_H } from '../flow-map/layout';
+  import { CARD_W, CROP_H, HEAD_H, TILE_H, TILE_W } from '../flow-map/layout';
   import { aimsOf } from '../flow-map/aims';
   import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
   import { Goes, ringsOf, type Aim, type Ring, type Way } from '../flow-map/rings';
@@ -10,9 +10,10 @@
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
   type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
-  type Props = { map: FlowMapData | null; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; path?: string[] | null };
+  type Tile = { key: string; label: string; url: string | null };
+  type Props = { map: FlowMapData | null; trees?: Record<string, Tile[]>; onfold?: (route: string) => void; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; path?: string[] | null };
 
-  let { map, snaps, onopen, onask, path = null }: Props = $props();
+  let { map, trees = {}, onfold = () => undefined, snaps, onopen, onask, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
@@ -203,6 +204,7 @@
   const edgeText = (edge: MapEdge) => `${edge.kind} in ${edge.file}:${edge.line}${edge.text ? ` · ${edge.text}` : ''}${edge.count > 1 ? ` · ${edge.count} places` : ''}${edge.shared > 1 ? ` · on ${edge.shared} screens` : ''}`;
 
   const OPEN_MARGIN = 60;
+  const heightOfPic = (route: string) => Math.round((snaps[route].height * CARD_W) / snaps[route].width);
 
   function openingView(): CanvasView {
     const first = (map?.layout.placements ?? []).filter((one) => !one.id.startsWith('in:')).sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y)[0];
@@ -355,8 +357,9 @@
               <b class="title" style:font-size={`${Math.min(NAME_PX / view.scale, HEAD_FONT_MAX)}px`}>{screen.title}</b>
               <small class="path" style:font-size={`${Math.min(NAME_PX / view.scale, HEAD_FONT_MAX)}px`}>{screen.route}</small>
               {#each screen.marks.filter((mark) => TAG_MARKS.has(mark)) as mark (mark)}<span class="tag">{MARK_TEXT[mark]}</span>{/each}
-              {#each chips(screen).slice(0, 1) as chip (chip.text)}<span class="chip" class:hot={chip.hot}>{chip.text}</span>{/each}
-              {#if screen.states.length > 1}<span class="chip">+{screen.states.length - 1}</span>{/if}
+              {#each chips(screen).slice(0, 1) as chip (chip.text)}<button class="chip" class:hot={chip.hot} data-testid="map-fold" onclick={() => onfold(screen.route)}>{chip.text}</button>{/each}
+              {#if screen.states.length > 1}<button class="chip" onclick={() => onfold(screen.route)}>+{screen.states.length - 1}</button>{/if}
+              {#if chips(screen).length === 0 && screen.cards.length > 0}<button class="chip" data-testid="map-fold" onclick={() => onfold(screen.route)}>{screen.cards.length} {screen.cards.length === 1 ? 'state' : 'states'}</button>{/if}
               {#if selected.kind === Pick.Page && selected.id === screen.route}
                 <span class="pick"><button onclick={() => onopen(screen.route)}>open</button><button onclick={() => onask(screen.route)}>ask Feego</button></span>
               {/if}
@@ -369,6 +372,16 @@
               <button class="shot" style:height={`${CROP_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
                 <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
               </button>
+            {/if}
+            {#if trees[screen.route]}
+              <div class="tree" data-testid="map-tree" style:top={`${HEAD_H + (snaps[screen.route] ? heightOfPic(screen.route) : CROP_H)}px`}>
+                {#each trees[screen.route] as tile (tile.key)}
+                  <div class="tile" style:width={`${TILE_W}px`}>
+                    <div class="thumb" style:height={`${TILE_H}px`}>{#if tile.url}<img src={tile.url} alt="" draggable="false" />{/if}</div>
+                    <small>{tile.label}</small>
+                  </div>
+                {/each}
+              </div>
             {/if}
           </div>
         {/if}
@@ -547,6 +560,10 @@
     color: #8a8a86;
   }
   .head .chip {
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
     padding: 1px 8px;
     border: 1px solid #ff5100;
     border-radius: 999px;
@@ -699,6 +716,34 @@
   }
   .node {
     position: absolute;
+  }
+  .tree {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    box-sizing: border-box;
+  }
+  .tile small {
+    display: block;
+    margin-top: 4px;
+    color: #a09b92;
+    font-size: 11px;
+    line-height: 12px;
+    max-height: 24px;
+    overflow: hidden;
+  }
+  .thumb {
+    overflow: hidden;
+    border-radius: 6px;
+    background: #1a1a19;
+  }
+  .thumb img {
+    width: 100%;
+    display: block;
   }
   .dim {
     opacity: 0.22;

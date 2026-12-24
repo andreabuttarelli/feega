@@ -1,3 +1,4 @@
+import { statesOf as cardStatesOf } from '../host/route-states';
 import { diskFiles, type ProjectFiles } from './files';
 import { frameworkIdOf, type Endpoint, type PageSource } from './framework';
 import { guardsOf, type Guard } from './guards';
@@ -204,7 +205,7 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
     const changed = lastLook !== null && [...sources, ...page.server].some((file) => (files.mtimes[file] ?? 0) > lastLook);
     const marks = [changed ? Mark.Changed : null, opened !== null && !opened.includes(page.route) ? Mark.Unseen : null, reachable && !leaves ? Mark.DeadEnd : null, reachable ? null : Mark.Unreachable].filter((mark): mark is Mark => mark !== null);
 
-    return { route: page.route, title: titleOf(page.route, sources.map((file) => files.read(file))), folder: page.folder, file: page.file, dynamic: page.dynamic, states: found.states, moreStates: found.more, marks, depth: depth.get(page.route) ?? -1, sources: markups.get(page.route)!, gated: guards.some((guard) => guard.applies(page)) };
+    return { route: page.route, title: titleOf(page.route, sources.map((file) => files.read(file))), folder: page.folder, file: page.file, dynamic: page.dynamic, states: found.states, moreStates: found.more, marks, depth: depth.get(page.route) ?? -1, sources: markups.get(page.route)!, gated: guards.some((guard) => guard.applies(page)), cards: cardStatesOf(page.file, files.list, [...sources, ...page.server].map((file) => files.read(file)).join('\n')) };
   });
 
   const all = [...pageEdges, ...out];

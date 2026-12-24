@@ -75,6 +75,14 @@ if ((await heads.count()) > 0) {
 }
 console.log('picked', await page.locator('.whole.picked').count(), 'open pill', await page.locator('.pick').count());
 await page.keyboard.press('Escape');
+const folds = page.getByTestId('map-fold');
+if ((await folds.count()) > 0) {
+  await folds.first().dispatchEvent('click');
+  await page.waitForTimeout(Number(process.env.FOLD_WAIT_MS ?? 20000));
+  console.log('tree', await page.getByTestId('map-tree').count(), 'tiles', await page.locator('.tile').count(), 'tile pictures', await page.locator('.tile img').count());
+  await page.screenshot({ path: join(SHOTS, 'real-folded.png') });
+  await folds.first().dispatchEvent('click');
+}
 console.log('after esc', await page.locator('.whole.picked').count());
 await page.locator('[data-testid="map-flows"] .head').click();
 console.log('record button', await page.getByTestId('map-flow-record').count());

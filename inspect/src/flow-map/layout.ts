@@ -49,6 +49,13 @@ export function chipTexts(screen: MapScreen): string[] {
 
 const heightOf = (picture: number): number => HEAD_H + picture;
 
+export const TILE_W = 128;
+export const TILE_H = 96;
+export const TILE_LABEL_H = 28;
+export const TILE_GAP = 8;
+export const TILES_PER_ROW = Math.floor((CARD_W + TILE_GAP) / (TILE_W + TILE_GAP));
+export const treeHeight = (count: number): number => (count === 0 ? 0 : TILE_GAP + Math.ceil(count / TILES_PER_ROW) * (TILE_H + TILE_LABEL_H + TILE_GAP));
+
 type Slot = { id: string; col: number; box: Box; pic: number };
 
 function columnsOf(screens: MapScreen[]): { depth: number; screens: MapScreen[] }[] {
@@ -57,7 +64,7 @@ function columnsOf(screens: MapScreen[]): { depth: number; screens: MapScreen[] 
   return depths.map((depth) => ({ depth, screens: screens.filter((screen) => (screen.depth < 0 ? Number.MAX_SAFE_INTEGER : screen.depth) === depth).sort((a, b) => a.folder.localeCompare(b.folder) || a.route.localeCompare(b.route)) }));
 }
 
-function placeScreens(screens: MapScreen[], firstCol: number, pictures: Pictures): { slots: Slot[]; titles: Map<number, string> } {
+function placeScreens(screens: MapScreen[], firstCol: number, pictures: Pictures, below: Pictures): { slots: Slot[]; titles: Map<number, string> } {
   const slots: Slot[] = [];
   const titles = new Map<number, string>();
   let col = firstCol;
@@ -69,7 +76,7 @@ function placeScreens(screens: MapScreen[], firstCol: number, pictures: Pictures
     for (const screen of group.screens) {
       y += folder !== '' && folder !== screen.folder ? FOLDER_GAP : 0;
       const pic = pictures[screen.route] ?? PICTURE_H;
-      const height = heightOf(pic);
+      const height = heightOf(pic) + (below[screen.route] ?? 0);
       if (y > TOP && y + height - TOP > MAX_COLUMN_H) {
         col++;
         y = TOP;
@@ -116,9 +123,9 @@ function clearY(blocks: Box[], wanted: number): number {
 
 export type Pictures = Record<string, number>;
 
-export function layoutMap(entries: MapEntry[], screens: MapScreen[], edges: MapEdge[], pictures: Pictures = {}): MapLayout {
+export function layoutMap(entries: MapEntry[], screens: MapScreen[], edges: MapEdge[], pictures: Pictures = {}, below: Pictures = {}): MapLayout {
   const entryCols = entries.length > 0 ? 1 : 0;
-  const { slots: screenSlots, titles } = placeScreens(screens, entryCols, pictures);
+  const { slots: screenSlots, titles } = placeScreens(screens, entryCols, pictures, below);
   const byId = new Map(screenSlots.map((slot) => [slot.id, slot]));
   const entrySlots = placeEntries(entries, edges, byId);
   const slots = [...entrySlots, ...screenSlots];
