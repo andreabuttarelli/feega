@@ -309,7 +309,7 @@ describe('the reaper', () => {
       world.clock.nowMs = NOW + ageMs;
       world.provider.boxes.get(name)!.deadlineMs = NOW + ageMs + 3_600_000;
       const row = (await world.store.byProject(PROJECT))!;
-      await world.store.patch(row.id, [row.state], { deadlineAtMs: NOW + ageMs + 3_600_000 });
+      await world.store.patch(row.id, [row.state], { startedAtMs: NOW + ageMs, deadlineAtMs: NOW + ageMs + 3_600_000 });
 
       return { world, name, second };
     };

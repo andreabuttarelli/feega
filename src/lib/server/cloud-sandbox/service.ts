@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { PRIVATE_FILE, PRIVATE_LIST, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -35,6 +35,7 @@ import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSe
 import { DUE, Due } from './due';
 import { filesFetched } from './files-fetched';
 import { Holder, holderOf } from './saved-proof';
+import { carriedAll, carriedProbe, privateOf, type Private } from './machine-private';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
 
@@ -318,6 +319,43 @@ async function retreatTo(deps: Deps, row: SandboxRow, old: string): Promise<void
   await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
 }
 
+export async function carriedOver(deps: Deps, name: string): Promise<boolean> {
+  const answer = await deps.provider.run(name, { cmd: 'bash', args: ['-c', carriedProbe()] }).catch(() => null);
+
+  return answer !== null && carriedAll(answer.stdout);
+}
+
+const NO_PRIVATE: Private = { list: '', bytes: null };
+
+async function privateOn(deps: Deps, name: string): Promise<Private | null> {
+  try {
+    const { state } = await deps.provider.view(name);
+    if (state === RunState.Stopped) {
+      await deps.provider.start(name);
+    }
+    if (state === RunState.Missing || !(await runningAgain(deps, name))) {
+      return null;
+    }
+
+    return await privateOf(async (script) => (await deps.provider.run(name, { cmd: 'bash', args: ['-c', script] })).stdout);
+  } catch {
+    return null;
+  } finally {
+    await deps.provider.stop(name).catch(() => undefined);
+  }
+}
+
+async function handOver(deps: Deps, name: string, kept: Private | null): Promise<void> {
+  if (!kept) {
+    return;
+  }
+  if (kept.bytes) {
+    await deps.provider.write(name, PRIVATE_FILE, kept.bytes);
+  }
+
+  await deps.provider.write(name, PRIVATE_LIST, kept.list);
+}
+
 async function workIsKept(deps: Deps, row: SandboxRow): Promise<boolean> {
   const saved = (await deps.saved?.get(row.projectId)) ?? null;
   const untouched = saved === null && row.lastActivityAtMs === null;
@@ -333,7 +371,7 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
 
   await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
   const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
-  if (answers?.exitCode !== 0 || !(await workIsKept(deps, row))) {
+  if (answers?.exitCode !== 0 || !(await workIsKept(deps, row)) || !(await carriedOver(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
 
     return;
@@ -530,13 +568,15 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
-    const [share, view] = await Promise.all([
+    const [kept, share, view] = await Promise.all([
+      row && KEEPS_DISK[row.provider] ? privateOn(deps, row.providerName) : NO_PRIVATE,
       sharedFor(deps, input),
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
     if (row) {
       await deps.provider.write(name, REBUILD_MARK, row.providerName);
+      await handOver(deps, name, kept);
     }
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);

@@ -74,15 +74,15 @@ const buildScript = (): string =>
     `stat -c %s ${ARCHIVE_FILE}`
   ].join('\n');
 
-const chunkScript = (index: number): string => `base64 -w0 ${ARCHIVE_FILE} | cut -c${index * COPY_CHUNK_CHARS + 1}-${(index + 1) * COPY_CHUNK_CHARS}`;
+const chunkScript = (file: string, index: number): string => `base64 -w0 ${file} | cut -c${index * COPY_CHUNK_CHARS + 1}-${(index + 1) * COPY_CHUNK_CHARS}`;
 
 const failed = (message: string, tooBig = false): CopyResult => ({ ok: false, message, tooBig });
 
-async function readArchive(run: Run): Promise<string> {
+export async function readBase64(run: Run, file: string): Promise<string> {
   let joined = '';
 
   for (let index = 0; ; index++) {
-    const part = (await run(chunkScript(index))).trim();
+    const part = (await run(chunkScript(file, index))).trim();
     joined += part;
     if (part.length < COPY_CHUNK_CHARS) {
       return joined;
@@ -131,7 +131,7 @@ export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
       return failed(`The copy would be ${Math.round(bytes / 1_000_000)} MB, over the ${COPY_MAX_BYTES / 1_000_000} MB limit.`, true);
     }
 
-    const archive = Buffer.from(await readArchive(run), 'base64');
+    const archive = Buffer.from(await readBase64(run, ARCHIVE_FILE), 'base64');
     await run(`rm -f ${ARCHIVE_FILE}`);
     const path = `${orgId}/${projectId}/${nowMs}${TREE_SUFFIX}`;
     await store.put(path, archive);
