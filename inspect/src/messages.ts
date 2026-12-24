@@ -162,7 +162,17 @@ export type TaskCard = { title: string; rows: TaskRow[]; queued: number };
 
 export type Sender = { origin: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true };
 
-export type Author = { userId: string; name: string; role?: string };
+export const HOST_WAIT_NOTICE = 'Waiting for the host to approve this change';
+export const HOST_WAIT_GAVE_UP = 'The host has not answered. Nothing was saved.';
+export const HOST_WAIT_MS = 5000;
+
+export enum Approver {
+  Self = 'self',
+  Host = 'host',
+  Nobody = 'nobody'
+}
+
+export type Author = { userId: string; name: string; role?: string; approver?: Approver };
 
 export enum ImpactKind {
   Local = 'local',

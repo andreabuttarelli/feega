@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type AgentPresent, type Frame, type Present } from '../../../../packages/share-protocol/src/frame';
 import { encodeVisitor } from '../../../../packages/share-protocol/src/visitor';
-import { ToHost, ToView } from '../../messages';
+import { Approver, ToHost, ToView } from '../../messages';
 import { AskKind, UNKNOWN_QUESTION } from '../../../../packages/share-protocol/src/ask';
 import { shareClient, type ShareClient } from './client';
 import { Standing, standingOf } from './visitor-registry';
@@ -345,7 +345,7 @@ describe('shareClient', () => {
 
     const local = await waitFor(() => editor.sockets[0], 'local editor socket');
     await waitFor(() => local.messages[0], 'forwarded ready');
-    expect(JSON.parse(local.messages[0])).toEqual({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada' } });
+    expect(JSON.parse(local.messages[0])).toEqual({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada', approver: Approver.Host } });
     expect(local.origin).toBe(new URL(editor.url).origin);
   });
 
@@ -433,7 +433,7 @@ describe('shareClient', () => {
     await relay.send(textFrame(4, JSON.stringify({ kind: ToHost.Ready })));
 
     await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
-    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada' } })]);
+    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada', approver: Approver.Host } })]);
     expect(relay.frames.filter((f) => f.type === FrameType.WsText)).toEqual([]);
   });
 
@@ -462,7 +462,7 @@ describe('shareClient', () => {
     await relay.send(textFrame(5, JSON.stringify({ kind: ToHost.Edit, ask: { at: 'a.svelte:1:1', prop: 'color', value: 'red' }, by: { userId: 'host', name: 'Host' } })));
 
     await waitFor(() => editor.sockets[0].messages.length === 1, 'the edit');
-    expect(JSON.parse(editor.sockets[0].messages[0]).by).toEqual({ userId: 'ada', name: 'Ada' });
+    expect(JSON.parse(editor.sockets[0].messages[0]).by).toEqual({ userId: 'ada', name: 'Ada', approver: Approver.Host });
   });
 
   it('shows where a visitor points and what they selected, without sending it to the editor', async () => {
@@ -525,16 +525,16 @@ describe('shareClient', () => {
     await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.Ready })));
 
     await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
-    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada' } })]);
+    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: 'ada', name: 'Ada', approver: Approver.Host } })]);
   });
 
   const HOST_ONLY_KINDS = [ToHost.Edit, ToHost.Revert, ToHost.ImageUpload, 'plugin-install', 'ai-send', 'git-push', 'external', 'share-role'];
   const guest = { userId: 'guest:abc', name: 'Guest', role: 'viewer' as const };
 
   it.each([
-    ['a viewer', vera],
-    ['a guest', guest]
-  ])('drops every editor message that %s sends as a binary frame', async (_who, visitor) => {
+    ['a viewer', vera, Approver.Nobody],
+    ['a guest', guest, Approver.Host]
+  ])('drops every editor message that %s sends as a binary frame', async (_who, visitor, approver) => {
     const { relay, editor } = await rig();
     await relay.send(jsonFrame(3, FrameType.WsOpen, { path: '/feega-host', headers: { 'x-feega-visitor': encodeVisitor(visitor) }, protocols: [] }));
     await waitFor(() => editor.sockets[0], 'local editor socket');
@@ -545,7 +545,7 @@ describe('shareClient', () => {
     await relay.send(textFrame(3, JSON.stringify({ kind: ToHost.Ready })));
 
     await waitFor(() => editor.sockets[0].messages.length > 0, 'ready');
-    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: visitor.userId, name: visitor.name } })]);
+    expect(editor.sockets[0].messages).toEqual([JSON.stringify({ kind: ToHost.Ready, by: { userId: visitor.userId, name: visitor.name, approver } })]);
   });
 
   it('drops a binary frame from an editor too, because the editor channel speaks text only', async () => {

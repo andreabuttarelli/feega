@@ -44,7 +44,7 @@
     },
     {
       "path": "/api/v1/cloud/sandbox/reap",
-      "schedule": "*/5 * * * *"
+      "schedule": "*/3 * * * *"
     },
     {
       "path": "/api/v1/telemetry/retention",

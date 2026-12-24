@@ -11,7 +11,7 @@ import { FeegaServer, feegaHeaders } from './feega-server';
 import { panelHtml, type PanelTheme } from './panel-html';
 import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
-import { Place, standingOf as visitorStanding } from './share/standing';
+import { approverOf, Place, standingOf as visitorStanding } from './share/standing';
 import { serveLanding, type Landing } from './landing-server';
 import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
 import { fileStorage, openBook, phoneBookPath, type BookStorage } from './phone/device-book';
@@ -158,7 +158,9 @@ export async function editorServer(webview: string, port: number, origin = Socke
     }
     const { visitor } = known;
 
-    return gate.check(visitor, message as { kind?: string }, visitorStanding(visitor, place)).ok ? { ...message, by: authorOf(visitor) } : null;
+    const standing = visitorStanding(visitor, place);
+
+    return gate.check(visitor, message as { kind?: string }, standing).ok ? { ...message, by: authorOf(visitor, approverOf(standing)) } : null;
   };
 
   const adopt = (socket: Peer, context: string | string[] | undefined) => {

@@ -59,7 +59,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
-import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { findFiles } from './find-files';
@@ -800,7 +800,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   });
   const proposalsHeard = () => void asks.deliver().catch(() => undefined);
-  const approvals = new Map<string, Author>();
+  const approvals = new Map<string, Map<string, Author>>();
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
   let usages = usagesOf(root);
@@ -2121,7 +2121,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!files.length) {
       return { blocked: false, found };
     }
-    author && approvals.set(askKey(ask), author);
+    author && remember(askKey(ask), author);
     await post({ kind: ToView.Preview, ask, reason, files, by: author });
     return { blocked: true, found };
   }
@@ -2134,6 +2134,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (!plan.ok || !plan.cautions.length) {
       return false;
     }
+    author && remember(askKey(ask), author);
     await post({ kind: ToView.PropsPreview, ask, reason: plan.cautions.join('; '), files: diffOf([plan.change, ...plan.others]), by: author });
     return true;
   }
@@ -3239,25 +3240,40 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SkillDecide]: (m) => void skillsAsked.decide(m.name, m.decision)
   };
 
-  const askKey = (ask: EditAsk) => JSON.stringify(ask);
+  const askKey = (ask: EditAsk | ApplyAsk) => JSON.stringify(ask);
 
-  const approvedAsk = (message: Authored) => (message.kind === ToHost.Edit && message.gate === Gate.Apply ? message.ask : null);
+  const approvedAsk = (message: Authored) => ((message.kind === ToHost.Edit || message.kind === ToHost.ApplyProps) && message.gate === Gate.Apply ? message.ask : null);
 
-  function authorOf(message: Authored): Author | undefined {
-    const ask = approvedAsk(message);
-    if (!ask) {
-      return message.by;
-    }
-    const approved = approvals.get(askKey(ask));
-    approvals.delete(askKey(ask));
-    return approved;
+  function remember(key: string, by: Author) {
+    const asked = approvals.get(key) ?? new Map<string, Author>();
+    asked.set(by.userId, by);
+    approvals.set(key, asked);
+  }
+
+  function forget(key: string, by: Author | undefined): Author | undefined {
+    const asked = approvals.get(key);
+    const found = by ? asked?.get(by.userId) : [...(asked?.values() ?? [])].at(-1);
+    found && asked?.delete(found.userId);
+    asked?.size === 0 && approvals.delete(key);
+
+    return found;
+  }
+
+  const approvesOwn = (message: Authored) => message.by?.approver === Approver.Self;
+
+  function approverOf(message: Authored, ask: EditAsk | ApplyAsk): { author: Author | undefined; allowed: boolean } {
+    const found = forget(askKey(ask), message.by);
+
+    return { author: found, allowed: !message.by || (approvesOwn(message) && found !== undefined) };
   }
 
   async function apply(message: Authored) {
-    if (message.by && approvedAsk(message)) {
+    const ask = approvedAsk(message);
+    const approval = ask ? approverOf(message, ask) : null;
+    if (approval && !approval.allowed) {
       return;
     }
-    author = authorOf(message);
+    author = approval ? approval.author : message.by;
     try {
       return await (handlers[message.kind] as (m: HostMessage) => unknown)(message);
     } finally {
