@@ -2174,6 +2174,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     const blastPending = found ? Promise.resolve(found) : impactFound(ask);
     const out = await edits.edit(ask);
+    if (out.ok && out.unchanged) {
+      await post({ kind: ToView.Edited, ok: true, unchanged: true });
+      return out;
+    }
     blastNext = blastOf(await blastPending);
     return edited(out, ask);
   }

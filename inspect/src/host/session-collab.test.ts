@@ -297,3 +297,43 @@ describe('guest edits in the host session', () => {
     ]);
   });
 });
+
+describe('an edit to a value the source already holds', () => {
+  const edited = (sent: ViewMessage[]) => sent.filter((m): m is Extract<ViewMessage, { kind: ToView.Edited }> => m.kind === ToView.Edited);
+  const settled = async (send: (m: Authored) => Promise<unknown>, by?: Authored['by']) => {
+    await send({ kind: ToHost.Edit, ask: hero, by });
+    await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by });
+  };
+
+  it.each([
+    ['a person', undefined],
+    ['a Cloud member', MEMBER_ADA]
+  ])('is silent for %s: no refusal, no new history entry, source untouched', async (_who, by) => {
+    const { send, sent, text, history } = setup();
+    await settled(send, by);
+    const kept = text('src/components/Hero.css');
+    const count = history().changes.length;
+    sent.length = 0;
+
+    await send({ kind: ToHost.Edit, ask: hero, gate: Gate.Apply, by });
+    await send({ kind: ToHost.Edit, ask: hero, by });
+
+    expect(edited(sent).filter((m) => !m.ok)).toEqual([]);
+    expect(edited(sent).every((m) => m.change === undefined && m.saved === undefined)).toBe(true);
+    expect(sent.filter((m) => m.kind === ToView.History && m.changes.length > count)).toEqual([]);
+    expect(text('src/components/Hero.css')).toBe(kept);
+  });
+
+  it('tells an agent the value is already set', async () => {
+    const { send, session } = setup();
+    await settled(send);
+
+    expect(await session.edit(hero)).toMatchObject({ ok: true, unchanged: true, note: 'Already set' });
+  });
+
+  it('still refuses what differs and cannot be written', async () => {
+    const { session } = setup();
+
+    expect(await session.edit({ ...hero, at: 'src/components/Nowhere.tsx:4:10' })).toMatchObject({ ok: false });
+  });
+});
