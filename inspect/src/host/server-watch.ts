@@ -3,6 +3,7 @@ import { plain } from './dev-output';
 import { ServerState, ToView, type ServerInfo, type ViewMessage } from '../messages';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { StopNext, exitText, stopNotice, type Exit } from './server-stop';
+import { problemOf } from './start-problem';
 
 const WATCH_MS = 250;
 
@@ -26,7 +27,7 @@ export type ShownContext = { info: ServerInfo | undefined; output: string; exit:
 const UNKNOWN_EXIT = 'The dev server stopped';
 
 export function shownFor(step: Step, ctx: ShownContext): ViewMessage[] {
-  const state = (state: ServerState, reason?: string): ViewMessage => ({ kind: ToView.Server, state, reason, info: ctx.info });
+  const state = (state: ServerState, reason?: string): ViewMessage => ({ kind: ToView.Server, state, reason, ...(state === ServerState.Stopped ? { problem: problemOf(`${reason ?? ''}\n${ctx.output}`) } : {}), info: ctx.info });
   const stop = (next: StopNext, why: string): ViewMessage => ({ kind: ToView.DevStopped, stop: stopNotice(next, why, ctx.output) });
   const why = ctx.exit ? exitText(ctx.exit) : UNKNOWN_EXIT;
   const unreachable = `Nothing answers on ${ctx.upstream}`;

@@ -2,6 +2,7 @@ import type { CloudAct, CloudWork } from './cloud-work';
 import type { TalkEvent } from './talk/timeline';
 import type { SessionRow } from './host/import-chat/list';
 import type { Origin } from './host/import-chat/plan';
+import type { StartProblem } from './host/start-problem';
 import type { ImportSource } from './host/import-chat/sources';
 import type { Finding } from './host/ask-first/starters';
 import type { AgentDef } from './agents/agent-def';
@@ -1644,7 +1645,7 @@ export type ViewMessage =
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
   | { kind: ToView.Workspace; layout: Layout; projects: Project[]; hosts: Record<string, string>; current: string | null }
   | { kind: ToView.BrowserSignIn; sign: SignInView }
-  | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
+  | { kind: ToView.Server; state: ServerState; reason?: string; problem?: StartProblem; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }

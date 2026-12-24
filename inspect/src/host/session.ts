@@ -121,6 +121,7 @@ import type { DynamicChoice, SharedChoice } from './variant-choice';
 import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
+import { problemOf } from './start-problem';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
 import { appendDesignRule } from './design-rule';
@@ -2693,7 +2694,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       }
       phases.finish();
       startFailed(started);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusedReason(friendlyReason(started), lastOutput) });
+      const refusal = refusedReason(friendlyReason(started), lastOutput);
+      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
       if (started.apps?.length) {
         await offerApps();
       }
