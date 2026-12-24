@@ -80,6 +80,11 @@ if ((await folds.count()) > 0) {
   await folds.first().dispatchEvent('click');
   await page.waitForTimeout(Number(process.env.FOLD_WAIT_MS ?? 20000));
   console.log('tree', await page.getByTestId('map-tree').count(), 'tiles', await page.locator('.tile').count(), 'tile pictures', await page.locator('.tile img').count());
+  for (let turn = 0; turn < 40 && !(await page.locator('.tile').first().evaluate((node) => { const box = node.getBoundingClientRect(); return box.top > 120 && box.bottom < window.innerHeight - 100; }).catch(() => false)); turn++) {
+    await page.mouse.move(900, 500);
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(80);
+  }
   await page.screenshot({ path: join(SHOTS, 'real-folded.png') });
   await folds.first().dispatchEvent('click');
 }

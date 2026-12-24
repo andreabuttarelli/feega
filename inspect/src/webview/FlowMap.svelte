@@ -42,7 +42,7 @@
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
 
-  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number; dots: { x: number; y: number }[]; end: { x: number; y: number } };
+  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number; dots: { x: number; y: number }[]; end: { x: number; y: number }; out: { x: number; y: number } };
 
   const HEAD = 9;
   const GROUP_SNAP = 8;
@@ -140,7 +140,7 @@
       const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
       first.set(key, found.length);
       asked.push({ id: key, from: route, to: ring.aim.to!, start: dot });
-      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot });
+      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot, out: dot });
     }
     if (menuSpot) {
       sharedKeys.forEach((one, index) => {
@@ -151,7 +151,7 @@
         const dot = { x: menuSpot.x + menuSpot.w, y: menuSpot.y + MENU_HEAD + index * MENU_ROW + MENU_ROW / 2 };
         const id = `menu|${one}`;
         asked.push({ id, from: 'menu', to: sample.ring.aim.to!, start: dot });
-        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot });
+        found.push({ id, ring: sample.ring, from: 'menu', to: sample.ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1, dots: [dot], end: dot, out: dot });
       });
     }
     const cards = [...spots.values()].map((one) => ({ id: one.id, x: one.box.x, y: one.box.y, w: one.box.w, h: one.box.h }));
@@ -170,7 +170,7 @@
       const edge = { x: from.x + from.w, y: points[0].y };
       const stubbed = line.from === 'menu' ? points : [edge, ...points.slice(1)];
 
-      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points), end: points[points.length - 1] };
+      return { ...line, d: roundedPath(stubbed), full: roundedPath(points), stub: line.from === 'menu' ? '' : `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points), end: points[points.length - 1], out: edge };
     });
   });
 
@@ -290,8 +290,16 @@
     view = { scale: view.scale, x: OPEN_MARGIN - spot.box.x * view.scale, y: OPEN_MARGIN - spot.box.y * view.scale + 30 };
   }
 
-  const offscreen = $derived(
-    lines.flatMap((line) => {
+  const EDGE_FONT = 12;
+  const EDGE_CHAR_W = 9;
+  const EDGE_ROW = 24;
+  const EDGE_BOTTOM_CLEAR = 84;
+  const EDGE_TOP_CLEAR = 60;
+  const EDGE_SIDE = 8;
+  const EDGE_MAX_W = 170;
+
+  const offscreen = $derived.by(() => {
+    const found = lines.flatMap((line) => {
       if (chosen === null || !chosen.lines.has(line.id)) {
         return [];
       }
@@ -300,10 +308,26 @@
       if (x >= 0 && x <= viewport.w && y >= 0 && y <= viewport.h) {
         return [];
       }
+      const text = map?.screens.find((one) => one.route === line.to)?.title ?? line.to;
+      const w = Math.min(text.length * EDGE_CHAR_W + 20, EDGE_MAX_W);
 
-      return [{ id: line.id, to: line.to, x: Math.min(Math.max(x, EDGE_PAD), viewport.w - EDGE_PAD), y: Math.min(Math.max(y, EDGE_PAD), viewport.h - EDGE_PAD) }];
-    })
-  );
+      return [{ id: line.id, to: line.to, text, w, x: Math.min(Math.max(x, w / 2 + EDGE_SIDE), viewport.w - w / 2 - EDGE_SIDE), y: Math.min(Math.max(y, EDGE_TOP_CLEAR), viewport.h - EDGE_BOTTOM_CLEAR) }];
+    });
+    const unique = found.filter((label, index) => found.findIndex((one) => one.to === label.to) === index);
+    const placed: typeof found = [];
+    const limit = viewport.h - EDGE_BOTTOM_CLEAR;
+    const clash = (label: (typeof found)[number], y: number) => placed.some((one) => Math.abs(one.y - y) < EDGE_ROW && Math.abs(one.x - label.x) < (one.w + label.w) / 2 + EDGE_SIDE);
+    for (const label of unique.sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const step = label.y >= limit ? -EDGE_ROW : EDGE_ROW;
+      let y = label.y;
+      while (clash(label, y) && y > EDGE_TOP_CLEAR && y <= limit) {
+        y += step;
+      }
+      placed.push({ ...label, y });
+    }
+
+    return placed;
+  });
 
   const fit = () => map && (view = fitView({ x: 0, y: 0, width: map.layout.width, height: map.layout.height }, viewport));
   const step = (factor: number) => (view = zoomAround(view, factor, { x: viewport.w / 2, y: viewport.h / 2 }));
@@ -404,7 +428,7 @@
             {/if}
             <polygon class="head" points={line.head} role="presentation" data-testid="map-arrowhead" onclick={() => toTop(line.to)} />
           </g>
-          {#if line.count > 1}<text class="times" x={line.dot.x + 8} y={line.dot.y - 8}>×{line.count}</text>{/if}
+          {#if line.count > 1}<text class="times" x={line.out.x + 8} y={line.out.y - 8}>×{line.count}</text>{/if}
         {/each}
         {#each rings as { route, ring }, index (`${route}|${index}`)}
           {@const key = lineKey(route, ring)}
@@ -415,7 +439,7 @@
     </div>
 
     {#each offscreen as edge (edge.id)}
-      <button class="edge" data-testid="map-edge" style:left={`${edge.x}px`} style:top={`${edge.y}px`} onclick={() => toTop(edge.to)}>{map?.screens.find((one) => one.route === edge.to)?.title ?? edge.to}</button>
+      <button class="edge" data-testid="map-edge" style:left={`${edge.x}px`} style:top={`${edge.y}px`} onclick={() => toTop(edge.to)}>{edge.text}</button>
     {/each}
 
     <div class="dock">
@@ -554,12 +578,24 @@
     background: #0e0e0e;
     padding-right: 4px;
     font-weight: 500;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .head .path {
     background: #0e0e0e;
     color: #8a8a86;
+    flex: 0 100 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .head .tag {
+    flex: none;
   }
   .head .chip {
+    flex: none;
     background: none;
     color: inherit;
     font: inherit;
@@ -571,6 +607,7 @@
     font-size: 11px;
   }
   .pick {
+    flex: none;
     margin-left: auto;
     display: flex;
     gap: 4px;
@@ -694,7 +731,8 @@
     transform: translate(-50%, -50%);
     width: auto;
     height: auto;
-    max-width: 160px;
+    max-width: 170px;
+    box-sizing: border-box;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -704,7 +742,7 @@
     border-radius: 999px;
     background: #0e0e0e;
     color: #f1efe9;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
   }
   svg.over polygon.head {
