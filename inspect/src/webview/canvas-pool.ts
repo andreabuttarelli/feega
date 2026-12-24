@@ -25,6 +25,21 @@ export function planPool({ pool, wanted, settled, cap, maxLoading }: PoolAsk): P
   return { pool: next.filter((key) => !evicted.includes(key)), evicted };
 }
 
+export const QUIET_TIMEOUT_MS = 1200;
+
+export const needsQuiet = (before: string[], plan: PoolPlan, settled: Set<string>): boolean => settled.size > 0 && plan.pool.some((key) => !before.includes(key));
+
+export function whenQuiet(run: () => void): () => void {
+  if (typeof requestIdleCallback !== 'function') {
+    const timer = setTimeout(run, 0);
+
+    return () => clearTimeout(timer);
+  }
+  const id = requestIdleCallback(run, { timeout: QUIET_TIMEOUT_MS });
+
+  return () => cancelIdleCallback(id);
+}
+
 export function settler(fire: () => void, ms: number): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
