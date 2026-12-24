@@ -2952,6 +2952,9 @@ import { canvasSurface } from './canvas-surface';
     flowList.find = () => askAiAbout(FLOWS_PROMPT);
     flowList.agents = () => askAiAbout(AGENT_FLOWS_PROMPT);
     flowList.fill = () => void pictures.poke();
+    flowList.replay = (slug) => void flows.replay(slug);
+    flowList.retake = (slug, step) => void flows.retake(slug, step);
+    flowList.branch = (slug, step) => void branchFrom(slug, step);
   });
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),

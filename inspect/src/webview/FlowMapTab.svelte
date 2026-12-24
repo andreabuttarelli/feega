@@ -12,6 +12,9 @@
 
   let tick = $state(0);
   let picked = $state<string | null>(null);
+  let flowsOpen = $state(false);
+  const rowPicked = $derived(flowList.rows.find((one) => one.slug === picked) ?? null);
+  const pickFlow = (slug: string) => (picked = picked === slug ? null : slug);
 
   const path = $derived.by(() => {
     const row = flowList.rows.find((one) => one.slug === picked);
@@ -77,4 +80,76 @@
 
 <div class="flow-map-tab" data-testid="flow-map-tab">
   <FlowMap map={laidOut} {snaps} onopen={mapOpened} {path} />
+  <div class="recorded" data-testid="map-flows">
+    <button type="button" class="head" onclick={() => (flowsOpen = !flowsOpen)} aria-expanded={flowsOpen}>flows {flowList.rows.length > 0 ? flowList.rows.length : ''}</button>
+    {#if flowsOpen}
+      <div class="list">
+        {#each flowList.rows as row (row.slug)}
+          <button type="button" class="row" class:on={picked === row.slug} onclick={() => pickFlow(row.slug)}>{row.name}</button>
+        {/each}
+        <button type="button" class="row add" data-testid="map-flow-record" onclick={() => flowList.record()}>record a flow</button>
+      </div>
+      {#if rowPicked}
+        <div class="actions">
+          <button type="button" data-testid="map-flow-replay" onclick={() => flowList.replay(rowPicked.slug)}>replay</button>
+          {#each rowPicked.urls as url, index (index)}
+            <span class="step">{index + 1} {url}<button type="button" onclick={() => flowList.retake(rowPicked.slug, index)}>retake</button><button type="button" onclick={() => flowList.branch(rowPicked.slug, index)}>branch</button></span>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+  </div>
 </div>
+
+<style>
+  .flow-map-tab {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+  .recorded {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 16px;
+    background: rgba(20, 20, 20, 0.92);
+    color: #f2eee6;
+    font-size: 13px;
+    z-index: 2;
+  }
+  .recorded button {
+    padding: 5px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .recorded .row.on {
+    background: #2b5cff;
+  }
+  .recorded .add {
+    color: #ff5100;
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 200px;
+    overflow: auto;
+  }
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #cfcbc2;
+    font-size: 12px;
+  }
+</style>
