@@ -32,6 +32,7 @@ import { copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NoRoom, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { DUE, Due } from './due';
 import { SandboxState, isLive, statesFrom } from './states';
 import { WipPlace } from './visibility';
 
@@ -592,9 +593,18 @@ async function pause(deps: Deps, row: SandboxRow): Promise<{ projectId: string; 
 
 const SERVING_STATES: SandboxState[] = [SandboxState.Running, SandboxState.Warning];
 
+async function leaseKept(deps: Deps, input: OpenInput): Promise<SandboxRow | null> {
+  await activity(deps, { projectId: input.project.id, userId: input.userId });
+  const kept = await deps.store.byProject(input.project.id);
+
+  return kept && SERVING_STATES.includes(kept.state) ? kept : null;
+}
+
 async function reshare(deps: Deps, row: SandboxRow, input: OpenInput): Promise<Opened> {
   const share = await restartOnNewShare(deps, row, { projectId: input.project.id, projectName: input.project.name, orgId: input.orgId, userId: input.userId, appDir: input.appDir ?? null });
-  await activity(deps, { projectId: input.project.id, userId: input.userId });
+  if (!(await leaseKept(deps, input))) {
+    return open(deps, input);
+  }
 
   return opened(Outcome.Running, { ...row, shareSessionId: share.sid }, share.sid);
 }
@@ -621,18 +631,17 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
 
   const live = await deps.shares.fresh(input.project.id, deps.nowMs());
   if (live && !(row?.shareSessionId === live && HOST_DOWN.has(row.state))) {
-    await activity(deps, { projectId: input.project.id, userId: input.userId });
-
-    return { outcome: Outcome.Joined, sid: live, state: null };
-  }
-  if (row && SERVING_STATES.includes(row.state)) {
-    await activity(deps, { projectId: input.project.id, userId: input.userId });
-    const kept = await deps.store.byProject(input.project.id);
-    if (kept && SERVING_STATES.includes(kept.state)) {
-      return opened(Outcome.Running, kept);
+    const serving = row !== null && SERVING_STATES.includes(row.state);
+    if ((await leaseKept(deps, input)) || !serving) {
+      return { outcome: Outcome.Joined, sid: live, state: null };
     }
 
     return open(deps, input);
+  }
+  if (row && SERVING_STATES.includes(row.state)) {
+    const kept = await leaseKept(deps, input);
+
+    return kept ? opened(Outcome.Running, kept) : open(deps, input);
   }
   if (row && isLive(row.state)) {
     return opened(Outcome.Busy, row);
@@ -714,6 +723,7 @@ export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
 }
 
 export enum StopResult {
+  Kept = 'kept',
   Stopped = 'stopped',
   Unverified = 'unverified',
   Unsaved = 'unsaved'
@@ -822,7 +832,17 @@ async function refuseToStop(deps: Deps, row: SandboxRow): Promise<void> {
   await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops`);
 }
 
-export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed): Promise<StopResult> {
+async function claimOf(deps: Deps, row: SandboxRow, due: Due | null): Promise<SandboxRow | null> {
+  if (due === null) {
+    return row;
+  }
+
+  const fresh = await deps.store.byProject(row.projectId);
+
+  return fresh && DUE[due](fresh, deps.nowMs()) ? fresh : null;
+}
+
+export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed, due: Due | null = null): Promise<StopResult> {
   if (deps.saveOut) {
     if (!(await savedOut(deps, row, cause))) {
       return StopResult.Unsaved;
@@ -831,7 +851,15 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
     return StopResult.Unsaved;
   }
 
-  const parked = await deps.store.move(row.id, [...statesFrom(SandboxState.Stopping), SandboxState.Stopping], SandboxState.Stopping);
+  const claim = await claimOf(deps, row, due);
+  if (claim === null) {
+    return StopResult.Kept;
+  }
+
+  const parked = await deps.store.move(row.id, [...statesFrom(SandboxState.Stopping), SandboxState.Stopping], SandboxState.Stopping, {}, due ? { deadlineAtMs: claim.deadlineAtMs } : undefined);
+  if (due && parked === null) {
+    return StopResult.Kept;
+  }
   if (!(await confirmedStopped(deps, row.providerName))) {
     await refuseToStop(deps, parked ?? row);
 
