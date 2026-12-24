@@ -7,6 +7,8 @@
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
+  import { iconOfOwnTab, ownTabs } from './own-tabs.svelte';
+  import { iconOfName } from './view-icons';
   import TabActions from './TabActions.svelte';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
@@ -183,7 +185,7 @@
 <div class="bar" data-testid="tab-bar">
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
     {#each ordered(tabs) as tab (tab.id)}
-      {@const Icon = TABS[tab.kind].icon}
+      {@const Icon = tab.kind === SideTab.Data ? iconOfOwnTab(tab.arg, TABS[tab.kind].icon) : TABS[tab.kind].icon}
       {@const slug = lists(tab)}
       <div
         class="tab"
@@ -240,6 +242,13 @@
               {@const Icon = TABS[one].icon}
               <button type="button" class="fm-row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
             {/each}
+            {#if ownTabs.items.length > 0}
+              <p class="fm-sub">your tabs</p>
+              {#each ownTabs.items as own (own.key)}
+                {@const OwnIcon = iconOfName(own.icon)}
+                <button type="button" class="fm-row" data-testid="tab-own" onclick={() => (onopen(SideTab.Data, { key: own.key, label: own.label }), close())}><OwnIcon size={15} />{own.label}</button>
+              {/each}
+            {/if}
             {#if recent.length > 0}
               <p class="fm-sub">recently closed</p>
               {#each recent.slice(-RECENT_SHOWN).reverse() as old (old.id)}

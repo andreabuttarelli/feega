@@ -30,7 +30,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   let alive = true;
 
-  const state = $derived({ ...(result.cardState ?? {}), ...kept });
+  const savedState = $derived({ ...(result.cardState ?? {}), ...kept });
 
   function say(text: string, undo?: () => void) {
     clearTimeout(timer);
@@ -109,7 +109,7 @@
 
   const cards = $derived({
     base,
-    state,
+    state: savedState,
     onedit: send,
     onchange: (index: number) => {
       const card = result.blocks[index];

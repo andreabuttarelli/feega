@@ -1,26 +1,55 @@
 <script lang="ts">
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
-  import MessageCircle from '@lucide/svelte/icons/message-circle';
-  import X from '@lucide/svelte/icons/x';
   import { CARD_COLUMNS_MAX, columnsOfSpan } from '../host/data/card-columns';
+  import { holdOpen } from './open-panels';
 
   type Props = { span: number; ondragstart: (event: DragEvent) => void; ondragend: () => void; onsize: (columns: number) => void; onchange: () => void; onremove: () => void };
 
   let { span, ondragstart, ondragend, onsize, onchange, onremove }: Props = $props();
 
-  const COLUMNS = Array.from({ length: CARD_COLUMNS_MAX }, (_, at) => at + 1);
-  const now = $derived(columnsOfSpan(span));
+  let open = $state(false);
+  let menuEl = $state<HTMLElement | null>(null);
+  let buttonEl = $state<HTMLElement | null>(null);
+
+  const MENU_WIDTH_PX = 180;
+  const EDGE_PX = 8;
+  const GAP_PX = 4;
+
+  let at = $state({ top: 0, left: 0 });
+
+  const columns = $derived(columnsOfSpan(span));
+
+  function toggle() {
+    if (!open && buttonEl) {
+      const box = buttonEl.getBoundingClientRect();
+      at = { top: box.bottom + GAP_PX, left: Math.max(EDGE_PX, box.right - MENU_WIDTH_PX) };
+    }
+    open = !open;
+  }
+
+  $effect(() => {
+    if (!open) {
+      return;
+    }
+
+    return holdOpen({ close: () => (open = false), inside: () => menuEl, ignore: () => [buttonEl] });
+  });
+
+  const choose = (run: () => void) => () => ((open = false), run());
 </script>
 
-<div class="tools" data-testid="card-tools">
+<div class="tools" class:open data-testid="card-tools">
   <span class="grip" role="button" tabindex="-1" draggable="true" aria-label="Drag to move this card" title="Drag to move" data-testid="card-grip" {ondragstart} {ondragend}><GripVertical size={14} /></span>
-  <span class="sizes" role="group" aria-label="Width in columns">
-    {#each COLUMNS as columns (columns)}
-      <button type="button" class:on={columns === now} aria-label={`${columns} of ${CARD_COLUMNS_MAX} columns`} aria-pressed={columns === now} title={`${columns} of ${CARD_COLUMNS_MAX} wide`} data-testid="card-size" onclick={() => onsize(columns)}>{columns}</button>
-    {/each}
-  </span>
-  <button type="button" class="icon" aria-label="Change this" title="Change this" data-testid="card-change" onclick={onchange}><MessageCircle size={14} /></button>
-  <button type="button" class="icon" aria-label="Delete this card" title="Delete" data-testid="card-remove" onclick={onremove}><X size={14} /></button>
+  <button type="button" class="more" aria-label="Card options" aria-expanded={open} title="More" data-testid="card-more" bind:this={buttonEl} onclick={toggle}><Ellipsis size={14} /></button>
+  {#if open}
+    <div class="fmenu menu" role="menu" data-testid="card-menu" bind:this={menuEl} style:top="{at.top}px" style:left="{at.left}px">
+      <button type="button" class="fm-row" role="menuitem" disabled={columns >= CARD_COLUMNS_MAX} data-testid="card-wider" onclick={choose(() => onsize(columns + 1))}>Wider</button>
+      <button type="button" class="fm-row" role="menuitem" disabled={columns <= 1} data-testid="card-narrower" onclick={choose(() => onsize(columns - 1))}>Narrower</button>
+      <button type="button" class="fm-row" role="menuitem" data-testid="card-change" onclick={choose(onchange)}>Change this</button>
+      <button type="button" class="fm-row" role="menuitem" data-testid="card-remove" onclick={choose(onremove)}>Delete</button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -33,7 +62,7 @@
     align-items: center;
     gap: 2px;
     padding: 2px;
-    border-radius: var(--ui-radius-lg, 10px);
+    border-radius: var(--sh-r-row, 8px);
     background: var(--ui-panel);
     box-shadow: 0 0 0 1px var(--ui-divider);
     opacity: 0;
@@ -42,22 +71,21 @@
 
   :global(section:hover) > .tools,
   :global(section:focus-within) > .tools,
-  .tools:focus-within {
+  .tools.open {
     opacity: 1;
   }
 
   .grip,
-  button {
+  .more {
     display: grid;
     place-items: center;
-    min-width: 24px;
-    height: 24px;
-    padding: 0 4px;
+    min-width: var(--sh-h28, 28px);
+    height: var(--sh-h28, 28px);
+    padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-md, 6px);
+    border-radius: var(--sh-r-row, 8px);
     background: none;
     color: var(--ui-text-2);
-    font-size: var(--ui-text-sm, 12px);
     cursor: pointer;
   }
 
@@ -66,18 +94,20 @@
   }
 
   .grip:hover,
-  button:hover {
-    background: var(--ui-hover);
+  .more:hover {
+    background: var(--sh-hover, #262626);
     color: var(--ui-text);
   }
 
-  .sizes {
-    display: flex;
+  .menu {
+    position: fixed;
+    z-index: 30;
+    width: 180px;
   }
 
-  .sizes button.on {
-    background: var(--sh-warm, #ff5100);
-    color: #fff;
+  .fm-row:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   @media (pointer: coarse) {

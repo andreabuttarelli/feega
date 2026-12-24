@@ -20,9 +20,9 @@ export type FrameMessage =
   | { call: FrameCall.Open; kind: string; id: string }
   | { call: FrameCall.Resize; height: number };
 
-export type FrameInput = { html: string; css?: string; js?: string; data: Record<string, unknown>; state: unknown; tokens: Record<string, string>; id: string };
+export type FrameInput = { html: string; css?: string; js?: string; data: Record<string, unknown>; state: unknown; tokens: Record<string, string>; id: string; nonce?: string };
 
-const POLICY = ["default-src 'none'", "img-src data:", "style-src 'unsafe-inline'", "script-src 'unsafe-inline'", "connect-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'"].join('; ');
+const policyFor = (nonce?: string) => ["default-src 'none'", "img-src data:", "style-src 'unsafe-inline'", `script-src ${nonce ? `'nonce-${nonce}'` : "'unsafe-inline'"}`, "connect-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'"].join('; ');
 
 const BRIDGE = `(function(){var ID=__ID__,D=__DATA__,S=__STATE__,waiting=[],done=false;
 function post(m){m.feega=ID;parent.postMessage(m,'*')}
@@ -47,12 +47,13 @@ const variables = (tokens: Record<string, string>): string =>
 
 const BASE_CSS = 'html,body{margin:0}body{background:transparent;color:var(--feega-text);font:var(--feega-size,13px)/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:2px}*{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit}button{background:var(--feega-raised);border:0;border-radius:var(--feega-radius,8px);padding:6px 12px;cursor:pointer}input,select,textarea{background:var(--feega-raised);border:1px solid var(--feega-line);border-radius:var(--feega-radius,8px);padding:6px 8px}';
 
-export function frameDoc({ html, css, js, data, state, tokens, id }: FrameInput): string {
+export function frameDoc({ html, css, js, data, state, tokens, id, nonce }: FrameInput): string {
   const bridge = BRIDGE.replace('__ID__', literal(id)).replace('__DATA__', literal(data)).replace('__STATE__', literal(state));
   const own = (js ?? '').replace(/<\/script/gi, '<\\/script');
+  const tag = nonce ? ` nonce="${nonce}"` : '';
   const style = (css ?? '').replace(/<\/style/gi, '<\\/style');
 
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>:root{${variables(tokens)}}${BASE_CSS}${style}</style></head><body>${html}<script>${bridge}</script><script>${own}</script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policyFor(nonce)}"><style>:root{${variables(tokens)}}${BASE_CSS}${style}</style></head><body>${html}<script${tag}>${bridge}</script><script${tag}>${own}</script></body></html>`;
 }
 
 const text = (value: unknown): value is string => typeof value === 'string';

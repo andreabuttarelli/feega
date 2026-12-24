@@ -70,4 +70,11 @@ describe('what a card may ask of Feega', () => {
     expect(parseFrameCall(null, 'f1')).toBeNull();
     expect(call({ call: 'delete-everything' })).toBeNull();
   });
+
+  it('runs under a page policy that only allows scripts with its nonce', () => {
+    const doc = frameDoc({ ...base, nonce: 'abc123' });
+
+    expect(doc.match(/<script nonce="abc123">/g)).toHaveLength(2);
+    expect(doc.match(/Content-Security-Policy" content="([^"]+)"/)![1]).toContain("script-src 'nonce-abc123'");
+  });
 });

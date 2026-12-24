@@ -6,13 +6,13 @@
 
   type Props = {
     card: { key: string; title: string; html: string; css?: string; js?: string; height?: number; data: Record<string, unknown[]>; errors: Record<string, string> };
-    state: unknown;
+    saved: unknown;
     onstate: (value: unknown) => void;
     onask: (text: string) => void;
     onopen: (kind: string, id: string) => void;
   };
 
-  let { card, state, onstate, onask, onopen }: Props = $props();
+  let { card, saved, onstate, onask, onopen }: Props = $props();
 
   const FRAME_ID_CHARS = 8;
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, FRAME_ID_CHARS);
@@ -23,7 +23,9 @@
   let tokens = $state<Record<string, string>>(interactiveTokens(() => ''));
   let height = $state(untrack(() => card.height ?? DEFAULT_HEIGHT));
 
-  const doc = $derived(frameDoc({ html: card.html, css: card.css, js: card.js, data: card.data, state: untrack(() => state), tokens, id }));
+  const pageNonce = () => (document.querySelector('script[nonce]') as HTMLScriptElement | null)?.nonce || undefined;
+
+  const doc = $derived(frameDoc({ html: card.html, css: card.css, js: card.js, data: card.data, state: untrack(() => saved), tokens, id, nonce: pageNonce() }));
   const problems = $derived(Object.entries(card.errors));
 
   const readTokens = () => host && (tokens = interactiveTokens((name) => getComputedStyle(host!).getPropertyValue(name)));

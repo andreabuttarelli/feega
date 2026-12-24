@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { columnsAtPointer, widerBy } from './card-columns';
 import { addCard, columnsOfSpan, moveCard, removeCard, resizeCard, spanOfColumns, updateCard, type Edited } from './dashboard-cards';
 
 const spec = () => ({ title: 'Leads', blocks: [{ kind: 'markdown', text: 'a' }, { kind: 'markdown', text: 'b', span: 6 }, { kind: 'markdown', text: 'c' }] });
@@ -50,5 +51,22 @@ describe('card edits', () => {
     expect(columnsOfSpan(4)).toBe(1);
     expect(columnsOfSpan(12)).toBe(4);
     expect(blocksOf(resizeCard(spec(), 0, 2))[0].span).toBe(6);
+  });
+});
+
+describe('resizing by the right edge', () => {
+  it('snaps the pointer to a whole number of columns of the grid', () => {
+    expect(columnsAtPointer(100 + 250, 100, 1000)).toBe(1);
+    expect(columnsAtPointer(100 + 520, 100, 1000)).toBe(2);
+    expect(columnsAtPointer(100 + 760, 100, 1000)).toBe(3);
+    expect(columnsAtPointer(100 + 5000, 100, 1000)).toBe(4);
+    expect(columnsAtPointer(10, 100, 1000)).toBe(1);
+  });
+
+  it('goes wider or narrower by one column and stops at the ends', () => {
+    expect(widerBy(6, 1)).toBe(9);
+    expect(widerBy(6, -1)).toBe(3);
+    expect(widerBy(12, 1)).toBe(12);
+    expect(widerBy(3, -1)).toBe(3);
   });
 });

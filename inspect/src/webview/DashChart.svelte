@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChartStyle } from '../host/data/dashboard-spec';
-  import { BOX, areaOf, barsOf, compact, frameOf, lineOf, peakOf, seriesColour, shownTicks, type Seriesed } from './dashboard-charts';
+  import { BOX, type ChartSize, areaOf, barsOf, compact, frameOf, lineOf, peakOf, seriesColour, shownTicks, type Seriesed } from './dashboard-charts';
 
   type Series = Seriesed & { dashed?: boolean };
   type Props = { labels: string[]; series: Series[]; chart: ChartStyle; title: string };
@@ -8,11 +8,16 @@
   let { labels, series, chart, title }: Props = $props();
 
   let hovered = $state<number | null>(null);
+  let boxW = $state(0);
+  let boxH = $state(0);
+
+  const MIN_W = 160;
+  const size = $derived<ChartSize>(boxW >= MIN_W && boxH > 0 ? { w: boxW, h: boxH } : BOX);
 
   const BARS = [ChartStyle.Bar, ChartStyle.Stacked, ChartStyle.Grouped];
-  const frame = $derived(frameOf(labels.length, peakOf(series, chart)));
+  const frame = $derived(frameOf(labels.length, peakOf(series, chart), size));
   const bars = $derived(BARS.includes(chart) ? barsOf(series, chart, frame) : []);
-  const tick = (name: string) => (name.length > 10 ? name.slice(5) : name);
+  const tick = (name: string) => (/^\d{4}-\d{2}-\d{2}/.test(name) ? name.slice(5, 10) : name.length > 10 ? name.slice(5) : name);
   const at = $derived(hovered === null ? null : hovered);
 </script>
 
@@ -25,9 +30,10 @@
         {/each}
       </ul>
     {/if}
-    <svg viewBox={`0 0 ${BOX.w} ${BOX.h}`} role="img" aria-label={title} onpointerleave={() => (hovered = null)}>
+    <div class="plot" bind:clientWidth={boxW} bind:clientHeight={boxH}>
+    <svg viewBox={`0 0 ${size.w} ${size.h}`} role="img" aria-label={title} onpointerleave={() => (hovered = null)}>
       {#each frame.ticks as t (t.y)}
-        <line x1={BOX.left} x2={BOX.w - BOX.right} y1={t.y} y2={t.y} class="rule" />
+        <line x1={BOX.left} x2={size.w - BOX.right} y1={t.y} y2={t.y} class="rule" />
         <text x={BOX.left - 8} y={t.y + 4} class="axis" text-anchor="end">{t.text}</text>
       {/each}
       {#if chart === ChartStyle.Area}
@@ -47,11 +53,11 @@
       {#each labels as _, i (i)}
         <rect x={frame.xs[i] - frame.step / 2} y={BOX.top} width={frame.step} height={frame.floor - BOX.top} class="hit" onpointerenter={() => (hovered = i)} role="presentation" />
       {/each}
-      {#each shownTicks(labels.length) as i (i)}
-        <text x={frame.xs[i]} y={BOX.h - 8} class="axis" text-anchor="middle">{tick(labels[i])}</text>
+      {#each shownTicks(labels.length, size.w - BOX.left - BOX.right) as i (i)}
+        <text x={frame.xs[i]} y={size.h - 8} class="axis" text-anchor="middle">{tick(labels[i])}</text>
       {/each}
       {#if at !== null}
-        {@const x = Math.min(Math.max(frame.xs[at], 90), BOX.w - 90)}
+        {@const x = Math.min(Math.max(frame.xs[at], 90), size.w - 90)}
         <line x1={frame.xs[at]} x2={frame.xs[at]} y1={BOX.top} y2={frame.floor} class="cursor" />
         <g class="tip" transform={`translate(${x},${BOX.top + 4})`} data-testid="chart-tip">
           <rect x="-84" y="0" width="168" height={18 + series.length * 14} rx="6" />
@@ -62,6 +68,7 @@
         </g>
       {/if}
     </svg>
+    </div>
   </div>
 {:else}
   <p class="none">No numbers to draw.</p>
@@ -74,10 +81,19 @@
     gap: 8px;
   }
 
+  .plot {
+    position: relative;
+    flex: 1;
+    min-height: 180px;
+    aspect-ratio: 720 / 260;
+  }
+
   svg {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
   }
 
   .legend {
@@ -114,7 +130,7 @@
 
   .axis {
     fill: var(--ui-text-3);
-    font-size: 10.5px;
+    font-size: 11px;
   }
 
   .stroke {
@@ -158,7 +174,7 @@
 
   .tip text {
     fill: var(--ui-panel);
-    font-size: 10.5px;
+    font-size: 11px;
   }
 
   .tip .tip-head {
