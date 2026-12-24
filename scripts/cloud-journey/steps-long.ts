@@ -40,6 +40,8 @@ async function openedEditor(stage: Stage, device: Device) {
   return { ...person, seconds: opening.seconds };
 }
 
+const secondsToDeadline = (stage: Stage): number => Number(sql(`select coalesce(extract(epoch from (deadline_at - now())), 0) from cloud_sandboxes where project_id='${stage.projectId}'`) || 0);
+
 export const smallTouches: Step = async (stage) => {
   await resetProject(stage);
   const person = await openedEditor(stage, Device.Desktop);
@@ -47,11 +49,14 @@ export const smallTouches: Step = async (stage) => {
   const states = new Set<string>();
   const banners = new Set<string>();
   let touches = 0;
+  let lowestLeftS = Number.POSITIVE_INFINITY;
   try {
+    await textOfLivePage(stage, person.page);
     const endMs = Date.now() + TOUCH_SPAN_MS;
     while (Date.now() < endMs) {
-      await editHeading(person.page, `Touch ${touches}`).catch(() => fail(`touch ${touches} could not be made in the editor`));
+      await editHeading(person.page, `Touch ${touches}`).catch((error) => fail(`touch ${touches} could not be made in the editor: ${error instanceof Error ? error.message.split('\n')[0] : error}`));
       touches += 1;
+      lowestLeftS = Math.min(lowestLeftS, secondsToDeadline(stage));
       states.add(sandboxOf(stage.projectId)?.state ?? 'missing');
       const banner = await bannerIn(person.page);
       banner && banners.add(banner);
@@ -61,7 +66,7 @@ export const smallTouches: Step = async (stage) => {
     bad.length === 0 || fail(`the machine was ${bad.join(', ')} while the person kept touching it (${touches} touches, ${cron.ticks()} reaper ticks)`);
     banners.size === 0 || fail(`a banner showed while the person was working: ${[...banners].join(', ')}`);
 
-    return { note: `${touches} touches in 12 min, ${cron.ticks()} reaper ticks, machine always running, no banner`, shot: await shot(person.page, 'j08-touches') };
+    return { note: `${touches} touches in 12 min, ${cron.ticks()} reaper ticks, machine always running, no banner, lowest time left before the stop ${Math.round(lowestLeftS)} s`, shot: await shot(person.page, 'j08-touches') };
   } finally {
     await cron.stop();
     await person.close();
