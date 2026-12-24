@@ -157,8 +157,9 @@
   import WhoWorking from './WhoWorking.svelte';
   import { mismatchLine, titlesOf } from './page-titles';
   import { EMPTY_LINE } from './who-working';
+  import { TABS } from './chat-registry.svelte';
   import { CHAT_DEFAULT_PX, CHAT_SLIM_PX, Extra, LEFT_PX, SideTab, clampChat, inChatLayout } from './chat-layout';
-  import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, type Mark, type Touched } from './who-working';
+  import { FIRST_FOCUS_TRIES, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
   import { RailMark } from './chat-window-states';
   import type { Rect } from './window-geometry';
@@ -1378,8 +1379,8 @@ import { canvasSurface } from './canvas-surface';
 
   function pickSideTab(next: SideTab) {
     sideTab = next;
-    next === SideTab.Map && pickSwitch(SwitchMode.Flows);
-    next === SideTab.Page && pickSwitch(SwitchMode.Design);
+    const mode = TABS[next].mode;
+    mode && pickSwitch(mode);
   }
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
@@ -1405,8 +1406,9 @@ import { canvasSurface } from './canvas-surface';
 
   let wide = $state(false);
   let chatPx = $state(CHAT_DEFAULT_PX);
+  let sidebarOpen = $state(false);
   let sideDevice = $state<string>(Size.Desktop);
-  const columnsVars = $derived(chatLayout ? `--cl-left:${wide ? 0 : LEFT_PX}px;--cl-chat:${wide ? CHAT_SLIM_PX : chatPx}px;` : '');
+  const columnsVars = $derived(chatLayout ? `--cl-left:0px;--cl-chat:${wide ? CHAT_SLIM_PX : chatPx}px;` : '');
 
   function pickDevice(size: string) {
     sideDevice = size;
@@ -1421,7 +1423,7 @@ import { canvasSurface } from './canvas-surface';
   function dragChat(event: PointerEvent) {
     const grip = event.currentTarget as HTMLElement;
     grip.setPointerCapture(event.pointerId);
-    const move = (next: PointerEvent) => (chatPx = clampChat(next.clientX - (wide ? 0 : LEFT_PX)));
+    const move = (next: PointerEvent) => (chatPx = clampChat(next.clientX - (sidebarOpen && !wide ? LEFT_PX : 0)));
     const drop = () => (grip.removeEventListener('pointermove', move), grip.removeEventListener('pointerup', drop));
     grip.addEventListener('pointermove', move);
     grip.addEventListener('pointerup', drop);
@@ -5897,7 +5899,7 @@ import { canvasSurface } from './canvas-surface';
   <ConnectorsButton />
 </ModeRail></AreaBoundary>{/if}
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
-<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+<main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:side-open={sidebarOpen} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
@@ -6005,13 +6007,17 @@ import { canvasSurface } from './canvas-surface';
     <FollowPill follow={follows.state} agents={followable} onfollow={followAgent} onstop={() => (follows.state = trail.stopped(follows.state))} />
   {/snippet}
   {#if chatLayout && chatLead}
-    <ChatColumn def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <LayoutTabs tab={sideTab} route={shownRoute} device={sideDevice} {wide} onpick={pickSideTab} ondevice={pickDevice} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
+    <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+    <LayoutTabs tab={sideTab} route={shownRoute} pageName={titleByRoute[shownRoute] ?? labelOfRoute(shownRoute)} pages={workFolders} onpage={workOpen} {wide} onpick={pickSideTab} onwide={toggleWide} onextra={(extra) => EXTRA_OPEN[extra]()} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
   <AreaBoundary>
     {@render followPill()}
+    {#if chatLayout && TABS[sideTab].view}
+      {@const TabView = TABS[sideTab].view!}
+      <div class="tab-view" data-testid="tab-view"><TabView /></div>
+    {/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && carry && sheetOn === SheetKind.Carry}
@@ -6612,6 +6618,14 @@ import { canvasSurface } from './canvas-surface';
   main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .tab-view {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    overflow: auto;
+    background: var(--ui-bg);
   }
 
   .swipes-routines {

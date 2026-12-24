@@ -92,10 +92,11 @@
   import { markdownParts, messageArtifacts } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
+  const PAGE_CHIP_NAME = 'Page';
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
@@ -107,7 +108,7 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
   let text = $state('');
   let more = $state(false);
@@ -215,7 +216,11 @@
   let draft = $state('');
   const now = $derived(ai.chats.length ? Date.now() : 0);
 
-  const chip = $derived(context !== null && dropped !== context ? chipView(context) : null);
+  const chip = $derived.by(() => {
+    const view = context !== null && dropped !== context ? chipView(context) : null;
+
+    return view && !pageChip && view.name === PAGE_CHIP_NAME ? null : view;
+  });
   const busy = $derived(store.state === AiState.Busy);
   const ready = $derived(store.state === AiState.Ready || busy);
   const camera = $derived(cameraShown(store.images, ready));
@@ -1101,6 +1106,8 @@
         <div class="phone-more" data-testid="ai-more-tray">
           <button type="button" class="more-row" data-testid="ai-add-image" disabled={imageRow.disabled} onclick={() => ((more = false), chooseImages())}><ImageIcon size={18} />{PHONE_ADD_PICTURE}</button>
           <div class="more-row"><Mic size={18} /><span class="grow">{PHONE_SPEAK}</span><MicButton bind:text {tohost} /></div>
+          <button type="button" class="more-row" data-testid="ai-history-row" onclick={() => ((more = false), (chatsOpen = true))}><History size={18} />History</button>
+          <p class="more-row where" data-testid="ai-where">{place}{#if placeBranch} · {placeBranch}{/if}{#if model} · {valueName(model)}{/if}</p>
           <details class="more-advanced" data-testid="ai-advanced"><summary><SlidersHorizontal size={18} />{PHONE_ADVANCED}</summary>{@render toolRow()}</details>
         </div>
       {/if}

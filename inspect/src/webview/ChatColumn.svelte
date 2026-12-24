@@ -1,19 +1,19 @@
 <script lang="ts">
-  import type { ComponentProps } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
-  import AiPanel from './AiPanel.svelte';
+  import ChatHeader from './ChatHeader.svelte';
+  import type { Folder } from './who-working';
   import type { ChatState } from './ai-state.svelte';
+  import { FACES, column, type FaceProps } from './chat-registry.svelte';
 
-  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
-  type Props = Shared & { def: AgentDef; store: ChatState | null };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string };
 
-  let { def, store, ...shared }: Props = $props();
+  let { def, store, project, folders, account, ...shared }: Props = $props();
+  const Face = $derived(FACES[column.face]);
 </script>
 
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column">
-  {#if store}
-    <AiPanel {store} title={def.name} role={def.role} seed={def.slug} slug={def.slug} {...shared} />
-  {/if}
+  <ChatHeader {project} {folders} {account} />
+  <Face {def} {store} {shared} />
 </section>
 
 <style>
