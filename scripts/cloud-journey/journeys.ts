@@ -35,5 +35,6 @@ export const JOURNEYS: Journey[] = [
   { id: 20, name: 'come back while the machine is stopping: saving words, then the editor by itself, web and phone code', needs: OPEN },
   { id: 21, name: 'the machine is gone: text, colour and board come back on a new one from the private copy', needs: OPEN },
   { id: 22, name: 'the project is already hosted live elsewhere: the page goes in, no second machine', needs: OPEN },
+  { id: 23, name: 'try again after the machine stopped: the old link and the phone code reach a machine, never an empty share', needs: OPEN },
   { id: 16, name: 'iPhone app: its open code against the same server', needs: [Need.Database, Need.WebApp, Need.Tunnel, Need.Relay, Need.Machines, Need.Repo, Need.Phone] }
 ];

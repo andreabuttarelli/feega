@@ -31,15 +31,20 @@ function barProblem({ bars }: Opening): string | null {
   return labels.size < 2 ? `the opening said only ${[...labels].join(' / ')}` : null;
 }
 
-const HEADING_ATTEMPTS = 4;
+const HEADING_WAIT_MS = 120_000;
 const HEADING_RETRY_MS = 3000;
+const HEADING_PROBE_MS = 15_000;
 
 export async function textOfLivePage(stage: Stage, page: Parameters<typeof livePage>[0]): Promise<string> {
-  let last = '';
-  for (let attempt = 0; attempt < HEADING_ATTEMPTS; attempt++) {
+  let last = 'the preview frame never appeared';
+  const deadline = Date.now() + HEADING_WAIT_MS;
+  while (Date.now() < deadline) {
+    const frame = livePage(page);
     try {
-      const text = await livePage(page).locator('h1').first().innerText({ timeout: 60_000 });
+      const text = frame ? await frame.locator('h1').first().innerText({ timeout: HEADING_PROBE_MS }) : '';
       if (text) {
+        console.log(`live page heading after ${((Date.now() - deadline + HEADING_WAIT_MS) / SECOND_MS).toFixed(0)} s`);
+
         return text;
       }
     } catch (error) {

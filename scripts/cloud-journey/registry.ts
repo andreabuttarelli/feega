@@ -4,6 +4,7 @@ import { capReached, idleThenSleep, reopenAtZero, restartMidOpen, smallTouches, 
 import { editMatrix } from './steps-edits';
 import { comeBackStopped } from './steps-return';
 import { comeBackStopping } from './steps-stopping';
+import { tryAgainAfterStop } from './steps-retry';
 import { phoneOpen } from './steps-phone';
 import { joinElsewhere, lostMachine } from './steps-restore';
 import type { Step } from './stage';
@@ -30,5 +31,6 @@ export const REGISTRY: Record<number, Step | undefined> = {
   19: comeBackStopped,
   20: comeBackStopping,
   21: lostMachine,
-  22: joinElsewhere
+  22: joinElsewhere,
+  23: tryAgainAfterStop
 };
