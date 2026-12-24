@@ -1,25 +1,27 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Share2 from '@lucide/svelte/icons/share-2';
   import ShareUp from '@lucide/svelte/icons/share';
   import X from '@lucide/svelte/icons/x';
+  import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
   import { avatarUrlOf, isGuest } from '../../../packages/share-protocol/src/visitor';
   import type { OrgRole } from '../../../src/lib/org-roles';
   import type { InviteResult } from '../host/onboarding-profile';
   import type { PhoneRow, PhoneState } from '../host/phone-port';
+  import type { Team } from '../host/teams';
   import { AccountState, ToView, type ViewMessage } from '../messages';
-  import { app as inApp } from './app-mode';
   import { parseEmails } from './handoff-menu';
   import PersonFace from './PersonFace.svelte';
-  import { portal } from './portal';
   import { seenLine } from './phone-view';
-  import { PhoneStage, Right, SWITCH_WORDS, Switch, Who, codeClock, codeExpired, codeLeftMs, connectedLine, invitedRows, otherRight, phoneStageOf, qrPxOf, rightOf, rightsOf, sheetOf, switchOf, teamRoleOf, visitorRoleOf } from './share-panel';
-  import { ShareLook } from './share-menu';
   import { holdOpen } from './open-panels';
+  import { portal } from './portal';
+  import { ShareLook } from './share-menu';
+  import { Page, PhoneStage, Right, SWITCH_WORDS, Switch, codeClock, codeExpired, codeLeftMs, invitedRows, otherRight, phoneStageOf, qrPxOf, rightOf, rightsOf, sheetOf, switchOf, teamRoleOf, visitorRoleOf } from './share-panel';
   import { qrOf } from './share-qr';
-  import { CopyState, PopoverState, copyFlash, openedBy, popoverOf } from './share-view';
-  import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
+  import { CopyState, PopoverState, copyFlash, popoverOf } from './share-view';
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
@@ -32,6 +34,9 @@
     canInvite: boolean;
     roles: readonly OrgRole[];
     invited: readonly InviteResult[] | null;
+    teams: readonly Team[];
+    onchooseteam: (id: string) => void;
+    onmanageteam: () => void;
     anchor?: HTMLElement | null;
     onshow: () => void;
     onpair: () => void;
@@ -44,12 +49,13 @@
     onsignin: () => void;
   };
 
-  let { look = ShareLook.Label, testid = 'share-button', share, account, pairing, canInvite, roles, invited, anchor = $bindable(null), onshow, onpair, onpairremove, onstart, onstop, onkick, onrole, oninvite, onsignin }: SharePanelProps = $props();
+  let { look = ShareLook.Label, testid = 'share-button', share, account, pairing, canInvite, roles, invited, teams, onchooseteam, onmanageteam, anchor = $bindable(null), onshow, onpair, onpairremove, onstart, onstop, onkick, onrole, oninvite, onsignin }: SharePanelProps = $props();
 
   const TICK_MS = 1000;
+  const REMOVE_CHOICE = 'remove';
 
   let open = $state(false);
-  let who = $state<Who>(Who.Other);
+  let page = $state<Page>(Page.Main);
   let sheet = $state(false);
   let now = $state(Date.now());
   let shownAt = $state(Date.now());
@@ -60,6 +66,8 @@
   let copied = $state(CopyState.Idle);
   let emails = $state('');
   let chosen = $state<Right | null>(null);
+  let inviting = $state(false);
+  let removing = $state<string | null>(null);
 
   const flash = copyFlash((state) => (copied = state));
   onDestroy(flash.stop);
@@ -74,19 +82,18 @@
   const stage = $derived(phoneStageOf(pairing));
   const phones = $derived(pairing?.phones ?? []);
   const rights = $derived(rightsOf(roles));
-  const right = $derived(chosen && rights.includes(chosen) ? chosen : (rights[rights.length - 1] ?? null));
-  const showing = $derived(stage === PhoneStage.Hidden ? Who.Other : who);
+  const right = $derived(chosen && rights.includes(chosen) ? chosen : (rights[0] ?? null));
   const qrSize = $derived(qrPxOf(sheet));
   const left = $derived(codeLeftMs(shownAt, now));
-  const phoneCode = $derived(showing === Who.Phone && stage === PhoneStage.Code ? (pairing?.link ?? null) : null);
-  const shownLink = $derived(showing === Who.Phone ? phoneCode : live ? (share?.url ?? null) : null);
+  const phoneCode = $derived(page === Page.Phone && stage === PhoneStage.Code ? (pairing?.link ?? null) : null);
+  const shownLink = $derived(page === Page.Phone ? phoneCode : live ? (share?.url ?? null) : null);
   const qr = $derived(shownLink ? qrOf(shownLink) : null);
   const paired = $derived(baseline !== null && phones.length > baseline);
-  const connected = $derived(connectedLine(live ? (share?.visitors.length ?? 0) : 0, phones.filter((phone) => seenLine(phone.lastUsedAt, now).live).length));
+  const here = $derived(live ? (share?.visitors ?? []) : []);
+  const activeTeam = $derived(teams.find((one) => one.active) ?? teams[0] ?? null);
   const rows = $derived(invitedRows(invited));
   const parsed = $derived(parseEmails(emails));
   const canSend = $derived(canInvite && right !== null && parsed.valid.length > 0 && parsed.invalid.length === 0);
-  const systemShare = $derived(Boolean(inApp) || (typeof navigator !== 'undefined' && typeof navigator.share === 'function'));
 
   $effect(() => {
     const check = () => (sheet = sheetOf(window.innerWidth));
@@ -122,7 +129,7 @@
   });
 
   $effect(() => {
-    if (open && showing === Who.Phone && phoneCode && !paired && codeExpired(left) && !renewed) {
+    if (open && page === Page.Phone && phoneCode && !paired && codeExpired(left) && !renewed) {
       renewed = true;
       onpair();
     }
@@ -130,16 +137,22 @@
 
   $effect(() => {
     if (!open) {
+      page = Page.Main;
+      removing = null;
+      inviting = false;
       baseline = null;
       confirming = false;
 
       return;
     }
 
-    untrack(() => {
-      onshow();
-      pairing && onpair();
-    });
+    untrack(() => onshow());
+  });
+
+  $effect(() => {
+    if (open && page === Page.Phone) {
+      untrack(() => pairing && onpair());
+    }
   });
 
   async function copyLink() {
@@ -149,20 +162,6 @@
 
     await navigator.clipboard?.writeText(share.url);
     flash.fire();
-  }
-
-  async function systemSend() {
-    const url = share?.url;
-    if (!url) {
-      return;
-    }
-
-    if (inApp) {
-      inApp.share(url);
-      return;
-    }
-
-    await navigator.share({ url }).catch(() => undefined);
   }
 
   async function turnOn() {
@@ -181,15 +180,6 @@
     await onstop().finally(() => (busy = false));
   }
 
-  function flip() {
-    if (gate === Switch.On) {
-      void turnOff();
-      return;
-    }
-
-    void turnOn();
-  }
-
   function send() {
     if (!canSend || right === null) {
       return;
@@ -199,6 +189,15 @@
     emails = '';
   }
 
+  function choose(person: { userId: string; role: VisitorRole }, value: string) {
+    if (value === REMOVE_CHOICE) {
+      onkick(person.userId);
+      return;
+    }
+
+    onrole(person.userId, visitorRoleOf(value as Right));
+  }
+
   let panelEl = $state<HTMLElement | null>(null);
 
   $effect(() => {
@@ -206,7 +205,7 @@
       return;
     }
 
-    return holdOpen({ close: () => (open = false), inside: () => panelEl, ignore: () => [anchor] });
+    return holdOpen({ close: () => (open = false), back: () => page !== Page.Main && ((page = Page.Main), true), inside: () => panelEl, ignore: () => [anchor] });
   });
 </script>
 
@@ -214,126 +213,169 @@
   {#if look === ShareLook.Icon}<Share2 size={16} />{:else if look === ShareLook.Round}<ShareUp size={22} />{:else}Share{/if}
 </button>
 
+{#snippet back(title: string)}
+  <header class="head">
+    <button type="button" class="back" aria-label="Back" data-testid="share-back" onclick={() => (page = Page.Main)}><ArrowLeft size={18} /></button>
+    <h2>{title}</h2>
+  </header>
+{/snippet}
+
+{#snippet go(id: string, label: string, target: Page, hint: string)}
+  <button type="button" class="row" data-testid={id} onclick={() => (page = target)}><span>{label}</span><span class="hint">{hint}</span><ChevronRight size={18} /></button>
+{/snippet}
+
 {#if open}
   <div use:portal class="share-layer" class:sheet data-testid="share-panel-layer">
     <button type="button" class="scrim" aria-label="Close" tabindex="-1" onclick={() => (open = false)}></button>
-    <div class="share-panel" role="dialog" aria-label="Share" data-testid="share-panel" bind:this={panelEl}>
+    <div class="share-panel" class:compact={page === Page.Main && live} role="dialog" aria-label="Share" data-testid="share-panel" bind:this={panelEl}>
       <button type="button" class="close" aria-label="Close" data-testid="share-close" onclick={() => (open = false)}><X size={16} /></button>
 
-      {#if sheet && systemShare && live}
-        <button type="button" class="main sheet-first" data-testid="share-native" onclick={systemSend}>share the link</button>
-      {/if}
+      {#if page === Page.Main}
+        <section class="main-page" data-testid="share-main">
+          {#if gate === Switch.Hidden}
+            <h2>share</h2>
+            <p class="line" data-testid="share-unavailable">{SWITCH_WORDS.unavailable}</p>
+          {:else if view.state === PopoverState.SignedOut}
+            <h2>share</h2>
+            <p class="line" data-testid="share-signin-line">{SWITCH_WORDS.signInShare}</p>
+            <button type="button" class="main" data-testid="share-signin" disabled={account === AccountState.Waiting} onclick={onsignin}>{account === AccountState.Waiting ? 'waiting for the browser' : 'sign in'}</button>
+          {:else if live && qr && share?.url}
+            <figure class="qr" data-testid="share-qr" style:--qr="{qrSize}px">
+              <svg viewBox="0 0 {qr.size} {qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path d={qr.path} /></svg>
+            </figure>
+            <button type="button" class="main" data-testid="share-copy" onclick={copyLink}>{copied === CopyState.Copied ? 'copied' : 'copy the link'}</button>
+            <div class="under">
+              <p class="line" data-testid="share-meaning">{SWITCH_WORDS.on}</p>
+              <button type="button" class="quiet" data-testid="share-stop" disabled={busy} onclick={turnOff}>{SWITCH_WORDS.stop}</button>
+            </div>
+          {:else}
+            <h2>share</h2>
+            <p class="line" data-testid="share-meaning">{SWITCH_WORDS.off}</p>
+            {#if confirming && share?.notice}<p class="line warn" data-testid="share-notice">{SWITCH_WORDS.notice}</p>{/if}
+            {#if share?.error}<p class="line warn" data-testid="share-error">{share.error}</p>{/if}
+            <button type="button" class="main" data-testid="share-switch" disabled={busy || gate === Switch.Starting} onclick={turnOn}>{confirming ? SWITCH_WORDS.confirm : SWITCH_WORDS.create}</button>
+          {/if}
 
-      <section class="top">
-        {#if stage !== PhoneStage.Hidden}
-          <div class="seg" role="radiogroup" aria-label="Who is it for" data-testid="share-who">
-            {#each [Who.Phone, Who.Other] as option (option)}
-              <button type="button" role="radio" aria-checked={showing === option} class:on={showing === option} data-testid={`share-who-${option === Who.Phone ? 'phone' : 'other'}`} onclick={() => (who = option)}>{option}</button>
-            {/each}
+          <div class="rows">
+            {#if stage !== PhoneStage.Hidden}{@render go('share-row-phone', 'open on my phone', Page.Phone, '')}{/if}
+            {@render go('share-row-people', 'people', Page.People, String(here.length))}
+            {@render go('share-row-team', 'team', Page.Team, activeTeam?.name ?? '')}
           </div>
-        {/if}
+        </section>
+      {:else if page === Page.Phone}
+        <section class="sub" data-testid="share-phone-page">
+          {@render back('open on my phone')}
+          {#if qr && shownLink}
+            <figure class="qr" data-testid="share-qr" style:--qr="{qrSize}px">
+              <svg viewBox="0 0 {qr.size} {qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path d={qr.path} /></svg>
+            </figure>
+          {:else}
+            <div class="qr off" data-testid="share-qr-off" style:--qr="{qrSize}px"><span>{SWITCH_WORDS.waiting}</span></div>
+          {/if}
 
-        {#if qr && shownLink}
-          <figure class="qr" data-testid="share-qr" style:--qr="{qrSize}px">
-            <svg viewBox="0 0 {qr.size} {qr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code"><path d={qr.path} /></svg>
-          </figure>
-        {:else}
-          <div class="qr off" data-testid="share-qr-off" style:--qr="{qrSize}px"><span>{showing === Who.Phone ? SWITCH_WORDS.waiting : 'no link yet'}</span></div>
-        {/if}
-
-        {#if showing === Who.Phone}
           {#if paired}
-            <p class="line ok" data-testid="share-paired"><Check size={16} />phone connected</p>
+            <p class="line ok center" data-testid="share-paired"><Check size={16} />phone connected</p>
           {:else if stage === PhoneStage.Code}
-            <p class="line" data-testid="share-code-left">works once. new code in <b>{codeClock(left)}</b></p>
+            <p class="line center" data-testid="share-code-left">works once, <b>{codeClock(left)}</b></p>
           {:else if stage === PhoneStage.SignIn}
             <button type="button" class="main" data-testid="share-phone-signin" onclick={onsignin}>sign in</button>
           {:else if stage === PhoneStage.TurnOn}
             <button type="button" class="main" data-testid="share-phone-on" onclick={onpair}>turn on</button>
           {/if}
-        {:else if live && share?.url}
-          <button type="button" class="main" data-testid="share-copy" onclick={copyLink}>{copied === CopyState.Copied ? 'copied' : 'copy the link'}</button>
-          {#if !sheet && systemShare}<button type="button" class="soft" data-testid="share-native" onclick={systemSend}>share</button>{/if}
-        {/if}
-      </section>
+          {#if stage === PhoneStage.TurnOn || stage === PhoneStage.SignIn}<p class="line" data-testid="share-unreachable">{SWITCH_WORDS.unreachable}</p>{/if}
+          {#if stage === PhoneStage.Code}<p class="line" data-testid="share-phone-note">{SWITCH_WORDS.phone}</p>{/if}
 
-      <section class="people" data-testid="share-people">
-        <h3>people</h3>
-
-        {#if view.state === PopoverState.SignedOut}
-          <p class="line" data-testid="share-signin-line">{SWITCH_WORDS.signIn}</p>
-          <button type="button" class="main" data-testid="share-signin" disabled={account === AccountState.Waiting} onclick={onsignin}>{account === AccountState.Waiting ? 'waiting for the browser' : 'sign in'}</button>
-        {:else if canInvite && rights.length > 0}
-          {#if rights.length > 1}
-            <div class="seg" role="radiogroup" aria-label="What they can do" data-testid="share-rights">
-              {#each rights as option (option)}
-                <button type="button" role="radio" aria-checked={right === option} class:on={right === option} data-testid={`share-right-${option === Right.Edit ? 'edit' : 'look'}`} onclick={() => (chosen = option)}>{option}</button>
-              {/each}
-            </div>
+          <h3>your devices</h3>
+          <ul class="list" data-testid="share-devices">
+            {#each phones as phone (phone.id)}
+              {@const seen = seenLine(phone.lastUsedAt, now)}
+              <li data-testid="share-phone-row">
+                <PersonFace name={phone.name} />
+                <span class="who">{phone.name}<small>{seen.text}</small></span>
+                {#if removing === phone.id}
+                  <button type="button" class="pill hot" aria-label={`Confirm remove ${phone.name}`} data-testid="share-phone-confirm" onclick={() => ((removing = null), onpairremove(phone.id))}>sure?</button>
+                {:else}
+                  <button type="button" class="pill" aria-label={`Remove ${phone.name}`} data-testid="share-phone-remove" onclick={() => (removing = phone.id)}>remove</button>
+                {/if}
+              </li>
+            {:else}
+              <li class="empty">{SWITCH_WORDS.noDevices}</li>
+            {/each}
+          </ul>
+        </section>
+      {:else if page === Page.People}
+        <section class="sub" data-testid="share-people">
+          {@render back('people')}
+          <ul class="list" data-testid="share-visitors">
+            {#each here as person (person.userId)}
+              <li data-testid="share-person">
+                <PersonFace name={person.name} image={avatarUrlOf(person.avatar)} />
+                <span class="who">{person.name}{person.guest ? ' (guest)' : ''}</span>
+                <select class="menu" aria-label={`Right of ${person.name}`} data-testid="share-role" value={rightOf(person.role)} onchange={(event) => choose(person, event.currentTarget.value)}>
+                  <option value={rightOf(person.role)}>{rightOf(person.role)}</option>
+                  {#if !isGuest(person.userId)}<option value={otherRight(rightOf(person.role))}>{otherRight(rightOf(person.role))}</option>{/if}
+                  <option value={REMOVE_CHOICE}>{REMOVE_CHOICE}</option>
+                </select>
+              </li>
+            {:else}
+              <li class="empty" data-testid="share-nobody">{SWITCH_WORDS.nobody}</li>
+            {/each}
+          </ul>
+        </section>
+      {:else}
+        <section class="sub" data-testid="share-team-page">
+          {@render back('team')}
+          {#if activeTeam}
+            <p class="line"><b data-testid="share-team-name">{activeTeam.name}</b>, your role: {activeTeam.role}</p>
           {:else}
-            <p class="line" data-testid="share-rights">{rights[0]}</p>
+            <p class="line" data-testid="share-team-none">{SWITCH_WORDS.noTeam}</p>
           {/if}
-          <div class="invite">
-            <input type="text" bind:value={emails} placeholder="emails, comma or space" aria-label="Emails" autocomplete="off" spellcheck="false" data-testid="share-emails" onkeydown={(event) => event.key === 'Enter' && send()} />
-            <button type="button" class="main small" disabled={!canSend} data-testid="share-invite" onclick={send}>invite</button>
-          </div>
-          <p class="line" data-testid="share-invite-note">invited people join your team with this right</p>
-          {#if parsed.invalid.length}<p class="line warn" data-testid="share-invalid">not an email: {parsed.invalid.join(', ')}</p>{/if}
-        {:else}
-          <p class="line" data-testid="share-no-invite">{SWITCH_WORDS.noInvite}</p>
-        {/if}
 
-        <ul class="list" data-testid="share-visitors">
-          {#each live ? (share?.visitors ?? []) : [] as person (person.userId)}
-            <li data-testid="share-person">
-              <PersonFace name={person.name} image={avatarUrlOf(person.avatar)} />
-              <span class="who">{person.name}{person.guest ? ' (guest)' : ''}</span>
-              {#if isGuest(person.userId)}
-                <span class="right">{rightOf(person.role)}</span>
+          {#if teams.length > 1}
+            <ul class="list">
+              {#each teams as one (one.id)}
+                <li><PersonFace name={one.name} /><span class="who">{one.name}<small>{one.role}</small></span>{#if one.active}<span class="right">current</span>{:else}<button type="button" class="pill" data-testid="share-team-switch" onclick={() => onchooseteam(one.id)}>switch</button>{/if}</li>
+              {/each}
+            </ul>
+          {/if}
+
+          {#if view.state === PopoverState.SignedOut}
+            <p class="line" data-testid="share-team-signin">{SWITCH_WORDS.signIn}</p>
+          {:else if canInvite && rights.length > 0}
+            {#if inviting}
+              {#if rights.length > 1}
+                <div class="seg" role="radiogroup" aria-label="What they can do" data-testid="share-rights">
+                  {#each rights as option (option)}
+                    <button type="button" role="radio" aria-checked={right === option} class:on={right === option} data-testid={`share-right-${option === Right.Edit ? 'edit' : 'look'}`} onclick={() => (chosen = option)}>{option}</button>
+                  {/each}
+                </div>
               {:else}
-                <button type="button" class="pill" data-testid="share-role" aria-label={`${otherRight(rightOf(person.role))} for ${person.name}`} onclick={() => onrole(person.userId, visitorRoleOf(otherRight(rightOf(person.role))))}>{rightOf(person.role)}</button>
+                <p class="line" data-testid="share-rights">{rights[0]}</p>
               {/if}
-              <button type="button" class="pill" aria-label={`Remove ${person.name}`} data-testid="share-kick" onclick={() => onkick(person.userId)}>remove</button>
-            </li>
-          {/each}
-          {#each phones as phone (phone.id)}
-            {@const seen = seenLine(phone.lastUsedAt, now)}
-            <li data-testid="share-phone-row">
-              <PersonFace name={phone.name} />
-              <span class="who">{phone.name}<small>{seen.text}</small></span>
-              <span class="right">owner</span>
-              <button type="button" class="pill" aria-label={`Remove ${phone.name}`} data-testid="share-phone-remove" onclick={() => onpairremove(phone.id)}>remove</button>
-            </li>
-          {/each}
-          {#each rows as row (row.email)}
-            <li data-testid="share-invited" class:fail={!row.ok}>
-              <PersonFace name={row.email} />
-              <span class="who">{row.email}<small>{row.line}</small></span>
-            </li>
-          {/each}
-          {#if !live && phones.length === 0 && rows.length === 0}<li class="empty">{SWITCH_WORDS.nobody}</li>{/if}
-        </ul>
-      </section>
-
-      <section class="state" data-testid="share-state">
-        {#if gate !== Switch.Hidden}
-          <button type="button" role="switch" aria-checked={gate === Switch.On} class="switch" disabled={busy || gate === Switch.Starting} data-testid="share-switch" onclick={flip}>
-            <span class="label">{SWITCH_WORDS.title}</span>
-            <span class="track" class:on={gate === Switch.On}><i></i></span>
-          </button>
-          <p class="line" data-testid="share-meaning">{gate === Switch.On && share ? openedBy(share.visibility) : SWITCH_WORDS.off}</p>
-          {#if showing === Who.Phone && stage === PhoneStage.Code}<p class="line" data-testid="share-phone-note">{SWITCH_WORDS.phone}</p>{/if}
-          {#if confirming && share?.notice}
-            <p class="line warn" data-testid="share-notice">sharing puts your dev server on the internet for the people you invite. every page, asset and file it serves is visible to them</p>
-            <button type="button" class="main" data-testid="share-confirm" onclick={turnOn}>{SWITCH_WORDS.confirm}</button>
+              <div class="invite">
+                <input type="text" bind:value={emails} placeholder="emails, comma or space" aria-label="Emails" autocomplete="off" spellcheck="false" data-testid="share-emails" onkeydown={(event) => event.key === 'Enter' && send()} />
+                <button type="button" class="main small" disabled={!canSend} data-testid="share-invite" onclick={send}>invite</button>
+              </div>
+              <p class="line" data-testid="share-invite-note">{SWITCH_WORDS.teamSees}</p>
+              {#if parsed.invalid.length}<p class="line warn" data-testid="share-invalid">not an email: {parsed.invalid.join(', ')}</p>{/if}
+            {:else}
+              <button type="button" class="main" data-testid="share-invite-open" onclick={() => (inviting = true)}>invite to the team</button>
+            {/if}
+          {:else}
+            <p class="line" data-testid="share-no-invite">{SWITCH_WORDS.noInvite}</p>
           {/if}
-          {#if share?.error}<p class="line warn" data-testid="share-error">{share.error}</p>{/if}
-          {#if connected}<p class="line ok" data-testid="share-connected"><i class="dot"></i>{connected}</p>{/if}
-          {#if gate === Switch.On}<button type="button" class="stop" data-testid="share-stop" disabled={busy} onclick={turnOff}>{SWITCH_WORDS.stop}</button>{/if}
-        {:else}
-          <p class="line" data-testid="share-unavailable">sharing works from the feega extension and from npx feega</p>
-        {/if}
-      </section>
+
+          {#if rows.length}
+            <ul class="list">
+              {#each rows as row (row.email)}
+                <li data-testid="share-invited" class:fail={!row.ok}><PersonFace name={row.email} /><span class="who">{row.email}<small>{row.line}</small></span></li>
+              {/each}
+            </ul>
+          {/if}
+
+          <button type="button" class="row" data-testid="share-team-manage" onclick={onmanageteam}><span>members, plan, billing</span><span class="hint">oh.feega.app</span><ChevronRight size={18} /></button>
+        </section>
+      {/if}
     </div>
   </div>
 {/if}
@@ -384,14 +426,11 @@
     position: absolute;
     top: 52px;
     right: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
     box-sizing: border-box;
-    width: 380px;
+    width: 320px;
     max-height: calc(100vh - 64px);
     overflow-y: auto;
-    padding: 16px;
+    padding: 12px;
     border-radius: 28px;
     background: #1c1c1c;
     box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
@@ -402,14 +441,40 @@
     inset: auto 0 0 0;
     width: auto;
     max-height: 88vh;
-    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
     border-radius: 28px 28px 0 0;
+  }
+
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .main-page {
+    align-items: stretch;
+  }
+
+  h2 {
+    margin: 0;
+    padding: 4px 36px 0 8px;
+    font-size: 20px;
+    font-weight: 500;
+  }
+
+  h3 {
+    margin: 4px 0 0;
+    padding: 0 8px;
+    color: var(--ui-text-3);
+    font-size: 16px;
+    font-weight: 500;
   }
 
   .close {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 10px;
+    right: 10px;
+    z-index: 1;
     display: grid;
     place-items: center;
     width: 32px;
@@ -422,64 +487,45 @@
     cursor: pointer;
   }
 
-  section {
+  .head {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .top {
     align-items: center;
+    gap: 6px;
+    min-height: 40px;
   }
 
-  h3 {
-    margin: 0;
-    color: var(--ui-text-3);
-    font-size: 16px;
-    font-weight: 500;
+  .head h2 {
+    padding: 0;
   }
 
-  .seg {
+  .back {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    gap: 4px;
-    width: 100%;
-    padding: 4px;
-    border-radius: 24px;
-    background: var(--ui-input);
-  }
-
-  .seg button {
-    height: 40px;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
     border: 0;
-    border-radius: 20px;
-    background: none;
-    color: var(--ui-text-2);
-    font: inherit;
-    text-transform: lowercase;
-    cursor: pointer;
-  }
-
-  .seg button.on {
-    background: #2e2e2e;
+    border-radius: 18px;
+    background: var(--ui-input);
     color: var(--ui-text);
+    cursor: pointer;
   }
 
   .qr {
     display: grid;
     place-items: center;
+    align-self: center;
     width: var(--qr);
     height: var(--qr);
     margin: 0;
-    border-radius: 20px;
+    border-radius: 16px;
     background: #fff;
   }
 
   .qr svg {
     display: block;
-    width: calc(var(--qr) - 32px);
-    height: calc(var(--qr) - 32px);
+    width: calc(var(--qr) - 20px);
+    height: calc(var(--qr) - 20px);
     fill: #0a0a0a;
   }
 
@@ -494,14 +540,14 @@
     align-items: center;
     gap: 8px;
     margin: 0;
+    padding: 0 8px;
     color: var(--ui-text-2);
     font-size: 16px;
-    line-height: 1.35;
+    line-height: 1.3;
   }
 
-  .top .line {
+  .center {
     justify-content: center;
-    text-align: center;
   }
 
   .line b {
@@ -517,18 +563,41 @@
     color: #ffb199;
   }
 
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ui-blue);
+  .under {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .under .line {
+    flex: 1;
+    padding-right: 0;
+    font-size: 14px;
+  }
+
+  .quiet {
+    flex: none;
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: 14px;
+    text-transform: lowercase;
+    cursor: pointer;
+  }
+
+  .quiet:hover {
+    color: var(--ui-text);
   }
 
   .main {
-    width: 100%;
-    height: 48px;
+    height: 44px;
     border: 0;
-    border-radius: 24px;
+    border-radius: 22px;
     background: var(--ui-orange);
     color: #fff;
     font: inherit;
@@ -544,29 +613,75 @@
 
   .main.small {
     flex: none;
-    width: auto;
-    padding: 0 20px;
+    padding: 0 18px;
   }
 
-  .soft,
-  .stop {
+  .rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     height: 48px;
+    padding: 0 8px;
     border: 0;
     border-radius: 24px;
-    background: var(--ui-input);
+    background: none;
     color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    text-transform: lowercase;
+    cursor: pointer;
+  }
+
+  .row:hover {
+    background: var(--ui-input);
+  }
+
+  .row span:first-child {
+    flex: 1;
+  }
+
+  .hint {
+    max-width: 120px;
+    overflow: hidden;
+    color: var(--ui-text-3);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row :global(svg) {
+    flex: none;
+    color: var(--ui-text-3);
+  }
+
+  .seg {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 24px;
+    background: var(--ui-input);
+  }
+
+  .seg button {
+    height: 36px;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--ui-text-2);
     font: inherit;
     text-transform: lowercase;
     cursor: pointer;
   }
 
-  .soft {
-    width: 100%;
-  }
-
-  .stop {
-    background: var(--ui-orange);
-    color: #fff;
+  .seg button.on {
+    background: #2e2e2e;
+    color: var(--ui-text);
   }
 
   .invite {
@@ -577,10 +692,10 @@
   input {
     flex: 1;
     min-width: 0;
-    height: 48px;
+    height: 44px;
     padding: 0 16px;
     border: 0;
-    border-radius: 24px;
+    border-radius: 22px;
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
@@ -591,14 +706,14 @@
     color: var(--ui-text-3);
   }
 
-  input:focus-visible {
+  input:focus-visible,
+  .menu:focus-visible {
     outline: 2px solid var(--ui-blue);
   }
 
   .list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -609,9 +724,11 @@
     align-items: center;
     gap: 10px;
     min-height: 48px;
+    padding: 0 4px;
   }
 
   .list li.empty {
+    padding: 0 8px;
     color: var(--ui-text-3);
   }
 
@@ -644,7 +761,8 @@
     color: var(--ui-text-3);
   }
 
-  .pill {
+  .pill,
+  .menu {
     flex: none;
     height: 36px;
     padding: 0 14px;
@@ -657,54 +775,9 @@
     cursor: pointer;
   }
 
-  .pill:hover {
-    background: var(--ui-input-hover);
-  }
-
-  .switch {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 48px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--ui-text);
-    font: inherit;
-    text-transform: lowercase;
-    cursor: pointer;
-  }
-
-  .track {
-    position: relative;
-    width: 52px;
-    height: 30px;
-    border-radius: 15px;
-    background: #3a3a3a;
-    transition: background 0.18s;
-  }
-
-  .track i {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #fff;
-    transition: transform 0.18s;
-  }
-
-  .track.on {
+  .pill.hot {
     background: var(--ui-orange);
-  }
-
-  .track.on i {
-    transform: translateX(22px);
-  }
-
-  .sheet-first {
-    margin-top: 8px;
+    color: #fff;
   }
 
   button:focus-visible {

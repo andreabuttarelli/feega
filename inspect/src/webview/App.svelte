@@ -2307,6 +2307,9 @@ import { canvasSurface } from './canvas-surface';
     canInvite: Boolean(profileView?.canInvite),
     roles: profileView?.roles ?? [],
     invited: teamInvited,
+    teams,
+    onchooseteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }),
+    onmanageteam: () => toHost({ kind: ToHost.ManageTeam }),
     onshow: () => toHost({ kind: ToHost.ShareShow }),
     onpair: () => toHost({ kind: ToHost.PairShow }),
     onpairremove: (id) => toHost({ kind: ToHost.PairRemove, id }),
@@ -6826,7 +6829,7 @@ import { canvasSurface } from './canvas-surface';
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
     {#if pageViewShown}<AddToBoard capture={viewOfPage} testid="page-add-to-board" />{/if}
     {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" aria-label="Play" onclick={() => pageCommand.play++}><Play size={14} /></button>{/if}
-    {@render shareBlock()}
+    {#if !chatLayout}{@render shareBlock()}{/if}
     {@render publishBlock()}
     {#if row.right !== RightPanel.None}<SideToggle side={Side.Right} on={cms ? showPreview : !barClosed && !barYields && !barIdle} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} testid="bar-toggle" onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} />{/if}
     </div>
