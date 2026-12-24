@@ -1,3 +1,4 @@
+import type { DesignsAnswer } from '../messages';
 import type { Item } from '@feega/live-edit/design-system';
 import { diffTokens } from '@feega/live-edit/token-import';
 import { DiffAction, Kind, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
@@ -29,6 +30,9 @@ export type FigmaApi = {
   connect: () => Promise<{ redirectUrl: string }>;
   tokens: (file: string) => Promise<ImportedTokens>;
   components?: (file: string) => Promise<ImportedComponents>;
+  files?: (project: string) => Promise<{ files: NonNullable<DesignsAnswer['files']> }>;
+  file?: (file: string) => Promise<NonNullable<DesignsAnswer['detail']>>;
+  pictures?: (file: string, ids: string[]) => Promise<{ pictures: NonNullable<DesignsAnswer['pictures']> }>;
 };
 
 export type ComponentsDeps = { project: () => Promise<ProjectView | null>; stored: () => Promise<Links>; download: Download };

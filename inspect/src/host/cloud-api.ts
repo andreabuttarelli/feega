@@ -160,7 +160,10 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     status: () => call<FigmaStatus>(Verb.Get, '/figma'),
     connect: () => call<{ redirectUrl: string }>(Verb.Post, '/figma', {}),
     tokens: (file) => call<ImportedTokens>(Verb.Post, '/figma/tokens', { file }),
-    components: (file) => call<ImportedComponents>(Verb.Post, '/figma/components', { file })
+    components: (file) => call<ImportedComponents>(Verb.Post, '/figma/components', { file }),
+    files: (project) => call(Verb.Get, `/figma/files?${new URLSearchParams({ project })}`),
+    file: (file) => call(Verb.Get, `/figma/file?${new URLSearchParams({ file })}`),
+    pictures: (file, ids) => call(Verb.Get, `/figma/pictures?${new URLSearchParams({ file, ids: ids.join(',') })}`)
   };
 
   const CARRY_PATH = '/api/v1/carry-on';
