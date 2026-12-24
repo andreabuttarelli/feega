@@ -43,6 +43,8 @@ const PLAY_DISPATCH = `if let at = args.firstIndex(of: "--play"), at + 1 < args.
 
 `;
 
+const FAST_RESULTS = ['[.volatileResults]', '[.volatileResults, .fastResults]'];
+
 const patches = [
   ['let live = localeId != "-"', 'let live = localeId != "-"\nvar playTimer: DispatchSourceTimer?'],
   ['  engine.stop()\n  engine.inputNode.removeTap(onBus: 0)', '  if playTimer == nil {\n    engine.stop()\n    engine.inputNode.removeTap(onBus: 0)\n  }\n  playTimer?.cancel()'],
@@ -50,8 +52,8 @@ const patches = [
   ['switch AVCaptureDevice.authorizationStatus(for: .audio) {', `${PLAY_DISPATCH}switch AVCaptureDevice.authorizationStatus(for: .audio) {`]
 ];
 
-export function playSourceOf(swift) {
-  return patches.reduce((source, [from, to]) => {
+export function playSourceOf(swift, fast = false) {
+  return [...patches, ...(fast ? [FAST_RESULTS] : [])].reduce((source, [from, to]) => {
     if (!source.includes(from)) {
       throw new Error(`the helper source changed, patch anchor missing: ${from}`);
     }
@@ -69,7 +71,7 @@ export async function buildPlayHelper(outDir) {
     mkdirSync(outDir, { recursive: true });
     const source = join(outDir, 'dictate-play.swift');
     const binary = join(outDir, 'dictate-play');
-    writeFileSync(source, playSourceOf(DICTATE_SOURCE));
+    writeFileSync(source, playSourceOf(DICTATE_SOURCE, process.env.FEEGA_PLAY_FAST === '1'));
     execFileSync('swiftc', ['-O', source, '-o', binary], { stdio: 'inherit' });
 
     return binary;

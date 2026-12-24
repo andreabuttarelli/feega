@@ -41,7 +41,7 @@ describe('telling a voice from the room', () => {
   });
 
   it('a loud room stops counting as speech once it settles', () => {
-    const last = feed(run(0.15, 60));
+    const last = feed(run(0.15, 160));
 
     expect(last.speaking).toBe(false);
   });
@@ -54,6 +54,16 @@ describe('telling a voice from the room', () => {
 
   it('a voice only twice as loud as a noisy room is still speech', () => {
     expect(feed([...run(0.24, 60), ...run(0.5, 4)]).speaking).toBe(true);
+  });
+
+  it('learns a loud room from its first second', () => {
+    expect(feed([...run(0.24, 12), ...run(0.24, 3)]).speaking).toBe(false);
+  });
+
+  it('a long stretch of speech does not raise the bar over a noisy room', () => {
+    const talking = Array.from({ length: 30 }, (_, index) => (index % 2 ? 0.3 : 0.5));
+
+    expect(feed([...run(0.24, 60), ...talking, 0.5]).speaking).toBe(true);
   });
 
   it('a room that gets louder slowly is not speech', () => {
