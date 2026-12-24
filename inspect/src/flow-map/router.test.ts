@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { routeLines, type Card, type Pt, type RouteLine } from './router';
+import { ENTRY_DROP, routeLines, type Card, type Pt, type RouteLine } from './router';
 
 const CARD_W = 425;
 
@@ -71,15 +71,17 @@ describe('routeLines', () => {
     }
   });
 
-  it('ends on the edge of the target card', () => {
-    const { cards, lines } = randomMap(7);
-    const routes = routeLines(cards, lines);
-    for (const line of lines) {
-      const end = routes.get(line.id)!.at(-1)!;
-      const card = cards.find((one) => one.id === line.to)!;
-      const onEdge = Math.abs(end.x - card.x) < 0.5 || Math.abs(end.x - (card.x + card.w)) < 0.5;
+  it('always enters the target at its left edge, a little below its top', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const { cards, lines } = randomMap(seed);
+      const routes = routeLines(cards, lines);
+      for (const line of lines) {
+        const end = routes.get(line.id)!.at(-1)!;
+        const card = cards.find((one) => one.id === line.to)!;
 
-      expect(onEdge && end.y > card.y && end.y < card.y + card.h).toBe(true);
+        expect(end.x).toBe(card.x);
+        expect(end.y).toBe(card.y + ENTRY_DROP);
+      }
     }
   });
 
@@ -89,6 +91,7 @@ describe('routeLines', () => {
 
     expect(points.length).toBeLessThanOrEqual(5);
     expect(points.at(-1)!.x).toBe(cards[1].x);
+    expect(points.at(-1)!.y).toBe(cards[1].y + ENTRY_DROP);
   });
 
   it('gives lines in one lane different slots', () => {

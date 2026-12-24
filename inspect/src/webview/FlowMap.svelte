@@ -36,10 +36,11 @@
   const lit = $derived<Lit | null>(path && path.length > 0 ? litAlong(path, drawnEdges) : entryOn && map ? litFrom(entryOn, drawnEdges) : null);
   const edgeById = $derived(new Map((map?.edges ?? []).map((edge) => [edge.id, edge])));
 
-  type Line = { id: string; ring: Ring; from: string; to: string; d: string; head: string; dot: { x: number; y: number }; count: number };
+  type Line = { id: string; ring: Ring; from: string; to: string; d: string; full: string; stub: string; fadeTo: number; head: string; dot: { x: number; y: number }; count: number };
 
   const HEAD = 9;
   const GROUP_SNAP = 8;
+  const STUB_PX = 24;
 
   function headOf(points: { x: number; y: number }[]): string {
     const end = points[points.length - 1];
@@ -86,7 +87,7 @@
       const dot = { x: ring.x + ring.w, y: ring.y + ring.h / 2 };
       first.set(key, found.length);
       asked.push({ id: key, from: route, to: ring.aim.to!, start: dot });
-      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', head: '', dot, count: 1 });
+      found.push({ id: key, ring, from: route, to: ring.aim.to!, d: '', full: '', stub: '', fadeTo: 0, head: '', dot, count: 1 });
     }
     const cards = [...spots.values()].map((one) => ({ id: one.id, x: one.box.x, y: one.box.y, w: one.box.w, h: one.box.h }));
     const routes = routeLines(cards, asked);
@@ -94,7 +95,13 @@
     return found.map((line) => {
       const points = routes.get(line.id);
 
-      return points ? { ...line, d: roundedPath(points), head: headOf(points) } : line;
+      const card = spots.get(line.from);
+      if (!points || !card) {
+        return line;
+      }
+      const edge = { x: card.box.x + card.box.w, y: points[0].y };
+
+      return { ...line, d: roundedPath([edge, ...points.slice(1)]), full: roundedPath(points), stub: `M ${points[0].x} ${points[0].y} L ${points[0].x + STUB_PX} ${points[0].y}`, fadeTo: points[0].x + STUB_PX, head: headOf(points) };
     });
   });
 
@@ -251,8 +258,14 @@
       <svg class="over" width={map.layout.width} height={map.layout.height}>
         {#each lines as line (line.id)}
           {@const on = line.id === ringOn || (line.ring.aim.edge !== null && lit?.strong.has(line.ring.aim.edge) === true)}
+          <linearGradient id={`fade-${line.id}`} gradientUnits="userSpaceOnUse" x1={line.dot.x} y1="0" x2={line.fadeTo} y2="0"><stop offset="0" stop-color="#2b5cff" stop-opacity="0.9" /><stop offset="1" stop-color="#2b5cff" stop-opacity="0" /></linearGradient>
           <g class:rest={!on}>
-            <path d={line.d} class="blue" />
+            {#if on}
+              <path d={line.full} class="blue" />
+            {:else}
+              <path d={line.stub} class="stubline" stroke={`url(#fade-${line.id})`} />
+              <path d={line.d} class="blue" />
+            {/if}
             <polygon class="head" points={line.head} />
           </g>
           {#if line.count > 1}<text class="times" x={line.dot.x + 8} y={line.dot.y - 8}>×{line.count}</text>{/if}
@@ -380,7 +393,11 @@
     stroke-dasharray: 3 2;
   }
   g.rest {
-    opacity: 0.32;
+    opacity: 0.45;
+  }
+  .stubline {
+    fill: none;
+    stroke-width: 1.4;
   }
   .times {
     fill: #2b5cff;

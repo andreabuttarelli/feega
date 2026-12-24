@@ -4,6 +4,7 @@ export type RouteLine = { id: string; from: string; to: string; start: Pt };
 
 export const LANE_PAD = 24;
 export const SLOT = 6;
+export const ENTRY_DROP = 24;
 const CORNER = 8;
 const FIRST_LANE = -1;
 
@@ -27,8 +28,10 @@ export function routeLines(cards: Card[], lines: RouteLine[]): Map<string, Pt[]>
     return src && dst ? [{ line, src, dst, sc: colOf(src), tc: colOf(dst) }] : [];
   });
 
-  const exitLane = (use: Use) => (use.tc >= use.sc ? use.sc : use.sc - 1);
-  const entryLane = (use: Use) => (use.tc > use.sc ? use.tc - 1 : use.tc);
+  const exitLane = (use: Use) => use.sc;
+  const entryLane = (use: Use) => use.tc - 1;
+  const needsRow = (use: Use) => use.tc <= use.sc || use.tc - use.sc > 1;
+  const spanOf = (use: Use): [number, number] => (use.tc <= use.sc ? [use.tc, use.sc] : [use.sc + 1, use.tc - 1]);
 
   const gaps = (from: number, to: number) => {
     const spans = columns.slice(from, to + 1).flat();
@@ -42,9 +45,8 @@ export function routeLines(cards: Card[], lines: RouteLine[]): Map<string, Pt[]>
   const hyOf = new Map<string, number>();
 
   for (const use of uses) {
-    const lo = Math.min(use.sc, use.tc) + 1;
-    const hi = Math.max(use.sc, use.tc) - 1;
-    if (Math.abs(use.tc - use.sc) > 1) {
+    if (needsRow(use)) {
+      const [lo, hi] = spanOf(use);
       const options = gaps(lo, hi);
       const hy = options.reduce((best, y) => (Math.abs(y - use.line.start.y) < Math.abs(best - use.line.start.y) ? y : best), options[0]);
       hyOf.set(use.line.id, hy);
@@ -71,10 +73,10 @@ export function routeLines(cards: Card[], lines: RouteLine[]): Map<string, Pt[]>
 
   for (const use of uses) {
     const start = use.line.start;
-    const ty = use.dst.y + use.dst.h / 2;
+    const ty = use.dst.y + Math.min(ENTRY_DROP, use.dst.h / 2);
     const out = laneX(exitLane(use), use);
     const into = laneX(entryLane(use), use);
-    const edge = use.tc > use.sc ? use.dst.x : use.dst.x + use.dst.w;
+    const edge = use.dst.x;
     const hy = hyOf.get(use.line.id);
     const points: Pt[] = [start, { x: out, y: start.y }];
 

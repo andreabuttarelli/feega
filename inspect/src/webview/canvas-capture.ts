@@ -56,6 +56,21 @@ const tellFrame = (frame: HTMLIFrameElement, message: object) => {
 
 const tell = (frame: HTMLIFrameElement, state: string) => tellFrame(frame, { type: PAGE_STATE, state });
 
+const WIDTH_SLACK = 1.01;
+
+async function trueWidth(frame: HTMLIFrameElement, job: SnapJob): Promise<void> {
+  const probe = await fullShotOf(frame, { scale: 1, maxHeight: 1, bare: true });
+  const got = 'reason' in probe ? 0 : (probe.snap.geometry?.width ?? 0);
+  if (got <= 0 || job.device.w / got < WIDTH_SLACK) {
+    return;
+  }
+  const ratio = job.device.w / got;
+  frame.style.width = `${job.device.w * ratio}px`;
+  frame.style.height = `${job.device.h * ratio}px`;
+  await calm.rest();
+  await pause(SETTLE_MS);
+}
+
 async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>, painted: Promise<unknown>, appearance: Appearance, native?: NativeSnap): Promise<Snap | null> {
   if (!(await ready)) {
     console.warn(`[feega] Pages canvas: ${job.target} did not finish loading`);
@@ -77,6 +92,7 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
   }
   await calm.rest();
   await calm.rest();
+  await trueWidth(frame, job);
   const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const browserPicture = Boolean(native) && !job.state;
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, all: job.all, ...(browserPicture ? { bare: true } : {}) });

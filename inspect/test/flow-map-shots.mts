@@ -46,6 +46,17 @@ const html = await (await fetch(panel.url)).text();
 console.log('stamped in served html', (html.match(/data-feega-src=/g) ?? []).length, panel.url);
 const crops = await page.evaluate(() => [...document.querySelectorAll('[data-testid="map-screen"]')].map((node) => `${node.getAttribute('data-route')}:${node.querySelectorAll('.crop').length}`));
 console.log('crops', crops.join(' '));
+const outside = await page.evaluate(() => {
+  const pictures = [...document.querySelectorAll('[data-testid="map-screen"] img')].map((img) => img.getBoundingClientRect());
+  return [...document.querySelectorAll('svg.over rect.ring')].filter((ring) => {
+    const box = ring.getBoundingClientRect();
+    return !pictures.some((pic) => box.left >= pic.left - 2 && box.right <= pic.right + 2 && box.top >= pic.top - 2 && box.bottom <= pic.bottom + 2);
+  }).length;
+});
+console.log('rings outside their picture', outside);
+if (outside > 0) {
+  process.exitCode = 1;
+}
 console.log('screens', await page.locator('[data-testid="map-screen"]').count(), 'pictures', await page.locator('[data-testid="map-screen"] img').count(), 'rings', await page.locator('svg.over rect.ring').count());
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(SHOTS, 'real-1440.png') });
