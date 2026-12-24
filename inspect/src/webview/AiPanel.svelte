@@ -298,6 +298,13 @@
     return () => clearTimeout(timer);
   });
 
+  $effect(() => {
+    if (fpage !== FeegoPage.Model || model || store.state !== AiState.Idle || !store.agent) {
+      return;
+    }
+    tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
+  });
+
   function retryModels() {
     modelsLate = false;
     store.agent && tohost({ kind: ToHost.AiSwitch, agent: store.agent as never });
