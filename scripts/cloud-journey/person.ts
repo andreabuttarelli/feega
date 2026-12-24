@@ -11,7 +11,6 @@ export type Grant = Record<string, unknown> & { access_token: string };
 export type Cookie = { name: string; value: string; url: string };
 
 const COOKIE_CHUNK = 3180;
-const COOKIE_NAME = 'sb-127-auth-token';
 const PASSWORD = 'journey-pass-123';
 const PERSON_NAME = 'Journey Person';
 const OK = 200;
@@ -60,16 +59,19 @@ export async function signIn(person: Person): Promise<Grant> {
   return asJson(response);
 }
 
-export function cookiesOf(grant: Grant): Cookie[] {
+const cookieNameOf = (supabaseOrigin: string): string => `sb-${new URL(supabaseOrigin).hostname.split('.')[0]}-auth-token`;
+
+export function cookiesOf(grant: Grant, supabaseOrigin: string): Cookie[] {
+  const name = cookieNameOf(supabaseOrigin);
   const value = `base64-${Buffer.from(JSON.stringify(grant)).toString('base64url')}`;
   const url = urlOf(Port.App);
   if (value.length <= COOKIE_CHUNK) {
-    return [{ name: COOKIE_NAME, value, url }];
+    return [{ name, value, url }];
   }
 
   const parts = Math.ceil(value.length / COOKIE_CHUNK);
 
-  return Array.from({ length: parts }, (_, index) => ({ name: `${COOKIE_NAME}.${index}`, value: value.slice(index * COOKIE_CHUNK, (index + 1) * COOKIE_CHUNK), url }));
+  return Array.from({ length: parts }, (_, index) => ({ name: `${name}.${index}`, value: value.slice(index * COOKIE_CHUNK, (index + 1) * COOKIE_CHUNK), url }));
 }
 
 const headerOf = (cookies: Cookie[]): string => cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ');
@@ -78,14 +80,15 @@ export type Api = {
   bearer: (path: string, init?: RequestInit) => Promise<Response>;
   withCookies: (path: string, init?: RequestInit) => Promise<Response>;
   cookies: Cookie[];
+  token: string;
 };
 
-export function apiOf(grant: Grant): Api {
-  const cookies = cookiesOf(grant);
+export function apiOf(grant: Grant, supabaseOrigin: string): Api {
+  const cookies = cookiesOf(grant, supabaseOrigin);
   const call = (headers: Record<string, string>) => (path: string, init: RequestInit = {}) =>
     fetch(`${urlOf(Port.App)}${path}`, { redirect: 'manual', ...init, headers: { 'content-type': 'application/json', origin: urlOf(Port.App), ...headers, ...(init.headers as object) } });
 
-  return { bearer: call({ authorization: `Bearer ${grant.access_token}` }), withCookies: call({ cookie: headerOf(cookies) }), cookies };
+  return { bearer: call({ authorization: `Bearer ${grant.access_token}` }), withCookies: call({ cookie: headerOf(cookies) }), cookies, token: grant.access_token };
 }
 
 export async function startTeam(api: Api): Promise<string> {

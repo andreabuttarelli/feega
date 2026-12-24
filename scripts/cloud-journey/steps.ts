@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { Device, editHeading, editorReady, inEditor, livePage, shot, visit, watchOpening, type Opening } from './browser';
+import { Device, addBoard, editHeading, recolourHeading, editorReady, inEditor, livePage, seenAfter, shot, visit, watchOpening, wordsOfSeen, type Opening } from './browser';
 import { VM_USD_PER_HOUR } from './agent37-world';
 import { boxNamed, exec, runSeconds } from './machines';
 import { sql } from './person';
@@ -56,6 +56,7 @@ export const firstOpen: Step = async (stage) => {
     const opening = await watchOpening(person.page, stage.projectId);
     const problem = barProblem(opening);
     problem && fail(problem);
+    const seen = await seenAfter(person.page, opening.startedMs);
     await editorReady(person.page);
     const heading = await textOfLivePage(stage, person.page);
     heading === ORIGINAL_TEXT || fail(`the live page shows "${heading}", not "${ORIGINAL_TEXT}"`);
@@ -63,7 +64,7 @@ export const firstOpen: Step = async (stage) => {
     ['running', 'warning'].includes(row.state) || fail(`the row says ${row.state}`);
     const box = (await boxNamed(row.providerName)) ?? fail(`no machine ${row.providerName} on Agent37`);
 
-    return { note: `editor in ${opening.seconds.toFixed(0)} s, bar ${opening.bars.length} samples, machine ${box.status}`, shot: await shot(person.page, 'j01-first-open') };
+    return { note: `${wordsOfSeen(seen)}, bar ${opening.bars.length} samples, machine ${box.status}`, shot: await shot(person.page, 'j01-first-open') };
   } finally {
     await person.close();
   }
@@ -77,6 +78,29 @@ export async function sourceHas(stage: Stage, text: string): Promise<boolean> {
 }
 
 const savedRowOf = (projectId: string): string => sql(`select coalesce(last_error,''), state from cloud_saved_work where project_id='${projectId}'`).slice(0, 300);
+
+let colourLanded = false;
+
+const COLOUR_HEX = 'ff3300';
+const COLOUR_RGB = 'rgb(255, 51, 0)';
+const COLOUR_SOURCE = 'ff3300|255, ?51, ?0';
+const BOARD_NAME = 'Journey board';
+const BOARD_NOTE = 'Journey note';
+const BOARD_DIR = '/vercel/app/.feega/boards';
+
+async function sourceMatches(stage: Stage, pattern: string): Promise<boolean> {
+  const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
+  const box = (await boxNamed(row.providerName)) ?? fail('no machine');
+
+  return (await exec(box.id, `grep -rliE '${pattern}' /vercel/app --exclude-dir=node_modules --exclude-dir=.git | head -1`)).stdout.trim() !== '';
+}
+
+async function boardFiles(stage: Stage): Promise<string> {
+  const row = sandboxOf(stage.projectId) ?? fail('no sandbox row');
+  const box = (await boxNamed(row.providerName)) ?? fail('no machine');
+
+  return (await exec(box.id, `cd ${BOARD_DIR} && ls -R . && cat */*.txt`)).stdout;
+}
 
 const autosaveRefs = (stage: Stage): string => {
   const repo = stage.github.repos.get(stage.repo) ?? fail('no fake repo');
@@ -95,10 +119,21 @@ export const editAndSave: Step = async (stage) => {
     onScreen === EDITED_TEXT || fail(`the page shows "${onScreen}" after the edit`);
     (await sourceHas(stage, EDITED_TEXT)) || fail('the edit is on screen but not in the source on the machine');
 
-    const ticks = await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS);
-    autosaveRefs(stage) !== '' || fail(`no saved copy on GitHub after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}`);
+    const problems: string[] = [];
+    const colour = await recolourHeading(person.page, COLOUR_HEX);
+    colourLanded = !colour.held && colour.computed === COLOUR_RGB && (await sourceMatches(stage, COLOUR_SOURCE));
+    colour.held && problems.push(`the colour change shows "Waiting for the host to approve this change" and never reaches the source (page colour ${colour.computed})`);
+    !colour.held && !colourLanded && problems.push(`the colour change did not land: page ${colour.computed}`);
 
-    return { note: `text edited, in the source, saved after ${ticks} reaper ticks. colour and board edits are not automated`, shot: await shot(person.page, 'j02-edit'), complete: false };
+    await addBoard(person.page, BOARD_NAME, BOARD_NOTE);
+    const files = (await boardFiles(stage)) || fail('no board files on the machine');
+    files.includes(BOARD_NOTE) || fail(`the board note is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
+    files.includes('.png') || fail(`the board picture is not in .feega/boards on the machine: ${files.slice(0, 200)}`);
+
+    const ticks = await reapOnProductionSchedule(() => autosaveRefs(stage) !== '', SAVE_TIMEOUT_MS);
+    autosaveRefs(stage) !== '' && problems.length === 0 || fail([...problems, autosaveRefs(stage) === '' ? `no saved copy on GitHub after ${ticks} reaper ticks. saved row: ${savedRowOf(stage.projectId)}` : ''].filter(Boolean).join('; '));
+
+    return { note: `text, colour and board on screen and on the machine, saved on GitHub after ${ticks} reaper ticks`, shot: await shot(person.page, 'j02-edit') };
   } finally {
     await person.close();
   }
@@ -135,13 +170,17 @@ export const reopen: Step = async (stage) => {
   const person = await visit(Device.Desktop, stage.api.cookies);
   try {
     const opening = await watchOpening(person.page, stage.projectId);
+    const seen = await seenAfter(person.page, opening.startedMs);
     await editorReady(person.page);
     const heading = await textOfLivePage(stage, person.page);
     heading === EDITED_TEXT || fail(`after the reopen the page shows "${heading}", the edit is gone`);
     (await sourceHas(stage, EDITED_TEXT)) || fail('the page shows the edit but the source on the machine does not');
     inEditor(person.page) || fail('not in the editor');
+    const colour = await livePage(person.page).locator('h1').first().evaluate((element) => getComputedStyle(element).color);
+    !colourLanded || colour === COLOUR_RGB || fail(`after the reopen the heading is ${colour}, the colour is gone`);
+    (await boardFiles(stage)).includes(BOARD_NOTE) || fail('after the reopen the board note is gone from the machine');
 
-    return { note: `reopened in ${opening.seconds.toFixed(0)} s with the edit there`, shot: await shot(person.page, 'j04-reopen') };
+    return { note: `reopened: ${wordsOfSeen(seen)}, the edit is there`, shot: await shot(person.page, 'j04-reopen') };
   } finally {
     await person.close();
   }

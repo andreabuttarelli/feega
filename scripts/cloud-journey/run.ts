@@ -79,6 +79,7 @@ async function rigUp(templateLetter: string): Promise<Rig> {
     return openTunnel('tunnel-relay', Port.Relay);
   })();
   const appTunnel = await openTunnel('tunnel-app', Port.App);
+  const supabaseTunnel = await openTunnel('tunnel-storage', Port.Storage);
 
   const edges = { relayUrl: `${wssOf(relayTunnel)}/host`, webUrl: appTunnel };
   const worldLog = (line: string) => appendFileSync(logOf('world'), `${new Date().toISOString()} ${line}\n`);
@@ -94,12 +95,12 @@ async function rigUp(templateLetter: string): Promise<Rig> {
     worldLog
   );
 
-  const settings: AppSettings = { orgId: '', archiveOrigin: appTunnel, worldUrl: urlOf(Port.World), templateLetter, extra: {} };
+  const settings: AppSettings = { orgId: '', archiveOrigin: appTunnel, supabaseOrigin: supabaseTunnel, worldUrl: urlOf(Port.World), templateLetter, extra: {} };
   buildApp();
   await startApp(settings);
 
   const person = await createPerson();
-  const api = apiOf(await signIn(person));
+  const api = apiOf(await signIn(person), supabaseTunnel);
   const orgId = await startTeam(api);
   putOnPaidPlan(orgId);
   settings.orgId = orgId;
@@ -124,7 +125,18 @@ async function rigUp(templateLetter: string): Promise<Rig> {
   return { stage, settings, closeWorld: world.close };
 }
 
+const HOLD_MIN = Number(process.env.JOURNEY_HOLD_MIN ?? 0);
+
+const holdIfAsked = async (): Promise<void> => {
+  HOLD_MIN > 0 && console.log(`holding the rig for ${HOLD_MIN} min`);
+  await new Promise((resolve) => setTimeout(resolve, HOLD_MIN * 60_000));
+};
+
 const ONLY = (process.env.JOURNEY_ONLY ?? '').split(',').filter(Boolean).map(Number);
+
+const ORDER = [1, 2, 3, 4, 16, 6, 7, 8, 10, 11, 5, 9, 12, 13, 14, 15];
+
+const inOrder = (): Journey[] => ORDER.map((id) => JOURNEYS.find((journey) => journey.id === id) as Journey);
 
 const selected = (id: number): boolean => ONLY.length === 0 || ONLY.includes(id);
 
@@ -137,25 +149,28 @@ export async function run(templateLetter: string): Promise<number> {
     rig = await rigUp(templateLetter);
     stage = rig.stage;
     console.log(`template ${templateOf(templateLetter)}, repo ${TEST_REPO}, relay build 15/12/2026, tunnels ${stage.appTunnel} ${stage.relayTunnel}`);
-    for (const journey of JOURNEYS) {
+    for (const journey of inOrder()) {
       if (!selected(journey.id)) {
         results.push({ id: journey.id, name: journey.name, verdict: Verdict.NotRun, ms: 0, shot: null, note: 'not selected for this run' });
         continue;
       }
       results.push(await runOne(journey, stage, failures));
-      console.log(`journey ${journey.id}: ${results[results.length - 1].verdict}`);
+      const last = results[results.length - 1];
+      console.log(`journey ${journey.id}: ${last.verdict} ${(last.ms / 1000).toFixed(0)} s :: ${last.note.replace(/\s+/g, ' ')}`);
+      last.verdict === Verdict.Fail && console.log(`FAILURE-LOGS ${journey.id}\n${failures[failures.length - 1]}\nEND-FAILURE-LOGS ${journey.id}`);
     }
   } catch (error) {
     failures.push(`setup: ${messageOf(error)}\n${error instanceof Error ? error.stack : ''}\n${tailOf('app')}\n${LOGS}`);
-    JOURNEYS.slice(results.length).forEach((journey) => results.push({ id: journey.id, name: journey.name, verdict: Verdict.NotRun, ms: 0, shot: null, note: `setup failed: ${messageOf(error).slice(0, 160)}` }));
+    JOURNEYS.filter((journey) => !results.some((done) => done.id === journey.id)).forEach((journey) => results.push({ id: journey.id, name: journey.name, verdict: Verdict.NotRun, ms: 0, shot: null, note: `setup failed: ${messageOf(error).slice(0, 160)}` }));
   } finally {
     const cost = rig ? spentUsd(rig.stage.ledger, Date.now()) : 0;
+    rig && (await holdIfAsked());
     await closeBrowsers();
     await stopApp().catch(() => undefined);
     await stopAll();
     await rig?.closeWorld().catch(() => undefined);
     const removed = await removeAllJourneyBoxes().catch(() => -1);
-    console.log(`\n${tableOf(results, cost, COST_CAP_USD)}\nmachines removed at the end: ${removed}`);
+    console.log(`\n${tableOf([...results].sort((a, b) => a.id - b.id), cost, COST_CAP_USD)}\nmachines removed at the end: ${removed}`);
     failures.forEach((failure) => console.log(`\nFAILURE ${failure}`));
   }
 

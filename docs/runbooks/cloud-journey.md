@@ -1,0 +1,34 @@
+# Cloud journey
+
+A change to Feega Cloud (`src/lib/server/cloud-sandbox/`, `src/routes/api/cloud/`, `npx/`, `relay/`, the editor in `inspect/`, the phone code in `mobile/src/cloud` and `mobile/src/editor`) does not reach production without a green table from this command.
+
+```bash
+JOURNEY_TEMPLATE=h npx vite-node scripts/cloud-journey/index.ts
+```
+
+`JOURNEY_TEMPLATE` is the letter of the template in `feega-base-0-9-1-<letter>`. `JOURNEY_ONLY=1,2,16` runs some journeys. `JOURNEY_HOLD_MIN=30` keeps the rig up after the run, for looking by hand. The exit code is non-zero unless every journey passes. A journey that did not run is never green.
+
+## What it uses
+
+| Piece | Real or fake |
+|---|---|
+| Web app | The production build (`adapter-vercel` output), production flags, on localhost |
+| Database | Local Supabase with every migration, plus `docs/runbooks/agent37-switch-on.sql` |
+| Machines | Real Agent37 machines on the template under test, tagged `feega-journey`, named `fj-`, never `fs-` |
+| Relay | The build production runs (`PRODUCTION_RELAY_COMMIT` in `paths.ts`), not `origin/main` |
+| Tunnels | Three cloudflared quick tunnels (app, relay, Supabase storage), closed at the end |
+| GitHub | Local fake over bare repos, seeded from a small public repo. Writes never leave the machine |
+| Browsers | Playwright Chromium 1440 and WebKit 390 touch |
+| Phone | The real `mobile/src/cloud/open.ts` and `mobile/src/editor/session.ts` |
+
+The `fs-`/`fj-` rename and the tag swap sit in `namespace.ts`: the product reaper stops every `feega-sandbox` machine it does not track, and the owner's machine is one of them.
+
+## Limits
+
+Cost cap 1.50 USD per run, at most 2 machines running at once, both enforced in `agent37-world.ts`. Every machine is removed at the end, also on failure. Telemetry is off (`FEEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`) on the host and the machine.
+
+## Known differences from production
+
+- Production runs the relay build of 15/12/2026 (`988982ce6`). `origin/main` has more (fallback traffic cap, p2p signalling, seal by default, operator signing keys, visitor assets, host attach). Deploying the relay changes what the journeys prove.
+- The repository migrations do not allow `agent37` in `cloud_sandboxes_provider_check`. A database built from them refuses every open. Production has the switch-on SQL applied by hand.
+- GitHub is a fake. Private repositories and write permission are the fake's, not GitHub's.

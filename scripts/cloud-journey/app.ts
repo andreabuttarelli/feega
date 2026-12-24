@@ -10,6 +10,7 @@ import { RELAY_SIGNING_SECRET } from './relay';
 export type AppSettings = {
   orgId: string;
   archiveOrigin: string;
+  supabaseOrigin: string;
   worldUrl: string;
   templateLetter: string;
   extra: Record<string, string | null>;
@@ -45,7 +46,8 @@ export const templateOf = (letter: string): string => `feega-base-0-9-1-${letter
 
 function envOf(settings: AppSettings): Record<string, string> {
   return {
-    PUBLIC_SUPABASE_URL: API_URL,
+    PUBLIC_SUPABASE_URL: settings.supabaseOrigin,
+    JOURNEY_SUPABASE_LOCAL: API_URL,
     PUBLIC_SUPABASE_ANON_KEY: anonKey(),
     SUPABASE_SERVICE_ROLE_KEY: serviceKey(),
     SUPABASE_JWT_SECRET: GOTRUE_JWT_SECRET,

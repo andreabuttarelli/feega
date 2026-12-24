@@ -1,10 +1,15 @@
 const WORLD = process.env.JOURNEY_WORLD_URL;
+const SUPABASE_PUBLIC = process.env.PUBLIC_SUPABASE_URL;
+const SUPABASE_LOCAL = process.env.JOURNEY_SUPABASE_LOCAL;
 const OUTSIDE_HOSTS = new Set(['api.github.com', 'codeload.github.com', 'github.com', 'api.agent37.com', 'sandbox.agent37.app']);
 
 const urlOf = (input) => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
 
 const detourOf = (href) => {
   const url = new URL(href);
+  if (SUPABASE_PUBLIC && SUPABASE_LOCAL && href.startsWith(SUPABASE_PUBLIC)) {
+    return `${SUPABASE_LOCAL}${href.slice(SUPABASE_PUBLIC.length)}`;
+  }
 
   return OUTSIDE_HOSTS.has(url.hostname) ? `${WORLD}/${url.hostname}${url.pathname}${url.search}` : null;
 };

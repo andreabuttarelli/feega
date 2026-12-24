@@ -1,5 +1,5 @@
 import { ArchiveMode, pushCommit } from './github-world';
-import { Device, editorReady, shot, visit, watchOpening, projectPageUrl } from './browser';
+import { Device, editHeading, editorReady, shot, visit, watchOpening, projectPageUrl } from './browser';
 import { templateOf } from './app';
 import { boxNamed, exec, journeyBoxes } from './machines';
 import { backOnPaidPlan, putOnFreePlan, registerProject } from './person';
@@ -11,7 +11,8 @@ import { TEST_BRANCH } from './repo';
 const EDITED_TEXT = 'Journey edit';
 const NEW_FILE = 'journey-note.txt';
 const NEW_FILE_TEXT = 'written by the new commit';
-const OLD_TEMPLATE = 'b';
+const OLD_TEMPLATE = 'g';
+const OLD_MACHINE_EDIT = 'Made on the old machine';
 const FAILED_BOOT_LIMIT_MS = 180_000;
 const SECOND_MS = 1000;
 const ENV_EXAMPLE = '.env.example';
@@ -21,11 +22,12 @@ const PRIVATE_REPO = 'safdarjamal/vite-private-sample';
 
 const repoOf = (stage: Stage) => stage.github.repos.get(stage.repo) ?? fail('no fake repo');
 
-async function openToEditor(stage: Stage, projectId: string = stage.projectId, tag = 'open') {
+async function openToEditor(stage: Stage, projectId: string = stage.projectId, tag = 'open', edit: string | null = null) {
   const person = await visit(Device.Desktop, stage.api.cookies);
   try {
     const opening = await watchOpening(person.page, projectId);
     await editorReady(person.page);
+    edit && (await editHeading(person.page, edit));
     const heading = await textOfLivePage(stage, person.page);
 
     return { heading, seconds: opening.seconds, shot: await shot(person.page, tag) };
@@ -62,7 +64,7 @@ export const olderTemplate: Step = async (stage) => {
   await stopViaProduct(stage);
   await resetProject(stage);
   await stage.restart({ template: OLD_TEMPLATE });
-  const first = await openToEditor(stage, stage.projectId, 'j06-old');
+  const first = await openToEditor(stage, stage.projectId, 'j06-old', OLD_MACHINE_EDIT);
   const oldBox = (await machineOf(stage)) ?? fail('no machine on the old template');
   oldBox.template === templateOf(OLD_TEMPLATE) || fail(`expected a machine on ${templateOf(OLD_TEMPLATE)}, got ${oldBox.template}`);
   await stopViaProduct(stage);
@@ -72,9 +74,10 @@ export const olderTemplate: Step = async (stage) => {
   const boxes = await journeyBoxes();
   const now = (await machineOf(stage)) ?? fail('no machine after the reopen');
   now.template === templateOf(current) || fail(`after the reopen the machine is on ${now.template}, not ${templateOf(current)}`);
+  second.heading === OLD_MACHINE_EDIT || fail(`the work done on the old machine did not come to the new one: the heading is "${second.heading}"`);
   boxes.length === 1 || fail(`${boxes.length} machines after the reopen: ${boxes.map((box) => `${box.name} ${box.status}`).join(', ')}`);
 
-  return { note: `old ${first.seconds.toFixed(0)} s, reopened on ${templateOf(current)} in ${second.seconds.toFixed(0)} s, one machine left, heading "${second.heading}"`, shot: second.shot };
+  return { note: `old ${first.seconds.toFixed(0)} s, reopened on ${templateOf(current)} in ${second.seconds.toFixed(0)} s, one machine left, heading "${second.heading}" carried over`, shot: second.shot };
 };
 
 export const failedBoot: Step = async (stage) => {
@@ -84,7 +87,7 @@ export const failedBoot: Step = async (stage) => {
   try {
     const startedMs = Date.now();
     await person.page.goto(projectPageUrl(stage.projectId));
-    await person.page.getByRole('button', { name: /try again/i }).waitFor({ timeout: FAILED_BOOT_LIMIT_MS });
+    await person.page.getByRole('button', { name: /try again/i }).waitFor({ timeout: FAILED_BOOT_LIMIT_MS }).catch(async () => fail(`no "try again" after ${FAILED_BOOT_LIMIT_MS / SECOND_MS} s, the page says: ${(await person.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 260)}; the row is ${sandboxOf(stage.projectId)?.state}`));
     const seconds = (Date.now() - startedMs) / SECOND_MS;
     const words = (await person.page.locator('body').innerText()).replace(/\s+/g, ' ');
     /could not|did not|failed/i.test(words) || fail(`the failure has no words: ${words.slice(0, 200)}`);

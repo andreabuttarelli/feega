@@ -17,7 +17,8 @@ export enum Port {
   App = 5601,
   Relay = 5602,
   World = 5603,
-  RelayInspector = 5612
+  RelayInspector = 5612,
+  Storage = 59321
 }
 
 export const LOOPBACK = '127.0.0.1';

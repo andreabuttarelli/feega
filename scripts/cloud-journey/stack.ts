@@ -34,13 +34,15 @@ export function up(): void {
 
   run('supabase', ['start', '--workdir', WORKDIR]);
   run('psql', [DATABASE_URL, '-q', '-f', join(ROOT, 'scripts/cloud-journey/stripe-stub.sql')]);
-  run('node', ['scripts/db-migrate.mjs'], { DATABASE_URL });
+  migrate();
 }
+
+const migrate = (): string => run('node', ['scripts/db-migrate.mjs'], { DATABASE_URL });
 
 export const applySwitchOn = (): string => run('psql', [DATABASE_URL, '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(ROOT, SWITCH_ON_SQL)]);
 
 export function ensureDatabase(): void {
-  migrated() || up();
+  migrated() ? migrate() : up();
   applySwitchOn();
 }
 

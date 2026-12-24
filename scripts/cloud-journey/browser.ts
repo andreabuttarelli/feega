@@ -1,4 +1,4 @@
-import { chromium, devices, webkit, type Browser, type BrowserContext, type Page } from 'playwright';
+import { chromium, devices, webkit, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
 import { join } from 'node:path';
 import type { Cookie } from './person';
 import { Port, SHOTS, urlOf } from './paths';
@@ -20,7 +20,7 @@ const SETTLE_MS = 6000;
 
 export type Bar = { at: number; value: number; label: string };
 
-export type Opening = { bars: Bar[]; seconds: number };
+export type Opening = { bars: Bar[]; seconds: number; startedMs: number };
 
 const launched = new Map<Device, Promise<Browser>>();
 
@@ -85,13 +85,42 @@ export async function watchOpening(page: Page, projectId: string): Promise<Openi
     throw new Error(`no editor after ${EDITOR_TIMEOUT_MS / 1000} s, page shows: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 240)}`);
   }
 
-  return { bars, seconds: (Date.now() - startedMs) / 1000 };
+  return { bars, seconds: (Date.now() - startedMs) / 1000, startedMs };
 }
 
 export async function editorReady(page: Page): Promise<void> {
   await page.getByText(LAYERS).first().waitFor({ timeout: EDITOR_TIMEOUT_MS });
   await page.getByRole('button', { name: /not now/i }).click({ timeout: 3000 }).catch(() => undefined);
   await sleep(SETTLE_MS);
+}
+
+const LIVE_TIMEOUT_MS = 60_000;
+const LOADING_POLL_MS = 250;
+
+export type Seen = { editorS: number; liveS: number; loadingS: number };
+
+export const wordsOfSeen = (seen: Seen): string => `editor ${seen.editorS.toFixed(0)} s, page live ${seen.liveS.toFixed(0)} s, loading line shown ${seen.loadingS.toFixed(1)} s`;
+
+export async function seenAfter(page: Page, startedMs: number, ready: Locator = page.getByText(LAYERS).first()): Promise<Seen> {
+  await ready.waitFor({ timeout: EDITOR_TIMEOUT_MS });
+  const editorS = (Date.now() - startedMs) / 1000;
+  const editorAtMs = Date.now();
+  let loadingAtMs: number | null = null;
+  let loadingEndMs: number | null = null;
+  while (Date.now() - editorAtMs < LIVE_TIMEOUT_MS && loadingEndMs === null) {
+    const showing = (await page.getByTestId('preview-loading').count().catch(() => 0)) > 0;
+    showing && loadingAtMs === null && (loadingAtMs = Date.now());
+    !showing && loadingAtMs !== null && (loadingEndMs = Date.now());
+    const frame = livePage(page);
+    const live = frame ? await frame.locator('h1').first().isVisible().catch(() => false) : false;
+    if (live && !showing) {
+      loadingEndMs = loadingEndMs ?? Date.now();
+      return { editorS, liveS: (Date.now() - startedMs) / 1000, loadingS: loadingAtMs === null ? 0 : (loadingEndMs - loadingAtMs) / 1000 };
+    }
+    await sleep(LOADING_POLL_MS);
+  }
+
+  return { editorS, liveS: Number.NaN, loadingS: loadingAtMs === null ? 0 : ((loadingEndMs ?? Date.now()) - loadingAtMs) / 1000 };
 }
 
 export const livePage = (page: Page) => page.frames().filter((frame) => frame !== page.mainFrame() && frame.url().includes(`localhost:${Port.Relay}`))[0];
@@ -108,9 +137,11 @@ export async function skipIntro(page: Page): Promise<void> {
   await page.getByRole('button', { name: /necessary|reject|decline/i }).first().click({ timeout: 1500 }).catch(() => undefined);
 }
 
-export async function editHeading(page: Page, text: string): Promise<void> {
-  const heading = livePage(page).locator('h1').first();
-  const box = await heading.boundingBox({ timeout: 30_000 });
+const EDIT_ATTEMPTS = 3;
+const EDIT_SETTLE_MS = 3000;
+
+async function typeIntoHeading(page: Page, text: string): Promise<void> {
+  const box = await livePage(page).locator('h1').first().boundingBox({ timeout: 30_000 });
   if (!box) {
     throw new Error('the heading of the live page has no box');
   }
@@ -123,4 +154,69 @@ export async function editHeading(page: Page, text: string): Promise<void> {
   await page.keyboard.press('Meta+a');
   await page.keyboard.type(text);
   await page.keyboard.press('Escape');
+  await sleep(EDIT_SETTLE_MS);
+}
+
+export async function editHeading(page: Page, text: string): Promise<void> {
+  for (let attempt = 0; attempt < EDIT_ATTEMPTS; attempt++) {
+    await typeIntoHeading(page, text).catch(() => undefined);
+    const shown = await livePage(page).locator('h1').first().innerText({ timeout: 5000 }).catch(() => '');
+    if (shown === text) {
+      return;
+    }
+    await sleep(EDIT_SETTLE_MS);
+  }
+}
+
+const COLOUR_SETTLE_MS = 3000;
+const WAITING_FOR_HOST = /waiting for the host to approve/i;
+
+export type Recoloured = { computed: string; held: boolean };
+
+export async function recolourHeading(page: Page, hex: string): Promise<Recoloured> {
+  const heading = livePage(page).locator('h1').first();
+  const box = await heading.boundingBox({ timeout: 30_000 });
+  if (!box) {
+    throw new Error('the heading of the live page has no box');
+  }
+
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await sleep(1500);
+  const field = page.getByTestId('right-bar').getByLabel('Fill hex').first();
+  await field.scrollIntoViewIfNeeded();
+  await field.click();
+  await page.keyboard.press('Meta+a');
+  await page.keyboard.type(`#${hex}`);
+  await page.keyboard.press('Enter');
+  await sleep(COLOUR_SETTLE_MS);
+  const apply = page.getByRole('button', { name: /^apply$/i });
+  (await apply.count()) > 0 && (await apply.first().click().catch(() => undefined));
+  await sleep(COLOUR_SETTLE_MS);
+
+  return { computed: await heading.evaluate((element) => getComputedStyle(element).color), held: WAITING_FOR_HOST.test(await page.locator('body').innerText()) };
+}
+
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const BOARD_SETTLE_MS = 2500;
+
+export async function addBoard(page: Page, name: string, note: string): Promise<void> {
+  await page.getByTestId('boards-mode').click();
+  await sleep(1500);
+  await page.getByTestId('board-new').click();
+  await sleep(BOARD_SETTLE_MS);
+  await page.getByTestId('board-rename').fill(name);
+  await page.getByTestId('board-rename').press('Enter');
+  await page.getByTestId('board-add-text').click();
+  await sleep(1500);
+  const editor = page.getByTestId('board-text-edit');
+  (await editor.count()) === 0 && (await page.getByTestId('board-text').first().dblclick());
+  await editor.first().click();
+  await page.keyboard.press('Meta+a');
+  await page.keyboard.type(note);
+  await page.keyboard.press('Escape');
+  await sleep(1500);
+  await page.getByTestId('board-image-input').setInputFiles({ name: 'journey.png', mimeType: 'image/png', buffer: PICTURE });
+  await sleep(BOARD_SETTLE_MS);
+  await page.getByTestId('design-mode').click();
+  await sleep(1000);
 }

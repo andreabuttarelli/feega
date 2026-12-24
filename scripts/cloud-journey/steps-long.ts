@@ -8,6 +8,7 @@ import { sandboxOf, sessionsOf, type Stage, type Step } from './stage';
 import { fail, textOfLivePage } from './steps';
 
 const MINUTE_MS = 60_000;
+const PHONE_EDITOR_MS = 120_000;
 const SECOND_MS = 1000;
 const TOUCH_EVERY_MS = 75_000;
 const TOUCH_SPAN_MS = 12 * MINUTE_MS;
@@ -28,7 +29,7 @@ const bannerIn = async (page: Page): Promise<string | null> => (await wordsOf(pa
 async function openedEditor(stage: Stage, device: Device) {
   const person = await visit(device, stage.api.cookies);
   const opening = await watchOpening(person.page, stage.projectId);
-  await editorReady(person.page);
+  device === Device.Phone ? await person.page.locator('iframe').first().waitFor({ timeout: PHONE_EDITOR_MS }) : await editorReady(person.page);
 
   return { ...person, seconds: opening.seconds };
 }
@@ -125,16 +126,22 @@ export const restartMidOpen: Step = async (stage) => {
       await sleep(SECOND_MS);
     }
     await stage.restart({});
-    await person.page.waitForURL(/\.localhost:/, { timeout: 240_000 }).catch(() => fail(`after the server restart the page never reached the editor: ${sandboxOf(stage.projectId)?.state}`));
+    await person.page.waitForURL(/\.localhost:/, { timeout: 240_000 }).catch(async () => {
+      const words = (await person.page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+      const row = sandboxOf(stage.projectId);
+      fail(`after the server restart the page did not reach the editor in 240 s without the person doing anything. row ${row?.state} ${row ? failedStageOf(stage.projectId) : ''}; page: ${words}`);
+    });
     await editorReady(person.page);
     const boxes = await machineOf(stage);
     boxes || fail('no machine after the restart');
 
-    return { note: `server restarted mid-open, editor reached in ${((Date.now() - startedMs) / SECOND_MS).toFixed(0)} s`, shot: await shot(person.page, 'j11-restart') };
+    return { note: `server restarted mid-open, editor reached by itself ${((Date.now() - startedMs) / SECOND_MS).toFixed(0)} s after the start`, shot: await shot(person.page, 'j11-restart') };
   } finally {
     await person.close();
   }
 };
+
+const failedStageOf = (projectId: string): string => sql(`select coalesce(failed_stage,'') from cloud_sandboxes where project_id='${projectId}'`);
 
 const spentUsd = (projectId: string): number => sessionsOf(projectId).reduce((sum, one) => sum + one.costMicros, 0) / MICROS;
 
