@@ -4,17 +4,20 @@
   import { ROWS, Control, type NumberRow, type Row } from './controls';
   import Field from './Field.svelte';
   import X from '@lucide/svelte/icons/x';
+  import type { Scales } from '@feega/live-edit/theme-scales';
+  import { scaleFor } from './snap';
   import { SHADOWS, choiceLabel, chosenChoice, clearable, eachOf, labelOf, sameShadow, sliderMax, splittable } from './phone-element';
 
   type Props = {
     pick: Pick;
     palette: Palette;
     names: string[];
+    scales?: Scales | null;
     onpreview: (row: Row, value: string) => void;
     onchange: (row: Row, value: string, token?: string) => void;
   };
 
-  let { pick, palette, names, onpreview, onchange }: Props = $props();
+  let { pick, palette, names, scales = null, onpreview, onchange }: Props = $props();
 
   let colourOpen = $state<string | null>(null);
   let split = $state<string[]>([]);
@@ -34,7 +37,7 @@
   {#if row.control === Control.Number}
     <div class="num" data-row={row.name}>
       <div class="line">{@render label(row)}</div>
-      <Field name={row.name} px={numberOf(row)} unit={row.unit} units={row.units} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
+      <Field name={row.name} steps={scaleFor(row.name, scales)} px={numberOf(row)} unit={row.unit} units={row.units} min={row.range.min} max={row.range.max} onpreview={(value) => onpreview(row, value)} onchange={(value) => onchange(row, value)} />
       <input
         class="range"
         type="range"

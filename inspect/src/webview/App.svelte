@@ -210,6 +210,7 @@
   import { boardTitle } from './phone-board';
   import { pickFlow } from './phone-flow';
   import PhoneElement from './PhoneElement.svelte';
+  import { Place as ElementPlace } from './phone-element';
   import CloseButton from './CloseButton.svelte';
   import { CanvasNotice, arrivalOrder, layerOf } from './canvas-stack';
   import NoticesStack from './Notices.svelte';
@@ -1445,6 +1446,17 @@ import { canvasSurface } from './canvas-surface';
   });
 
   const chatLead = $derived(roster.defs.find((def) => def.slug === QUICK_ASK_SLUG) ?? null);
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    const selected = picked !== null && mode === Mode.Design;
+    untrack(() => {
+      selected && column.face === Face.Chat && showFace(Face.Controls);
+      !selected && column.face === Face.Controls && showFace(Face.Chat);
+    });
+  });
   const workMarks = $derived<Mark[]>([
     ...Object.values(treeActivity.latest).flatMap((one) => (one.file ? [{ worker: Doer.Feega, name: 'Feego', what: one.what, file: one.file, at: one.at }] : [])),
     ...changes.flatMap((one) => one.files.map((file) => ({ worker: one.agent ? Doer.Agent : Doer.You, name: one.by ?? '', what: one.agent ? 'editing' : 'you edited', file, at: one.time }))),
@@ -6117,6 +6129,12 @@ import { canvasSurface } from './canvas-surface';
   {#if picked}<Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />{/if}
 {/snippet}
 
+{#snippet elementColumn(above: import('svelte').Snippet)}
+  {#if picked && mode === Mode.Design}
+    <PhoneElement place={ElementPlace.Column} {above} pick={picked} {palette} {editing} {scales} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={closeElementSheet} ondone={finishText} onheight={() => undefined} onlift={() => undefined} asking={phoneAsking} onfont={pickFont} onstructure={structureOnPhone} focusTick={chatFocus} scope={{ label: reachBadge, all: reach === ALL_SIZES, onall: () => (reach = ALL_SIZES), onthis: () => (reach = FOLLOW) }} />
+  {/if}
+{/snippet}
+
 {#snippet changesTab()}
   <div class="changes-tab" data-testid="changes-tab">
     <div class="changes-branch"><BranchMenu bind:open={changesPanel} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} />{#if editView && editView.choice === EditDestination.Worktree}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}</div>
@@ -6266,7 +6284,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout && proposal && !rolesState.asked}<ProposalCard {proposal} onkeep={keepProposal} ondecline={declineProposal} />{/if}
   {#if chatLayout && rolesState.asked}<RoleCard difference={rolesState.asked} onkeep={keepDifference} onfix={fixDifference} />{/if}
   {#if chatLayout && chatLead}
-    <ChatColumn project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+    <ChatColumn controls={elementColumn} project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onwide={toggleWide} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
@@ -6408,7 +6426,7 @@ import { canvasSurface } from './canvas-surface';
       {/if}
       {#if starShown}<StarPrompt onstar={() => closeStar(true)} ondismiss={() => closeStar(false)} />{/if}
 
-      {#if barClosed && picked}
+      {#if barClosed && picked && !chatLayout}
         <button type="button" class="pill" onclick={toggleBar} data-testid="selection-pill">&lt;{picked.tag}&gt; {fileName(picked.source)} · Edit</button>
       {/if}
 
@@ -6516,6 +6534,7 @@ import { canvasSurface } from './canvas-surface';
   {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
 
   {#if !phone}
+  {#if !chatLayout}
   <aside class="right" class:closed={(barClosed || barYields || barIdle) && !resultsOn} inert={isViewOnly(account)} onpointerenter={editPicture.now} onfocusin={editPicture.now} data-testid="right-bar" data-view-only={isViewOnly(account) ? "true" : undefined}>
   <AreaBoundary>
     {#if resultsOn}
@@ -6626,6 +6645,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Root>
   </AreaBoundary>
   </aside>
+  {/if}
   {/if}
   {#if row.centre === Centre.Cms}
     <div class="cms-main" data-testid="cms-main">

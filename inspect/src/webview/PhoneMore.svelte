@@ -5,7 +5,7 @@
   import type { Palette, Pick } from '../messages';
   import type { Row, Section } from './controls';
   import PhoneRows from './PhoneRows.svelte';
-  import { SECTION_TITLE, foldsOf, type Kind } from './phone-element';
+  import { Own, SECTION_TITLE, foldsOf, type Kind } from './phone-element';
   import { roleOf } from './roles';
 
   type Props = {
@@ -19,11 +19,6 @@
   };
 
   let { pick, palette, kind, advanced, onpreview, onchange, onstructure }: Props = $props();
-
-  enum Own {
-    Structure = 'structure',
-    All = 'all'
-  }
 
   const STRUCTURE = [
     { op: StructureOp.Wrap, label: 'put in a box' },

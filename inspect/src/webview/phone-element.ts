@@ -28,6 +28,18 @@ export enum Tile {
   More = 'more'
 }
 
+export enum Own {
+  Structure = 'structure',
+  All = 'all'
+}
+
+export enum Place {
+  Sheet = 'sheet',
+  Column = 'column'
+}
+
+export type Scope = { label: string; all: boolean; onall: () => void; onthis: () => void };
+
 export enum Detent {
   Low = 'low',
   Tall = 'tall',

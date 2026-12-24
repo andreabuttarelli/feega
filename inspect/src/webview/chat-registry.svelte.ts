@@ -1,4 +1,4 @@
-import type { Component, ComponentProps } from 'svelte';
+import type { Component, ComponentProps, Snippet } from 'svelte';
 import type { AgentDef } from '../agents/agent-def';
 import type AiPanel from './AiPanel.svelte';
 import type { ChatState } from './ai-state.svelte';
@@ -26,6 +26,7 @@ export enum Face {
 export type FaceProps = {
   def: AgentDef;
   store: ChatState | null;
+  controls?: Snippet<[Snippet]>;
   shared: Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
 };
 
