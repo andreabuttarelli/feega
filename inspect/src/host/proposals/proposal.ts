@@ -11,7 +11,7 @@ export type ProposedFile = { path: string; content: string; base?: string | null
 
 export type DataProposal = { finding: string; view: string; files: ProposedFile[] };
 
-export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; decidedAt?: string; data?: DataProposal };
+export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; sees?: string; decidedAt?: string; data?: DataProposal };
 
 const NEXT: Record<ProposalState, ProposalState[]> = {
   [ProposalState.Ready]: [ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed],

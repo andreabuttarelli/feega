@@ -1,6 +1,12 @@
 <script lang="ts">
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
+  import Blend from '@lucide/svelte/icons/blend';
+  import Copy from '@lucide/svelte/icons/copy';
+  import LayoutIcon from '@lucide/svelte/icons/layout-grid';
+  import MoreIcon from '@lucide/svelte/icons/ellipsis';
+  import PaintBucket from '@lucide/svelte/icons/paint-bucket';
+  import Trash from '@lucide/svelte/icons/trash-2';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ImageIcon from '@lucide/svelte/icons/image';
   import LinkIcon from '@lucide/svelte/icons/link';
@@ -10,7 +16,9 @@
   import TypeIcon from '@lucide/svelte/icons/type';
   import X from '@lucide/svelte/icons/x';
   import type { Component, Snippet } from 'svelte';
-  import type { Palette, Pick } from '../messages';
+  import { StructureOp } from '@feega/live-edit/structure';
+  import type { FontChoice, Palette, Pick } from '../messages';
+  import FontPicker from './FontPicker.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import { ROWS, Control, type Row } from './controls';
   import PhoneImage from './PhoneImage.svelte';
@@ -21,7 +29,8 @@
   import { sourceText } from './page-bridge';
   import type { PhoneAsking } from './preview-gate';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
-  import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
+  import type { Scales } from '@feega/live-edit/theme-scales';
+  import { Detent, Place, TILE_LABEL, type Scope, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tilesOf } from './phone-element';
 
   type Props = {
     pick: Pick;
@@ -44,9 +53,19 @@
     onheight: (px: number) => void;
     onlift: (bottom: number) => void;
     asking?: PhoneAsking | null;
+    onfont: (font: FontChoice) => void;
+    onstructure: (op: StructureOp) => void;
+    place?: Place;
+    scope?: Scope | null;
+    scales?: Scales | null;
+    focusTick?: number;
+    above?: Snippet;
   };
 
-  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null }: Props = $props();
+  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null, onfont, onstructure, place = Place.Sheet, scope = null, scales = null, focusTick = 0, above }: Props = $props();
+
+  const column = $derived(place === Place.Column);
+  const ALL_CONTROLS = 'all controls';
 
   const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
     [Tile.Text]: TypeIcon,
@@ -54,7 +73,11 @@
     [Tile.Space]: Space,
     [Tile.Corners]: Radius,
     [Tile.Image]: ImageIcon,
-    [Tile.Link]: LinkIcon
+    [Tile.Link]: LinkIcon,
+    [Tile.Background]: PaintBucket,
+    [Tile.Effects]: Blend,
+    [Tile.Layout]: LayoutIcon,
+    [Tile.More]: MoreIcon
   };
 
   const DONE_BAR_PX = 76;
@@ -133,6 +156,9 @@
   };
 
   const pressDown = (e: PointerEvent) => {
+    if (column) {
+      return;
+    }
     const touched = (e.target as HTMLElement).closest<HTMLElement>(CONTINUOUS);
     if (!touched) {
       return;
@@ -205,17 +231,27 @@
     detent = next;
   };
 
-  const tapTile = (tile: Tile) => (open = tile);
+  const tapTile = (tile: Tile) => {
+    if (tile === Tile.More && !column) {
+      detent = Detent.Tall;
+      return;
+    }
+    open = tile;
+  };
+
+  const tilesShown = $derived(detent === Detent.Tall ? tiles.filter((tile) => tile !== Tile.More) : tiles);
+  const FONT_TILE = Tile.Text;
 </script>
 
 {#if editing}
-  <div class="done-bar" style:bottom="{lifted}px" data-testid="phone-done-bar">
+  <div class="done-bar" class:column style:bottom={column ? undefined : `${lifted}px`} data-testid="phone-done-bar">
     <button type="button" class="done" data-testid="phone-done" onclick={ondone}>done</button>
   </div>
 {:else}
   <section
     class="sheet"
-    class:tall={detent === Detent.Tall}
+    class:column
+    class:tall={detent === Detent.Tall && !column}
     class:asked={asking !== null}
     class:peeking
     style:transform={pull > 0 ? `translate3d(0, ${pull}px, 0)` : undefined}
@@ -227,27 +263,44 @@
     data-detent={detent}
     data-peeking={peeking ? '' : undefined}
   >
-    <div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
+    {#if !column}<div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
       <button type="button" class="history" aria-label="Undo" data-testid="phone-undo" disabled={!canUndo} onpointerdown={(e) => e.stopPropagation()} onclick={onundo}><Undo2 size={20} /></button>
-      <span class="grip"></span>
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
-    </div>
+      <span class="grip"></span>
+      <button type="button" class="history" aria-label={`Duplicate this ${nameOf(kind)}`} data-testid="phone-duplicate" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Duplicate)}><Copy size={20} /></button>
+      <button type="button" class="history" aria-label={`Delete this ${nameOf(kind)}`} data-testid="phone-delete" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Delete)}><Trash size={20} /></button>
+    </div>{/if}
 
     <div class="body" role="presentation" onpointerdown={pressDown}>
       <div class="title-row">
         {#if open}
-          <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{TILE_LABEL[open]}</span></button>
-        {:else if pick.ownText}
+          <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{open === Tile.More ? ALL_CONTROLS : TILE_LABEL[open]}</span></button>
+        {:else if pick.ownText && !column}
           <input class="name" type="text" enterkeyhint="done" autocomplete="off" aria-label={`Text of this ${nameOf(kind).toLowerCase()}`} data-testid="phone-text" bind:value={draft} onchange={() => ontext(draft)} />
         {:else}
           <h1 data-testid="phone-element-name">{nameOf(kind)}</h1>
         {/if}
+        {#if column && !open}
+          <button type="button" class="history" aria-label={`Duplicate this ${nameOf(kind)}`} data-testid="phone-duplicate" onclick={() => onstructure(StructureOp.Duplicate)}><Copy size={20} /></button>
+          <button type="button" class="history" aria-label={`Delete this ${nameOf(kind)}`} data-testid="phone-delete" onclick={() => onstructure(StructureOp.Delete)}><Trash size={20} /></button>
+        {/if}
         <button type="button" class="close" aria-label="Close" data-testid="phone-element-close" onclick={onclose}><X size={18} /></button>
       </div>
 
+      {#if column && open === null && pick.ownText}
+        <input class="name text" type="text" enterkeyhint="done" autocomplete="off" aria-label={`Text of this ${nameOf(kind).toLowerCase()}`} data-testid="phone-text" bind:value={draft} onchange={() => ontext(draft)} />
+      {/if}
+
+      {#if column && scope}
+        <div class="scope" role="radiogroup" aria-label="Where the change lands" data-testid="controls-scope">
+          <button type="button" role="radio" aria-checked={scope.all} class:on={scope.all} onclick={scope.onall}>every size</button>
+          <button type="button" role="radio" aria-checked={!scope.all} class:on={!scope.all} onclick={scope.onthis}>{scope.label}</button>
+        </div>
+      {/if}
+
       {#if open === null}
-        <div class="tiles" data-testid="phone-tiles">
-          {#each tiles as tile (tile)}
+        <div class="tiles" style:grid-template-columns={`repeat(${Math.ceil(tiles.length / 2)}, minmax(0, 1fr))`} data-testid="phone-tiles">
+          {#each tilesShown as tile (tile)}
             <button type="button" class="tile" data-testid={`phone-tile-${tile}`} onclick={() => tapTile(tile)}>
               {#if tile === Tile.Colour}
                 <span class="dot" style:background={colourNow || undefined}></span>
@@ -255,7 +308,7 @@
                 {@const Icon = ICONS[tile]}
                 <Icon size={22} />
               {/if}
-              <span>{TILE_LABEL[tile]}</span>
+              <span>{column && tile === Tile.More ? ALL_CONTROLS : TILE_LABEL[tile]}</span>
             </button>
           {/each}
         </div>
@@ -267,20 +320,29 @@
             </div>
           {:else if open === Tile.Image}
             <PhoneImage {pick} {images} {previews} />
+            <PhoneRows {pick} {palette} names={rowsOf(open, kind)} {scales} {onpreview} {onchange} />
           {:else if open === Tile.Link}
             <PhoneLink {pick} />
+          {:else if open === Tile.More}
+            {@render advanced()}
           {:else}
-            <PhoneRows {pick} {palette} names={TILE_ROWS[open]} {onpreview} {onchange} />
+            {#if open === FONT_TILE}<div class="font" data-row="font-family"><span>font</span><FontPicker family={(pick.styles['font-family'] ?? '').split(',')[0].replace(/["']/g, '').trim()} project={palette.fonts} onpick={onfont} /></div>{/if}
+            {#key open}<PhoneRows {pick} {palette} names={rowsOf(open, kind)} {scales} {onpreview} {onchange} />{/key}
           {/if}
         </div>
       {/if}
 
-      {#if detent === Detent.Tall}
-        <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} /></div>
+      {#if detent === Detent.Tall && open === null}
+        <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} {onstructure} /></div>
       {/if}
 
-      <PhoneAsk about={nameOf(kind).toLowerCase()} {onask} />
+      {#if !column}<PhoneAsk about={nameOf(kind).toLowerCase()} {onask} />{/if}
     </div>
+
+    {#if column}
+      {#if above}{@render above()}{/if}
+      <div class="pillbar"><PhoneAsk about={nameOf(kind).toLowerCase()} chip={nameOf(kind)} {focusTick} {onask} /></div>
+    {/if}
 
     {#if asking}
       <div class="asking" role="alertdialog" aria-label="Question about this change" data-testid="phone-asking">
@@ -375,7 +437,25 @@
   }
 
   .history:disabled {
-    visibility: hidden;
+    opacity: 0.3;
+  }
+
+  .font {
+    display: grid;
+    grid-template-columns: 1fr 180px;
+    align-items: center;
+    min-height: 48px;
+    color: var(--ui-text-2);
+    font-size: 16px;
+  }
+
+  .font :global(.font-field) {
+    height: 48px;
+  }
+
+  .font :global(.font-input) {
+    height: 48px;
+    font-size: 16px;
   }
 
   .grip {
@@ -506,8 +586,6 @@
 
   .tiles {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
     gap: 8px;
   }
 
@@ -620,6 +698,81 @@
     font: inherit;
     font-size: 16px;
     font-weight: 500;
+  }
+
+  .sheet.column {
+    position: relative;
+    z-index: auto;
+    flex: 1;
+    max-height: none;
+    border-top: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    animation: none;
+  }
+
+  .sheet.column .grip {
+    visibility: hidden;
+  }
+
+  .sheet.column .body {
+    padding-bottom: 12px;
+  }
+
+  .sheet.column .tile {
+    height: 84px;
+    font-size: 13px;
+  }
+
+  .sheet.column h1 {
+    font-size: 36px;
+  }
+
+  .sheet.column .name.text {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .pillbar {
+    flex: none;
+    padding: 8px 16px 16px;
+  }
+
+  .scope {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .scope button {
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 13.5px;
+  }
+
+  .scope button.on {
+    background: var(--ui-accent);
+    color: #fff;
+  }
+
+  .scope span {
+    color: var(--ui-text-2);
+    font-size: 12.5px;
+  }
+
+  .done-bar.column {
+    position: static;
+    height: auto;
+    border-top: 0;
+    padding: 8px 16px;
   }
 
   @keyframes rise {

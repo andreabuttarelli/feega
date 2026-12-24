@@ -54,7 +54,7 @@ const countWords = (count: number, found: string): string => (ERROR_WORD.test(fo
 const changeLine = (card: DeckCard): string => {
   const preview = card.preview;
   if (preview.kind === CardKind.PageChange) {
-    return `Looks different on ${pageName(preview.route)}.`;
+    return preview.sees ?? `Looks different on ${pageName(preview.route)}.`;
   }
 
   return preview.kind === CardKind.AgentWork ? preview.summary : 'Changes what your visitors read.';

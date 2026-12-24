@@ -6,6 +6,9 @@ type World = {
   images?: Record<string, string> | 'unreadable';
   variables?: 'enterprise-only';
   connected?: boolean;
+  connectedOrgs?: string[];
+  projects?: Record<string, { files: { key: string; name: string; thumbnail_url?: string; last_modified?: string }[] }>;
+  frames?: Record<string, string>;
   limited?: { tool: string; after: number };
 };
 
@@ -63,6 +66,15 @@ export function fakeComposio(world: World) {
       return world.variables === 'enterprise-only' ? failed('403 Forbidden: Enterprise only') : answer({ successful: true, data: VARIABLES });
     }
 
+    if (tool === 'FIGMA_GET_PROJECT_FILES') {
+      const project = world.projects?.[String(args.project_id)];
+
+      return project ? answer({ successful: true, data: project }) : failed('404 not found');
+    }
+    if (tool === 'FIGMA_RENDER_IMAGES_OF_FILE_NODES') {
+      return answer({ successful: true, data: { images: Object.fromEntries(String(args.ids).split(',').map((id) => [id, world.frames?.[id] ?? null])) } });
+    }
+
     return failed(`${tool} is not served by the fake`);
   }
 
@@ -70,7 +82,10 @@ export function fakeComposio(world: World) {
     const { pathname } = new URL(String(input));
     const path = pathname.replace(BASE_PATH, '');
     if (path === '/connected_accounts') {
-      return answer({ items: world.connected === false ? [] : [{ id: 'acc-1', alias: 'Ada' }] });
+      const asked = new URL(String(input)).searchParams.get('user_ids') ?? '';
+      const allowed = world.connected !== false && (world.connectedOrgs === undefined || world.connectedOrgs.includes(asked));
+
+      return answer({ items: allowed ? [{ id: 'acc-1', alias: 'Ada' }] : [] });
     }
     const tool = TOOL_PATH.exec(path)?.[1];
     if (tool) {

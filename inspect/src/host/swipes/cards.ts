@@ -74,7 +74,7 @@ export function fromProposal(proposal: Proposal, shape?: ProposalShape): SwipeCa
     return { ...base(id, CardKind.ContentChange, proposal.agent, proposal.line, why, at, proposal.data.view), preview: { kind: CardKind.ContentChange, entry: proposal.data.view, fields } };
   }
 
-  return { ...base(id, CardKind.PageChange, proposal.agent, proposal.line, why, at, proposal.route), preview: { kind: CardKind.PageChange, route: proposal.route, routes: shape?.routes ?? [proposal.route], files: shape?.files ?? 0 } };
+  return { ...base(id, CardKind.PageChange, proposal.agent, proposal.line, why, at, proposal.route), preview: { kind: CardKind.PageChange, route: proposal.route, routes: shape?.routes ?? [proposal.route], files: shape?.files ?? 0, sees: proposal.sees } };
 }
 
 const pagesOf = (files: string[]) => [...new Set(files.flatMap((file) => routeOfFile(file) ?? []))];

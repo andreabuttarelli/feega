@@ -19,3 +19,7 @@ export function designLinkIn(text: string): DesignLink | null {
 
   return null;
 }
+
+const FIGMA_KEY = /figma\.com\/(?:file|design|board|proto)\/([A-Za-z0-9]+)/;
+
+export const figmaKeyOf = (url: string): string | null => FIGMA_KEY.exec(url)?.[1] ?? null;

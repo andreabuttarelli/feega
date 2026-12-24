@@ -5,14 +5,16 @@
   import ChatHeader from './ChatHeader.svelte';
   import type { Folder } from './who-working';
   import type { ChatState } from './ai-state.svelte';
-  import { FACES, column, type FaceProps } from './chat-registry.svelte';
+  import ChatFace from './ChatFace.svelte';
+  import { Face as Kind, FACES, column, type FaceProps } from './chat-registry.svelte';
   import SwipesOverlay from './swipes/SwipesOverlay.svelte';
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]> };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; account: string; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]> };
 
-  let { def, store, project, folders, account, logo, ...shared }: Props = $props();
+  let { def, store, project, folders, account, logo, controls, ...shared }: Props = $props();
+  const keptChat = $derived(column.face === Kind.Chat || column.face === Kind.Controls);
   const Face = $derived(FACES[column.face]);
   let columnH = $state(0);
   let headH = $state(0);
@@ -22,7 +24,10 @@
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
   <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {account} {logo} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
-  <Face {def} {store} {shared} />
+  {#if keptChat}
+    <div class="pane" hidden={column.face !== Kind.Chat}><ChatFace {def} {store} {shared} /></div>
+  {/if}
+  {#if column.face !== Kind.Chat}<Face {def} {store} {shared} {controls} />{/if}
 </section>
 
 <style>

@@ -7,7 +7,7 @@
   import type { ButtonReport } from '@feega/live-edit/detached-buttons';
   import { DriftScope, type DesignItem, type DriftPlace, type DriftView, type Palette, type Source, type TextDriftView } from '../messages';
   import { groupsOf, placesLabel, Section, tokenEditOf, type TokenChange } from './design-groups';
-  import { HAND_PROMPT, handLabel, shadesOf } from './design-calm';
+  import { HAND_PROMPT, behindOf, handLabel, seeThrough, shadesOf } from './design-calm';
   import PanelMenu from './PanelMenu.svelte';
   import { modeOfTheme, valueIn } from './design-controls';
   import { resolveColour } from './design-colour';
@@ -36,6 +36,7 @@
   let root = $state<HTMLElement>();
   const calm = $derived(!!root?.closest('main.chat-layout'));
   const mode = $derived(modeOfTheme(theme));
+  const behind = $derived(behindOf(items ?? [], mode, (item) => paintOf(item)));
   const previews = tokenPreview({ show: onpreview, release: (name) => onpreview(name, null), settle: onsettle });
 
   $effect(() => {
@@ -156,14 +157,15 @@
                 {@const style = driftFor(drift, shade.item.token)}
                 <div class="cell">
                   <button type="button" class="card" data-testid="design-card" data-id={shade.item.id} data-layout={layout} aria-pressed={shade.item.id === selectedId} onclick={() => select(shade.item.id)}>
-                    <span class="visual"><DesignSample item={shade.item} value={paintOf(shade.item)} height={CARD_SWATCH_PX} /></span>
+                    <span class="visual"><span class="chip" class:dashed={paintOf(shade.item).startsWith('var(')} style="background: {seeThrough(paintOf(shade.item)) ? `linear-gradient(${paintOf(shade.item)},${paintOf(shade.item)}), ${behind}` : paintOf(shade.item)}"></span></span>
                     <span class="text">
-                      <span class="name">{shade.name}</span>
+                      <span class="name">{shade.name}{#if seeThrough(paintOf(shade.item))} <span class="through">see through</span>{/if}</span>
+                      {#if style}<span class="hand">written by hand {style.occurrences.length} times</span>{/if}
                       <span class="value vars" title={shade.tokens.join(', ')}>{shade.tokens.join(' · ')}</span>
                     </span>
                   </button>
                   {#if style}
-                    <button type="button" class="badge" data-testid="drift-badge" data-token={shade.item.token} aria-expanded={openDrift === shade.item.token} onclick={() => (openDrift = openDrift === shade.item.token ? null : shade.item.token!)}>{styleBadge(style)}</button>
+                    <button type="button" class="use" data-testid="drift-badge" data-token={shade.item.token} aria-expanded={openDrift === shade.item.token} onclick={() => (openDrift = openDrift === shade.item.token ? null : shade.item.token!)}>use this one</button>
                   {/if}
                 </div>
               {/each}
@@ -607,6 +609,48 @@
     color: var(--ui-text-2);
     font-size: 15px;
     font-weight: 400;
+  }
+
+  .calm .chip {
+    display: block;
+    width: 100%;
+    height: 64px;
+    border-radius: 12px;
+  }
+
+  .calm .chip.dashed {
+    border: 1px dashed #808080;
+  }
+
+  .calm .through {
+    margin-left: 6px;
+  }
+
+  .calm .through,
+  .calm .hand {
+    color: var(--ui-text-3);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .calm .use {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: none;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: #2a2a2a;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .calm .cell:hover .use,
+  .calm .use:focus-visible {
+    display: block;
   }
 
   .calm .fix {

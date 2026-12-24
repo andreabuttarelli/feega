@@ -1,4 +1,4 @@
-import type { Component, ComponentProps } from 'svelte';
+import type { Component, ComponentProps, Snippet } from 'svelte';
 import type { AgentDef } from '../agents/agent-def';
 import type AiPanel from './AiPanel.svelte';
 import type { ChatState } from './ai-state.svelte';
@@ -6,7 +6,6 @@ import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
 import FlowMapTab from './FlowMapTab.svelte';
-import DesignsTab from './DesignsTab.svelte';
 import Frame from '@lucide/svelte/icons/frame';
 import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
@@ -32,6 +31,7 @@ export enum Face {
 export type FaceProps = {
   def: AgentDef;
   store: ChatState | null;
+  controls?: Snippet<[Snippet]>;
   shared: Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
 };
 
@@ -51,12 +51,12 @@ export const showFace = (face: Face) => {
 export type TabKind = { label: string; icon: Component<{ size?: number }>; mode: SwitchMode | null; view: Component | null };
 
 export const TABS: Record<SideTab, TabKind> = {
-  [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Changes, view: DesignsTab },
+  [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Designs, view: null },
   [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
   [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
-  [SideTab.Data]: { label: 'own views', icon: Database, mode: SwitchMode.Data, view: null },
+  [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
   [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab },
   [SideTab.Components]: { label: 'components', icon: Boxes, mode: SwitchMode.Design, view: null },
