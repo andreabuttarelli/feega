@@ -1,3 +1,4 @@
+import { camera } from './camera-policy.svelte';
 import type { CanvasView, Viewport } from './canvas-view';
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -10,6 +11,7 @@ export const showsAny = (box: Box, { scale, x, y }: CanvasView, { w, h }: Viewpo
 export function placeCameras() {
   let flows: CanvasView | null = null;
   let page: { route: string; view: CanvasView | null } | null = null;
+  const byRoute = new Map<string, CanvasView | null>();
 
   return {
     left(route: string | null, view: CanvasView | null) {
@@ -18,11 +20,16 @@ export function placeCameras() {
         return;
       }
       page = { route, view };
+      byRoute.set(route, view);
     },
 
     entered(route: string | null, from: string | null): CanvasView | null {
       if (route === null) {
         return flows;
+      }
+
+      if (camera.steady) {
+        return byRoute.get(route) ?? null;
       }
 
       return from === null && page?.route === route ? page.view : null;

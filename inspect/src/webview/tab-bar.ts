@@ -4,7 +4,7 @@ export type Tab = { id: string; kind: SideTab; arg: string | null; title: string
 
 export type Entry = { key: string; label: string; hint?: string };
 
-export type Slugs = { pattern: string; examples: { path: string; label: string }[] };
+export type Slugs = { pattern: string; name: string; examples: { path: string; label: string }[] };
 
 export type Saved = { tabs: Tab[]; active: string; closed: Tab[] };
 

@@ -25,10 +25,13 @@
     onmove: (dragged: string, onto: string) => void;
     onopen: (kind: SideTab, entry: Entry | null) => void;
     onslug: (tab: Tab, value: string, typed: boolean) => void;
+    splitId: string | null;
+    cansplit: (tab: Tab) => boolean;
+    onsplit: (id: string) => void;
     onwide: () => void;
   };
 
-  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, onwide }: Props = $props();
+  let { tabs, active, wide, entries, slugs, onselect, onclose, onpin, onduplicate, onothers, onreopen, onmove, onopen, onslug, splitId, cansplit, onsplit, onwide }: Props = $props();
 
   const MIDDLE = 1;
   const KINDS = Object.values(SideTab);
@@ -131,13 +134,15 @@
         class="tab"
         class:on={tab.id === active}
         class:pinned={tab.pinned}
+        class:split={tab.id === splitId}
         role="tab"
         tabindex="0"
         aria-selected={tab.id === active}
-        title={tab.title}
+        title={slug ? `${slug.name}: ${tab.title}` : tab.title}
         data-testid="tab"
         draggable="true"
         ondragstart={() => (dragging = tab.id)}
+        ondragend={() => (dragging = null)}
         ondragover={(event) => event.preventDefault()}
         ondrop={() => dragging && (onmove(dragging, tab.id), (dragging = null))}
         onclick={() => onselect(tab)}
@@ -145,11 +150,15 @@
         oncontextmenu={(event) => contextOf(event, tab.id)}
         onkeydown={(event) => event.key === 'Enter' && onselect(tab)}
       >
-        <Icon size={14} />
-        {#if !tab.pinned}
+        {#if tab.pinned}
+          <span class="lead"><span class="ico"><Icon size={14} /></span></span>
+        {:else}
+          <span class="lead">
+            <span class="ico"><Icon size={14} /></span>
+            <button type="button" class="x" title="close" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>
+          </span>
           <span class="name">{tab.title}</span>
-          {#if slug}<button type="button" class="act on-always" aria-label="Choose the value for {tab.title}" data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
-          <button type="button" class="act" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>
+          {#if slug}<button type="button" class="act arrow" aria-label="Choose the value for {tab.title}" data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
         {/if}
       </div>
     {/each}
@@ -195,10 +204,15 @@
     </div>
   {/if}
 
+  {#if dragging && tabs.find((tab) => tab.id === dragging) && cansplit(tabs.find((tab) => tab.id === dragging)!)}
+    <div class="drop" role="presentation" data-testid="split-drop" ondragover={(event) => event.preventDefault()} ondrop={() => (onsplit(dragging!), (dragging = null))}>open on the right</div>
+  {/if}
+
   {#if context}
     {@const target = tabs.find((tab) => tab.id === context!.id)}
     <div class="menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context">
       <button type="button" class="row" data-testid="ctx-duplicate" onclick={() => (onduplicate(context!.id), close())}>duplicate tab</button>
+      {#if target && cansplit(target)}<button type="button" class="row" data-testid="ctx-split" onclick={() => (onsplit(context!.id), close())}>open on the right</button>{/if}
       <button type="button" class="row" data-testid="ctx-pin" onclick={() => (onpin(context!.id), close())}>{target?.pinned ? 'unpin' : 'pin'}</button>
       <button type="button" class="row" data-testid="ctx-others" onclick={() => (onothers(context!.id), close())}>close others</button>
       <button type="button" class="row" data-testid="ctx-close" onclick={() => (onclose(context!.id), close())}>close</button>
@@ -245,12 +259,14 @@
 
   .tab {
     display: flex;
-    flex: 0 1 200px;
+    position: relative;
+    flex: 0 1 auto;
+    max-width: 240px;
     align-items: center;
     gap: 7px;
     min-width: 56px;
     height: 32px;
-    padding: 0 8px 0 12px;
+    padding: 0 12px;
     border-radius: 16px;
     color: var(--ui-text-2);
     font-size: 14px;
@@ -274,14 +290,14 @@
   }
 
   .name {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .act {
-    display: none;
+    display: grid;
     flex: none;
     place-items: center;
     width: 20px;
@@ -294,9 +310,75 @@
     cursor: pointer;
   }
 
-  .tab:hover .act,
-  .tab.on .on-always {
+  .lead {
+    position: relative;
     display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  .lead::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  .ico,
+  .x {
+    grid-area: 1 / 1;
+    transition: opacity 0.12s;
+  }
+
+  .ico {
+    display: grid;
+  }
+
+  .x {
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #333;
+    color: var(--ui-text);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .tab:hover .x,
+  .tab:focus-visible .x {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tab:hover .ico,
+  .tab:focus-visible .ico {
+    opacity: 0;
+  }
+
+  .tab.split {
+    box-shadow: inset 0 0 0 1px #333;
+  }
+
+  .drop {
+    position: fixed;
+    z-index: 70;
+    top: 64px;
+    right: 12px;
+    bottom: 12px;
+    display: grid;
+    place-items: center;
+    width: 40vw;
+    border-radius: 22px;
+    background: rgb(255 255 255 / 0.06);
+    color: var(--ui-text-2);
+    font-size: 15px;
   }
 
   .act:hover {
