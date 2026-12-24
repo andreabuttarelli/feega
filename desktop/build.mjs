@@ -9,7 +9,8 @@ const CLI = here('../npx/dist/cli.cjs');
 const exists = (path) => access(path).then(() => true, () => false);
 
 if (process.env.FEEGA_REUSE_CLI !== '1' || !(await exists(CLI))) {
-  const { version } = JSON.parse(await readFile(here('package.json'), 'utf8'));
+  const { version: packaged } = JSON.parse(await readFile(here('package.json'), 'utf8'));
+  const version = process.env.FEEGA_BUILD_VERSION || packaged;
   execFileSync(process.execPath, [here('../npx/build.mjs'), `--version=${version}`], { stdio: 'inherit' });
 }
 
