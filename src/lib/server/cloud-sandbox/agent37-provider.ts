@@ -287,7 +287,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
 
     async extend(name, ms) {
       const box = await running(name);
-      const deadline = nowMs() + ms;
+      const deadline = Math.max(deadlineOf(box) ?? 0, nowMs()) + ms;
 
       await patchMetadata(box, { [DEADLINE_KEY]: String(deadline) }, { idle_timeout_seconds: AGENT37_IDLE_SECONDS });
       await exec(box.id, { command: 'true' });
