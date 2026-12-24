@@ -213,7 +213,7 @@
   import PickerPanel from './PickerPanel.svelte';
   import { PickKind, type Placing } from './picker';
   import { AddTab, add, showAdd, strip, toggleStrip, where } from './layers-strip.svelte';
-  import { WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
+  import { AGENT_LABEL, WIDE_SETTLE_MS, WORK_LOG_CAP, WORK_TICK_MS, Doer, foldersOf, labelOfRoute, type Mark, type Touched } from './who-working';
   import { chatWindows } from './chat-windows.svelte';
   import { RailMark } from './chat-window-states';
   import type { Rect } from './window-geometry';
@@ -1942,7 +1942,7 @@ import { canvasSurface } from './canvas-surface';
   });
   const workMarks = $derived<Mark[]>([
     ...Object.values(treeActivity.latest).flatMap((one) => (one.file ? [{ worker: Doer.Feego, name: 'Feego', what: one.what, file: one.file, at: one.at }] : [])),
-    ...changes.flatMap((one) => one.files.map((file) => ({ worker: one.agent ? Doer.Agent : Doer.You, name: one.by ?? '', what: one.agent ? 'editing' : 'you edited', file, at: one.time }))),
+    ...changes.flatMap((one) => one.files.map((file) => ({ worker: one.agent ? Doer.Agent : Doer.You, name: one.by ?? AGENT_LABEL, what: one.agent ? 'editing' : 'you edited', file, at: one.time }))),
     ...remoteMarks
   ]);
   const pageTitles = $derived(titlesOf(siteChecks.reports));
