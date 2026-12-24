@@ -275,6 +275,7 @@
             <input type="text" bind:value={emails} placeholder="emails, separated by comma or space" aria-label="Emails" autocomplete="off" spellcheck="false" data-testid="share-emails" onkeydown={(event) => event.key === 'Enter' && send()} />
             <button type="button" class="main small" disabled={!canSend} data-testid="share-invite" onclick={send}>invite</button>
           </div>
+          <p class="line" data-testid="share-invite-note">invited people join your team with this right</p>
           {#if parsed.invalid.length}<p class="line warn" data-testid="share-invalid">not an email: {parsed.invalid.join(', ')}</p>{/if}
         {:else}
           <p class="line" data-testid="share-no-invite">{SWITCH_WORDS.noInvite}</p>
