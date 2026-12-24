@@ -23,11 +23,12 @@
     title?: string;
     steps?: Step[] | null;
     radius?: boolean;
+    unset?: boolean;
     onchange: (value: string) => void;
     onpreview?: (value: string) => void;
   };
 
-  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, steps = null, radius = false, onchange, onpreview = () => undefined }: Props = $props();
+  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, steps = null, radius = false, unset = false, onchange, onpreview = () => undefined }: Props = $props();
 
   const COARSE = 10;
   const DRAG_PX_PER_STEP = 2;
@@ -66,7 +67,7 @@
     return convert({ value: effective, unit: Unit.Px }, chosen, context).value;
   });
   const fullText = $derived(radius && px !== MIXED && draft === null ? fullRadiusText(px) : null);
-  const text = $derived(fullText ?? (shown === MIXED || isKeyword(chosen) ? '' : String(Number((shown as number).toFixed(DECIMALS)))));
+  const text = $derived(unset && draft === null ? '' : fullText ?? (shown === MIXED || isKeyword(chosen) ? '' : String(Number((shown as number).toFixed(DECIMALS)))));
 
   const snappable = $derived(Boolean(steps?.length) && (!lengthy || chosen === Unit.Px));
   const modeOf = (bypass: boolean) => (bypass || !snappable ? Snap.Off : Snap.On);
@@ -186,7 +187,7 @@
     inputmode="decimal"
     aria-label={name}
     value={editing ? rawText : text}
-    placeholder={px === MIXED ? 'Mixed' : ''}
+    placeholder={px === MIXED ? 'Mixed' : unset ? 'normal' : ''}
     onkeydown={onKey}
     onfocus={(e) => {
       const input = e.currentTarget;

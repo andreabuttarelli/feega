@@ -39,7 +39,7 @@
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
-  import { rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
+  import { rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, selectionFrom, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onLinkState, onWrite, request, toHost } from './host';
@@ -6687,9 +6687,13 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
-  function pickedInCanvas(pick: Pick | null, card: string | null) {
+  function pickedInCanvas(pick: Pick | null, card: string | null, all: Pick[]) {
     card && card !== pickedCard && (reach = homeReach(shell));
     pickedCard = card ?? pickedCard;
+    if (all.length > 1) {
+      void applySelection(selectionFrom(all.map((one) => refOf(one.source, one.instanceIndex))));
+      return;
+    }
     setSingle(pick);
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerNode, Source } from '../messages';
-import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, rowsAbove, siblingsOf, toggle, visibleRows } from './selection';
+import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, rowsAbove, selectionFrom, siblingsOf, toggle, visibleRows } from './selection';
 
 const src = (line: number): Source => ({ file: 'a.svelte', line, col: 1 });
 const ref = (line: number, instance = 0) => refOf(src(line), instance);
@@ -132,5 +132,16 @@ describe('clickOf', () => {
   it('⇧click is a range in Layers and a toggle in the preview', () => {
     expect(clickOf({ ...plain, shiftKey: true }, true, Surface.Layers)).toBe(Click.Range);
     expect(clickOf({ ...plain, shiftKey: true }, true, Surface.Preview)).toBe(Click.Toggle);
+  });
+
+  it('several picks make one selection, in the order they were picked, without repeats', () => {
+    const sel = selectionFrom([ref(2), ref(5), ref(2), ref(3)]);
+
+    expect(lines(sel.refs)).toEqual([2, 5, 3]);
+    expect(sel.anchor).toEqual(ref(3));
+  });
+
+  it('no picks make no selection', () => {
+    expect(selectionFrom([])).toEqual(NONE);
   });
 });

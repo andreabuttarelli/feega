@@ -86,4 +86,25 @@ describe('marks drawn inside the page', () => {
     expect(win.document.querySelector('h1')!.hasAttribute('data-feega-anchor')).toBe(false);
     expect(host().shadowRoot!.textContent).toBe('');
   });
+
+  it('find their element again after the page renders it anew', async () => {
+    const { win, marks, flush } = pageWith();
+    marks.draw(draw());
+    flush();
+    const fresh = win.document.createElement('h1');
+    win.document.querySelector('h1')!.replaceWith(fresh);
+    await Promise.resolve();
+    flush();
+
+    expect(fresh.getAttribute('data-feega-anchor')).not.toBeNull();
+  });
+
+  it('do not ask for another frame because their own host was added', async () => {
+    const { marks, flush, frames } = pageWith();
+    marks.draw(draw());
+    flush();
+    await Promise.resolve();
+
+    expect(frames).toHaveLength(0);
+  });
 });

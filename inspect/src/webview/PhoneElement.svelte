@@ -746,7 +746,7 @@
     position: absolute;
     inset: var(--sheet-top) 0 0;
     flex: none;
-    border-top: 1px solid rgb(255 255 255 / 0.14);
+    border-top: 1px solid rgb(255 255 255 / 0.12);
     border-radius: 16px 16px 0 0;
     background: var(--sh-sheet);
     box-shadow: 0 -10px 30px rgb(0 0 0 / 0.45);
@@ -815,8 +815,9 @@
     text-transform: capitalize;
   }
 
-  .sheet.paneled .name.text {
-    width: auto;
+  .sheet.column.paneled .name.text {
+    box-sizing: border-box;
+    width: calc(100% - 24px);
     margin: 0 12px 8px;
     font-size: var(--sh-t13);
   }
@@ -833,6 +834,14 @@
     overscroll-behavior: contain;
     border-top: 1px solid var(--ui-divider);
     font-size: var(--sh-t12);
+  }
+
+  .panel {
+    --ui-input: var(--sh-panel);
+  }
+
+  .sheet.column.paneled .name.text {
+    background: var(--sh-panel);
   }
 
   .panel :global(.sides.quad) {

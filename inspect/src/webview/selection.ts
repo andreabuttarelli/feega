@@ -18,6 +18,8 @@ export const contains = (sel: Selection, ref: Ref) => sel.refs.some((r) => keyOf
 
 export const only = (ref: Ref): Selection => ({ refs: [ref], anchor: ref });
 
+export const selectionFrom = (refs: Ref[]): Selection => refs.reduce((sel, ref) => (contains(sel, ref) ? sel : toggle(sel, ref)), NONE);
+
 export function toggle(sel: Selection, ref: Ref): Selection {
   if (!contains(sel, ref)) {
     return { refs: [...sel.refs, ref], anchor: ref };

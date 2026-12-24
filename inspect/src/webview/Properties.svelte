@@ -37,6 +37,7 @@
   import { saveClosed, savedClosed } from './controls-bar';
   import { MULTI_SECTIONS, sharedValue } from './multi-props';
   import { commitTyped, paintOf } from './colour';
+  import { isNormal } from './normal-value';
   import { FillScope, colourTitle, fillTitle } from './fill-titles';
   import Field from './Field.svelte';
   import type { Scales } from '@feega/live-edit/theme-scales';
@@ -276,7 +277,7 @@
 
 {#snippet field(r: NumberRow, prefix = r.label, iconSvg = '', compact = false, twin: NumberRow | null = null)}
   {#snippet glyph()}<Icon svg={iconSvg} />{/snippet}
-  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : r.name === 'width' || r.name === 'height' ? (pick.styles[`${r.name}-mode`] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} start={DEFAULT_UNITS[r.name] ?? null} context={fieldContext(r.name)} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
+  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : r.name === 'width' || r.name === 'height' ? (pick.styles[`${r.name}-mode`] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} unset={isNormal(r.name, pick.styles)} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} start={DEFAULT_UNITS[r.name] ?? null} context={fieldContext(r.name)} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
 {/snippet}
 
 {#snippet segmented(r: Row, options: { value: string; label: string; icon: IconComponent }[])}
