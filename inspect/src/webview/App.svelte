@@ -157,6 +157,7 @@
   import WorkTabs from './WorkTabs.svelte';
   import SideRail from './SideRail.svelte';
   import LogoMenu from './LogoMenu.svelte';
+  import { teamMenuOf } from './team-view';
   import { LogoPlace } from './logo-menu';
   import { bridge as deskBridge, desk as deskNow, frameClasses, startDesk } from './desk-state.svelte';
   import { DeskAct } from './project-menu';
@@ -6887,7 +6888,7 @@ import { canvasSurface } from './canvas-surface';
   <ConnectorsButton />
 </ModeRail></AreaBoundary>{/if}
 {#if chatLayout && deskNow.state?.updateReady}<button type="button" class="desk-update" data-testid="desk-update" onclick={() => deskBridge?.act(DeskAct.InstallUpdate)}>update ready, restart</button>{/if}
-{#if railOn}<AreaBoundary><SideRail projects={deskNow.state?.projects ?? []} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} onact={(act, key) => deskBridge?.act(act, key)} onaccount={() => desktopShell?.openSettings()} logo={logoBlock} /></AreaBoundary>{/if}
+{#if railOn}<AreaBoundary><SideRail projects={deskNow.state?.projects ?? []} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} onsignin={() => accountAction(ToHost.SignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={manageTeam} logo={logoBlock} /></AreaBoundary>{/if}
 <div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.left}px" aria-hidden="true"></div>
 <main bind:clientWidth={viewW} class:phone data-sheet={sheetOn ?? 'closed'} style={`${columnsVars}--row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:chat-layout={chatLayout} class:controls-face={chatLayout && column.face === Face.Controls} class:side-open={sidebarOpen} class:bar-open={chatBarOpen} data-side={chatLayout ? sideTab : undefined} class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   {#if !phone}

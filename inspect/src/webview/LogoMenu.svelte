@@ -127,7 +127,7 @@
       <div class="fm-group">
         <button type="button" class="fm-row" role="menuitem" data-testid="open-settings" onclick={() => (onsettings ? run(onsettings) : show(LogoPage.Settings))}><Settings size={20} /><span class="fm-name">settings</span>{#if !onsettings}<ChevronRight size={16} />{/if}</button>
         {#if updates}<button type="button" class="fm-row" role="menuitem" data-testid="menu-updates" onclick={() => run(updates.act)}><RefreshCw size={20} /><span class="fm-name">updates</span><span class="fm-value">{updatesValue}</span></button>{/if}
-        <button type="button" class="fm-row" role="menuitem" data-testid="menu-account" onclick={() => show(LogoPage.Account)}><CircleUser size={20} /><span class="fm-name">account</span><span class="fm-value">{accountValue}</span><ChevronRight size={16} /></button>
+{#if place === LogoPlace.Header}<button type="button" class="fm-row" role="menuitem" data-testid="menu-account" onclick={() => show(LogoPage.Account)}><CircleUser size={20} /><span class="fm-name">account</span><span class="fm-value">{accountValue}</span><ChevronRight size={16} /></button>{/if}
         <button type="button" class="fm-row" role="menuitem" data-testid="menu-plan" onclick={() => run(() => onlink(PLAN_URL))}><CreditCard size={20} /><span class="fm-name">plan</span></button>
       </div>
       <div class="fm-group">

@@ -10,8 +10,11 @@
   type Props = {
     projects: MenuProject[];
     account: string | null;
+    team: string | null;
     onact: (act: DeskAct, key?: string) => void;
-    onaccount: () => void;
+    onsignin: () => void;
+    onsignout: () => void;
+    oninvite: () => void;
     logo: Snippet<[LogoPlace]>;
   };
 
@@ -21,9 +24,10 @@
     { act: DeskAct.ShowFolder, label: 'show the folder' }
   ];
 
-  let { projects, account, onact, onaccount, logo }: Props = $props();
+  let { projects, account, team, onact, onsignin, onsignout, oninvite, logo }: Props = $props();
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
+  let face = $state(false);
 
   const MANY_FROM = 2;
 
@@ -36,6 +40,11 @@
     menu = { key, x: event.clientX, y: event.clientY };
   }
 
+  function pick(action: () => void) {
+    face = false;
+    action();
+  }
+
   function choose(act: DeskAct) {
     const key = menu?.key;
     menu = null;
@@ -43,7 +52,11 @@
   }
 </script>
 
-<svelte:window onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=tile-menu]') && (menu = null)} onkeydown={(event) => event.key === 'Escape' && (menu = null)} />
+<svelte:window onpointerdown={(event) => {
+  const target = event.target as HTMLElement;
+  menu && !target.closest('[data-testid=tile-menu]') && (menu = null);
+  face && !target.closest('[data-testid=face-panel], [data-testid=rail-account]') && (face = false);
+}} onkeydown={(event) => event.key === 'Escape' && ((menu = null), (face = false))} />
 
 <Tooltip.Provider delayDuration={400}>
   <nav class="rail" aria-label="Projects" data-testid="side-rail">
@@ -63,11 +76,27 @@
         {/if}
       </div>
       <div class="bottom">
-        <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" onclick={onaccount}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
+        <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (face = !face)}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
       </div>
     </div>
   </nav>
 </Tooltip.Provider>
+
+{#if face}
+  <div class="face-panel fmenu" role="menu" data-testid="face-panel">
+    <div class="fm-group">
+      {#if account}
+        <div class="fm-row" data-testid="face-email"><span class="fm-name">{account}</span></div>
+        {#if team}<div class="fm-row" data-testid="face-team"><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
+        <button type="button" class="fm-row" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><span class="fm-name">invite people</span></button>
+        <button type="button" class="fm-row" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><span class="fm-name">sign out</span></button>
+      {:else}
+        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={() => pick(onsignin)}><span class="fm-name">sign in</span></button>
+        <p class="face-note">Feega works without it</p>
+      {/if}
+    </div>
+  </div>
+{/if}
 
 {#if menu}
   <div class="tile-menu fmenu" role="menu" data-testid="tile-menu" style:left="{menu.x}px" style:top="{menu.y}px" style:width="220px">
@@ -215,6 +244,21 @@
     background: #262626;
     font-size: 12px;
     font-weight: 500;
+  }
+
+  .face-panel {
+    position: fixed;
+    z-index: 90;
+    left: 56px;
+    bottom: 12px;
+    width: 280px;
+    margin: 0;
+  }
+
+  .face-note {
+    margin: 4px 14px 10px;
+    color: var(--ui-text-3);
+    font-size: 14px;
   }
 
   .tile-menu {

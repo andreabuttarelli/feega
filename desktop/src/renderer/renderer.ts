@@ -763,7 +763,11 @@ const viewOf = (state: ShellState): View => {
   if (route === Route.Team) {
     return teamView(state);
   }
-  return route === Route.NewProject ? newProjectView(state) : dashboardView(state);
+  if (route === Route.NewProject) {
+    return newProjectView(state);
+  }
+
+  return inChatLayout(state.editor) ? launchView(state, launchPorts) : dashboardView(state);
 };
 
 const renderMain = (state: ShellState) => {
