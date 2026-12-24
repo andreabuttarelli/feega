@@ -60,6 +60,12 @@ if (outside > 0) {
 console.log('screens', await page.locator('[data-testid="map-screen"]').count(), 'pictures', await page.locator('[data-testid="map-screen"] img').count(), 'rings', await page.locator('svg.over rect.ring').count());
 await page.waitForTimeout(1500);
 await page.screenshot({ path: join(SHOTS, 'real-1440.png') });
+await page.locator('[data-testid="map-screen"] .whole').first().click({ position: { x: 200, y: 400 } });
+await page.waitForTimeout(400);
+await page.screenshot({ path: join(SHOTS, 'real-selected.png') });
+console.log('picked', await page.locator('.whole.picked').count(), 'open pill', await page.locator('.pill-open').count());
+await page.keyboard.press('Escape');
+console.log('after esc', await page.locator('.whole.picked').count());
 
 for (let i = 0; i < 2; i++) {
   await page.getByLabel('Zoom out').click();

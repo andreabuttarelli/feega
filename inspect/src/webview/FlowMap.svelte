@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { litAlong, litFrom, type Lit } from '../flow-map/lit';
+  import { Pick, litBy, type Selection } from '../flow-map/selection';
   import { CARD_W, CROP_H } from '../flow-map/layout';
   import { aimsOf } from '../flow-map/aims';
   import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
@@ -106,6 +107,15 @@
   });
 
   let ringOn = $state<string | null>(null);
+  let selected = $state<Selection>({ kind: Pick.None });
+  const chosen = $derived(litBy(selected, lines.map((line) => ({ id: line.id, from: line.from, to: line.to }))));
+  const isDim = (route: string) => chosen !== null && !chosen.pages.has(route);
+  const lineDim = (id: string) => chosen !== null && !chosen.lines.has(id);
+  const pick = (kind: Pick, id: string) => (selected = selected.kind === kind && selected.id === id ? { kind: Pick.None } : { kind, id });
+  const clearPick = () => {
+    selected = { kind: Pick.None };
+    entryOn = null;
+  };
   let ringText = $state<string | null>(null);
   const aimText = (ring: Ring) => (ring.aim.goes === Goes.Stays ? 'stays on this page' : ring.aim.goes === Goes.Anchor ? 'further down on this page' : ring.aim.goes === Goes.Outside ? `leaves the site: ${ring.aim.to}` : `goes to ${ring.aim.to}`);
   const nameOf = (ring: Ring) => ring.way.text ?? ring.way.tag;
@@ -113,7 +123,7 @@
 
   const countOf = (mark: Mark) => (map?.screens ?? []).filter((screen) => screen.marks.includes(mark)).length;
   const withMark = $derived(filter === null ? null : new Set((map?.screens ?? []).filter((screen) => screen.marks.includes(filter!)).map((screen) => screen.route)));
-  const dimmed = (id: string) => (lit !== null && !lit.nodes.has(id)) || (withMark !== null && !withMark.has(id) && !id.startsWith('in:'));
+  const dimmed = (id: string) => isDim(id) || (lit !== null && !lit.nodes.has(id)) || (withMark !== null && !withMark.has(id) && !id.startsWith('in:'));
   const toggle = (mark: Mark) => (filter = filter === mark ? null : mark);
 
   function chips(screen: MapScreen): { text: string; hot: boolean }[] {
@@ -183,17 +193,26 @@
     drag = { ...drag, x: event.clientX, y: event.clientY };
   }
 
-  function up() {
+  function up(event: PointerEvent) {
+    const empty = drag !== null && !drag.moved && !(event.target as Element).closest('.whole, .entry, .dock, .pill-open, rect.ring');
     drag = null;
+    if (empty) {
+      clearPick();
+    }
   }
 
+  const keyed = (event: KeyboardEvent) => event.key === 'Escape' && clearPick();
+
   function pickEntry(id: string) {
+    selected = { kind: Pick.None };
     entryOn = entryOn === id ? null : id;
   }
 
   const fit = () => map && (view = fitView({ x: 0, y: 0, width: map.layout.width, height: map.layout.height }, viewport));
   const step = (factor: number) => (view = zoomAround(view, factor, { x: viewport.w / 2, y: viewport.h / 2 }));
 </script>
+
+<svelte:window onkeydown={keyed} />
 
 <div class="map" bind:this={box} data-testid="flow-map" onwheel={wheel} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} role="application" aria-label="Map of the whole app">
   {#if map && map.note}
@@ -231,7 +250,7 @@
         {#if spot}
           <div class="node" class:dim={dimmed(screen.route)} style:left={`${spot.box.x}px`} style:top={`${spot.box.y}px`} style:width={`${CARD_W}px`} data-testid="map-screen" data-route={screen.route}>
             {#if snaps[screen.route] && !screen.gated}
-              <button class="whole" onclick={() => onopen(screen.route)} ondblclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
+              <button class="whole" class:picked={selected.kind === Pick.Page && selected.id === screen.route} onclick={() => pick(Pick.Page, screen.route)} ondblclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
                 <img src={snaps[screen.route].url} alt="" draggable="false" style:width={`${CARD_W}px`} />
               </button>
             {:else}
@@ -257,9 +276,10 @@
       {/each}
       <svg class="over" width={map.layout.width} height={map.layout.height}>
         {#each lines as line (line.id)}
-          {@const on = line.id === ringOn || (line.ring.aim.edge !== null && lit?.strong.has(line.ring.aim.edge) === true)}
+          {@const on = line.id === ringOn || (chosen !== null && chosen.lines.has(line.id)) || (line.ring.aim.edge !== null && lit?.strong.has(line.ring.aim.edge) === true)}
+          {@const quiet = chosen !== null && !chosen.lines.has(line.id)}
           <linearGradient id={`fade-${line.id}`} gradientUnits="userSpaceOnUse" x1={line.dot.x} y1="0" x2={line.fadeTo} y2="0"><stop offset="0" stop-color="#2b5cff" stop-opacity="0.9" /><stop offset="1" stop-color="#2b5cff" stop-opacity="0" /></linearGradient>
-          <g class:rest={!on}>
+          <g class:rest={!on} class:faint={quiet}>
             {#if on}
               <path d={line.full} class="blue" />
             {:else}
@@ -272,7 +292,7 @@
         {/each}
         {#each rings as { route, ring }, index (`${route}|${index}`)}
           {@const key = `${route}>${ring.aim.to}|${ring.way.src}|${Math.round(ring.way.x / GROUP_SNAP)}`}
-          <rect class="ring" class:stays={ring.aim.goes === Goes.Stays || ring.aim.goes === Goes.Anchor} class:out={ring.aim.goes === Goes.Outside} x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx="2" role="presentation" onpointerenter={() => ((ringOn = key), (ringText = `${nameOf(ring)}: ${aimText(ring)}`))} onpointerleave={() => ((ringOn = null), (ringText = null))} ondblclick={() => onopen(route)} />
+          <rect class="ring" class:faint={chosen !== null && !chosen.lines.has(key) && !(selected.kind === Pick.Page && selected.id === route)} class:stays={ring.aim.goes === Goes.Stays || ring.aim.goes === Goes.Anchor} class:out={ring.aim.goes === Goes.Outside} x={ring.x} y={ring.y} width={ring.w} height={ring.h} rx="2" role="presentation" onpointerenter={() => ((ringOn = key), (ringText = `${nameOf(ring)}: ${aimText(ring)}`))} onpointerleave={() => ((ringOn = null), (ringText = null))} onclick={(event) => (event.stopPropagation(), pick(Pick.Line, key))} ondblclick={() => onopen(route)} />
           {#if ring.aim.goes === Goes.Outside}<text class="times" x={ring.x + ring.w + 3} y={ring.y + 10}>↗</text>{/if}
         {/each}
       </svg>
@@ -286,6 +306,9 @@
       <span class="zoom">{percentOf(view.scale)}</span>
       <button onclick={() => step(1.25)} aria-label="Zoom in">+</button>
     </div>
+    {#if selected.kind === Pick.Page && selected.id}
+      <div class="pill-open"><button onclick={() => onopen(selected.id!)}>open</button></div>
+    {/if}
     {#if ringText || hovered || (path && path.length > 0) || entryOn}
       <p class="caption">{ringText ? ringText : hovered ? edgeText(hovered) : path && path.length > 0 ? 'the recorded path' : 'click the way in again to show everything'}</p>
     {/if}
@@ -391,6 +414,33 @@
   }
   .ring.out {
     stroke-dasharray: 3 2;
+  }
+  .pill-open {
+    position: absolute;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(20, 20, 20, 0.92);
+  }
+  .pill-open button {
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #f2eee6;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  g.faint,
+  .ring.faint {
+    opacity: 0.25;
+  }
+  .whole.picked {
+    outline: 2px solid #2b5cff;
   }
   g.rest {
     opacity: 0.45;
