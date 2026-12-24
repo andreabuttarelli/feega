@@ -7512,7 +7512,7 @@ import { canvasSurface } from './canvas-surface';
   .tab-view {
     position: absolute;
     inset: 0;
-    z-index: 4;
+    z-index: 21;
     overflow: auto;
     background: var(--ui-bg);
   }
