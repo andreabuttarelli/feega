@@ -79,10 +79,10 @@
             </button>
           </RailTip>
         {/each}
-        <RailTip label="Open another project"><button type="button" class="add" aria-label="Open another project" aria-expanded={adding} data-testid="rail-add" onclick={() => (adding = !adding)}>+</button></RailTip>
+        {#if bridge}<RailTip label="Open another project"><button type="button" class="add" aria-label="Open another project" aria-expanded={adding} data-testid="rail-add" onclick={() => (adding = !adding)}>+</button></RailTip>{/if}
       </div>
       <div class="bottom">
-        <RailTip label={usage === null ? 'Usage' : `Usage ${usage}%`}><svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true" data-testid="rail-usage"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg></RailTip>
+        {#if usage !== null}<RailTip label={usage === null ? 'Usage' : `Usage ${usage}%`}><svg class="ring" viewBox="0 0 20 20" fill="none" stroke-width="2.6" aria-hidden="true" data-testid="rail-usage"><circle cx="10" cy="10" r="7.5" stroke="#262626" /><circle cx="10" cy="10" r="7.5" stroke="#a09b92" pathLength="100" stroke-dasharray={ringArc(usage)} transform="rotate(-90 10 10)" stroke-linecap="round" /></svg></RailTip>{/if}
         <RailTip label={account ?? 'Sign in'}><button type="button" class="me" class:quiet={!account} aria-label="Account" data-testid="rail-account" aria-expanded={face} onclick={() => (face = !face)}>{#if account}<PersonFace name={account} />{:else}<CircleUser size={20} />{/if}</button></RailTip>
       </div>
     </div>

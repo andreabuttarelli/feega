@@ -3034,4 +3034,15 @@
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
   }
+
+  .gate-button {
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
 </style>

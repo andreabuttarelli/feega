@@ -1,6 +1,6 @@
 import { el, type View } from '../../../packages/home-ui/src/dom';
 import { abbreviations } from '../../../inspect/src/webview/project-menu';
-import { ICON_RING, ICON_USER, LOGO_FEEGA } from './launch-icons';
+import { ICON_USER, LOGO_FEEGA, ringIcon } from './launch-icons';
 import { NodeStatus, type ShellState, type TabInfo, TabStatus } from '../main/types';
 
 export enum Situation {
@@ -49,6 +49,8 @@ export const projectRail = (state: ShellState, ports: LaunchPorts): View => ({
   build: () => el('div', { class: 'launch' }, launchRail(state, ports), el('section', { class: 'launch-chat' }), el('div', { class: 'launch-stage' }))
 });
 
+const usageRing = (usage: number | null) => (usage === null ? [] : [el('div', { class: 'ring', title: `Usage ${usage}%`, testid: 'rail-usage', html: ringIcon(usage) })]);
+
 export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   const letters = abbreviations(state.tabs.map((tab) => tab.name));
   const tiles = state.tabs.map((tab, at) => {
@@ -59,7 +61,7 @@ export const launchRail = (state: ShellState, ports: LaunchPorts) => {
   const add = state.tabs.length > 0 ? [el('button', { class: `add${state.active === null ? ' on' : ''}`, text: '+', testid: 'rail-add', title: 'projects and new product', on: ports.home })] : [];
   const face = el('button', { class: `me${state.email ? '' : ' quiet'}`, title: state.email ?? 'account and settings', testid: 'rail-account', html: state.email ? undefined : ICON_USER, text: state.email ? state.email[0].toUpperCase() : undefined, on: ports.account });
 
-  return el('nav', { class: 'launch-rail' }, el('button', { class: 'logo', title: 'Feega menu', testid: 'rail-logo', html: LOGO_FEEGA, on: ports.logo }), el('div', { class: 'tiles' }, ...tiles, ...add), el('div', { class: 'ring', title: 'Usage', testid: 'rail-usage', html: ICON_RING }), face);
+  return el('nav', { class: 'launch-rail' }, el('button', { class: 'logo', title: 'Feega menu', testid: 'rail-logo', html: LOGO_FEEGA, on: ports.logo }), el('div', { class: 'tiles' }, ...tiles, ...add), ...usageRing(state.usage), face);
 };
 
 const sayings = (state: ShellState, tab: TabInfo | undefined, situation: Situation, ports: LaunchPorts): HTMLElement[] => {

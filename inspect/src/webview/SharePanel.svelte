@@ -513,6 +513,7 @@
   }
 
   .line {
+    text-transform: none;
     display: flex;
     align-items: center;
     gap: 8px;

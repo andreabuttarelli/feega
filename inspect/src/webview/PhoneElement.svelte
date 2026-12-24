@@ -248,6 +248,7 @@
   <div class="done-bar" class:column style:bottom={column ? undefined : `${lifted}px`} data-testid="phone-done-bar">
     <button type="button" class="done" data-testid="phone-done" onclick={ondone}>done</button>
   </div>
+  {#if column}<div class="pillbar"><PhoneAsk about={nameOf(kind).toLowerCase()} chip={nameOf(kind)} {focusTick} {onask} /></div>{/if}
 {:else}
   <section
     class="sheet"
@@ -767,6 +768,10 @@
   .scope span {
     color: var(--ui-text-2);
     font-size: var(--sh-t12-5);
+  }
+
+  .done-bar.column ~ .pillbar {
+    margin-top: auto;
   }
 
   .done-bar.column {

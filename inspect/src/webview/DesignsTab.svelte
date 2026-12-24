@@ -1,5 +1,4 @@
 <script lang="ts">
-  import BringInRow from './BringInRow.svelte';
   import DesignFileView from './DesignFileView.svelte';
   import DesignLogos from './DesignLogos.svelte';
   import { bring } from './design-bring.svelte';
@@ -8,7 +7,6 @@
   import { askFiles, checkVersion, openFile, reads } from './designs-read.svelte';
   import { ImportSource, SOURCE_LABEL } from './import-sources';
 
-  let project = $state(reads.project);
   let opened = $state<string | null>(null);
 
   const when = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -79,14 +77,9 @@
         {/each}
       </div>
     {:else}
-      <p>The files you bring in show up here.</p>
+      <p>The files you bring in show up here. Paste a Figma or Penpot link in the chat to bring one in.</p>
     {/if}
 
-    <h2>figma files</h2>
-    <form class="project" onsubmit={(event) => (event.preventDefault(), askFiles(project))}>
-      <input data-testid="design-project" placeholder="Figma project id" bind:value={project} />
-      <button type="submit">show files</button>
-    </form>
     {#if reads.error && !reads.detail}<p>Figma did not answer. Try again in a minute.</p>{/if}
     {#if reads.files && reads.files.length > 0}
       <div class="grid">
@@ -98,7 +91,6 @@
         {/each}
       </div>
     {/if}
-    <BringInRow />
   </div>
 {/if}
 
@@ -187,30 +179,5 @@
 
   .changed {
     color: #3d7bff;
-  }
-
-  .project {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-
-  input {
-    padding: 8px 12px;
-    border: 0;
-    border-radius: var(--ui-radius-sm, 10px);
-    background: var(--sh-card);
-    color: inherit;
-    font: inherit;
-  }
-
-  button[type='submit'] {
-    padding: 8px 16px;
-    border: 0;
-    border-radius: 999px;
-    background: #242424;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
   }
 </style>

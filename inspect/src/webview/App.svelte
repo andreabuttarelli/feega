@@ -86,7 +86,7 @@
   import ShareMenu from './ShareMenu.svelte';
   import { ShareItem, ShareLook } from './share-menu';
   import { AgentRoute, agentRoute, menuOf, parseEmails, type Handoff } from './handoff-menu';
-  import { sendBlock } from './ai-view';
+  import { creditsUsedPercent, sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
   import EmptyState from './EmptyState.svelte';
@@ -1981,6 +1981,8 @@ import { canvasSurface } from './canvas-surface';
   const inBrowser = hostKind === HostKind.Browser;
   const railOn = $derived(chatLayout && !desktopShell?.ownsRail && !wide && !phone && !railHidden && (deskNow.state !== null || inBrowser));
   const headerLogo = $derived(railOn || desktopShell?.ownsRail ? undefined : logoBlock);
+  const usedPercent = $derived(creditsUsedPercent(ai.credits));
+  $effect(() => desktopShell?.usage?.(usedPercent));
   let logoSummon = $state(0);
   desktopShell?.onLogoMenu?.(() => (logoSummon += 1));
   const railProjects = $derived<MenuProject[]>(deskNow.state?.projects ?? [{ key: projectName, kind: ProjectKind.Open, name: projectName, status: ProjectStatus.Ready, working: false, waiting: 0, current: true, at: 0, icon: null }]);
@@ -7543,7 +7545,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet sideRail()}
-  {#if railOn}<AreaBoundary><SideRail projects={railProjects} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} onsignin={() => accountAction(ToHost.SignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={manageTeam} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail projects={railProjects} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} onsignin={() => accountAction(ToHost.SignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={manageTeam} logo={logoBlock} /></AreaBoundary>{/if}
 {/snippet}
 
 {#snippet workArea()}
@@ -8837,6 +8839,8 @@ import { canvasSurface } from './canvas-surface';
     left: 50%;
     z-index: 3;
     transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 24px);
     padding: 4px 10px;
     border-radius: var(--ui-radius-lg);
     background: var(--ui-float);

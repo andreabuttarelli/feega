@@ -244,3 +244,14 @@ export enum Sheet {
   Models,
   Effort
 }
+
+const PERCENT = 100;
+
+export function creditsUsedPercent(credits: AiCredits | null): number | null {
+  if (!credits?.enabled || !credits.monthly) {
+    return null;
+  }
+  const spent = Math.round(PERCENT * (1 - credits.balance / credits.monthly));
+
+  return Math.min(PERCENT, Math.max(0, spent));
+}

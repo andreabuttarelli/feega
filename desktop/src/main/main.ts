@@ -167,7 +167,10 @@ app.whenReady().then(() => {
 
   const recentsWithRepo = () => settings.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
 
+  let usage: number | null = null;
+
   const state = (): ShellState => ({
+    usage,
     tabs: tabs.list(),
     active: tabs.active(),
     email: account.email(),
@@ -722,6 +725,10 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.Overlay, (_event, open: boolean) => tabs.overlay(open));
   ipcMain.handle(Channel.Menu, (_event, next: MenuState) => {
     accountMenu.show(next);
+    publish();
+  });
+  ipcMain.on(Channel.Usage, (_event, percent: number | null) => {
+    usage = percent;
     publish();
   });
   ipcMain.handle(Channel.LogoMenu, () => tabs.sendActive(Channel.LogoMenu));

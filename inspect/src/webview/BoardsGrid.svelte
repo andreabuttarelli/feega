@@ -27,7 +27,7 @@
       <h1>boards</h1>
       {#if boards.length}<p>pick one to open it</p>{/if}
     </div>
-    <button type="button" class="plus" aria-label="New board" data-testid="boards-new" onclick={onnew}><Plus size={20} /></button>
+    {#if boards.length}<button type="button" class="plus" aria-label="New board" data-testid="boards-new" onclick={onnew}><Plus size={20} /></button>{/if}
   </header>
   {#if boards.length === 0}<EmptyState line="no boards yet" action="new board" onaction={onnew} />{/if}
   <div class="grid">

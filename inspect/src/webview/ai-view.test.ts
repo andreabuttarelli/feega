@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsAction, CreditsLevel, Dot, shownBlock, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsAction, CreditsLevel, Dot, shownBlock, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, creditsUsedPercent, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -343,5 +343,21 @@ describe('sending with no way to send', () => {
 
   it('lets a ready agent send', () => {
     expect(sendBlock({ agent: 'claude', detected: 2, state: AiState.Ready })).toBeNull();
+  });
+});
+
+describe('the usage ring', () => {
+  const buyUrl = 'https://oh.test/app/settings/billing';
+
+  it('has no number without credits or without a monthly allowance', () => {
+    expect(creditsUsedPercent(null)).toBeNull();
+    expect(creditsUsedPercent({ balance: 100, buyUrl, enabled: true })).toBeNull();
+    expect(creditsUsedPercent({ balance: 100, buyUrl, enabled: false, monthly: 400 })).toBeNull();
+  });
+
+  it('is the share of the monthly allowance already spent, kept between 0 and 100', () => {
+    expect(creditsUsedPercent({ balance: 300, buyUrl, enabled: true, monthly: 400 })).toBe(25);
+    expect(creditsUsedPercent({ balance: 900, buyUrl, enabled: true, monthly: 400 })).toBe(0);
+    expect(creditsUsedPercent({ balance: -20, buyUrl, enabled: true, monthly: 400 })).toBe(100);
   });
 });
