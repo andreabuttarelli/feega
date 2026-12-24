@@ -167,7 +167,7 @@
   import NoticeLine from './NoticeLine.svelte';
   import { askFromApp, withdrawAsk } from './feego-asks.svelte';
   import { bindWork, work } from './work-tabs.svelte';
-  import { camera } from './camera-policy.svelte';
+  import { camera, template } from './camera-policy.svelte';
   import { closed as tabClosed, duplicated as tabDuplicated, moved as tabMoved, newTab, onlyThis as tabOnlyThis, parsed as tabParsed, pinned as pinToggled, remembered as tabRemembered, reopened as tabReopened, type Entry as TabEntry, type Saved as TabSaved, type TabList, Pick as TabPick, type Tab as WorkTab } from './tab-bar';
   import { bestOf, fillRoute, paramsOf } from '../route-match';
   import type { PageRow } from './pages';
@@ -1316,7 +1316,7 @@ import { canvasSurface } from './canvas-surface';
   let changes = $state<ChangeRow[]>([]);
   $effect(() => {
     changes.length;
-    if (row.centre === Centre.DesignSystem) {
+    if (row.centre === Centre.DesignSystem || splitKind === SideTab.DesignSystem) {
       toHost({ kind: ToHost.DesignRead });
       toHost({ kind: ToHost.Components });
     }
@@ -1453,8 +1453,11 @@ import { canvasSurface } from './canvas-surface';
   let closedTabs = $state<WorkTab[]>([]);
   let splitTab = $state<string | null>(null);
   const activeWorkKind = $derived(workTabs.find((tab) => tab.id === workTab)?.kind ?? null);
-  const canSplit = (tab: WorkTab) => tab.id !== workTab && TABS[tab.kind].view !== null && activeWorkKind !== null && activeWorkKind !== tab.kind && TABS[activeWorkKind].view === null;
-  const SplitView = $derived((workTabs.find((tab) => tab.id === splitTab) && TABS[workTabs.find((tab) => tab.id === splitTab)!.kind].view) || null);
+  const RIGHT_KINDS = [SideTab.Map, SideTab.Data, SideTab.DesignSystem, SideTab.Changes, SideTab.Boards];
+  const LEFT_KINDS = [SideTab.Page, SideTab.Boards, SideTab.Changes];
+  const canSplit = (tab: WorkTab) => tab.id !== workTab && RIGHT_KINDS.includes(tab.kind) && activeWorkKind !== null && activeWorkKind !== tab.kind && LEFT_KINDS.includes(activeWorkKind);
+  const splitKind = $derived(workTabs.find((tab) => tab.id === splitTab)?.kind ?? null);
+  const SplitView = $derived((splitKind && TABS[splitKind].view) || null);
   let tabsLoaded = $state(false);
 
   const TABS_RESTORE_MS = 600;
@@ -1530,6 +1533,12 @@ import { canvasSurface } from './canvas-surface';
     return list && (list.items.length > 0 || list.typed) ? list : null;
   };
 
+  template.of = (route) => {
+    const plain = withoutLocale(route, localeCodes);
+
+    return patternOf(plain)?.route ?? plain;
+  };
+
   const slugPrefixOf = (pattern: string): string => pattern.split('/').find((part) => part !== '' && !part.startsWith('[') && !part.startsWith('(')) ?? '';
 
   const tabTitleOf = (path: string): string => {
@@ -1549,7 +1558,7 @@ import { canvasSurface } from './canvas-surface';
 
   function activateWork(tab: WorkTab) {
     workTab = tab.id;
-    (tab.id === splitTab || TABS[tab.kind].view) && (splitTab = null);
+    (tab.id === splitTab || !LEFT_KINDS.includes(tab.kind) || tab.kind === splitKind) && (splitTab = null);
     pickSideTab(tab.kind);
     tab.kind === SideTab.Page && tab.arg && workOpenIn(tab);
     tab.kind === SideTab.Boards && openBoard(tab.arg);
@@ -1610,6 +1619,13 @@ import { canvasSurface } from './canvas-surface';
     next.back && activateWork(next.back);
   }
 
+  function splitWork(id: string) {
+    splitTab = id;
+    const tab = workTabs.find((one) => one.id === id);
+    const own = tab?.kind === SideTab.Data && tab.arg ? viewOfKey(tab.arg) : null;
+    own && pickData(own);
+  }
+
   function restoreWork(id: string) {
     const old = closedTabs.find((tab) => tab.id === id);
     if (!old) {
@@ -1651,6 +1667,11 @@ import { canvasSurface } from './canvas-surface';
     }
     const next = { ...tab, arg, title };
     workTabs = workTabs.map((one) => (one.id === tab.id ? next : one));
+    const own = tab.kind === SideTab.Data ? viewOfKey(arg) : null;
+    if (tab.id === splitTab && own) {
+      pickData(own);
+      return;
+    }
     activateWork(next);
   }
 
@@ -6829,7 +6850,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout}<TabActionsFeed share={shareBlock} publish={publishBlock} />{/if}
   {#if chatLayout && chatLead}
     <ChatColumn logo={railOn ? undefined : logoBlock} project={project || 'project'} folders={workFolders} account={account.email ?? 'you'} def={chatLead} store={wins.store(chatLead.slug)} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={(id) => (splitTab = id)} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />
+    <WorkTabs tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />
     <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={dragChat}></div>
   {/if}
   <section class="view" class:docked={barDocked}>
@@ -6858,10 +6879,20 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if chatLayout && !phone && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}
     {#if chatLayout && !phone && !playNav.active && sideTab === SideTab.Page}<ActionPill bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} />{/if}
-    {#if chatLayout && SplitView}
+    {#if chatLayout && splitKind}
       <div class="split-pane" data-testid="split-pane">
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
-        <SplitView />
+        {#if SplitView}
+          <SplitView />
+        {:else if splitKind === SideTab.Data}
+          {@render dataBody()}
+        {:else if splitKind === SideTab.DesignSystem}
+          {@render designBody()}
+        {:else if splitKind === SideTab.Changes}
+          <ChangesTab {changes} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} />
+        {:else if splitKind === SideTab.Boards}
+          <BoardsGrid boards={boards.list} onopen={(id) => openWork(SideTab.Boards, { key: id, label: boardOf(id)?.title ?? 'board' })} onnew={async () => { const id = await newBoard(); id && openWork(SideTab.Boards, { key: id, label: boardOf(id)?.title ?? 'board' }); }} />
+        {/if}
       </div>
     {/if}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
@@ -7257,6 +7288,14 @@ import { canvasSurface } from './canvas-surface';
       {#if dataGone}<p class="data-gone" data-testid="data-gone" role="status">This {dataAt?.kind === DataKind.Table ? 'table' : 'view'} was removed elsewhere. What you see is its last state.</p>{/if}
       <div class="pill-layer">{@render followPill()}</div>
       <DataCursors open={dataAt?.id ?? null} drawn={dataAt !== null && dashboardResults[dataAt.id] !== undefined} />
+      {@render dataBody()}
+    </div>
+  {:else if row.centre === Centre.DesignSystem}
+    <div class="agents-main" data-testid="design-system-main">{@render designBody()}</div>
+  {/if}
+</main>
+<div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.right}px" aria-hidden="true"></div>
+{#snippet dataBody()}
       {#if dataAt?.kind === DataKind.Dashboard}
         {#if dashboardResults[dataAt.id] && hasNoRows(dashboardResults[dataAt.id])}
           <DataEmpty kind={DataEmptyKind.NoRows} title={dashboardResults[dataAt.id].title} onagent={draftForAgent} />
@@ -7280,12 +7319,10 @@ import { canvasSurface } from './canvas-surface';
       {:else}
         <DataHome empty={isEmpty(dataLists)} onagent={draftForAgent} />
       {/if}
-    </div>
-  {:else if row.centre === Centre.DesignSystem}
-    <div class="agents-main" data-testid="design-system-main">{#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} onwrite={() => toHost({ kind: ToHost.RolesPublish, block: rulesBlock(rolesState.rules) })} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
-  {/if}
-</main>
-<div class="win-gap" style:width="{phone || chatLayout ? 0 : wins.insets.right}px" aria-hidden="true"></div>
+{/snippet}
+{#snippet designBody()}
+  {#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} onwrite={() => toHost({ kind: ToHost.RolesPublish, block: rulesBlock(rolesState.rules) })} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} />
+{/snippet}
 {#snippet opening(slug: string | null)}
   {#if slug === follows.state.agent && follows.state.mode === Following.Asked}
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
