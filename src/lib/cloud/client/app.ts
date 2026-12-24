@@ -36,6 +36,7 @@ import { commandFailure } from './step-failure';
 import { cloudProjectSync } from './project-sync';
 import { framedPreviewOf } from './preview-url';
 import { browserStore, depCache, depKeyOf, restoredOrFresh } from './depcache';
+import { shippedDeps } from './shipped-deps';
 import { envNoticeOf } from './env-notice';
 import { NETLIFY_DOWNLOADER, withoutDenoDownload, CJS_BROKEN, INLANG_IMPORT_PLUGINS, KIT_SYNC_UTILS, PATCHES_VERSION, esmEntryOf, peerConflictIn, syncFailureOf, syncStepsOf, syncToleratedBy, withPluginsFromFile, withoutAwaitedVersion } from './after-install';
 import { PREVIEW_OUT_DIR, buildPlanOf, uploadOf } from './client-preview';
@@ -121,6 +122,7 @@ let draft: Draft | null = null;
 let account: Account = { signIn: SignIn.Unavailable };
 let vm: Vivari;
 const deps = depCache(browserStore());
+const shipped = shippedDeps(String(import.meta.env.VITE_CLOUD_DEPS_URL ?? ''));
 
 const cloud: {
   timings: Record<string, number>;
@@ -383,12 +385,24 @@ function watchDevServer(proc: Awaited<ReturnType<typeof run>>) {
 const vms = vmSlot(bootCloudVm);
 const feegaBundle = async () => (await editorBundle()).bundle;
 
+async function snapshotOf(key: string) {
+  const kept = await deps.lookup(key);
+  if (kept || !keepsDeps(browserBudget())) {
+    return kept;
+  }
+
+  const bytes = await shipped(key);
+  bytes && void deps.save(key, bytes);
+
+  return bytes;
+}
+
 async function prepared(input: string) {
   const { repo, ref, draft: fresh } = sourceOf(input);
   const { files, commit } = fresh ? await templateAt(fresh) : await repoAt(repo, ref);
   const installing = installable(withCatalogsResolved(files));
   const key = await depKeyOf(lockOf(installing), PATCHES_VERSION);
-  const cached = key ? deps.lookup(key) : Promise.resolve(null);
+  const cached = key ? snapshotOf(key) : Promise.resolve(null);
 
   return { files: installing, commit, key, cached };
 }
