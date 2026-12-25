@@ -46,10 +46,10 @@ function socketLink(): SocketLink {
   const link = reconnectingLink<HostMessage, ViewMessage>({
     receipts: hostKeyOf(location.hash, sessionStorage) ? undefined : RECEIPTS,
     connect: () => {
-      const raw = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
+      const open = () => new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
       const hostKey = hostKeyOf(location.hash, sessionStorage);
 
-      return hostKey ? sealedSocket(raw, { hostKey, hostId: hostIdOf(location.host) }) : raw;
+      return hostKey ? sealedSocket(open, { hostKey, hostId: hostIdOf(location.host) }) : open();
     },
     after: (run, ms) => void setTimeout(run, ms),
     onState: (state) => {
