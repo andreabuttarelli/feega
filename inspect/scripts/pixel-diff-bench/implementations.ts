@@ -1,23 +1,58 @@
 import { diffPixels, type PixelDiff, type Raster } from '../../src/webview/pixel-diff';
 import { diffPixels as firstVersion } from '../../src/webview/pixel-diff.reference';
-import { pixelDiffer, type DiffWorker } from '../../src/webview/pixel-differ';
+import { pixelDiffer, type DiffReply, type DiffWorker } from '../../src/webview/pixel-differ';
 
 declare const WORKER_SOURCE: string;
+declare const REFERENCE_WORKER_SOURCE: string;
+declare const WASM_WORKER_SOURCES: Record<string, string>;
 
-export type Implementation = {
-  name: string;
-  setup?: () => Promise<void>;
+export type Timing = { copyIn: number; compute: number; copyOut: number };
+
+export type Instance = {
   run: (before: Raster, after: Raster) => Promise<PixelDiff | null>;
+  warm?: () => Promise<void>;
+  timing?: () => Timing | null;
 };
 
-const blobWorker = (): DiffWorker => new Worker(URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' }))) as unknown as DiffWorker;
-
-const offThread = pixelDiffer({ worker: blobWorker, inline: diffPixels });
-
-export const IMPLEMENTATIONS: Implementation[] = [
-  { name: 'first version, main thread', run: async (before, after) => firstVersion(before, after) },
-  { name: 'typed arrays, main thread', run: async (before, after) => diffPixels(before, after) },
-  { name: 'typed arrays, worker', setup: async () => void (await offThread(tiny(), tiny())), run: offThread }
-];
+export type Implementation = { name: string; make: () => Instance };
 
 const tiny = (): Raster => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) });
+
+const spawn = (source: string, onTiming: (timing: Timing) => void): (() => DiffWorker) => () => {
+  const real = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+  const facade: DiffWorker = {
+    postMessage: (message, transfer) => real.postMessage(message, transfer),
+    onmessage: null,
+    onerror: null
+  };
+  real.onmessage = (event: MessageEvent<DiffReply | { timing: Timing }>) => {
+    if ('timing' in event.data) {
+      onTiming(event.data.timing);
+      return;
+    }
+
+    facade.onmessage?.({ data: event.data });
+  };
+  real.onerror = () => facade.onerror?.();
+
+  return facade;
+};
+
+const inWorker = (source: string): (() => Instance) => () => {
+  let last: Timing | null = null;
+  const run = pixelDiffer({ worker: spawn(source, (timing) => (last = timing)), inline: diffPixels });
+
+  return { run, warm: async () => void (await run(tiny(), tiny())), timing: () => last };
+};
+
+const onMainThread = (compute: (before: Raster, after: Raster) => PixelDiff): (() => Instance) => () => ({ run: async (before, after) => compute(before, after) });
+
+export const IMPLEMENTATIONS: Implementation[] = [
+  { name: 'first version, main thread', make: onMainThread(firstVersion) },
+  { name: 'first version, worker', make: inWorker(REFERENCE_WORKER_SOURCE) },
+  { name: 'typed arrays, main thread', make: onMainThread(diffPixels) },
+  { name: 'typed arrays, worker', make: inWorker(WORKER_SOURCE) },
+  { name: 'Rust wasm, worker', make: inWorker(WASM_WORKER_SOURCES.rust) },
+  { name: 'Rust wasm SIMD, worker', make: inWorker(WASM_WORKER_SOURCES['rust-simd']) },
+  ...(WASM_WORKER_SOURCES.blood ? [{ name: 'Blood wasm, worker', make: inWorker(WASM_WORKER_SOURCES.blood) }] : [])
+];
