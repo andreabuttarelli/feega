@@ -1,3 +1,5 @@
+import { isPinch } from './pinch';
+
 export type PageInput = {
   kind: string;
   x: number;
@@ -14,6 +16,7 @@ export type PageInput = {
   deltaX?: number;
   deltaY?: number;
   deltaMode?: number;
+  scale?: number;
 };
 
 export enum ScrollPhase {
@@ -53,6 +56,9 @@ function eventOf(input: PageInput, at: { clientX: number; clientY: number }): Ev
   const init = { ...facts, ...at, bubbles: true, cancelable: true, composed: true };
   if (kind === WHEEL) {
     return new WheelEvent(kind, init);
+  }
+  if (isPinch(kind)) {
+    return Object.assign(new Event(kind, init), { scale: input.scale, ...at });
   }
 
   return kind.startsWith('pointer') ? new PointerEvent(kind, init) : new MouseEvent(kind, init);
