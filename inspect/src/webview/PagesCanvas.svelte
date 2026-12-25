@@ -64,10 +64,10 @@
   import { cardRects } from './card-rects.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
   import type { FlowMark, Results } from './flow-status';
-  import { AgentProblemKind, type AgentFinding, type LoadedFlow } from '../host/flow-record';
-  import { boxOfDevice, viewFromFlow } from './board-view';
+  import { type AgentFinding, type LoadedFlow } from '../host/flow-record';
+  import { viewOfStep } from './flow-view';
   import type { NewView } from './boards-state.svelte';
-  import { AgentCheckKind, agentFindingPrompt } from './flow-agent-checks';
+  import { findingPrompt } from './flow-agent-checks';
   import FlowArrows from './FlowArrows.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Play from '@lucide/svelte/icons/play';
@@ -252,17 +252,8 @@
   const RECORDED_OFFSET = 700;
   const mode = $derived(deviceModeOf(deviceChoice.chosen, flows));
   const shownFlows = $derived(flows.filter((f) => flowShown(f, mode)));
-  const PHONE_FLOW_MAX_PX = 600;
 
-  function viewOfFlowStep(slug: string, index: number): NewView | null {
-    const loaded = flows.find((one) => one.flow.slug === slug);
-    if (!loaded) {
-      return null;
-    }
-    const device = loaded.flow.viewport.w <= PHONE_FLOW_MAX_PX ? Size.Phone : Size.Desktop;
-
-    return { ...viewFromFlow(loaded.flow, index + 1, device), size: boxOfDevice(device) };
-  }
+  const viewOfFlowStep = (slug: string, index: number): NewView | null => viewOfStep(flows, slug, index);
 
   const recorded = $derived(layoutRecorded(focus === null ? shownFlows : [], { x: layout.bounds.x, y: layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, results, marks));
   const VARIANTS_OFFSET = 700;
@@ -862,26 +853,7 @@
     }
   });
 
-  const CHECK_KINDS: Record<AgentProblemKind, AgentCheckKind | null> = {
-    [AgentProblemKind.AmbiguousTarget]: AgentCheckKind.AmbiguousTarget,
-    [AgentProblemKind.UnlabelledControl]: AgentCheckKind.UnlabelledControl,
-    [AgentProblemKind.NoFeedback]: AgentCheckKind.NoFeedback,
-    [AgentProblemKind.SilentError]: AgentCheckKind.SilentError,
-    [AgentProblemKind.MissingStructure]: null
-  };
-
-  function fixAgent(flowName: string, finding: AgentFinding) {
-    const kind = CHECK_KINDS[finding.kind];
-    if (kind === null) {
-      const where = finding.selector ? ` (${finding.selector})` : finding.route ? ` (${finding.route})` : '';
-      const hint = finding.suggestion ?? 'Add clear semantic structure so agents can navigate this step.';
-      onask(`Fix ${finding.kind} in flow "${flowName}" at step ${finding.step + 1}${where}: ${finding.message} ${hint}`);
-      return;
-    }
-    const detail = finding.suggestion ? `${finding.message} ${finding.suggestion}` : finding.message;
-    const label = finding.route ?? `Step ${finding.step + 1}`;
-    onask(agentFindingPrompt(flowName, { kind, stepIndex: finding.step, label, src: finding.selector ?? null, detail }));
-  }
+  const fixAgent = (flowName: string, finding: AgentFinding) => onask(findingPrompt(flowName, finding));
 
   const fixSwarm = (finding: Parameters<typeof swarmFixPrompt>[0]) => onask(swarmFixPrompt(finding, fileOf(finding.route)));
 
