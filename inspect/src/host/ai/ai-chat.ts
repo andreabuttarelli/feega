@@ -698,10 +698,14 @@ export function aiChat(deps: AiChatDeps) {
       failed(error instanceof Error ? error.message : String(error), record.id);
       return false;
     } finally {
-      chat.opening = false;
-      chat.waiters.splice(0).forEach((wake) => wake());
+      opened(chat);
     }
   }
+
+  const opened = (chat: Chat) => {
+    chat.opening = false;
+    chat.waiters.splice(0).forEach((wake) => wake());
+  };
 
   const untilOpened = async (chat: Chat): Promise<void> => {
     while (chat.opening) {
@@ -710,7 +714,10 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   async function warm(chat: Chat) {
-    if (chat.live || chat.opening || chat.busy) {
+    if (chat.opening) {
+      return untilOpened(chat);
+    }
+    if (chat.live || chat.busy) {
       return;
     }
     const agent = acpAgents(deps.env()).find((a) => a.id === chat.record.agent);
@@ -807,10 +814,12 @@ export function aiChat(deps: AiChatDeps) {
       chat.later = { agent, role };
       return;
     }
-    if ((agent === record.agent && (role?.slug ?? null) === (record.slug ?? null)) || chat.opening) {
+    if (agent === record.agent && (role?.slug ?? null) === (record.slug ?? null)) {
       return;
     }
-    await halt(chat);
+    await untilOpened(chat);
+    chat.opening = true;
+    await halt(chat).finally(() => opened(chat));
     Object.assign(record, { handoff: labelOf(record.agent), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...lastChosen(agent) }, updatedAt: deps.now() });
     record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(role?.name ?? labelOf(agent)) }];
     active = record.id;
@@ -1609,6 +1618,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function setConfig(id: string, value: string, chatId?: string) {
     const chat = target(chatId);
+    chat && (await untilOpened(chat));
     if (!chat?.live || !chat.record.configs.some((o) => o.id === id)) {
       return;
     }
