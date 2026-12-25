@@ -331,8 +331,10 @@
 
   .verdict {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.6em;
+    gap: 0.3em 0.6em;
+    white-space: normal;
     margin-top: 0.3em;
     color: var(--ui-text-3);
     font-size: max(var(--label), 20px);
@@ -357,9 +359,8 @@
   }
 
   .reason {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    order: 1;
+    flex-basis: 100%;
   }
 
   .mark :global(svg) {
@@ -368,7 +369,7 @@
   }
 
   .findings.below {
-    top: calc(100% + 110px);
+    top: calc(100% + 190px);
     bottom: auto;
   }
 
