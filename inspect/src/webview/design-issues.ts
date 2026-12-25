@@ -1,4 +1,5 @@
 import { IssueKind, RULES, type Issue } from './site-issues';
+import { px } from './px';
 
 type Titled = { src: string | null; text: string };
 
@@ -24,11 +25,11 @@ const MESSAGES = {
   title: (words: number) => `The main title has ${words} words: a visitor reads it in a glance only under ${limit(IssueKind.TitleLong)}. Keep the promise, move the detail below.`,
   crowd: (count: number) => `${count} buttons share the main colour in one section: the visitor can't tell which one matters. Keep one primary, make the rest secondary.`,
   fonts: (fonts: string[]) => `${fonts.length} fonts in use (${fonts.join(', ')}): more than ${limit(IssueKind.FontsMany)} reads as noise. Pick one for text, at most one for titles.`,
-  sizes: (sizes: number[]) => `${sizes.length} text sizes (${sizes.join(', ')}px): a clear hierarchy needs about 5. Snap them to a scale.`,
+  sizes: (sizes: number[]) => `${sizes.length} text sizes (${sizes.map(px).join(', ')}px): a clear hierarchy needs about 5. Snap them to a scale.`,
   slop: (words: string[]) => `Filler words: ${words.join(', ')}. They say nothing a visitor can check. Say what it does, with a number or an example.`,
   alt: () => 'This image has no description: screen readers skip it and search engines can\'t read it. Add an alt, or alt="" if it is decoration.',
   tied: (tag: string) => `<${tag}> grows with the screen height. The canvas shows the page in a frame as tall as the page, so it fills the frame and pushes the rest out of sight. Size it by its content, cap it with height plus max-height, or use a fixed min-height instead of vh/svh/dvh.`,
-  tap: (w: number, h: number) => `${w}×${h}px is hard to tap: a finger needs ${limit(IssueKind.TapSmall)}×${limit(IssueKind.TapSmall)}px. Grow the padding.`
+  tap: (w: number, h: number) => `${px(w)}×${px(h)}px is hard to tap: a finger needs ${limit(IssueKind.TapSmall)}×${limit(IssueKind.TapSmall)}px. Grow the padding.`
 };
 
 export function designIssues(facts: DesignFacts | undefined): Issue[] {

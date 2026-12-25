@@ -140,3 +140,29 @@ describe('pageProblems and sortByProblems', () => {
     expect(sortByProblems(pages).map((p) => p.route)).toEqual(['/two-warnings', '/one-error', '/one-warning', '/clean', '/also-clean']);
   });
 });
+
+describe('pixel counts in messages', () => {
+  const small = { src: 'src/Buy.tsx:2:1', text: 'Buy', w: 48.578125, h: 31.234375 };
+  const facts = { titles: [], crowded: [], fonts: [], sizes: [14.4, 16.000001, 18.25, 20, 24, 30.333333, 32, 36, 40], slop: [], noAlt: [], smallTargets: [small] };
+  const messages = (report: CheckReport) => issuesOfReport(report, { statuses: {} }).map((issue) => issue.message);
+
+  it('shows at most one decimal on a target that is hard to tap', () => {
+    expect(messages({ ...empty, design: facts })[0]).toBe('48.6×31.2px is hard to tap: a finger needs 44×44px. Grow the padding.');
+  });
+
+  it('shows at most one decimal on the text sizes', () => {
+    expect(messages({ ...empty, design: facts })[1]).toContain('(14.4, 16, 18.3, 20, 24, 30.3, 32, 36, 40px)');
+  });
+
+  it('shows at most one decimal on what spills out of a phone', () => {
+    const report = { ...phone, overflow: { page: { scrollWidth: 620.4375, width: 390.0625 }, elements: [{ src: null, tag: 'img', overflow: 150.28125 }] } };
+
+    expect(messages(report)).toEqual(['The page scrolls sideways: 620.4px wide on a 390.1px screen', '<img> sticks out 150.3px past the screen']);
+  });
+
+  it('still reports a target a hair under the limit, rounded', () => {
+    const almost = { ...facts, smallTargets: [{ ...small, w: 43.96, h: 44 }] };
+
+    expect(messages({ ...empty, design: almost })[0]).toBe('44×44px is hard to tap: a finger needs 44×44px. Grow the padding.');
+  });
+});

@@ -1,4 +1,5 @@
 import { designIssues, type DesignFacts } from './design-issues';
+import { px } from './px';
 export enum Severity {
   Error = 'error',
   Warning = 'warning',
@@ -142,8 +143,8 @@ function mobileIssues(report: CheckReport): Issue[] {
   const wide = page !== null && page.scrollWidth - page.width > (RULES[IssueKind.PageOverflow].threshold ?? 0);
 
   return [
-    ...(wide ? [issueOf(IssueKind.PageOverflow, `The page scrolls sideways: ${page.scrollWidth}px wide on a ${page.width}px screen`, null)] : []),
-    ...elements.filter((e) => e.overflow > (RULES[IssueKind.ElementOverflow].threshold ?? 0)).map((e) => issueOf(IssueKind.ElementOverflow, `<${e.tag}> sticks out ${e.overflow}px past the screen`, e.src)),
+    ...(wide ? [issueOf(IssueKind.PageOverflow, `The page scrolls sideways: ${px(page.scrollWidth)}px wide on a ${px(page.width)}px screen`, null)] : []),
+    ...elements.filter((e) => e.overflow > (RULES[IssueKind.ElementOverflow].threshold ?? 0)).map((e) => issueOf(IssueKind.ElementOverflow, `<${e.tag}> sticks out ${px(e.overflow)}px past the screen`, e.src)),
     ...report.clipped.filter((c) => c.overflow > (RULES[IssueKind.TextClipped].threshold ?? 0)).map((c) => issueOf(IssueKind.TextClipped, `<${c.tag}> cuts off its text: "${c.text}"`, c.src))
   ];
 }

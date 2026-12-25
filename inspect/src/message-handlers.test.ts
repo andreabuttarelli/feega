@@ -9,6 +9,8 @@ const rowsMissing = (kinds: Record<string, string>, name: string, source: string
 
 const HOST_KINDS_ANSWERED_BY_LEASE = ['Active', 'Stay', 'CloudWork'];
 
+const VIEW_KINDS_IN_TAB_HOST = ['ViewEdited', 'ViewVersionList'];
+
 const VIEW_KINDS_WITHOUT_APP_ROW = ['Show', 'FilesFound', 'MessageRefused', 'ProposalPicture', 'Swipes', 'SwipesOutcome', 'SwipesChange', 'PhoneFileData'];
 
 describe('every message has someone to answer it', () => {
@@ -17,6 +19,12 @@ describe('every message has someone to answer it', () => {
   });
 
   it('gives each message to the view a row in the app handlers, bar the ones listed', () => {
-    expect(rowsMissing(ToView, 'ToView', sourceOf('./webview/App.svelte'))).toEqual(VIEW_KINDS_WITHOUT_APP_ROW);
+    expect(rowsMissing(ToView, 'ToView', sourceOf('./webview/App.svelte'))).toEqual([...VIEW_KINDS_WITHOUT_APP_ROW, ...VIEW_KINDS_IN_TAB_HOST]);
+  });
+
+  it('has the view tab host answer the kinds the app leaves to it', () => {
+    const tabHost = sourceOf('./webview/ViewTabHost.svelte');
+
+    expect(VIEW_KINDS_IN_TAB_HOST.filter((member) => !tabHost.includes(`m.kind === ToView.${member} &&`))).toEqual([]);
   });
 });
