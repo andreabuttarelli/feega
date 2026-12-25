@@ -94,6 +94,14 @@ export function useItems() {
   });
 });
 
+describe('a page written in .js', () => {
+  it('reads its conditions', () => {
+    const map = buildFlowMap({ project: 'p', files: memoryFiles({ 'package.json': NEXT, 'app/page.js': "export default async function P() { const all = await fetch('https://a.example/all').then((r) => r.json()); if (all.length === 0) { return <p>none</p>; } return <ul>{all.map((i) => <li key={i}>{i}</li>)}</ul>; }" }) });
+
+    expect(map.screens[0].checks[Column.Empty].verdict).toBe(Verdict.Present);
+  });
+});
+
 describe('a state that only a prop drives', () => {
   const list = client(`export function List({ isLoading, items }) { return isLoading ? <p>wait</p> : <p>{items}</p>; }`);
   const page = (use: string) => `import { List } from '@/components/List';\nexport default function P() { return ${use}; }`;

@@ -275,7 +275,8 @@ function treeOf(file: string, text: string): Node[] {
 function scan(file: string, text: string, next: boolean): Facts {
   const server = SERVER_FILE.test(file) || (next && !USE_CLIENT.test(text) && !CLIENT_HOOK.test(text));
   const facts = emptyFacts(server);
-  const ui = UI_FILE.test(file) && !SERVER_FILE.test(file);
+  const roots = treeOf(file, text);
+  const ui = !SERVER_FILE.test(file) && (UI_FILE.test(file) || roots.some((root) => some(root, isJsx)));
   const lineAt = (index: number) => text.slice(0, index).split('\n').length;
   const props = new Set<string>();
   const constants = new Set<string>();
@@ -349,7 +350,7 @@ function scan(file: string, text: string, next: boolean): Facts {
     childrenOf(node).forEach((child) => walk(child, inside));
   };
 
-  treeOf(file, text).forEach((root) => walk(root, false));
+  roots.forEach((root) => walk(root, false));
 
   return facts;
 }
