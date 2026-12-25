@@ -930,9 +930,14 @@
     return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
 
+  const pageTook = (e: WheelEvent, kind: string) => e.target instanceof HTMLIFrameElement && (relayed !== null || kind === 'pan');
+
   function onwheel(e: WheelEvent) {
-    relayed === null && e.preventDefault();
     const action = wheelOf(e);
+    if (pageTook(e, action.kind)) {
+      return;
+    }
+    relayed === null && e.preventDefault();
     if (scrollInside) {
       action.kind === 'pan' && scrollInside(action.dx, action.dy);
       return;
