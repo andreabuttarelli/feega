@@ -339,10 +339,9 @@
   {#if map && map.note}
     <p class="note">{map.note}</p>
   {:else if map}
+    <h1>{map.project}</h1>
+    <p class="sub">{map.entries.length} {map.entries.length === 1 ? 'way' : 'ways'} in, {map.screens.length} screens, {statesTotal} states found in the code</p>
     <div class="world" style:transform={`translate(${view.x}px, ${view.y}px) scale(${view.scale})`} style:width={`${map.layout.width}px`} style:height={`${map.layout.height}px`}>
-      <h1>{map.project}</h1>
-      <p class="sub">{map.entries.length} {map.entries.length === 1 ? 'way' : 'ways'} in, {map.screens.length} screens, {statesTotal} states found in the code</p>
-
       <svg width={map.layout.width} height={map.layout.height}>
         {#each map.layout.arrows.filter((arrow) => arrow.from.startsWith('in:') || view.scale < FAR_SCALE) as arrow (arrow.id)}
           {@const on = lit?.strong.has(arrow.id)}
