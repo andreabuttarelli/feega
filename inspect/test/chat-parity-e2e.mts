@@ -397,5 +397,39 @@ await check('pillmenu: outline badges and the dev server', async () => {
   await page.setViewportSize(WIDE);
 });
 
+await check('logo: memory, connectors, routines, github and team', async () => {
+  await at('tab').click();
+  await post({ kind: ToView.Teams, teams: [{ id: 't1', name: 'Ada studio', active: true }, { id: 't2', name: 'Northwind', active: false }] });
+  await post({ kind: ToView.Github, menu: { link: 'disconnected', login: null, settingsUrl: 'https://x.test/github' } });
+  await openLogo();
+  await shot('logo-1-rows');
+  await at('menu-row-connectors').click();
+  await page.locator('dialog, [role=dialog]').first().waitFor();
+  await settle();
+  await shot('logo-2-connectors');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog, [role=dialog]').first().waitFor({ state: 'detached' });
+  await openLogo();
+  if (await at('menu-row-memory').isVisible()) {
+    await at('menu-row-memory').click();
+    await at('memory-dialog').waitFor();
+    console.log('memory dialog opened');
+  }
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(SMALL);
+  await openLogo();
+  await at('menu-row-routines').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-testid=routines-panel], .swipes-routines').first().waitFor();
+  await settle();
+  await shot('logo-3-routines-1024');
+  await page.keyboard.press('Escape');
+  await openLogo();
+  await at('menu-row-manage-team').scrollIntoViewIfNeeded();
+  await shot('logo-4-rows-1024');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(WIDE);
+});
+
 await panel.close();
 process.exit(failures.length ? 1 : 0);
