@@ -1042,7 +1042,7 @@
         {@const parts = markdownParts(item.text, fileLookup, refLookup)}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
-          <Artifacts refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
+          <Artifacts {column} refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
         </div>
         {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
       {:else if item.kind === ItemKind.Thought}
@@ -1058,7 +1058,7 @@
           </summary>
           {#if rules.tools === ToolRows.Full}{@render diffs(item.tool.diffs)}{/if}
         </details>{/if}
-        {#if item.tool.images?.length}<Artifacts pictures={toolPictures(item.tool.images)} onshow={showFile} />{/if}
+        {#if item.tool.images?.length}<Artifacts {column} pictures={toolPictures(item.tool.images)} onshow={showFile} />{/if}
       {:else if item.kind === ItemKind.Plan}
         {#if rules.plans}<ul class="plan">{#each item.entries as entry, e (e)}<li data-status={entry.status}>{entry.content}</li>{/each}</ul>{/if}
       {:else if item.kind === ItemKind.Permission}
@@ -1096,17 +1096,21 @@
       {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}
         {#if column}
           {@const folded = steps.get(i)}
+          {@const summary = folded ? stepsLine(changed ? { ...folded, changed: 0 } : folded) : ''}
           <div class="done" data-testid="ai-changed">
-            {#if folded && stepsLine(folded)}<details class="steps"><summary>{stepsLine(folded)}<ChevronRight class="changed-caret" size={12} /></summary><ul>{#each folded.titles as title, t (t)}<li>{title}</li>{/each}</ul></details>{/if}
-            {#each changed ?? [] as file (file.path)}
-              <details class="file-row"><summary><FileIcon size={13} /><span>{file.path.split('/').at(-1)}</span></summary>{@render diffs([file])}</details>
-            {/each}
-            <div class="done-actions">
-              {#if changed}
-              {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed.map((one: { path: string }) => one.path))}>{PHONE_SEE_IT}</button>{/if}
-              <button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.Undo })}>{PHONE_UNDO}</button>
+            {#if folded && summary}<details class="steps"><summary>{summary}<ChevronRight class="changed-caret" size={12} /></summary><ul>{#each folded.titles as title, t (t)}<li>{title}</li>{/each}</ul></details>{/if}
+            {#if changed}
+              <div class="change-line">
+                <button type="button" class="change-toggle" data-testid="ai-changes-toggle" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>{changed.length} {changed.length === 1 ? 'file' : 'files'} changed<ChevronRight class="changed-caret" size={12} /></button>
+                {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed.map((one: { path: string }) => one.path))}>{PHONE_SEE_IT}</button>{/if}
+                <button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.Undo })}>{PHONE_UNDO}</button>
+              </div>
+              {#if changesOpen[i]}
+                {#each changed as file (file.path)}
+                  <details class="file-row"><summary title={file.path}><FileIcon size={13} /><span>{file.path.split('/').at(-1)}</span></summary>{@render diffs([file])}</details>
+                {/each}
               {/if}
-            </div>
+            {/if}
           </div>
         {:else if phone}
           <div class="changed see">

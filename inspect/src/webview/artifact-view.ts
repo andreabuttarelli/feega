@@ -29,6 +29,7 @@ export type ArtifactCard = { key: string; kind: FileKind; name: string; path: st
 export const FRAME_WIDTH_PX = 1280;
 export const FRAME_ASPECT = '16 / 10';
 const PREVIEW_LINES = 6;
+const EXCERPT_LINES = 16;
 const HEADING = /^#{1,6}\s+(.*)$/;
 const BASE64_DATA = 'data:';
 
@@ -53,6 +54,13 @@ export function previewOf(text: string): string {
   const body = lines.filter((line, at) => line.trim() && !(at === lines.findIndex((each) => HEADING.test(each)) && HEADING.test(line)));
 
   return body.slice(0, PREVIEW_LINES).join('\n');
+}
+
+export function excerptOf(text: string): string {
+  const lines = text.split('\n');
+  const title = lines.findIndex((line) => HEADING.test(line));
+
+  return lines.filter((_, at) => at !== title).slice(0, EXCERPT_LINES).join('\n').trim();
 }
 
 export const hasView = (kind: FileKind): boolean => kind in ARTIFACT_VIEWS;

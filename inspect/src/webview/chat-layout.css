@@ -541,10 +541,59 @@
   font-size: var(--sh-t13);
 }
 
-.shell.chat-layout [data-testid='ai-panel'] .done-actions {
+.shell.chat-layout [data-testid='ai-panel'] .done .change-line {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-top: 4px;
+  width: 100%;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .change-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--sh-h28);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-text-3);
+  font: inherit;
+  cursor: pointer;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .change-toggle:hover {
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .change-toggle[aria-expanded='true'] .changed-caret {
+  transform: rotate(90deg);
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .change-line .undo {
+  margin-left: auto;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .file-row > summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent .file-chip,
+.shell.chat-layout [data-testid='ai-panel'] .agent .link-chip,
+.shell.chat-layout [data-testid='ai-panel'] .user .link-chip {
+  padding: 0 8px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+  color: var(--ui-text);
+  font-family: inherit;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .agent .file-chip:hover,
+.shell.chat-layout [data-testid='ai-panel'] .agent .link-chip:hover,
+.shell.chat-layout [data-testid='ai-panel'] .user .link-chip:hover {
+  background: color-mix(in srgb, var(--ui-text) 16%, transparent);
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .see-it {
