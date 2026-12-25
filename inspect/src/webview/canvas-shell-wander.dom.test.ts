@@ -42,6 +42,10 @@ it('tells which page a card went to by itself, on any device', async () => {
   say(LOCATION, '/a?tab=2');
   expect(onwander).not.toHaveBeenCalled();
 
+  say(LOCATION, '/__feega/mount?file=src%2Flib%2FCard.svelte');
+  say(LOCATION, '/feega-not-found');
+  expect(onwander).not.toHaveBeenCalled();
+
   say(LOCATION, '/b');
   expect(onwander).toHaveBeenLastCalledWith('/b');
 
