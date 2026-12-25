@@ -13,13 +13,20 @@ const CHOSEN: Record<StylingChoice, Styling | null> = {
   [StylingChoice.Css]: Styling.Css
 };
 
+const manifestOf = (text: string): Manifest => {
+  try {
+    return JSON.parse(text.replace(/^\uFEFF/, '')) as Manifest;
+  } catch {
+    return {};
+  }
+};
+
 export async function stylingOf(root: string, choice = StylingChoice.Auto): Promise<Styling> {
   const chosen = CHOSEN[choice];
   if (chosen) {
     return chosen;
   }
-  const text = await readFile(join(root, 'package.json'), 'utf8').catch(() => '{}');
-  const manifest = JSON.parse(text) as Manifest;
+  const manifest = manifestOf(await readFile(join(root, 'package.json'), 'utf8').catch(() => '{}'));
   const deps = { ...manifest.dependencies, ...manifest.devDependencies };
   return TAILWIND_PACKAGES.some((name) => name in deps) ? Styling.Tailwind : Styling.Css;
 }
