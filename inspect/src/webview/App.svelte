@@ -2120,10 +2120,11 @@ import { canvasSurface } from './canvas-surface';
   const stageKeyFor = (stage: { w: number; h: number }) => stageKey(shownRoute, camerasSaved()[template.of(shownRoute)], stage);
   const stageNow = () => stageKeyFor(stageSize(document));
 
+  const workTabsText = $derived(JSON.stringify(workTabs));
   const workKept = keepWork({ ready: () => home.place === HomePlace.Project, now: workNowOf, send: (kept) => toHost({ kind: ToHost.WorkSave, work: kept }), stage: stageNow, bridge: desktopShell?.home });
 
   $effect(() => {
-    void [JSON.stringify(workTabs), workTab, closedTabs.length, splitTab, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];
+    void [workTabsText, workTab, closedTabs.length, splitTab, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];
     untrack(workKept.changed);
   });
 
