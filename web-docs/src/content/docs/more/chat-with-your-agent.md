@@ -141,6 +141,8 @@ Agent replies render Markdown: tables, headings, lists, links, quotes, inline co
 
 By default the chat shows the conversation: your messages, the agent's replies, messages between agents, permission prompts and errors. While the agent works, one line under the last message says what it is doing, such as "Editing +page.svelte…", and files it changed appear as one "Changed 2 files" chip that opens the diff. Messages from other agents collapse to one line; click it to read them.
 
+In the chat layout, the changes of a turn are one line, **1 file changed**: click it for the files and their diffs, with **undo** on the same line.
+
 Change it with **Chat detail** in the agent settings (the gear in the chat header) or with `feegaInspect.chatDetail`: **Conversation**, **Steps** (adds one collapsed row per tool call, without output) or **Full** (everything the agent does, with its output).
 
 ## File links
@@ -160,6 +162,8 @@ When the agent names an image, a video, an HTML page or a Markdown file by its p
 | Anything else | File chip | Opens in the editor, or reveals in Finder |
 
 Images a tool returns, such as a screenshot tool, show the same way.
+
+In the chat layout, a Markdown file is a document card with its title, file name and a formatted preview, and the whole card opens it. File chips are neutral. **Add to board** is an icon that appears when you point at or focus a card, and only on images and notes.
 
 Feega serves only the files the agent referenced in its messages, and only if the file exists, is under its size limit (images 8 MB, video 24 MB, HTML and Markdown 2 MB) and its content matches its extension. HTML previews run in a sandbox with scripts, forms and same-origin access turned off, so a page cannot reach Feega or your project. Feega also tells each agent to write the absolute path of what it creates, and to save it in the project (`.feega/` or another project folder) instead of `/tmp`.
 

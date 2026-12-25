@@ -1,0 +1,111 @@
+# Feega in Tauri (experiment)
+
+A macOS window that shows the Feega editor in WebKit instead of Electron. The
+editor is the same one `npx feega` serves: the shell starts it, reads its
+address and opens it. Not a release build: no signing, no updates, no menus.
+
+## Run
+
+From the repository root, with Rust, Node and Bun installed. They are only needed to build:
+
+    npm ci
+    (cd inspect && node build.mjs)
+    (cd npx && node build.mjs)
+    experiments/tauri/run.sh <project folder>
+
+The project needs its dependencies installed. macOS asks for permission when it
+is inside Documents, Desktop or Downloads. The first Rust build takes a few
+minutes. After a change to the editor, rebuild `inspect` and `npx`, then run
+again.
+
+## Layout
+
+- `src/main.rs`: the window, the editor process, and the hooks the bench uses
+- `run.sh`, `bundle.sh`: build and open the app; files go to `~/.cache/feega-tauri`, or
+  to `OUT`
+- `host/`: builds the editor process as one executable, so the app runs without Node
+- `bench/`: speed and memory checks against Electron
+
+`PROTO_SCENE` and `PROTO_PROBE` run a local script inside the window. They are
+for the bench only and must not reach a real app.
+
+## Known limits
+
+- WebKit has no Electron page snapshots, so page pictures are drawn in the page.
+- Speed against Electron must be measured again: early numbers were taken
+  before the freeze in page pictures was fixed.
+
+Work on this shell goes to `redesign-tauri`. Editor fixes go to
+`redesign-chat-first`, then get merged here.
+
+## Screen rate and zoom
+
+- macOS: WebKit caps pages at 60 frames a second. `follow_screen_rate` turns that cap off, so a
+  120 Hz screen gets 120. It uses a private WebKit setting and does nothing where it is missing.
+- Windows (not tested): WebView2 is Chromium, so it needs what Electron has: the browser argument
+  `--deadline-to-synchronize-surfaces=0` and `stretchesPages: true` on `window.feegaDesktop`.
+- Linux (not tested): WebKitGTK gets the label change only.
+
+## Why zoom stays behind Electron
+
+Measured on a Mac with a real homepage open as desktop and phone, 12,754 and 15,202 px tall. One Mac in use, two rounds at most.
+
+| Zoom | Frames per second | Longest stop |
+|---|---|---|
+| Live pages | 41-72 | 284-466 ms |
+| Pages hidden | 110 | 42 ms |
+| A ready-made picture instead of the pages | 111-114 | 32 ms |
+| `will-change: transform` on the canvas or the pages | 47-61 | 153-268 ms |
+| Real picture taken when the zoom starts (`takeSnapshot`) | 3-30 | 433-657 ms |
+
+WebKit draws the pages in the same process as the editor and draws them again at every zoom step. The picture itself is cheap to move, but taking it costs 33-221 ms, and hiding the pages and showing them again costs more than it saves. The runs with real pictures also slowed the live run after them, so their exact numbers are not reliable; the direction is.
+
+## One native web view for each page
+
+`native-canvas/` is a small Mac app that puts the same homepage, desktop and phone, in two `WKWebView`s and moves them with one layer transform. Pages run in their own processes, so they no longer slow the canvas.
+
+| Same homepage | Frames per second | Longest stop |
+|---|---|---|
+| Pan, two runs | 118-119 | 20 ms |
+| Zoom, two runs | 117-119 | 20 ms |
+
+The rate is that of the app's own display link, not of the screen. The pages are sharp again 250 ms after a zoom, through `_setOverrideDeviceScaleFactor:`, which is a private WebKit call. Nothing was tried on Linux or Windows.
+
+Run it with `native-canvas/run.sh http://127.0.0.1:5173/`.
+
+### In the Feega window
+
+On a Mac the shell now does this for the real canvas. `src/pages.swift` puts one web view for each page under the see-through editor, `src/pages.js` tells it where the pages are, and `src/page.js` passes messages between a page and the editor. The editor itself does not know: each canvas iframe stays, empty, and relays.
+
+Same homepage, desktop and phone, three rounds each:
+
+| In Feega | Frames per second | Longest stop |
+|---|---|---|
+| Zoom | 116-120 | 18-30 ms |
+| Zoom, outlines and shadows kept on while moving | 59-120 | up to 100 ms |
+| Pan | 88-120 | 59-121 ms now and then, cause unknown |
+
+Checked with real mouse and keyboard events: select, edit text, change a style, save to the source, undo, menus and links in interact mode, flows. Pages behind another tab are paused.
+
+Start with `PROTO_IFRAMES=1` to get the old iframes back and compare.
+
+Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoom, and `alert`, `window.open` and file pickers inside a page do nothing. Screen readers were not checked.
+
+## Without Node
+
+`host/build.sh` compiles the editor process with Bun into one file inside the app. Where the editor used to start `node`, `npm` or `npx`, it now finds a stand-in in `host/bin`, which comes last on the path: a Node installed on the computer is used first. npm is not in the app. It is downloaded once, and checked, the first time something needs it on a computer without npm.
+
+Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. The stand-ins are shell scripts, so Windows needs its own.
+
+Set `PROTO_NODE` and `PROTO_CLI` to run the editor process on Node again.
+
+## Start time
+
+One Mac, a SvelteKit site, three starts:
+
+| From launch to | Before | Now |
+|---|---|---|
+| Editor in the window | 5.6-6.6 s | 0.55 s |
+| Page on the canvas | not timed | 5.6-6.4 s |
+
+The shell used to open the editor only once the site's own server was ready. Now it does not wait, and the window stays hidden until the editor is loaded. The seconds that remain are the site compiling its first page (Vite and Svelte); Feega's plugin is 4% of them, and Node and Bun take the same time.

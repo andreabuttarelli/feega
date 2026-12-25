@@ -1,0 +1,18 @@
+#!/bin/zsh
+set -e
+HERE=${0:a:h}
+BUILT=${HERE:h:h:h}/npx/dist
+OUT=${1:?folder for the host}
+
+rm -rf $OUT
+mkdir -p $OUT/bin
+cp -R $BUILT/ $OUT
+rm $OUT/cli.cjs
+VERSION=$(sed -n 's/.*"version": \("[^"]*"\).*/\1/p' $BUILT/package.json)
+bun build --compile --minify --target=bun \
+  --define __dirname=globalThis.feegaHome --define FEEGA_VERSION=$VERSION \
+  --external '@babel/preset-*' \
+  $HERE/start.js --outfile $OUT/feega-host
+cp $HERE/{node,npm,leave.js} $OUT/bin
+cp $HERE/npm $OUT/bin/npx
+codesign --force --sign - $OUT/feega-host
