@@ -2,7 +2,7 @@ import { SideTab } from './chat-layout';
 
 export type Tab = { id: string; kind: SideTab; arg: string | null; title: string; pinned: boolean; locale?: string };
 
-export type Entry = { key: string; label: string; hint?: string };
+export type Entry = { key: string; label: string; hint?: string; title?: string };
 
 export type ListItem = { key: string; label: string };
 

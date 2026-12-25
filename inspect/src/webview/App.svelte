@@ -189,7 +189,7 @@
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
   import { pickedRequest, startChoices } from './swipes/choices.svelte';
   import { firstStep, nextStep } from './swipes/choice-stub';
-  import { ColumnWidth, SideTab, Skin, inChatLayout, skinOf } from './chat-layout';
+  import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
   import { ControlsKind, controlsKindOf, pointerOf, savedWidth } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
   import ViewLine from './ViewLine.svelte';
@@ -1513,7 +1513,7 @@ import { canvasSurface } from './canvas-surface';
   const tabPageEntries = (row: PageRow): TabEntry[] => {
     const name = slugPrefixOf(row.route);
     if (!row.dynamic) {
-      return [{ key: row.route, label: titleByRoute[row.route] ?? labelOfRoute(row.route), hint: row.route }];
+      return [{ key: row.route, label: titleByRoute[row.route] ?? labelOfRoute(row.route), title: titleByRoute[row.route], hint: row.route }];
     }
     if (row.examples.length === 0) {
       return [{ key: row.route, label: name || row.route, hint: 'type a value' }];
@@ -2006,6 +2006,7 @@ import { canvasSurface } from './canvas-surface';
   const currentProject = $derived(deskNow.state?.projects.find((one) => one.current));
   const currentKey = $derived(currentProject?.key);
   const projectName = $derived(project || home.arrival?.name || currentProject?.name || 'project');
+  const widthKey = $derived(currentKey ?? (project || home.arrival?.name || currentProject?.name || null));
 
   let asksTaken = false;
 
@@ -2020,7 +2021,7 @@ import { canvasSurface } from './canvas-surface';
   });
   const controlsPanel = $derived(controlsKindOf(pointerOf(coarse)) === ControlsKind.Panel);
   const panelUp = $derived(controlsPanel && picked !== null && mode === Mode.Design && column.face === Face.Controls);
-  let panelPx = $state(savedWidth());
+  const panelPx = savedWidth();
   const columnWidth = $derived(mode === Mode.Design ? ColumnWidth.Editing : ColumnWidth.Wanted);
 
   function pickDevice(size: string) {
@@ -2028,15 +2029,17 @@ import { canvasSurface } from './canvas-surface';
   }
 
   let chatWidth = $state<number | null>(null);
+  let resumedWidth = $state<number | null>(null);
   let workBack = $state<WorkTab | null>(null);
   let keptTitles: Record<string, string> = {};
 
   function resumeWork(work: WorkMemory | null) {
+    resumedWidth = work?.chatWidth ?? null;
     if (!work) {
       return;
     }
     wide = work.wide;
-    chatWidth = work.chatWidth;
+    chatWidth = work.chatWidth ?? chatWidth;
     shownLocale = work.locale;
     seedCameras(work.cameras);
     const here = work.tabs?.tabs.find((tab) => tab.id === work.tabs!.active);
@@ -2116,6 +2119,11 @@ import { canvasSurface } from './canvas-surface';
 
   function toggleWide() {
     wide = !wide;
+    const shell = document.querySelector('[data-testid=chat-shell]');
+    if (!wide && shell) {
+      chatWidth = dockedWidth(shell.clientWidth);
+      widthKey && saveChatWidth(widthKey, chatWidth);
+    }
     chatLayout || setTimeout(() => pickDevice(wide ? ALL_DEVICES : Size.Desktop), WIDE_SETTLE_MS);
   }
 
@@ -7719,7 +7727,7 @@ import { canvasSurface } from './canvas-surface';
 {#if skin === Skin.Chat}
 {#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}{/if}
 {#if deskNow.state?.updateReady}<button type="button" class="desk-update" data-testid="desk-update" onclick={() => deskBridge?.act(DeskAct.InstallUpdate)}>update ready, restart</button>{/if}
-<ChatShell split={splitKind !== null} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} panel={panelUp} bind:panelPx floating={wide} floatKey={projectName || 'project'} onback={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} tabs={chatTabs} {pill} {dialogs} />
+<ChatShell split={splitKind !== null} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={resumedWidth} {widthKey} panel={panelUp} {panelPx} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} tabs={chatTabs} {pill} {dialogs} />
 {:else}
 <AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
