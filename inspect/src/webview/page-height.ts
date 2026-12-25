@@ -1,0 +1,80 @@
+import type { Bounds, CanvasFrame } from './canvas-layout';
+import { SIZES, Size } from './sizes';
+
+export enum PageHeight {
+  Full = 'full',
+  Classic = 'classic',
+  Device = 'device'
+}
+
+export const PAGE_HEIGHTS: Record<PageHeight, string> = {
+  [PageHeight.Full]: 'Full page',
+  [PageHeight.Classic]: 'Classic',
+  [PageHeight.Device]: 'Device screen'
+};
+
+type Ratio = { w: number; h: number };
+
+const WIDE: Ratio = { w: 16, h: 9 };
+const TABLET: Ratio = { w: 3, h: 4 };
+const TABLET_LANDSCAPE: Ratio = { w: 4, h: 3 };
+const PHONE: Ratio = { w: 9, h: 16 };
+const PHONE_LANDSCAPE: Ratio = { w: 16, h: 9 };
+
+const CLASSIC: Partial<Record<Size, Ratio>> = {
+  [Size.Desktop]: WIDE,
+  [Size.Xl]: WIDE,
+  [Size.Laptop]: WIDE,
+  [Size.TabletLandscape]: TABLET_LANDSCAPE,
+  [Size.Tablet]: TABLET,
+  [Size.Ipad]: TABLET,
+  [Size.IpadLandscape]: TABLET_LANDSCAPE,
+  [Size.PhoneLarge]: PHONE,
+  [Size.Phone]: PHONE,
+  [Size.PhoneSmall]: PHONE,
+  [Size.Iphone15]: PHONE,
+  [Size.IphoneSe]: PHONE,
+  [Size.Pixel8]: PHONE,
+  [Size.Iphone15Landscape]: PHONE_LANDSCAPE,
+  [Size.IphoneSeLandscape]: PHONE_LANDSCAPE,
+  [Size.Pixel8Landscape]: PHONE_LANDSCAPE
+};
+
+export function heightFor(size: Size, choice: PageHeight): number | null {
+  const { width, height } = SIZES[size];
+  const ratio = CLASSIC[size];
+
+  if (choice === PageHeight.Device) {
+    return width === null ? null : height;
+  }
+  if (choice === PageHeight.Classic && ratio && width !== null) {
+    return Math.round((width * ratio.h) / ratio.w);
+  }
+
+  return null;
+}
+
+export function withPageHeight(frames: CanvasFrame[], choice: PageHeight): CanvasFrame[] {
+  if (choice === PageHeight.Full) {
+    return frames;
+  }
+
+  return frames.map((frame) => {
+    const height = frame.variant ? null : heightFor(frame.size, choice);
+
+    return height === null ? frame : { ...frame, height, pageHeight: height };
+  });
+}
+
+type Saved = { pageHeight?: string };
+
+export const heightChoiceOf = (saved: Saved | undefined): PageHeight => Object.values(PageHeight).find((choice) => choice === saved?.pageHeight) ?? PageHeight.Full;
+
+export const heightPrefs = (choice: PageHeight): Saved => ({ pageHeight: choice });
+
+export function framesBounds(frames: CanvasFrame[], origin: Bounds): Bounds {
+  const right = Math.max(origin.x, ...frames.map((frame) => frame.x + frame.width));
+  const bottom = Math.max(origin.y, ...frames.map((frame) => frame.y + frame.height));
+
+  return { x: origin.x, y: origin.y, width: right - origin.x, height: bottom - origin.y };
+}

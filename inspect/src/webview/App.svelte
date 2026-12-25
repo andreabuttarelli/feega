@@ -421,6 +421,7 @@ import { canvasSurface } from './canvas-surface';
   import PageModeSwitch from './PageModeSwitch.svelte';
   import { tabTitle } from './tab-title';
   import { BottomBar, PAGE_MODES as VIEW_MODES, PageMode, cardOf, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
+  import { PAGE_HEIGHTS, PageHeight, heightChoiceOf, heightPrefs } from './page-height';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -3006,7 +3007,8 @@ import { canvasSurface } from './canvas-surface';
   const tinyBar = $derived(stripRoom < TINY_BAR_PX);
   const boardRoom = $derived(stripRoom - 2 * STRIP_EDGE_PX);
   const STRIP_CLEARANCE_PX = 56;
-  const hasMore = $derived(inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs) || compareInMore);
+  const hasMore = $derived(inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs) || compareInMore || pageHeightShown);
+  const pageHeightShown = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null && active === SwitchMode.Design && !boardUp && !phone && pageView.mode === PageMode.Canvas);
   const stripHolds = $derived([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo].some(inBottom) || boardBar || (inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden));
   const loneMore = $derived(hasMore && !stripHolds);
   const compareInMore = $derived(inBottom(BottomItem.Compare) && narrowBar && barCompare.kind !== BarCompare.Hidden);
@@ -4328,7 +4330,7 @@ import { canvasSurface } from './canvas-surface';
   let prefsSent = '';
 
   function savePrefs() {
-    const prefs = { boardsAt: boardsAtNow(), proactive: ledger, size, custom, barClosed, chatWindows: wins.saved(), agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom) };
+    const prefs = { boardsAt: boardsAtNow(), proactive: ledger, size, custom, barClosed, chatWindows: wins.saved(), agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom), ...heightPrefs(pageView.height) };
     const text = JSON.stringify(prefs);
     if (text === prefsSent) {
       return;
@@ -4338,7 +4340,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(() => {
-    const saved = [pageView.mode, pageView.device, pageView.custom];
+    const saved = [pageView.mode, pageView.device, pageView.custom, pageView.height];
     untrack(() => prefsHeard && saved.length > 0 && savePrefs());
   });
 
@@ -4352,6 +4354,7 @@ import { canvasSurface } from './canvas-surface';
     pageView.mode = modeFromPrefs(prefs);
     pageView.device = singleOf(prefs);
     pageView.custom = customOf(prefs);
+    pageView.height = heightChoiceOf(prefs);
     size = savedSize(prefs.size);
     custom = prefs.custom;
     barClosed = prefs.barClosed;
@@ -7257,6 +7260,7 @@ import { canvasSurface } from './canvas-surface';
             {/if}
             {#if inBottom(BottomItem.Motion)}<DropdownMenu.Item class="dropdown-item" data-testid="motion-toggle" aria-checked={motionOn} onSelect={toggleMotion}><Clapperboard size={13} /><span>Motion</span>{#if motionOn}<Tick size={13} />{/if}</DropdownMenu.Item>{/if}
             {#if inBottom(BottomItem.Warnings)}<DropdownMenu.Item class="dropdown-item" data-testid="warnings-toggle" aria-checked={warningsOn} onSelect={() => (warningsOn = !warningsOn)}><TriangleAlert size={13} /><span>Warnings</span>{#if warningsOn}<Tick size={13} />{/if}</DropdownMenu.Item>{/if}
+            {#if pageHeightShown}<DropdownMenu.Group data-testid="page-height"><DropdownMenu.GroupHeading class="dropdown-heading">Page height</DropdownMenu.GroupHeading>{#each Object.values(PageHeight) as choice (choice)}<DropdownMenu.Item class="dropdown-item" data-testid={`page-height-${choice}`} aria-checked={pageView.height === choice} onSelect={() => (pageView.height = choice)}><span>{PAGE_HEIGHTS[choice]}</span>{#if pageView.height === choice}<Tick size={13} />{/if}</DropdownMenu.Item>{/each}</DropdownMenu.Group>{/if}
             {#if inBottom(BottomItem.Logs)}<DropdownMenu.Item class="dropdown-item" data-testid="logs-toggle" aria-checked={logs.open} onSelect={() => openLogs(!logs.open)}><TerminalIcon size={13} /><span>Logs</span>{#if logs.open}<Tick size={13} />{/if}{#if logs.unseen}<span class="badge inline">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}</DropdownMenu.Item>{/if}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

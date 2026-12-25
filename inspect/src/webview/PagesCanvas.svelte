@@ -85,6 +85,7 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
+  import { withPageHeight, framesBounds } from './page-height';
   import { ALL_DEVICES, deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
   import { PAGE_MODES, PageMode, ScrollBehaviour, Surface, placeFor } from './page-mode';
   import { placeholdersFor } from './placeholder-flows';
@@ -236,9 +237,10 @@
   const focusKey = () => singleKey ?? focusedKey(focus!, selected, extraByRoute, lead);
   const boxOf = (f: CanvasFrame): Bounds => ({ x: f.x, y: f.y, width: f.width, height: f.height });
   const bare = $derived(single && PAGE_MODES[pageView.mode].surface === Surface.Bare);
-  const staged = $derived(focus === null ? { frames: placed, view: null } : placeFor(pageView.mode, placed, { size: pageView.device, custom: pageView.custom }, pageView.area));
+  const fixed = $derived(focus === null ? placed : withPageHeight(placed, pageView.height));
+  const staged = $derived(focus === null ? { frames: placed, view: null } : placeFor(pageView.mode, fixed, { size: pageView.device, custom: pageView.custom }, pageView.area));
   const modeFrames = $derived(staged.frames);
-  const modeBounds = $derived(single && modeFrames.length > 0 ? boxOf(modeFrames[0]) : boxedBounds);
+  const modeBounds = $derived(single && modeFrames.length > 0 ? boxOf(modeFrames[0]) : fixed === placed ? boxedBounds : framesBounds(fixed, auto.bounds));
   const layout = $derived({ ...auto, frames: gesture ? modeFrames.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : modeFrames, bounds: modeBounds });
   const enabledExtra = $derived(focus === null ? [] : (extraByRoute[focus] ?? []));
   const extraSlots = $derived(single ? [] : placeholderBoxes(layout.frames, focus, enabledExtra));
