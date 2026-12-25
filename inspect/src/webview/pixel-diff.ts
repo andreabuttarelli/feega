@@ -5,41 +5,73 @@ export type PixelDiff = { overlay: Raster; changed: number; share: number };
 const TOLERANCE = 8;
 const CHANNELS = 4;
 const FADE = 0.35;
-const MARK = [255, 0, 64, 255];
+const MARK_RED = 255;
+const MARK_GREEN = 0;
+const MARK_BLUE = 64;
+const MARK_ALPHA = 255;
+const FADED_ALPHA = Math.round(255 * FADE);
 
-const pixelAt = (picture: Raster, x: number, y: number): number[] | null => {
-  if (x >= picture.width || y >= picture.height) {
-    return null;
+const wordsOf = (picture: Raster): Uint32Array => {
+  const { data } = picture;
+  if (data.byteOffset % CHANNELS === 0) {
+    return new Uint32Array(data.buffer, data.byteOffset, data.length / CHANNELS);
   }
 
-  const at = (y * picture.width + x) * CHANNELS;
-
-  return [...picture.data.slice(at, at + CHANNELS)];
+  return new Uint32Array(data.slice().buffer);
 };
-
-const differs = (a: number[] | null, b: number[] | null): boolean => !a || !b || a.some((value, channel) => Math.abs(value - b[channel]) > TOLERANCE);
 
 export function diffPixels(before: Raster, after: Raster): PixelDiff {
   const width = Math.max(before.width, after.width);
   const height = Math.max(before.height, after.height);
-  const data = new Uint8ClampedArray(width * height * CHANNELS);
+  const sharedWidth = Math.min(before.width, after.width);
+  const sharedHeight = Math.min(before.height, after.height);
+  const out = new Uint8ClampedArray(width * height * CHANNELS);
+  const was = before.data;
+  const now = after.data;
+  const wasWords = wordsOf(before);
+  const nowWords = wordsOf(after);
   let changed = 0;
 
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const was = pixelAt(before, x, y);
-      const now = pixelAt(after, x, y);
-      const at = (y * width + x) * CHANNELS;
-      if (differs(was, now)) {
+    const inside = y < sharedHeight;
+    let at = y * width * CHANNELS;
+    let fromBefore = y * before.width;
+    let fromAfter = y * after.width;
+
+    for (let x = 0; x < width; x++, at += CHANNELS, fromBefore++, fromAfter++) {
+      if (!inside || x >= sharedWidth) {
         changed++;
-        data.set(MARK, at);
+        out[at] = MARK_RED;
+        out[at + 1] = MARK_GREEN;
+        out[at + 2] = MARK_BLUE;
+        out[at + 3] = MARK_ALPHA;
         continue;
       }
 
-      const [r, g, b] = now ?? [0, 0, 0];
-      data.set([r, g, b, Math.round(255 * FADE)], at);
+      const b = fromBefore * CHANNELS;
+      const a = fromAfter * CHANNELS;
+      const same =
+        wasWords[fromBefore] === nowWords[fromAfter] ||
+        (Math.abs(was[b] - now[a]) <= TOLERANCE &&
+          Math.abs(was[b + 1] - now[a + 1]) <= TOLERANCE &&
+          Math.abs(was[b + 2] - now[a + 2]) <= TOLERANCE &&
+          Math.abs(was[b + 3] - now[a + 3]) <= TOLERANCE);
+
+      if (!same) {
+        changed++;
+        out[at] = MARK_RED;
+        out[at + 1] = MARK_GREEN;
+        out[at + 2] = MARK_BLUE;
+        out[at + 3] = MARK_ALPHA;
+        continue;
+      }
+
+      out[at] = now[a];
+      out[at + 1] = now[a + 1];
+      out[at + 2] = now[a + 2];
+      out[at + 3] = FADED_ALPHA;
     }
   }
 
-  return { overlay: { width, height, data }, changed, share: width * height === 0 ? 0 : changed / (width * height) };
+  return { overlay: { width, height, data: out }, changed, share: width * height === 0 ? 0 : changed / (width * height) };
 }
