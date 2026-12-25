@@ -8,12 +8,13 @@ import { reopenPlan } from '../../../desktop/src/main/last-session';
 import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
 import { pidFile } from '../../../desktop/src/main/pid-file';
 import { Retry, retries } from '../../../desktop/src/main/retries';
-import { settingsStore } from '../../../desktop/src/main/store';
+import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
 import { DeskAct, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
+import { systemService, type SystemHeard, type SystemOrder } from './system';
 
 export const LAUNCH = 'launch';
 
@@ -27,7 +28,9 @@ export enum Order {
   External = 'external',
   Launch = 'launch',
   Focus = 'focus',
-  Say = 'say'
+  Say = 'say',
+  Install = 'install',
+  Check = 'check'
 }
 
 export type OrderOf =
@@ -35,7 +38,7 @@ export type OrderOf =
   | { do: Order.Navigate; label: string; url: string }
   | { do: Order.Show; label: string; from: string | null }
   | { do: Order.State; label: string; state: DeskState }
-  | { do: Order.Pick }
+  | { do: Order.Pick | Order.Install | Order.Check }
   | { do: Order.External; target: string }
   | { do: Order.Launch; why: string; retry: string | null; back: string | null }
   | { do: Order.Focus }
@@ -50,12 +53,14 @@ export type Heard =
   | { say: 'launched'; argv: string[]; cwd: string }
   | { say: 'crashed'; label: string }
   | { say: 'stuck'; label: string }
+  | { say: 'update'; ready: boolean }
   | ({ say: 'summary'; label: string } & DeskSummary);
 
 export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
+  closed?: (label: string) => void;
   start: (dir: string, port: number, events: CliEvents) => Promise<{ stop: () => Promise<void> }>;
   log?: (event: string, data: unknown) => void;
 };
@@ -66,13 +71,15 @@ const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
+const SYSTEM_TICK_MS = 5000;
 
-export function deskService({ store, platform, send, start, log = () => undefined }: Ports) {
+export function deskService({ store, platform, send, closed, start, log = () => undefined }: Ports) {
   let projects: Project[] = [];
   let made = 0;
   let current: string | null = null;
   let wanted: string | null = null;
   let quitting = false;
+  let update = UpdateState.Idle;
   const starting = new Set<Promise<void>>();
 
   const byLabel = (label: string) => projects.find((project) => project.label === label);
@@ -86,11 +93,12 @@ export function deskService({ store, platform, send, start, log = () => undefine
   };
 
   const tell = () => {
-    const recents = store.get().recents.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
+    const known: Recent[] = store.get().recents;
+    const recents = known.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
     const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: [], view: '' }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
     for (const project of projects.filter((one) => one.windowed)) {
-      const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: false, update: { state: UpdateState.Idle, version: '', message: '' } }, summaries, platform);
+      const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } }, summaries, platform);
       send({ do: Order.State, label: project.label, state });
     }
   };
@@ -233,6 +241,7 @@ export function deskService({ store, platform, send, start, log = () => undefine
       next && switchTo(next);
     }
     drop(project);
+    closed?.(label);
     void project.stop();
     remember();
     tell();
@@ -288,6 +297,8 @@ export function deskService({ store, platform, send, start, log = () => undefine
       }
     },
     [DeskAct.PickFolder]: () => send({ do: Order.Pick }),
+    [DeskAct.InstallUpdate]: () => send({ do: Order.Install }),
+    [DeskAct.CheckUpdates]: () => send({ do: Order.Check }),
     [DeskAct.CloseProject]: close,
     [DeskAct.OpenBrowser]: (key) => void external(byLabel(key)?.url),
     [DeskAct.ShowFolder]: (key) => void external(byLabel(key)?.dir)
@@ -300,6 +311,10 @@ export function deskService({ store, platform, send, start, log = () => undefine
     stuck: ({ label }) => log('editor-stuck', { label }),
     start: ({ dir }) => begin(dir),
     open: ({ dir }) => open(dir),
+    update: ({ ready }) => {
+      update = ready ? UpdateState.Ready : UpdateState.Idle;
+      tell();
+    },
     act: ({ act, key }) => ACTS[act]?.(key),
     loaded: ({ label }) => {
       const project = byLabel(label);
@@ -324,7 +339,17 @@ export function deskService({ store, platform, send, start, log = () => undefine
   };
 
   return {
-    hear: (heard: Heard) => (HEARD[heard.say] as (one: Heard) => void)(heard),
+    open,
+    switchTo: (label: string) => ACTS[DeskAct.Switch]?.(label),
+    projects: () => projects.map(({ label, dir }) => ({ label, dir })),
+    current: () => current,
+    hear: (heard: Heard) => {
+      if (!(heard.say in HEARD)) {
+        console.error(`desk: unknown message ${heard.say}`);
+        return;
+      }
+      (HEARD[heard.say] as (one: Heard) => void)(heard);
+    },
     close: async () => {
       quitting = true;
       await Promise.all(projects.map((project) => project.stop()));
@@ -354,15 +379,24 @@ export async function serve(data: string) {
     env: (options) => hostEnv(process.env, options, data),
     blocker: { start: () => 0, stop: () => undefined }
   };
+  const send = (order: OrderOf | SystemOrder) => void process.stdout.write(`${JSON.stringify(order)}\n`);
   const desk = deskService({
     store,
     platform: process.platform,
     log,
-    send: (order) => void process.stdout.write(`${JSON.stringify(order)}\n`),
+    send,
+    closed: (label) => system.closed(label),
     start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
   });
 
+  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, projects: desk.projects, current: desk.current, now: Date.now });
+  send({ do: 'menu', cloud: store.get().preferences.cloud });
+  setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
+
   const lines = createInterface({ input: process.stdin });
-  lines.on('line', (line) => desk.hear(JSON.parse(line) as Heard));
+  lines.on('line', (line) => {
+    const heard = JSON.parse(line) as Heard | SystemHeard;
+    void (system.hears(heard.say) ? system.hear(heard as SystemHeard) : desk.hear(heard as Heard));
+  });
   lines.on('close', () => void desk.close().finally(() => process.exit(0)));
 }

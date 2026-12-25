@@ -202,4 +202,27 @@ describe('the desk', () => {
     desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.Switch, key: 'project-1' });
     expect(last(Order.Show)).toMatchObject({ label: 'project-1' });
   });
+
+  it('offers a downloaded update and hands the install and check asks to the app', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'update', ready: true });
+
+    expect(last(Order.State)).toMatchObject({ state: { updateReady: true } });
+
+    const label = (last(Order.State) as { label: string }).label;
+    desk.hear({ say: 'act', label, act: DeskAct.InstallUpdate, key: '' });
+    desk.hear({ say: 'act', label, act: DeskAct.CheckUpdates, key: '' });
+
+    expect(orders.map((order) => order.do)).toEqual(expect.arrayContaining([Order.Install, Order.Check]));
+  });
+
+  it('ignores a message it does not know and keeps serving', () => {
+    const desk = service();
+
+    desk.hear({ say: 'from-a-newer-app' } as never);
+    desk.hear({ say: 'start', dir: null });
+
+    expect(last(Order.Launch)).toBeDefined();
+  });
 });

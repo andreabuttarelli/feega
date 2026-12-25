@@ -12,9 +12,11 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::http::{header, Response};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
 
-use crate::{build_window, draw_when_covered, lifecycle, say};
+use feega_tauri_experiment::update;
+
+use crate::{build_window, draw_when_covered, lifecycle, pieces, say};
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
@@ -24,7 +26,6 @@ const LAUNCH_URL: &str = "launch://localhost/";
 const LAUNCH_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost";
 const STATE_EVENT: &str = "desk:state";
 const SERVICE_ENV: &str = "FEEGA_DESK";
-const DATA_ENV: &str = "FEEGA_DESKTOP_DATA";
 const QUIT_LIMIT: Duration = Duration::from_secs(8);
 const QUIT_POLL: Duration = Duration::from_millis(50);
 
@@ -52,6 +53,8 @@ enum Order {
     Destroy { label: String },
     State { label: String, state: Value },
     Pick,
+    Install,
+    Check,
     External { target: String },
     Launch { why: String, retry: Option<String>, back: Option<String> },
     Focus,
@@ -153,6 +156,8 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
             }
         }
         Order::State { label, state } => hand(app, &label, state),
+        Order::Install => update::install(app),
+        Order::Check => update::check_now(app),
         Order::Pick => {
             if let Some(dir) = picked() {
                 app.state::<Desk>().tell(json!({ "say": "open", "dir": dir }));
@@ -173,7 +178,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
 }
 
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
-    match env::var_os(DATA_ENV) {
+    match env::var_os(update::DATA_ENV) {
         Some(dir) => Ok(dir.into()),
         None => app.path().app_data_dir(),
     }
@@ -203,7 +208,9 @@ fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     thread::spawn(move || {
         for line in lines.map_while(Result::ok) {
             let Ok(order) = serde_json::from_str::<Order>(&line) else {
-                say("desk", &line);
+                if !pieces::obey(&app, &line) {
+                    say("desk", &line);
+                }
                 continue;
             };
             let handle = app.clone();
@@ -250,6 +257,11 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .register_uri_scheme_protocol(LAUNCH, |_, request| launch_page(request.uri().path()))
         .setup(|app, _| {
             app.manage(Desk::default());
+            let heard = app.clone();
+            app.listen_any(update::CHANGED, move |_| {
+                let ready = update::info(&heard).state == update::State::Ready;
+                heard.state::<Desk>().tell(json!({ "say": "update", "ready": ready }));
+            });
             Ok(())
         })
         .on_event(|app, event| match event {

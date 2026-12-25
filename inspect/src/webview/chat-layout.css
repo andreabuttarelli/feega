@@ -43,6 +43,7 @@
 
 .shell.chat-layout [data-testid='ai-panel'] {
   --chat-text: var(--sh-chat);
+  --chat-box: 320px;
   --chat-text-lg: calc(var(--sh-chat) + 1px);
   font-size: var(--sh-t16);
 }
@@ -406,9 +407,16 @@
   line-height: var(--sh-chat-line);
 }
 
-.shell.chat-layout [data-testid='ai-panel'] .agent img {
-  max-width: 100%;
+.shell.chat-layout [data-testid='ai-panel'] .agent :is(img, video) {
+  max-width: min(100%, var(--chat-box));
+  max-height: 180px;
+  object-fit: contain;
   border-radius: 12px;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .connects {
+  width: 100%;
+  max-width: var(--chat-box);
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .agent pre {
@@ -547,6 +555,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
+  max-width: var(--chat-box);
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .done .change-toggle {
@@ -576,6 +585,14 @@
 
 .shell.chat-layout [data-testid='ai-panel'] .done .change-line .undo {
   margin-left: auto;
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .file-row > summary {
+  max-width: var(--chat-box);
+}
+
+.shell.chat-layout [data-testid='ai-panel'] .done .file-row > summary svg {
+  flex: none;
 }
 
 .shell.chat-layout [data-testid='ai-panel'] .done .file-row > summary span {

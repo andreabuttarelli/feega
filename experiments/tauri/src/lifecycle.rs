@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use tauri::plugin::{Builder as Plugin, TauriPlugin};
 use tauri::{AppHandle, Manager, RunEvent, Webview, WebviewWindow, WindowEvent, Wry};
 
+use crate::chrome::holds_editor;
 use crate::desk::Desk;
 
 const PING_EVERY: Duration = Duration::from_secs(5);
@@ -25,7 +26,7 @@ pub fn hear(app: &AppHandle, heard: Value) {
 }
 
 fn visible(app: &AppHandle) -> Option<WebviewWindow> {
-    app.webview_windows().into_values().find(|one| one.is_visible().unwrap_or(false))
+    app.webview_windows().into_values().find(|one| holds_editor(one.label()) && one.is_visible().unwrap_or(false))
 }
 
 pub fn reveal(app: &AppHandle) {
@@ -39,6 +40,10 @@ pub fn reveal(app: &AppHandle) {
 }
 
 pub fn gone(webview: &Webview) {
+    if !holds_editor(webview.label()) {
+        let _ = webview.reload();
+        return;
+    }
     hear(webview.app_handle(), json!({ "say": "crashed", "label": webview.label() }));
 }
 
@@ -109,7 +114,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
         })
         .on_event(|app, event| match event {
             RunEvent::Ready => watch(app.clone()),
-            RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } => {
+            RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } if holds_editor(label) => {
                 api.prevent_close();
                 if let Some(window) = app.get_webview_window(label) {
                     *app.state::<Shell>().hidden.lock().unwrap() = Some(label.clone());

@@ -1,8 +1,17 @@
+<script lang="ts" module>
+  import { Landing, addToBoard, boardToast, viewFresh, type NewView } from './boards-state.svelte';
+
+  export async function putView(capture: () => Promise<NewView | null> | NewView | null, boardId: string | null) {
+    const view = await capture();
+    boardToast.placed = view ? await addToBoard(boardId, viewFresh(view), Landing.Stay) : null;
+  }
+</script>
+
 <script lang="ts">
   import ClipboardPlus from '@lucide/svelte/icons/clipboard-plus';
   import type { Snippet } from 'svelte';
   import { MenuSide } from './board-capture';
-  import { Landing, addToBoard, boardToast, boards, viewFresh, type NewView } from './boards-state.svelte';
+  import { boards } from './boards-state.svelte';
   import { portal } from './portal';
 
   type Props = { capture: () => Promise<NewView | null> | NewView | null; label?: string; testid?: string; side?: MenuSide; trigger?: Snippet<[(event: MouseEvent) => void]> };
@@ -23,8 +32,7 @@
 
   async function put(boardId: string | null) {
     at = null;
-    const view = await capture();
-    boardToast.placed = view ? await addToBoard(boardId, viewFresh(view), Landing.Stay) : null;
+    await putView(capture, boardId);
   }
 </script>
 
