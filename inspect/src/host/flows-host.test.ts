@@ -177,5 +177,20 @@ describe('flowsHost cache pictures', () => {
     expect(Object.keys(shown.flows[0].images)).toEqual(['f/01.webp']);
     await rm(dir, { recursive: true, force: true });
   });
-});
 
+  it('keeps the element box of a cache picture for the next start, out of the repo', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'flows-pics-'));
+    const box = { x: 0.1, y: 0.2, w: 0.3, h: 0.05 };
+    const first = await host(dir);
+    await mkdir(join(root, '.feega', 'flows'), { recursive: true });
+    await writeFile(join(root, '.feega', 'flows', 'f.json'), serializeFlow(flow));
+
+    await first.host.save({ ...flow, steps: [{ ...flow.steps[0], box }] }, [{ path: 'f/01.webp', data: PICTURE_DATA }], PictureStore.Cache);
+    const posted: ViewMessage[] = [];
+    await flowsHost({ root: () => root, post: (m) => void posted.push(m), replay: async () => ({ failure: null, error: null }), cacheDir: dir }).show();
+
+    const shown = posted.filter((m) => m.kind === ToView.Flows).at(-1) as { flows: { flow: Flow }[] };
+    expect(shown.flows[0].flow.steps[0].box).toEqual(box);
+    await rm(dir, { recursive: true, force: true });
+  });
+});
