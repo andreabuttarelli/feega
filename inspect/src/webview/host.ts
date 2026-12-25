@@ -78,6 +78,8 @@ type NativePages = { nameOf: (name?: string) => string };
 
 const nativePages = (window as unknown as { feegaNativePages?: NativePages }).feegaNativePages;
 
+export const pagesOwnProcess = nativePages !== undefined;
+
 export const frameName = (name?: string) => nativePages?.nameOf(name) ?? name;
 
 export const inCloud = !inVscode && embedderOf(window) !== null;

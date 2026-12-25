@@ -44,7 +44,7 @@
   import type { CachedSnap } from '../host/flows-cache';
   import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
   import { retakeNeeded, type Geometry } from './canvas-geometry';
-  import { desktopShell } from './host';
+  import { desktopShell, pagesOwnProcess } from './host';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
@@ -1801,7 +1801,7 @@
   frames={layout.frames}
   {bounds}
   startBounds={camera.steady && leadBounds ? leadBounds : focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
-  liveOnly={focus === null ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute, lead), woken)}
+  liveOnly={focus === null || pagesOwnProcess ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute, lead), woken)}
   scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
   native={singleKey ?? wheelKey}
   still={single ? staged.view : null}
@@ -1820,7 +1820,7 @@
   holdBack={cards.holdBack}
   pinned={[...(focus === null ? [] : singleKey ? [singleKey] : loadKeys(focus, extraByRoute)), ...pinned, ...(selected ? [selected] : [])]}
   adaptive
-  minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
+  minLiveWidth={focus !== null && pagesOwnProcess ? 0 : FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
   {refreshing}
   panMode={tool === Mode.Navigate}
