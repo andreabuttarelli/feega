@@ -703,6 +703,12 @@
   });
 
   $effect(() => {
+    if (context !== dropped) {
+      dropped = null;
+    }
+  });
+
+  $effect(() => {
     if (store.draft === null) {
       return;
     }
