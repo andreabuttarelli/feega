@@ -1294,6 +1294,7 @@ import { canvasSurface } from './canvas-surface';
   const outline = $derived(outlineOf(layers));
   let probed = $state<Record<string, Probe>>({});
 
+  const PROBE_QUIET_MS = 150;
   const probeItems = outlineProbes({
     ask: (item) => probe(sourceText(item.source), 1),
     take: (found) => found.filter(([item, now]) => !sameContent(probed[outlineKey(item)], now)).forEach(([item, now]) => (probed[outlineKey(item)] = now))
@@ -1303,7 +1304,16 @@ import { canvasSurface } from './canvas-surface';
     const items = outline;
     const project = [filesChanged, changes, route, localeInfo];
 
-    return bridged && role !== Role.Client ? probeItems(items, project) : undefined;
+    if (!bridged || role === Role.Client) {
+      return;
+    }
+    let stop: (() => void) | undefined;
+    const timer = setTimeout(() => (stop = probeItems(items, project)), PROBE_QUIET_MS);
+
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
   });
   const CLIENT_CAN_EDIT = 'Your client can now edit this in the CMS';
   const WRITING_SLOT = 'writing';
@@ -2123,10 +2133,11 @@ import { canvasSurface } from './canvas-surface';
   const stageKeyFor = (stage: { w: number; h: number }) => stageKey(shownRoute, camerasSaved()[template.of(shownRoute)], stage);
   const stageNow = () => stageKeyFor(stageSize(document));
 
+  const workTabsText = $derived(JSON.stringify(workTabs));
   const workKept = keepWork({ ready: () => home.place === HomePlace.Project, now: workNowOf, send: (kept) => toHost({ kind: ToHost.WorkSave, work: kept }), stage: stageNow, bridge: desktopShell?.home });
 
   $effect(() => {
-    void [JSON.stringify(workTabs), workTab, closedTabs.length, splitTab, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];
+    void [workTabsText, workTab, closedTabs.length, splitTab, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];
     untrack(workKept.changed);
   });
 
@@ -3086,15 +3097,18 @@ import { canvasSurface } from './canvas-surface';
   const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(insideKind === ItemKind.View ? FOLLOW : reach, picked?.viewport ?? null, breakpoints) : null);
   const target = $derived(insideTarget(insideKind, frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width)));
   const reachBadge = $derived(badgeText(breakpoints, target, fit.width, frameScope?.device));
+  const TREE_QUIET_MS = 120;
   const deviceTarget = () => (frameScope && rangeOf(frameScope.target) ? frameScope.target : undefined);
   $effect(() => {
     fit.width;
-    untrack(() => {
+    const timer = setTimeout(() => {
       if (bridged) {
         bridge.tree();
         refresh();
       }
-    });
+    }, TREE_QUIET_MS);
+
+    return () => clearTimeout(timer);
   });
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
@@ -3354,10 +3368,10 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    const at = picked ? sourceText(picked.source) : null;
-    const instance = picked?.instanceIndex;
-    changes.length;
-    at && untrack(() => toHost({ kind: ToHost.Wiring, at, instance }));
+    pickedAt;
+    changes;
+    filesChanged;
+    untrack(() => picked && toHost({ kind: ToHost.Wiring, at: sourceText(picked.source), instance: picked.instanceIndex }));
   });
 
   $effect(() => {
@@ -4313,8 +4327,16 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
+  let prefsSent = '';
+
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { boardsAt: boardsAtNow(), proactive: ledger, size, custom, barClosed, chatWindows: wins.saved(), agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom) } });
+    const prefs = { boardsAt: boardsAtNow(), proactive: ledger, size, custom, barClosed, chatWindows: wins.saved(), agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom) };
+    const text = JSON.stringify(prefs);
+    if (text === prefsSent) {
+      return;
+    }
+    prefsSent = text;
+    toHost({ kind: ToHost.Prefs, prefs });
   }
 
   $effect(() => {
@@ -6774,9 +6796,14 @@ import { canvasSurface } from './canvas-surface';
     flowsContext = text;
   }
 
-  $effect(() => {
+  const whereText = $derived.by(() => {
     const facts = { [WhereField.Page]: shownRoute, [WhereField.Collection]: dataMode ? (dataAt?.id ?? null) : cmsAt.kind === CollectionKind.Entries ? cmsAt.id : cmsAt.kind, ...viewFacts.all };
-    toHost({ kind: ToHost.Where, where: viewContext(active, facts) });
+
+    return JSON.stringify(viewContext(active, facts));
+  });
+
+  $effect(() => {
+    toHost({ kind: ToHost.Where, where: JSON.parse(whereText) });
   });
 
   const shoot = (selection: boolean) => bridge.capture(selection && picked ? picked.source : null, picked?.instanceIndex);
@@ -7248,7 +7275,7 @@ import { canvasSurface } from './canvas-surface';
     <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
     <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
     <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
-    <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
+    <Interactions pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
     <VariantsSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
     <MotionSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
     <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
