@@ -433,6 +433,7 @@ export enum ToHost {
   Publish = 'publish',
   PublishInfo = 'publish-info',
   FieldHold = 'field-hold',
+  FreePages = 'free-pages',
   AgentPause = 'agent-pause',
   AgentUndo = 'agent-undo',
   AgentRunApprove = 'agent-run-approve',
@@ -1577,6 +1578,7 @@ export type HostMessage =
   | { kind: ToHost.Publish; target: DeployTarget }
   | { kind: ToHost.PublishInfo }
   | { kind: ToHost.FieldHold; at: string; hold: Hold }
+  | { kind: ToHost.FreePages; turn: number }
   | { kind: ToHost.Plugin; id: number; ask: PluginAsk }
   | { kind: ToHost.PluginEnable; id: string; enabled: boolean }
   | { kind: ToHost.PluginRemove; id: string }
@@ -1981,6 +1983,7 @@ export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const FREEZE = 'feega:freeze';
 export const THAW = 'feega:thaw';
+export const HOLD = 'feega:page-hold';
 export const REST = 'feega:rest';
 export const NAVIGATE = 'feega:navigate';
 export const NAVIGATED = 'feega:navigated';

@@ -31,7 +31,7 @@ import { shellUrlAllowed } from './shell-links';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
-import { applyLayerBorders, startDiagnostics } from './diagnostics';
+import { applyLayerBorders, drawWithoutWaiting, startDiagnostics } from './diagnostics';
 import { pidFile } from './pid-file';
 import { frameworkOf } from './project-info';
 import { editorSettings, editorSettingsPath } from './editor-settings';
@@ -86,6 +86,7 @@ const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
 app.setName(APP_NAME);
 applyLayerBorders(process.env);
+drawWithoutWaiting();
 const { log, toggleTrace } = startDiagnostics();
 
 const ownsInstance = app.requestSingleInstanceLock();

@@ -50,6 +50,7 @@ const home: HomeBridge = {
 contextBridge.exposeInMainWorld('feegaDesktop', {
   home,
   ownsRail: true,
+  stretchesPages: true,
   usage: (percent) => ipcRenderer.send(Channel.Usage, percent),
   onLogoMenu: (handle) => on(Channel.LogoMenu, handle),
   pathOf: (file: File): string => webUtils.getPathForFile(file),

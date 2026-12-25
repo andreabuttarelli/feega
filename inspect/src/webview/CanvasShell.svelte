@@ -15,7 +15,9 @@
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
   import { needsRetake, sharpScaleOf, type Shot } from './board-sharp';
   import { LOCATE_IN_VIEW, LOCATE_SELECTOR } from './swarm-replay';
-  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW } from '../messages';
+  import { desktopShell, toHost } from './host';
+  import { zoomHold } from './zoom-hold';
+  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, HOLD, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW, ToHost } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
@@ -592,6 +594,17 @@
   const tell = (key: string, type: string) => post(key, { type });
 
   const moving = $derived(view !== settledView);
+  const zoomHeld = zoomHold({
+    hold: (turn) => live.forEach((key) => post(key, { type: HOLD, turn })),
+    free: (turn) => toHost({ kind: ToHost.FreePages, turn })
+  });
+
+  $effect(() => {
+    const holds = desktopShell?.stretchesPages === true && relayed === null && !interactive && !stowed;
+    const { scale } = view;
+    untrack(() => zoomHeld.seen(scale, holds));
+  });
+  onDestroy(zoomHeld.stop);
   const restOf = (key: string) => rests !== null && (moving || rests(key));
   const tellRest = (key: string) => post(key, { type: REST, on: restOf(key) });
 

@@ -17,6 +17,7 @@ import { rejectsRequest } from './local-guard';
 import type { OriginPorts } from './preview-origin';
 import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
+import { heldPages } from './page-holds';
 
 export const BRIDGE_PATH = '/__feega/';
 
@@ -100,6 +101,7 @@ async function listenOn(server: Server, wanted: number | null): Promise<void> {
 }
 
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
+const HOLD_PATH = '/__feega/hold';
 const BROWSER_PAGE_PATH = '/__feega/browser-sign-in';
 const BROWSER_COOKIES_PATH = '/__feega/browser-cookies';
 const POLL_MS = 200;
@@ -728,6 +730,11 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
     if (feegaPath.pathname === BROWSER_COOKIES_PATH) {
       const signedIn = tookBrowserSession(carried, gate, feegaPath.searchParams.get('page') ?? '', req.headers.cookie ?? '');
       res.writeHead(signedIn ? 200 : 204, { 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end();
+      return;
+    }
+    if (feegaPath.pathname === HOLD_PATH) {
+      await heldPages.wait(Number(feegaPath.searchParams.get('turn')));
+      res.writeHead(204, { 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end();
       return;
     }
     if (feegaPath.pathname === OAUTH_WAIT_PATH) {
