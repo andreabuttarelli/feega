@@ -5797,12 +5797,26 @@ import { canvasSurface } from './canvas-surface';
     { value: Scheme.Device, label: 'auto' }
   ];
 
+  let variantSaving = $state(false);
+  let variantConfirming = $state(false);
+
+  const discardVariant = (id: string) => toHost({ kind: ToHost.PageVariantDiscard, id });
+
+  const variantActs = {
+    use: (id: string | null) => toHost({ kind: ToHost.PageVariantUse, id }),
+    add: (name: string) => toHost({ kind: ToHost.PageVariantNew, name, route }),
+    share: (id: string, shared: boolean) => toHost({ kind: ToHost.PageVariantShare, id, shared }),
+    apply: (id: string) => toHost({ kind: ToHost.PageVariantApply, id }),
+    save: () => (variantSaving = true),
+    discard: (id: string, shared: boolean) => (shared ? (variantConfirming = true) : discardVariant(id))
+  };
+
   const pillGroups = $derived<MenuGroup[]>([
     [
       { kind: RowKind.Action, id: 'browser', label: 'open in browser', run: openInBrowser },
       { kind: RowKind.Action, id: 'refresh', label: 'refresh', run: () => go(route) },
       ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', run: () => askAiAbout(reviewPagePrompt(shownRoute)) }] : []),
-      ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title, run: () => plugins.host.action(item.plugin, item.entry.id) })),
+      ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title ?? item.entry.id, run: () => plugins.host.action(item.plugin, item.entry.id) })),
       ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
     ],
@@ -5842,20 +5856,6 @@ import { canvasSurface } from './canvas-surface';
   });
 
   let pillMenu = $state(false);
-  let variantSaving = $state(false);
-  let variantConfirming = $state(false);
-
-  const discardVariant = (id: string) => toHost({ kind: ToHost.PageVariantDiscard, id });
-
-  const variantActs = {
-    use: (id: string | null) => toHost({ kind: ToHost.PageVariantUse, id }),
-    add: (name: string) => toHost({ kind: ToHost.PageVariantNew, name, route }),
-    share: (id: string, shared: boolean) => toHost({ kind: ToHost.PageVariantShare, id, shared }),
-    apply: (id: string) => toHost({ kind: ToHost.PageVariantApply, id }),
-    save: () => (variantSaving = true),
-    discard: (id: string, shared: boolean) => (shared ? (variantConfirming = true) : discardVariant(id))
-  };
-
   let startProblem = $state<StartProblem | null>(null);
 
   const START_FIX: Record<StartAction, (problem: StartProblem) => void> = {
