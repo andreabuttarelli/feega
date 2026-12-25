@@ -98,6 +98,23 @@ When the agent accepts images, **+ > Add image** picks PNG, JPG, WebP or GIF fil
 
 Images go straight from the editor to your own agent, the same way as screenshots. Feega does not upload them. They appear as thumbnails in the message you sent, and stay there when you reopen the chat; click one to enlarge it. Feega keeps the files next to your saved chats, outside your project, once per image, and deletes them with the chat. The stored images are capped at 200 MB per project, oldest first. For an agent that cannot read images, **Add image** is disabled and a paste or drop is refused with "This agent can't read images".
 
+
+## Pasted text
+
+Paste a long text, about 10 lines or 800 characters, and it becomes an attachment above the message box instead of filling it. The chip shows the first line, the line count and whether it looks like text or code. Click it to read and edit; **Put in message** moves it back into the box, **×** removes it, and **Undo** brings it back. A message takes up to 8 pasted texts of up to 100,000 characters each, and Feega says so when you go over. Hold Shift while pasting to put the text in the box as before. Pasted texts stay with the unsent message when you reopen the chat. The agent receives the full text between clear markers, and the sent message shows each one as an attachment you can click to read.
+
+## Pull requests, branches and commits
+
+In the chat, `#123`, branch names, worktrees and commit hashes become chips when they exist in the project's repository. `#1` in plain prose, `#333333`, headings and code blocks stay text.
+
+Click a chip for a card with the title, state, author and changed files. **Open on GitHub** opens the page. **See in Feega** shows that version next to the current one in compare. A pull request from someone else's fork asks for confirmation first, because showing it runs their code.
+
+Branches, worktrees and commits come from local git. Pull request and issue numbers need the `gh` command signed in, and stay plain text without it.
+
+## Code blocks
+
+Fenced code in the chat, from the agent and from you, shows its language next to the **Copy** button. HTML, Svelte, CSS, JavaScript, TypeScript, JSON and shell are coloured. Blocks longer than 12 lines fold, and **Show all** opens them. Copy always takes the whole block. A block still streaming stays plain until its fence closes.
+
 ## What the agent can do
 
 - Replies stream in as the agent writes them, with its plan and tool calls.

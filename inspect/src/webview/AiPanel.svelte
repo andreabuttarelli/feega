@@ -5,6 +5,7 @@
   import MenuRows from './MenuRows.svelte';
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { app as inApp, buyVia } from './app-mode';
+  import { codeBlocks } from './code-blocks';
   import { followBottom } from './follow-bottom';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import VoiceRing from './VoiceRing.svelte';
@@ -50,6 +51,10 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
+  import PastedDialog from './PastedDialog.svelte';
+  import { PastedComposer } from './pasted-composer.svelte';
+  import { composed, parsed, summaryOf } from '../pasted-text';
+  import FileText from '@lucide/svelte/icons/file-text';
   import ImportedTranscript from './ImportedTranscript.svelte';
   import Blocks from '@lucide/svelte/icons/blocks';
   import { connectors, openConnectors } from './connectors.svelte';
@@ -113,7 +118,9 @@
   import RunBanner from './RunBanner.svelte';
   import { BannerAction } from './run-banner';
   import { branch } from './branch-state.svelte';
-  import { markdownParts, messageArtifacts } from './ai-markdown';
+  import { markdownParts, messageArtifacts, userHtml } from './ai-markdown';
+  import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
+  import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
   type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
@@ -138,7 +145,10 @@
 
   let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
-  let text = $state('');
+  let text = $state(store.typed);
+  const pasted = new PastedComposer(store);
+  let reading = $state<{ at: number } | { sent: string } | null>(null);
+  const sendable = $derived(text.trim() !== '' || pasted.items.length > 0);
 
   $effect(() => {
     store.typed = text;
@@ -194,22 +204,10 @@
     return reply === -1 ? task : reply;
   };
 
-  const COPIED_MS = 1200;
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
   const QUEUED_NEXT_STEP = 'Next';
   const QUEUED_NEXT_TURN = 'Next';
-
-  function copyCode(event: MouseEvent) {
-    const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
-    const source = button?.parentElement?.querySelector('code');
-    if (!button || !source) {
-      return;
-    }
-    void navigator.clipboard?.writeText(source.textContent ?? '');
-    button.textContent = 'Copied';
-    setTimeout(() => (button.textContent = 'Copy'), COPIED_MS);
-  }
 
   function openChip(event: MouseEvent) {
     const chip = (event.target as Element).closest<HTMLElement>('.file-chip');
@@ -230,8 +228,17 @@
   function agentClick(event: MouseEvent) {
     openChip(event);
     openLinkChip(event);
-    copyCode(event);
+    openRefChip(event);
   }
+
+  const REFS_QUIET_MS = 500;
+
+  $effect(() => {
+    const texts = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : item.kind === ItemKind.User ? [parsed(item.text).words] : []));
+    const timer = setTimeout(() => askRefs(unaskedRefs(texts)), REFS_QUIET_MS);
+
+    return () => clearTimeout(timer);
+  });
 
   $effect(() => {
     const paths = unaskedPaths(store.items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : [])));
@@ -571,7 +578,7 @@
   }
 
   function send() {
-    const question = text.trim();
+    const question = composed(text.trim(), pasted.items);
     if (!question) {
       return;
     }
@@ -596,6 +603,7 @@
       onclearcontext(ContextClearReason.Sent);
     }
     text = '';
+    pasted.clear();
     pictures = [];
     files = [];
     refusals = [];
@@ -656,12 +664,13 @@
   }
 
   function onpaste(e: ClipboardEvent) {
-    const pasted = [...(e.clipboardData?.files ?? [])];
-    if (!pasted.length) {
+    const copied = [...(e.clipboardData?.files ?? [])];
+    if (!copied.length) {
+      pasted.takes(e);
       return;
     }
     e.preventDefault();
-    void attachFiles(pasted);
+    void attachFiles(copied);
   }
 
   let dragDepth = 0;
@@ -795,6 +804,7 @@
   }
 
   function onkey(e: KeyboardEvent) {
+    pasted.track(e);
     if (sendsOnKey(e)) {
       e.preventDefault();
       send();
@@ -959,7 +969,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth>
+  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth use:codeBlocks>
     {@render home?.head()}
     {#if choosing || greeting || home?.quiet || home?.settling || (!current && !ai.agentsHeard)}
     {:else if !current}
@@ -998,7 +1008,7 @@
         {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
-        <div class="user">
+        <div class="user" role="presentation" onclick={openRefChip}>
           {#if view}<span class="chip static" title={view.title}>{@render chipBody(view)}</span>{/if}
           {#if item.images?.length}
             <div class="sent-images" data-testid="ai-sent-images">
@@ -1018,13 +1028,18 @@
             <p>{sentWords(item.text)}</p>
             <details class="sent"><summary>see what I sent</summary><pre>{item.text}</pre></details>
           {:else}
-          <p>{item.text}</p>
+          {@const sent = parsed(item.text)}
+          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
+          {#each sent.pasted as paste, at (at)}
+            {@const view = summaryOf(paste.text)}
+            <span class="chip" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span></span>
+          {/each}
           {/if}
         </div>
       {:else if item.kind === ItemKind.Peer}
         <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} onopen={openChat} />
       {:else if item.kind === ItemKind.Agent}
-        {@const parts = markdownParts(item.text, fileLookup)}
+        {@const parts = markdownParts(item.text, fileLookup, refLookup)}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
           <Artifacts refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
@@ -1156,6 +1171,14 @@
     {#if chip}
       <span class="chip" data-testid="ai-chip" title={chip.title}>{@render chipBody(chip)}<button type="button" aria-label="Remove the selection from the message" onclick={() => ((dropped = context), onclearcontext(ContextClearReason.Dismissed))}><X size={11} /></button></span>
     {/if}
+    {#if pasted.items.length}
+      <div class="shots pasted" data-testid="ai-pasted">
+        {#each pasted.items as _, at (at)}
+          {@const view = pasted.summary(at)}
+          <span class="chip" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
+        {/each}
+      </div>
+    {/if}
     {#if files.length}
       <div class="shots" data-testid="ai-files">
         {#each files as file, at (at)}
@@ -1172,9 +1195,11 @@
     {/if}
     {/snippet}
     {#if !column}{@render attached()}{/if}
-    {#if refusals.length}
+    {#if refusals.length || pasted.refusal || pasted.canUndo}
       <div class="refusals" role="status" data-testid="ai-image-notice">
         {#each refusals as message (message)}<p class="refusal">{message}</p>{/each}
+        {#if pasted.refusal}<p class="refusal" data-testid="ai-pasted-limit">{pasted.refusal}</p>{/if}
+        {#if pasted.canUndo}<button type="button" class="undo-paste" data-testid="ai-pasted-undo" onclick={() => (text = pasted.undone(text))}>Undo</button>{/if}
       </div>
     {/if}
     {#if feegaCredits?.notice}
@@ -1207,7 +1232,7 @@
       </div>
     {/if}
     {#snippet field()}
-    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
+    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} onkeyup={(e) => pasted.track(e)} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
     {/snippet}
     {#snippet toolRow()}
       <div class="tools">
@@ -1375,13 +1400,13 @@
         {#if busy}
           <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
         {/if}
-        {#if !busy || text.trim()}
-          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
+        {#if !busy || sendable}
+          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!sendable} onclick={send}><ArrowUp size={14} /></button>
         {/if}
     {/snippet}
     {#if phone}
-      <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length))} data-testid="phone-composer" data-state={store.state}>
-        {#if column && (chip || files.length || pictures.length)}<div class="attached">{@render attached()}</div>{/if}
+      <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
+        {#if column && (chip || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
         <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={voiceTalk}><VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
         {#if voiceTalk.view.notice}
           <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
@@ -1453,6 +1478,17 @@
 
 {#if zoomed}
   <button type="button" class="zoom" data-testid="ai-zoom" aria-label="Close the image" onclick={() => (zoomed = null)}><img src="data:{zoomed.mimeType};base64,{zoomed.data}" alt="Attached" /></button>
+{/if}
+
+<RefCard />
+
+{#if reading}
+  {#if 'sent' in reading}
+    <PastedDialog text={reading.sent} editable={false} onsave={() => undefined} onput={() => undefined} onclose={() => (reading = null)} />
+  {:else}
+    {@const at = reading.at}
+    <PastedDialog text={pasted.items[at].text} editable onsave={(edited: string) => pasted.edit(at, edited)} onput={() => (text = [text, pasted.put(at)].filter(Boolean).join('\n\n'))} onclose={() => (reading = null)} />
+  {/if}
 {/if}
 
 {#if importOpen}
@@ -2223,30 +2259,6 @@
     white-space: nowrap;
   }
 
-  .agent :global(.code) {
-    position: relative;
-  }
-
-  .agent :global(.copy) {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    padding: 1px 6px;
-    border: 0;
-    border-radius: var(--ui-radius-xs);
-    background: var(--ui-input-hover);
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-    opacity: 0;
-  }
-
-  .agent :global(.code:hover .copy),
-  .agent :global(.copy:focus-visible) {
-    opacity: 1;
-  }
-
   .agent :global(pre) {
     background: var(--ui-input);
     border-radius: var(--ui-radius-sm);
@@ -2324,6 +2336,35 @@
 
   .drop-hint {
     color: var(--ui-text-2);
+  }
+
+  .shots.pasted {
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .shots.pasted .chip,
+  .user > .chip {
+    box-sizing: border-box;
+  }
+
+  .paste-meta {
+    flex: none;
+    color: color-mix(in srgb, var(--ui-accent) 70%, transparent);
+  }
+
+  .undo-paste {
+    all: unset;
+    align-self: flex-start;
+    color: var(--ui-accent);
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .chip[role='button'] {
+    cursor: pointer;
   }
 
   .refusal {
@@ -2529,6 +2570,7 @@
   }
 
   .agent :global(.file-chip),
+  .user :global(.link-chip),
   .agent :global(.link-chip) {
     display: inline-flex;
     align-items: center;
@@ -2548,21 +2590,25 @@
   }
 
   .agent :global(.file-chip:hover),
+  .user :global(.link-chip:hover),
   .agent :global(.link-chip:hover) {
     background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   }
 
   .agent :global(.file-chip:focus-visible),
+  .user :global(.link-chip:focus-visible),
   .agent :global(.link-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
   }
 
   .agent :global(.file-chip .file-icon),
+  .user :global(.link-chip .file-icon),
   .agent :global(.link-chip .file-icon) {
     flex: none;
   }
 
   .agent :global(.file-chip .name),
+  .user :global(.link-chip .name),
   .agent :global(.link-chip .name) {
     overflow: hidden;
     text-overflow: ellipsis;

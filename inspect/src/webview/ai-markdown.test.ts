@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { markdown } from './ai-markdown';
+import { RefType, type RefFact } from '../git-ref';
+import { markdown, userHtml } from './ai-markdown';
 
 describe('the chat markdown', () => {
   it('escapes raw html so an agent cannot inject markup', () => {
@@ -8,7 +9,7 @@ describe('the chat markdown', () => {
   });
 
   it('renders code fences without touching their content', () => {
-    expect(markdown('```ts\nconst a = **1**;\n```')).toContain('<pre><code>const a = **1**;</code></pre>');
+    expect(markdown('```ts\nconst a = **1**;\n```')).toContain('const a = **1**;</code></pre>');
   });
 
   it('renders inline code, bold and italic', () => {
@@ -54,7 +55,7 @@ describe('the chat markdown', () => {
   });
 
   it('renders an unfinished code fence as code while it streams', () => {
-    expect(markdown('```ts\nconst a = 1;')).toContain('<pre><code>const a = 1;</code></pre>');
+    expect(markdown('```ts\nconst a = 1;')).toContain('const a = 1;</code></pre>');
   });
 
   it('gives every code block a copy button', () => {
@@ -143,5 +144,150 @@ describe('file chips in the chat markdown', () => {
     markdown('src/a/b.ts and `src/c/d.ts:3` and [x](file:///Users/a/app/e.ts#L2) and https://x.io/a/b.ts', (path) => (asked.push(path), undefined));
 
     expect(asked.sort()).toEqual(['/Users/a/app/e.ts', 'src/a/b.ts', 'src/c/d.ts']);
+  });
+});
+
+describe('GitHub reference chips in the chat markdown', () => {
+  const facts: Record<string, RefFact | null> = {
+    '#123': { type: RefType.Pull, title: 'Fix <b>login</b>' },
+    '#9': { type: RefType.Issue, title: 'Crash' },
+    'feat/chat-refs': { type: RefType.Branch, title: null },
+    main: { type: RefType.Branch, title: null },
+    '9d68d06201': { type: RefType.Commit, title: null },
+    'site-wt': { type: RefType.Worktree, title: null }
+  };
+  const lookup = (token: string) => facts[token];
+  const html = (text: string) => markdown(text, undefined, lookup);
+
+  it('turns a number that exists into a chip', () => {
+    const out = html('see #123 now');
+
+    expect(out).toContain('class="link-chip ref-chip"');
+    expect(out).toContain('data-ref="#123"');
+    expect(out).toContain('data-type="pull"');
+  });
+
+  it('keeps a number that does not exist as text', () => {
+    expect(html('item #1 is first')).toBe('<p>item #1 is first</p>');
+    expect(html('color #333333')).toBe('<p>color #333333</p>');
+  });
+
+  it('keeps everything as text until the lookup knows', () => {
+    expect(markdown('see #123', undefined, () => undefined)).toBe('<p>see #123</p>');
+    expect(markdown('see #123')).toBe('<p>see #123</p>');
+  });
+
+  it('chips a branch with a slash in prose and any branch in backticks', () => {
+    expect(html('on feat/chat-refs')).toContain('data-ref="feat/chat-refs"');
+    expect(html('the `main` branch')).toContain('data-ref="main"');
+    expect(html('the main branch')).toBe('<p>the main branch</p>');
+  });
+
+  it('chips a commit and a worktree', () => {
+    expect(html('fixed in 9d68d06201')).toContain('data-type="commit"');
+    expect(html('in `site-wt`')).toContain('data-type="worktree"');
+  });
+
+  it('leaves headings, code blocks and links alone', () => {
+    expect(html('# Fix #123')).toBe('<h3>Fix #123</h3>');
+    expect(html('```\n#123 feat/chat-refs\n```')).not.toContain('ref-chip');
+    expect(html('[#123](https://github.com/a/b/pull/123)')).not.toContain('ref-chip');
+  });
+
+  it('still chips inside lists and tables', () => {
+    expect(html('- fixed #123')).toContain('ref-chip');
+    expect(html('| a |\n| - |\n| #123 |')).toContain('ref-chip');
+  });
+
+  it('escapes the title and the text around it, so nothing runs', () => {
+    const out = html('<script>x</script> #123 <img src=x onerror=alert(1)>');
+
+    expect(out).not.toContain('<script');
+    expect(out).not.toContain('<img');
+    expect(out).not.toContain('<b>login');
+    expect(out).toContain('title="Fix &lt;b&gt;login&lt;/b&gt;"');
+  });
+
+  it('does not chip a token that is not a safe reference even if the lookup says yes', () => {
+    const odd: Record<string, RefFact> = { '--x': { type: RefType.Branch, title: null } };
+
+    expect(markdown('`--x`', undefined, (token) => odd[token])).toBe('<p><code>--x</code></p>');
+  });
+});
+
+describe('a person message with references', () => {
+  const lookup = (token: string): RefFact | undefined => (token === '#123' ? { type: RefType.Pull, title: null } : token === 'main' ? { type: RefType.Branch, title: null } : undefined);
+
+  it('chips what exists and keeps the line breaks as text', () => {
+    const out = userHtml('look at #123\nand `main` please', lookup);
+
+    expect(out).toContain('data-ref="#123"');
+    expect(out).toContain('data-ref="main"');
+    expect(out).toContain('\nand ');
+  });
+
+  it('escapes everything else', () => {
+    const out = userHtml('<img src=x onerror=alert(1)> #123 <script>', lookup);
+
+    expect(out).not.toContain('<img');
+    expect(out).not.toContain('<script');
+    expect(out).toContain('&lt;img');
+  });
+
+  it('is plain escaped text when nothing is known', () => {
+    expect(userHtml('a & b #123')).toBe('a &amp; b #123');
+  });
+});
+
+describe('code blocks', () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, at) => `const v${at} = ${at};`).join('\n');
+
+  it('keep the language of the fence and show its name', () => {
+    const html = markdown('```ts\nconst a = 1;\n```');
+
+    expect(html).toContain('data-lang="ts"');
+    expect(html).toContain('<span class="lang">ts</span>');
+  });
+
+  it('read the language as the first word of the fence line', () => {
+    expect(markdown('```Svelte title=x\n<p>a</p>\n```')).toContain('data-lang="svelte"');
+  });
+
+  it('show no language name when the fence has none', () => {
+    const html = markdown('```\nx\n```');
+
+    expect(html).not.toContain('data-lang');
+    expect(html).not.toContain('class="lang"');
+  });
+
+  it('never let a hostile language name into the markup', () => {
+    const html = markdown('```"><img src=x onerror=alert(1)>\nx\n```');
+
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('data-lang');
+  });
+
+  it('fold after twelve lines with a Show all button', () => {
+    expect(markdown(`\`\`\`ts\n${lines(13)}\n\`\`\``)).toContain('data-fold');
+    expect(markdown(`\`\`\`ts\n${lines(12)}\n\`\`\``)).not.toContain('data-fold');
+  });
+
+  it('keep the whole text in the block when folded, so Copy gets it all', () => {
+    expect(markdown(`\`\`\`ts\n${lines(30)}\n\`\`\``)).toContain('const v29 = 29;');
+  });
+
+  it('are marked open while the fence is still streaming', () => {
+    expect(markdown('```ts\nconst a = 1;')).toContain('data-open');
+    expect(markdown('```ts\nconst a = 1;\n```')).not.toContain('data-open');
+  });
+
+  it('show in the person message the same way, escaped', () => {
+    const html = userHtml('look\n```html\n<img src=x onerror=alert(1)>\n```\nthanks');
+
+    expect(html).toContain('data-lang="html"');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('look');
+    expect(html).toContain('thanks');
   });
 });

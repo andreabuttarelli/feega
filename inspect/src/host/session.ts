@@ -86,6 +86,7 @@ import { logBuffer, LogStream } from './dev-log';
 import { startRouteOf, statusOf } from './start-route';
 import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, startDev, type Refused, type Running } from './dev-server';
 import { treesHost } from './parallel/trees-host';
+import { gitRefs } from './git-refs/git-refs';
 import { previews } from './parallel/previews';
 import { portAllocator } from './parallel/ports';
 import { bindable, fileOrigins, originPorts } from './preview-origin';
@@ -1616,6 +1617,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const gitHere: GitRun = async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' });
   const ghRunner = runnerOf('gh');
+  const refsNow = gitRefs({ root: () => root, git: runnerOf('git'), gh: ghRunner, now: Date.now });
   const ghHere: GitRun = async (args) => {
     const done = await ghRunner.run(root, args);
 
@@ -3320,6 +3322,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       found.forEach((file) => file !== null && referenced.add(file));
       await post({ kind: ToView.FileRefs, resolved: Object.fromEntries(m.paths.map((path, at) => [path, found[at]])) });
     },
+    [ToHost.GitRefs]: async (m) => post({ kind: ToView.GitRefs, found: await refsNow.lookup(m.tokens) }),
+    [ToHost.GitRefCard]: async (m) => post({ kind: ToView.GitRefCard, token: m.token, card: await refsNow.card(m.token) }),
+    [ToHost.GitRefSee]: async (m) => post({ kind: ToView.GitRefSee, see: await refsNow.see(m.token, m.confirmed) }),
     [ToHost.FilesFind]: async (m) => post({ kind: ToView.FilesFound, request: m.request ?? null, files: await findFiles(root, m.query) }),
     [ToHost.ArtifactGet]: async (m) => post({ kind: ToView.ArtifactData, file: m.file, artifact: referenced.has(m.file) ? await artifactFile(root, m.file) : null }),
     [ToHost.ShowFile]: async (m) => {

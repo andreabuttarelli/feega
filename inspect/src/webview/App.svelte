@@ -1580,6 +1580,7 @@ import { canvasSurface } from './canvas-surface';
     [SideTab.DesignSystem]: () => null,
     [SideTab.Data]: ownList,
     [SideTab.Changes]: () => null,
+    [SideTab.Compare]: () => null,
     [SideTab.Designs]: () => null,
     [SideTab.Studio]: () => null
   };
@@ -1670,6 +1671,10 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function closeWork(id: string) {
+    if (treesState.compare && workTabs.find((tab) => tab.id === id)?.kind === SideTab.Compare) {
+      closeCompare();
+      return;
+    }
     id === splitTab && (splitTab = null);
     const next = tabClosed(workTabs, id, workTab);
     workTabs = next.tabs;
@@ -1677,6 +1682,22 @@ import { canvasSurface } from './canvas-surface';
     const target = workTabs.find((tab) => tab.id === next.active)!;
     (next.active !== workTab || next.fresh) && activateWork(target);
   }
+
+  $effect(() => {
+    if (!chatLayout) {
+      return;
+    }
+    const wanted = treesState.compare !== null;
+    untrack(() => {
+      const tab = workTabs.find((one) => one.kind === SideTab.Compare);
+      if (wanted && !tab) {
+        void openWork(SideTab.Compare, null);
+      }
+      if (!wanted && tab) {
+        closeWork(tab.id);
+      }
+    });
+  });
 
   function reopenWork() {
     const next = tabReopened(workTabs, closedTabs);
@@ -7879,6 +7900,9 @@ import { canvasSurface } from './canvas-surface';
     {#if sideTab === SideTab.Changes}
       <div class="tab-view" data-testid="tab-view"><ChangesTab git={changesGit} /></div>
     {/if}
+    {#if sideTab === SideTab.Compare && treesState.compare}
+      <div class="tab-view compare-tab" data-testid="tab-view"><CompareView {route} env={propEnv} onclose={closeCompare} /></div>
+    {/if}
     {#if splitKind}
       <div class="split-pane" data-testid="split-pane">
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
@@ -8077,7 +8101,7 @@ import { canvasSurface } from './canvas-surface';
   <WorktreePanel onclose={() => (worktrees.open = false)} />
 {/if}
 
-{#if treesState.compare}
+{#if treesState.compare && !chatLayout}
   <CompareView {route} env={propEnv} onclose={closeCompare} />
 {/if}
 
@@ -8309,6 +8333,12 @@ import { canvasSurface } from './canvas-surface';
     z-index: 21;
     overflow: auto;
     background: var(--cl-stage, var(--ui-bg));
+  }
+
+  .compare-tab :global(.compare) {
+    position: absolute;
+    z-index: auto;
+    inset: 0;
   }
 
   .swipes-routines {

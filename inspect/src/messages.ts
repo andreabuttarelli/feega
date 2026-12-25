@@ -1,3 +1,4 @@
+import type { RefCard, RefFact, RefSee } from './git-ref';
 import type { CloudAct, CloudWork } from './cloud-work';
 import type { TalkEvent } from './talk/timeline';
 import type { SessionRow } from './host/import-chat/list';
@@ -743,6 +744,9 @@ export enum ToHost {
   ArtifactGet = 'artifact-get',
   ShowFile = 'show-file',
   FileRefs = 'file-refs',
+  GitRefs = 'git-refs',
+  GitRefCard = 'git-ref-card',
+  GitRefSee = 'git-ref-see',
   FilesFind = 'files-find',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
@@ -1188,6 +1192,9 @@ export enum ToView {
   AiPolicy = 'ai-policy',
   ArtifactData = 'artifact-data',
   FileRefs = 'file-refs',
+  GitRefs = 'git-refs',
+  GitRefCard = 'git-ref-card',
+  GitRefSee = 'git-ref-see',
   FilesFound = 'files-found',
   MessageRefused = 'message-refused',
   AiChats = 'ai-chats',
@@ -1644,6 +1651,9 @@ export type HostMessage =
   | { kind: ToHost.AiOpen; chat: string; request?: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
+  | { kind: ToHost.GitRefs; tokens: string[] }
+  | { kind: ToHost.GitRefCard; token: string }
+  | { kind: ToHost.GitRefSee; token: string; confirmed: boolean }
   | { kind: ToHost.FilesFind; query: string; request?: string }
   | { kind: ToHost.ArtifactGet; file: string }
   | { kind: ToHost.ShowFile; file: string; how: FileShow }
@@ -1857,6 +1867,9 @@ export type ViewMessage =
   | { kind: ToView.AiUpgrade; upgrade: Upgrade; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
+  | { kind: ToView.GitRefs; found: Record<string, RefFact | null> }
+  | { kind: ToView.GitRefCard; token: string; card: RefCard | null }
+  | { kind: ToView.GitRefSee; see: RefSee }
   | { kind: ToView.FilesFound; request: string | null; files: string[] }
   | { kind: ToView.MessageRefused; of: string; reason: string }
   | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }

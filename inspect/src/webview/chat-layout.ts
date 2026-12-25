@@ -8,6 +8,7 @@ export enum SideTab {
   DesignSystem = 'design system',
   Data = 'data',
   Changes = 'changes',
+  Compare = 'compare',
   Studio = 'studio'
 }
 

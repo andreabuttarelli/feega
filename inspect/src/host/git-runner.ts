@@ -11,18 +11,22 @@ export const MISSING = -1;
 export type Run = { code: number; out: Buffer; err: string };
 
 export type Runner = {
-  run: (cwd: string, args: string[], env?: NodeJS.ProcessEnv) => Promise<Run>;
+  run: (cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string) => Promise<Run>;
   must: (cwd: string, args: string[], env?: NodeJS.ProcessEnv) => Promise<Run>;
   text: (cwd: string, args: string[]) => Promise<string>;
 };
 
 export function runnerOf(command: string, base: NodeJS.ProcessEnv = process.env): Runner {
-  const run: Runner['run'] = (cwd, args, env = {}) =>
+  const run: Runner['run'] = (cwd, args, env = {}, input) =>
     new Promise((resolve) => {
-      execFile(command, args, { cwd, env: { ...base, ...NO_PROMPT_ENV, ...env }, encoding: 'buffer', maxBuffer: MAX_OUTPUT, timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
+      const child = execFile(command, args, { cwd, env: { ...base, ...NO_PROMPT_ENV, ...env }, encoding: 'buffer', maxBuffer: MAX_OUTPUT, timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
         const code = !error ? 0 : error.code === NOT_FOUND ? MISSING : typeof error.code === 'number' ? error.code : FAILED;
         resolve({ code, out: stdout, err: stderr.toString('utf8') });
       });
+      if (input !== undefined) {
+        child.stdin?.on('error', () => undefined);
+        child.stdin?.end(input);
+      }
     });
 
   const must: Runner['must'] = async (cwd, args, env) => {

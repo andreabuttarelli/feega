@@ -9,7 +9,7 @@ const rowsMissing = (kinds: Record<string, string>, name: string, source: string
 
 const HOST_KINDS_ANSWERED_BY_LEASE = ['Active', 'Stay', 'CloudWork'];
 
-const VIEW_KINDS_WITHOUT_APP_ROW = ['Show', 'FilesFound', 'MessageRefused', 'ProposalPicture', 'Swipes', 'SwipesOutcome', 'SwipesChange', 'PhoneFileData'];
+const VIEW_KINDS_WITHOUT_APP_ROW = ['Show', 'GitRefs', 'GitRefCard', 'GitRefSee', 'FilesFound', 'MessageRefused', 'ProposalPicture', 'Swipes', 'SwipesOutcome', 'SwipesChange', 'PhoneFileData'];
 
 describe('every message has someone to answer it', () => {
   it('gives each message to the host a row in the session handlers', () => {
