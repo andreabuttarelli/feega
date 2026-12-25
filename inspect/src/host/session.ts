@@ -1156,7 +1156,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     usages.invalidate();
     classes.invalidate();
     const saved = ask ? (liveAtOf(ask.at) ?? undefined) : undefined;
-    await post(out.ok ? { kind: ToView.Edited, ok: true, change: replay === Replay.Fresh ? (written ?? undefined) : undefined, fromHistory: replay === Replay.History, written: out.written, saved, note: out.note, select: out.selected, inject: out.created ? ask?.css : undefined } : { kind: ToView.Edited, ok: false, reason: out.reason, at: out.at });
+    await post(out.ok ? { kind: ToView.Edited, ok: true, change: replay === Replay.Fresh ? (written ?? undefined) : undefined, fromHistory: replay === Replay.History, written: out.written, saved, note: out.note, select: out.selected, selectInstance: out.instance, inject: out.created ? ask?.css : undefined } : { kind: ToView.Edited, ok: false, reason: out.reason, at: out.at });
     await postHistory();
     return out;
   }

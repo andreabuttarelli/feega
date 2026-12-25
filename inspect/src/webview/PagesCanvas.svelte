@@ -522,9 +522,9 @@
     setTimeout(() => rerun(keys), REFRESH_SETTLE_MS);
   }
 
-  export async function pickSource(source: Source) {
+  export async function pickSource(source: Source, instance = 0) {
     const card = picks.list[0]?.card ?? (focus === null ? cardFrames[0]?.key : focusKey());
-    const found = card ? await bridge.find(card, selectorOf(source)) : null;
+    const found = card ? await bridge.find(card, selectorOf(source), instance) : null;
     found && card && picks.adopt([{ card, pick: found }]);
   }
 
@@ -1579,6 +1579,7 @@
     const pick = reorder?.pick;
     reorder = null;
     drop = null;
+    aimed = null;
     if (!dragged) {
       return;
     }
