@@ -5,14 +5,22 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use objc2::runtime::AnyObject;
+use objc2::{class, msg_send};
+use objc2_foundation::{NSPoint, NSRect};
 use tauri::utils::config::BackgroundThrottlingPolicy;
-use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const READY: &str = "editor ready on ";
 const BLANK: &str = "about:blank";
 const PROBE_PREFIX: &str = "probe:";
+const CLICK: &str = "//click ";
+const MOUSE_DOWN: usize = 1;
+const MOUSE_UP: usize = 2;
+const MOUSE_MOVED: usize = 5;
+const SCENE_POLL: Duration = Duration::from_millis(200);
 const EXPERIMENT_STORE: [u8; 16] = *b"feega-experiment";
 
 struct Host(Mutex<Child>);
@@ -49,6 +57,53 @@ fn editor_url(line: &str) -> Option<Url> {
     Url::parse(rest.split_whitespace().next()?).ok()
 }
 
+fn click(window: &WebviewWindow, at: &str) {
+    let mut numbers = at.split_whitespace().map(|word| word.parse::<f64>().unwrap());
+    let (x, y) = (numbers.next().unwrap(), numbers.next().unwrap());
+    let _ = window.with_webview(move |view| unsafe {
+        let web: *mut AnyObject = view.inner().cast();
+        let host: *mut AnyObject = msg_send![web, window];
+        let bounds: NSRect = msg_send![web, bounds];
+        let flipped: bool = msg_send![web, isFlipped];
+        let clear: NSRect = msg_send![host, contentLayoutRect];
+        let top = y + bounds.size.height - clear.size.height;
+        let local = NSPoint::new(x, if flipped { top } else { bounds.size.height - top });
+        let nothing: *mut AnyObject = std::ptr::null_mut();
+        let place: NSPoint = msg_send![web, convertPoint: local, toView: nothing];
+        let number: isize = msg_send![host, windowNumber];
+        let process: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+        let up_time: f64 = msg_send![process, systemUptime];
+        let _: () = msg_send![host, makeKeyWindow];
+        let content: *mut AnyObject = msg_send![host, contentView];
+        let target: *mut AnyObject = msg_send![content, hitTest: place];
+        let key: bool = msg_send![host, isKeyWindow];
+        let name = if target.is_null() { "nothing".into() } else { (*target).class().name().to_string_lossy().into_owned() };
+        say("click", &format!("at {} {} on {name} key {key}", place.x, place.y));
+        for (kind, pressure) in [(MOUSE_MOVED, 0f32), (MOUSE_DOWN, 1.0), (MOUSE_UP, 0.0)] {
+            let event: *mut AnyObject = msg_send![class!(NSEvent), mouseEventWithType: kind, location: place, modifierFlags: 0usize, timestamp: up_time, windowNumber: number, context: nothing, eventNumber: 1isize, clickCount: 1isize, pressure: pressure];
+            let _: () = msg_send![host, sendEvent: event];
+        }
+    });
+}
+
+fn follow_scenes(window: WebviewWindow) {
+    let Ok(file) = env::var("PROTO_SCENE") else {
+        return;
+    };
+    let mut seen = String::new();
+    thread::spawn(move || loop {
+        thread::sleep(SCENE_POLL);
+        let scene = std::fs::read_to_string(&file).unwrap_or_default();
+        if scene != seen {
+            match scene.strip_prefix(CLICK) {
+                Some(at) => click(&window, at),
+                None => drop(window.eval(&scene)),
+            }
+            seen = scene;
+        }
+    });
+}
+
 fn main() {
     say("main", "");
     let probe = env::var("PROTO_PROBE").ok().map(|path| std::fs::read_to_string(path).unwrap()).unwrap_or_default();
@@ -72,7 +127,14 @@ fn main() {
                         say("probe", found);
                     }
                 })
+                .focused(false)
                 .build()?;
+
+            window.with_webview(|view| unsafe {
+                let web: *mut AnyObject = view.inner().cast();
+                let _: () = msg_send![web, _setWindowOcclusionDetectionEnabled: false];
+            })?;
+            follow_scenes(window.clone());
 
             thread::spawn(move || {
                 for line in lines.map_while(Result::ok) {

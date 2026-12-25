@@ -2,7 +2,7 @@
 set -e
 HERE=${0:a:h}
 ROOT=${HERE:h:h:h}
-OUT=${HERE:h}/out
+OUT=${LAB_DIR:?set LAB_DIR to a folder outside Documents, Desktop and Downloads}
 SITE_MODULES=${SITE_MODULES:?set SITE_MODULES to an installed landing/node_modules}
 APP="$OUT/Feega Tauri Experiment.app"
 
@@ -32,3 +32,12 @@ if [[ ! -d $OUT/repo/landing ]]; then
   cp -c $ROOT/package.json $ROOT/tsconfig.json $OUT/repo/
   python3 $HERE/mark-site.py $OUT/repo/landing/src/app.html
 fi
+
+rm -rf $OUT/bench $OUT/npx $OUT/desktop $OUT/electron-min
+mkdir -p $OUT/npx $OUT/desktop
+cp -R $HERE $OUT/bench
+cp -R $HERE/../electron-min $OUT/electron-min
+cp -Rc $ROOT/npx/dist $OUT/npx/dist
+cp -Rc $ROOT/desktop/{dist,build,node_modules,package.json} $OUT/desktop/
+[[ -d $OUT/repo/.git ]] || { print node_modules > $OUT/repo/.gitignore; git -C $OUT/repo init -q; }
+codesign --force --sign - "$APP"

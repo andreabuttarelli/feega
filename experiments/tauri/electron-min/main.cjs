@@ -17,7 +17,7 @@ const freePort = () =>
 
 app.whenReady().then(async () => {
   session.defaultSession.webRequest.onHeadersReceived(LOOPBACK, (details, done) => done({ responseHeaders: { ...details.responseHeaders, 'Origin-Agent-Cluster': ['?1'] } }));
-  const window = new BrowserWindow({ width: 1440, height: 900, title: 'Feega Electron Minimum', webPreferences: { sandbox: true } });
+  const window = new BrowserWindow({ width: 1440, height: 900, title: 'Feega Electron Minimum', webPreferences: { sandbox: true, backgroundThrottling: false } });
   const host = spawn(process.execPath, [PROTO_CLI, PROTO_PROJECT, '--no-open', '--port', String(await freePort())], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FEEGA_STOP_ON_STDIN_END: '1', FORCE_COLOR: '0', XDG_CACHE_HOME: join(PROTO_DATA, 'editor-data') },
     stdio: ['pipe', 'pipe', 'inherit']

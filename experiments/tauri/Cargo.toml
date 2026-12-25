@@ -8,6 +8,8 @@ tauri-build = "=2.7.2"
 
 [dependencies]
 tauri = "=2.12.3"
+objc2 = "0.6"
+objc2-foundation = "0.3"
 
 [profile.release]
 opt-level = "s"

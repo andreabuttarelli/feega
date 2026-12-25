@@ -11,19 +11,19 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LAB = HERE.parent
-ROOT = LAB.parent.parent
-OUT = LAB / 'out'
+OUT = HERE.parent
 PROJECT = OUT / 'repo/landing'
 RESULTS = OUT / 'results.jsonl'
-CLI = ROOT / 'npx/dist/cli.cjs'
-ELECTRON = ROOT / 'desktop/node_modules/electron/dist/Feega.app'
+CLI = OUT / 'npx/dist/cli.cjs'
+ELECTRON = OUT / 'desktop/node_modules/electron/dist/Feega.app'
 TAURI = OUT / 'Feega Tauri Experiment.app'
 NODE = shutil.which('node')
 LOAD_LIMIT = float(os.environ.get('LOAD_LIMIT', '8'))
 READY_LIMIT_S = 180
-REST_S = 20
-KINDS = ['tauri', 'electron-min', 'electron-app']
+REST_S = 5
+PACES = ['rest', 'pan', 'zoom', 'type', 'edge', 'rest-no-frames', 'pan-no-frames', 'rest-frames-gone', 'pan-frames-gone', 'rest-no-blur', 'pan-no-blur']
+SCENE_S = 6
+KINDS = os.environ.get('KINDS', 'tauri,electron-app').split(',')
 MEGABYTE = 1024 * 1024
 
 libsystem = ctypes.CDLL('/usr/lib/libSystem.dylib')
@@ -87,13 +87,13 @@ def launch(kind, work, log):
         'PATH': os.environ['PATH'], 'FEEGA_TELEMETRY': '0', 'DO_NOT_TRACK': '1', 'FEEGA_LAYOUT': 'chat',
         'FEEGA_HOME': work / 'home', 'FEEGA_RUNS_DIR': work / 'runs',
         'PROTO_NODE': NODE, 'PROTO_CLI': CLI, 'PROTO_PROJECT': PROJECT, 'PROTO_DATA': user,
-        'PROTO_USER': user, 'PROTO_PROBE': HERE / 'probe.js', 'PROTO_LOG': log,
+        'PROTO_USER': user, 'PROTO_PROBE': HERE / 'probe.js', 'PROTO_LOG': log, 'PROTO_SCENE': work / 'scene.js',
     }
     flags = [flag for name, value in env.items() for flag in ('--env', f'{name}={value}')]
     if kind == 'tauri':
-        return ['open', '-n', '-a', str(TAURI), *flags, '--stdout', str(log), '--stderr', str(work / 'err')]
-    entry = LAB / 'electron-min' if kind == 'electron-min' else ROOT / 'desktop'
-    return ['open', '-n', '-a', str(ELECTRON), *flags, '--stdout', str(work / 'std'), '--stderr', str(work / 'err'), '--args', '-r', str(HERE / 'electron-hook.cjs'), str(entry), f'--user-data-dir={user}']
+        return ['open', '-g', '-n', '-a', str(TAURI), *flags, '--stdout', str(log), '--stderr', str(work / 'err')]
+    entry = OUT / 'electron-min' if kind == 'electron-min' else OUT / 'desktop'
+    return ['open', '-g', '-n', '-a', str(ELECTRON), *flags, '--stdout', str(work / 'std'), '--stderr', str(work / 'err'), '--args', '-r', str(HERE / 'electron-hook.cjs'), str(entry), f'--user-data-dir={user}']
 
 
 def app_pid(kind, before):
@@ -118,7 +118,15 @@ def shot(app, file):
         subprocess.run(['screencapture', '-x', '-o', '-l', number, str(file)])
 
 
-def run(kind, picture=None):
+def play(folder, work, app, kind):
+    for scene in sorted((HERE / 'scenes').glob('*.js')):
+        code = (HERE / 'scenes/common.txt').read_text() + scene.read_text()
+        (work / 'scene.js').write_text(f'(async () => {{ {code} }})().catch((error) => scene({{ failed: String(error) }})); 0;')
+        time.sleep(SCENE_S)
+        shot(app, Path(folder) / f'{scene.stem}-{kind}.png')
+
+
+def run(kind, picture=None, scenes=None):
     work = OUT / 'work' / f'{kind}-{time.time_ns()}'
     log = work / 'log'
     command = launch(kind, work, log)
@@ -132,9 +140,10 @@ def run(kind, picture=None):
     members = {}
     try:
         until(lambda: 'site-ready' in heard(log), READY_LIMIT_S)
-        done = until(lambda: 'done' in heard(log), 60)
+        done = until(lambda: 'done' in heard(log), 90)
         time.sleep(REST_S)
         used = memory(app)
+        scenes and play(scenes, work, app, kind)
         picture and shot(app, picture)
         members = tree(app)
         events = heard(log)
@@ -145,12 +154,15 @@ def run(kind, picture=None):
         for pid, name in members.items():
             if processes().get(pid, (0, ''))[1] == name:
                 os.kill(pid, signal.SIGKILL)
+    if scenes:
+        print(log.read_text()[log.read_text().find('scene-') - 60:] if 'scene-' in log.read_text() else 'no scene ran')
+        return None
     since = lambda name: round(events[name]['at'] - started) if name in events else None
     result = {
         'kind': kind, 'load': [round(load, 1), round(os.getloadavg()[0], 1)], 'done': bool(done),
         'main': since('main'), 'editor': since('editor-open'), 'site': since('site-ready'),
         'memory': used, 'frames': events.get('frames'), 'stall': events.get('stall', {}).get('worst'),
-        'pan': events.get('pan'), 'error': events.get('error'), 'profile': events.get('profile'),
+        **{name: events.get(name) for name in PACES}, 'error': events.get('error'), 'profile': events.get('profile'),
     }
     with RESULTS.open('a') as file:
         file.write(json.dumps(result) + '\n')
@@ -167,14 +179,17 @@ def summary():
         print('  memory MB', spread([row['memory']['total'] for row in mine]))
         for name in ['main', 'editor', 'site']:
             print(f'  {name} ms', spread([row[name] for row in quiet if row[name] is not None]))
-        print('  stall ms', spread([block['blocked'] for row in quiet for block in row['stall'] or []]))
-        print('  pan p95 ms', spread([row['pan']['p95'] for row in quiet if row['pan']]))
+        print('  stall ms', spread([block['blocked'] for row in quiet for block in row['stall'] or [] if block.get('ran')]))
+        for name in PACES:
+            print(f'  {name} p50 ms', spread([row[name]['p50'] for row in quiet if row[name]]), '| p95', spread([row[name]['p95'] for row in quiet if row[name]]))
 
 
 if __name__ == '__main__':
     action = sys.argv[1]
     if action == 'one':
         print(json.dumps(run(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)))
+    elif action == 'scenes':
+        run(sys.argv[2], scenes=sys.argv[3])
     elif action == 'summary':
         summary()
     else:
