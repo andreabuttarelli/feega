@@ -24,10 +24,18 @@ const textLine = (pick: Pick): string | null => {
   return `text: "${text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX).trimEnd()}…` : text}"`;
 };
 
+const MEASURED = ['font-size', 'font-weight', 'line-height'];
+
+const measuredLine = ({ styles, rect }: Pick): string | null => {
+  const text = MEASURED.filter((prop) => styles?.[prop]).map((prop) => `${prop} ${styles[prop]}`);
+
+  return text.length ? `measured on screen: ${[...text, `box ${Math.round(rect.width)}x${Math.round(rect.height)}px`].join(', ')}` : null;
+};
+
 const present = (lines: (string | null)[]): string[] => lines.filter((line): line is string => line !== null);
 
 const elementLines = (pick: Pick): string[] =>
-  present([`source: ${place(pick.source)}`, `selector: ${selectorOf(pick)}`, textLine(pick), pick.component ? `component: ${place(pick.component)}` : null, pick.instances > 1 ? `instance: ${pick.instanceIndex + 1} of ${pick.instances}` : null]);
+  present([`source: ${place(pick.source)}`, `selector: ${selectorOf(pick)}`, textLine(pick), measuredLine(pick), pick.component ? `component: ${place(pick.component)}` : null, pick.instances > 1 ? `instance: ${pick.instanceIndex + 1} of ${pick.instances}` : null]);
 
 const viewLines = (view: AgentView): string[] =>
   present([`page: ${view.route}`, `preview: ${view.width}px`, view.breakpoint ? `breakpoint: ${view.breakpoint}` : null, view.theme ? `theme: ${view.theme}` : null, view.scheme ? `color scheme: ${view.scheme}` : null, view.state ? `state: ${view.state}` : null, view.focus ? `focused component: ${view.focus.name} (${place(view.focus.source)})` : null]);
@@ -46,22 +54,25 @@ const stylesBlock = (pick: Pick): string[] => {
   return rows.length ? ['styles:', ...rows.map(([prop, value]) => `  ${prop}: ${value}`)] : [];
 };
 
-const scopeLine = (pick: Pick, scope: Scope): string => {
+const scopeLines = (pick: Pick, scope: Scope): string[] => {
   const first = pick.classes.split(/\s+/).find(Boolean);
+  if (scope === Scope.Class && first) {
+    return [`scope: every element with the class ${first}`];
+  }
 
-  return scope === Scope.Class && first ? `scope: every element with the class ${first}` : 'scope: this element only';
+  return present(['scope: this element only, unless the message speaks of several', first && pick.classCount > 1 ? `shared class: ${first} is on ${pick.classCount} elements of this page. Its rule changes them all: change it when the message speaks of several, such as these cards, and give this element a rule of its own when it speaks of one` : null]);
 };
 
-export const askAgentContext = (pick: Pick, view: AgentView, scope: Scope = Scope.Element): string => [agentContext(pick, view), scopeLine(pick, scope), pathLine(pick), ...stylesBlock(pick)].join('\n');
+export const askAgentContext = (pick: Pick, view: AgentView, scope: Scope = Scope.Element): string => [agentContext(pick, view), ...scopeLines(pick, scope), pathLine(pick), ...stylesBlock(pick)].join('\n');
 
 const numbered = (pick: Pick, i: number): string => elementLines(pick).map((line, at) => (at === 0 ? `${i + 1}. ${line}` : `   ${line}`)).join('\n');
 
-export function agentContexts(picks: Pick[], view: AgentView): string {
+export function agentContexts(picks: Pick[], view: AgentView, scope: Scope = Scope.Element): string {
   if (picks.length === 0) {
     return ['Feega page', ...viewLines(view)].join('\n');
   }
   if (picks.length === 1) {
-    return agentContext(picks[0], view);
+    return [agentContext(picks[0], view), ...scopeLines(picks[0], scope)].join('\n');
   }
   return [[`Feega selection: ${picks.length} elements`, ...viewLines(view)].join('\n'), ...picks.map(numbered)].join('\n\n');
 }

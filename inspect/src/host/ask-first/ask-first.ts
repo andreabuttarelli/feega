@@ -45,14 +45,10 @@ const untilKey = (agent: string, key: string): string => `${agent}\n${key}`;
 
 const live = (one: Pending, now: number): boolean => one.open && now - one.askedAt < OFFER_TTL_MS;
 
-const taskOf = (offer: Offer): string => ('text' in offer.payload ? offer.payload.text : listed(offer.findings));
-
 const briefOf = (offer: Pending): string =>
   [
-    `You proposed this to the user: "${offer.text}"`,
-    'Their reply is the message below. Do only what they approved: all of it on a yes, only the parts they name otherwise. If they declined or want it later, do nothing and say so in one line.',
-    `Stay within about ${tokensText(offer.tokens)}. If you would go past it, stop and warn the user first. Never ask about the same findings again.`,
-    `The work, if approved: ${taskOf(offer)}`
+    `Earlier you offered the user some fixes: ${listed(offer.findings)}. They have not approved it. The message below is a new request: do that and nothing from the offer.`,
+    `Only if the message clearly names parts of the offer, do those parts, within about ${tokensText(offer.tokens)}. If it turns the offer down or puts it off, do nothing and say so in one line. Never ask about the same findings again.`
   ].join('\n\n');
 
 const WAIT: Record<Verdict, number> = {

@@ -260,6 +260,16 @@ describe('the answer in plain chat', () => {
     expect(heard.kind === HeardKind.Brief && heard.brief).toContain('do nothing');
   });
 
+  it('a new request after a proposal does not approve the proposal', async () => {
+    const { ask } = setup();
+    await ask.propose(fixes(threeFindings));
+
+    const heard = await ask.heard('designer', 'Make this green');
+
+    expect(heard.kind === HeardKind.Brief && heard.brief).toContain('They have not approved it.');
+    expect(heard.kind === HeardKind.Brief && heard.brief).not.toContain('Fix the findings.');
+  });
+
   it('a chat with no open question passes through', async () => {
     const { ask } = setup();
 

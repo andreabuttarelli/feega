@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { INSPECT, INSPECT_RESULT, TRACK, TRACKED } from '../messages';
+import { BRIDGE_READY, INSPECT, INSPECT_RESULT, TRACK, TRACKED } from '../messages';
 import { cardBridge, type CardEvent } from './card-bridge';
 
 const ORIGIN = 'http://localhost:5173';
@@ -76,6 +76,26 @@ describe('card bridge', () => {
 
     expect(win.postMessage.mock.calls[0][0]).toEqual({ type: TRACK, slot: 'slot', source: 'a.svelte:2:1', index: 1 });
     expect(win.postMessage.mock.calls[1][0]).toEqual({ type: TRACK, slot: 'slot', source: null, index: 1 });
+  });
+
+  it('follows an element by its selector', () => {
+    const { bridge, win } = setup();
+
+    bridge.track('/::desktop', 'agent:lead', { selector: '#title' });
+
+    expect(win.postMessage.mock.calls[0][0]).toEqual({ type: TRACK, slot: 'agent:lead', selector: '#title' });
+  });
+
+  it('follows what it still follows again in a page that reloaded', async () => {
+    const { bridge, win, hear } = setup();
+    bridge.track('/::desktop', 'kept', { source: 'a.svelte:2:1', index: 0 });
+    bridge.track('/::desktop', 'left', { source: 'a.svelte:3:1', index: 0 });
+    bridge.track('/::desktop', 'left', null);
+    win.postMessage.mockClear();
+
+    hear({ source: win, data: { type: BRIDGE_READY } });
+
+    await vi.waitFor(() => expect(win.postMessage.mock.calls.map(([sent]) => sent.slot)).toEqual(['kept']));
   });
 
   it('tells which card an element moved in', () => {

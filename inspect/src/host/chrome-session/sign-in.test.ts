@@ -395,3 +395,21 @@ describe('signIn never leaves a click without an answer', () => {
     expect(views.at(-1)).toMatchObject({ problem: null, synced: Browser.Chrome, busy: null });
   });
 });
+
+describe('pages that bounce to the login', () => {
+  it('lists them until the next sync, never the login page itself', async () => {
+    const { home, reopen, state } = await world({ choice: Browser.Chrome });
+    write(home, CHROME_COOKIES, await chromeDb());
+    const { flow } = await reopen();
+
+    await flow.attach();
+    await flow.loginSeen('/login');
+    await flow.loginSeen('/dashboard');
+
+    expect(state.views.at(-1)?.bounced).toEqual(['/dashboard']);
+
+    await flow.sync(Browser.Chrome);
+
+    expect(state.views.at(-1)?.bounced).toEqual([]);
+  });
+});

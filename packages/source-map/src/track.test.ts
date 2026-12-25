@@ -132,8 +132,54 @@ describe('a source without a column', () => {
   });
 });
 
+describe('an element that is only pushed', () => {
+  it('is measured again when the page grows with no change in the document', () => {
+    const win = new JSDOM(`<body><h1 data-feega-src="${SOURCE}">Title</h1></body>`).window;
+    const frames: (() => void)[] = [];
+    const observed = new Map<Element, () => void>();
+    let top = 80;
+    Object.assign(win, {
+      requestAnimationFrame: (run: () => void) => frames.push(run),
+      ResizeObserver: class {
+        constructor(private run: () => void) {}
+        observe(el: Element) {
+          observed.set(el, this.run);
+        }
+        unobserve(el: Element) {
+          observed.delete(el);
+        }
+      }
+    });
+    win.HTMLElement.prototype.getBoundingClientRect = () => ({ x: 4, y: top, width: 100, height: 20 }) as DOMRect;
+    const sent: number[] = [];
+    const tracker = trackRects(win, (_, rect) => sent.push(rect?.y ?? -1));
+    tracker.follow('check:a', SOURCE);
+    frames.splice(0).forEach((f) => f());
+
+    top = 170;
+    observed.get(win.document.body)?.();
+    frames.splice(0).forEach((f) => f());
+
+    expect(sent).toEqual([80, 170]);
+  });
+
+  it('is found by a selector too', () => {
+    const { win, flushFrame } = pageWithLayout();
+    const sent: (number | undefined)[] = [];
+    const tracker = trackRects(win, (_, rect) => sent.push(rect?.height));
+
+    tracker.follow('agent:lead', null, 0, 'h1');
+    tracker.follow('agent:lost', null, 0, '#gone');
+    tracker.follow('agent:broken', null, 0, '((');
+    flushFrame();
+
+    expect(sent).toEqual([24, undefined, undefined]);
+  });
+});
+
 describe('many followed elements', () => {
   const SLOTS = 40;
+  const BODY = 1;
   const sources = Array.from({ length: SLOTS }, (_, i) => `src/Card.svelte:${i + 1}:3`);
 
   function crowdedPage() {
@@ -226,13 +272,13 @@ describe('many followed elements', () => {
     const tracker = trackRects(page.win, () => undefined);
     sources.forEach((source, i) => tracker.follow(`problem:${i}`, source));
     page.flushFrame();
-    expect(page.observed.size).toBe(SLOTS);
+    expect(page.observed.size).toBe(SLOTS + BODY);
 
     page.win.document.body.innerHTML = sources.map((s) => `<p data-feega-src="${s}">y</p>`).join('');
     await Promise.resolve();
     page.flushFrame();
 
-    expect(page.observed.size).toBe(SLOTS);
+    expect(page.observed.size).toBe(SLOTS + BODY);
     expect([...page.observed].every((el) => el.isConnected)).toBe(true);
   });
 });

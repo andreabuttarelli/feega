@@ -6,7 +6,7 @@ import { TreeFollower } from './tree-patch';
 import { frameIsExternal, routeFromFrame } from './external-pages';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_PATCH, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
+import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_PATCH, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -115,11 +115,17 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     const mine = frame()?.contentWindow;
-    if (event.data?.type === EXTERNAL_LINK && ((mine && event.source === mine) || siblings().some((other) => other.contentWindow === event.source))) {
+    const fromPage = (mine && event.source === mine) || siblings().some((other) => other.contentWindow === event.source);
+    if (event.data?.type === EXTERNAL_LINK && fromPage) {
       const safe = httpUrl(event.data.url);
       if (safe) {
         on.externalLink?.(safe);
       }
+      return;
+    }
+    if (event.data?.type === KEY && (fromPage || (!mine && hearing === Hearing.Anyone))) {
+      const { key, code, shiftKey, metaKey, ctrlKey } = event.data;
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, code, shiftKey, metaKey, ctrlKey }));
       return;
     }
     if (!mine && hearing === Hearing.ActiveFrameOnly) {
@@ -135,10 +141,6 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     if (data?.type === BRIDGE_READY) {
       lang = data.lang ?? lang;
       data.focus ? on.focusReady() : on.ready(routeFromFrame(event.origin, data.path ?? '/'), Boolean(data.restored));
-      return;
-    }
-    if (data?.type === KEY) {
-      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: data.key, code: data.code, shiftKey: data.shiftKey, metaKey: data.metaKey, ctrlKey: data.ctrlKey }));
       return;
     }
     if (data?.type === OPEN_EXTERNAL) {
@@ -308,7 +310,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     openPath: (steps: PathStep[]) => send({ type: OPEN_PATH, steps: steps.map(({ act, ...rest }) => ({ ...rest, kind: act })) }, Target.Page),
     palette: () => send({ type: PALETTE }),
     hide: (source: Source, hidden: boolean) => send({ type: HIDE, source: sourceText(source), hidden }),
-    mode: (mode: Mode) => sticky({ type: MODE, mode }),
+    mode: (mode: Mode) => sticky({ type: MODE, mode: mode === Mode.Interact ? Mode.Navigate : mode }),
     reveal: (source: Source, index = 0) => send({ type: REVEAL, source: sourceText(source), index }),
     focus: (source: Source | null, shown = true, index?: number, alone?: boolean) => send({ type: FOCUS, source: source ? sourceText(source) : null, shown, index, alone }, Target.Page),
     canvas: (scheme: string | null, transparent: boolean, surface: CanvasSurface) => sticky({ type: FOCUS_CANVAS, scheme, transparent, ...surface }, Target.Page),

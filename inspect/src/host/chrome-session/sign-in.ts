@@ -1,4 +1,5 @@
 import type { Browser, SignInView } from '../../messages';
+import { isLoginPath } from '../../login-page';
 import { installedBrowsers, keychainService } from './browsers';
 import type { Cookie } from './cookies';
 import type { CookieJar } from './jar';
@@ -26,6 +27,7 @@ export type SignInDeps = {
   choice: { get: () => Choice | null; set: (value: Choice | null) => Promise<unknown> };
   post: (view: SignInView) => unknown;
   onsigned?: (browser: Browser) => void;
+  openIn?: (browser: Browser, url: string) => unknown;
   readTimeoutMs?: number;
 };
 
@@ -42,6 +44,7 @@ export function signIn(deps: SignInDeps) {
   let problem: Problem | null = null;
   let tried: SignInView['tried'] = null;
   let login = false;
+  const bounced = new Set<string>();
   let revision = 0;
   let busy: Browser | null = null;
   let attempt = 0;
@@ -80,7 +83,7 @@ export function signIn(deps: SignInDeps) {
   const view = async (): Promise<SignInView> => {
     const { list: found, preferred } = await installed();
 
-    return { installed: found, defaultBrowser: preferred, icons: await iconsOf(found), synced: synced?.browser ?? null, chosen: chosen(), asked: deps.choice.get() !== null, problem, tried, login, revision, busy };
+    return { installed: found, defaultBrowser: preferred, icons: await iconsOf(found), synced: synced?.browser ?? null, chosen: chosen(), asked: deps.choice.get() !== null, problem, tried, login, revision, busy, bounced: [...bounced] };
   };
   const publish = async () => void deps.post(await view());
 
@@ -136,6 +139,9 @@ export function signIn(deps: SignInDeps) {
       deps.onsigned?.(browser);
     }
     target.jar.set(found.cookies);
+    if (reload === 'always' || changed) {
+      bounced.clear();
+    }
     synced = { browser, hostname: url.hostname, fingerprint };
     problem = null;
     tried = null;
@@ -167,6 +173,7 @@ export function signIn(deps: SignInDeps) {
     problem = null;
     tried = null;
     login = false;
+    bounced.clear();
     await publish();
   }
 
@@ -187,8 +194,19 @@ export function signIn(deps: SignInDeps) {
     await once(() => read(browser, 'on-change'));
   }
 
-  async function loginSeen(): Promise<void> {
+  async function open(browser: Browser): Promise<void> {
+    const target = deps.target();
+    if (!target) {
+      return;
+    }
+    await deps.openIn?.(browser, new URL(target.upstream).origin);
+  }
+
+  async function loginSeen(path?: string): Promise<void> {
     login = true;
+    if (path && !isLoginPath(path)) {
+      bounced.add(path);
+    }
     const browser = chosen();
     if (!browser || !deps.target()) {
       await publish();
@@ -197,5 +215,5 @@ export function signIn(deps: SignInDeps) {
     await once(() => read(browser, 'on-change'));
   }
 
-  return { view, sync, forget, skip, attach, loginSeen };
+  return { view, sync, open, forget, skip, attach, loginSeen };
 }
