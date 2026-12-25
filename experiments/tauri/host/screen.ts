@@ -11,13 +11,15 @@ import { TabStatus } from '../../../desktop/src/main/types';
 import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject } from '../../../inspect/src/webview/project-menu';
 import { Order, type OrderOf, type deskService } from './desk';
+import { Pane, type SystemOrder } from './system';
 
 export type Call = { label: string; id: number; method: string; args: unknown[] };
 
 export type HomeOrder =
   | { do: 'reply'; id: number; value?: unknown; error?: string }
   | { do: 'choose'; id: number; at: string | null; ask: string | null }
-  | Extract<OrderOf, { do: Order.Push | Order.External | Order.Say }>;
+  | Extract<OrderOf, { do: Order.Push | Order.External | Order.Say | Order.Check }>
+  | Extract<SystemOrder, { do: 'open-pane' }>;
 
 export type Channels = Record<string, (...args: never[]) => unknown>;
 
@@ -160,6 +162,8 @@ export function homeService({ store, desk, account, cloudProjects, documents, st
       await refresh();
     },
     cloud: () => send({ do: Order.External, target: studios }),
+    settings: () => send({ do: 'open-pane', pane: Pane.Settings }),
+    checkUpdates: () => send({ do: Order.Check }),
     clone: (_label, url: string) => clone(url),
     threadNow: (_label, lines: Line[]) => void (threadOfNew = lines),
     holdNewAsk: (_label, text: string) => void heldForNew.push(text)

@@ -16,7 +16,7 @@
   const PNG_PREFIX = 'data:image/png;base64,';
   const TODAY = 'today';
 
-  let { git }: { git?: Snippet } = $props();
+  let { git, edits }: { git?: Snippet; edits?: Snippet } = $props();
 
   let width = $state(0);
   let picked = $state<string | null>(null);
@@ -115,8 +115,10 @@
           {/each}
         </div>
       {:else}
-        <EmptyState line={uncommitted ? 'no edits to undo here yet' : 'nothing changed yet'} testid="changes-empty" />
+        {#if !edits}<EmptyState line={uncommitted ? 'no edits to undo here yet' : 'nothing changed yet'} testid="changes-empty" />{/if}
       {/each}
+
+      {#if edits}<div class="edits" data-testid="changes-edits">{@render edits()}</div>{/if}
     </div>
   {/if}
 
@@ -217,6 +219,11 @@
   .git-area :global(.git .line) {
     height: var(--sh-h32);
     padding: 0 14px;
+  }
+
+  .edits {
+    flex: none;
+    margin-top: var(--sh-pad);
   }
 
   h1 {

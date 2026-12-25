@@ -8,7 +8,7 @@ export const CORE = {
   'the host survives, telemetry off': /inspect\/src\/host\/.*(telemetry|crash|survive|host-exit|health)|desktop\/src\/main\/(.*(telemetry|crash)|tabs\.test)/,
   'every svelte file compiles': /src\/lib\/svelte-compiles\.test/,
   'edits written once, access and data guards': /inspect\/src\/host\/(session-edit-once|edit-journal|dev-proxy-csrf|session-oauth|share\/p2p\/peer-guard|collections\/collections-host|content\/field-locks|ai\/credits-relay|memory\/memory-(git|wiring)|agent-runs\/(runs-restore|run-router-restore))|inspect\/src\/edit-receipts|inspect\/src\/webview\/(sealed-socket|board-text-edit)|npx\/src\/mcp\/auth|src\/lib\/server\/(cloud-sandbox\/(github-write|restore|clean-live)|cloud-vm\/room-token|cloud\/return-path|mcp\/cors|telemetry\/|cron-outliers\.guard|server-exports\.guard|vercel-crons\.guard)|src\/lib\/(consent|consent-model|analytics-consent)\.test|src\/routes\/(api\/v1\/telemetry|s\/\[id\]\/snapshot|v\/\[token\]|api\/cloud\/projects\/save)/,
-  'release packaging': /scripts\/(p2p-addon|package-vsix|build-dictate|dictate-helper|release-skips)\.test/
+  'release packaging': /scripts\/(p2p-addon|package-vsix|build-dictate|dictate-helper|release-skips|tauri-release)\.test/
 };
 
 export const isCore = (file) => Object.values(CORE).some((pattern) => pattern.test(file));

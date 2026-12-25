@@ -48,8 +48,8 @@
     signIn: () => send('signIn'),
     cloud: () => send('cloud'),
     clone: (url) => send('clone', url),
-    settings: ignore,
-    checkUpdates: ignore,
+    settings: () => send('settings'),
+    checkUpdates: () => send('checkUpdates'),
     threadNow: (lines) => send('threadNow', lines),
     onProduct: ignore,
     product: {
