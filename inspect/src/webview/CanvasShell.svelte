@@ -9,13 +9,15 @@
   import { pictureLane } from './picture-lane';
   import { LIVE_CAP, gapToCentre, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
-  import { labelMetrics, tagScale } from './canvas-labels';
+  import { Zooming, labelMetrics, steppedZoom, tagScale } from './canvas-labels';
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, needsQuiet, planPool, settler, whenQuiet } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
   import { needsRetake, sharpScaleOf, type Shot } from './board-sharp';
   import { LOCATE_IN_VIEW, LOCATE_SELECTOR } from './swarm-replay';
-  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW } from '../messages';
+  import { desktopShell, toHost } from './host';
+  import { zoomHold } from './zoom-hold';
+  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, HOLD, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW, ToHost } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
@@ -157,7 +159,6 @@
 
   const stateOf = (key: string) => (cannotRender(key) ? CardState.Failed : mounted.has(key) ? CardState.Loading : unanswered.includes(key) ? CardState.Unanswered : CardState.Waiting);
 
-  const labels = $derived(labelMetrics(view.scale, 0));
   const imageOf = (key: string) => (snapshots ? snapshots[key]?.url : shots[key]);
   const trusted = (key: string) => imageOf(key) !== undefined && !refreshing.includes(key);
   const liveShown = (frame: F) => live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame);
@@ -592,6 +593,20 @@
   const tell = (key: string, type: string) => post(key, { type });
 
   const moving = $derived(view !== settledView);
+  const labelZoom = steppedZoom(untrack(() => view.scale));
+  const labelScale = $derived(labelZoom(view.scale, moving ? Zooming.Moving : Zooming.Settled));
+  const labels = $derived(labelMetrics(labelScale, 0));
+  const zoomHeld = zoomHold({
+    hold: (turn) => live.forEach((key) => post(key, { type: HOLD, turn })),
+    free: (turn) => toHost({ kind: ToHost.FreePages, turn })
+  });
+
+  $effect(() => {
+    const holds = desktopShell?.stretchesPages === true && relayed === null && !interactive && !stowed;
+    const { scale } = view;
+    untrack(() => zoomHeld.seen(scale, holds));
+  });
+  onDestroy(zoomHeld.stop);
   const restOf = (key: string) => rests !== null && (moving || rests(key));
   const tellRest = (key: string) => post(key, { type: REST, on: restOf(key) });
 
@@ -1141,7 +1156,7 @@
   use:guard
   onpointerdowncapture={press}
 >
-  <div class="world" style={`${placeOf(view)};--zoom:${view.scale};--tag-scale:${tagScale(view.scale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
+  <div class="world" style={`${placeOf(view)};--zoom:${labelScale};--tag-scale:${tagScale(labelScale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
     {@render world?.()}
 
     {#each frames as frame (slotOf(frame))}

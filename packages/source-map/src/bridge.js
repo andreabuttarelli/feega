@@ -27,6 +27,7 @@ import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
 import { REST, restFrame, restable } from './rest.js';
+import { HOLD, holdPage } from './page-hold.js';
 import { diffTree } from './tree-patch.js';
 import { LinkKind, classifyLink } from './link-guard.js';
 import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
@@ -332,6 +333,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [HEIGHT_ASK]: () => reply({ type: PAGE_HEIGHT, documentHeight: pageHeight(), path: win.location.pathname }),
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
+    [HOLD]: (request) => holdPage(win, request.turn),
     [REST]: (request) => {
       resting = request.on === true;
       heldFrames.rest(resting);

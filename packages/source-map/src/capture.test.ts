@@ -116,6 +116,23 @@ describe('capturing the tab', () => {
     expect(drawnTiny.drawn[0].options).toMatchObject({ scale: 4 });
   });
 
+  it('never draws an element that is hidden', async () => {
+    const win = page();
+    const { render } = renderer();
+    win.document.querySelectorAll<HTMLElement>(`[data-feega-src="${CARD}"]`).forEach((card) => (card.style.display = 'none'));
+
+    await expect(captureTab(win, { selector: `[data-feega-src="${CARD}"]` }, render)).rejects.toThrow('hidden');
+  });
+
+  it('never draws an element with more inside than the asked limit', async () => {
+    const win = page();
+    const { render } = renderer();
+    const ask = { selector: `[data-feega-src="${CARD}"]` };
+
+    await expect(captureTab(win, { ...ask, limit: 0 }, render)).rejects.toThrow('large');
+    await expect(captureTab(win, { ...ask, limit: 1 }, render)).resolves.toBe(PNG);
+  });
+
   it('draws the whole page when the selection is not on it', async () => {
     const win = page();
     const { drawn, render } = renderer();

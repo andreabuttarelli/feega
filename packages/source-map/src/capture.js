@@ -82,6 +82,12 @@ export async function captureTab(win, request, render) {
   await doc.fonts?.ready;
   rebuildLayout(win);
   const element = selected(doc, request);
+  if (element && win.getComputedStyle(element).display === 'none') {
+    throw new Error('the element is hidden');
+  }
+  if (element && element.getElementsByTagName('*').length > (request.limit ?? Infinity)) {
+    throw new Error('the element is too large');
+  }
   const options = element ? { filter: cloneable, style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win, request);
   const url = await withSharpPosts(doc, options.scale ?? NATURAL_SCALE, () => withLoadedMedia(doc, () => render(element ?? doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options })));
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;

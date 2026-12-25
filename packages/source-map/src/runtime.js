@@ -286,15 +286,14 @@ export function previewEdit(doc, { source, inner, text, src, style, state }) {
 
 const HIDDEN_STYLE_ID = 'feega-hidden';
 const hiddenSets = new WeakMap();
+const hideWatchers = new WeakMap();
+const HIDDEN_CLASS = 'hidden';
+const HIDDEN_BY_CLASS = /(^|[\s:])hidden(\s|$)/;
 
-export function hidePreview(doc, source, hidden) {
-  const set = hiddenSets.get(doc) ?? new Set();
-  hiddenSets.set(doc, set);
-  if (hidden) {
-    set.add(source);
-  } else {
-    set.delete(source);
-  }
+const hiddenInCode = (element) => element.style.display === 'none' || HIDDEN_BY_CLASS.test(element.getAttribute('class') ?? '');
+
+function renderHidden(doc) {
+  const set = hiddenSets.get(doc);
   let style = doc.getElementById(HIDDEN_STYLE_ID);
   if (!style) {
     style = doc.createElement('style');
@@ -302,6 +301,47 @@ export function hidePreview(doc, source, hidden) {
     (doc.head ?? doc.documentElement).append(style);
   }
   style.textContent = [...set].map((s) => `[${SOURCE_ATTR}=${JSON.stringify(s)}]{display:none !important}`).join('\n');
+}
+
+function dropHidden(doc, sources) {
+  const set = hiddenSets.get(doc);
+  sources.forEach((source) => set.delete(source));
+  renderHidden(doc);
+  if (set.size === 0) {
+    hideWatchers.get(doc)?.disconnect();
+    hideWatchers.delete(doc);
+  }
+}
+
+function watchHidden(doc) {
+  if (hideWatchers.has(doc)) {
+    return;
+  }
+  const watcher = new doc.defaultView.MutationObserver(() => {
+    const written = [...hiddenSets.get(doc)].filter((source) => sourcedIn(doc, source).some(hiddenInCode));
+    written.length && dropHidden(doc, written);
+  });
+  watcher.observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+  hideWatchers.set(doc, watcher);
+}
+
+function unhide(element) {
+  element.classList.remove(HIDDEN_CLASS);
+  if (element.style.display === 'none') {
+    element.style.removeProperty('display');
+  }
+}
+
+export function hidePreview(doc, source, hidden) {
+  hiddenSets.set(doc, hiddenSets.get(doc) ?? new Set());
+  if (!hidden) {
+    dropHidden(doc, [source]);
+    sourcedIn(doc, source).forEach(unhide);
+    return;
+  }
+  hiddenSets.get(doc).add(source);
+  renderHidden(doc);
+  watchHidden(doc);
 }
 
 export function keepPreviews(doc) {
@@ -359,6 +399,7 @@ export function settleToken(win, { name, value, every = SETTLE_EVERY_MS, timeout
 export function clearPreviews(doc) {
   previewsOf(doc).clear();
   render(doc);
+  hiddenSets.has(doc) && dropHidden(doc, [...hiddenSets.get(doc)]);
 }
 
 function withoutTransitions(element, read) {

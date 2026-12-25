@@ -350,6 +350,7 @@ import { impeccableAudit, installImpeccable } from './design-audit/impeccable';
 import { pageGrader } from './design-audit/page-grade';
 import { withScore } from './design-audit/score-audit';
 import { scoreHost } from './design-audit/score-host';
+import { heldPages } from './page-holds';
 import { WhereField } from '../webview/editor-mode';
 
 const ADAPTER_DIR = 'feega-adapters';
@@ -3125,6 +3126,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ShareRole]: (m) => sharing.setRole(m.userId, m.role),
     [ToHost.InvitePrepare]: invite.prepare,
     [ToHost.Publish]: async (m) => (await checkpointsNow.make(CheckpointReason.Publish), publish(root, m.target, post)),
+    [ToHost.FreePages]: (m) => heldPages.free(m.turn),
     [ToHost.FieldHold]: (m) => post({ kind: ToView.FieldHolds, held: holdField(root, m.at, m.hold) }),
     [ToHost.PublishInfo]: () => publishInfo(root, post),
     [ToHost.HandoffFacts]: async () => post({ kind: ToView.HandoffFacts, facts: await handoffNow() }),
