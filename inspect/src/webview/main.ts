@@ -10,6 +10,7 @@ import { toHost } from './host';
 import { preloadScreens } from './lazy-screens';
 import { watchChatIntent } from './chat-intent';
 import { pinchAsWheel } from './pinch';
+import { BLOCKERS_GLOBAL, blockersOf } from './rest-blockers';
 import { watchErrors } from './usage-report';
 
 const CONTENT_MODE = 'content';
@@ -17,6 +18,7 @@ const CONTENT_MODE = 'content';
 watchErrors(toHost);
 pinchAsWheel(window, navigator.maxTouchPoints);
 watchChatIntent(document, toHost);
+Object.assign(window, { [BLOCKERS_GLOBAL]: () => blockersOf(document) });
 
 const clientMode = new URLSearchParams(location.search).has(CONTENT_MODE);
 

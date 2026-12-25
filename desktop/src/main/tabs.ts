@@ -7,6 +7,7 @@ import { startCli, type CliOptions } from './cli-process';
 import { type PidFile } from './pid-file';
 import { OpenStep, openStep } from './open-plan';
 import { ViewKind } from '../../../inspect/src/webview/views';
+import { BLOCKERS_GLOBAL } from '../../../inspect/src/webview/rest-blockers';
 import { TAB_BAR_HEIGHT } from './platform';
 import { FrameDecision, frameAfterFailure, frameDecision } from './frame-nav';
 import { guardPages } from './page-guard';
@@ -41,11 +42,15 @@ const ARRIVED_TIMEOUT_MS = 1200;
 const FLUSH_TIMEOUT_MS = 600;
 const QUIT_LIMIT_MS = 6000;
 const NO_DIR = '';
+const REST_AFTER_MS = Number(process.env.FEEGA_REST_AFTER_MS) || 5 * 60_000;
+const REST_RETRY_MS = 60_000;
+const RELEASE_WAIT_MS = 1500;
+const READ_BLOCKERS = `window.${BLOCKERS_GLOBAL}?.() ?? ['pending']`;
 
-type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null };
+type Seat = { root: string | null; give: ((root: string) => void) | null; loaded: boolean; asked: boolean; arrival: Arrival | null; rested: boolean };
 type Tab = Seat & { info: TabInfo; view: WebContentsView | null; stop: () => Promise<void>; origins: Origins | null };
 
-const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, arrival: null };
+const EMPTY_SEAT: Seat = { root: null, give: null, loaded: false, asked: false, arrival: null, rested: false };
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
@@ -67,11 +72,30 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let immersive = false;
   let quitting = false;
   const playing = new Set<string>();
+  const restTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   const homeOn = () => config.home?.on() === true;
   const shownId = () => active ?? (homeOn() && homeRoute ? spare : null);
   const listed = () => order.flatMap((id) => tabs.get(id) ?? []);
   const canShow = (tab: Tab) => (homeOn() ? tab.loaded && tab.info.status !== TabStatus.Failed : tab.info.status === TabStatus.Ready);
+
+  const restIn = (id: string, ms: number) => {
+    clearTimeout(restTimers.get(id));
+    const timer = setTimeout(() => void tryRest(id), ms);
+    timer.unref?.();
+    restTimers.set(id, timer);
+  };
+
+  const keepAwakeOrRest = (id: string, shown: string | null) => {
+    const tab = tabs.get(id);
+    const inView = id === shown || id === cover || id === spare || id === active;
+    if (inView || !tab?.view || tab.rested) {
+      clearTimeout(restTimers.get(id));
+      restTimers.delete(id);
+      return;
+    }
+    restTimers.has(id) || restIn(id, REST_AFTER_MS);
+  };
 
   const layout = () => {
     const shown = shownId();
@@ -79,6 +103,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const top = immersive ? 0 : (config.top?.() ?? CHROME_HEIGHT);
     const left = immersive ? 0 : (config.left?.() ?? 0);
     for (const [id, tab] of tabs) {
+      keepAwakeOrRest(id, shown);
       if (!tab.view) {
         continue;
       }
@@ -145,6 +170,8 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       return;
     }
     playing.delete(id);
+    clearTimeout(restTimers.get(id));
+    restTimers.delete(id);
     order.includes(id) && order.splice(order.indexOf(id), 1);
     spare = spare === id ? null : spare;
     if (active === id && !quitting) {
@@ -305,11 +332,13 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
         }
       },
       onUrl: async (url) => {
-        if (url === known) {
-          await handedOver(view.webContents);
+        const current = tabs.get(id)?.view ?? view;
+        const resting = tabs.get(id)?.rested === true;
+        if (url === known && !resting) {
+          await handedOver(current.webContents);
         }
         patch(id, { status: TabStatus.Ready, url });
-        void view.webContents.loadURL(url);
+        resting || void current.webContents.loadURL(url);
       },
       onFocus: () => {
         if (window.isDestroyed()) {
@@ -452,14 +481,78 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     return { ok: true };
   };
 
+  const idle = async (id: string): Promise<boolean> => {
+    const tab = tabs.get(id);
+    const contents = tab?.view?.webContents;
+    const watching = id === active || id === cover || id === spare || playing.has(id);
+    if (!tab || !contents || contents.isDestroyed() || watching || tab.info.status !== TabStatus.Ready) {
+      return false;
+    }
+    const blockers = await contents.executeJavaScript(READ_BLOCKERS).catch(() => ['pending']);
+
+    return blockers.length === 0;
+  };
+
+  const release = (id: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      const view = tabs.get(id)?.view;
+      if (!view) {
+        resolve(false);
+        return;
+      }
+      const { webContents } = view;
+      const timer = setTimeout(() => resolve(false), RELEASE_WAIT_MS);
+      webContents.once('will-prevent-unload', () => (clearTimeout(timer), resolve(false)));
+      webContents.once('destroyed', () => (clearTimeout(timer), resolve(true)));
+      webContents.close({ waitForBeforeUnload: true });
+    });
+
+  const tryRest = async (id: string) => {
+    restTimers.delete(id);
+    if (!(await idle(id))) {
+      tabs.has(id) && restIn(id, REST_RETRY_MS);
+      return;
+    }
+    const view = tabs.get(id)?.view;
+    const started = Date.now();
+    if (!(await release(id))) {
+      tabs.has(id) && restIn(id, REST_RETRY_MS);
+      return;
+    }
+    const tab = tabs.get(id);
+    view && window.contentView.removeChildView(view);
+    if (tab) {
+      tab.view = null;
+      tab.rested = true;
+      tab.loaded = false;
+    }
+    config.log('tab-rested', { id, ms: Date.now() - started });
+  };
+
+  const rouse = (id: string) => {
+    const tab = tabs.get(id);
+    if (!tab?.rested) {
+      return;
+    }
+    const view = viewOf(id);
+    tab.view = view;
+    tab.rested = false;
+    window.contentView.addChildView(view);
+    void view.webContents.loadURL(tab.info.url);
+    setTimeout(() => uncover(id), RELEASE_WAIT_MS * 2);
+    config.log('tab-roused', { id });
+  };
+
   const activate = (id: string | null) => {
     const wanted = id === null ? undefined : tabs.get(id);
+    const roused = wanted?.rested === true && active !== id ? active : null;
+    wanted?.rested && rouse(id!);
     if (wanted && !wanted.view) {
       void wake(id!);
       return;
     }
     active = wanted ? id : null;
-    cover = null;
+    cover = roused;
     active === null && ensureSpare();
     remember();
     layout();
