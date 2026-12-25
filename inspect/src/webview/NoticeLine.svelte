@@ -49,7 +49,12 @@
     white-space: nowrap;
   }
 
+  .line:has(.wraps) {
+    flex-wrap: wrap;
+  }
+
   .text.wraps {
+    flex: 1 1 280px;
     overflow: visible;
     white-space: normal;
   }

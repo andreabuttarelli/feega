@@ -1,0 +1,6 @@
+const q = (selector) => document.querySelector(selector);
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const scene = async (data) => { document.title = `probe:${JSON.stringify({ event: `scene-${Date.now()}`, at: Date.now(), ...data })}`; await wait(150); };
+const fire = (node, type, x, y) => node.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
+const press = (node) => { const box = node.getBoundingClientRect(); const x = box.x + box.width / 2; const y = box.y + box.height / 2; fire(node, 'pointerdown', x, y); fire(node, 'pointerup', x, y); node.click(); };
+const width = () => Math.round(q('[data-testid="chat-divider"]')?.getBoundingClientRect().x ?? -1);

@@ -46,10 +46,10 @@ function socketLink(): SocketLink {
   const link = reconnectingLink<HostMessage, ViewMessage>({
     receipts: hostKeyOf(location.hash, sessionStorage) ? undefined : RECEIPTS,
     connect: () => {
-      const raw = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
+      const open = () => new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
       const hostKey = hostKeyOf(location.hash, sessionStorage);
 
-      return hostKey ? sealedSocket(raw, { hostKey, hostId: hostIdOf(location.host) }) : raw;
+      return hostKey ? sealedSocket(open, { hostKey, hostId: hostIdOf(location.host) }) : open();
     },
     after: (run, ms) => void setTimeout(run, ms),
     onState: (state) => {
@@ -73,6 +73,14 @@ export type PageShot = { url: string; width: number; height: number; scale: numb
 export type DesktopShell = { stretchesPages?: boolean; capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; reveal?: (file: string) => void; pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; playing?: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void; desk?: DeskBridge; home?: HomeBridge; ownsRail?: boolean; onLogoMenu?: (handle: () => void) => void; usage?: (percent: number | null) => void };
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
+
+type NativePages = { nameOf: (name?: string) => string };
+
+const nativePages = (window as unknown as { feegaNativePages?: NativePages }).feegaNativePages;
+
+export const pagesOwnProcess = nativePages !== undefined;
+
+export const frameName = (name?: string) => nativePages?.nameOf(name) ?? name;
 
 export const inCloud = !inVscode && embedderOf(window) !== null;
 

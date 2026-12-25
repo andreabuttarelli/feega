@@ -135,7 +135,7 @@
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
   import DesignSwipe from './DesignSwipe.svelte';
-  import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
+  import { NOT_FOUND_ROUTE, PageStateChoice, STATE_CHOICES, Way, wayOf } from './page-states';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
   import { pageOfFile } from '../host/page-route';
@@ -254,6 +254,9 @@
   import BranchMenu from './BranchMenu.svelte';
   import { triggerOf } from './branch-view';
   import ChecksMenu from './ChecksMenu.svelte';
+  import ChangesSession from './ChangesSession.svelte';
+  import PageVariantDialogs from './PageVariantDialogs.svelte';
+  import { variantRows } from './variant-rows';
   import BadgesToggle from './BadgesToggle.svelte';
   import FeegaMenu from './FeegaMenu.svelte';
   import { CLOUD_STARTING, envPageUrlOf, sandboxCloudOf } from './cloud-menu';
@@ -5804,15 +5807,33 @@ import { canvasSurface } from './canvas-surface';
     { value: Scheme.Device, label: 'auto' }
   ];
 
+  let variantSaving = $state(false);
+  let variantConfirming = $state(false);
+
+  const discardVariant = (id: string) => toHost({ kind: ToHost.PageVariantDiscard, id });
+
+  const variantActs = {
+    use: (id: string | null) => toHost({ kind: ToHost.PageVariantUse, id }),
+    add: (name: string) => toHost({ kind: ToHost.PageVariantNew, name, route }),
+    share: (id: string, shared: boolean) => toHost({ kind: ToHost.PageVariantShare, id, shared }),
+    apply: (id: string) => toHost({ kind: ToHost.PageVariantApply, id }),
+    save: () => (variantSaving = true),
+    discard: (id: string, shared: boolean) => (shared ? (variantConfirming = true) : discardVariant(id))
+  };
+
   const pillGroups = $derived<MenuGroup[]>([
     [
       { kind: RowKind.Action, id: 'browser', label: 'open in browser', run: openInBrowser },
       { kind: RowKind.Action, id: 'refresh', label: 'refresh', run: () => go(route) },
+      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', run: () => askAiAbout(reviewPagePrompt(shownRoute)) }] : []),
+      ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title ?? item.entry.id, run: () => plugins.host.action(item.plugin, item.entry.id) })),
       ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
     ],
     [
+      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Many as const, id: 'page-state', label: 'page state', value: pageState, options: STATE_CHOICES.map((one) => ({ value: one.id, label: one.label.toLowerCase() })), set: (value: string) => pickPageState(value as PageStateChoice) }] : []),
       ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], tag: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
+      ...(sideTab === SideTab.Page ? variantRows(pageVariantView, variantActs) : []),
       { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
       { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', on: warningsOn, set: (on) => (warningsOn = on) },
@@ -5838,14 +5859,13 @@ import { canvasSurface } from './canvas-surface';
     if (saved) {
       return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
     }
-    if (heavyPages && chatLayout) {
+    if (heavyPages && chatLayout && sideTab === SideTab.Page) {
       return { id: 'page-height', text: PAGE_HEIGHT_NOTICE, sticky: true, label: 'Use fixed size', run: () => answerHeight(true), close: () => answerHeight(false), other: { label: 'Keep full height', run: () => answerHeight(false) } };
     }
     return null;
   });
 
   let pillMenu = $state(false);
-
   let startProblem = $state<StartProblem | null>(null);
 
   const START_FIX: Record<StartAction, (problem: StartProblem) => void> = {
@@ -7488,6 +7508,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet changesGit()}
   {@render branchRow()}
   {#if cloudWork.work}<CloudSave />{:else}<GitCommit {changes} onai={openAgents} onscm={() => toHost({ kind: ToHost.SourceControl })} />{/if}
+  <ChangesSession {changes} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} ondiscardall={() => toHost({ kind: ToHost.Revert, id: null })} />
 {/snippet}
 
 {#snippet branchChip()}
@@ -7513,14 +7534,19 @@ import { canvasSurface } from './canvas-surface';
   {#if canShare(account)}<SharePanel testid={null} {...sharePanel} />{/if}
 {/snippet}
 
+{#snippet handoffBlock()}
+    {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
+{/snippet}
+
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
   {#if panelLayout}
-    {#if canShare(account)}<SharePanel {look} bind:anchor={shareAnchor} {...sharePanel} />{/if}
+    {#if canShare(account)}<SharePanel {look} bind:anchor={shareAnchor} onhandoff={account.visitor ? undefined : () => handoffPopover?.reveal()} {...sharePanel} />{/if}
+    {@render handoffBlock()}
   {:else}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
-    {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
+    {@render handoffBlock()}
   {/if}
 {/snippet}
 
@@ -7873,6 +7899,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet dialogs()}
+  {#if chatLayout}<PageVariantDialogs view={pageVariantView} refused={pageVariantRefused} bind:saving={variantSaving} bind:confirming={variantConfirming} ondiscard={discardVariant} onsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />{/if}
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
   {#if pageSheet}<Dialog label={pageSheet} testid="page-sheet" size={DialogSize.Small} onescape={() => (pageSheet = null)} onclose={() => (pageSheet = null)}>{#if pageSheet === PageSheet.New}<NewPage items={libraryItems} oncreate={createPage} ondone={() => (pageSheet = null)} />{:else if pageSheet === PageSheet.Seo}{@render seoEditor()}{:else}<AddWebPage bind:editing={() => true, (on) => on || (pageSheet = null)} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={(at) => ((pageSheet = null), openExternal(at))} />{/if}</Dialog>{/if}
   {#if memoryOpen && chatLead}<Dialog label="Agent memory" testid="memory-dialog" size={DialogSize.Small} onescape={() => (memoryOpen = false)} onclose={() => (memoryOpen = false)}><AgentMemory slug={chatLead.slug} name={chatLead.name} view={ai.memory[chatLead.slug]} tohost={toHost} /></Dialog>{/if}
