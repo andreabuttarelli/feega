@@ -31,8 +31,8 @@
     upgradeUrl: '',
     url: SHARE_URL,
     visitors: [
-      { userId: 'sara', name: 'Sara Rossi', avatar: null, role: 'editor' as const },
-      { userId: 'luca', name: 'Luca Bianchi', avatar: null, role: 'viewer' as const }
+      { userId: 'sara', name: 'Sara Rossi', role: 'editor' as const },
+      { userId: 'luca', name: 'Luca Bianchi', role: 'viewer' as const }
     ],
     notice: false
   };

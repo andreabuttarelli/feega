@@ -66,7 +66,7 @@
 {#snippet page()}
   <div class="map" bind:this={box}>
     <FlowMap {map} {snaps} onopen={NOOP} onask={NOOP} path={DROP_OFF_PATH} />
-    <span class="agent"><Cursor name="ux agent" seed="feega" color="#ff5100" label="ux agent" /></span>
+    <span class="agent"><Cursor name="ux agent" seed="feega" color="#ff5100" /></span>
   </div>
 {/snippet}
 
