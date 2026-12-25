@@ -7,6 +7,7 @@ import './chat-layout.css';
 import './desk-frame.css';
 import './panels-chat.css';
 import { toHost } from './host';
+import { preloadScreens } from './lazy-screens';
 import { watchErrors } from './usage-report';
 
 const CONTENT_MODE = 'content';
@@ -19,3 +20,7 @@ const target = document.getElementById('app')!;
 
 target.replaceChildren();
 mount(clientMode ? ContentApp : App, { target });
+
+if (!clientMode) {
+  preloadScreens();
+}

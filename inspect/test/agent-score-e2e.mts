@@ -56,7 +56,7 @@ writeFileSync(
 
 const pageHtml = `<!doctype html><html><head><meta charset="utf-8"><style>body{padding:0 20px}</style><link rel="stylesheet" href="/panel.css"><style>${DARK}</style>
 <script>window.acquireVsCodeApi = () => ({ postMessage: (m) => window.toHost(m) });</script>
-</head><body class="vscode-dark"><div id="app"></div><script src="/panel.js"></script></body></html>`;
+</head><body class="vscode-dark"><div id="app"></div><script type="module" src="/panel.js"></script></body></html>`;
 
 const server = createServer(async (req, res) => {
   const name = (req.url ?? '/').slice(1).replace(/\?.*$/, '');

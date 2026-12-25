@@ -9,6 +9,7 @@ import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
 import { bootLayout } from './boot-layout';
+import { editorAsset, NEVER_CACHED } from './editor-assets';
 import { panelHtml, type PanelTheme } from './panel-html';
 import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
@@ -25,7 +26,6 @@ import { phoneRoutes } from './phone/phone-routes';
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const ASSETS: Record<string, string> = { '/panel.js': 'text/javascript', '/panel.css': 'text/css' };
 
 const DARK: PanelTheme = {
   bodyClass: 'vscode-dark',
@@ -123,14 +123,14 @@ export async function editorServer(webview: string, port: number, origin = Socke
     if (path.startsWith(PHONE_PATH) && (await phone.handle(request, response, allowed(request)))) {
       return;
     }
-    const type = ASSETS[path];
-    if (type) {
+    const asset = editorAsset(path);
+    if (asset) {
       const bytes = await readFile(join(webview, path)).catch(() => null);
       if (!bytes) {
-        response.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Editor)).end();
+        response.writeHead(HTTP_NOT_FOUND, { 'cache-control': NEVER_CACHED, ...feegaHeaders(FeegaServer.Editor) }).end();
         return;
       }
-      response.writeHead(HTTP_OK, { 'content-type': type, 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Editor) });
+      response.writeHead(HTTP_OK, { 'content-type': asset.type, 'cache-control': asset.cache, ...feegaHeaders(FeegaServer.Editor) });
       response.end(bytes);
       return;
     }

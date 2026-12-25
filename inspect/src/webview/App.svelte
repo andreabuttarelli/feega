@@ -59,7 +59,6 @@
   import Properties from './Properties.svelte';
   import { isContentTag } from '../host/content/editability';
   import LocaleSwitch from '../../../packages/cms-ui/src/LocaleSwitch.svelte';
-  import TranslationsPanel from './TranslationsPanel.svelte';
   import TranslationBadge from './TranslationBadge.svelte';
   import type { Table as TranslationTable } from '@feega/site-text/i18n-table';
   import { Routing } from '@feega/site-text/i18n-library';
@@ -80,7 +79,6 @@
   import { badgeOf } from './states';
   import Interactions from './Interactions.svelte';
   import Attributes from './Attributes.svelte';
-  import DataPanel from './DataPanel.svelte';
   import CollectionsBar from './CollectionsBar.svelte';
   import InviteClient from './InviteClient.svelte';
   import HandoffMenu from './HandoffMenu.svelte';
@@ -95,7 +93,6 @@
   import { hasNoRows } from './dashboard-empty';
   import DataBar from './DataBar.svelte';
   import DataHome from './DataHome.svelte';
-  import ViewTabHost from './ViewTabHost.svelte';
   import { ownTabs } from './own-tabs.svelte';
   import { DataKind, isEmpty, isListed, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
@@ -109,16 +106,12 @@
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
   import ContentEditor from './ContentEditor.svelte';
-  import CollectionsView from '@feega/cms-ui/collections/CollectionsView.svelte';
   import CollectionSkeleton from '@feega/cms-ui/collections/Skeleton.svelte';
   import { SkeletonShape } from '@feega/cms-ui/collections/skeleton';
   import { entriesPort } from './entries-port';
   import type { CollectionView } from '../../../packages/md-collections/src/types';
   import ScheduleBox from './ScheduleBox.svelte';
   import { overlayDrafts } from './team-overlay';
-  import ContentSide from './ContentSide.svelte';
-  import PageForm from './PageForm.svelte';
-  import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
   import { renderedInto, renderedOf, type Rendered } from '../../../packages/cms-ui/src/seo-view';
   import { Check, Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
@@ -130,7 +123,6 @@
   import type { FormMessage } from '@feega/site-text/form-messages';
   import type { Layout as WorkspaceLayout, Project } from '../host/workspace-model';
   import { formMessageEdits, formMessageItems } from './form-message-items';
-  import ReviewDeck from './ReviewDeck.svelte';
   import SwipeOverlay from './SwipeOverlay.svelte';
   import { SwipeView, openSwipe, swipe } from './swipe-state.svelte';
   import { withdrawMessage, type PendingProposalEdit } from './review-deck';
@@ -139,7 +131,6 @@
   import type { ProposalOverview } from '../host/proposals/overview';
   import type { RoutineRow } from '../host/routines/rows';
   import type { RoutineProblem } from '../host/routines/store';
-  import RoutinesPanel from './RoutinesPanel.svelte';
   import type { Proposal } from '../host/proposals/proposal';
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
@@ -189,7 +180,6 @@
   import { Opens as FirstOpens, failingLine, firstRun, firstRunDone } from './first-run.svelte';
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
   import { pickedRequest, startChoices } from './swipes/choices.svelte';
-  import { firstStep, nextStep } from './swipes/choice-stub';
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
   import { ControlsKind, controlsKindOf, pointerOf, savedWidth } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
@@ -210,7 +200,6 @@
   import HomeAsks from './home/HomeAsks.svelte';
   import StageWait from './home/StageWait.svelte';
   import ProductHead from './home/product/ProductHead.svelte';
-  import ProductStage from './home/product/ProductStage.svelte';
   import { product } from './home/product/product.svelte';
   import LayersStrip from './LayersStrip.svelte';
   import PickerPanel from './PickerPanel.svelte';
@@ -270,21 +259,18 @@
   import { previewLockedOf } from './client-preview-view';
   import type { GithubMenu } from '../host/github-account';
   import { FigmaStep, type FigmaView, type OpenTarget } from '../host/figma-view';
-  import FigmaImport from './FigmaImport.svelte';
+  import { BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
   import { heardDesigns, wire } from './designs-read.svelte';
   import { wroteFiles } from './design-wrote';
   import type { PenpotView } from '../host/penpot/penpot-view';
-  import PenpotImport from './PenpotImport.svelte';
   import { ImportSource } from './import-sources';
-  import ConnectorsDialog from './ConnectorsDialog.svelte';
   import ConnectorsButton from './ConnectorsButton.svelte';
   import { closeConnectors, connectors } from './connectors.svelte';
   import type { InviteResult, ProfileView } from '../host/onboarding-profile';
   import type { SetupAsk } from '../host/welcome-host';
   import type { Team } from '../host/teams';
-  import PluginBrowser from './PluginBrowser.svelte';
   import RevertDialog from './RevertDialog.svelte';
   import AppPicker from './AppPicker.svelte';
   import { appOffers } from './app-offers.svelte';
@@ -296,7 +282,6 @@
   import ProjectMenu from './ProjectMenu.svelte';
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
-  import OnboardingDialog from './Onboarding.svelte';
   import ProfileAsk from './ProfileAsk.svelte';
   import WelcomeCard from './WelcomeCard.svelte';
   import { isShown, shownAfter } from './board-area-shown';
@@ -353,7 +338,6 @@ import { canvasSurface } from './canvas-surface';
   import { DropdownMenu, Tabs } from 'bits-ui';
   import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL } from './tabs';
   import { tabCount } from './tab-badge';
-  import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
   import SwipesFeed from './SwipesFeed.svelte';
   import type { DeckCard } from '../../../packages/swipe-model/src';
@@ -368,7 +352,6 @@ import { canvasSurface } from './canvas-surface';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import LiveStrip from './LiveStrip.svelte';
   import { followed, isLive, neighbour, stepOf, switchable } from './worktree-switch';
-  import CompareView from './CompareView.svelte';
   import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import { savedUnread } from './agent-status';
   import { focus as agentFocus, seen as agentSeen, track } from './agent-focus.svelte';
@@ -396,7 +379,6 @@ import { canvasSurface } from './canvas-surface';
   import VariantsSection from './VariantsSection.svelte';
   import { motionHeard, variantsHeard } from './variants-motion-state.svelte';
   import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
-  import DesignPanel from './DesignPanel.svelte';
   import { unlinkedTotal } from './design-drift';
   import { driftFixPrompt } from './design-fix';
   import type { TypeRow } from '@feega/live-edit/type-styles';
@@ -412,7 +394,6 @@ import { canvasSurface } from './canvas-surface';
   import { drawShot } from './canvas-shot-draw';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import BoardsBar from './BoardsBar.svelte';
-  import ChangesTab from './ChangesTab.svelte';
   import BoardsGrid from './BoardsGrid.svelte';
   import BoardsEmpty from './BoardsEmpty.svelte';
   import { readSeed, writeSeed } from './place-seed';
@@ -420,7 +401,6 @@ import { canvasSurface } from './canvas-surface';
   import { pictureFiller } from './flow-pictures';
   import { AGENT_FLOWS_PROMPT, FLOWS_PROMPT } from './flows-ask';
   import AppFrame from './AppFrame.svelte';
-  import BoardCanvas from './BoardCanvas.svelte';
   import { ItemKind, type Item } from '../../../packages/boards/src/model';
   import { noteOf, viewName } from './board-view';
   import { adoptViews, viewImage, views } from './board-view.svelte';
@@ -521,7 +501,6 @@ import { canvasSurface } from './canvas-surface';
   import PreviewBar from './PreviewBar.svelte';
   import { afterAnswer, allMessage, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, muteMessage, phoneWords, sourceOfHeld, type Held } from './preview-gate';
   import { detachState } from './detach';
-  import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
   import PageMenu from './PageMenu.svelte';
   import PageAddress from './PageAddress.svelte';
@@ -5203,7 +5182,10 @@ import { canvasSurface } from './canvas-surface';
       findings: [...(failingLine(siteChecks.reports) ? [failingLine(siteChecks.reports)!] : []), ...(mismatch ? [`${mismatch}. Make them one`] : [])],
       newProjectOn: newProjectFlowOn(),
       ask: draftForAgent,
-      choose: async (what) => startChoices(await firstStep(), nextStep, (picked) => draftForAgent(pickedRequest(what, picked))),
+      choose: async (what) => {
+        const { firstStep, nextStep } = await import('./swipes/choice-stub');
+        startChoices(await firstStep(), nextStep, (picked) => draftForAgent(pickedRequest(what, picked)));
+      },
       open: (opens) => FIRST_OPEN[opens](),
       leave: () => ((firstRun.context = null), column.face === Face.FirstRun && showFace(Face.Chat))
     };

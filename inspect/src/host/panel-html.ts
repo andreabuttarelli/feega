@@ -45,7 +45,7 @@ ${themeStyle(theme)}${chat ? BOOT_STYLE : ''}<title>Feega</title>
 </head>
 <body class="${theme?.bodyClass ?? ''}">
 <div id="app">${chat ? BOOT_SHELL : ''}</div>
-<script nonce="${nonce}" src="${script}"></script>
+<script type="module" nonce="${nonce}" src="${script}"></script>
 </body>
 </html>`;
 }
