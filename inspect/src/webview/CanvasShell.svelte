@@ -15,7 +15,7 @@
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
   import { needsRetake, sharpScaleOf, type Shot } from './board-sharp';
   import { LOCATE_IN_VIEW, LOCATE_SELECTOR } from './swarm-replay';
-  import { desktopShell, toHost } from './host';
+  import { desktopShell, frameName, toHost } from './host';
   import { zoomHold } from './zoom-hold';
   import { BRIDGE_READY, FREEZE, HEIGHT_ASK, HOLD, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW, ToHost } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
@@ -1173,7 +1173,7 @@
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key drawnOf(frame)}<iframe {...canvasFrame} use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} aria-label={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key || takesInput(frame.key)} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? (backdrops[frame.key] ?? PAGE_BACKING) : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key drawnOf(frame)}<iframe {...canvasFrame} use:register={frame.key} src={srcAttrOf(frame)!} name={frameName(nameOf(frame))} aria-label={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key || takesInput(frame.key)} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? (backdrops[frame.key] ?? PAGE_BACKING) : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
         {#if flash?.key === frame.key}{#key flash.id}<AgentFlash rect={flash.rect} selector={flash.selector} show={flash.show} {page} />{/key}{/if}
         {#if !snug && still === null}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}

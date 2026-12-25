@@ -1,5 +1,5 @@
 use std::env;
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void, CString};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -25,8 +25,12 @@ const SCROLL_CONTINUOUS: u32 = 88;
 const MOUSE_DOWN: usize = 1;
 const MOUSE_UP: usize = 2;
 const MOUSE_MOVED: usize = 5;
+const KEY_DOWN: usize = 10;
+const KEY_UP: usize = 11;
 const SCENE_POLL: Duration = Duration::from_millis(200);
 const PART_PREFIX: &str = "part:";
+const EDITOR_SCRIPT: &str = include_str!("pages.js");
+const PAGE_SCRIPT: &str = include_str!("page.js");
 const EXPERIMENT_STORE: [u8; 16] = *b"feega-experiment";
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -34,6 +38,10 @@ extern "C" {
     fn CGEventCreateScrollWheelEvent2(source: *const c_void, units: u32, wheels: u32, first: i32, second: i32, third: i32) -> *mut c_void;
     fn CGEventSetLocation(event: *mut c_void, at: NSPoint);
     fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+}
+
+extern "C" {
+    fn feega_pages_attach(editor: *const c_void, editor_script: *const c_char, page_script: *const c_char);
 }
 
 struct Host(Mutex<Child>);
@@ -116,19 +124,33 @@ fn native(window: &WebviewWindow, step: &str) {
             CGEventSetIntegerValueField(raw, SCROLL_PHASE, phase as i64);
             CGEventSetIntegerValueField(raw, SCROLL_CONTINUOUS, 1);
             let event: *mut AnyObject = msg_send![class!(NSEvent), eventWithCGEvent: raw];
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![app, sendEvent: event];
             let _: () = msg_send![web, scrollWheel: event];
             return;
         }
         let number: isize = msg_send![host, windowNumber];
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
         let process: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
         let up_time: f64 = msg_send![process, systemUptime];
-        let kinds: &[(usize, f32)] = if act == "move" { &[(MOUSE_MOVED, 0.0)] } else { &[(MOUSE_MOVED, 0.0), (MOUSE_DOWN, 1.0), (MOUSE_UP, 0.0)] };
-        for (kind, pressure) in kinds {
-            let event: *mut AnyObject = msg_send![class!(NSEvent), mouseEventWithType: *kind, location: place, modifierFlags: 0usize, timestamp: up_time, windowNumber: number, context: nothing, eventNumber: 1isize, clickCount: 1isize, pressure: *pressure];
-            if *kind == MOUSE_MOVED {
+        if act == "type" {
+            for letter in words[1..].join(" ").chars() {
+                let text = NSString::from_str(&letter.to_string());
+                for kind in [KEY_DOWN, KEY_UP] {
+                    let event: *mut AnyObject = msg_send![class!(NSEvent), keyEventWithType: kind, location: place, modifierFlags: 0usize, timestamp: up_time, windowNumber: number, context: nothing, characters: &*text, charactersIgnoringModifiers: &*text, isARepeat: false, keyCode: 0u16];
+                    let _: () = msg_send![app, postEvent: event, atStart: false];
+                }
+            }
+            return;
+        }
+        let presses = if act == "double" { 2 } else { isize::from(act == "click") };
+        let mut kinds = vec![(MOUSE_MOVED, 0.0f32, 0isize)];
+        kinds.extend((1..=presses).flat_map(|press| [(MOUSE_DOWN, 1.0, press), (MOUSE_UP, 0.0, press)]));
+        for (kind, pressure, press) in kinds {
+            let event: *mut AnyObject = msg_send![class!(NSEvent), mouseEventWithType: kind, location: place, modifierFlags: 0usize, timestamp: up_time, windowNumber: number, context: nothing, eventNumber: 1isize, clickCount: press, pressure: pressure];
+            let _: () = msg_send![app, postEvent: event, atStart: false];
+            if kind == MOUSE_MOVED {
                 let _: () = msg_send![web, mouseMoved: event];
-            } else {
-                let _: () = msg_send![host, sendEvent: event];
             }
         }
     });
@@ -189,6 +211,10 @@ fn main() {
                 let web: *mut AnyObject = view.inner().cast();
                 let _: () = msg_send![web, _setWindowOcclusionDetectionEnabled: false];
                 follow_screen_rate(web);
+                if env::var("PROTO_IFRAMES").is_err() {
+                    let scripts = [EDITOR_SCRIPT, PAGE_SCRIPT].map(|script| CString::new(script).unwrap());
+                    feega_pages_attach(web.cast(), scripts[0].as_ptr(), scripts[1].as_ptr());
+                }
             })?;
             follow_scenes(window.clone());
 

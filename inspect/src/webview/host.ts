@@ -74,6 +74,12 @@ export type DesktopShell = { stretchesPages?: boolean; capturePage?: (ask: PageS
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
 
+type NativePages = { nameOf: (name?: string) => string };
+
+const nativePages = (window as unknown as { feegaNativePages?: NativePages }).feegaNativePages;
+
+export const frameName = (name?: string) => nativePages?.nameOf(name) ?? name;
+
 export const inCloud = !inVscode && embedderOf(window) !== null;
 
 export const hostKind = inVscode ? HostKind.VsCode : desktopShell?.views ? HostKind.Desktop : HostKind.Browser;

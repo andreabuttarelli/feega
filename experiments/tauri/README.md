@@ -68,6 +68,24 @@ WebKit draws the pages in the same process as the editor and draws them again at
 | Pan, two runs | 118-119 | 20 ms |
 | Zoom, two runs | 117-119 | 20 ms |
 
-The rate is that of the app's own display link, not of the screen. The pages are sharp again 250 ms after a zoom, through `_setOverrideDeviceScaleFactor:`, which is a private WebKit call. There is no selection, no panel and no click inside a page yet, and nothing was tried on Linux or Windows.
+The rate is that of the app's own display link, not of the screen. The pages are sharp again 250 ms after a zoom, through `_setOverrideDeviceScaleFactor:`, which is a private WebKit call. Nothing was tried on Linux or Windows.
 
 Run it with `native-canvas/run.sh http://127.0.0.1:5173/`.
+
+### In the Feega window
+
+On a Mac the shell now does this for the real canvas. `src/pages.swift` puts one web view for each page under the see-through editor, `src/pages.js` tells it where the pages are, and `src/page.js` passes messages between a page and the editor. The editor itself does not know: each canvas iframe stays, empty, and relays.
+
+Same homepage, desktop and phone, three rounds each:
+
+| In Feega | Frames per second | Longest stop |
+|---|---|---|
+| Zoom | 116-120 | 18-30 ms |
+| Zoom, outlines and shadows kept on while moving | 59-120 | up to 100 ms |
+| Pan | 88-120 | 59-121 ms now and then, cause unknown |
+
+Checked with real mouse and keyboard events: select, edit text, change a style, save to the source, undo, menus and links in interact mode, flows. Pages behind another tab are paused.
+
+Start with `PROTO_IFRAMES=1` to get the old iframes back and compare.
+
+Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoom, and `alert`, `window.open` and file pickers inside a page do nothing. Screen readers were not checked.
