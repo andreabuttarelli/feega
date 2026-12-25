@@ -82,7 +82,9 @@ const treeOpened: string[] = [];
 const commits = gitPanel({ opened: () => opened, run, post, rows: () => [{ at: `${PAGE}:1:1`, prop: 'color', files: [PAGE] }] });
 const branches = branchHost({ branches: gitBranches({ run }), post, moved: async () => void moves++ });
 type Heard = { kind: string; open: boolean; message: string; scope: typeof GitScope.All; after: typeof GitAfter.Stay; name: string; path: string };
+const serverAsked: string[] = [];
 const GIT: Partial<Record<string, (message: Heard) => Promise<unknown> | unknown>> = {
+  [ToHost.Server]: (message) => serverAsked.push((message as unknown as { action: string }).action),
   [ToHost.GitRefresh]: () => commits.refresh(),
   [ToHost.GitOpen]: (message) => ((opened = message.open), commits.refresh()),
   [ToHost.GitCommit]: (message) => commits.commit(message.message, message.scope, message.after),
@@ -365,6 +367,33 @@ await check('pagemenu: new page, seo and web pages from the page tab', async () 
   await at('new-page-create').click();
   await at('page-sheet').waitFor({ state: 'detached', timeout: START_MS });
   assert.ok(git('status', '--porcelain').includes('parity-new'));
+  await page.setViewportSize(WIDE);
+});
+
+await check('pillmenu: outline badges and the dev server', async () => {
+  await at('tab').click();
+  await at('pill-more').click();
+  const badges = at('menu-row-badges');
+  assert.equal(await badges.getAttribute('aria-checked'), 'true');
+  await badges.click();
+  assert.equal(await badges.getAttribute('aria-checked'), 'false');
+  await badges.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await badges.getAttribute('aria-checked'), 'true');
+  await shot('pillmenu-1');
+  await post({ kind: ToView.Server, state: 'running', info: { url: 'http://localhost:5199', framework: 'SvelteKit', command: 'npm run dev', port: 5199, pid: 4242, attached: false, keptMinutes: 0 } });
+  await page.setViewportSize(SMALL);
+  await at('menu-row-server').click();
+  await at('menu-row-server-restart').waitFor();
+  await at('menu-row-server-stop').waitFor();
+  await shot('pillmenu-2-server-1024');
+  await at('menu-row-server-restart').click();
+  await at('pill-more').click();
+  await at('menu-row-server').click();
+  await at('menu-row-server-stop').focus();
+  await page.keyboard.press('Enter');
+  await settle();
+  assert.deepEqual(serverAsked, ['restart', 'stop']);
   await page.setViewportSize(WIDE);
 });
 

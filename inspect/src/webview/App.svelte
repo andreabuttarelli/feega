@@ -465,6 +465,7 @@ import { canvasSurface } from './canvas-surface';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
   import { PageSheet } from './page-sheet';
+  import { serverRow } from './server-rows';
   import NewPageCta from './NewPageCta.svelte';
   import LayersHead from './LayersHead.svelte';
   import { isInternalRoute } from './flows';
@@ -5751,6 +5752,8 @@ import { canvasSurface } from './canvas-surface';
       { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
       { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', on: warningsOn, set: (on) => (warningsOn = on) },
+      { kind: RowKind.Toggle, id: 'badges', label: 'outline badges', on: badgeVisibility === BadgeVisibility.Shown, set: toggleBadges },
+      serverRow({ state: server, reason: serverReason, info: serverInfo, act: serverAction }),
       { kind: RowKind.Few, id: 'theme', label: 'theme', value: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : Scheme.Device, options: SCHEME_CHOICES, set: (value) => switchScheme(value as Scheme) },
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeNow ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
     ]
