@@ -1427,6 +1427,7 @@ import { canvasSurface } from './canvas-surface';
 
   function setHidden(source: Source, hide: boolean) {
     const display = hide ? 'none' : SHOWN;
+    bridge.hide(source, hide);
     toHost({ kind: ToHost.Edit, ask: { at: sourceText(source), prop: LiveProp.Class, family: ClassFamily.Hidden, value: hide ? 'hidden' : '', css: { display }, scope, ...handoff(null) } });
   }
 
