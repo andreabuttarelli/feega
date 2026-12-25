@@ -56,7 +56,7 @@ enum Order {
     Install,
     Check,
     External { target: String },
-    Launch { why: String, retry: Option<String> },
+    Launch { why: String, retry: Option<String>, back: Option<String> },
     Focus,
     Say { why: String },
 }
@@ -171,11 +171,11 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
         Order::External { target } => drop(Command::new("open").arg(target).spawn()),
         Order::Focus => lifecycle::reveal(app),
         Order::Say { why } => lifecycle::say(why),
-        Order::Launch { why, retry } => {
+        Order::Launch { why, retry, back } => {
             if app.get_webview_window(LAUNCH).is_none() {
                 launch_window(app)?;
             }
-            hand(app, LAUNCH, json!({ "why": why, "retry": retry, "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": "darwin", "updateReady": false }));
+            hand(app, LAUNCH, json!({ "why": why, "retry": retry, "back": back, "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": "darwin", "updateReady": false }));
         }
     }
 

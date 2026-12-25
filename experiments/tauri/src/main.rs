@@ -10,7 +10,8 @@ mod pieces;
 #[cfg(feature = "bench")]
 mod bench;
 
-use std::ffi::{c_char, c_void, CString};
+use std::ffi::{c_char, c_void, CString, OsStr};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,6 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send, sel};
 use objc2_foundation::NSString;
+use feega_tauri_experiment::update;
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -64,6 +66,18 @@ fn draw_when_covered(window: &WebviewWindow) -> tauri::Result<()> {
     })
 }
 
+fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
+    let Some(dir) = own_data else {
+        return EXPERIMENT_STORE;
+    };
+    let mut hasher = DefaultHasher::new();
+    dir.hash(&mut hasher);
+    let mut id = EXPERIMENT_STORE;
+    id[8..].copy_from_slice(&hasher.finish().to_le_bytes());
+
+    id
+}
+
 fn native_pages() -> bool {
     #[cfg(feature = "bench")]
     if std::env::var_os("PROTO_IFRAMES").is_some() {
@@ -79,7 +93,7 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
         .title(&app.package_info().name)
         .inner_size(1440.0, 900.0)
         .data_directory(data.join("webview"))
-        .data_store_identifier(EXPERIMENT_STORE)
+        .data_store_identifier(store_of(std::env::var_os(update::DATA_ENV).as_deref()))
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .initialization_script(desk::SCRIPT)
         .on_page_load(move |window, page| {
@@ -122,4 +136,21 @@ fn main() {
         .invoke_handler(commands())
         .run(context())
         .expect("tauri did not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+
+    use super::{store_of, EXPERIMENT_STORE};
+
+    #[test]
+    fn a_run_with_its_own_data_folder_has_its_own_web_storage() {
+        let (one, other) = (Some(OsStr::new("/tmp/one")), Some(OsStr::new("/tmp/other")));
+
+        assert_eq!(store_of(None), EXPERIMENT_STORE);
+        assert_ne!(store_of(one), EXPERIMENT_STORE);
+        assert_ne!(store_of(one), store_of(other));
+        assert_eq!(store_of(one), store_of(one));
+    }
 }

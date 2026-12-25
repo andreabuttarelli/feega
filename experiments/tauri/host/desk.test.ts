@@ -149,29 +149,6 @@ describe('the desk', () => {
     expect(saved().openDirs).toEqual([]);
   });
 
-  it('offers a downloaded update and hands the install and check asks to the app', async () => {
-    const desk = service();
-    await opened(desk, shop);
-    desk.hear({ say: 'update', ready: true });
-
-    expect(last(Order.State)).toMatchObject({ state: { updateReady: true } });
-
-    const label = (last(Order.State) as { label: string }).label;
-    desk.hear({ say: 'act', label, act: DeskAct.InstallUpdate, key: '' });
-    desk.hear({ say: 'act', label, act: DeskAct.CheckUpdates, key: '' });
-
-    expect(orders.map((order) => order.do)).toEqual(expect.arrayContaining([Order.Install, Order.Check]));
-  });
-
-  it('ignores a message it does not know and keeps serving', () => {
-    const desk = service();
-
-    desk.hear({ say: 'from-a-newer-app' } as never);
-    desk.hear({ say: 'start', dir: null });
-
-    expect(last(Order.Launch)).toBeDefined();
-  });
-
   it('reloads a crashed editor page, then stops and offers to try again', async () => {
     const desk = service();
     await opened(desk, shop);
@@ -220,6 +197,42 @@ describe('the desk', () => {
 
   it('points the editor at the settings Electron uses, so a telemetry opt-out holds', () => {
     expect(hostEnv({}, { editorPort: 0, cloud: false }, data).FEEGA_SETTINGS_FILE).toBe(join(data, 'editor-settings.json'));
+  });
+
+  it('shows why a project failed even with another open, with a way back', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'open', dir: blog });
+    await settled();
+    hosts[1].events.onExit('port is taken', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ why: 'port is taken', retry: 'project-2', back: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: LAUNCH });
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.Switch, key: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: 'project-1' });
+  });
+
+  it('offers a downloaded update and hands the install and check asks to the app', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'update', ready: true });
+
+    expect(last(Order.State)).toMatchObject({ state: { updateReady: true } });
+
+    const label = (last(Order.State) as { label: string }).label;
+    desk.hear({ say: 'act', label, act: DeskAct.InstallUpdate, key: '' });
+    desk.hear({ say: 'act', label, act: DeskAct.CheckUpdates, key: '' });
+
+    expect(orders.map((order) => order.do)).toEqual(expect.arrayContaining([Order.Install, Order.Check]));
+  });
+
+  it('ignores a message it does not know and keeps serving', () => {
+    const desk = service();
+
+    desk.hear({ say: 'from-a-newer-app' } as never);
+    desk.hear({ say: 'start', dir: null });
+
+    expect(last(Order.Launch)).toBeDefined();
   });
 });
 

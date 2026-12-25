@@ -4,16 +4,9 @@ use tauri::{AppHandle, Builder, Wry};
 use crate::{chrome, desk, home, lifecycle, links, menu, notify, say, tray};
 
 pub fn register(app: Builder<Wry>) -> Builder<Wry> {
-    let app = app
-        .plugin(tauri_plugin_single_instance::init(links::second))
-        .on_web_content_process_terminate(lifecycle::gone)
-        .plugin(feega_tauri_experiment::update::plugin())
-        .plugin(desk::plugin())
-        .plugin(home::plugin())
-        .plugin(lifecycle::plugin())
-        .plugin(links::plugin());
-
-    chrome::register(app).plugin(menu::plugin()).plugin(notify::plugin())
+    let app = app.plugin(tauri_plugin_single_instance::init(links::second)).on_web_content_process_terminate(lifecycle::gone);
+    let app = chrome::register(app.plugin(feega_tauri_experiment::update::plugin()).plugin(desk::plugin()));
+    app.plugin(menu::plugin()).plugin(notify::plugin()).plugin(lifecycle::plugin()).plugin(links::plugin()).plugin(home::plugin())
 }
 
 pub fn obey(app: &AppHandle, line: &str) -> bool {

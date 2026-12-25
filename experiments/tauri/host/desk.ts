@@ -46,7 +46,7 @@ export type OrderOf =
   | { do: Order.State; label: string; state: DeskState }
   | { do: Order.Pick | Order.Install | Order.Check }
   | { do: Order.External; target: string }
-  | { do: Order.Launch; why: string; retry: string | null }
+  | { do: Order.Launch; why: string; retry: string | null; back: string | null }
   | { do: Order.Push; label: string; event: string; payload: unknown }
   | { do: Order.Focus }
   | { do: Order.Say; why: string };
@@ -142,8 +142,8 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     tell();
   };
 
-  const launch = (why: string, retry: string | null = null) => {
-    send({ do: Order.Launch, why, retry });
+  const launch = (why: string, retry: string | null = null, back: string | null = null) => {
+    send({ do: Order.Launch, why, retry, back });
     show(LAUNCH);
   };
 
@@ -175,21 +175,24 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     launch(why, retry);
   };
 
-  const leave = (label: string, why: string, retry: string | null = null) => {
-    const next = projects.filter((project) => project.label !== label && project.loaded).at(-1);
+  const other = (label: string) => projects.filter((project) => project.label !== label && project.loaded).at(-1);
+
+  const leave = (label: string, why: string) => {
+    const next = other(label);
     if (next) {
       wanted = next.label;
       show(next.label);
       return;
     }
-    idle(why, retry);
+    idle(why);
   };
 
   const fail = (project: Project, why: string) => {
     project.status = TabStatus.Failed;
     project.turn++;
-    if (current === project.label || (wanted === project.label && (current === null || current === LAUNCH))) {
-      leave(project.label, why, project === spare ? null : project.label);
+    if (current === project.label || wanted === project.label) {
+      wanted = null;
+      launch(why, project === spare ? null : project.label, other(project.label)?.label ?? null);
     }
     drop(project);
     if (spare === project) {
@@ -472,7 +475,7 @@ export async function serve(data: string) {
   });
   void screen.refresh();
 
-  const system = systemService({ data, store, send, open: desk.open, switchTo: desk.switchTo, projects: desk.projects, current: desk.current, now: Date.now });
+  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, projects: desk.projects, current: desk.current, now: Date.now });
   send({ do: 'menu', cloud: store.get().preferences.cloud });
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
 

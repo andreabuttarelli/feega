@@ -42,6 +42,10 @@ fn native(window: &WebviewWindow, step: &str) {
             let _: () = msg_send![host, makeKeyWindow];
             return;
         }
+        if act == "close" {
+            let _: () = msg_send![host, performClose: nothing];
+            return;
+        }
         let bounds: NSRect = msg_send![web, bounds];
         let flipped: bool = msg_send![web, isFlipped];
         let clear: NSRect = msg_send![host, contentLayoutRect];

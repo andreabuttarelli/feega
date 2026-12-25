@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, Webview, WindowEvent, Wry};
 
+use crate::lifecycle;
 use crate::desk::Desk;
 
 const SCRIPT: &str = include_str!("alerts.js");
@@ -47,16 +48,6 @@ fn report<R: Runtime>(webview: Webview<R>, app: AppHandle<R>, summary: Value) {
     app.state::<Desk>().tell(json!({ "say": "report", "label": webview.label(), "summary": summary }));
 }
 
-fn front(app: &AppHandle, label: &str) {
-    let Some(window) = app.get_webview_window(label) else {
-        return;
-    };
-    if window.is_visible().unwrap_or(false) {
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
-}
-
 fn badge(app: &AppHandle, count: i64) {
     let shown = (count > 0).then_some(count);
     app.webview_windows().values().for_each(|window| drop(window.set_badge_count(shown)));
@@ -68,7 +59,7 @@ pub fn obey(app: &AppHandle, order: &Value) -> bool {
         "notify" => unsafe { feega_notify_show(text(&order["id"]).as_ptr(), text(&json!(TITLE)).as_ptr(), text(&order["text"]).as_ptr()) },
         "unnotify" => unsafe { feega_notify_close(text(&order["id"]).as_ptr()) },
         "badge" => badge(app, order["count"].as_i64().unwrap_or(0)),
-        "reveal" => front(app, label),
+        "reveal" => lifecycle::reveal(app),
         "open-chat" => drop(app.emit_to(EventTarget::webview_window(label), OPEN_CHAT, &order["chat"])),
         _ => return false,
     }
