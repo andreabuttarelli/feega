@@ -21,6 +21,8 @@
   import { studio } from './studio-state.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
 
+  type PageAction = { id: string; label: string; run?: () => void; rows?: { id: string; label: string; run: () => void }[] };
+
   type Props = {
     pieces: Piece[];
     share: Snippet;
@@ -50,7 +52,7 @@
     onback?: () => void;
     onforward?: () => void;
     onreload?: () => void;
-    pageActions?: { id: string; label: string; run: () => void }[];
+    pageActions?: PageAction[];
     canback?: boolean;
     canforward?: boolean;
   };
@@ -59,7 +61,7 @@
 
   const MIDDLE = 1;
 
-  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && (one !== SideTab.Studio || studio.present)));
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present)));
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
@@ -69,6 +71,7 @@
   let slugFor = $state<string | null>(null);
   let slugQuery = $state('');
   let context = $state<{ id: string; x: number; y: number } | null>(null);
+  let unfolded = $state<string | null>(null);
   let expanded = $state<string[]>([]);
 
   const shown = $derived.by(() => {
@@ -116,6 +119,7 @@
     slugFor = null;
     slugQuery = '';
     context = null;
+    unfolded = null;
   }
 
   function choose(next: SideTab) {
@@ -191,7 +195,7 @@
     });
   });
 
-  const actionsOf = (tab: Tab) => (tab.kind === SideTab.Page ? pageActions : []);
+  const actionsOf = (tab: Tab) => (tab.kind === SideTab.Page ? pageActions.filter((one) => !one.rows || tab.id === active) : []);
   const shownNow = (tab: Tab) => tab.id === active && !focus?.on;
 
   function aux(event: MouseEvent, id: string) {
@@ -248,7 +252,7 @@
           </span>
           <span class="name">{tab.title}</span>
           {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
-          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
         {/if}
       </div>
     {/each}
@@ -353,7 +357,16 @@
         {#if slugList && slugShown.length === 0}<p class="fm-note">{slugList.typed && slugQuery.trim() ? 'Enter to open this value' : slugList.typed ? 'Nothing found. Type one.' : 'Nothing found'}</p>{/if}
         {#if slugList?.extra}<button type="button" class="fm-row" data-testid="slug-extra" onclick={() => chooseSlug(slugList.extra!.key, Pick.Same)}><span class="check"></span>{slugList.extra.label}</button>{/if}
         {#each actionsOf(slugTab) as action (action.id)}
-          <button type="button" class="fm-row" data-testid="slug-{action.id}" onclick={() => (action.run(), close())}><span class="check"></span>{action.label}</button>
+          {#if action.rows}
+            <button type="button" class="fm-row" aria-expanded={unfolded === action.id} data-testid="slug-{action.id}" onclick={() => (unfolded = unfolded === action.id ? null : action.id)}><span class="check"></span><span class="fm-name">{action.label}</span>{#if unfolded === action.id}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</button>
+            {#if unfolded === action.id}
+              {#each action.rows as row (row.id)}
+                <button type="button" class="fm-row" data-testid="slug-board" onclick={() => (row.run(), close())}><span class="check"></span><span class="check"></span>{row.label}</button>
+              {/each}
+            {/if}
+          {:else}
+            <button type="button" class="fm-row" data-testid="slug-{action.id}" onclick={() => (action.run?.(), close())}><span class="check"></span>{action.label}</button>
+          {/if}
         {/each}
       </div>
     </div>

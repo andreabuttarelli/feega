@@ -1518,7 +1518,7 @@ import { canvasSurface } from './canvas-surface';
   let closedTabs = $state<WorkTab[]>([]);
   let splitTab = $state<string | null>(null);
   const activeWorkKind = $derived(workTabs.find((tab) => tab.id === workTab)?.kind ?? null);
-  const RIGHT_KINDS = [SideTab.Map, SideTab.Data, SideTab.DesignSystem, SideTab.Changes, SideTab.Boards, SideTab.Document];
+  const RIGHT_KINDS = [SideTab.Map, SideTab.Data, SideTab.DesignSystem, SideTab.Changes, SideTab.Boards, SideTab.Document, SideTab.Plugin];
   const LEFT_KINDS = [SideTab.Page, SideTab.Boards, SideTab.Changes];
   const canSplit = (tab: WorkTab) => tab.id !== workTab && RIGHT_KINDS.includes(tab.kind) && activeWorkKind !== null && activeWorkKind !== tab.kind && LEFT_KINDS.includes(activeWorkKind);
   const splitKind = $derived(workTabs.find((tab) => tab.id === splitTab)?.kind ?? null);
@@ -1594,7 +1594,8 @@ import { canvasSurface } from './canvas-surface';
     [SideTab.Changes]: () => null,
     [SideTab.Compare]: () => null,
     [SideTab.Designs]: () => null,
-    [SideTab.Studio]: () => null
+    [SideTab.Studio]: () => null,
+    [SideTab.Plugin]: () => null
   };
 
   const tabLists = (tab: WorkTab): TabList | null => {
@@ -5815,11 +5816,12 @@ import { canvasSurface } from './canvas-surface';
     [
       { kind: RowKind.Action, id: 'browser', label: 'open in browser', run: openInBrowser },
       { kind: RowKind.Action, id: 'refresh', label: 'refresh', run: () => go(route) },
-      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', run: () => askAiAbout(reviewPagePrompt(shownRoute)) }] : []),
+      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', run: () => void openWork(SideTab.DesignSystem, null) }] : []),
       ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title ?? item.entry.id, run: () => plugins.host.action(item.plugin, item.entry.id) })),
       ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
     ],
+      ...plugins.sidePanel.map((panel) => ({ kind: RowKind.Action as const, id: `panel-${panel.plugin}-${panel.entry.id}`, label: panel.entry.title ?? panel.entry.id, run: () => void openWork(SideTab.Plugin, { key: panelKey(panel), label: pluginName(panel.plugin) }) })),
     [
       ...(sideTab === SideTab.Page ? [{ kind: RowKind.Many as const, id: 'page-state', label: 'page state', value: pageState, options: STATE_CHOICES.map((one) => ({ value: one.id, label: one.label.toLowerCase() })), set: (value: string) => pickPageState(value as PageStateChoice) }] : []),
       ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], tag: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
@@ -5859,6 +5861,20 @@ import { canvasSurface } from './canvas-surface';
   let startProblem = $state<StartProblem | null>(null);
 
   const START_FIX: Record<StartAction, (problem: StartProblem) => void> = {
+
+  const panelKey = (panel: { plugin: string; entry: { id: string } }) => `${panel.plugin}/${panel.entry.id}`;
+  const pluginName = (id: string) => plugins.rows.find((row) => row.id === id)?.name ?? id;
+  const panelOf = (id: string | null) => workTabs.find((tab) => tab.id === id && tab.kind === SideTab.Plugin)?.arg ?? null;
+
+  const checks = $derived({
+    findings,
+    design: { state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy },
+    shown: sourcesShown,
+    onshown: (next: ProblemOrigin[]) => ((sourcesShown = next), savePrefs()),
+    onaudit: auditDesign,
+    oninstall: () => toHost({ kind: ToHost.DesignAuditInstall }),
+    onshow: () => toHost({ kind: ToHost.AuditPaths })
+  });
     [StartAction.Install]: () => toHost({ kind: ToHost.Server, action: ServerAction.ReinstallDeps }),
     [StartAction.Open]: ({ action }) => action.at && toHost({ kind: ToHost.Open, at: action.at }),
     [StartAction.OtherPort]: () => toHost({ kind: ToHost.Server, action: ServerAction.ChangeCommand }),
@@ -7600,6 +7616,7 @@ import { canvasSurface } from './canvas-surface';
   {#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} onwrite={() => toHost({ kind: ToHost.RolesPublish, block: rulesBlock(rolesState.rules) })} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} />
 {/snippet}
 {#snippet opening(slug: string | null)}
+  {#if chatLayout}<ChecksMenu inline {...checks} seo={seoEditor} />{/if}
   {#if slug === follows.state.agent && follows.state.mode === Following.Asked}
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
@@ -7966,6 +7983,9 @@ import { canvasSurface } from './canvas-surface';
     {#if sideTab === SideTab.Compare && treesState.compare}
       <div class="tab-view compare-tab" data-testid="tab-view"><CompareView {route} env={propEnv} onclose={closeCompare} /></div>
     {/if}
+    {#if panelOf(workTab)}
+      <div class="tab-view" data-testid="tab-view">{@render pluginPanel(panelOf(workTab)!)}</div>
+    {/if}
     {#if splitKind}
       <div class="split-pane" data-testid="split-pane">
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
@@ -7976,6 +7996,8 @@ import { canvasSurface } from './canvas-surface';
         {:else if splitKind === SideTab.Data}
           {@render dataBody()}
         {:else if splitKind === SideTab.DesignSystem}
+        {:else if panelOf(splitTab)}
+          {@render pluginPanel(panelOf(splitTab)!)}
           {@render designBody()}
         {:else if splitKind === SideTab.Changes}
           <ChangesTab git={changesGit} edits={changes.length ? changeEdits : undefined} />
@@ -7989,6 +8011,15 @@ import { canvasSurface } from './canvas-surface';
 {#snippet pagePanels()}
     {#if sideTab === SideTab.Page}
       <div class="side-panels" data-testid="side-panels">
+{#snippet pluginPanel(key: string)}
+  {@const panel = plugins.sidePanel.find((one) => panelKey(one) === key)}
+  {#if panel}
+    <iframe class="plugin-panel" title={panel.entry.title} sandbox="allow-scripts" srcdoc={panel.entry.html}></iframe>
+  {:else}
+    <EmptyState line="this plugin panel is not available" />
+  {/if}
+{/snippet}
+
         {#if strip.open}
           <LayersStrip open={true} ontoggle={toggleStrip}><div class="layers" role="tree" aria-label="Layers" data-testid="layers">{@render layersList()}</div></LayersStrip>
         {/if}
@@ -8047,7 +8078,7 @@ import { canvasSurface } from './canvas-surface';
     <form class="address" onsubmit={(e) => (e.preventDefault(), goTyped(address))}>
       <ServerPopover state={server} reason={serverReason} info={serverInfo} onopen={(link) => external.link(link)} onaction={serverAction} />
       <BadgesToggle visibility={badgeVisibility} ontoggle={toggleBadges} />
-      <ChecksMenu bind:open={checksOpen} design={{ state: designState, running: designRunning, score: designScore, notice: designNotice, by: designBy }} onaudit={auditDesign} oninstall={() => toHost({ kind: ToHost.DesignAuditInstall })} shown={sourcesShown} onshown={(next) => ((sourcesShown = next), savePrefs())} {findings} seo={seoEditor} onshow={() => toHost({ kind: ToHost.AuditPaths })} />
+      <ChecksMenu bind:open={checksOpen} {...checks} seo={seoEditor} />
       {#if focusRow}<ComponentParams row={focusRow} props={componentProps} />{:else}<PageAddress bar={pageBar} bind:address path={shownRoute} onopen={openPicked} onadd={typedExample} />{/if}
       {#if sign}<SignInMenu {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
       <PageMenu pageState={pageState} {proposals} {proposalRefused} variantView={pageVariantView} variantRefused={pageVariantRefused} onstate={pickPageState} onreview={() => askAiAbout(reviewPagePrompt(shownRoute))} onproposalopen={openProposal} onproposalaccept={(id) => toHost({ kind: ToHost.ProposalAccept, id })} onproposaldiscard={(id) => toHost({ kind: ToHost.ProposalDiscard, id })} onvariantuse={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onvariantnew={(name) => toHost({ kind: ToHost.PageVariantNew, name, route })} onvariantapply={(id) => toHost({ kind: ToHost.PageVariantApply, id })} onvariantdiscard={(id) => toHost({ kind: ToHost.PageVariantDiscard, id })} onvariantshare={(id, shared) => toHost({ kind: ToHost.PageVariantShare, id, shared })} onvariantsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />
