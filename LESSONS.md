@@ -2693,3 +2693,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A component with long props opens as a snapshot, with a 431
 **Signal:** focus shows the component without its props and `/__feega/mount` answers 431. **Cause:** the props travel in the query, and Node refuses headers over 16 KB; the module request carries the address twice, as path and referer. **Move:** long props go in the hash, which never reaches the server.
+
+## A real-surface probe never reached the fake agent, and VS Code hung on a keychain prompt
+**Signal:** the desktop probe answers "OpenCode is not signed in", or VS Code opens and `--remote-debugging-port` never answers (2026-12-25). **Cause:** the host puts the login shell PATH before the stub `opencode`, so the real binary ran; VS Code without `--use-mock-keychain --password-store=basic` waits on a macOS keychain window. **Move:** launch with `SHELL` empty so no login PATH is read, pick the provider in the menu, pass the mock keychain flags, and give the `gh` stub the dir of `node` at the end of PATH. The fake agent reads the last line of the prompt, so a pasted block (ending in its marker) needs its own turn.

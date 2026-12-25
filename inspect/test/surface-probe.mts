@@ -148,6 +148,18 @@ export async function exercise(page: Page, shot: (name: string) => Promise<void>
     await tab.waitFor({ timeout: 30_000 });
     await page.locator('.compare').first().waitFor({ timeout: 30_000 });
     await page.waitForTimeout(1500);
+    const apart = await page.evaluate(`(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const panes = box('.compare .panes');
+      const review = box('[data-testid=compare-review]');
+      const compare = box('.compare');
+      const across = review.left >= panes.right - 1 || review.top >= panes.bottom - 1;
+
+      return { across, panes: panes.width, inside: review.right <= compare.right + 1 && review.left >= compare.left - 1 };
+    })()`);
+    assert.ok((apart as { across: boolean }).across, `files list overlaps the previews: ${JSON.stringify(apart)}`);
+    assert.ok((apart as { inside: boolean }).inside, `files list leaves the work area: ${JSON.stringify(apart)}`);
+    assert.ok((apart as { panes: number }).panes >= 200, `previews squeezed: ${JSON.stringify(apart)}`);
     await shot('6-see-in-feega');
   });
 
