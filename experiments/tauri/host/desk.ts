@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createInterface } from 'node:readline';
-import { cliEnv } from '../../../desktop/src/main/cli-env';
+import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskState } from '../../../desktop/src/main/desk';
 import { reopenPlan } from '../../../desktop/src/main/last-session';
@@ -330,6 +330,12 @@ export function deskService({ store, platform, send, start, log = () => undefine
   };
 }
 
+export function hostEnv(base: NodeJS.ProcessEnv, options: EnvOptions, data: string) {
+  const { [AWAKE_HOST_ENV]: _unheld, ...env } = cliEnv(base, options, data);
+
+  return env;
+}
+
 export async function serve(data: string) {
   process.env[LAYOUT_ENV] ??= LayoutChoice.Chat;
   await readLoginPath({ platform: process.platform, env: process.env, run: runShell });
@@ -342,11 +348,7 @@ export async function serve(data: string) {
   const shell: CliShell = {
     program: process.execPath,
     cli: [],
-    env: (options) => {
-      const { [AWAKE_HOST_ENV]: _unheld, ...env } = cliEnv(process.env, options, data);
-
-      return env;
-    },
+    env: (options) => hostEnv(process.env, options, data),
     blocker: { start: () => 0, stop: () => undefined }
   };
   const desk = deskService({

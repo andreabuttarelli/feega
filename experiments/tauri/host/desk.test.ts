@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
-import { LAUNCH, Order, deskService, type OrderOf } from './desk';
+import { LAUNCH, Order, deskService, hostEnv, type OrderOf } from './desk';
 
 type Host = { dir: string; port: number; events: CliEvents; stopped: boolean };
 
@@ -184,5 +184,9 @@ describe('the desk', () => {
     hosts[0].events.onExit('boom', { code: null, signal: 'SIGKILL' });
 
     expect(logged).toContainEqual(['host-exit', { status: 'ready', code: null, signal: 'SIGKILL' }]);
+  });
+
+  it('points the editor at the settings Electron uses, so a telemetry opt-out holds', () => {
+    expect(hostEnv({}, { editorPort: 0, cloud: false }, data).FEEGA_SETTINGS_FILE).toBe(join(data, 'editor-settings.json'));
   });
 });
