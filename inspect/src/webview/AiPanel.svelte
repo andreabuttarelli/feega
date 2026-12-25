@@ -158,6 +158,7 @@
     });
   });
   let wrapped = $state(false);
+  let inputWidth = $state(0);
   let fpage = $state<FeegoPage>(FeegoPage.Root);
   let rowPage = $state<string | null>(null);
   const SEARCH_FROM_MODELS = 10;
@@ -490,6 +491,7 @@
   $effect(() => {
     void text;
     void ready;
+    void inputWidth;
     if (!input) {
       return;
     }
@@ -1177,7 +1179,7 @@
       </div>
     {/if}
     {#snippet field()}
-    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
+    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
     {/snippet}
     {#snippet toolRow()}
       <div class="tools">

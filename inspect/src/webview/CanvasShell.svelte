@@ -379,6 +379,7 @@
   });
 
   let seenViewport = { w: 0, h: 0, left: 0, top: 0 };
+  let seenDocks = untrack(() => camera.docks);
 
   $effect(() => {
     const box = root?.getBoundingClientRect();
@@ -386,6 +387,13 @@
     const was = seenViewport;
     seenViewport = now;
     if (!camera.steady || !fitted || was.w === 0 || was.h === 0 || now.w === 0 || now.h === 0) {
+      return;
+    }
+    const docks = untrack(() => camera.docks);
+    const docked = docks !== seenDocks;
+    seenDocks = docks;
+    if (docked && !untrack(() => touched)) {
+      fitStart();
       return;
     }
     untrack(() => (view = { ...view, x: view.x + was.left - now.left, y: view.y + was.top - now.top }));
@@ -1078,6 +1086,9 @@
       return;
     }
     if (e.code === SPACE_CODE) {
+      if (keyboardOn(e.target)) {
+        return;
+      }
       e.preventDefault();
       held = true;
       return;
@@ -1088,6 +1099,8 @@
       run(key);
     }
   }
+
+  const keyboardOn = (target: EventTarget | null) => target instanceof Element && target.matches('button:focus-visible, summary:focus-visible, [role=button]:focus-visible');
 
   const onkeyup = (e: KeyboardEvent) => e.code === SPACE_CODE && (held = false);
 

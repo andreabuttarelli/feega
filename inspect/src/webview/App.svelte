@@ -2123,6 +2123,7 @@ import { canvasSurface } from './canvas-surface';
     if (!wide && shell) {
       chatWidth = dockedWidth(shell.clientWidth);
       widthKey && saveChatWidth(widthKey, chatWidth);
+      camera.docks++;
     }
     chatLayout || setTimeout(() => pickDevice(wide ? ALL_DEVICES : Size.Desktop), WIDE_SETTLE_MS);
   }
