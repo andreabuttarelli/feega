@@ -499,6 +499,15 @@ describe('warming the engine before the microphone', () => {
     expect(w.current().stopped).toBe(true);
   });
 
+  it('closing the conversation stops a warm helper nobody used', async () => {
+    const w = world({ warmable: true });
+    const talk = converse(w.port);
+    await talk.act(VoiceTalkAction.Warm);
+    talk.close();
+
+    expect(w.current().stopped).toBe(true);
+  });
+
   it('without a warm option, warming does nothing', async () => {
     const w = world();
     await converse(w.port).act(VoiceTalkAction.Warm);

@@ -372,7 +372,15 @@ func openMic() {
   }
 }
 
+let hostPidIndex = args.firstIndex(of: "--host-pid")
+let hostPid = hostPidIndex.flatMap { $0 + 1 < args.count ? Int32(args[$0 + 1]) : nil }
+
 if warm {
+  if let hostPid = hostPid {
+    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+      if kill(hostPid, 0) != 0 && errno == ESRCH { exit(0) }
+    }
+  }
   listener = live ? listenerFor(locale) : nil
   emit(["event": "warm", "live": listener != nil])
   signal(SIGUSR1, SIG_IGN)

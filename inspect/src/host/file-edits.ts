@@ -887,7 +887,11 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${from} is not a file:line:col inside the workspace` };
     }
     const out = await moveNode(readNow(), a, b, place);
-    return out.ok ? writtenAll([out.change], '') : out;
+    if (!out.ok) {
+      return out;
+    }
+    const written = await writtenAll([out.change], '');
+    return written.ok ? { ...written, selected: out.selected } : written;
   }
 
   async function restructured(ask: StructureAsk): Promise<Written> {
