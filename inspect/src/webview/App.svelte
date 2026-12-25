@@ -5849,7 +5849,7 @@ import { canvasSurface } from './canvas-surface';
     if (saved) {
       return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
     }
-    if (heavyPages && chatLayout) {
+    if (heavyPages && chatLayout && sideTab === SideTab.Page) {
       return { id: 'page-height', text: PAGE_HEIGHT_NOTICE, sticky: true, label: 'Use fixed size', run: () => answerHeight(true), close: () => answerHeight(false), other: { label: 'Keep full height', run: () => answerHeight(false) } };
     }
     return null;
