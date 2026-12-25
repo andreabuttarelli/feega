@@ -9,7 +9,6 @@ import { openPanel } from './harness.mts';
 const SHOTS = process.env.SHOTS_DIR!;
 const APP = process.env.INSPECT_APP_ROOT!;
 const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.meta.url));
-const NO_AGENT_MESSAGE = 'No coding agent found on this computer. Install one (Claude Code, Codex…) to chat';
 const BOTTOM_GAP_PX = 24;
 mkdirSync(SHOTS, { recursive: true });
 
@@ -68,7 +67,7 @@ await none.page.waitForTimeout(400);
 await none.page.locator('[data-testid=agents-mode]').click();
 const input = none.page.locator('[data-testid=ai-input]');
 await input.focus();
-assert.ok((await none.page.locator('[data-testid=ai-block]').innerText()).includes(NO_AGENT_MESSAGE), 'focusing shows the message');
+assert.ok(await none.page.locator('[data-testid=provider-choice]').isVisible(), 'the providers are listed');
 await input.fill('Make this heading bigger');
 await input.press('Enter');
 assert.equal(await input.inputValue(), 'Make this heading bigger', 'the text is kept');
