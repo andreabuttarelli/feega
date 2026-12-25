@@ -167,6 +167,13 @@ describe('moveLoopItem', () => {
     expect(out.ok && out.changes[0].after).toBe(SVELTE.replace("{ name: 'Starter' },\n    { name: 'Studio' },\n    { name: 'Team' }", "{ name: 'Team' },\n    { name: 'Starter' },\n    { name: 'Studio' }"));
   });
 
+  it('selects the moved item at its new place', async () => {
+    const out = await loop(SVELTE, 'a.svelte', 11, 5, 2, 0);
+
+    expect(out.ok && out.selected).toEqual({ file: 'a.svelte', line: 11, col: 5 });
+    expect(out.ok && out.instance).toBe(0);
+  });
+
   it('reorders the items behind a .map() call in JSX', async () => {
     const out = await loop(JSX, 'page.tsx', 7, 9, 0, 1);
 

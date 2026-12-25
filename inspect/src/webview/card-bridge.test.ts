@@ -31,6 +31,15 @@ describe('card bridge', () => {
     expect((await asked)?.tag).toBe('h1');
   });
 
+  it('asks for the instance of a repeated source', async () => {
+    const { bridge, win } = setup(20);
+
+    void bridge.find('/::desktop', 'li', 2);
+    await vi.waitFor(() => expect(win.postMessage).toHaveBeenCalled());
+
+    expect(win.postMessage.mock.calls[0][0]).toMatchObject({ selector: 'li', index: 2 });
+  });
+
   it('ignores an answer from another window', async () => {
     const { bridge, win, stranger, hear } = setup(20);
 

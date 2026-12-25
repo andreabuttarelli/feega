@@ -58,7 +58,7 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
     }
   }
 
-  async function ask(card: string, query: Point | { selector: string }): Promise<Pick | null> {
+  async function ask(card: string, query: Point | { selector: string; index?: number }): Promise<Pick | null> {
     const frame = await liveFrame(card);
     if (!frame) {
       return null;
@@ -94,7 +94,7 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
 
     at: (card: string, point: Point): Promise<Pick | null> => ask(card, point),
 
-    find: (card: string, selector: string): Promise<Pick | null> => ask(card, { selector }),
+    find: (card: string, selector: string, index?: number): Promise<Pick | null> => ask(card, { selector, index }),
 
     follow(card: string, slot: string, source: Source | null, index: number) {
       source ? keep(card, slot, { source: sourceText(source), index }) : drop(card, slot, index);

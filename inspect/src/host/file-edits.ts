@@ -96,7 +96,7 @@ export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: numbe
 
 export const ALREADY_SET = 'Already set';
 
-export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
+export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; instance?: number; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
 export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
 
@@ -909,7 +909,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const css = tailwind ? {} : op === StructureOp.Wrap ? wrapperCss(wrap) : add ? addedCss(add.kind) : {};
     const out = made.ok ? await ruled(readNow(), made, css) : made;
     const written = out.ok ? await writtenAll(out.changes, '', out.note) : out;
-    return out.ok && written.ok ? { ...written, selected: out.selected } : written;
+    return out.ok && written.ok ? { ...written, selected: out.selected, instance: out.instance } : written;
   }
 
   async function detached(rawAt: string, rawUsage: string, which: Which): Promise<Written> {

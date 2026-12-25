@@ -660,7 +660,7 @@ import { canvasSurface } from './canvas-surface';
 
     return card?.querySelector('iframe') ?? null;
   };
-  let flowsCanvas = $state<{ pickSource: (source: Source) => Promise<void>; pickAll: (all: Pick[]) => void; shotWorld: () => ShotWorld; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> }>();
+  let flowsCanvas = $state<{ pickSource: (source: Source, instance?: number) => Promise<void>; pickAll: (all: Pick[]) => void; shotWorld: () => ShotWorld; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> }>();
   let canvasFlash = $state<CanvasFlash | null>(null);
   const canvasFrames = () => (shown === ViewKind.PagesCanvas ? [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')] : []);
   const pagedRoute = () => flowsPages.find((page) => page.route === shownRoute)?.route ?? pageBarOf(listedPages, shownRoute)?.row.route ?? null;
@@ -4598,7 +4598,7 @@ import { canvasSurface } from './canvas-surface';
       settleTimer = setTimeout(() => {
         server = bridged ? ServerState.Running : server;
         if (created) {
-          select(created);
+          select(created, m.selectInstance);
           contentAdded && editorMode === EditorMode.Cms && (contentFocus = sourceText(created));
           contentAdded = false;
         }
@@ -6005,7 +6005,7 @@ import { canvasSurface } from './canvas-surface';
 
   async function select(source: Source, instance = 0) {
     if (flowsCanvas && shown === ViewKind.PagesCanvas) {
-      await flowsCanvas.pickSource(source);
+      await flowsCanvas.pickSource(source, instance);
       return;
     }
     bridge.reveal(source, instance);
