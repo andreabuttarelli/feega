@@ -16,9 +16,9 @@
 
   const LANGUAGE_PAGE = 'language';
 
-  type Props = { pieces: Piece[]; canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet };
+  type Props = { pieces: Piece[]; canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet; unread?: string };
 
-  let { pieces, canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead }: Props = $props();
+  let { pieces, canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead, unread = '' }: Props = $props();
 
   type Tool = { icon: Component<{ size?: number }>; label: string; title: string; testid: string; run: () => void; on?: () => boolean; faint?: () => boolean };
 
@@ -75,7 +75,7 @@
     {@const tool = TOOLS[id]}
     {#if tool}
       {@const Icon = tool.icon}
-      <button type="button" class="btn" class:on={tool.on?.()} disabled={tool.faint?.()} aria-label={tool.label} aria-pressed={tool.on?.()} title={tool.title} data-testid={tool.testid} onclick={() => (close(), tool.run())}><Icon size={16} /></button>
+      <button type="button" class="btn" class:on={tool.on?.()} disabled={tool.faint?.()} aria-label={tool.label} aria-pressed={tool.on?.()} title={tool.title} data-testid={tool.testid} onclick={() => (close(), tool.run())}><Icon size={16} />{#if id === Piece.Comments && unread}<span class="badge" data-testid="pill-unread">{unread}</span>{/if}</button>
     {:else if id === Piece.Language && language}
       <button type="button" class="btn code" aria-label="language" title="language" data-testid="pill-language" onclick={() => (open && direct ? close() : openAt(LANGUAGE_PAGE))}>{language}</button>
     {:else if id === Piece.More}
@@ -106,6 +106,7 @@
   }
 
   .btn {
+    position: relative;
     display: grid;
     place-items: center;
     min-width: var(--sh-h34);
@@ -116,6 +117,19 @@
     background: transparent;
     color: var(--ui-text);
     cursor: pointer;
+  }
+
+  .badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: var(--sh-warm);
+    color: #fff;
+    font-size: 10px;
+    line-height: 14px;
   }
 
   .code {

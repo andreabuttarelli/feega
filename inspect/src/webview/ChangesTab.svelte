@@ -5,9 +5,10 @@
   import EmptyState from './EmptyState.svelte';
   import { byLine, sectionsOf } from './changes-log';
   import { checkpoints } from './checkpoints.svelte';
+  import { git as repo } from './git-state.svelte';
   import { toHost } from './host';
   import { visual } from './visual-state.svelte';
-  import { ToHost, type ChangeEntryRow } from '../messages';
+  import { GitState, ToHost, type ChangeEntryRow } from '../messages';
 
   const NARROW_PX = 640;
   const REFRESH_MS = 3000;
@@ -26,6 +27,7 @@
   const current = $derived(checkpoints.entries.find((one) => one.id === picked) ?? null);
   const showStage = $derived(current !== null);
   const showList = $derived(!narrow || !showStage);
+  const uncommitted = $derived(repo.view?.state === GitState.Ready && repo.view.feega.length + repo.view.others.length > 0);
 
   const ask = (entry: ChangeEntryRow) => entry.shotIds.slice(0, 1).forEach((id) => visual.shots[id] === undefined && toHost({ kind: ToHost.VisualGet, change: id }));
 
@@ -113,7 +115,7 @@
           {/each}
         </div>
       {:else}
-        <EmptyState line="nothing changed yet" testid="changes-empty" />
+        <EmptyState line={uncommitted ? 'no edits to undo here yet' : 'nothing changed yet'} testid="changes-empty" />
       {/each}
     </div>
   {/if}

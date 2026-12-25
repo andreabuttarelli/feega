@@ -191,6 +191,19 @@ async function openTab(kind: string) {
   await settle();
 }
 
+await check('unread: the pill counts comments not read yet', async () => {
+  stored.push({ ...stored[0], id: 'c-new', authorId: 'u2', authorName: 'Bob', body: 'Look here', text: 'Look here', createdAt: new Date(Date.now() + 60_000).toISOString(), resolvedAt: null, resolvedBy: null, parentId: null } as unknown as CloudComment);
+  await page.evaluate((comments) => window.postMessage({ kind: 'comments', enabled: true, comments }, '*'), stored);
+  await at('tab').click();
+  await at('pill-unread').waitFor();
+  await shot('unread-1-badge');
+  await at('pill-comments').click();
+  await at('pill-unread').waitFor({ state: 'detached' });
+  await shot('unread-2-opened');
+  await page.keyboard.press('Escape');
+  await at('face-comments').waitFor({ state: 'detached' });
+});
+
 await check('commit: the changes tab commits and switches branch', async () => {
   await openTab('changes');
   appendFileSync(join(root, PAGE), '\n<!-- edited -->\n');
@@ -198,6 +211,7 @@ await check('commit: the changes tab commits and switches branch', async () => {
   await commits.refresh();
   await settle();
   await shot('commit-1-changes');
+  assert.doesNotMatch(await at('changes-empty').innerText(), /nothing changed/);
   await page.setViewportSize(SMALL);
   await at('git-toggle').click();
   await settle();
