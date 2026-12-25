@@ -32,6 +32,16 @@ function deps(over: Partial<WelcomeDeps> = {}) {
 }
 
 describe('the welcome of a person who opens a project', () => {
+  it('lets the first message change the app without asking for a yes', async () => {
+    const { host } = deps();
+    await host.open();
+
+    const brief = await host.talked();
+
+    expect(brief).toContain('make it now');
+    expect(brief).not.toMatch(/wait for a yes before you write files/);
+  });
+
   it('shows up on the first open with what the project has', async () => {
     const { host, shown } = deps();
 
