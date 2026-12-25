@@ -1,9 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import '../../../../../../inspect/src/webview/shell-tokens.css';
-  import '../../../../../../inspect/src/webview/chat-layout.css';
-  import '../../../../../../inspect/src/webview/desk-frame.css';
-  import '../../../../../../inspect/src/webview/panels-chat.css';
   import ActionPill from '../../../../../../inspect/src/webview/ActionPill.svelte';
   import ChatShell from '../../../../../../inspect/src/webview/ChatShell.svelte';
   import LogoMenu from '../../../../../../inspect/src/webview/LogoMenu.svelte';
@@ -20,17 +16,17 @@
   import { Piece, SHELL, Zone } from '../../../../../../inspect/src/webview/shell-plan';
   import { LogoPlace } from '../../../../../../inspect/src/webview/logo-menu';
   import { AccountState, Mode } from '../../../../../../inspect/src/messages';
-  import { EDITOR_CLASS, EDITOR_CSS } from '../hero/editor-theme';
+  import Skin from './Skin.svelte';
   import { PROJECT } from './project';
 
-  type Props = { column: Snippet; page: Snippet; tab: string; chatPx: number; mode?: Mode; kind?: SideTab };
+  type Props = { column: Snippet; page: Snippet; tab: string; chatPx: number; mode?: Mode; kind?: SideTab; titles?: string[]; onselect?: (title: string) => void };
 
-  let { column, page, tab, chatPx, mode = Mode.Navigate, kind = SideTab.Page }: Props = $props();
+  let { column, page, tab, chatPx, mode = Mode.Navigate, kind = SideTab.Page, titles = [], onselect }: Props = $props();
 
   const NOOP = () => undefined;
   const RAIL_PROJECTS = [{ key: PROJECT, kind: ProjectKind.Open, name: PROJECT, status: ProjectStatus.Ready, working: false, waiting: 0, current: true, at: 0, icon: null }];
 
-  const tabs = $derived([{ id: tab, kind, arg: tab, title: tab, pinned: false }]);
+  const tabs = $derived((titles.length ? titles : [tab]).map((title) => ({ id: title, kind, arg: title, title, pinned: false })));
 
   presence.me = selfAvatar('you@feega.app');
   presence.peers = [
@@ -39,8 +35,6 @@
   ];
   presence.jump = NOOP;
 </script>
-
-<svelte:head>{@html `<style>${EDITOR_CSS}</style>`}</svelte:head>
 
 {#snippet logo(place: LogoPlace)}
   <LogoMenu {place} account={{ state: AccountState.SignedOut }} onaccount={NOOP} facts={null} values={null} onsetting={NOOP} commands={[]} oncommand={NOOP} onplugins={NOOP} onconnect={NOOP} onlink={NOOP} />
@@ -59,7 +53,7 @@
 {/snippet}
 
 {#snippet workTabs()}
-  <WorkTabs pieces={SHELL.zones[Zone.Tabs]} {share} {publish} {tabs} active={tab} wide={false} entries={() => null} lists={() => null} onselect={NOOP} onclose={NOOP} onpin={NOOP} onduplicate={NOOP} onothers={NOOP} onreopen={NOOP} recent={[]} onrestore={NOOP} onmove={NOOP} onopen={NOOP} onlist={NOOP} splitId={null} cansplit={() => false} onsplit={NOOP} onwide={NOOP} onadd={NOOP} />
+  <WorkTabs pieces={SHELL.zones[Zone.Tabs]} {share} {publish} {tabs} active={tab} wide={false} entries={() => null} lists={() => null} onselect={(picked) => onselect?.(picked.id)} onclose={NOOP} onpin={NOOP} onduplicate={NOOP} onothers={NOOP} onreopen={NOOP} recent={[]} onrestore={NOOP} onmove={NOOP} onopen={NOOP} onlist={NOOP} splitId={null} cansplit={() => false} onsplit={NOOP} onwide={NOOP} onadd={NOOP} />
 {/snippet}
 
 {#snippet pill()}
@@ -68,16 +62,6 @@
 
 {#snippet dialogs()}{/snippet}
 
-<div class="{EDITOR_CLASS} app shell chat-layout rail-on" data-skin="chat">
+<Skin>
   <ChatShell plan={SHELL} width={ColumnWidth.Wanted} dragged={chatPx} resumed={chatPx} widthKey={null} panel={false} panelPx={0} pageHidden={false} thumbing={false} split={false} floating={false} floatKey={PROJECT} onback={NOOP} pieces={{ [Piece.Projects]: rail, [Piece.Chat]: column }} {page} tabs={workTabs} {pill} {dialogs} />
-</div>
-
-<style>
-  .app {
-    display: flex;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    user-select: none;
-  }
-</style>
+</Skin>
