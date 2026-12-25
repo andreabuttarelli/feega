@@ -1,10 +1,11 @@
 mod desk;
+mod pieces;
 
 use std::env;
 use std::ffi::{c_char, c_void, CString};
 use std::io::Write;
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -14,7 +15,7 @@ use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSPoint, NSRect, NSString};
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const READY: &str = "editor up on ";
 const SCREEN_CAP: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
@@ -242,24 +243,7 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
 fn main() {
     say("main", "");
 
-    tauri::Builder::default()
-        .setup(|app| {
-            app.manage(desk::Desk::new(PathBuf::from(needed("PROTO_DATA"))));
-            desk::open(app.handle(), PathBuf::from(needed("PROTO_PROJECT")))?;
-            follow_scenes(app.handle().clone());
-
-            Ok(())
-        })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
-                window.app_handle().exit(0);
-            }
-        })
-        .build(tauri::generate_context!())
-        .expect("tauri did not start")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                desk::end(app);
-            }
-        });
+    pieces::register(tauri::Builder::default())
+        .run(tauri::generate_context!())
+        .expect("tauri did not start");
 }

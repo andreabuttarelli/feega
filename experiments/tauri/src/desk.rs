@@ -1,4 +1,5 @@
 use std::env;
+use std::error::Error;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -6,9 +7,10 @@ use std::sync::Mutex;
 use std::thread;
 
 use serde_json::json;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{AppHandle, Manager, RunEvent, WebviewWindow, WindowEvent, Wry};
 
-use crate::{build_window, editor_url, say, start_host};
+use crate::{build_window, editor_url, follow_scenes, needed, say, start_host};
 
 pub const ACT_PREFIX: &str = "desk:";
 pub const SCRIPT: &str = include_str!("desk.js");
@@ -236,4 +238,23 @@ pub fn end(app: &AppHandle) {
     let projects = std::mem::take(&mut app.state::<Desk>().open.lock().unwrap().projects);
     let ending: Vec<_> = projects.into_iter().map(|project| thread::spawn(move || stop(project.host))).collect();
     ending.into_iter().for_each(|one| drop(one.join()));
+}
+
+fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
+    app.manage(Desk::new(PathBuf::from(needed("PROTO_DATA"))));
+    open(app, PathBuf::from(needed("PROTO_PROJECT")))?;
+    follow_scenes(app.clone());
+
+    Ok(())
+}
+
+pub fn plugin() -> TauriPlugin<Wry> {
+    Builder::new("desk")
+        .on_event(|app, event| match event {
+            RunEvent::Ready => begin(app).expect("the desk did not start"),
+            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { .. }, .. } => app.exit(0),
+            RunEvent::Exit => end(app),
+            _ => {}
+        })
+        .build()
 }
