@@ -130,6 +130,7 @@ await page.locator('[data-testid=canvas-frame] iframe[data-ready=true]').first()
 await settle();
 
 async function pickOnPage(selector: string) {
+  await at('tab').click();
   await at('pill-edit').click();
   await settle();
   const frame = page.locator('[data-testid=canvas-frame] iframe').first();
