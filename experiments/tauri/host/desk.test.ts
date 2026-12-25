@@ -28,7 +28,9 @@ const home: HomePorts = {
   signedIn: () => false,
   cloud: () => [],
   arrive: async (dir) => ({ dir, name: 'shop', work: null, first: null, stage: null }),
-  changed: () => undefined
+  changed: () => undefined,
+  openCloud: () => undefined,
+  flush: async () => undefined
 };
 
 const service = (ports: Partial<Ports> = {}) =>
@@ -299,5 +301,74 @@ describe('the home screen', () => {
 
     expect(hosts[0].stopped).toBe(true);
     expect(hosts.map((host) => host.dir)).toEqual(['', '']);
+  });
+});
+
+describe('the menus', () => {
+  it('shows the home screen for a new product while a project is open', async () => {
+    const desk = service({ home });
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.NewProduct, key: '' });
+    await settled();
+    await up(1, 4102);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+
+    expect(label).toMatch(/^home-/);
+    expect(last(Order.Push)).toMatchObject({ label, event: 'product' });
+    expect(last(Order.Show)).toMatchObject({ label });
+  });
+
+  it('asks the account for the cloud rows', async () => {
+    const asked: (string | null)[] = [];
+    const desk = service({ home: { ...home, openCloud: (id) => void asked.push(id) } });
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.OpenCloud, key: 'p1' });
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.CloudHome, key: '' });
+
+    expect(asked).toEqual(['p1', null]);
+  });
+
+  it('answers the store row instead of ignoring it', async () => {
+    const desk = service({ home });
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Store, key: '' });
+
+    expect(last(Order.Say)).toBeDefined();
+  });
+});
+
+describe('unsaved work', () => {
+  const holding = () => {
+    const asked: { label: string; saved: () => void }[] = [];
+    const flush = (label: string) => new Promise<void>((saved) => void asked.push({ label, saved }));
+
+    return { asked, desk: service({ home: { ...home, flush } }) };
+  };
+
+  it('is saved before a project is closed', async () => {
+    const { asked, desk } = holding();
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.CloseProject, key: 'project-1' });
+    await settled();
+
+    expect(hosts[0].stopped).toBe(false);
+    asked[0].saved();
+    await settled();
+    expect(hosts[0].stopped).toBe(true);
+  });
+
+  it('is saved in every editor before the app quits', async () => {
+    const { asked, desk } = holding();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    desk.hear({ say: 'quit' });
+    await settled();
+
+    expect(asked.map((one) => one.label)).toEqual(['project-1', 'project-2']);
+    expect(last(Order.Quit)).toBeUndefined();
+    asked.forEach((one) => one.saved());
+    await settled();
+    expect(last(Order.Quit)).toBeDefined();
   });
 });

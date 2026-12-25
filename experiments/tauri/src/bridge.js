@@ -11,7 +11,6 @@
   const on = (event) => (handle) => void listen(`home:${event}`, handle);
   const shell = (window.feegaDesktop = Object.assign(window.feegaDesktop ?? {}, {
     desk: {
-      foldersOnly: true,
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
       act: (act, key = '') => void invoke('desk_act', { act, key }),
@@ -20,9 +19,6 @@
       onAsk: on('ask')
     }
   }));
-  if (!label.startsWith('home-')) {
-    return;
-  }
   const ARRIVAL = 'feega-arrival';
   const ignore = () => undefined;
   shell.home = {
@@ -51,7 +47,7 @@
     settings: () => send('settings'),
     checkUpdates: () => send('checkUpdates'),
     threadNow: (lines) => send('threadNow', lines),
-    onProduct: ignore,
+    onProduct: on('product'),
     product: {
       agents: () => call('agents'),
       make: (id, request, round, slots) => call('make', id, request, round, slots),
@@ -64,8 +60,8 @@
       pickParent: () => call('pickParent'),
       holdNewAsk: (text) => send('holdNewAsk', text)
     },
-    onFlush: ignore,
-    flushed: ignore,
+    onFlush: on('flush'),
+    flushed: () => send('flushed'),
     keepStage: ignore
   };
 })();

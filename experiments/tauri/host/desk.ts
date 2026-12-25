@@ -33,6 +33,7 @@ export enum Order {
   External = 'external',
   Launch = 'launch',
   Push = 'push',
+  Quit = 'quit',
   Focus = 'focus',
   Say = 'say',
   Install = 'install',
@@ -48,6 +49,7 @@ export type OrderOf =
   | { do: Order.External; target: string }
   | { do: Order.Launch; why: string; retry: string | null; back: string | null }
   | { do: Order.Push; label: string; event: string; payload: unknown }
+  | { do: Order.Quit }
   | { do: Order.Focus }
   | { do: Order.Say; why: string };
 
@@ -61,6 +63,7 @@ export type Heard =
   | { say: 'crashed'; label: string }
   | { say: 'stuck'; label: string }
   | { say: 'update'; ready: boolean }
+  | { say: 'quit' }
   | ({ say: 'summary'; label: string } & DeskSummary);
 
 export type Ports = {
@@ -79,6 +82,8 @@ export type HomePorts = {
   arrive: (dir: string, root: string) => Promise<Arrival>;
   changed: () => void;
   clone?: (repo: string) => void;
+  openCloud: (id: string | null) => void;
+  flush: (label: string) => Promise<void>;
 };
 
 type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; turn: number; stop: () => Promise<void>; retry: () => Retry };
@@ -89,6 +94,7 @@ const SYSTEM_TICK_MS = 5000;
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
 const NO_APP = 'no web app (package.json) found in this folder';
+const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 
 export function deskService({ store, platform, send, closed, start, home, log = () => undefined }: Ports) {
@@ -98,6 +104,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
   let current: string | null = null;
   let wanted: string | null = null;
   let quitting = false;
+  let asksProduct = false;
   let update = UpdateState.Idle;
   const starting = new Set<Promise<void>>();
 
@@ -306,6 +313,30 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     return OPENED;
   };
 
+  const saveWork = async (project: Project) => {
+    if (home && project.loaded && project.dir) {
+      await home.flush(project.label);
+    }
+  };
+
+  const newProduct = () => {
+    asksProduct = true;
+    rest();
+    spare?.loaded && offerProduct(spare);
+  };
+
+  const offerProduct = (project: Project) => {
+    if (asksProduct && project === spare) {
+      asksProduct = false;
+      send({ do: Order.Push, label: project.label, event: 'product', payload: null });
+    }
+  };
+
+  const quit = async () => {
+    await Promise.all(projects.map(saveWork));
+    send({ do: Order.Quit });
+  };
+
   const close = (label: string) => {
     const project = byLabel(label);
     if (!project) {
@@ -317,9 +348,11 @@ export function deskService({ store, platform, send, closed, start, home, log = 
       const next = projects.some((one) => one.loaded) ? undefined : projects.at(-1);
       next && switchTo(next);
     }
-    drop(project);
     closed?.(label);
-    void project.stop();
+    void saveWork(project).then(() => {
+      drop(project);
+      void project.stop();
+    });
     remember();
     tell();
   };
@@ -363,7 +396,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
 
   const external = (target: string | undefined) => target && send({ do: Order.External, target });
 
-  const ACTS: Partial<Record<DeskAct, (key: string) => void>> = {
+  const ACTS: Record<DeskAct, (key: string) => void> = {
     [DeskAct.Switch]: (key) => {
       const project = byLabel(key);
       if (project) {
@@ -379,7 +412,11 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     [DeskAct.CheckUpdates]: () => send({ do: Order.Check }),
     [DeskAct.CloseProject]: close,
     [DeskAct.OpenBrowser]: (key) => void external(byLabel(key)?.url),
-    [DeskAct.ShowFolder]: (key) => void external(byLabel(key)?.dir)
+    [DeskAct.ShowFolder]: (key) => void external(byLabel(key)?.dir),
+    [DeskAct.OpenCloud]: (key) => home?.openCloud(key),
+    [DeskAct.CloudHome]: () => home?.openCloud(null),
+    [DeskAct.NewProduct]: newProduct,
+    [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE })
   };
 
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {
@@ -388,6 +425,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     crashed: ({ label }) => crashed(label),
     stuck: ({ label }) => log('editor-stuck', { label }),
     start: ({ dir }) => begin(dir),
+    quit: () => void quit(),
     open: ({ dir }) => open(dir),
     update: ({ ready }) => {
       update = ready ? UpdateState.Ready : UpdateState.Idle;
@@ -400,6 +438,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
         return;
       }
       project.loaded = true;
+      offerProduct(project);
       if (wanted === label) {
         show(label);
         return;
@@ -475,7 +514,7 @@ export async function serve(data: string) {
   });
   void screen.refresh();
 
-  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, projects: desk.projects, current: desk.current, now: Date.now });
+  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), projects: desk.projects, current: desk.current, now: Date.now });
   send({ do: 'menu', cloud: store.get().preferences.cloud });
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
 

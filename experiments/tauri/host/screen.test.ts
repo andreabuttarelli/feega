@@ -34,7 +34,7 @@ const service = (over: Partial<HomeDeps> & { openBrowser?: (url: string) => unkn
     account,
     cloudProjects: async () => null,
     documents: join(root, 'docs'),
-    studios: 'https://studios.invalid',
+    web: webUrl,
     agents: () => ({ agents: [], moreAgents: [] }),
     git: async (args) => void gitRuns.push(args),
     send: (order) => void sent.push(order),
@@ -88,9 +88,16 @@ describe('the account on the home screen', () => {
     await expect.poll(async () => (await home.view()).email, { timeout: 8000 }).toBeNull();
   });
 
-  it('takes no call but the queued asks from a project window', async () => {
+  it('takes calls from a project window, as every Electron tab may', async () => {
     const home = service();
     await call(home, 'signIn', [], 'project-1');
+
+    expect(existsSync(session())).toBe(true);
+  });
+
+  it('takes no call from a window that is not an editor', async () => {
+    const home = service();
+    await call(home, 'signIn', [], 'launch');
 
     expect(existsSync(session())).toBe(false);
     expect(sent).toContainEqual(expect.objectContaining({ do: 'reply', error: expect.any(String) }));
@@ -141,3 +148,36 @@ describe('cloning from the home screen', () => {
     expect(sent).toContainEqual(expect.objectContaining({ do: 'say', why: expect.stringContaining('destination path already exists') }));
   });
 });
+
+describe('before a window goes away', () => {
+  it('waits for that editor to say its work is saved', async () => {
+    const home = service();
+    let done = false;
+    void home.flush('project-1').then(() => (done = true));
+
+    expect(sent).toContainEqual({ do: 'push', label: 'project-1', event: 'flush', payload: null });
+    await call(home, 'flushed', [], 'home-1');
+    expect(done).toBe(false);
+    await call(home, 'flushed', [], 'project-1');
+    await expect.poll(() => done, { timeout: 100 }).toBe(true);
+  });
+
+  it('gives up on an editor that never answers', async () => {
+    await service().flush('project-1');
+  });
+});
+
+describe('the cloud rows', () => {
+  it('opens the project page of a known repo and the app otherwise', async () => {
+    const home = service({ cloudProjects: async () => [{ id: 'p1', name: 'shop', repo: 'acme/shop' }] as never });
+    await call(home, 'signIn');
+    home.openCloud('p1');
+    home.openCloud(null);
+
+    expect(sent.filter((order) => (order as { do: string }).do === 'external').slice(-2)).toEqual([
+      { do: 'external', target: `${webUrl}/app/p/acme--shop` },
+      { do: 'external', target: `${webUrl}/app` }
+    ]);
+  });
+});
+

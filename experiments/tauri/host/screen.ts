@@ -29,7 +29,7 @@ export type HomeDeps = {
   account: ReturnType<typeof sharedAccount>;
   cloudProjects: () => Promise<AccountProject[] | null>;
   documents: string;
-  studios: string;
+  web: string;
   agents: () => Pick<HomeView, 'agents' | 'moreAgents'>;
   git: RunGit;
   send: (order: HomeOrder) => void;
@@ -37,16 +37,18 @@ export type HomeDeps = {
   channels: Channels;
 };
 
-export const HOME_WINDOW = 'home-';
-const ANY_WINDOW = new Set(['takeAsks']);
-const REFUSED = 'only the home screen may ask this';
+const EDITOR_WINDOW = /^(home|project)-/;
+const REFUSED = 'only an editor window may ask this';
+const FLUSH_TIMEOUT_MS = 600;
+const STUDIOS_PATH = '/app/studios';
 
-export function homeService({ store, desk, account, cloudProjects, documents, studios, agents, git, send, arrival, channels }: HomeDeps) {
+export function homeService({ store, desk, account, cloudProjects, documents, web, agents, git, send, arrival, channels }: HomeDeps) {
   const picks = new Map<number, (dir: string | null) => void>();
   const queued = new Map<string, string[]>();
   const followsByDir = new Map<string, string[]>();
   const linesByDir = new Map<string, Line[]>();
   const asking = new Set<string>();
+  const flushes = new Map<string, () => void>();
   const heldForNew: string[] = [];
   let threadOfNew: Line[] = [];
   let listed: AccountProject[] | null = null;
@@ -161,16 +163,17 @@ export function homeService({ store, desk, account, cloudProjects, documents, st
       publish();
       await refresh();
     },
-    cloud: () => send({ do: Order.External, target: studios }),
+    cloud: () => send({ do: Order.External, target: `${web}${STUDIOS_PATH}` }),
     settings: () => send({ do: 'open-pane', pane: Pane.Settings }),
     checkUpdates: () => send({ do: Order.Check }),
     clone: (_label, url: string) => clone(url),
     threadNow: (_label, lines: Line[]) => void (threadOfNew = lines),
-    holdNewAsk: (_label, text: string) => void heldForNew.push(text)
+    holdNewAsk: (_label, text: string) => void heldForNew.push(text),
+    flushed: (label) => flushes.get(label)?.()
   };
 
   const answer = async ({ label, method, args }: Call) => {
-    if (!label.startsWith(HOME_WINDOW) && !ANY_WINDOW.has(method)) {
+    if (!EDITOR_WINDOW.test(label)) {
       throw new Error(REFUSED);
     }
     if (method in channels) {
@@ -180,8 +183,27 @@ export function homeService({ store, desk, account, cloudProjects, documents, st
     return METHODS[method](label, ...(args as never[]));
   };
 
+  const flush = (label: string) =>
+    new Promise<void>((done) => {
+      const saved = () => {
+        flushes.delete(label);
+        clearTimeout(timer);
+        done();
+      };
+      const timer = setTimeout(saved, FLUSH_TIMEOUT_MS);
+      flushes.set(label, saved);
+      push(label, 'flush', null);
+    });
+
+  const openCloud = (id: string | null) => {
+    const repo = listed?.find((project) => project.id === id)?.repo;
+    send({ do: Order.External, target: `${web}/app${repo ? `/p/${repo.replace('/', '--')}` : ''}` });
+  };
+
   return {
     view,
+    flush,
+    openCloud,
     publish,
     push,
     clone,

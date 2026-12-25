@@ -19,7 +19,6 @@ import { homeService, type Call, type Channels, type HomeOrder } from './screen'
 
 const DOCUMENTS_ENV = 'FEEGA_DOCUMENTS';
 const WEB_URL_ENV = 'FEEGA_WEB_URL';
-const STUDIOS_PATH = '/app/studios';
 
 const CHANNEL_METHODS: Partial<Record<Channel, string>> = {
   [Channel.AskAgent]: 'ask',
@@ -51,7 +50,7 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
     documents: process.env[DOCUMENTS_ENV] ?? join(homedir(), 'Documents'),
-    studios: `${webUrl}${STUDIOS_PATH}`,
+    web: webUrl,
     agents: () => ({ agents: agentChoices(), moreAgents: moreAgents() }),
     git: (args) => new Promise((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))),
     send,
@@ -85,6 +84,6 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
 
       return screen.call(call);
     },
-    home: { signedIn: screen.signedIn, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, clone: (repo: string) => void screen.cloneRepo(repo) }
+    home: { signedIn: screen.signedIn, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
   };
 }
