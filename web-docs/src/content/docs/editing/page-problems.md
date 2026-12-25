@@ -76,6 +76,8 @@ Under the list, **Show ignored (N)** lists what you ignored. **Restore** brings 
 
 Open the Checks menu in the top bar. The **Badges** group has one switch per source and **Hide all**. The choice is kept between sessions and applies to the page badges and the layer dots.
 
+In the chat layout, **outline badges** in the pill's **...** menu shows or hides them all.
+
 For a one-click switch, use the eye button next to the checks counter in the top bar, or press `Shift+I`. It hides and shows every badge and layer dot at once and keeps your per-source choices, so turning it back on restores them.
 
 ## Impeccable

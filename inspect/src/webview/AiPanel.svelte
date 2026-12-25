@@ -961,7 +961,7 @@
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
   <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth>
     {@render home?.head()}
-    {#if choosing || greeting || home?.quiet || home?.settling}
+    {#if choosing || greeting || home?.quiet || home?.settling || (!current && !ai.agentsHeard)}
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>

@@ -61327,7 +61327,7 @@ var launcher = fileURLToPath2(new URL("../dist/launcher/", import.meta.url));
 var pageHtml = (theme2) => `<!doctype html><html><head><meta charset="utf-8"><style>body{padding:0 20px}</style><link rel="stylesheet" href="/panel.css">
 <style>${theme2}</style>
 <script>window.acquireVsCodeApi = () => ({ postMessage: (m) => window.toHost(m) });</script>
-</head><body class="vscode-dark"><div id="app"></div><script src="/panel.js"></script></body></html>`;
+</head><body class="vscode-dark"><div id="app"></div><script type="module" src="/panel.js"></script></body></html>`;
 var DARK3 = ":root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}";
 var LIGHT3 = ":root{--vscode-editor-background:#ffffff;--vscode-foreground:#1f1f1f;--vscode-sideBar-background:#f8f8f8;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}";
 var CLIENT3 = { userId: "client-1", name: "Cleo Rossi", role: "client" };

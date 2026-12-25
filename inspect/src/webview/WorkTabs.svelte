@@ -4,6 +4,7 @@
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Focus from '@lucide/svelte/icons/component';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
@@ -29,6 +30,7 @@
     wide: boolean;
     entries: (kind: SideTab) => Entry[] | null;
     lists: (tab: Tab) => TabList | null;
+    focus?: { name: string; on: boolean; show: () => void; close: () => void } | null;
     onselect: (tab: Tab) => void;
     onclose: (id: string) => void;
     onpin: (id: string) => void;
@@ -48,11 +50,12 @@
     onback?: () => void;
     onforward?: () => void;
     onreload?: () => void;
+    pageActions?: { id: string; label: string; run: () => void }[];
     canback?: boolean;
     canforward?: boolean;
   };
 
-  let { pieces, share, publish, tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
+  let { pieces, share, publish, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
 
   const MIDDLE = 1;
 
@@ -83,6 +86,7 @@
 
   $effect(() => {
     active;
+    focus?.on;
     tabs.length;
     strip?.querySelector(ACTIVE_TAB)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   });
@@ -151,7 +155,7 @@
     }
     if (meta && !event.shiftKey && event.key.toLowerCase() === 'w') {
       event.preventDefault();
-      onclose(active);
+      focus?.on ? focus.close() : onclose(active);
       return;
     }
     if (meta && event.shiftKey && event.key.toLowerCase() === 't') {
@@ -187,6 +191,9 @@
     });
   });
 
+  const actionsOf = (tab: Tab) => (tab.kind === SideTab.Page ? pageActions : []);
+  const shownNow = (tab: Tab) => tab.id === active && !focus?.on;
+
   function aux(event: MouseEvent, id: string) {
     if (event.button === MIDDLE) {
       event.preventDefault();
@@ -214,12 +221,12 @@
       {@const slug = lists(tab)}
       <div
         class="tab"
-        class:on={tab.id === active}
+        class:on={shownNow(tab)}
         class:pinned={tab.pinned}
         class:split={tab.id === splitId}
         role="tab"
         tabindex="0"
-        aria-selected={tab.id === active}
+        aria-selected={shownNow(tab)}
         title={slug ? `${slug.name}: ${tab.title}` : tab.title}
         data-testid="tab"
         draggable="true"
@@ -241,10 +248,19 @@
           </span>
           <span class="name">{tab.title}</span>
           {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
-          {#if slug}<button type="button" class="act arrow" aria-label="Choose the value for {tab.title}" data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
         {/if}
       </div>
     {/each}
+    {#if focus}
+      <div class="tab" class:on={focus.on} role="tab" tabindex="0" aria-selected={focus.on} title="{focus.name}, alone" data-testid="tab-focus" onclick={focus.show} onkeydown={(event) => event.key === 'Enter' && focus.show()}>
+        <span class="lead">
+          <span class="ico"><Focus size={14} /></span>
+          <button type="button" class="x" title="close" aria-label="Close {focus.name}" data-testid="tab-focus-close" onclick={(event) => (event.stopPropagation(), focus.close())}><X size={12} /></button>
+        </span>
+        <span class="name">{focus.name}</span>
+      </div>
+    {/if}
   </div>
   <div class="plus">
     <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>
@@ -324,16 +340,21 @@
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>{/if}
 
-  {#if slugTab && slugList}
+  {#if slugTab && (slugList || actionsOf(slugTab).length)}
     <div class="fmenu menu slug" data-testid="slug-menu" bind:this={slugEl}>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="fm-search" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
+      {#if slugList}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input class="fm-search" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
+      {/if}
       <div class="fm-scroll list">
         {#each slugShown as item (item.key)}
           <button type="button" class="fm-row" data-testid="slug-entry" onclick={(event) => chooseSlug(item.key, howOf(event))}><span class="check">{#if item.key === slugTab.arg}<Check size={13} />{/if}</span>{item.label}</button>
         {/each}
-        {#if slugShown.length === 0}<p class="fm-note">{slugList.typed && slugQuery.trim() ? 'Enter to open this value' : slugList.typed ? 'Nothing found. Type one.' : 'Nothing found'}</p>{/if}
-        {#if slugList.extra}<button type="button" class="fm-row" data-testid="slug-extra" onclick={() => chooseSlug(slugList.extra!.key, Pick.Same)}><span class="check"></span>{slugList.extra.label}</button>{/if}
+        {#if slugList && slugShown.length === 0}<p class="fm-note">{slugList.typed && slugQuery.trim() ? 'Enter to open this value' : slugList.typed ? 'Nothing found. Type one.' : 'Nothing found'}</p>{/if}
+        {#if slugList?.extra}<button type="button" class="fm-row" data-testid="slug-extra" onclick={() => chooseSlug(slugList.extra!.key, Pick.Same)}><span class="check"></span>{slugList.extra.label}</button>{/if}
+        {#each actionsOf(slugTab) as action (action.id)}
+          <button type="button" class="fm-row" data-testid="slug-{action.id}" onclick={() => (action.run(), close())}><span class="check"></span>{action.label}</button>
+        {/each}
       </div>
     </div>
   {/if}

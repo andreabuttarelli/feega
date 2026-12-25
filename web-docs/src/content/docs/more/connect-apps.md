@@ -13,6 +13,7 @@ You need to be signed in to Feega. The rest of the editor works without an accou
 
 - In an agent chat, press **+** and choose **Connectors**.
 - Or press the blocks icon at the bottom of the left rail.
+- In the chat layout, open the Feega menu and choose **connect apps**.
 
 The **Connect apps** dialog lists every app, with **Recommended** first. Search with **Search apps**, or narrow the list with the chips: All, Productivity, Communication, Design & media, Analytics and More. The count at the top right shows how many apps your team has connected.
 

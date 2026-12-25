@@ -101,4 +101,5 @@ it('names an error of the editor once, by its code and place, without its words'
 
   expect(log.mock.calls).toEqual([['editor-error', { what: 'effect_update_depth_exceeded', at: 'panel.js:7' }]]);
   expect(faultOf('Uncaught TypeError: cannot read /Users/ana/site.ts', 'http://127.0.0.1:4100/panel.js', 7)).toEqual({ what: 'TypeError', at: 'panel.js:7' });
+  expect(faultOf('Uncaught TypeError: x', 'http://127.0.0.1:4100/panel-chunks/panel-c3c9a971.js', 7)).toEqual({ what: 'TypeError', at: 'panel.js:7' });
 });

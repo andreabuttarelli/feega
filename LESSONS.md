@@ -2687,3 +2687,9 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A mark drawn from a check report stays where the element was
 **Signal:** on the canvas a problem badge or an agent cursor sits off its element after the page grows, and zoom and pan do not bring it back (2026-12-25). **Cause:** the box comes from one measurement, made when the check ran. **Move:** follow the element with `cardRects` (`card-rects.svelte.ts`), which uses the page's own tracker and hears again after a reload. Never draw from a box kept in a report.
+
+## A page behind another tab stays mounted, and hidden with visibility
+**Signal:** coming back to the page tab reloads the page, or keeps it but the scroll is at the top. **Cause:** the canvas unmounted when `shown` left `PagesCanvas`; `display: none` on a parent keeps an iframe but resets its scroll. **Move:** keep it mounted (`canvasStowed`), hide it with `visibility: hidden`, and make its window key handlers and frames rest. Proof: `inspect/test/keep-pages-e2e.mts`.
+
+## A component with long props opens as a snapshot, with a 431
+**Signal:** focus shows the component without its props and `/__feega/mount` answers 431. **Cause:** the props travel in the query, and Node refuses headers over 16 KB; the module request carries the address twice, as path and referer. **Move:** long props go in the hash, which never reaches the server.

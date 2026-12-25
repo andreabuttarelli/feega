@@ -4,6 +4,7 @@ export enum LogoPage {
   Group = 'group',
   Choice = 'choice',
   Account = 'account',
+  SignIn = 'app sign-in',
   Plugins = 'plugins',
   Shortcuts = 'shortcuts',
   Feedback = 'feedback'
