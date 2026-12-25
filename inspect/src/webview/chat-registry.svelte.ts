@@ -4,7 +4,6 @@ import type AiPanel from './AiPanel.svelte';
 import type { ChatState } from './ai-state.svelte';
 import type { HomeChat } from './home/home-chat';
 import ChatFace from './ChatFace.svelte';
-import ChangesTab from './ChangesTab.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import CommentsFace from './CommentsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
@@ -63,7 +62,7 @@ export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
-  [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: ChangesTab },
+  [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
   [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab }
 };
 

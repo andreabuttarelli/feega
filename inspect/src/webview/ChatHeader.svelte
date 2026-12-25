@@ -12,9 +12,9 @@
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
 
-  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]> };
+  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet };
 
-  let { project, folders, logo }: Props = $props();
+  let { project, folders, logo, branch }: Props = $props();
   onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
@@ -25,6 +25,7 @@
 <header class="head" class:floating={floatBar.on} data-testid="chat-header">
   {#if logo}<span class="mark-slot" data-testid="header-logo">{@render logo(LogoPlace.Header)}</span>{/if}
   <h1 class="name" data-testid="project-name">{project}</h1>
+  {@render branch?.()}
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
   {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   <span class="grow"></span>

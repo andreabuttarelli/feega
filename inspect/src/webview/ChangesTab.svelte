@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChangesStage from './ChangesStage.svelte';
   import EmptyState from './EmptyState.svelte';
@@ -14,6 +14,8 @@
   const THUMBS_ASKED = 12;
   const PNG_PREFIX = 'data:image/png;base64,';
   const TODAY = 'today';
+
+  let { git }: { git?: Snippet } = $props();
 
   let width = $state(0);
   let picked = $state<string | null>(null);
@@ -72,6 +74,8 @@
         <h1>changes</h1>
         {#if checkpoints.possible}<button type="button" class="fm-row now" data-testid="checkpoint-now" onclick={() => toHost({ kind: ToHost.CheckpointNow })}>save a checkpoint</button>{/if}
       </header>
+
+      {#if git}<div class="git-area" data-testid="changes-git">{@render git()}</div>{/if}
 
       {#if checkpoints.said}
         <p class="said" data-testid="changes-said">
@@ -160,6 +164,57 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sh-gap);
+  }
+
+  .git-area {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--sh-gap);
+    --ui-text-sm: var(--sh-t13);
+    --ui-input: var(--sh-card);
+    --ui-input-hover: var(--sh-hover);
+    --ui-field-border: transparent;
+    --ui-field-border-hover: transparent;
+    --ui-accent-solid: var(--sh-warm);
+    --ui-radius-sm: 999px;
+    --ui-radius-md: 18px;
+    --ui-hit: var(--sh-h32);
+  }
+
+  .git-area :global(.branch-trigger) {
+    height: var(--sh-h36);
+    padding: 0 14px;
+    border-radius: 999px;
+  }
+
+  .git-area :global(.changes-branch) {
+    padding: 0;
+  }
+
+  .git-area :global(.git) {
+    border-top: 0;
+  }
+
+  .git-area :global(.git .bar),
+  .git-area :global(.git .body) {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .git-area :global(.git .primary) {
+    padding: 0 14px;
+    color: #fff;
+  }
+
+  .git-area :global(.git textarea) {
+    padding: 10px 14px;
+    border-radius: 16px;
+  }
+
+  .git-area :global(.git .line) {
+    height: var(--sh-h32);
+    padding: 0 14px;
   }
 
   h1 {

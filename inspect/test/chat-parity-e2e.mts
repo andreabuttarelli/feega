@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,9 +53,44 @@ const cloud: CommentsCloud = {
   }
 } as unknown as CommentsCloud;
 
+const { gitPanel } = await import('../src/host/git-panel.ts');
+const { gitBranches } = await import('../src/host/branches/git-branches.ts');
+const { branchHost } = await import('../src/host/branches/branch-host.ts');
+const { nodeGit } = await import('../src/host/node-git.ts');
+const { GitAfter, GitScope, GitState, ToHost, ToView } = await import('../src/messages.ts');
+
+const PAGE = 'src/routes/+page.svelte';
+const run = nodeGit(root, process.env);
+const ready = Promise.withResolvers<void>();
+const post = (message: unknown) => ready.promise.then(() => panel.reply(message as never));
+let opened = false;
+let moves = 0;
+const treeOpened: string[] = [];
+const commits = gitPanel({ opened: () => opened, run, post, rows: () => [{ at: `${PAGE}:1:1`, prop: 'color', files: [PAGE] }] });
+const branches = branchHost({ branches: gitBranches({ run }), post, moved: async () => void moves++ });
+type Heard = { kind: string; open: boolean; message: string; scope: typeof GitScope.All; after: typeof GitAfter.Stay; name: string; path: string };
+const GIT: Partial<Record<string, (message: Heard) => Promise<unknown> | unknown>> = {
+  [ToHost.GitRefresh]: () => commits.refresh(),
+  [ToHost.GitOpen]: (message) => ((opened = message.open), commits.refresh()),
+  [ToHost.GitCommit]: (message) => commits.commit(message.message, message.scope, message.after),
+  [ToHost.GitBranches]: () => branches.show(),
+  [ToHost.GitSwitch]: (message) => branches.switchBranch(message.name),
+  [ToHost.GitBranchNew]: (message) => branches.createBranch(message.name),
+  [ToHost.Trees]: () => post({ kind: ToView.Trees, view: { state: GitState.Ready, trees: [{ branch: git('branch', '--show-current').trim(), path: root, current: true, primary: true, chats: [] }, { branch: 'feat/other', path: '/tmp/other', current: false, primary: false, chats: [] }] } }),
+  [ToHost.TreeOpen]: (message) => treeOpened.push(message.path),
+  [ToHost.TreeWarm]: () => undefined
+};
+const trees = async (message: { kind: string }) => {
+  const heard = GIT[message.kind];
+  void heard?.(message as Heard);
+
+  return heard !== undefined;
+};
+
 const { openPanel, DARK } = await import('./harness.mts');
-const panel = await openPanel(root, DARK, cloud);
+const panel = await openPanel(root, DARK, cloud, undefined, { trees });
 const { page } = panel;
+ready.resolve();
 page.setDefaultTimeout(STEP_MS);
 page.on('pageerror', (error) => console.log('pageerror', error.message.slice(0, 200)));
 await page.setViewportSize(WIDE);
@@ -134,6 +169,51 @@ await check('comments: the pill opens the list, writes, replies and resolves', a
   await page.setViewportSize(WIDE);
   await page.keyboard.press('Escape');
   await at('ai-thread').waitFor();
+});
+
+async function openTab(kind: string) {
+  await at('tab-plus').click();
+  await page.locator(`[data-testid=tab-kind][data-kind="${kind}"]`).click();
+  await settle();
+}
+
+await check('commit: the changes tab commits and switches branch', async () => {
+  await openTab('changes');
+  appendFileSync(join(root, PAGE), '\n<!-- edited -->\n');
+  await post({ kind: ToView.Changes, changes: [{ id: 'e1', at: `${PAGE}:1:1`, prop: 'color', files: [PAGE], time: Date.now() }] });
+  await commits.refresh();
+  await settle();
+  await shot('commit-1-changes');
+  await page.setViewportSize(SMALL);
+  await at('git-toggle').click();
+  await settle();
+  await shot('commit-2-expanded-1024');
+  await at('git-message').fill('Edit the page from chat');
+  await page.setViewportSize(WIDE);
+  await at('git-quick').click();
+  await at('git-result').waitFor();
+  assert.equal(git('log', '-1', '--format=%s').trim(), 'Edit the page from chat');
+
+  await at('branch-button').click();
+  await at('branch-popover').waitFor();
+  await settle();
+  await shot('commit-3-branches');
+  await page.locator('[data-branch="feat/pricing"][data-testid=branch-item]').click();
+  await at('branch-popover').waitFor({ state: 'detached' });
+  assert.equal(git('branch', '--show-current').trim(), 'feat/pricing');
+  assert.equal(moves, 1);
+
+  await page.setViewportSize(SMALL);
+  await at('worktree-indicator').click();
+  await at('worktree-switcher').waitFor();
+  await settle();
+  await shot('commit-4-worktrees-1024');
+  await page.keyboard.press('Escape');
+  await at('worktree-switcher').waitFor({ state: 'detached' });
+  await at('worktree-indicator').click();
+  await page.locator('[data-testid=switcher-row][data-branch="feat/other"]').click();
+  assert.deepEqual(treeOpened, ['/tmp/other']);
+  await page.setViewportSize(WIDE);
 });
 
 await panel.close();

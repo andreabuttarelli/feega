@@ -11,9 +11,9 @@
 
   const OVERLAY_GAP_PX = 12;
 
-  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; oncloseface?: () => void; sheet?: boolean };
+  type Props = FaceProps['shared'] & { def: AgentDef; store: ChatState | null; project: string; folders: Folder[]; scroll?: number | null; logo?: Snippet<[LogoPlace]>; controls?: Snippet<[Snippet]>; comments?: Snippet; branch?: Snippet; oncloseface?: () => void; sheet?: boolean };
 
-  let { def, store, project, folders, scroll = null, logo, controls, comments, oncloseface, sheet = false, ...shared }: Props = $props();
+  let { def, store, project, folders, scroll = null, logo, controls, comments, branch, oncloseface, sheet = false, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
   const raised = $derived(sheet && column.face === Kind.Controls);
   let columnH = $state(0);
@@ -28,7 +28,7 @@
 </script>
 
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
-  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} /></div>
+  <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} {branch} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
   <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat && !raised}><ChatFace {def} {store} {shared} /></div>
   {#if raised}<div class="overlay" style:--head-h="{headH}px"><Face {def} {store} {shared} {controls} /></div>
