@@ -180,6 +180,21 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('creates the chat without starting the agent until someone writes', async () => {
+    const { send, events, states, session } = setup();
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(states()).not.toContain(AiState.Starting);
+
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+
+    expect(states()).toContain(AiState.Starting);
+    await session.stop();
+  });
+
   it('opens the agent, streams a reply and returns to ready', async () => {
     const { send, events, states, session } = setup();
 
@@ -188,7 +203,7 @@ describe('the AI panel in the session', () => {
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
 
     expect(events().filter((e) => e.kind === AgentEventKind.Text).map((e) => (e.kind === AgentEventKind.Text ? e.text : '')).join('')).toBe('Hello');
-    expect(states()).toEqual([AiState.Starting, AiState.Ready, AiState.Busy, AiState.Ready]);
+    expect(states()).toEqual([AiState.Ready, AiState.Starting, AiState.Busy, AiState.Ready]);
     await session.stop();
   });
 
@@ -268,6 +283,8 @@ describe('the AI panel in the session', () => {
     const { send, events } = setup([]);
 
     await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Failed));
 
     const failed = events().find((e) => e.kind === AgentEventKind.Failed);
     expect(failed && failed.kind === AgentEventKind.Failed && failed.reason).toContain('npm i -g opencode-ai');
@@ -277,10 +294,11 @@ describe('the AI panel in the session', () => {
     const { send, installs, launched, states } = setup(['/home/none/.claude']);
 
     await send({ kind: ToHost.AiStart, agent: AcpId.Claude });
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => launched.length > 0);
 
     expect(installs).toEqual([AcpId.Claude]);
     expect(launched).toEqual([ADAPTER_LAUNCH]);
-    expect(states()).toContain(AiState.Ready);
   });
 
   it('downloads the adapters when onboarding reaches the agents step', async () => {
