@@ -150,4 +150,13 @@ describe('the desk', () => {
 
     expect(orders.map((order) => order.do)).toEqual(expect.arrayContaining([Order.Install, Order.Check]));
   });
+
+  it('ignores a message it does not know and keeps serving', () => {
+    const desk = service();
+
+    desk.hear({ say: 'from-a-newer-app' } as never);
+    desk.hear({ say: 'start', dir: null });
+
+    expect(last(Order.Launch)).toBeDefined();
+  });
 });

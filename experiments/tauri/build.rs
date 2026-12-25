@@ -1,7 +1,7 @@
 use std::process::Command;
 use std::{env, path::Path};
 
-const NATIVE_PAGES: &str = "src/pages.swift";
+const NATIVE_SOURCES: [&str; 2] = ["src/pages.swift", "src/notify.swift"];
 const OLDEST_MACOS: &str = "13.0";
 const DEPLOYMENT_ENV: &str = "MACOSX_DEPLOYMENT_TARGET";
 
@@ -16,12 +16,14 @@ fn swift_target() -> String {
 }
 
 fn build_native_pages() {
-    println!("cargo:rerun-if-changed={NATIVE_PAGES}");
+    NATIVE_SOURCES.iter().for_each(|source| println!("cargo:rerun-if-changed={source}"));
     println!("cargo:rerun-if-env-changed={DEPLOYMENT_ENV}");
     let out = env::var("OUT_DIR").unwrap();
     let library = Path::new(&out).join("libfeegapages.a");
     let built = Command::new("swiftc")
-        .args(["-O", "-parse-as-library", "-emit-library", "-static", "-module-name", "FeegaPages", NATIVE_PAGES, "-target"])
+        .args(["-O", "-parse-as-library", "-emit-library", "-static", "-module-name", "FeegaPages"])
+        .args(NATIVE_SOURCES)
+        .arg("-target")
         .arg(swift_target())
         .arg("-o")
         .arg(&library)
@@ -38,10 +40,14 @@ fn build_native_pages() {
     println!("cargo:rustc-link-arg-bins={}", library.display());
     println!("cargo:rustc-link-lib=framework=WebKit");
     println!("cargo:rustc-link-lib=framework=AppKit");
+    println!("cargo:rustc-link-lib=framework=UserNotifications");
 }
 
 fn main() {
     build_native_pages();
     let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary"]);
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).unwrap();
+    let alerts = tauri_build::InlinedPlugin::new().commands(&["show", "clear", "report"]);
+    let panes = tauri_build::InlinedPlugin::new().commands(&["tell"]);
+    let attributes = tauri_build::Attributes::new().app_manifest(commands).plugin("alerts", alerts).plugin("panes", panes);
+    tauri_build::try_build(attributes).unwrap();
 }

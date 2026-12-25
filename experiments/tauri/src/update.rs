@@ -81,7 +81,7 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
             if let Some(Err(problem)) = electron.map(|from| migrate::import(&from, &data)) {
                 eprintln!("update: the Electron data was not copied: {problem}");
             }
-            if app.config().plugins.0.contains_key("updater") {
+            if configured(app) {
                 schedule(app.clone(), data.join(SETTINGS));
             }
             Ok(())
@@ -127,7 +127,14 @@ fn set<R: Runtime>(app: &AppHandle<R>, state: State, version: &str) {
     let _ = app.emit(CHANGED, ());
 }
 
+fn configured<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.config().plugins.0.contains_key("updater")
+}
+
 async fn check<R: Runtime>(app: AppHandle<R>, mode: Mode) {
+    if !configured(&app) {
+        return;
+    }
     let updates = app.state::<Updates>();
     if updates.ready.lock().unwrap().is_some() || updates.busy.swap(true, Ordering::SeqCst) {
         return;
@@ -186,6 +193,16 @@ mod tests {
         assert!(loopback("http://127.0.0.1:8000/latest.json").is_some());
         assert!(loopback("https://example.com/latest.json").is_none());
         assert!(loopback("http://127.0.0.1.example.com/latest.json").is_none());
+    }
+
+    #[test]
+    fn asking_a_build_without_updates_does_nothing() {
+        let app = tauri::test::mock_app();
+        app.manage(Updates::default());
+
+        async_runtime::block_on(check(app.handle().clone(), Mode::Manual));
+
+        assert_eq!(info(app.handle()).state, State::Idle);
     }
 
     #[test]

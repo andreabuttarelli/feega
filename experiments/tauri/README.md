@@ -2,7 +2,7 @@
 
 A macOS window that shows the Feega editor in WebKit instead of Electron. The
 editor is the same one `npx feega` serves: the shell starts it, reads its
-address and opens it. `run.sh` makes a dev build: no updates, no menus.
+address and opens it. `run.sh` makes a dev build: no signing, no updates.
 
 ## Run
 

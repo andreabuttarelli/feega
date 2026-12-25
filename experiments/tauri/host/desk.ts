@@ -8,11 +8,12 @@ import { reopenPlan } from '../../../desktop/src/main/last-session';
 import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
 import { pidFile } from '../../../desktop/src/main/pid-file';
 import { Retry, retries } from '../../../desktop/src/main/retries';
-import { settingsStore } from '../../../desktop/src/main/store';
+import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
 import { DeskAct, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { systemService, type SystemHeard, type SystemOrder } from './system';
 
 export const LAUNCH = 'launch';
 
@@ -50,6 +51,7 @@ export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
+  closed?: (label: string) => void;
   start: (dir: string, port: number, events: CliEvents) => Promise<{ stop: () => Promise<void> }>;
 };
 
@@ -57,8 +59,9 @@ type Project = { label: string; dir: string; status: TabStatus; url: string; loa
 
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
+const SYSTEM_TICK_MS = 5000;
 
-export function deskService({ store, platform, send, start }: Ports) {
+export function deskService({ store, platform, send, closed, start }: Ports) {
   let projects: Project[] = [];
   let made = 0;
   let current: string | null = null;
@@ -78,7 +81,8 @@ export function deskService({ store, platform, send, start }: Ports) {
   };
 
   const tell = () => {
-    const recents = store.get().recents.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
+    const known: Recent[] = store.get().recents;
+    const recents = known.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
     const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: [], view: '' }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
     for (const project of projects.filter((one) => one.windowed)) {
@@ -217,6 +221,7 @@ export function deskService({ store, platform, send, start }: Ports) {
       next && switchTo(next);
     }
     drop(project);
+    closed?.(label);
     void project.stop();
     remember();
     tell();
@@ -290,7 +295,17 @@ export function deskService({ store, platform, send, start }: Ports) {
   };
 
   return {
-    hear: (heard: Heard) => (HEARD[heard.say] as (one: Heard) => void)(heard),
+    open,
+    switchTo: (label: string) => ACTS[DeskAct.Switch]?.(label),
+    projects: () => projects.map(({ label, dir }) => ({ label, dir })),
+    current: () => current,
+    hear: (heard: Heard) => {
+      if (!(heard.say in HEARD)) {
+        console.error(`desk: unknown message ${heard.say}`);
+        return;
+      }
+      (HEARD[heard.say] as (one: Heard) => void)(heard);
+    },
     close: async () => {
       quitting = true;
       await Promise.all(projects.map((project) => project.stop()));
@@ -315,14 +330,23 @@ export async function serve(data: string) {
     },
     blocker: { start: () => 0, stop: () => undefined }
   };
+  const send = (order: OrderOf | SystemOrder) => void process.stdout.write(`${JSON.stringify(order)}\n`);
   const desk = deskService({
     store,
     platform: process.platform,
-    send: (order) => void process.stdout.write(`${JSON.stringify(order)}\n`),
+    send,
+    closed: (label) => system.closed(label),
     start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
   });
 
+  const system = systemService({ data, store, send, open: desk.open, switchTo: desk.switchTo, projects: desk.projects, current: desk.current, now: Date.now });
+  send({ do: 'menu', cloud: store.get().preferences.cloud });
+  setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
+
   const lines = createInterface({ input: process.stdin });
-  lines.on('line', (line) => desk.hear(JSON.parse(line) as Heard));
+  lines.on('line', (line) => {
+    const heard = JSON.parse(line) as Heard | SystemHeard;
+    void (system.hears(heard.say) ? system.hear(heard as SystemHeard) : desk.hear(heard as Heard));
+  });
   lines.on('close', () => void desk.close().finally(() => process.exit(0)));
 }
