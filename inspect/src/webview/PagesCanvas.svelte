@@ -1836,6 +1836,7 @@
   onlabeldown={pressFrame}
   onclose={closeOrDeselect}
   onpress={pressElement}
+  claims={() => reorder !== null}
   onheight={grew}
   onhover={hoverFrame}
   onaim={aim}

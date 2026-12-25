@@ -22,6 +22,11 @@ export function quoted(value: string, preferred: string): string | null {
   return quote === undefined ? null : `${quote}${value}${quote}`;
 }
 
+export function lineCol(text: string, offset: number): { line: number; col: number } {
+  const lines = text.slice(0, offset).split('\n');
+  return { line: lines.length, col: lines[lines.length - 1].length + 1 };
+}
+
 export function offsetOf(text: string, at: LiveAt): number {
   const lines = text.split('\n');
   if (at.line < 1 || at.line > lines.length) {

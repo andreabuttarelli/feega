@@ -20,6 +20,7 @@ const FIRST_SIGN_OF_LIFE_MS = 20_000;
 const ALIVE_CHECK_MS = 1000;
 const CHECK_FLAG = '--check';
 const WARM_FLAG = '--warm';
+const HOST_PID_FLAG = '--host-pid';
 const MODEL_STATUS_FLAG = '--model-status';
 const INSTALL_MODEL_FLAG = '--install-model';
 const APPLE_ANSWER_MS = 45_000;
@@ -144,7 +145,7 @@ export const macWarm = (port: MacPort, locale: string) => async (on: (event: Hel
     throw new Error('the shipped helper cannot be prepared ahead');
   }
 
-  return launch(port, [locale, '--record', recordTo, WARM_FLAG], on);
+  return launch(port, [locale, '--record', recordTo, WARM_FLAG, HOST_PID_FLAG, String(process.pid)], on);
 };
 
 function modelWork(port: MacPort, locale: string, flag: string, fallback: ModelState): Promise<ModelState> {
