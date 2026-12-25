@@ -3484,8 +3484,24 @@ import { canvasSurface } from './canvas-surface';
     return () => clearInterval(timer);
   });
 
+  const commentsUp = $derived(chatLayout ? column.face === Face.Comments : leftTab === LeftTab.Comments);
+
+  function showComments() {
+    if (chatLayout) {
+      showFace(Face.Comments);
+      return;
+    }
+    leftClosed = false;
+    leftTab = LeftTab.Comments;
+  }
+
+  function closeComments() {
+    cancelComment();
+    showFace(picked && mode === Mode.Design ? Face.Controls : Face.Chat);
+  }
+
   $effect(() => {
-    const next = seenAfter(commentsSeenAt, cloud.comments, leftTab === LeftTab.Comments ? CommentsTab.Open : CommentsTab.Closed);
+    const next = seenAfter(commentsSeenAt, cloud.comments, commentsUp ? CommentsTab.Open : CommentsTab.Closed);
     if (next === commentsSeenAt) {
       return;
     }
@@ -3502,8 +3518,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     commentPage = null;
-    leftClosed = false;
-    leftTab = LeftTab.Comments;
+    showComments();
     composing = true;
   }
 
@@ -3534,12 +3549,12 @@ import { canvasSurface } from './canvas-surface';
     showView(ViewKind.Editor);
     go(page.route);
     commentPage = page;
-    leftClosed = false;
-    leftTab = LeftTab.Comments;
+    showComments();
     composing = true;
   }
 
   function sendCommentToAgent(comment: CloudComment, replies: CloudComment[]) {
+    chatLayout && showFace(Face.Chat);
     askAgentToHandoff(commentPrompt(comment, replies));
   }
 
@@ -3572,8 +3587,7 @@ import { canvasSurface } from './canvas-surface';
     if (thread) {
       select(sourceOfComment(thread.root));
     }
-    leftClosed = false;
-    leftTab = LeftTab.Comments;
+    showComments();
   }
 
   function visited(path: string) {
@@ -5708,19 +5722,15 @@ import { canvasSurface } from './canvas-surface';
   const COMMENTS_ASK = 'comments';
 
   function openComments() {
-    if (picked && cloud.enabled) {
+    if (picked && mayComment && cloud.enabled) {
       startComment();
       return;
     }
-    if (chatLayout) {
-      askFromApp(
-        cloud.enabled
-          ? { id: COMMENTS_ASK, text: 'pick an element on the page, then press comments.', actions: [], dismiss: { label: 'ok', run: () => undefined } }
-          : { id: COMMENTS_ASK, text: 'comments start when you share the project. people open the link and write on the page.', actions: [{ label: 'share', run: () => shareAnchor?.click() }], dismiss: { label: 'not now', run: () => undefined } }
-      );
+    if (chatLayout && !cloud.enabled) {
+      askFromApp({ id: COMMENTS_ASK, text: 'comments start when you share the project. people open the link and write on the page.', actions: [{ label: 'share', run: () => shareAnchor?.click() }], dismiss: { label: 'not now', run: () => undefined } });
       return;
     }
-    leftTab = LeftTab.Comments;
+    showComments();
     savePrefs();
   }
 
@@ -7092,6 +7102,11 @@ import { canvasSurface } from './canvas-surface';
       key === 'h' && (e.preventDefault(), chooseTool(Mode.Navigate));
       key === 'i' && (e.preventDefault(), chooseTool(Mode.Interact));
     }
+    if (chatLayout && e.key === 'Escape' && column.face === Face.Comments) {
+      e.preventDefault();
+      typing(e) ? (document.activeElement as HTMLElement | null)?.blur() : closeComments();
+      return;
+    }
     if (chatLayout && e.key === 'Escape' && !editing && !picked && mode !== Mode.Navigate) {
       e.preventDefault();
       chooseTool(Mode.Navigate);
@@ -7306,6 +7321,10 @@ import { canvasSurface } from './canvas-surface';
       <PhoneBoardItem item={chatItem} onwrite={(content) => writeContent(boardId, chatItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [chatItem.id])} onremove={() => removeItems(boardId, [chatItem.id])} onclose={() => (boards.selected = [])} />
     </div>
   {/if}
+{/snippet}
+
+{#snippet commentsList()}
+  <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
 {/snippet}
 
 {#snippet changesTab()}
@@ -7693,7 +7712,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatColumn()}
-  <ChatColumn sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} />{/snippet}
@@ -7882,7 +7901,7 @@ import { canvasSurface } from './canvas-surface';
       <ComponentsList onimport={openFigma} rows={projectComponents} listing={componentsListing} closed={componentFoldersClosed} onfolders={(closed) => ((componentFoldersClosed = closed), savePrefs())} onopen={openComponent} oninsert={picked ? (row) => toHost({ kind: ToHost.ComponentInsert, file: row.file, name: row.name, at: sourceText(picked!.source), place: AddPlace.After }) : undefined} onboard={(row) => putOnBoard({ file: row.file, name: row.name })} oncompare={barCompare.kind === BarCompare.Hidden ? undefined : compareComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Comments} class="scroll-tab">
-      <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+      {@render commentsList()}
     </Tabs.Content>
     </Tabs.Root>
     {/if}

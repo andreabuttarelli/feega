@@ -71,6 +71,8 @@
     roundSummary = '';
   }
 
+  const focusOnMount = (node: HTMLElement) => node.focus();
+
   function submitOnEnter(e: KeyboardEvent, run: () => void) {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
@@ -99,8 +101,7 @@
     {#if composing && (page || picked)}
       <div class="composer" data-testid="comment-composer">
         <span class="target">{#if page}Page {page.route}{:else if picked}&lt;{picked.tag}&gt; {picked.source.file.split('/').pop()}:{picked.source.line}{/if}</span>
-        <!-- svelte-ignore a11y_autofocus -->
-        <textarea bind:value={text} rows="3" placeholder="Leave a comment" aria-label="Comment" data-testid="comment-input" autofocus onkeydown={(e) => submitOnEnter(e, send)}></textarea>
+        <textarea use:focusOnMount bind:value={text} rows="3" placeholder="Leave a comment" aria-label="Comment" data-testid="comment-input" onkeydown={(e) => submitOnEnter(e, send)}></textarea>
         <div class="actions">
           <button type="button" class="link" onclick={oncancel}>Cancel</button>
           <button type="button" class="send" data-testid="comment-send" disabled={!text.trim()} onclick={send}>Comment</button>
@@ -125,7 +126,7 @@
             <button type="button" class="send" data-testid="comment-resolve-confirm" onclick={() => resolve(thread.root.id)}>Resolve</button>
           </div>
         {:else if replyingTo === thread.root.id}
-          <textarea bind:value={replyText} rows="2" placeholder="Reply" aria-label="Reply" data-testid="reply-input" onkeydown={(e) => submitOnEnter(e, () => reply(thread.root))}></textarea>
+          <textarea use:focusOnMount bind:value={replyText} rows="2" placeholder="Reply" aria-label="Reply" data-testid="reply-input" onkeydown={(e) => submitOnEnter(e, () => reply(thread.root))}></textarea>
           <div class="actions">
             <button type="button" class="link" onclick={() => (replyingTo = null)}>Cancel</button>
             <button type="button" class="send" data-testid="reply-send" disabled={!replyText.trim()} onclick={() => reply(thread.root)}>Reply</button>

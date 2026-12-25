@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { CloudComment } from '../src/host/cloud-api.ts';
+import type { CommentsCloud } from '../src/host/comments.ts';
+
+process.env.LAYOUT_CHAT = '1';
+process.env.DSF ??= '2';
+process.env.CHROME_ARGS ??= '--force-device-scale-factor=2';
+process.env.PANEL_PORT ??= '6151';
+process.env.FEEGA_HOME = mkdtempSync(join(tmpdir(), 'parity-home-'));
+
+const SHOTS = process.env.SHOTS_DIR ?? mkdtempSync(join(tmpdir(), 'parity-shots-'));
+const ONLY = process.env.ONLY ?? '';
+const SETTLE_MS = 700;
+const START_MS = 60_000;
+const STEP_MS = 8000;
+const WIDE = { width: 1440, height: 900 };
+const SMALL = { width: 1024, height: 700 };
+mkdirSync(SHOTS, { recursive: true });
+
+const root = mkdtempSync(join(tmpdir(), 'parity-app-'));
+cpSync(fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url)), root, { recursive: true });
+symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(root, 'node_modules'));
+writeFileSync(join(root, '.gitignore'), 'node_modules\n.svelte-kit\n.feega\nvite.config.js.timestamp-*\n');
+const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+git('init', '-q', '-b', 'main');
+git('config', 'user.name', 'Ada');
+git('config', 'user.email', 'ada@example.com');
+git('add', '-A');
+git('commit', '-q', '-m', 'Site');
+git('branch', 'feat/pricing');
+
+const stored: CloudComment[] = [];
+const cloud: CommentsCloud = {
+  sessionId: () => 's1',
+  api: {
+    comments: async () => [...stored],
+    revisions: async () => ({ status: 'open', revisions: [] }),
+    addComment: async (id: string, draft: Partial<CloudComment>) => {
+      const made = { id: `c${stored.length + 1}`, sessionId: id, authorId: 'u1', authorName: 'Ada', createdAt: new Date(Date.now() + stored.length * 1000).toISOString(), resolvedAt: null, resolvedBy: null, ...draft, parentId: draft.parentId ?? null } as CloudComment;
+      stored.push(made);
+      return made;
+    },
+    resolve: async (_id: string, commentId: string) => {
+      const found = stored.find((one) => one.id === commentId)!;
+      found.resolvedAt = new Date().toISOString();
+      return found;
+    }
+  }
+} as unknown as CommentsCloud;
+
+const { openPanel, DARK } = await import('./harness.mts');
+const panel = await openPanel(root, DARK, cloud);
+const { page } = panel;
+page.setDefaultTimeout(STEP_MS);
+page.on('pageerror', (error) => console.log('pageerror', error.message.slice(0, 200)));
+await page.setViewportSize(WIDE);
+const settle = (ms = SETTLE_MS) => page.waitForTimeout(ms);
+const at = (id: string) => page.locator(`[data-testid=${id}]`).first();
+const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
+const failures: string[] = [];
+
+async function check(name: string, run: () => Promise<void>) {
+  if (!name.startsWith(ONLY)) {
+    return;
+  }
+  try {
+    await run();
+    console.log('ok', name);
+  } catch (error) {
+    failures.push(name);
+    console.log('FAIL', name, (error as Error).message.replace(/\s+/g, ' ').slice(0, 600));
+    await shot(`fail-${name.replace(/\W+/g, '-')}`);
+  }
+}
+
+await page.locator('[data-testid=canvas-frame] iframe[data-ready=true]').first().waitFor({ state: 'attached', timeout: START_MS });
+await settle();
+
+async function pickTitle() {
+  await at('pill-edit').click();
+  await settle();
+  const frame = page.locator('[data-testid=canvas-frame] iframe').first();
+  const box = (await frame.boundingBox())!;
+  const title = await frame.contentFrame().locator('h1').first().evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: innerWidth };
+  });
+  const scale = box.width / title.width;
+  await page.mouse.click(box.x + title.x * scale, box.y + title.y * scale);
+  await at('phone-element').waitFor();
+  await settle();
+}
+
+await check('comments: the pill opens the list, writes, replies and resolves', async () => {
+  await page.evaluate(() => window.postMessage({ kind: 'share', state: 'live', available: true, name: 'Ada', visibility: 'link', orgSharing: false, teamUrl: '', url: 'https://x.test/s1', visitors: [], notice: false }, '*'));
+  await at('pill-comments').click();
+  await at('comments-empty').waitFor();
+  await shot('comments-1-empty');
+  await page.keyboard.press('Escape');
+  await at('face-comments').waitFor({ state: 'detached' });
+
+  await pickTitle();
+  await at('pill-comments').click();
+  await page.keyboard.type('Tighter line height here');
+  await shot('comments-2-write');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await at('comment-thread').waitFor();
+  assert.equal(stored.length, 1);
+
+  await at('comment-reply').click();
+  await at('reply-input').fill('Agreed, 1.5 works');
+  await at('reply-send').click();
+  await page.locator('.reply').first().waitFor();
+  await page.setViewportSize(SMALL);
+  await settle();
+  await shot('comments-3-reply-1024');
+  await at('comment-resolve').click();
+  await at('comment-resolve-confirm').click();
+  await at('comments-empty').waitFor();
+  await at('comments-resolved-toggle').click();
+  await at('comment-thread').waitFor();
+  await shot('comments-4-resolved-1024');
+  await at('comments-close').click();
+  await at('phone-element').waitFor();
+  await page.setViewportSize(WIDE);
+  await page.keyboard.press('Escape');
+  await at('ai-thread').waitFor();
+});
+
+await panel.close();
+process.exit(failures.length ? 1 : 0);

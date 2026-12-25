@@ -6,6 +6,7 @@ import type { HomeChat } from './home/home-chat';
 import ChatFace from './ChatFace.svelte';
 import ChangesTab from './ChangesTab.svelte';
 import ControlsFace from './ControlsFace.svelte';
+import CommentsFace from './CommentsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
 import FlowMapTab from './FlowMapTab.svelte';
 import DesignsTab from './DesignsTab.svelte';
@@ -24,6 +25,7 @@ import Workflow from '@lucide/svelte/icons/workflow';
 
 export enum Face {
   Chat = 'chat',
+  Comments = 'comments',
   Controls = 'controls',
   Swipes = 'swipes',
   FirstRun = 'first run'
@@ -33,11 +35,14 @@ export type FaceProps = {
   def: AgentDef;
   store: ChatState | null;
   controls?: Snippet<[Snippet]>;
+  comments?: Snippet;
+  oncloseface?: () => void;
   shared: { home?: HomeChat } & Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
 };
 
 export const FACES: Record<Face, Component<FaceProps>> = {
   [Face.Chat]: ChatFace,
+  [Face.Comments]: CommentsFace,
   [Face.Controls]: ControlsFace,
   [Face.Swipes]: SwipesFace,
   [Face.FirstRun]: FirstRunFace
