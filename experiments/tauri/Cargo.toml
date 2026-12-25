@@ -1,0 +1,14 @@
+[package]
+name = "feega-tauri-experiment"
+version = "0.0.1"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = "=2.7.2"
+
+[dependencies]
+tauri = "=2.12.3"
+
+[profile.release]
+opt-level = "s"
+strip = true
