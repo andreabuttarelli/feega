@@ -132,7 +132,7 @@
     top: 12px;
     right: 12px;
     bottom: 12px;
-    z-index: 1;
+    z-index: 30;
     border-radius: 16px;
     background: #0b0b0b;
     transform: none !important;

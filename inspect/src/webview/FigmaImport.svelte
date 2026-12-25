@@ -324,7 +324,7 @@
   .view {
     position: fixed;
     inset: 0;
-    z-index: 70;
+    z-index: 101;
     display: flex;
     justify-content: center;
     background: var(--ui-panel);
