@@ -1,4 +1,4 @@
-import { offsetOf, openTagEnd, type LiveAt } from './class-patch';
+import { lineCol, offsetOf, openTagEnd, type LiveAt } from './class-patch';
 import type { ReadFile } from './files';
 import type { TextWritten } from './literal-text';
 import { UNTRACKED_ELEMENT } from './refusal';
@@ -110,5 +110,6 @@ export async function moveNode(read: ReadFile, from: LiveAt, to: LiveAt, place: 
   const anchor = lineSpan(source, target);
   const insertAt = shift(place === Place.Before ? anchor.start : anchor.end);
   const after = without.slice(0, insertAt) + piece + without.slice(insertAt);
-  return { ok: true, change: { path: from.file, before: source, after } };
+  const selected = { file: from.file, ...lineCol(after, insertAt + moving.start - cut.start) };
+  return { ok: true, change: { path: from.file, before: source, after }, selected };
 }
