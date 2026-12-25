@@ -6315,7 +6315,6 @@ import { canvasSurface } from './canvas-surface';
 
   let rootPick = RootPick.Idle;
   let focusFrom: string | null = null;
-  const focusUp = $derived(shown === ViewKind.Focus && sideTab === SideTab.Page);
 
   function askFocusRoot() {
     if (rootPick !== RootPick.Entering) {
@@ -6326,12 +6325,13 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function pickFocusRoot() {
-    if (rootPick !== RootPick.Mounted || !layers.length) {
+    const root = layers[0]?.source;
+    if (rootPick !== RootPick.Mounted || !root) {
       return;
     }
     rootPick = RootPick.Idle;
     mode !== Mode.Design && chooseTool(Mode.Design);
-    void select(layers[0].source);
+    void select(root);
   }
 
   function holdFocusTab() {
@@ -6429,6 +6429,7 @@ import { canvasSurface } from './canvas-surface';
     address = shownRoute;
   });
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
+  const focusUp = $derived(shown === ViewKind.Focus && sideTab === SideTab.Page);
   const boardUp = $derived(boardUpAt(editorMode, boardOf(boards.open) ? boards.open : null));
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
