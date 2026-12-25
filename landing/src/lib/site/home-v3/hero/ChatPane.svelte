@@ -1,5 +1,6 @@
 <script lang="ts">
-  import AiPanel from '../../../../../../inspect/src/webview/AiPanel.svelte';
+  import type { Snippet } from 'svelte';
+  import ChatColumn from '../../../../../../inspect/src/webview/ChatColumn.svelte';
   import { ai, chatState } from '../../../../../../inspect/src/webview/ai-state.svelte';
   import { AiState } from '../../../../../../inspect/src/messages';
   import { chatDetail } from '../../../../../../inspect/src/webview/chat-detail.svelte';
@@ -8,12 +9,13 @@
   import { AGENT, isWorking, itemsAt } from './demo';
   import type { Frame } from './timeline';
 
-  let { frame }: { frame: Frame } = $props();
+  let { frame, project, branch }: { frame: Frame; project: string; branch: Snippet } = $props();
 
   const store = chatState();
   const PROVIDER = 'gemini' as AcpId;
 
   ai.agents = [{ id: PROVIDER, label: 'your agent', installed: true, install: '', adapter: true }];
+  ai.listed = true;
   store.agent = PROVIDER;
   chatDetail.level = ChatDetail.Full;
 
@@ -29,17 +31,4 @@
   });
 </script>
 
-<div class="pane" data-testid="hero-chat" inert>
-  <AiPanel {store} title={AGENT.name} seed={AGENT.slug} slug={AGENT.slug} context={null} tohost={() => undefined} capture={async () => null} />
-</div>
-
-<style>
-  .pane {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-    pointer-events: none;
-    user-select: none;
-  }
-</style>
+<ChatColumn def={AGENT} {store} {project} {branch} folders={[]} context={null} tohost={() => undefined} capture={async () => null} />
