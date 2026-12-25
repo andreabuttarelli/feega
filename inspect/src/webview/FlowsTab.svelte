@@ -2,11 +2,13 @@
   import type { Component } from 'svelte';
   import FlowJourneys from './FlowJourneys.svelte';
   import FlowMapTab from './FlowMapTab.svelte';
+  import FlowStates from './FlowStates.svelte';
   import JourneysBar from './JourneysBar.svelte';
   import { FlowsView } from './journeys';
 
   const VIEWS: { view: FlowsView; label: string; body: Component; tools?: Component }[] = [
     { view: FlowsView.Journeys, label: 'Journeys', body: FlowJourneys, tools: JourneysBar },
+    { view: FlowsView.States, label: 'Pages and states', body: FlowStates },
     { view: FlowsView.Map, label: 'Map', body: FlowMapTab }
   ];
 

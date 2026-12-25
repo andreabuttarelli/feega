@@ -5,6 +5,7 @@ import { FlowMark } from './flow-status';
 
 export enum FlowsView {
   Journeys = 'journeys',
+  States = 'states',
   Map = 'map'
 }
 
