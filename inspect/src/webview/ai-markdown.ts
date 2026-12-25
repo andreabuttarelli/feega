@@ -1,9 +1,13 @@
+import { FOLD_LINES, langOf } from './code-lang';
 import { FileKind, fileKindOf } from '../file-kind';
 import { fileChip } from './file-chip';
-import { CHAT_LINK, linkChip } from './chat-links';
+import { CHAT_LINK, linkChip, refChip } from './chat-links';
+import { codeToken, proseTokens, safeToken, type RefFact } from '../git-ref';
 import { codeRef, linkRef, proseRefs, type FileRef } from './file-ref';
 
 export type FileLookup = (path: string) => string | null | undefined;
+
+export type RefLookup = (token: string) => RefFact | null | undefined;
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const FENCE_OPEN = /^```/;
@@ -21,6 +25,7 @@ const MAX_HEADING = 6;
 const FILE_LINK = /(!?)\[([^\]]*)\]\(([^\s)]+)\)/g;
 const CODE_SPAN = /`([^`]+)`/g;
 const CODE_SLOT = /\u0000(\d+)\u0000/g;
+const PROTECTED = /\[[^\]]*\]\([^)\s]*\)|https?:\/\/[^\s)]+|\u0000\d+\u0000/g;
 
 enum Align {
   Left = 'left',
@@ -40,6 +45,42 @@ const media = (_: string, alt: string, url: string): string => {
 };
 
 let files: FileLookup | undefined;
+let refs: RefLookup | undefined;
+
+const refChipOf = (token: string | null): string | null => {
+  const fact = token !== null && safeToken(token) !== null ? refs?.(token) : null;
+
+  return token !== null && fact ? refChip(token, fact) : null;
+};
+
+const refsIn = (text: string, slot: (html: string) => string): string => {
+  let out = '';
+  let at = 0;
+  for (const { token, start, end } of proseTokens(text)) {
+    const chip = refChipOf(token);
+    if (!chip) {
+      continue;
+    }
+    out += text.slice(at, start) + slot(chip);
+    at = end;
+  }
+
+  return out + text.slice(at);
+};
+
+const refsProsed = (text: string, slot: (html: string) => string): string => {
+  if (!refs) {
+    return text;
+  }
+  let out = '';
+  let at = 0;
+  for (const kept of text.matchAll(PROTECTED)) {
+    out += refsIn(text.slice(at, kept.index), slot) + kept[0];
+    at = kept.index! + kept[0].length;
+  }
+
+  return out + refsIn(text.slice(at), slot);
+};
 
 const chipOf = (ref: FileRef | null): string | null => {
   const resolved = ref && files?.(ref.path);
@@ -76,13 +117,13 @@ const prosed = (text: string, slot: (html: string) => string): string => {
 const inline = (text: string): string => {
   const slots: string[] = [];
   const slot = (html: string): string => `\u0000${slots.push(html) - 1}\u0000`;
-  const spaced = escaped(text).replace(CODE_SPAN, (_, code: string) => slot(chipOf(codeRef(code)) ?? `<code>${code}</code>`));
+  const spaced = escaped(text).replace(CODE_SPAN, (_, code: string) => slot(chipOf(codeRef(code)) ?? refChipOf(codeToken(code)) ?? `<code>${code}</code>`));
   const boarded = spaced.replace(CHAT_LINK, (whole, label: string, kind: string, path: string) => {
     const chip = linkChip(label, kind, path);
 
     return chip ? slot(chip) : whole;
   });
-  const withFiles = prosed(fileLinked(boarded, slot), slot);
+  const withFiles = refsProsed(prosed(fileLinked(boarded, slot), slot), slot);
 
   return withFiles
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
@@ -90,6 +131,16 @@ const inline = (text: string): string => {
     .replace(MEDIA, media)
     .replace(LINK, '<a href="$2" target="_blank" rel="noreferrer noopener">$1</a>')
     .replace(CODE_SLOT, (_, at: string) => slots[Number(at)]);
+};
+
+const plain = (text: string): string => {
+  const held = refs;
+  refs = undefined;
+  try {
+    return inline(text);
+  } finally {
+    refs = held;
+  }
 };
 
 const cellsOf = (line: string): string[] => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
@@ -123,7 +174,25 @@ const table = (lines: string[]): string => {
   return `<div class="table-wrap"><table><thead>${row('th', head)}</thead><tbody>${rows.map((line) => row('td', line)).join('')}</tbody></table></div>`;
 };
 
-const code = (lines: string[]): string => `<div class="code"><button type="button" class="copy" data-copy>Copy</button><pre><code>${escaped(lines.join('\n'))}</code></pre></div>`;
+const code = (lines: string[], fenceInfo: string, closed: boolean): string => {
+  const lang = langOf(fenceInfo);
+  const attributes = [lang ? ` data-lang="${lang}"` : '', closed ? '' : ' data-open', lines.length > FOLD_LINES ? ' data-folded' : ''].join('');
+  const name = lang ? `<span class="lang">${lang}</span>` : '';
+  const unfold = lines.length > FOLD_LINES ? `<button type="button" class="fold" data-fold>Show all ${lines.length} lines</button>` : '';
+
+  return `<div class="code"${attributes}>${name}<button type="button" class="copy" data-copy>Copy</button><pre><code>${escaped(lines.join('\n'))}</code></pre>${unfold}</div>`;
+};
+
+const fenced = (lines: string[], at: number): { html: string; next: number } => {
+  const body: string[] = [];
+  let next = at + 1;
+  while (next < lines.length && !FENCE_OPEN.test(lines[next])) {
+    body.push(lines[next++]);
+  }
+  const closed = next < lines.length;
+
+  return { html: code(body, lines[at].replace(FENCE_OPEN, ''), closed), next: next + 1 };
+};
 
 const startsBlock = (lines: string[], at: number): boolean => {
   const line = lines[at];
@@ -150,17 +219,13 @@ const blocks = (lines: string[]): string => {
     if (!line.trim()) {
       at++;
     } else if (FENCE_OPEN.test(line)) {
-      const body: string[] = [];
-      at++;
-      while (at < lines.length && !FENCE_OPEN.test(lines[at])) {
-        body.push(lines[at++]);
-      }
-      at++;
-      out.push(code(body));
+      const block = fenced(lines, at);
+      out.push(block.html);
+      at = block.next;
     } else if (HEADING.test(line)) {
       const [, marks, text] = line.match(HEADING)!;
       const level = Math.min(marks.length + HEADING_SHIFT, MAX_HEADING);
-      out.push(`<h${level}>${inline(text)}</h${level}>`);
+      out.push(`<h${level}>${plain(text)}</h${level}>`);
       at++;
     } else if (RULE.test(line)) {
       out.push('<hr>');
@@ -199,12 +264,14 @@ const blocks = (lines: string[]): string => {
   return out.join('');
 };
 
-export const markdown = (text: string, lookup?: FileLookup): string => {
+export const markdown = (text: string, lookup?: FileLookup, known?: RefLookup): string => {
   files = lookup;
+  refs = known;
   try {
     return blocks(text.split('\n'));
   } finally {
     files = undefined;
+    refs = undefined;
   }
 };
 
@@ -230,14 +297,63 @@ const splitBlocks = (lines: string[]): { finished: string[][]; live: string[] } 
 
 export type MarkdownParts = { stable: string[]; tail: string };
 
-export const markdownParts = (text: string, lookup?: FileLookup): MarkdownParts => {
+export const markdownParts = (text: string, lookup?: FileLookup, known?: RefLookup): MarkdownParts => {
   files = lookup;
+  refs = known;
   try {
     const { finished, live } = splitBlocks(text.split('\n'));
 
     return { stable: finished.map(blocks), tail: blocks(live) };
   } finally {
     files = undefined;
+    refs = undefined;
+  }
+};
+
+const userProse = (text: string): string => {
+  const slots: string[] = [];
+  const slot = (html: string): string => `\u0000${slots.push(html) - 1}\u0000`;
+  const spaced = escaped(text).replace(CODE_SPAN, (whole, code: string) => {
+    const chip = refChipOf(codeToken(code));
+
+    return chip ? slot(chip) : whole;
+  });
+
+  return refsProsed(spaced, slot).replace(CODE_SLOT, (_, at: string) => slots[Number(at)]);
+};
+
+const userBlocks = (text: string): string => {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let prose: string[] = [];
+  let at = 0;
+  const flush = () => {
+    if (prose.length) {
+      out.push(userProse(prose.join('\n')));
+    }
+    prose = [];
+  };
+  while (at < lines.length) {
+    if (!FENCE_OPEN.test(lines[at])) {
+      prose.push(lines[at++]);
+      continue;
+    }
+    flush();
+    const block = fenced(lines, at);
+    out.push(block.html);
+    at = block.next;
+  }
+  flush();
+
+  return out.join('');
+};
+
+export const userHtml = (text: string, known?: RefLookup): string => {
+  refs = known;
+  try {
+    return userBlocks(text);
+  } finally {
+    refs = undefined;
   }
 };
 

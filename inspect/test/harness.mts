@@ -14,6 +14,8 @@ import { listVariants } from '../../packages/source-map/src/variants-store.ts';
 import { flowsHost } from '../src/host/flows-host.ts';
 import { flowMapHost } from '../src/host/flow-map-host.ts';
 import { browserTargets, externalShot } from '../src/host/external-shot.ts';
+import { previews as treePreviews } from '../src/host/parallel/previews.ts';
+import { portAllocator } from '../src/host/parallel/ports.ts';
 import { bundledLauncher } from '../src/host/bundled-launcher.ts';
 import { replayVia } from '../src/host/flow-agent.ts';
 import { viewAsker } from '../src/host/view-ask.ts';
@@ -106,6 +108,9 @@ import { agentRuns } from '../src/host/agent-runs/runs.ts';
 import { agentEntry } from '../src/host/agent-runs/entry.ts';
 import { RunStatus } from '../src/host/agent-runs/run-view.ts';
 import { gitWorktrees } from '../src/host/agent-runs/git-worktrees.ts';
+import { gitRefs } from '../src/host/git-refs/git-refs.ts';
+import { treesHost } from '../src/host/parallel/trees-host.ts';
+import { runnerOf } from '../src/host/git-runner.ts';
 import { WorktreeKind } from '../src/host/agent-runs/worktrees.ts';
 import { editDestination, type Saved as SavedDestination } from '../src/host/edit-destination/controller.ts';
 import { EditDestination, type EditEnding } from '../src/host/edit-destination/destination.ts';
@@ -161,7 +166,7 @@ export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => 
 
 export type PhoneScreen = { width: number; height: number; engine?: 'chromium' | 'webkit' };
 
-export type PanelOptions = { phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { livePreviews?: boolean; phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -230,6 +235,26 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
   });
   const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
+  const refsHere = gitRefs({ root: () => appRoot, git: runnerOf('git'), gh: runnerOf('gh'), now: Date.now });
+  const gitHere = async (args: string[]) => {
+    const done = await runnerOf('git').run(appRoot, args);
+
+    return { code: done.code, out: done.out.toString('utf8'), err: done.err };
+  };
+  const livePreviews = () => {
+    const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
+
+    return treePreviews({
+      ports: portAllocator({ first: 47900, count: 20, free: async () => true }),
+      post: (list) => void deliver({ kind: ToView.TreePreview, previews: list }),
+      start: async (dir, port) => {
+        const started = await startDev(dir, launcher, hooks, '', Attach.Never, null, port);
+
+        return 'refused' in started ? { reason: String(started.refused) } : { url: started.url, stop: started.stop };
+      }
+    });
+  };
+  const treesHere = treesHost({ git: gitHere, gh: null, here: () => appRoot, chats: () => [], runs: () => [], post: (message) => void deliver(message), task: async () => ({ outcome: 'failed', text: 'no' }) as never, open: async () => undefined, forgotten: async () => undefined, previews: (options.livePreviews ? livePreviews() : { ensure: async () => undefined, release: () => undefined }) as never, peeks: gitWorktrees(appRoot) });
   const profileServer = { signedIn: false, answers: null as AnswerInput | null, skipped: false, sent: [] as AnswerInput[], usage: [] as string[] };
   const profileStore = memoryProfileStore();
   const profileView = (): ProfileView => ({ pending: !profileServer.answers && !profileServer.skipped, answered: profileServer.answers !== null, ask: false, orgId: 'org1', canInvite: true, roles: ['developer'], start: startFor(null), max: 5 });
@@ -786,6 +811,26 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AgentRunReject) {
       await runs?.reject(m.id as string);
+    }
+    if (m.kind === ToHost.GitRefs) {
+      reply({ kind: ToView.GitRefs, found: await refsHere.lookup((m as unknown as { tokens: string[] }).tokens) });
+    }
+    if (m.kind === ToHost.GitRefCard) {
+      const token = (m as unknown as { token: string }).token;
+      reply({ kind: ToView.GitRefCard, token, card: await refsHere.card(token) });
+    }
+    if (m.kind === ToHost.GitRefSee) {
+      const asked = m as unknown as { token: string; confirmed: boolean };
+      reply({ kind: ToView.GitRefSee, see: await refsHere.see(asked.token, asked.confirmed) });
+    }
+    if (m.kind === ToHost.Trees) {
+      await treesHere.show();
+    }
+    if (m.kind === ToHost.TreeCompare && options.livePreviews) {
+      treesHere.compare((m as unknown as { paths: string[] }).paths);
+    }
+    if (m.kind === ToHost.TreePeek) {
+      await treesHere.peek((m as unknown as { branch: string }).branch);
     }
     if (m.kind === ToHost.FileRefs) {
       const paths = (m as unknown as { paths: string[] }).paths;
