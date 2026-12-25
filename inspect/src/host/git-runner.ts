@@ -12,7 +12,7 @@ export type Run = { code: number; out: Buffer; err: string };
 
 export type Runner = {
   run: (cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string) => Promise<Run>;
-  must: (cwd: string, args: string[], env?: NodeJS.ProcessEnv) => Promise<Run>;
+  must: (cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string) => Promise<Run>;
   text: (cwd: string, args: string[]) => Promise<string>;
 };
 
@@ -29,8 +29,8 @@ export function runnerOf(command: string, base: NodeJS.ProcessEnv = process.env)
       }
     });
 
-  const must: Runner['must'] = async (cwd, args, env) => {
-    const done = await run(cwd, args, env);
+  const must: Runner['must'] = async (cwd, args, env, input) => {
+    const done = await run(cwd, args, env, input);
     if (done.code !== 0) {
       throw new Error(done.err.trim() || `${command} ${args.join(' ')} failed`);
     }

@@ -43,6 +43,7 @@ export const hasGit = (git: Runner, root: string) => inside(git, root);
 
 const SECRET_EXTRAS = /\.(pem|key|p12|pfx|keystore)$/i;
 const GITLINK = '160000';
+const NESTED_REPO = '/';
 
 const SAFE = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false', '-c', 'filter.lfs.clean=cat', '-c', 'filter.lfs.smudge=cat', '-c', 'filter.lfs.process=', '-c', 'filter.lfs.required=false'];
 
@@ -54,6 +55,8 @@ export const isKept = (path: string) => !isSecret(path);
 
 const names = (out: Buffer) => out.toString('utf8').split('\0').filter(Boolean);
 
+const foldersOf = (path: string) => path.split('/').slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join('/'));
+
 async function keptPaths(git: Runner, top: string): Promise<string[]> {
   const [listed, gone, staged] = await Promise.all([
     git.must(top, ['ls-files', '-z', '--full-name', '--cached', '--others', '--exclude-standard']),
@@ -63,7 +66,10 @@ async function keptPaths(git: Runner, top: string): Promise<string[]> {
   const missing = new Set(names(gone.out));
   const links = new Set(names(staged.out).filter((row) => row.startsWith(`${GITLINK} `)).map((row) => row.slice(row.indexOf('\t') + 1)));
 
-  return [...new Set(names(listed.out))].filter((path) => !missing.has(path) && !links.has(path) && isKept(path));
+  const all = [...new Set(names(listed.out))];
+  const folders = new Set(all.flatMap(foldersOf));
+
+  return all.filter((path) => !folders.has(path) && !missing.has(path) && !links.has(path) && !path.endsWith(NESTED_REPO) && isKept(path));
 }
 
 const LOCK_WORDS = /lock/i;
@@ -113,9 +119,7 @@ async function refreshed(git: Runner, top: string): Promise<string> {
       await writeFile(gone, stale.join('\0'));
       await git.must(top, safely(['rm', '--cached', '-q', '--ignore-unmatch', '--pathspec-from-file', gone, '--pathspec-file-nul']), env);
     }
-    const list = join(work, 'paths');
-    await writeFile(list, paths.join('\0'));
-    await git.must(top, safely(['add', '--force', '--pathspec-from-file', list, '--pathspec-file-nul']), env);
+    await git.must(top, safely(['update-index', '--add', '--remove', '--replace', '-z', '--stdin']), env, paths.map((path) => `${path}\0`).join(''));
 
     return (await git.must(top, safely(['write-tree']), env)).out.toString().trim();
   } finally {
