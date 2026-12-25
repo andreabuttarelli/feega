@@ -86,7 +86,7 @@ def launch(kind, work, log):
     env = {
         'PATH': os.environ['PATH'], 'FEEGA_TELEMETRY': '0', 'DO_NOT_TRACK': '1', 'FEEGA_LAYOUT': 'chat',
         'FEEGA_HOME': work / 'home', 'FEEGA_RUNS_DIR': work / 'runs',
-        'PROTO_NODE': NODE, 'PROTO_CLI': CLI, 'PROTO_PROJECT': PROJECT, 'PROTO_DATA': user,
+        'FEEGA_DESKTOP_DATA': user,
         'PROTO_USER': user, 'PROTO_PROBE': HERE / 'probe.js', 'PROTO_LOG': log, 'PROTO_SCENE': work / 'scene.js',
     }
     flags = [flag for name, value in env.items() for flag in ('--env', f'{name}={value}')]

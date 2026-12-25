@@ -1,1 +1,1 @@
-{}
+{"launch":{"identifier":"launch","description":"","local":true,"windows":["launch"],"permissions":["allow-desk-state","allow-desk-act","core:event:allow-listen"]}}

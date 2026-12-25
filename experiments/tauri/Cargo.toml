@@ -11,7 +11,14 @@ tauri = "=2.12.3"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[dev-dependencies]
+tauri = { version = "=2.12.3", features = ["test"] }
+
+[features]
+bench = []
 
 [profile.release]
 opt-level = "s"
