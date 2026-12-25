@@ -38,12 +38,12 @@ import { editorSettings, editorSettingsPath } from './editor-settings';
 import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
-import { chatLayoutOn, deskState } from './desk';
+import { chatLayoutOn, deskState, homeView } from './desk';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { cloneRepo as cloneLink } from './clone';
 import { arrivalOf } from './arrival';
 import { stageStore } from './stage-store';
-import type { HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import type { Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
 import { firstLaunchWanted } from './first-project';
@@ -225,17 +225,6 @@ app.whenReady().then(() => {
       tabs.send(tab.id, Channel.Desk, desk);
     }
   };
-
-  const homeView = (now: ReturnType<typeof state>): HomeView => ({
-    recents: now.recents.map(({ dir, name, at, exists }) => ({ dir, name, at, exists })),
-    open: now.tabs.map(({ id, name }) => ({ key: id, name })),
-    cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
-    email: now.email,
-    documents: now.documents,
-    agent: now.agent,
-    agents: now.agents,
-    moreAgents: now.moreAgents
-  });
 
   const publish = () => {
     const now = state();
