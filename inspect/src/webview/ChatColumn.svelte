@@ -15,6 +15,7 @@
 
   let { def, store, project, folders, scroll = null, logo, controls, sheet = false, ...shared }: Props = $props();
   const Face = $derived(FACES[column.face]);
+  const raised = $derived(sheet && column.face === Kind.Controls);
   let columnH = $state(0);
   let headH = $state(0);
   let pane = $state<HTMLElement | null>(null);
@@ -29,8 +30,8 @@
 <section class="chat-column" aria-label="Chat with {def.name}" data-testid="chat-column" bind:clientHeight={columnH}>
   <div class="head-slot" bind:clientHeight={headH}><ChatHeader {project} {folders} {logo} /></div>
   <SwipesOverlay {def} {store} {shared} {room} />
-  <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat && !sheet}><ChatFace {def} {store} {shared} /></div>
-  {#if column.face !== Kind.Chat && sheet}<div class="overlay" style:--head-h="{headH}px"><Face {def} {store} {shared} {controls} /></div>
+  <div class="pane" bind:this={pane} hidden={column.face !== Kind.Chat && !raised}><ChatFace {def} {store} {shared} /></div>
+  {#if raised}<div class="overlay" style:--head-h="{headH}px"><Face {def} {store} {shared} {controls} /></div>
   {:else if column.face !== Kind.Chat}<Face {def} {store} {shared} {controls} />{/if}
 </section>
 
