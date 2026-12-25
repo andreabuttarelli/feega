@@ -6776,9 +6776,14 @@ import { canvasSurface } from './canvas-surface';
     flowsContext = text;
   }
 
-  $effect(() => {
+  const whereText = $derived.by(() => {
     const facts = { [WhereField.Page]: shownRoute, [WhereField.Collection]: dataMode ? (dataAt?.id ?? null) : cmsAt.kind === CollectionKind.Entries ? cmsAt.id : cmsAt.kind, ...viewFacts.all };
-    toHost({ kind: ToHost.Where, where: viewContext(active, facts) });
+
+    return JSON.stringify(viewContext(active, facts));
+  });
+
+  $effect(() => {
+    toHost({ kind: ToHost.Where, where: JSON.parse(whereText) });
   });
 
   const shoot = (selection: boolean) => bridge.capture(selection && picked ? picked.source : null, picked?.instanceIndex);
