@@ -332,10 +332,9 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: 180px repeat(5, minmax(124px, 1fr));
+    grid-template-columns: 150px repeat(5, minmax(112px, 1fr));
     column-gap: 8px;
-    width: max-content;
-    min-width: 100%;
+    min-width: 750px;
   }
   .row {
     margin-bottom: 8px;
@@ -413,13 +412,16 @@
   }
   .add {
     position: absolute;
-    bottom: 10px;
-    left: 4px;
-    right: 4px;
-    padding: 4px;
+    bottom: 6px;
+    left: 2px;
+    right: 2px;
+    overflow: hidden;
+    padding: 2px 0;
     background: transparent;
     text-decoration: underline;
-    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
   }
   .wait {
     color: var(--soft);
