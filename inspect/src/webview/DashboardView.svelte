@@ -156,6 +156,7 @@
   }
 
   const isNumeric = (rows: Row[], column: string) => rows.length > 0 && rows.every((row) => typeof row[column] === 'number');
+  const holdsNumbers = (rows: Row[], column: string) => rows.some((row) => typeof row[column] === 'number') && rows.every((row) => row[column] === null || typeof row[column] === 'number');
   const numberOf = (value: number | null) => (value === null ? NO_VALUE : Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
   const deltaOf = (delta: number) => `${delta > 0 ? '+' : ''}${delta}%`;
   const entries = $derived(result.blocks.map((block, index) => ({ block, index, heading: block.section && block.section !== result.blocks[index - 1]?.section ? block.section : null })));
@@ -290,7 +291,7 @@
             {#if block.rows.length}
               <div class="scrollbox"><div class="scroll" use:scrollHint>
                 <table>
-                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" class:num={isNumeric(block.rows, column)} aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions || canDelete}<th></th>{/if}</tr></thead>
+                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" class:num={isNumeric(block.rows, column)} data-numeric={(!block.display?.[column]?.align && holdsNumbers(block.rows, column)) || undefined} aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions || canDelete}<th></th>{/if}</tr></thead>
                   <tbody>
                     {#each matchingRows(sortedRows(block.rows, sorting[index] ?? null), block.columns, searching[index] ?? '') as row, i (i)}
                       {@const at = block.rows.indexOf(row)}
