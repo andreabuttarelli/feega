@@ -206,7 +206,7 @@
     display: grid;
     flex: 1 1 0;
     grid-template-columns: var(--cl-chat) minmax(0, 1fr);
-    grid-template-rows: calc(var(--sh-h52) + 8px) minmax(0, 1fr);
+    grid-template-rows: calc(var(--sh-h32) + 2 * var(--sh-gap)) minmax(0, 1fr);
     min-width: 0;
     height: 100%;
     overflow: hidden;

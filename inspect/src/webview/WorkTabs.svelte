@@ -567,7 +567,7 @@
   .menu {
     position: absolute;
     z-index: 60;
-    top: 46px;
+    top: calc(var(--sh-h32) + var(--sh-gap));
     left: 0;
     margin: 0;
     gap: 0;
