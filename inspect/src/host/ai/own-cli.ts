@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { promisify } from 'node:util';
 import { atLeast, parseVersion } from './versions';
 
 const VERSION_TIMEOUT_MS = 5_000;
@@ -41,32 +42,55 @@ const printedBy = (path: string): string | null => {
 
 const cache = new Map<string, OwnCli | null>();
 
-const probe = (path: string): OwnCli | null => {
+const stampOf = (path: string): string => {
   const { mtimeMs, size } = statSync(path);
-  const stamp = `${path}:${mtimeMs}:${size}`;
-  if (cache.has(stamp)) {
-    return cache.get(stamp) ?? null;
-  }
-  const printed = printedBy(path);
+
+  return `${path}:${mtimeMs}:${size}`;
+};
+
+const remember = (path: string, printed: string | null): OwnCli | null => {
   const version = printed === null ? null : parseVersion(printed);
   const found: OwnCli | null = version ? { path, version: version.join('.') } : null;
-  cache.set(stamp, found);
+  cache.set(stampOf(path), found);
 
   return found;
 };
 
-export const findOwnCli = (spec: OwnCliSpec, dirs: string[]): OwnCli | null => {
+const probe = (path: string): OwnCli | null => {
+  const stamp = stampOf(path);
+
+  return cache.has(stamp) ? (cache.get(stamp) ?? null) : remember(path, printedBy(path));
+};
+
+const located = (spec: OwnCliSpec, dirs: string[]): string | null => {
   const extensions = process.platform === 'win32' ? WINDOWS_EXTENSIONS : [''];
   for (const dir of dirs) {
     for (const extension of extensions) {
       const candidate = join(dir, spec.binary + extension);
       if (existsSync(candidate)) {
-        return probe(realpathSync(candidate));
+        return realpathSync(candidate);
       }
     }
   }
 
   return null;
+};
+
+export const findOwnCli = (spec: OwnCliSpec, dirs: string[]): OwnCli | null => {
+  const path = located(spec, dirs);
+
+  return path === null ? null : probe(path);
+};
+
+export const primeOwnCli = async (spec: OwnCliSpec, dirs: string[]): Promise<void> => {
+  const path = located(spec, dirs);
+  if (path === null || cache.has(stampOf(path))) {
+    return;
+  }
+  const printed = await promisify(execFile)(path, ['--version'], { timeout: VERSION_TIMEOUT_MS }).then(({ stdout }) => stdout, () => null);
+  if (printed !== null) {
+    remember(path, printed);
+  }
 };
 
 export const pathDirs = (path: string | undefined): string[] => (path ?? '').split(delimiter).filter(Boolean);
