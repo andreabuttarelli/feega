@@ -220,6 +220,20 @@ const handlers = {
     }
     return 'end_turn';
   },
+  cwd: async (cx) => {
+    await cx.client.notify(methods.client.session.update, chunk(cwd));
+    return 'end_turn';
+  },
+  titled: async (cx, path) => {
+    process.env.FAKE_STARTED_FILE && writeFileSync(process.env.FAKE_STARTED_FILE, String(Date.now()));
+    await announce(cx, 'disk-1', path);
+    put(join(process.cwd(), path));
+    await finish(cx, 'disk-1');
+    for (const piece of ['Made the heading bigger.\n\n<!-- fee', 'ga-title: Bigger heading | The ', 'heading is larger now. -->']) {
+      await cx.client.notify(methods.client.session.update, chunk(piece));
+    }
+    return 'end_turn';
+  },
   disk: onDisk(put),
   diskRemove: onDisk((full) => rmSync(full)),
   mixed: async (cx, path) => {
@@ -353,6 +367,7 @@ const STEERS = process.argv.includes('steering');
 const REFUSES_STEER = process.argv.includes('refuse-steer');
 let running = 0;
 let mcpServers = [];
+let cwd = '';
 let directories = [];
 const NEEDS_LOGIN = process.argv.includes('login');
 const AUTH_REQUIRED = -32000;
@@ -411,6 +426,7 @@ const app = agent({ name: 'fake' })
     if (!signedIn) {
       throw new RequestError(AUTH_REQUIRED, 'Authentication required');
     }
+    cwd = cx.params.cwd;
     mcpServers = cx.params.mcpServers;
     directories = cx.params.additionalDirectories ?? [];
     if (SESSION_MODELS) {
