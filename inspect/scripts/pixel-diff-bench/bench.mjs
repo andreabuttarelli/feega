@@ -19,8 +19,9 @@ const common = { bundle: true, format: 'iife', target: 'es2022', logLevel: 'erro
 await build({ ...common, entryPoints: [join(here, '../../src/webview/pixel-diff.worker.ts')], outfile: join(out, 'worker.js') });
 await build({ ...common, minify: true, entryPoints: [join(here, '../../src/webview/pixel-diff.worker.ts')], outfile: join(out, 'worker.min.js') });
 await build({ ...common, entryPoints: [join(here, 'reference-worker.ts')], outfile: join(out, 'reference-worker.js') });
+await build({ ...common, entryPoints: [join(here, 'words-worker.ts')], outfile: join(out, 'words-worker.js') });
 const wasmDir = process.env.WASM_DIR ?? join(here, 'rust/target/wasm');
-const wasmFiles = { rust: 'rust.wasm', 'rust-simd': 'rust-simd.wasm', ...(existsSync(join(wasmDir, 'blood.wasm')) ? { blood: 'blood.wasm' } : {}) };
+const wasmFiles = { rust: 'rust.wasm', 'rust-simd': 'rust-simd.wasm', ...Object.fromEntries(['blood-scalar', 'blood-simd'].filter((key) => existsSync(join(wasmDir, `${key}.wasm`))).map((key) => [key, `${key}.wasm`])) };
 const wasmWorkers = {};
 const sizes = {};
 for (const [key, file] of Object.entries(wasmFiles)) {
@@ -37,6 +38,7 @@ await build({
   outfile: join(out, 'page.js'),
   define: {
     WORKER_SOURCE: JSON.stringify(readFileSync(join(out, 'worker.js'), 'utf8')),
+    WORDS_WORKER_SOURCE: JSON.stringify(readFileSync(join(out, 'words-worker.js'), 'utf8')),
     REFERENCE_WORKER_SOURCE: JSON.stringify(readFileSync(join(out, 'reference-worker.js'), 'utf8')),
     WASM_WORKER_SOURCES: JSON.stringify(wasmWorkers)
   }

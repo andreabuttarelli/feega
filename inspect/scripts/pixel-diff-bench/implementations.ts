@@ -1,9 +1,11 @@
 import { diffPixels, type PixelDiff, type Raster } from '../../src/webview/pixel-diff';
+import { diffPixels as wordsVersion } from './words-diff';
 import { diffPixels as firstVersion } from '../../src/webview/pixel-diff.reference';
 import { pixelDiffer, type DiffReply, type DiffWorker } from '../../src/webview/pixel-differ';
 
 declare const WORKER_SOURCE: string;
 declare const REFERENCE_WORKER_SOURCE: string;
+declare const WORDS_WORKER_SOURCE: string;
 declare const WASM_WORKER_SOURCES: Record<string, string>;
 
 export type Timing = { copyIn: number; compute: number; copyOut: number };
@@ -52,7 +54,10 @@ export const IMPLEMENTATIONS: Implementation[] = [
   { name: 'first version, worker', make: inWorker(REFERENCE_WORKER_SOURCE) },
   { name: 'typed arrays, main thread', make: onMainThread(diffPixels) },
   { name: 'typed arrays, worker', make: inWorker(WORKER_SOURCE) },
+  { name: 'typed arrays by word, main thread', make: onMainThread(wordsVersion) },
+  { name: 'typed arrays by word, worker', make: inWorker(WORDS_WORKER_SOURCE) },
   { name: 'Rust wasm, worker', make: inWorker(WASM_WORKER_SOURCES.rust) },
   { name: 'Rust wasm SIMD, worker', make: inWorker(WASM_WORKER_SOURCES['rust-simd']) },
-  ...(WASM_WORKER_SOURCES.blood ? [{ name: 'Blood wasm, worker', make: inWorker(WASM_WORKER_SOURCES.blood) }] : [])
+  ...(WASM_WORKER_SOURCES['blood-scalar'] ? [{ name: 'Blood wasm, worker', make: inWorker(WASM_WORKER_SOURCES['blood-scalar']) }] : []),
+  ...(WASM_WORKER_SOURCES['blood-simd'] ? [{ name: 'Blood wasm SIMD, worker', make: inWorker(WASM_WORKER_SOURCES['blood-simd']) }] : [])
 ];

@@ -1,0 +1,63 @@
+namespace pixel.diff;
+
+pub const TOLERANCE: u32 = 8
+pub const FADED_ALPHA: u8 = 89
+
+@inline
+fn near(a: u8, b: u8) -> bool {
+    let x: u32 = a.to_u32()
+    let y: u32 = b.to_u32()
+    let gap: u32 = if x > y { x - y } else { y - x }
+    gap <= TOLERANCE
+}
+
+@inline
+fn mark(mut out: [u8], at: u64) {
+    out[at] = 255
+    out[at + 1] = 0
+    out[at + 2] = 64
+    out[at + 3] = 255
+}
+
+@export("b_pixel_diff")
+pub fn b_pixel_diff(before: [u8], bw: u32, bh: u32, after: [u8], aw: u32, ah: u32, mut out: [u8]) -> u32 {
+    let was_w: u64 = bw.to_u64()
+    let was_h: u64 = bh.to_u64()
+    let now_w: u64 = aw.to_u64()
+    let now_h: u64 = ah.to_u64()
+    let width: u64 = if was_w > now_w { was_w } else { now_w }
+    let height: u64 = if was_h > now_h { was_h } else { now_h }
+    let shared_w: u64 = if was_w < now_w { was_w } else { now_w }
+    let shared_h: u64 = if was_h < now_h { was_h } else { now_h }
+    let changed: u32 = 0
+    let y: u64 = 0
+    while y < height {
+        let x: u64 = 0
+        while x < width {
+            let at: u64 = (y * width + x) * 4
+            if x >= shared_w || y >= shared_h {
+                mark(mut out, at)
+                changed += 1
+            } else {
+                let b: u64 = (y * was_w + x) * 4
+                let a: u64 = (y * now_w + x) * 4
+                let same: bool = near(before[b], after[a]) && near(before[b + 1], after[a + 1]) && near(before[b + 2], after[a + 2]) && near(before[b + 3], after[a + 3])
+                if same {
+                    out[at] = after[a]
+                    out[at + 1] = after[a + 1]
+                    out[at + 2] = after[a + 2]
+                    out[at + 3] = FADED_ALPHA
+                } else {
+                    mark(mut out, at)
+                    changed += 1
+                }
+            }
+            x += 1
+        }
+        y += 1
+    }
+    changed
+}
+
+@export("b_pixel_root")
+pub fn root(flag: u32) -> u32 { flag }

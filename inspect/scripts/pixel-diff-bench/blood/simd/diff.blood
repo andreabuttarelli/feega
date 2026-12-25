@@ -1,0 +1,87 @@
+namespace pixel.diff.simd;
+
+pub const TOLERANCE: u8 = 8
+pub const FADED_ALPHA: u8 = 89
+pub const LANE_PIXELS: u64 = 4
+
+@inline
+fn near(a: u8, b: u8) -> bool {
+    let x: u32 = a.to_u32()
+    let y: u32 = b.to_u32()
+    let gap: u32 = if x > y { x - y } else { y - x }
+    gap <= TOLERANCE.to_u32()
+}
+
+@inline
+fn mark(mut out: [u8], at: u64) {
+    out[at] = 255
+    out[at + 1] = 0
+    out[at + 2] = 64
+    out[at + 3] = 255
+}
+
+@inline
+fn settle(before: [u8], b: u64, after: [u8], a: u64, mut out: [u8], at: u64) -> u32 {
+    let same: bool = near(before[b], after[a]) && near(before[b + 1], after[a + 1]) && near(before[b + 2], after[a + 2]) && near(before[b + 3], after[a + 3])
+    if same {
+        out[at] = after[a]
+        out[at + 1] = after[a + 1]
+        out[at + 2] = after[a + 2]
+        out[at + 3] = FADED_ALPHA
+        0
+    } else {
+        mark(mut out, at)
+        1
+    }
+}
+
+@export("b_pixel_diff")
+pub fn b_pixel_diff(before: [u8], bw: u32, bh: u32, after: [u8], aw: u32, ah: u32, mut out: [u8]) -> u32 {
+    let was_w: u64 = bw.to_u64()
+    let was_h: u64 = bh.to_u64()
+    let now_w: u64 = aw.to_u64()
+    let now_h: u64 = ah.to_u64()
+    let width: u64 = if was_w > now_w { was_w } else { now_w }
+    let height: u64 = if was_h > now_h { was_h } else { now_h }
+    let shared_w: u64 = if was_w < now_w { was_w } else { now_w }
+    let shared_h: u64 = if was_h < now_h { was_h } else { now_h }
+    let limit = std.simd.u8x16.splat(TOLERANCE)
+    let changed: u32 = 0
+    let y: u64 = 0
+    while y < height {
+        let x: u64 = 0
+        while x < width {
+            let at: u64 = (y * width + x) * 4
+            if x >= shared_w || y >= shared_h {
+                mark(mut out, at)
+                changed += 1
+                x += 1
+                continue
+            }
+            let b: u64 = (y * was_w + x) * 4
+            let a: u64 = (y * now_w + x) * 4
+            if x + LANE_PIXELS <= shared_w {
+                let was = std.simd.u8x16.load_slice(before, b)
+                let now = std.simd.u8x16.load_slice(after, a)
+                let gap = std.simd.u8x16.max(std.simd.u8x16.sat_sub(was, now), std.simd.u8x16.sat_sub(now, was))
+                let far: u32 = (gap > limit).bitmask()
+                if far == 0 {
+                    std.simd.u8x16.store_slice(now, mut out, at)
+                    out[at + 3] = FADED_ALPHA
+                    out[at + 7] = FADED_ALPHA
+                    out[at + 11] = FADED_ALPHA
+                    out[at + 15] = FADED_ALPHA
+                    x += LANE_PIXELS
+                    continue
+                }
+            }
+            changed += settle(before, b, after, a, mut out, at)
+            x += 1
+        }
+        y += 1
+    }
+    changed
+}
+
+@export("b_pixel_root")
+pub fn root(flag: u32) -> u32 { flag }

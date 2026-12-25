@@ -1,0 +1,8 @@
+Package {
+    name: "pixel-diff-blood-simd"
+    src: "."
+    entry: "pixel.diff.simd.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["b_pixel_*"] }
+}
