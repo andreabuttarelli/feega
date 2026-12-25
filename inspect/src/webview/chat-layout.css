@@ -164,6 +164,7 @@
 .shell.chat-layout .phone-row .attached {
   display: flex;
   flex: 0 0 100%;
+  min-width: 0;
   flex-wrap: wrap;
   gap: 6px;
   order: -2;
@@ -171,6 +172,10 @@
 
 .shell.chat-layout .phone-row .attached .shots {
   display: contents;
+}
+
+.shell.chat-layout .phone-row .attached .chip {
+  min-width: 0;
 }
 
 .shell.chat-layout .composer .chip {

@@ -16,6 +16,7 @@ import { SwitchMode } from './editor-mode';
 import Database from '@lucide/svelte/icons/database';
 import File from '@lucide/svelte/icons/file';
 import GitCompare from '@lucide/svelte/icons/git-compare';
+import Columns2 from '@lucide/svelte/icons/columns-2';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import Newspaper from '@lucide/svelte/icons/newspaper';
 import Palette from '@lucide/svelte/icons/palette';
@@ -62,6 +63,7 @@ export const TABS: Record<SideTab, TabKind> = {
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
+  [SideTab.Compare]: { label: 'compare', icon: Columns2, mode: null, view: null },
   [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab }
 };
 
