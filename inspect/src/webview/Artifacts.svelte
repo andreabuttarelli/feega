@@ -336,7 +336,7 @@
   }
 
   .board-icon:hover {
-    background: var(--ui-bg-hover);
+    background: var(--ui-input-hover);
     color: var(--ui-text);
   }
 
@@ -362,8 +362,8 @@
     position: relative;
     gap: 8px;
     padding: 10px 12px;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-md);
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-lg);
     background: var(--ui-input);
   }
 
@@ -451,7 +451,7 @@
 
   .excerpt :global(blockquote) {
     padding-left: 8px;
-    border-left: 2px solid var(--ui-divider);
+    border-left: 2px solid var(--ui-field-border);
   }
 
   .excerpt :global(table) {
@@ -460,13 +460,13 @@
 
   .excerpt :global(:is(th, td)) {
     padding: 1px 6px;
-    border: 1px solid var(--ui-divider);
+    border: 1px solid var(--ui-field-border);
     text-align: left;
   }
 
   .excerpt :global(hr) {
     border: 0;
-    border-top: 1px solid var(--ui-divider);
+    border-top: 1px solid var(--ui-field-border);
   }
 
   .excerpt :global(:is(img, video)) {
@@ -475,10 +475,6 @@
 
   .excerpt :global(:is(.copy, .lang, .fold)) {
     display: none;
-  }
-
-  .grid.column .name {
-    line-height: 24px;
   }
 
   .body {
@@ -536,6 +532,50 @@
 
   .note strong {
     color: var(--ui-text);
+  }
+
+  .excerpt :global(a) {
+    color: inherit;
+  }
+
+  .grid.column .name {
+    line-height: 24px;
+  }
+
+  .doc .boards,
+  .grid.column .boards {
+    border-color: var(--ui-field-border);
+    background: var(--ui-menu);
+  }
+
+  .doc .boards button:hover,
+  .grid.column .boards button:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .doc .boards {
+    top: 100%;
+    bottom: auto;
+  }
+
+  .grid.column .thumb {
+    position: relative;
+  }
+
+  .grid.column .boardwrap {
+    position: static;
+  }
+
+  .grid.column .boards {
+    right: 0;
+    bottom: 28px;
+    left: 0;
+    min-width: 0;
+  }
+
+  .grid.column .boards button {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .overlay {

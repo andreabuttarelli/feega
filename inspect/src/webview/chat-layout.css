@@ -570,6 +570,10 @@
   transform: rotate(90deg);
 }
 
+.shell.chat-layout [data-testid='ai-panel'] .done .change-line .see-it {
+  height: var(--sh-h28);
+}
+
 .shell.chat-layout [data-testid='ai-panel'] .done .change-line .undo {
   margin-left: auto;
 }
