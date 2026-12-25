@@ -8,7 +8,7 @@
   import { Tooltip } from 'bits-ui';
   import { tick, type ComponentProps } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
-  import AgentSettings from './AgentSettings.svelte';
+  import { AgentSettings } from './lazy-screens';
   import AiPanel from './AiPanel.svelte';
   import CloudSteps from './CloudSteps.svelte';
   import type { CloudAgent } from './cloud-agent';
