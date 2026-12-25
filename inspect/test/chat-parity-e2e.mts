@@ -83,8 +83,10 @@ const commits = gitPanel({ opened: () => opened, run, post, rows: () => [{ at: `
 const branches = branchHost({ branches: gitBranches({ run }), post, moved: async () => void moves++ });
 type Heard = { kind: string; open: boolean; message: string; scope: typeof GitScope.All; after: typeof GitAfter.Stay; name: string; path: string };
 const serverAsked: string[] = [];
+const appsAsked: string[] = [];
 const GIT: Partial<Record<string, (message: Heard) => Promise<unknown> | unknown>> = {
   [ToHost.Server]: (message) => serverAsked.push((message as unknown as { action: string }).action),
+  [ToHost.PickApp]: (message) => appsAsked.push((message as unknown as { app: string }).app),
   [ToHost.GitRefresh]: () => commits.refresh(),
   [ToHost.GitOpen]: (message) => ((opened = message.open), commits.refresh()),
   [ToHost.GitCommit]: (message) => commits.commit(message.message, message.scope, message.after),
@@ -429,6 +431,24 @@ await check('logo: memory, connectors, routines, github and team', async () => {
   await shot('logo-4-rows-1024');
   await page.keyboard.press('Escape');
   await page.setViewportSize(WIDE);
+});
+
+await check('apps: the project name picks the app of a monorepo', async () => {
+  await at('tab').click();
+  await post({ kind: ToView.Workspace, layout: 'monorepo', hosts: {}, current: 'apps/web', projects: [{ path: 'apps/web', name: 'web', framework: 'SvelteKit' }, { path: 'apps/docs', name: 'docs', framework: 'Astro' }] });
+  await page.setViewportSize(SMALL);
+  await at('project-button').click();
+  await at('project-popover').waitFor();
+  await settle();
+  await shot('apps-1-open-1024');
+  await page.keyboard.press('Escape');
+  await at('project-popover').waitFor({ state: 'detached' });
+  await page.setViewportSize(WIDE);
+  await at('project-button').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-testid=project-item][data-project="apps/docs"]').click();
+  await settle();
+  assert.deepEqual(appsAsked, ['apps/docs']);
 });
 
 await panel.close();
