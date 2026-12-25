@@ -44,3 +44,19 @@ Work on this shell goes to `redesign-tauri`. Editor fixes go to
 - Windows (not tested): WebView2 is Chromium, so it needs what Electron has: the browser argument
   `--deadline-to-synchronize-surfaces=0` and `stretchesPages: true` on `window.feegaDesktop`.
 - Linux (not tested): WebKitGTK gets the label change only.
+
+## Why zoom stays behind Electron
+
+Measured on a Mac with a real homepage open as desktop and phone, 12,754 and 15,202 px tall. One Mac in use, two rounds at most.
+
+| Zoom | Frames per second | Longest stop |
+|---|---|---|
+| Live pages | 41-72 | 284-466 ms |
+| Pages hidden | 110 | 42 ms |
+| A ready-made picture instead of the pages | 111-114 | 32 ms |
+| `will-change: transform` on the canvas or the pages | 47-61 | 153-268 ms |
+| Real picture taken when the zoom starts (`takeSnapshot`) | 3-30 | 433-657 ms |
+
+WebKit draws the pages in the same process as the editor and draws them again at every zoom step. The picture itself is cheap to move, but taking it costs 33-221 ms, and hiding the pages and showing them again costs more than it saves. The runs with real pictures also slowed the live run after them, so their exact numbers are not reliable; the direction is.
+
+What is left to try is one native web view for each page, outside the editor's view.
