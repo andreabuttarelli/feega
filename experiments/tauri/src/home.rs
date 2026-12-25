@@ -26,7 +26,7 @@ pub struct Calls {
 enum Order {
     Reply { id: u64, value: Option<Value>, error: Option<String> },
     Push { label: String, event: String, payload: Value },
-    Choose { id: u64, at: Option<String> },
+    Choose { id: u64, at: Option<String>, ask: Option<String> },
 }
 
 #[tauri::command]
@@ -39,6 +39,12 @@ pub async fn home_call<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, c
     heard.recv().await.unwrap_or_else(|| Err(UNANSWERED.into()))
 }
 
+fn agreed(question: &str) -> bool {
+    let answer = rfd::MessageDialog::new().set_title("Feega").set_description(question).set_buttons(rfd::MessageButtons::OkCancel).show();
+
+    matches!(answer, rfd::MessageDialogResult::Ok)
+}
+
 fn obey(app: &AppHandle, order: Order) {
     match order {
         Order::Reply { id, value, error } => {
@@ -49,9 +55,12 @@ fn obey(app: &AppHandle, order: Order) {
         Order::Push { label, event, payload } => {
             let _ = app.emit_to(EventTarget::webview_window(label), &format!("home:{event}"), payload);
         }
-        Order::Choose { id, at } => {
+        Order::Choose { id, at, ask } => {
             let handle = app.clone();
-            let _ = app.run_on_main_thread(move || handle.state::<Desk>().tell(json!({ "say": "picked", "id": id, "dir": desk::picked(at.as_deref()) })));
+            let _ = app.run_on_main_thread(move || {
+                let dir = ask.is_none_or(|question| agreed(&question)).then(|| desk::picked(at.as_deref())).flatten();
+                handle.state::<Desk>().tell(json!({ "say": "picked", "id": id, "dir": dir }));
+            });
         }
     }
 }

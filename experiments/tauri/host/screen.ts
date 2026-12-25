@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import type { sharedAccount } from '../../../desktop/src/main/account-session';
 import { cloneRepo, type RunGit } from '../../../desktop/src/main/clone';
 import { homeView } from '../../../desktop/src/main/desk';
@@ -16,8 +16,8 @@ export type Call = { label: string; id: number; method: string; args: unknown[] 
 
 export type HomeOrder =
   | { do: 'reply'; id: number; value?: unknown; error?: string }
-  | { do: 'choose'; id: number; at: string | null }
-  | Extract<OrderOf, { do: Order.Push | Order.External }>;
+  | { do: 'choose'; id: number; at: string | null; ask: string | null }
+  | Extract<OrderOf, { do: Order.Push | Order.External | Order.Say }>;
 
 export type Channels = Record<string, (...args: never[]) => unknown>;
 
@@ -91,11 +91,11 @@ export function homeService({ store, desk, account, cloudProjects, documents, st
     return answer;
   };
 
-  const choose = (at: string | null) =>
+  const choose = (at: string | null, ask: string | null = null) =>
     new Promise<string | null>((done) => {
       const id = ++picked;
       picks.set(id, done);
-      send({ do: 'choose', id, at });
+      send({ do: 'choose', id, at, ask });
     });
 
   const clone = async (url: string) => {
@@ -159,12 +159,6 @@ export function homeService({ store, desk, account, cloudProjects, documents, st
       publish();
       await refresh();
     },
-    cancelSignIn: () => account.cancel(),
-    signOut: async () => {
-      account.clear();
-      store.unskip();
-      await refresh();
-    },
     cloud: () => send({ do: Order.External, target: studios }),
     clone: (_label, url: string) => clone(url),
     threadNow: (_label, lines: Line[]) => void (threadOfNew = lines),
@@ -188,9 +182,18 @@ export function homeService({ store, desk, account, cloudProjects, documents, st
     push,
     clone,
     cloneRepo: async (repo: string) => {
-      const base = await choose(documents);
-
-      return base ? cloneRepo(`https://github.com/${repo}`, base, git, existsSync).then(async (cloned) => (cloned.ok && (await openWith(cloned.dir)), cloned)) : null;
+      const base = await choose(documents, `${repo} is not on this computer. Clone it to open it here?`);
+      if (!base) {
+        return;
+      }
+      const dir = join(base, basename(repo));
+      try {
+        await git(['clone', `https://github.com/${repo}.git`, dir]);
+      } catch (error) {
+        send({ do: Order.Say, why: `Clone failed. ${(error as Error).message}` });
+        return;
+      }
+      await openWith(dir);
     },
     call: (call: Call) =>
       answer(call).then(

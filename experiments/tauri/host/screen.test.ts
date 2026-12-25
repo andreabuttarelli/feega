@@ -79,32 +79,20 @@ describe('the account on the home screen', () => {
     expect(JSON.stringify(sent)).not.toContain(ACCESS);
   });
 
-  it('writes nothing when the sign-in is cancelled', async () => {
-    let asked = () => undefined as void;
-    const browser = new Promise<void>((done) => (asked = done));
-    const home = service({ openBrowser: () => asked() });
-    const signing = call(home, 'signIn');
-    await browser;
-    await call(home, 'cancelSignIn');
-    await signing;
-
-    expect(existsSync(session())).toBe(false);
-  });
-
-  it('removes the token on sign out', async () => {
+  it('forgets the account when the editor signs out', async () => {
     const home = service();
     await call(home, 'signIn');
-    await call(home, 'signOut');
+    await new Promise((done) => setTimeout(done, 500));
+    rmSync(session());
 
-    expect(existsSync(session())).toBe(false);
+    await expect.poll(async () => (await home.view()).email, { timeout: 8000 }).toBeNull();
   });
 
   it('takes no call but the queued asks from a project window', async () => {
     const home = service();
-    await call(home, 'signIn');
-    await call(home, 'signOut', [], 'project-1');
+    await call(home, 'signIn', [], 'project-1');
 
-    expect(existsSync(session())).toBe(true);
+    expect(existsSync(session())).toBe(false);
     expect(sent).toContainEqual(expect.objectContaining({ do: 'reply', error: expect.any(String) }));
   });
 });
@@ -128,5 +116,28 @@ describe('cloning from the home screen', () => {
 
     expect(readdirSync(join(root, 'docs'))).toEqual(['mine.txt']);
     expect(opened).toEqual([]);
+  });
+
+  const picking = () => {
+    const home = service({ git: async () => Promise.reject(new Error('destination path already exists')) });
+    const asked = () => sent.find((order) => (order as { do: string }).do === 'choose') as { id: number; ask: string } | undefined;
+
+    return { home, asked };
+  };
+
+  it('asks before cloning what a link names, and opens nothing when git fails', async () => {
+    const theirs = join(root, 'docs', 'repo');
+    mkdirSync(theirs);
+    writeFileSync(join(theirs, 'mine.txt'), 'x');
+    const { home, asked } = picking();
+    const cloning = home.cloneRepo('owner/repo');
+
+    expect(asked()?.ask).toContain('owner/repo');
+    home.picked(asked()!.id, join(root, 'docs'));
+    await cloning;
+
+    expect(readdirSync(theirs)).toEqual(['mine.txt']);
+    expect(opened).toEqual([]);
+    expect(sent).toContainEqual(expect.objectContaining({ do: 'say', why: expect.stringContaining('destination path already exists') }));
   });
 });

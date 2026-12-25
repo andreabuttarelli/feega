@@ -446,6 +446,7 @@ export async function serve(data: string) {
     home: screen.home,
     start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
   });
+  void screen.refresh();
 
   const lines = createInterface({ input: process.stdin });
   lines.on('line', (line) => {

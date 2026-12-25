@@ -75,7 +75,6 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     push: (message) => screen.push(reporting, 'new-project', message)
   });
   registerDesignRead(handle, { api: cloudApi({ base: webUrl, token: account.token }).figma, openExternal: (url) => void (shellUrlAllowed(url) && open(url)) });
-  void screen.refresh();
 
   return {
     ...screen,

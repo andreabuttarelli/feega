@@ -35,6 +35,13 @@ describe('links from outside', () => {
     expect(calls).toEqual(['focus', expect.stringContaining('say acme/other')]);
   });
 
+  it('clones it instead when the home screen can', () => {
+    const cloned: string[] = [];
+    lifecycle({ open: () => undefined, focus: () => undefined, say: () => undefined, recents: () => [], clone: (repo) => void cloned.push(repo) }).link('feega://open?repo=acme/other');
+
+    expect(cloned).toEqual(['acme/other']);
+  });
+
   it('opens the folder of a proposal link', () => {
     const { life, calls } = heard();
     life.link(`feega://proposal?${new URLSearchParams({ dir: shop, id: 'p-1' })}`);

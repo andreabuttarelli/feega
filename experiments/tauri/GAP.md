@@ -16,7 +16,7 @@ The IPC today is a hack: the page writes `desk:` commands into `document.title` 
 | # | Capability | Electron | Tauri | How in Tauri 2 | Block |
 |---|---|---|---|---|---|
 |1|Start with no project (cold launch from Finder)|E:main.ts:743-800 (reopen, first project, launch screen)|Missing. Panics without `PROTO_PROJECT`, `PROTO_DATA` (T:src/main.rs:55-57, 247-248)|`app.path().app_data_dir()`; open host with `--wait-folder` (npx/src/args.ts:287)|Y|
-|2|Home / launch screen (new project, open folder, recents, cloud)|E:view-preload.ts:20-47 `home`; renderer/launch-shell.ts; W:home/home.svelte.ts:36|Missing. `desktopShell.home` undefined|Commands implementing `HomeBridge` (W:home/home-bridge)|Y|
+|2|Home / launch screen (new project, open folder, recents, cloud)|E:view-preload.ts:20-47 `home`; renderer/launch-shell.ts; W:home/home.svelte.ts:36|Done: the home window is Electron's waiting editor (host/screen.ts, src/home.rs). Settings and Check for updates on it do nothing yet (rows 22, 65)|Commands implementing `HomeBridge` (W:home/home-bridge)|Y|
 |3|One view per project, switching|E:tabs.ts:192-467 (WebContentsView per tab)|Partly: one window per project, shown/hidden (T:src/desk.rs:140-166)|Keep, or `Window::add_child` (feature `unstable`)|N|
 |4|Spare prewarmed host, sleeping tabs, handover|E:tabs.ts:192-290, 469-471|Missing|Port into desk service|N|
 |5|Host crash restart, retry, failed state|E:tabs.ts:321-343, 515-521; retries.ts|Partly: marks `failed`, shows the blank window (T:src/desk.rs:110-123)|Restart loop; error page with log and retry|Y|
@@ -45,14 +45,14 @@ The IPC today is a hack: the page writes `desk:` commands into `document.title` 
 
 | # | Capability | Electron | Tauri | How | Block |
 |---|---|---|---|---|---|
-|26|New project (templates, npm install)|E:project-creator.ts; main.ts:668-685; cli/lib/scaffold|Missing|Desk service; catalog in `bundle.resources`|Y|
-|27|New product flow with agents (looks, build, progress events)|E:new-project/*; main.ts:687-702|Missing|Same; events via `emit`|Y|
-|28|Figma design read / connect|E:new-project/design-read.ts; main.ts:703|Missing|Same|N|
-|29|Clone a repo (URL, cloud project)|E:clone.ts; main.ts:487-504, 570-578|Missing|git in desk service; `plugin-dialog`|Y|
-|30|Account on home: sign in/out, cancel|E:account.ts; main.ts:517-530|Missing in shell. The editor's own host sign-in should work: not checked|Reuse `H:sign-in.ts`; `plugin-opener`|Y|
+|26|New project (templates, npm install)|E:project-creator.ts; main.ts:668-685; cli/lib/scaffold|Done in the chat flow (the product flow scaffolds and installs). The classic renderer's template screen is not ported|Desk service; catalog in `bundle.resources`|Y|
+|27|New product flow with agents (looks, build, progress events)|E:new-project/*; main.ts:687-702|Done: same modules; checked with a stub agent (fallback look), not with a real one|Same; events via `emit`|Y|
+|28|Figma design read / connect|E:new-project/design-read.ts; main.ts:703|Wired (designRead, designConnect), not checked against Figma|Same|N|
+|29|Clone a repo (URL, cloud project)|E:clone.ts; main.ts:487-504, 570-578|Done: URL clone from home, and `feega://open?repo=` asks, then clones. No progress or cancel, as in Electron|git in desk service; `plugin-dialog`|Y|
+|30|Account on home: sign in/out, cancel|E:account.ts; main.ts:517-530|Done on home: sign in through the browser. Sign out is the editor's account menu; cancel was only in Electron's settings page (row 22). Checked against a fake server|Reuse `H:sign-in.ts`; `plugin-opener`|Y|
 |31|Teams, invites, GitHub line, team panel|E:team-api.ts; main.ts:420-485; renderer/team-home.ts|Missing (editor has its own team menu)|Desk service or web app link|N|
 |32|Marketplace / components screen|E:marketplace.ts, market-detail.ts; renderer.ts:390-570|Missing|Link to web, or move into editor|N|
-|33|Cloud projects: list, open in browser, clone|E:account-projects.ts, home-projects.ts; main.ts:415-418, 482-486|Missing (`cloud: []`)|Desk service|N|
+|33|Cloud projects: list, open in browser, clone|E:account-projects.ts, home-projects.ts; main.ts:415-418, 482-486|Partly: cloud projects are listed and open the web app; clone from the list is not wired|Desk service|N|
 
 ## Links, sign-in return, sessions, web content
 
