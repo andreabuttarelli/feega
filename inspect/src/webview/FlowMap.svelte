@@ -464,6 +464,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
+    container-type: inline-size;
     background: #0e0e0e;
     background-image: radial-gradient(#222 1.2px, transparent 1.3px);
     background-size: 28px 28px;
@@ -919,6 +920,15 @@
     border-radius: 999px;
     background: var(--sh-card);
     pointer-events: none;
+  }
+  @container (max-width: 640px) {
+    .dock {
+      bottom: 72px;
+    }
+
+    .caption {
+      bottom: calc(var(--sh-h40) + 96px);
+    }
   }
   .note {
     margin: 40px;
