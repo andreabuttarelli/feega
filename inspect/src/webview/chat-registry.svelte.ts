@@ -9,6 +9,7 @@ import CommentsFace from './CommentsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
 import { ChangesTab, DesignsTab, FlowsTab } from './lazy-screens';
 import Frame from '@lucide/svelte/icons/frame';
+import Blocks from '@lucide/svelte/icons/blocks';
 import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
@@ -66,7 +67,8 @@ export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Document]: { label: 'document', icon: FileText, mode: null, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
   [SideTab.Compare]: { label: 'compare', icon: Columns2, mode: null, view: null },
-  [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab }
+  [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab },
+  [SideTab.Plugin]: { label: 'plugin', icon: Blocks, mode: null, view: null }
 };
 
 export { askFromApp as FEEGO_CAN_ASK_FROM_THE_APP } from './feego-asks.svelte';
