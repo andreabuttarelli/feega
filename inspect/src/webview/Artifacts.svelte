@@ -360,6 +360,9 @@
 
   .doc {
     position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--chat-box);
     gap: 8px;
     padding: 10px 12px;
     border: 1px solid var(--ui-field-border);
@@ -427,13 +430,13 @@
   }
 
   .excerpt {
-    max-height: 120px;
+    max-height: 72px;
     overflow: hidden;
     overflow-wrap: anywhere;
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
     line-height: 1.5;
-    mask-image: linear-gradient(#000 80px, transparent 120px);
+    mask-image: linear-gradient(#000 44px, transparent 72px);
   }
 
   .excerpt :global(:is(p, ul, ol, blockquote, pre, h3, h4, h5, h6, hr, .table-wrap)) {
@@ -558,7 +561,18 @@
     bottom: auto;
   }
 
-  .grid.column .thumb {
+  .doc .frame,
+  .doc .video {
+    max-height: 180px;
+  }
+
+  .grid.column {
+    grid-template-columns: repeat(auto-fill, 96px);
+    width: 100%;
+    max-width: var(--chat-box);
+  }
+
+  .grid.column {
     position: relative;
   }
 
@@ -567,10 +581,11 @@
   }
 
   .grid.column .boards {
-    right: 0;
-    bottom: 28px;
+    right: auto;
+    bottom: auto;
     left: 0;
-    min-width: 0;
+    width: max-content;
+    max-width: 100%;
   }
 
   .grid.column .boards button {
