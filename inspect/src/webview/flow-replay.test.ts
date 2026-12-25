@@ -98,13 +98,13 @@ describe('replayFlow on a step that starts on another page', () => {
 });
 
 describe('replayFlow up to one step', () => {
-  it('takes the picture of that step and goes no further', async () => {
+  it('takes the picture of that step, looks up its element and goes no further', async () => {
     const d = driver();
 
     const replayed = await replayFlow(flow(), d, 1);
 
     expect(Object.keys(replayed.images)).toEqual(['0', '1']);
-    expect(d.log).toEqual(['open /', 'act a.svelte:1:1']);
+    expect(d.log).toEqual(['open /', 'act a.svelte:1:1', 'act a.svelte:2:1']);
     expect(replayed.failure).toBeNull();
   });
 });
@@ -279,10 +279,10 @@ describe('replayFlow and element boxes', () => {
     expect(replayed.boxes).toEqual({ 0: { x: 0.1, y: 0.1, w: 0.2, h: 0.05 }, 1: { x: 0.5, y: 0.5, w: 0.1, h: 0.1 } });
   });
 
-  it('has no box for a step whose page did not say where the element was', async () => {
+  it('says which acted elements the page did not locate', async () => {
     const replayed = await replayFlow(wide(), driver());
 
-    expect(replayed.boxes).toEqual({});
+    expect(replayed.boxes).toEqual({ 0: null, 1: null });
   });
 });
 

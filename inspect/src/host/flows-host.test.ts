@@ -178,6 +178,23 @@ describe('flowsHost cache pictures', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it('does not bring back the cached box of a step whose element was lost', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'flows-pics-'));
+    const first = await host(dir);
+    await mkdir(join(root, '.feega', 'flows'), { recursive: true });
+    await writeFile(join(root, '.feega', 'flows', 'f.json'), serializeFlow(flow));
+    const image = [{ path: 'f/01.webp', data: PICTURE_DATA }];
+
+    await first.host.save({ ...flow, steps: [{ ...flow.steps[0], box: { x: 0.1, y: 0.2, w: 0.3, h: 0.05 } }] }, image, PictureStore.Cache);
+    await first.host.save({ ...flow, steps: [{ ...flow.steps[0], box: null, lost: true }] }, image, PictureStore.Cache);
+    const posted: ViewMessage[] = [];
+    await flowsHost({ root: () => root, post: (m) => void posted.push(m), replay: async () => ({ failure: null, error: null }), cacheDir: dir }).show();
+
+    const shown = posted.filter((m) => m.kind === ToView.Flows).at(-1) as { flows: { flow: Flow }[] };
+    expect(shown.flows[0].flow.steps[0]).toMatchObject({ box: null, lost: true });
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it('keeps the element box of a cache picture for the next start, out of the repo', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'flows-pics-'));
     const box = { x: 0.1, y: 0.2, w: 0.3, h: 0.05 };

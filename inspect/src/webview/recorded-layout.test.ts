@@ -6,6 +6,7 @@ import { FRAME_GAP, HEADLESS_CARD_HEIGHT, PHONE_CARD_W, RECORDED_CARD, RECORDED_
 const BOX = { x: 100 / 1280, y: 50 / 800, w: 200 / 1280, h: 40 / 800 };
 const step = (n: number, box: Flow['steps'][number]['box'] = BOX) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, box, image: `f/0${n}.webp` });
 const flow = (slug: string, count = 3): LoadedFlow => ({ flow: { name: slug, slug, start: '/', viewport: { w: 1280, h: 800 }, steps: Array.from({ length: count }, (_, i) => step(i + 1, i === count - 1 ? null : undefined)) }, images: { 'f/01.webp': 'data:a' } });
+const pictured = (one: LoadedFlow): LoadedFlow => ({ ...one, images: Object.fromEntries(one.flow.steps.map((s) => [s.image, 'data:a'])) });
 const ORIGIN = { x: 0, y: 5000 };
 
 describe('layoutRecorded', () => {
@@ -335,7 +336,7 @@ describe('journey drawing', () => {
   const scale = RECORDED_CARD.w / 1280;
 
   it('starts a branch arrow at its own element on the fork step', () => {
-    const { cards } = layoutRecorded([flow('a'), branch()], ORIGIN, {}, {});
+    const { cards } = layoutRecorded([pictured(flow('a')), pictured(branch())], ORIGIN, {}, {});
     const fork = cards.find((c) => c.key === 'a#1')!;
     const forked = elementArrows(cards).find((a) => a.key === 'a#1>b#1')!;
 
@@ -348,8 +349,17 @@ describe('journey drawing', () => {
   it('rings the element of a step no arrow leaves', () => {
     const last = flow('a', 2);
     last.flow.steps[1].box = BOX;
-    const { cards } = layoutRecorded([last], ORIGIN, {}, {});
+    const { cards } = layoutRecorded([pictured(last)], ORIGIN, {}, {});
 
     expect(endRings(cards)).toEqual([{ x: cards[1].x + 100 * scale, y: cards[1].y + 50 * scale, w: 200 * scale, h: 40 * scale }]);
+  });
+
+  it('rings nothing over a card that has no picture', () => {
+    const bare = flow('a', 2);
+    bare.flow.steps[1].box = BOX;
+    const { cards } = layoutRecorded([{ ...bare, images: {} }, branch()], ORIGIN, {}, {});
+
+    expect(endRings(cards.filter((c) => c.flow === 'a'))).toEqual([]);
+    expect(elementArrows(cards).map((arrow) => arrow.source).filter(Boolean)).toEqual([]);
   });
 });

@@ -3247,7 +3247,7 @@ import { canvasSurface } from './canvas-surface';
 
   const bridge = pageBridge(() => pageFrame() ?? liveFrame, {
     step: (step) => flows.step(step),
-    stepQuiet: (at, size) => void flows.quiet(at, size),
+    stepQuiet: (at, size, scroll) => void flows.quiet(at, size, scroll),
     ready: pageReady,
     adopted: (path) => (bridged ? frameAdopted(path) : pageReady(path, false)),
     focusReady: () => untrack(() => (viewing === View.Focus && syncView(), selectPending())),

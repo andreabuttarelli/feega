@@ -28,7 +28,7 @@ export type StepRect = { x: number; y: number; w: number; h: number };
 
 export type StepBox = { x: number; y: number; w: number; h: number };
 
-export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number; endpoint?: string; detail?: string };
+export type Step = { url: string; kind: StepKind; label: string; src: string | null; box: StepBox | null; image: string; value?: string; nth?: number; name?: string; scroll?: number; endpoint?: string; detail?: string; lost?: boolean };
 
 export const isHeadlessStep = (step: Pick<Step, 'kind'>): boolean => step.kind === StepKind.Tool || step.kind === StepKind.Api;
 
@@ -97,7 +97,18 @@ export const imagePath = (slug: string, index: number) => `${slug}/${String(inde
 
 export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, image: isHeadlessStep(step) ? (step.image ?? '') : (step.image || imagePath(flow.slug, index)) })) });
 
-export const withBoxes = (flow: Flow, boxes: Record<number, StepBox>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, box: boxes[index] ?? step.box })) });
+function relocated(step: Step, box: StepBox | null | undefined): Step {
+  if (box === undefined) {
+    return step;
+  }
+  const { lost: _lost, ...kept } = step;
+
+  return box ? { ...kept, box } : { ...kept, box, lost: true };
+}
+
+export const withBoxes = (flow: Flow, boxes: Record<number, StepBox | null>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => relocated(step, boxes[index])) });
+
+export const withScrolls = (flow: Flow, scrolls: Record<number, number>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => (index in scrolls ? { ...step, scroll: scrolls[index] } : step)) });
 
 export enum PictureStore {
   Repo = 'repo',
