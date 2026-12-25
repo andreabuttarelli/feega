@@ -4,7 +4,7 @@ import { IssueKind, Severity, type CheckReport, type Issue } from './site-issues
 
 const SHARED = 'src/routes/+page.svelte:55:9';
 
-const broken = (message: string): Issue => ({ kind: IssueKind.LinkBroken, severity: Severity.Error, message, src: SHARED });
+const broken = (message: string): Issue => ({ kind: IssueKind.LinkBroken, severity: Severity.Error, message, src: SHARED, count: 1 });
 
 describe('marks on the canvas', () => {
   it('never stacks two pins on the same source box', () => {
