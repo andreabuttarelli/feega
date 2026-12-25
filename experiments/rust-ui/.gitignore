@@ -1,0 +1,5 @@
+target/
+Cargo.lock
+.mirror/
+sample/assets/tailwind.css
+*.png
