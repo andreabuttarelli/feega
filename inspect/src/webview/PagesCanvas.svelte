@@ -85,6 +85,7 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
+  import { wheelOwner } from './page-wheel';
   import { withPageHeight, framesBounds, pagesBytes, shownHeight } from './page-height';
   import { ALL_DEVICES, deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
   import { PAGE_MODES, PageMode, ScrollBehaviour, Surface, placeFor } from './page-mode';
@@ -1006,6 +1007,7 @@
 
   const pageFrames = $derived(layout.frames.filter(isPage));
   const cardFrames = $derived(layout.frames.filter(cards.isCard));
+  const wheelKey = $derived(focus === null ? null : wheelOwner({ height: pageView.height, active: selected, keys: cardFrames.map((f) => f.key) }));
   const pickedFrame = $derived(selected ? (cardFrames.find((f) => f.key === selected) ?? null) : null);
 
   $effect(() => {
@@ -1790,7 +1792,7 @@
   startBounds={camera.steady && leadBounds ? leadBounds : focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
   liveOnly={focus === null ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute, lead), woken)}
   scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
-  native={singleKey}
+  native={singleKey ?? wheelKey}
   still={single ? staged.view : null}
   onarea={(w, h) => ((pageView.area.w = w), (pageView.area.h = h))}
   maxLoading={focus === null ? undefined : PAGE_LOADING}

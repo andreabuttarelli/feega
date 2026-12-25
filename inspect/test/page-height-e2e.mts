@@ -103,6 +103,8 @@ async function outlined(selector: string) {
   return { on: marks.some((mark) => spread(mark, box) <= OFF_BY_PX), inPage, box: box.map(Math.round), marks: marks.map((mark) => mark.map(Math.round)) };
 }
 
+let pointerAt = { x: 0, y: 0 };
+
 async function clickH1() {
   const frame = await pageFrame();
   const spot = await frame.locator('h1').first().evaluate((el) => {
@@ -119,6 +121,7 @@ async function clickH1() {
   });
   const x = holder.x + spot.x * holder.zoom;
   const y = holder.y + spot.y * holder.zoom;
+  pointerAt = { x, y };
   await page.mouse.move(x, y, { steps: 4 });
   await page.mouse.click(x, y);
   await page.waitForTimeout(1800);
@@ -180,8 +183,8 @@ if (await chatMenu()) {
   await at('menu-row-page-height').click();
   await page.waitForTimeout(500);
   await shot('2-menu');
-  const hint = await at('menu-hint-device').innerText();
-  check('Device screen is marked recommended', hint.includes('recommended'), hint);
+  const row = await at('menu-choice-device').evaluate((el) => ({ text: el.textContent, tagInside: el.querySelector('[data-testid=menu-tag-device]') !== null }));
+  check('Device screen is marked recommended on its own row', row.tagInside && row.text?.includes('recommended') === true, row);
   const menu = await at('pill-menu').innerText();
   check('the menu lists the three choices', ['Full page', 'Classic', 'Device screen'].every((label) => menu.includes(label)), menu);
 } else {
@@ -223,12 +226,19 @@ await shot('4-selected');
 const frame = await pageFrame();
 const room = await frame.locator('h1').first().evaluate((el) => el.getBoundingClientRect().top);
 const by = Math.max(1, Math.min(SCROLL_PX, Math.floor(room) - 10));
-await frame.evaluate((px) => window.scrollBy(0, px), by);
-await page.waitForTimeout(1500);
+await page.mouse.move(pointerAt.x, pointerAt.y);
+await page.mouse.wheel(0, by);
+await page.waitForTimeout(2500);
 const scrolled = await frame.evaluate(() => scrollY);
 const after = await outlined('h1');
 check('the page scrolled inside its card', scrolled > 0, { scrolled });
 check('the outline follows the heading after the inner scroll', after.on, after);
+const hoverBoxes = () => page.locator('[data-testid=hover-outline]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
+const beforeNudge = await hoverBoxes();
+await page.mouse.move(pointerAt.x + 1, pointerAt.y + 1);
+await page.waitForTimeout(1000);
+const afterNudge = await hoverBoxes();
+check('no hover outline is left at the old position after the inner scroll', beforeNudge.length === 0 || JSON.stringify(beforeNudge) === JSON.stringify(afterNudge), { beforeNudge, afterNudge });
 await shot('5-inner-scroll');
 
 await page.mouse.move(WINDOW.width / 2, WINDOW.height / 2);

@@ -3044,12 +3044,12 @@ import { canvasSurface } from './canvas-surface';
   const tinyBar = $derived(stripRoom < TINY_BAR_PX);
   const boardRoom = $derived(stripRoom - 2 * STRIP_EDGE_PX);
   const STRIP_CLEARANCE_PX = 56;
+  let pageHeightShown = $state(false);
   const hasMore = $derived(inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs) || compareInMore || pageHeightShown);
   let heightAnswered = $state(false);
   const heavyPages = $derived(pageHeightShown && noticeDue({ choice: pageView.height, bytes: pageView.bytes, done: heightAnswered }));
   const heavyInStack = $derived(heavyPages && !chatLayout);
   const answerHeight = (fixed: boolean) => ((heightAnswered = true), fixed && (pageView.height = PageHeight.Device), savePrefs());
-  const pageHeightShown = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null && active === SwitchMode.Design && !boardUp && !phone && pageView.mode === PageMode.Canvas);
   const stripHolds = $derived([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo].some(inBottom) || boardBar || (inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden));
   const loneMore = $derived(hasMore && !stripHolds);
   const compareInMore = $derived(inBottom(BottomItem.Compare) && narrowBar && barCompare.kind !== BarCompare.Hidden);
@@ -5793,7 +5793,7 @@ import { canvasSurface } from './canvas-surface';
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
     ],
     [
-      ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], hint: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
+      ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], tag: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
       { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
       { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', on: warningsOn, set: (on) => (warningsOn = on) },
@@ -6501,6 +6501,9 @@ import { canvasSurface } from './canvas-surface';
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
   const focusUp = $derived(shown === ViewKind.Focus && sideTab === SideTab.Page);
   const boardUp = $derived(boardUpAt(editorMode, boardOf(boards.open) ? boards.open : null));
+  $effect.pre(() => {
+    pageHeightShown = shown === ViewKind.PagesCanvas && pageFocus !== null && active === SwitchMode.Design && !boardUp && !phone && pageView.mode === PageMode.Canvas;
+  });
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
   const branchNow = $derived(branch.view ? (triggerOf(branch.view)?.text ?? null) : null);

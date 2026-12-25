@@ -108,9 +108,13 @@ if ((await at('pill-edit').count()) > 0) {
 {
   await choose('classic');
   frame = await pageFrame('#title');
-  await frame.evaluate((px) => window.scrollBy(0, px), SCROLL_PX);
-  await page.waitForTimeout(1500);
-  check('the card is scrolled inside', (await frame.evaluate(() => scrollY)) >= SCROLL_PX - 1);
+  const over = await screenPoint(frame, '#title');
+  await page.mouse.move(over.x, over.y, { steps: 4 });
+  await page.mouse.click(over.x, over.y);
+  await page.waitForTimeout(1200);
+  await page.mouse.wheel(0, SCROLL_PX / 4);
+  await page.waitForTimeout(2500);
+  check('the card is scrolled inside', (await frame.evaluate(() => scrollY)) >= SCROLL_PX / 4);
 }
 
 await panel.pickAt('.lead');
@@ -122,11 +126,6 @@ await page.waitForTimeout(1500);
 console.log('comment', JSON.stringify({ n: stored.length, file: stored[0]?.sourceFile, line: stored[0]?.sourceLine, selector: (stored[0] as unknown as { selector?: string })?.selector }));
 check('the comment is stored on the picked element', stored.length === 1 && String(stored[0].sourceFile).endsWith('+page.svelte'));
 await shot('9-comment');
-
-const press = await screenPoint(frame, '#cta');
-await page.mouse.move(press.x, press.y, { steps: 4 });
-await page.mouse.click(press.x, press.y);
-await page.waitForTimeout(1800);
 
 const stageMetrics = () => frame.locator('#stage').evaluate((el) => ({ h: el.getBoundingClientRect().height, vh: innerHeight }));
 await frame.locator('#stage').evaluate((el) => el.scrollIntoView());
