@@ -896,7 +896,7 @@ import { canvasSurface } from './canvas-surface';
   const SAVED_NOTE_MS = 4000;
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   let saved = $state<Source | null>(null);
-  let problem = $state<{ text: string; at?: Source } | null>(null);
+  let problem = $state<{ text: string; at?: Source; fades?: boolean } | null>(null);
   const problemFade = problemFading({ problem: () => problem, clear: () => (problem = null), project: () => project });
   let warning = $state('');
   let size = $state(Size.Full);
@@ -4548,7 +4548,7 @@ import { canvasSurface } from './canvas-surface';
         };
         const how = restoreFor(unsavedText);
         restore[how]();
-        problem = { text: refusalNote(how), at: phone ? undefined : m.at };
+        problem = { text: refusalNote(how), at: phone ? undefined : m.at, fades: true };
         saved = null;
         return;
       }
