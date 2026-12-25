@@ -1,13 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
-import { LAUNCH, Order, deskService, type OrderOf } from './desk';
+import { LAUNCH, Order, deskService, type HomePorts, type OrderOf, type Ports } from './desk';
 
-type Host = { dir: string; port: number; events: CliEvents; stopped: boolean };
+type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[] };
 
 let data: string;
 let shop: string;
@@ -23,22 +23,31 @@ const up = async (at: number, port: number) => {
   await settled();
 };
 
-const service = () =>
+const home: HomePorts = {
+  signedIn: () => false,
+  cloud: () => [],
+  arrive: async (dir) => ({ dir, name: 'shop', work: null, first: null, stage: null }),
+  changed: () => undefined
+};
+
+const service = (ports: Partial<Ports> = {}) =>
   deskService({
     store: settingsStore(data),
     platform: 'darwin',
     send: (order) => void orders.push(order),
     start: async (dir, port, events) => {
-      const host = { dir, port, events, stopped: false };
+      const host: Host = { dir: dir ?? '', port, events, stopped: false, given: [] };
       hosts.push(host);
 
       return {
+        give: (root: string) => void host.given.push(root),
         stop: async () => {
           host.stopped = true;
           events.onExit('', { code: 0, signal: null });
         }
       };
-    }
+    },
+    ...ports
   });
 
 const opened = async (desk: ReturnType<typeof service>, dir: string) => {
@@ -135,5 +144,71 @@ describe('the desk', () => {
     expect(last(Order.Show)).toMatchObject({ label: LAUNCH });
     expect(hosts[0].stopped).toBe(true);
     expect(saved().openDirs).toEqual([]);
+  });
+});
+
+const atHome = async () => {
+  const desk = service({ home });
+  desk.hear({ say: 'start', dir: null });
+  await settled();
+  await up(0, 4100);
+  const { label } = last(Order.Navigate) as { label: string };
+  desk.hear({ say: 'loaded', label });
+
+  return { desk, label };
+};
+
+const app = (dir: string) => writeFileSync(join(dir, 'package.json'), '{"dependencies":{"vite":"1"}}');
+
+describe('the home screen', () => {
+  it('is an editor waiting for a folder, not the empty page', async () => {
+    const { label } = await atHome();
+
+    expect(hosts.map((host) => host.dir)).toEqual(['']);
+    expect(last(Order.Show)).toMatchObject({ label });
+    expect(last(Order.Launch)).toBeUndefined();
+    expect(saved().openDirs ?? []).toEqual([]);
+  });
+
+  it('becomes the project that is opened from it, in the same window', async () => {
+    app(shop);
+    const { desk, label } = await atHome();
+
+    expect(await desk.open(shop)).toEqual({ ok: true });
+    await settled();
+
+    expect(hosts).toHaveLength(1);
+    expect(hosts[0].given).toEqual([shop]);
+    expect(orders).toContainEqual(expect.objectContaining({ do: 'push', label, event: 'arrival' }));
+    expect(saved()).toMatchObject({ openDirs: [shop], activeDir: shop });
+  });
+
+  it('stays, and says why, when the folder has no web app', async () => {
+    const { desk } = await atHome();
+
+    expect(await desk.open(blog)).toMatchObject({ ok: false });
+    expect(hosts[0].given).toEqual([]);
+    expect(saved().recents ?? []).toEqual([]);
+  });
+
+  it('falls back to the empty page when it cannot start', async () => {
+    const desk = service({ home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    hosts[0].events.onExit('port is taken', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ why: 'port is taken' });
+    expect(hosts).toHaveLength(1);
+  });
+
+  it('comes back when the last project is closed', async () => {
+    app(shop);
+    const { desk, label } = await atHome();
+    await desk.open(shop);
+    desk.hear({ say: 'act', label, act: DeskAct.CloseProject, key: label });
+    await settled();
+
+    expect(hosts[0].stopped).toBe(true);
+    expect(hosts.map((host) => host.dir)).toEqual(['', '']);
   });
 });

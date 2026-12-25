@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createInterface } from 'node:readline';
+import { chosenApp } from '../../../inspect/src/host/app-root';
+import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import { diskTree } from '../../../desktop/src/main/app-tree';
 import { cliEnv } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskState } from '../../../desktop/src/main/desk';
@@ -24,7 +27,8 @@ export enum Order {
   State = 'state',
   Pick = 'pick',
   External = 'external',
-  Launch = 'launch'
+  Launch = 'launch',
+  Push = 'push'
 }
 
 export type OrderOf =
@@ -34,7 +38,8 @@ export type OrderOf =
   | { do: Order.State; label: string; state: DeskState }
   | { do: Order.Pick }
   | { do: Order.External; target: string }
-  | { do: Order.Launch; why: string };
+  | { do: Order.Launch; why: string }
+  | { do: Order.Push; label: string; event: string; payload: unknown };
 
 export type Heard =
   | { say: 'start'; dir: string | null }
@@ -47,27 +52,41 @@ export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
-  start: (dir: string, port: number, events: CliEvents) => Promise<{ stop: () => Promise<void> }>;
+  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ give: (root: string) => void; stop: () => Promise<void> }>;
+  home?: HomePorts;
 };
 
-type Project = { label: string; dir: string; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; stop: () => Promise<void>; retry: () => Retry };
+export type HomePorts = {
+  signedIn: () => boolean;
+  cloud: () => CloudProject[];
+  arrive: (dir: string, root: string) => Promise<Arrival>;
+  changed: () => void;
+};
+
+type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; stop: () => Promise<void>; retry: () => Retry };
 
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
+const NO_APP = 'no web app (package.json) found in this folder';
+const OPENED: OpenAnswer = { ok: true };
 
-export function deskService({ store, platform, send, start }: Ports) {
+export function deskService({ store, platform, send, start, home }: Ports) {
   let projects: Project[] = [];
+  let spare: Project | null = null;
   let made = 0;
   let current: string | null = null;
   let wanted: string | null = null;
   let quitting = false;
   const starting = new Set<Promise<void>>();
 
-  const byLabel = (label: string) => projects.find((project) => project.label === label);
-  const gone = (project: Project) => quitting || !projects.includes(project);
+  const seated = () => (spare ? [...projects, spare] : projects);
+  const byLabel = (label: string) => seated().find((project) => project.label === label);
+  const gone = (project: Project) => quitting || !seated().includes(project);
+
+  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, stop: async () => undefined, retry: retries() });
 
   const add = (dir: string) => {
-    const project: Project = { label: `project-${++made}`, dir, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, stop: async () => undefined, retry: retries() };
+    const project = blank(`project-${++made}`, dir);
     projects.push(project);
 
     return project;
@@ -77,10 +96,11 @@ export function deskService({ store, platform, send, start }: Ports) {
     const recents = store.get().recents.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
     const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: [], view: '' }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
-    for (const project of projects.filter((one) => one.windowed)) {
+    for (const project of seated().filter((one) => one.windowed)) {
       const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: false, update: { state: UpdateState.Idle, version: '', message: '' } }, summaries, platform);
-      send({ do: Order.State, label: project.label, state });
+      send({ do: Order.State, label: project.label, state: { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn } });
     }
+    home?.changed();
   };
 
   const remember = () => {
@@ -112,6 +132,26 @@ export function deskService({ store, platform, send, start }: Ports) {
     project.loaded = false;
   };
 
+  const rest = () => {
+    const project = spare ?? (spare = blank(`home-${++made}`, ''));
+    wanted = project.label;
+    if (project.loaded) {
+      show(project.label);
+      return;
+    }
+    if (project.status === TabStatus.Asleep) {
+      wake(project);
+    }
+  };
+
+  const idle = (why: string) => {
+    if (home && !why) {
+      rest();
+      return;
+    }
+    launch(why);
+  };
+
   const leave = (label: string, why: string) => {
     const next = projects.filter((project) => project.label !== label && project.loaded).at(-1);
     if (next) {
@@ -119,7 +159,7 @@ export function deskService({ store, platform, send, start }: Ports) {
       show(next.label);
       return;
     }
-    launch(why);
+    idle(why);
   };
 
   const fail = (project: Project, why: string) => {
@@ -128,6 +168,9 @@ export function deskService({ store, platform, send, start }: Ports) {
       leave(project.label, why);
     }
     drop(project);
+    if (spare === project) {
+      spare = null;
+    }
     tell();
   };
 
@@ -158,13 +201,14 @@ export function deskService({ store, platform, send, start }: Ports) {
       onFocus: () => undefined,
       onHealth: () => undefined
     };
-    const begun: Promise<void> = start(project.dir, port, events)
+    const begun: Promise<void> = start(project.root || project.dir || null, port, events)
       .then(async (host) => {
         if (gone(project)) {
           await host.stop();
           return;
         }
         project.stop = host.stop;
+        project.give = host.give;
       })
       .catch((error: Error) => fail(project, error.message))
       .finally(() => starting.delete(begun));
@@ -190,15 +234,45 @@ export function deskService({ store, platform, send, start }: Ports) {
     }
   };
 
-  const open = (dir: string) => {
+  const sit = async (dir: string): Promise<OpenAnswer> => {
+    const root = await chosenApp(dir, dir, diskTree);
+    const project = spare;
+    if (!root) {
+      return { ok: false, reason: NO_APP };
+    }
+    if (!project || !home) {
+      return open(dir);
+    }
+    spare = null;
+    project.dir = dir;
+    project.root = root;
+    project.status = project.url ? TabStatus.Ready : TabStatus.Starting;
+    projects.push(project);
+    store.visit(dir);
+    remember();
+    tell();
+    void home.arrive(dir, root).then((arrival) => {
+      send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
+      project.give(root);
+    });
+
+    return OPENED;
+  };
+
+  const open = (dir: string): OpenAnswer | Promise<OpenAnswer> => {
     const known = projects.find((project) => project.dir === dir);
     if (known) {
       switchTo(known);
-      return;
+      return OPENED;
+    }
+    if (spare && current === spare.label) {
+      return sit(dir);
     }
     store.visit(dir);
     switchTo(add(dir));
     remember();
+
+    return OPENED;
   };
 
   const close = (label: string) => {
@@ -209,7 +283,7 @@ export function deskService({ store, platform, send, start }: Ports) {
     projects = projects.filter((one) => one !== project);
     if (current === label) {
       leave(label, '');
-      const next = current === LAUNCH ? projects.at(-1) : undefined;
+      const next = projects.some((one) => one.loaded) ? undefined : projects.at(-1);
       next && switchTo(next);
     }
     drop(project);
@@ -228,7 +302,7 @@ export function deskService({ store, platform, send, start }: Ports) {
     plan.dirs.forEach(add);
     const last = projects.find((project) => project.dir === (plan.active ?? plan.dirs[0]));
     if (!last) {
-      launch('');
+      idle('');
       return;
     }
     switchTo(last);
@@ -280,6 +354,10 @@ export function deskService({ store, platform, send, start }: Ports) {
   };
 
   return {
+    open,
+    rest,
+    projects: () => projects.map(({ label, dir }) => ({ label, dir })),
+    spare: () => spare?.label ?? null,
     hear: (heard: Heard) => (HEARD[heard.say] as (one: Heard) => void)(heard),
     close: async () => {
       quitting = true;
