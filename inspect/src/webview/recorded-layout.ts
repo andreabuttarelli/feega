@@ -23,6 +23,8 @@ const FORK_FROM_SHARE = 0.5;
 const TITLE_SHARE = 2;
 export const FRAME_GAP = 24;
 export const HEADLESS_CARD_HEIGHT = 128;
+const FINDINGS_HEAD = 100;
+const FINDING_ROOM = 140;
 
 export enum CardDetail {
   Brief = 'brief',
@@ -53,7 +55,7 @@ const branchColumns = (loaded: LoadedFlow): number => loaded.flow.from!.step + l
 
 const firstLabel = (departure: Step, own: Step): string => (own.kind === StepKind.Navigate ? departure.label : `${departure.label} then ${own.label}`);
 
-function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin: { x: number; y: number }, results: Results): RecordedCard[] {
+function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin: { x: number; y: number }, results: Results, detail: CardDetail): RecordedCard[] {
   const { flow, images } = loaded;
   const branched = first > 0;
 
@@ -68,13 +70,13 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
     const at = column + index - first;
     const findings = allFindings.filter((item) => item.step === index);
     const headless = isHeadlessStep(step);
-    const height = headless ? HEADLESS_CARD_HEIGHT : shape.h;
+    const height = headless && detail === CardDetail.Brief ? HEADLESS_CARD_HEIGHT : shape.h;
 
     return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport), findings, headless, kind: step.kind, endpoint: step.endpoint, detail: step.detail }];
   });
 }
 
-export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: number }, results: Results, marks: Record<string, FlowMark>): { cards: RecordedCard[]; rows: RecordedRow[]; branches: RecordedBranch[]; bounds: Bounds | null } {
+export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: number }, results: Results, marks: Record<string, FlowMark>, detail = CardDetail.Brief): { cards: RecordedCard[]; rows: RecordedRow[]; branches: RecordedBranch[]; bounds: Bounds | null } {
   const cards: RecordedCard[] = [];
   const rows: RecordedRow[] = [];
   const branches: RecordedBranch[] = [];
@@ -98,28 +100,30 @@ export function layoutRecorded(flows: LoadedFlow[], origin: { x: number; y: numb
     counts[audience] += 1;
     const baseShape = shapeOf(flow.viewport);
     const allHeadless = flow.steps.length > 0 && flow.steps.every(isHeadlessStep);
-    const shape = allHeadless ? { w: baseShape.w, h: HEADLESS_CARD_HEIGHT } : baseShape;
-    const cardsTop = rowTop + RECORDED_ROW_GAP / TITLE_SHARE;
+    const shape = allHeadless && detail === CardDetail.Brief ? { w: baseShape.w, h: HEADLESS_CARD_HEIGHT } : baseShape;
     const own = flows.filter((loaded) => parentOf(loaded.flow, all) === flow);
+    const mostFindings = Math.max(0, ...flow.steps.map((_, index) => findings.filter((item) => item.step === index).length));
+    const room = detail === CardDetail.Full && mostFindings > 0 ? FINDINGS_HEAD + mostFindings * FINDING_ROOM : 0;
+    const cardsTop = rowTop + RECORDED_ROW_GAP / TITLE_SHARE + room;
     const extra = own.length * (shape.h + RECORDED_BRANCH_GAP);
     const columns = Math.max(flow.steps.length, ...own.map(branchColumns));
     const id = `${ID_PREFIX[audience]}${counts[audience]}`;
     const markOf = (slug: string) => marks[slug] ?? FlowMark.None;
 
-    rows.push({ slug: flow.slug, id, name: flow.name, x: origin.x, y: rowTop, width: columns * shape.w + (columns - 1) * RECORDED_GAP, height: shape.h, panelHeight: RECORDED_ROW_GAP / TITLE_SHARE + shape.h + RECORDED_CAPTION + RECORDED_PANEL_PAD + extra, mark: markOf(flow.slug), audience, findings });
-    cards.push(...cardsOf({ loaded: top, first: 0, column: 0, top: cardsTop, shape, fork: null }, origin, results));
+    rows.push({ slug: flow.slug, id, name: flow.name, x: origin.x, y: rowTop, width: columns * shape.w + (columns - 1) * RECORDED_GAP, height: shape.h, panelHeight: RECORDED_ROW_GAP / TITLE_SHARE + shape.h + RECORDED_CAPTION + RECORDED_PANEL_PAD + extra + room, mark: markOf(flow.slug), audience, findings });
+    cards.push(...cardsOf({ loaded: top, first: 0, column: 0, top: cardsTop, shape, fork: null }, origin, results, detail));
 
     for (const [order, branch] of own.entries()) {
       const forkAt = branch.flow.from!.step - 1;
       const forkCard = cards.find((card) => card.key === stepKey(flow.slug, forkAt));
       const branchTop = cardsTop + (order + 1) * (shape.h + RECORDED_BRANCH_GAP);
       const fork = forkCard ? { key: forkCard.key, label: branch.flow.steps[0].label, box: branch.flow.steps[0].box } : null;
-      const drawn = cardsOf({ loaded: branch, first: 1, column: forkAt + 1, top: branchTop, shape, fork }, origin, results);
+      const drawn = cardsOf({ loaded: branch, first: 1, column: forkAt + 1, top: branchTop, shape, fork }, origin, results, detail);
 
       cards.push(...drawn);
       branches.push({ slug: branch.flow.slug, id: `${id}.${order + 1}`, name: branch.flow.name, parent: flow.slug, x: drawn[0]?.x ?? origin.x, y: branchTop - BRANCH_LABEL_RISE, mark: markOf(branch.flow.slug) });
     }
-    rowTop += shape.h + RECORDED_ROW_GAP + RECORDED_FLOW_SPACE + extra;
+    rowTop += shape.h + RECORDED_ROW_GAP + RECORDED_FLOW_SPACE + extra + room;
   }
   if (cards.length === 0) {
     return { cards, rows, branches, bounds: null };

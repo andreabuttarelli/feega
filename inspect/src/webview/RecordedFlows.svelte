@@ -100,7 +100,7 @@
       </div>
     {/if}
     {#if card.findings.length > 0}
-      <div class="findings" class:below={full} data-testid="agent-findings" title={card.findings.map((item) => item.message).join(' • ')}>
+      <div class="findings" data-testid="agent-findings" title={card.findings.map((item) => item.message).join(' • ')}>
         <span class="findings-badge" data-testid="agent-findings-badge">{card.findings.length} {card.findings.length === 1 ? 'finding' : 'findings'}</span>
         <ul class="findings-list">
           {#each card.findings as item (item.kind + ':' + item.message)}
@@ -366,11 +366,6 @@
   .mark :global(svg) {
     margin-right: 0.3em;
     vertical-align: -0.12em;
-  }
-
-  .findings.below {
-    top: calc(100% + 190px);
-    bottom: auto;
   }
 
   .block {

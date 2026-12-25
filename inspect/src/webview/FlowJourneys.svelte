@@ -23,7 +23,7 @@
   let activeKey = $state<string | null>(null);
 
   const shown = $derived(shownJourneys());
-  const recorded = $derived(layoutRecorded(shown, ORIGIN, journeys.results, journeys.marks));
+  const recorded = $derived(layoutRecorded(shown, ORIGIN, journeys.results, journeys.marks, CardDetail.Full));
   const below = $derived({ x: ORIGIN.x, y: recorded.bounds ? recorded.bounds.y + recorded.bounds.height + PLACEHOLDER_GAP : ORIGIN.y });
   const placeholders = $derived(layoutRecorded(journeys.analyzing ? placeholdersFor(shown.length, journeys.analyzing, shownMode()) : [], below, {}, {}));
   const cards = $derived([...recorded.cards, ...placeholders.cards]);
