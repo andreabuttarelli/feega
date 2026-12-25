@@ -59,7 +59,7 @@ const tell = (frame: HTMLIFrameElement, state: string) => tellFrame(frame, { typ
 const WIDTH_SLACK = 1.01;
 
 async function trueWidth(frame: HTMLIFrameElement, job: SnapJob): Promise<void> {
-  const probe = await fullShotOf(frame, { scale: 1, maxHeight: 1, bare: true });
+  const probe = await fullShotOf(frame, { scale: 1, maxHeight: 1, bare: true, state: Boolean(job.state) });
   const got = 'reason' in probe ? 0 : (probe.snap.geometry?.width ?? 0);
   if (got <= 0 || job.device.w / got < WIDTH_SLACK) {
     return;
@@ -93,7 +93,7 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
   await calm.rest();
   await calm.rest();
   await trueWidth(frame, job);
-  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, state: Boolean(job.state) };
   const browserPicture = Boolean(native) && !job.state;
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, all: job.all, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {
@@ -159,7 +159,7 @@ export function capturer(base: string, appearance: Appearance = () => [], native
 
 export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob, appearance: Appearance = () => [], native?: NativeSnap): Promise<Snap | null> {
   await calm.rest();
-  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  const ask = { scale: job.scale ?? scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, state: Boolean(job.state) };
   const browserPicture = Boolean(native) && !job.state;
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, all: job.all, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {
