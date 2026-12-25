@@ -59,8 +59,6 @@ const write = (key: string, value: string) => {
 
 export const savedWidth = (): number => widthFrom(read(WIDTH_KEY));
 
-export const saveWidth = (px: number) => write(WIDTH_KEY, String(clampPanel(px)));
-
 export const savedClosed = (fallback: Record<string, boolean>): Record<string, boolean> => closedFrom(read(SECTIONS_KEY), fallback);
 
 export const saveClosed = (closed: Record<string, boolean>) => write(SECTIONS_KEY, closedRaw(closed));
