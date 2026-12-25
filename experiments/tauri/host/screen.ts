@@ -1,0 +1,222 @@
+import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
+import type { sharedAccount } from '../../../desktop/src/main/account-session';
+import { cloneRepo, type RunGit } from '../../../desktop/src/main/clone';
+import { homeView } from '../../../desktop/src/main/desk';
+import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
+import { repoOfDir } from '../../../desktop/src/main/local-repo';
+import { frameworkOf } from '../../../desktop/src/main/project-info';
+import type { settingsStore } from '../../../desktop/src/main/store';
+import { TabStatus } from '../../../desktop/src/main/types';
+import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import { DeskAct, type CloudProject } from '../../../inspect/src/webview/project-menu';
+import { Order, type OrderOf, type deskService } from './desk';
+
+export type Call = { label: string; id: number; method: string; args: unknown[] };
+
+export type HomeOrder =
+  | { do: 'reply'; id: number; value?: unknown; error?: string }
+  | { do: 'choose'; id: number; at: string | null }
+  | Extract<OrderOf, { do: Order.Push | Order.External }>;
+
+export type Channels = Record<string, (...args: never[]) => unknown>;
+
+export type HomeDeps = {
+  store: ReturnType<typeof settingsStore>;
+  desk: Pick<ReturnType<typeof deskService>, 'open' | 'hear' | 'projects' | 'spare'>;
+  account: ReturnType<typeof sharedAccount>;
+  cloudProjects: () => Promise<AccountProject[] | null>;
+  documents: string;
+  studios: string;
+  agents: () => Pick<HomeView, 'agents' | 'moreAgents'>;
+  git: RunGit;
+  send: (order: HomeOrder) => void;
+  arrival: (dir: string, root: string, lines: Line[]) => Promise<Arrival>;
+  channels: Channels;
+};
+
+export const HOME_WINDOW = 'home-';
+const ANY_WINDOW = new Set(['takeAsks']);
+const REFUSED = 'only the home screen may ask this';
+
+export function homeService({ store, desk, account, cloudProjects, documents, studios, agents, git, send, arrival, channels }: HomeDeps) {
+  const picks = new Map<number, (dir: string | null) => void>();
+  const queued = new Map<string, string[]>();
+  const followsByDir = new Map<string, string[]>();
+  const linesByDir = new Map<string, Line[]>();
+  const asking = new Set<string>();
+  const heldForNew: string[] = [];
+  let threadOfNew: Line[] = [];
+  let listed: AccountProject[] | null = null;
+  let picked = 0;
+
+  const push = (label: string, event: string, payload: unknown) => send({ do: Order.Push, label, event, payload });
+
+  const rows = () => {
+    const recents = store.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
+
+    return homeRows({ recents, projects: listed, now: Date.now() });
+  };
+
+  const view = async (): Promise<HomeView> =>
+    homeView({
+      tabs: desk.projects().map(({ label, dir }) => ({ id: label, dir, name: basename(dir), status: TabStatus.Ready, message: '', log: [], url: '', views: [], view: '' })),
+      recents: store.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), exists: existsSync(dir) })),
+      home: rows(),
+      email: account.email(),
+      documents,
+      agent: store.get().agent,
+      ...agents()
+    });
+
+  const publish = () => {
+    const label = desk.spare();
+    label && void view().then((state) => push(label, 'state', state));
+  };
+
+  const refresh = async () => {
+    listed = account.email() ? await cloudProjects() : null;
+    publish();
+  };
+
+  account.follow(() => void refresh());
+
+  const openWith = async (dir: string, lines: Line[] = []): Promise<OpenAnswer> => {
+    if (lines.length > 0) {
+      linesByDir.set(dir, lines);
+    }
+    const answer = await desk.open(dir);
+    publish();
+
+    return answer;
+  };
+
+  const choose = (at: string | null) =>
+    new Promise<string | null>((done) => {
+      const id = ++picked;
+      picks.set(id, done);
+      send({ do: 'choose', id, at });
+    });
+
+  const clone = async (url: string) => {
+    const cloned = await cloneRepo(url, documents, git, existsSync);
+    if (cloned.ok) {
+      await openWith(cloned.dir);
+    }
+
+    return cloned;
+  };
+
+  const queueAsk = (label: string, text: string) => {
+    if (!text) {
+      return;
+    }
+    if (asking.has(label)) {
+      push(label, 'ask', text);
+      return;
+    }
+    queued.set(label, [...(queued.get(label) ?? []), text]);
+  };
+
+  const METHODS: Record<string, (label: string, ...args: never[]) => unknown> = {
+    state: () => view(),
+    open: (_label, dir: string, lines: Line[], follow: string) => {
+      if (follow) {
+        followsByDir.set(dir, [...(followsByDir.get(dir) ?? []), follow]);
+      }
+
+      return openWith(dir, lines);
+    },
+    pickFolder: async (_label, lines: Line[]) => {
+      const dir = await choose(null);
+
+      return dir ? openWith(dir, lines) : null;
+    },
+    pickParent: () => choose(documents),
+    switchTo: (label, key: string, follow: string) => {
+      queueAsk(key, follow);
+      desk.hear({ say: 'act', label, act: DeskAct.Switch, key });
+    },
+    forget: (_label, dir: string) => {
+      store.forget(dir);
+      publish();
+    },
+    takeAsks: (label) => {
+      asking.add(label);
+      const dir = desk.projects().find((project) => project.label === label)?.dir ?? '';
+      const asks = [...(queued.get(label) ?? []), ...(followsByDir.get(dir) ?? [])];
+      queued.delete(label);
+      followsByDir.delete(dir);
+
+      return asks;
+    },
+    chooseAgent: (_label, agent: string) => {
+      store.chooseAgent(agent);
+      publish();
+    },
+    signIn: async () => {
+      await account.start(publish);
+      publish();
+      await refresh();
+    },
+    cancelSignIn: () => account.cancel(),
+    signOut: async () => {
+      account.clear();
+      store.unskip();
+      await refresh();
+    },
+    cloud: () => send({ do: Order.External, target: studios }),
+    clone: (_label, url: string) => clone(url),
+    threadNow: (_label, lines: Line[]) => void (threadOfNew = lines),
+    holdNewAsk: (_label, text: string) => void heldForNew.push(text)
+  };
+
+  const answer = async ({ label, method, args }: Call) => {
+    if (!label.startsWith(HOME_WINDOW) && !ANY_WINDOW.has(method)) {
+      throw new Error(REFUSED);
+    }
+    if (method in channels) {
+      return channels[method](...(args as never[]));
+    }
+
+    return METHODS[method](label, ...(args as never[]));
+  };
+
+  return {
+    view,
+    publish,
+    push,
+    clone,
+    cloneRepo: async (repo: string) => {
+      const base = await choose(documents);
+
+      return base ? cloneRepo(`https://github.com/${repo}`, base, git, existsSync).then(async (cloned) => (cloned.ok && (await openWith(cloned.dir)), cloned)) : null;
+    },
+    call: (call: Call) =>
+      answer(call).then(
+        (value) => send({ do: 'reply', id: call.id, value }),
+        (error: Error) => send({ do: 'reply', id: call.id, error: error.message })
+      ),
+    picked: (id: number, dir: string | null) => {
+      picks.get(id)?.(dir);
+      picks.delete(id);
+    },
+    openNew: (dir: string) => {
+      if (heldForNew.length > 0) {
+        followsByDir.set(dir, heldForNew.splice(0));
+      }
+      const lines = threadOfNew;
+      threadOfNew = [];
+      void openWith(dir, lines);
+    },
+    arrive: (dir: string, root: string) => {
+      const lines = linesByDir.get(dir) ?? [];
+      linesByDir.delete(dir);
+
+      return arrival(dir, root, lines);
+    },
+    signedIn: () => account.email() !== null,
+    cloud: (): CloudProject[] => rows().filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
+    refresh
+  };
+}
