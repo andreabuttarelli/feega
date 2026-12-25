@@ -7124,10 +7124,10 @@ import { canvasSurface } from './canvas-surface';
   });
 
   const COMMENT_KEY = 'c';
-  const toggleBadges = () => {
+  function toggleBadges() {
     badgeVisibility = badgeVisibility === BadgeVisibility.Shown ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
     savePrefs();
-  };
+  }
 
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
