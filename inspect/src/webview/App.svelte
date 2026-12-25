@@ -421,7 +421,7 @@ import { canvasSurface } from './canvas-surface';
   import PageModeSwitch from './PageModeSwitch.svelte';
   import { tabTitle } from './tab-title';
   import { BottomBar, PAGE_MODES as VIEW_MODES, PageMode, cardOf, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
-  import { PAGE_HEIGHTS, PageHeight, heightChoiceOf, heightPrefs } from './page-height';
+  import { PAGE_HEIGHTS, PageHeight, heightChoiceOf, heightNoticeDone, heightPrefs, noticeDue } from './page-height';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -3023,6 +3023,9 @@ import { canvasSurface } from './canvas-surface';
   const boardRoom = $derived(stripRoom - 2 * STRIP_EDGE_PX);
   const STRIP_CLEARANCE_PX = 56;
   const hasMore = $derived(inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs) || compareInMore || pageHeightShown);
+  let heightAnswered = $state(false);
+  const heavyPages = $derived(pageHeightShown && noticeDue({ choice: pageView.height, bytes: pageView.bytes, done: heightAnswered }));
+  const answerHeight = (fixed: boolean) => ((heightAnswered = true), fixed && (pageView.height = PageHeight.Device), savePrefs());
   const pageHeightShown = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null && active === SwitchMode.Design && !boardUp && !phone && pageView.mode === PageMode.Canvas);
   const stripHolds = $derived([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo].some(inBottom) || boardBar || (inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden));
   const loneMore = $derived(hasMore && !stripHolds);
@@ -4346,7 +4349,7 @@ import { canvasSurface } from './canvas-surface';
   let prefsSent = '';
 
   function savePrefs() {
-    const prefs = { boardsAt: boardsAtNow(), proactive: ledger, size, custom, barClosed, chatWindows: wins.saved(), agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom), ...heightPrefs(pageView.height) };
+    const prefs = { boardsAt: boardsAtNow(), proactive: ledger, size, custom, barClosed, chatWindows: wins.saved(), agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom), ...heightPrefs(pageView.height, heightAnswered) };
     const text = JSON.stringify(prefs);
     if (text === prefsSent) {
       return;
@@ -4371,6 +4374,7 @@ import { canvasSurface } from './canvas-surface';
     pageView.device = singleOf(prefs);
     pageView.custom = customOf(prefs);
     pageView.height = heightChoiceOf(prefs);
+    heightAnswered = heightNoticeDone(prefs);
     size = savedSize(prefs.size);
     custom = prefs.custom;
     barClosed = prefs.barClosed;
@@ -8031,7 +8035,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Content>
     </Tabs.Root>
     {/if}
-    {#if notices || devStopShown}<NoticesStack whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
+    {#if notices || devStopShown || heavyPages}<NoticesStack heavyPages={heavyPages} onheight={answerHeight} whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </AreaBoundary>
   </aside>

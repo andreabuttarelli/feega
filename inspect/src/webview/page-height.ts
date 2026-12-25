@@ -66,11 +66,21 @@ export function withPageHeight(frames: CanvasFrame[], choice: PageHeight): Canva
   });
 }
 
-type Saved = { pageHeight?: string };
+type Saved = { pageHeight?: string; pageHeightNoticeDone?: boolean };
 
 export const heightChoiceOf = (saved: Saved | undefined): PageHeight => Object.values(PageHeight).find((choice) => choice === saved?.pageHeight) ?? PageHeight.Full;
 
-export const heightPrefs = (choice: PageHeight): Saved => ({ pageHeight: choice });
+export const heightNoticeDone = (saved: Saved | undefined): boolean => saved?.pageHeightNoticeDone === true;
+
+export const heightPrefs = (choice: PageHeight, noticeDone: boolean): Saved => ({ pageHeight: choice, pageHeightNoticeDone: noticeDone });
+
+const BYTES_PER_PIXEL = 4;
+
+export const NOTICE_BYTES = 256 * 1024 * 1024;
+
+export const pagesBytes = (frames: CanvasFrame[], dpr: number): number => frames.reduce((sum, frame) => sum + frame.width * frame.height * dpr * dpr * BYTES_PER_PIXEL, 0);
+
+export const noticeDue = ({ choice, bytes, done }: { choice: PageHeight; bytes: number; done: boolean }): boolean => choice === PageHeight.Full && !done && bytes >= NOTICE_BYTES;
 
 export function framesBounds(frames: CanvasFrame[], origin: Bounds): Bounds {
   const right = Math.max(origin.x, ...frames.map((frame) => frame.x + frame.width));

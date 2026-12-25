@@ -85,7 +85,7 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
-  import { withPageHeight, framesBounds } from './page-height';
+  import { withPageHeight, framesBounds, pagesBytes } from './page-height';
   import { ALL_DEVICES, deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
   import { PAGE_MODES, PageMode, ScrollBehaviour, Surface, placeFor } from './page-mode';
   import { placeholdersFor } from './placeholder-flows';
@@ -237,6 +237,9 @@
   const focusKey = () => singleKey ?? focusedKey(focus!, selected, extraByRoute, lead);
   const boxOf = (f: CanvasFrame): Bounds => ({ x: f.x, y: f.y, width: f.width, height: f.height });
   const bare = $derived(single && PAGE_MODES[pageView.mode].surface === Surface.Bare);
+  $effect(() => {
+    pageView.bytes = focus === null ? 0 : pagesBytes(placed, devicePixelRatio);
+  });
   const fixed = $derived(focus === null ? placed : withPageHeight(placed, pageView.height));
   const staged = $derived(focus === null ? { frames: placed, view: null } : placeFor(pageView.mode, fixed, { size: pageView.device, custom: pageView.custom }, pageView.area));
   const modeFrames = $derived(staged.frames);

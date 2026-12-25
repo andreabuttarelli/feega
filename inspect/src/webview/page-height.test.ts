@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasFrame } from './canvas-layout';
-import { PageHeight, framesBounds, heightChoiceOf, heightFor, heightPrefs, withPageHeight } from './page-height';
+import { PageHeight, framesBounds, heightChoiceOf, heightFor, heightPrefs, heightNoticeDone, noticeDue, pagesBytes, withPageHeight, NOTICE_BYTES } from './page-height';
 import { Size, SIZES } from './sizes';
 
 const card = (size: Size, x: number, height = 3000): CanvasFrame => ({ key: `/::${size}`, route: '/', size, dynamic: false, target: '/', x, y: 10, width: SIZES[size].width!, height, pageHeight: height });
@@ -52,7 +52,7 @@ describe('page height', () => {
 
   it('saves the choice and reads it back', () => {
     for (const choice of Object.values(PageHeight)) {
-      expect(heightChoiceOf(heightPrefs(choice))).toBe(choice);
+      expect(heightChoiceOf(heightPrefs(choice, false))).toBe(choice);
     }
   });
 
@@ -65,5 +65,25 @@ describe('page height', () => {
     const cards = withPageHeight([card(Size.Desktop, 0), card(Size.Phone, 1600)], PageHeight.Classic);
 
     expect(framesBounds(cards, { x: 0, y: 0, width: 9, height: 9 })).toEqual({ x: 0, y: 0, width: 1990, height: 820 });
+  });
+
+  it('weighs the cards as width x height x dpr squared x 4 bytes', () => {
+    expect(pagesBytes([card(Size.Desktop, 0, 1000), card(Size.Phone, 1600, 1000)], 2)).toBe((1440 * 1000 + SIZES[Size.Phone].width! * 1000) * 4 * 4);
+  });
+
+  it('asks once, only in Full page, when the cards weigh enough', () => {
+    const heavy = NOTICE_BYTES;
+    const light = NOTICE_BYTES - 1;
+
+    expect(noticeDue({ choice: PageHeight.Full, bytes: heavy, done: false })).toBe(true);
+    expect(noticeDue({ choice: PageHeight.Full, bytes: light, done: false })).toBe(false);
+    expect(noticeDue({ choice: PageHeight.Classic, bytes: heavy, done: false })).toBe(false);
+    expect(noticeDue({ choice: PageHeight.Full, bytes: heavy, done: true })).toBe(false);
+  });
+
+  it('remembers that the notice was answered', () => {
+    expect(heightPrefs(PageHeight.Full, true)).toEqual({ pageHeight: 'full', pageHeightNoticeDone: true });
+    expect(heightNoticeDone({ pageHeightNoticeDone: true })).toBe(true);
+    expect(heightNoticeDone(undefined)).toBe(false);
   });
 });

@@ -32,4 +32,4 @@ export const ALL_DEVICES = 'all';
 
 export const pageCommand = $state<{ play: number; device: { size: string; n: number } | null }>({ play: 0, device: null });
 
-export const pageView = $state<{ mode: PageMode; device: Size; custom: number | null; height: PageHeight; area: { w: number; h: number } }>({ mode: PageMode.Canvas, device: Size.Full, custom: null, height: PageHeight.Full, area: { w: 0, h: 0 } });
+export const pageView = $state<{ mode: PageMode; device: Size; custom: number | null; height: PageHeight; bytes: number; area: { w: number; h: number } }>({ mode: PageMode.Canvas, device: Size.Full, custom: null, height: PageHeight.Full, bytes: 0, area: { w: 0, h: 0 } });

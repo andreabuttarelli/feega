@@ -5,16 +5,18 @@ export enum NoticeKind {
   DevServer = 'dev-server',
   Update = 'update',
   WhatsNew = 'whats-new',
-  Email = 'email'
+  Email = 'email',
+  PageHeight = 'page-height'
 }
 
-export type NoticeState = { whatsNew: WhatsNew | null; update: string | null; askEmail: boolean; devStop: DevStop | null; closed: ReadonlySet<NoticeKind> };
+export type NoticeState = { whatsNew: WhatsNew | null; update: string | null; askEmail: boolean; devStop: DevStop | null; heavyPages: boolean; closed: ReadonlySet<NoticeKind> };
 
 const NOTICES: { kind: NoticeKind; testId: string; has: (state: NoticeState) => boolean }[] = [
   { kind: NoticeKind.DevServer, testId: 'dev-server-notice', has: (state) => !!state.devStop },
   { kind: NoticeKind.Update, testId: 'update-notice', has: (state) => !!state.update },
   { kind: NoticeKind.WhatsNew, testId: 'whats-new', has: (state) => !!state.whatsNew },
-  { kind: NoticeKind.Email, testId: 'email-ask', has: (state) => state.askEmail }
+  { kind: NoticeKind.Email, testId: 'email-ask', has: (state) => state.askEmail },
+  { kind: NoticeKind.PageHeight, testId: 'page-height-notice', has: (state) => state.heavyPages }
 ];
 
 const PEEK_PX = 5;
