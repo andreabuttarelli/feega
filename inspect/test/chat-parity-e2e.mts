@@ -82,7 +82,11 @@ const treeOpened: string[] = [];
 const commits = gitPanel({ opened: () => opened, run, post, rows: () => [{ at: `${PAGE}:1:1`, prop: 'color', files: [PAGE] }] });
 const branches = branchHost({ branches: gitBranches({ run }), post, moved: async () => void moves++ });
 type Heard = { kind: string; open: boolean; message: string; scope: typeof GitScope.All; after: typeof GitAfter.Stay; name: string; path: string };
+const serverAsked: string[] = [];
+const appsAsked: string[] = [];
 const GIT: Partial<Record<string, (message: Heard) => Promise<unknown> | unknown>> = {
+  [ToHost.Server]: (message) => serverAsked.push((message as unknown as { action: string }).action),
+  [ToHost.PickApp]: (message) => appsAsked.push((message as unknown as { app: string }).app),
   [ToHost.GitRefresh]: () => commits.refresh(),
   [ToHost.GitOpen]: (message) => ((opened = message.open), commits.refresh()),
   [ToHost.GitCommit]: (message) => commits.commit(message.message, message.scope, message.after),
@@ -191,6 +195,19 @@ async function openTab(kind: string) {
   await settle();
 }
 
+await check('unread: the pill counts comments not read yet', async () => {
+  stored.push({ ...stored[0], id: 'c-new', authorId: 'u2', authorName: 'Bob', body: 'Look here', text: 'Look here', createdAt: new Date(Date.now() + 60_000).toISOString(), resolvedAt: null, resolvedBy: null, parentId: null } as unknown as CloudComment);
+  await page.evaluate((comments) => window.postMessage({ kind: 'comments', enabled: true, comments }, '*'), stored);
+  await at('tab').click();
+  await at('pill-unread').waitFor();
+  await shot('unread-1-badge');
+  await at('pill-comments').click();
+  await at('pill-unread').waitFor({ state: 'detached' });
+  await shot('unread-2-opened');
+  await page.keyboard.press('Escape');
+  await at('face-comments').waitFor({ state: 'detached' });
+});
+
 await check('commit: the changes tab commits and switches branch', async () => {
   await openTab('changes');
   appendFileSync(join(root, PAGE), '\n<!-- edited -->\n');
@@ -198,6 +215,7 @@ await check('commit: the changes tab commits and switches branch', async () => {
   await commits.refresh();
   await settle();
   await shot('commit-1-changes');
+  assert.doesNotMatch(await at('changes-empty').innerText(), /nothing changed/);
   await page.setViewportSize(SMALL);
   await at('git-toggle').click();
   await settle();
@@ -315,6 +333,148 @@ await check('focus: a named tab, the props at once, and a close button', async (
   await settle(1500);
   await shot('focus-5-closed');
   assert.ok(await page.locator('[data-testid=canvas-frame]').first().isVisible());
+});
+
+const openSlug = async (action: string) => {
+  await page.locator('[data-testid=slug-arrow]').first().click();
+  await at(`slug-${action}`).click();
+  await at('page-sheet').waitFor();
+  await settle();
+};
+
+await check('pagemenu: new page, seo and web pages from the page tab', async () => {
+  await at('tab').click();
+  await openSlug('page-seo');
+  await at('seo-bar').waitFor();
+  await shot('pagemenu-1-seo');
+  await page.keyboard.press('Escape');
+  await at('page-sheet').waitFor({ state: 'detached' });
+
+  await openSlug('web-pages');
+  await at('web-page-input').fill('localhost:4999');
+  await page.keyboard.press('Enter');
+  await at('page-sheet').waitFor({ state: 'detached' });
+  await page.setViewportSize(SMALL);
+  await openSlug('web-pages');
+  await at('web-page-row').waitFor();
+  await shot('pagemenu-2-web-1024');
+  await at('web-page-remove').click();
+  await at('web-page-row').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await at('page-sheet').waitFor({ state: 'detached' });
+
+  await openSlug('new-page');
+  await at('new-page-route').fill('parity-new');
+  await shot('pagemenu-3-new-1024');
+  await at('new-page-create').click();
+  await at('page-sheet').waitFor({ state: 'detached', timeout: START_MS });
+  assert.ok(git('status', '--porcelain').includes('parity-new'));
+  await page.setViewportSize(WIDE);
+});
+
+await check('pillmenu: outline badges and the dev server', async () => {
+  await at('tab').click();
+  await at('pill-more').click();
+  const badges = at('menu-row-badges');
+  assert.equal(await badges.getAttribute('aria-checked'), 'true');
+  await badges.click();
+  assert.equal(await badges.getAttribute('aria-checked'), 'false');
+  await badges.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await badges.getAttribute('aria-checked'), 'true');
+  await shot('pillmenu-1');
+  await post({ kind: ToView.Server, state: 'running', info: { url: 'http://localhost:5199', framework: 'SvelteKit', command: 'npm run dev', port: 5199, pid: 4242, attached: false, keptMinutes: 0 } });
+  await page.setViewportSize(SMALL);
+  await at('menu-row-server').click();
+  await at('menu-row-server-restart').waitFor();
+  await at('menu-row-server-stop').waitFor();
+  await shot('pillmenu-2-server-1024');
+  await at('menu-row-server-restart').click();
+  await at('pill-more').click();
+  await at('menu-row-server').click();
+  await at('menu-row-server-stop').focus();
+  await page.keyboard.press('Enter');
+  await settle();
+  assert.deepEqual(serverAsked, ['restart', 'stop']);
+  await page.setViewportSize(WIDE);
+});
+
+await check('logo: memory, connectors, routines, github and team', async () => {
+  await at('tab').click();
+  await post({ kind: ToView.Teams, teams: [{ id: 't1', name: 'Ada studio', active: true }, { id: 't2', name: 'Northwind', active: false }] });
+  await post({ kind: ToView.Github, menu: { link: 'disconnected', login: null, settingsUrl: 'https://x.test/github' } });
+  await openLogo();
+  await shot('logo-1-rows');
+  await at('menu-row-connectors').click();
+  await page.locator('dialog, [role=dialog]').first().waitFor();
+  await settle();
+  await shot('logo-2-connectors');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog, [role=dialog]').first().waitFor({ state: 'detached' });
+  await openLogo();
+  if (await at('menu-row-memory').isVisible()) {
+    await at('menu-row-memory').click();
+    await at('memory-dialog').waitFor();
+    console.log('memory dialog opened');
+  }
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(SMALL);
+  await openLogo();
+  await at('menu-row-routines').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-testid=routines-panel], .swipes-routines').first().waitFor();
+  await settle();
+  await shot('logo-3-routines-1024');
+  await page.keyboard.press('Escape');
+  await openLogo();
+  await at('menu-row-manage-team').scrollIntoViewIfNeeded();
+  await shot('logo-4-rows-1024');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(WIDE);
+});
+
+await check('buttons: layers and insert open from the pill', async () => {
+  await at('tab').click();
+  await page.setViewportSize(SMALL);
+  await at('pill-layers').click();
+  await at('layers').waitFor();
+  await settle();
+  await shot('buttons-1-layers-1024');
+  await at('pill-layers').focus();
+  await page.keyboard.press('Enter');
+  await at('layers').waitFor({ state: 'detached' });
+  await at('pill-insert').click();
+  await at('picker-panel').waitFor();
+  await settle();
+  await shot('buttons-2-insert-1024');
+  await at('pill-insert').click();
+  await at('picker-panel').waitFor({ state: 'detached' });
+  await page.setViewportSize(WIDE);
+  await at('pill-layers').click();
+  await at('pill-insert').click();
+  await at('picker-panel').waitFor();
+  await settle();
+  await shot('buttons-3-both');
+  await at('pill-insert').click();
+  await at('pill-layers').click();
+});
+
+await check('apps: the project name picks the app of a monorepo', async () => {
+  await at('tab').click();
+  await post({ kind: ToView.Workspace, layout: 'monorepo', hosts: {}, current: 'apps/web', projects: [{ path: 'apps/web', name: 'web', framework: 'SvelteKit' }, { path: 'apps/docs', name: 'docs', framework: 'Astro' }] });
+  await page.setViewportSize(SMALL);
+  await at('project-button').click();
+  await at('project-popover').waitFor();
+  await settle();
+  await shot('apps-1-open-1024');
+  await page.keyboard.press('Escape');
+  await at('project-popover').waitFor({ state: 'detached' });
+  await page.setViewportSize(WIDE);
+  await at('project-button').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-testid=project-item][data-project="apps/docs"]').click();
+  await settle();
+  assert.deepEqual(appsAsked, ['apps/docs']);
 });
 
 await panel.close();

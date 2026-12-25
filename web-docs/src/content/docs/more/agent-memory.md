@@ -96,6 +96,8 @@ Feega keeps no copy of your memory on its servers.
 
 Open an agent and click **Agent settings**. Under its tools, **Memory** shows:
 
+In the chat layout, **agent memory** is in the Feega menu.
+
 - two tabs: the agent's own memory and the **Project** memory, each a text box with its file path under it. Type, and the change is saved when you leave the box;
 - **Waiting for you**: notes an agent wants to save after reading untrusted content, each with what it read and **Allow** or **Deny**;
 - **Recent changes**: the last 15 entries of the log, who made each (agent or you), and whether it was refused, rejected or still waiting.

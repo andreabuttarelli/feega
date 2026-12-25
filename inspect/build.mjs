@@ -6,6 +6,7 @@ import { build as esbuild, context } from 'esbuild';
 import { build as vite } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { effectIsolation } from './effect-isolation.mjs';
+import { batchStyles } from './launcher/batch-styles.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const SOURCE_MAP = here('../packages/source-map/src/');
@@ -15,6 +16,12 @@ const PLAYWRIGHT_CORE = dirname(createRequire(import.meta.url).resolve('playwrig
 
 const BRIDGE_FILES = JSON.parse(await readFile(here('src/host/bridge-files.json'), 'utf8'));
 
+const batchedStyles = {
+  name: 'batched-styles',
+  setup(plugin) {
+    plugin.onLoad({ filter: /modern-screenshot\/dist\/index\.mjs$/ }, async ({ path }) => ({ contents: batchStyles(await readFile(path, 'utf8')), loader: 'js' }));
+  }
+};
 const BUNDLED_BRIDGE_FILES = ['capture-lib.js'];
 
 const WATCH = process.argv.includes('--watch');
@@ -65,7 +72,7 @@ await esbuild({
   banner: { js: "import { createRequire as bundledRequire } from 'node:module'; const require = bundledRequire(import.meta.url);" }
 });
 await Promise.all(BRIDGE_FILES.filter((f) => !BUNDLED_BRIDGE_FILES.includes(f)).map((f) => cp(`${SOURCE_MAP}${f}`, `${LAUNCHER}${f}`)));
-await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `${LAUNCHER}capture-lib.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true });
+await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `${LAUNCHER}capture-lib.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true, plugins: [batchedStyles] });
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
 await esbuild({ entryPoints: [here('../packages/carry-on/src/worker-main.ts')], outfile: `${LAUNCHER}carry-worker.mjs`, bundle: true, platform: 'node', format: 'esm', target: 'node20' });
 await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`);
