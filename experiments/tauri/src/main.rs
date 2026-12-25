@@ -1,4 +1,6 @@
 mod desk;
+mod lifecycle;
+mod links;
 mod pieces;
 #[cfg(feature = "bench")]
 mod bench;

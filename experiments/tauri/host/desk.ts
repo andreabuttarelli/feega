@@ -13,6 +13,7 @@ import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
 import { DeskAct, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { lifecycle, lifelog, repoRecents } from './lifecycle';
 
 export const LAUNCH = 'launch';
 
@@ -24,7 +25,9 @@ export enum Order {
   State = 'state',
   Pick = 'pick',
   External = 'external',
-  Launch = 'launch'
+  Launch = 'launch',
+  Focus = 'focus',
+  Say = 'say'
 }
 
 export type OrderOf =
@@ -34,13 +37,19 @@ export type OrderOf =
   | { do: Order.State; label: string; state: DeskState }
   | { do: Order.Pick }
   | { do: Order.External; target: string }
-  | { do: Order.Launch; why: string };
+  | { do: Order.Launch; why: string; retry: string | null }
+  | { do: Order.Focus }
+  | { do: Order.Say; why: string };
 
 export type Heard =
   | { say: 'start'; dir: string | null }
   | { say: 'open'; dir: string }
   | { say: 'act'; label: string; act: DeskAct; key: string }
   | { say: 'loaded'; label: string }
+  | { say: 'link'; url: string }
+  | { say: 'launched'; argv: string[]; cwd: string }
+  | { say: 'crashed'; label: string }
+  | { say: 'stuck'; label: string }
   | ({ say: 'summary'; label: string } & DeskSummary);
 
 export type Ports = {
@@ -48,14 +57,17 @@ export type Ports = {
   platform: string;
   send: (order: OrderOf) => void;
   start: (dir: string, port: number, events: CliEvents) => Promise<{ stop: () => Promise<void> }>;
+  log?: (event: string, data: unknown) => void;
 };
 
-type Project = { label: string; dir: string; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; stop: () => Promise<void>; retry: () => Retry };
+type Project = { label: string; dir: string; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; turn: number; stop: () => Promise<void>; retry: () => Retry };
 
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
+const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
+const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
 
-export function deskService({ store, platform, send, start }: Ports) {
+export function deskService({ store, platform, send, start, log = () => undefined }: Ports) {
   let projects: Project[] = [];
   let made = 0;
   let current: string | null = null;
@@ -64,10 +76,10 @@ export function deskService({ store, platform, send, start }: Ports) {
   const starting = new Set<Promise<void>>();
 
   const byLabel = (label: string) => projects.find((project) => project.label === label);
-  const gone = (project: Project) => quitting || !projects.includes(project);
+  const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !projects.includes(project);
 
   const add = (dir: string) => {
-    const project: Project = { label: `project-${++made}`, dir, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, stop: async () => undefined, retry: retries() };
+    const project: Project = { label: `project-${++made}`, dir, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, turn: 0, stop: async () => undefined, retry: retries() };
     projects.push(project);
 
     return project;
@@ -99,8 +111,8 @@ export function deskService({ store, platform, send, start }: Ports) {
     tell();
   };
 
-  const launch = (why: string) => {
-    send({ do: Order.Launch, why });
+  const launch = (why: string, retry: string | null = null) => {
+    send({ do: Order.Launch, why, retry });
     show(LAUNCH);
   };
 
@@ -112,29 +124,32 @@ export function deskService({ store, platform, send, start }: Ports) {
     project.loaded = false;
   };
 
-  const leave = (label: string, why: string) => {
+  const leave = (label: string, why: string, retry: string | null = null) => {
     const next = projects.filter((project) => project.label !== label && project.loaded).at(-1);
     if (next) {
       wanted = next.label;
       show(next.label);
       return;
     }
-    launch(why);
+    launch(why, retry);
   };
 
   const fail = (project: Project, why: string) => {
     project.status = TabStatus.Failed;
+    project.turn++;
     if (current === project.label || (wanted === project.label && (current === null || current === LAUNCH))) {
-      leave(project.label, why);
+      leave(project.label, why, project.label);
     }
     drop(project);
+    void project.stop();
     tell();
   };
 
   const run = (project: Project, port: number) => {
+    const turn = ++project.turn;
     const events: CliEvents = {
       onUrl: (url) => {
-        if (gone(project)) {
+        if (gone(project, turn)) {
           return;
         }
         project.status = TabStatus.Ready;
@@ -142,25 +157,27 @@ export function deskService({ store, platform, send, start }: Ports) {
         send({ do: Order.Navigate, label: project.label, url });
         tell();
       },
-      onExit: (tail) => {
-        if (gone(project)) {
+      onExit: (tail, how) => {
+        if (gone(project, turn)) {
           return;
         }
-        if (project.status === TabStatus.Ready && project.retry() === Retry.Again) {
+        log('host-exit', { status: project.status, ...how });
+        const ran = project.status === TabStatus.Ready;
+        if (ran && project.retry() === Retry.Again) {
           project.status = TabStatus.Starting;
           run(project, Number(new URL(project.url).port));
           return;
         }
-        fail(project, tail || STOPPED);
+        fail(project, ran ? `${KEEPS_STOPPING}\n\n${tail}` : tail || STOPPED);
       },
       onLine: (line) => console.error(line),
       onPreview: () => undefined,
-      onFocus: () => undefined,
-      onHealth: () => undefined
+      onFocus: () => send({ do: Order.Focus }),
+      onHealth: ({ event, data }) => log(event, data)
     };
     const begun: Promise<void> = start(project.dir, port, events)
       .then(async (host) => {
-        if (gone(project)) {
+        if (gone(project, turn)) {
           await host.stop();
           return;
         }
@@ -234,6 +251,26 @@ export function deskService({ store, platform, send, start }: Ports) {
     switchTo(last);
   };
 
+  const life = lifecycle({
+    open,
+    focus: () => send({ do: Order.Focus }),
+    say: (why) => send({ do: Order.Say, why }),
+    recents: () => repoRecents(store.get().recents)
+  });
+
+  const crashed = (label: string) => {
+    const project = byLabel(label);
+    if (!project?.url) {
+      return;
+    }
+    log('editor-gone', { label });
+    if (life.crashed(label) === Retry.Again) {
+      send({ do: Order.Navigate, label, url: project.url });
+      return;
+    }
+    fail(project, KEEPS_CLOSING);
+  };
+
   const external = (target: string | undefined) => target && send({ do: Order.External, target });
 
   const ACTS: Partial<Record<DeskAct, (key: string) => void>> = {
@@ -254,6 +291,10 @@ export function deskService({ store, platform, send, start }: Ports) {
   };
 
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {
+    link: ({ url }) => life.link(url),
+    launched: ({ argv, cwd }) => life.launched(argv, cwd),
+    crashed: ({ label }) => crashed(label),
+    stuck: ({ label }) => log('editor-stuck', { label }),
     start: ({ dir }) => begin(dir),
     open: ({ dir }) => open(dir),
     act: ({ act, key }) => ACTS[act]?.(key),
@@ -295,6 +336,9 @@ export async function serve(data: string) {
 
   const store = settingsStore(data);
   const pids = pidFile(data);
+  const log = lifelog();
+  const swept = pids.sweep();
+  swept.length > 0 && log('orphans-swept', { count: swept.length });
   const shell: CliShell = {
     program: process.execPath,
     cli: [],
@@ -308,6 +352,7 @@ export async function serve(data: string) {
   const desk = deskService({
     store,
     platform: process.platform,
+    log,
     send: (order) => void process.stdout.write(`${JSON.stringify(order)}\n`),
     start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
   });
