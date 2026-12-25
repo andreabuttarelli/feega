@@ -16,6 +16,10 @@ process.env.FEEGA_HOME = mkdtempSync(join(tmpdir(), 'parity-home-'));
 
 const SHOTS = process.env.SHOTS_DIR ?? mkdtempSync(join(tmpdir(), 'parity-shots-'));
 const ONLY = process.env.ONLY ?? '';
+const APP = process.env.APP ?? 'sveltekit-css';
+const FOCUS_AT = process.env.FOCUS_AT ?? '#benefits h3';
+const FOCUS_NAME = process.env.FOCUS_NAME ?? 'Benefits';
+const FOCUS_PROPS = process.env.FOCUS_PROPS === '1';
 const SETTLE_MS = 700;
 const START_MS = 60_000;
 const STEP_MS = 8000;
@@ -24,8 +28,8 @@ const SMALL = { width: 1024, height: 700 };
 mkdirSync(SHOTS, { recursive: true });
 
 const root = mkdtempSync(join(tmpdir(), 'parity-app-'));
-cpSync(fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url)), root, { recursive: true });
-symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(root, 'node_modules'));
+cpSync(fileURLToPath(new URL(`./fixtures/${APP}`, import.meta.url)), root, { recursive: true });
+symlinkSync(process.env.APP_MODULES ?? fileURLToPath(new URL('../../node_modules', import.meta.url)), join(root, 'node_modules'));
 writeFileSync(join(root, '.gitignore'), 'node_modules\n.svelte-kit\n.feega\nvite.config.js.timestamp-*\n');
 const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
 git('init', '-q', '-b', 'main');
@@ -125,12 +129,12 @@ async function check(name: string, run: () => Promise<void>) {
 await page.locator('[data-testid=canvas-frame] iframe[data-ready=true]').first().waitFor({ state: 'attached', timeout: START_MS });
 await settle();
 
-async function pickTitle() {
+async function pickOnPage(selector: string) {
   await at('pill-edit').click();
   await settle();
   const frame = page.locator('[data-testid=canvas-frame] iframe').first();
   const box = (await frame.boundingBox())!;
-  const title = await frame.contentFrame().locator('h1').first().evaluate((node) => {
+  const title = await frame.contentFrame().locator(selector).first().evaluate((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
     const rect = range.getBoundingClientRect();
@@ -150,7 +154,7 @@ await check('comments: the pill opens the list, writes, replies and resolves', a
   await page.keyboard.press('Escape');
   await at('face-comments').waitFor({ state: 'detached' });
 
-  await pickTitle();
+  await pickOnPage('h1');
   await at('pill-comments').click();
   await page.keyboard.type('Tighter line height here');
   await shot('comments-2-write');
@@ -268,6 +272,48 @@ await check('signin: the logo menu signs in, syncs again and forgets', async () 
   assert.match(await at('menu-app-sign-in').innerText(), /not signed in/);
   await page.keyboard.press('Escape');
   await page.setViewportSize(WIDE);
+});
+
+await check('focus: a named tab, the props at once, and a close button', async () => {
+  await pickOnPage(FOCUS_AT);
+  await at('focus-component').click();
+  await at('tab-focus').waitFor();
+  await at('phone-element').waitFor();
+  await settle(1500);
+  await shot('focus-1-entered');
+  assert.equal((await at('tab-focus').innerText()).trim(), FOCUS_NAME);
+  assert.equal(await at('tab-focus').getAttribute('aria-selected'), 'true');
+  FOCUS_PROPS && (await at('component-props').waitFor());
+  await page.setViewportSize(SMALL);
+  await settle();
+  await shot('focus-2-1024');
+  await page.setViewportSize(WIDE);
+
+  if (FOCUS_PROPS) {
+    await page.locator('[data-field=title]').first().fill('Edited title');
+    await page.keyboard.press('Enter');
+    await settle();
+  }
+
+  await at('tab').click();
+  await settle(1500);
+  await shot('focus-3-page-tab');
+  assert.equal(await at('tab-focus').getAttribute('aria-selected'), 'false');
+  await at('tab-focus').focus();
+  await page.keyboard.press('Enter');
+  await at('phone-element').waitFor({ timeout: START_MS });
+  await settle();
+  await shot('focus-4-back');
+  assert.equal(await at('tab-focus').getAttribute('aria-selected'), 'true');
+
+  FOCUS_PROPS && assert.equal(await page.locator('[data-field=title]').first().inputValue(), 'Edited title');
+
+  await at('tab-focus').hover();
+  await at('tab-focus-close').click();
+  await at('tab-focus').waitFor({ state: 'detached' });
+  await settle(1500);
+  await shot('focus-5-closed');
+  assert.ok(await page.locator('[data-testid=canvas-frame]').first().isVisible());
 });
 
 await panel.close();

@@ -342,7 +342,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 import { canvasSurface } from './canvas-surface';
   import { calm } from './calm';
   import { waitsForTheHand } from './calm-messages';
-  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, themeOfScheme, wheelFactor, type Focus } from './focus';
+  import { RootPick, FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
     import DeviceBar from './DeviceBar.svelte';
@@ -3216,7 +3216,7 @@ import { canvasSurface } from './canvas-surface';
     openExternal: (next) => external.link(next),
     externalLink: askExternal,
     links: (paths) => (linked = linkedRoutes(linked, paths)),
-    tree: (tree) => ((layers = tree), askPalette()),
+    tree: (tree) => ((layers = tree), askPalette(), untrack(pickFocusRoot)),
     head: (head) => (liveHead = renderedOf(head)),
     mounted: (status) => {
       if (thumbing) {
@@ -3242,6 +3242,7 @@ import { canvasSurface } from './canvas-surface';
       }
       if (count > 0) {
         reportFocusOpened(mode);
+        askFocusRoot();
         reopening = false;
         return;
       }
@@ -6330,9 +6331,71 @@ import { canvasSurface } from './canvas-surface';
     syncView();
   }
 
+  let rootPick = RootPick.Idle;
+  let focusFrom: string | null = null;
+  const focusUp = $derived(shown === ViewKind.Focus && sideTab === SideTab.Page);
+
+  function askFocusRoot() {
+    if (rootPick !== RootPick.Entering) {
+      return;
+    }
+    rootPick = RootPick.Mounted;
+    bridge.tree();
+  }
+
+  function pickFocusRoot() {
+    if (rootPick !== RootPick.Mounted || !layers.length) {
+      return;
+    }
+    rootPick = RootPick.Idle;
+    mode !== Mode.Design && chooseTool(Mode.Design);
+    void select(layers[0].source);
+  }
+
+  function holdFocusTab() {
+    if (sideTab === SideTab.Page) {
+      return;
+    }
+    const page = workTabs.find((tab) => tab.kind === SideTab.Page) ?? newTab(SideTab.Page, null, TABS[SideTab.Page].label);
+    workTabs.includes(page) || (workTabs = [...workTabs, page]);
+    workTab = page.id;
+    sideTab = SideTab.Page;
+  }
+
+  function showFocusTab() {
+    if (!focus || focusUp) {
+      return;
+    }
+    const from = focusFrom;
+    const edited = mount ? Object.fromEntries(mount.touched.map((name) => [name, mount!.values[name]])) : undefined;
+    enterFocus({ ...$state.snapshot(focus), props: $state.snapshot(edited) });
+    focusFrom = from;
+  }
+
+  function closeFocusTab() {
+    const from = workTabs.find((tab) => tab.id === focusFrom);
+    exitFocus();
+    from && activateWork(from);
+  }
+
+  function selectWork(tab: WorkTab) {
+    if (focusUp && tab.id === workTab) {
+      setSingle(null);
+      showTab(View.Page);
+      showView(ViewKind.PagesCanvas);
+      return;
+    }
+    activateWork(tab);
+  }
+
   function enterFocus(next: Focus | null) {
     if (!next) {
       return;
+    }
+    if (chatLayout) {
+      focusFrom = sideTab === SideTab.Page ? null : workTab;
+      rootPick = RootPick.Entering;
+      holdFocusTab();
     }
     reportPropsChanged();
     focusReported = false;
@@ -7273,7 +7336,7 @@ import { canvasSurface } from './canvas-surface';
       {#if insideComponent}<span class="where" data-testid="component-inner-scope">Editing {insideComponent.file}. Every variant of {insideComponent.export || 'the component'} changes. Variant props stay as they are.</span>{/if}
       <Breadcrumb pick={picked} onselect={select} state={elementState} />
       <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
-      <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · {#if selectedComponent}<button type="button" class="link" data-testid="compare-component" title="Compare this component with another version" onclick={compareSelected}>Compare component</button> · {/if}<button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
+      <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · {#if selectedComponent}<button type="button" class="link" data-testid="compare-component" title="Compare this component with another version" onclick={compareSelected}>Compare component</button> · {/if}{#if picked.component && viewing === View.Page}<button type="button" class="link" data-testid="focus-component" title="Open this component alone (F)" onclick={() => enterFocus(focusOf(picked!))}>Focus</button> · {/if}<button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
       {#if authored(picked.classes)}<code class="classes">{authored(picked.classes)}</code>{/if}
     </div>
     {#if !boardUp || boards.inside === null}<BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}
@@ -7746,7 +7809,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatTabs()}
-  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
+  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
 {/snippet}
 
 {#snippet sideRail()}

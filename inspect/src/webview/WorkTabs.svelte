@@ -4,6 +4,7 @@
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Focus from '@lucide/svelte/icons/component';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import Plus from '@lucide/svelte/icons/plus';
@@ -29,6 +30,7 @@
     wide: boolean;
     entries: (kind: SideTab) => Entry[] | null;
     lists: (tab: Tab) => TabList | null;
+    focus?: { name: string; on: boolean; show: () => void; close: () => void } | null;
     onselect: (tab: Tab) => void;
     onclose: (id: string) => void;
     onpin: (id: string) => void;
@@ -52,7 +54,7 @@
     canforward?: boolean;
   };
 
-  let { pieces, share, publish, tabs, active, wide, entries, lists, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
+  let { pieces, share, publish, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
 
   const MIDDLE = 1;
 
@@ -83,6 +85,7 @@
 
   $effect(() => {
     active;
+    focus?.on;
     tabs.length;
     strip?.querySelector(ACTIVE_TAB)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   });
@@ -151,7 +154,7 @@
     }
     if (meta && !event.shiftKey && event.key.toLowerCase() === 'w') {
       event.preventDefault();
-      onclose(active);
+      focus?.on ? focus.close() : onclose(active);
       return;
     }
     if (meta && event.shiftKey && event.key.toLowerCase() === 't') {
@@ -187,6 +190,8 @@
     });
   });
 
+  const shownNow = (tab: Tab) => tab.id === active && !focus?.on;
+
   function aux(event: MouseEvent, id: string) {
     if (event.button === MIDDLE) {
       event.preventDefault();
@@ -214,12 +219,12 @@
       {@const slug = lists(tab)}
       <div
         class="tab"
-        class:on={tab.id === active}
+        class:on={shownNow(tab)}
         class:pinned={tab.pinned}
         class:split={tab.id === splitId}
         role="tab"
         tabindex="0"
-        aria-selected={tab.id === active}
+        aria-selected={shownNow(tab)}
         title={slug ? `${slug.name}: ${tab.title}` : tab.title}
         data-testid="tab"
         draggable="true"
@@ -245,6 +250,15 @@
         {/if}
       </div>
     {/each}
+    {#if focus}
+      <div class="tab" class:on={focus.on} role="tab" tabindex="0" aria-selected={focus.on} title="{focus.name}, alone" data-testid="tab-focus" onclick={focus.show} onkeydown={(event) => event.key === 'Enter' && focus.show()}>
+        <span class="lead">
+          <span class="ico"><Focus size={14} /></span>
+          <button type="button" class="x" title="close" aria-label="Close {focus.name}" data-testid="tab-focus-close" onclick={(event) => (event.stopPropagation(), focus.close())}><X size={12} /></button>
+        </span>
+        <span class="name">{focus.name}</span>
+      </div>
+    {/if}
   </div>
   <div class="plus">
     <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>

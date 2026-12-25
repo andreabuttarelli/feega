@@ -7,6 +7,8 @@ sidebar:
 
 The Feega menu (the logo at the top left) shows the current branch. Click it to open the Changes tab of the right bar, where the branch selector sits on top. When HEAD is detached it shows the short commit hash instead. An orange dot means uncommitted changes. The control is hidden when the folder is not a git repository.
 
+In the chat layout, press **+** and pick **changes**: the branch selector and the commit area sit on top. The branch chip next to the project name switches worktree.
+
 It runs the `git` already installed on your machine. No AI is involved.
 
 ## The popover
