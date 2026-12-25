@@ -9,7 +9,7 @@
   import { unsavedSnaps } from './canvas-cache';
   import { sessionSnaps } from './canvas-session';
   import { NOT_FOUND_ROUTE } from './page-states';
-  import { COLUMNS, Filter, Kind, NORMAL, PREFIX, REASONS, cellOf, jobOf, type Cell, type Shown } from './flow-state-cells';
+  import { COLUMNS, EXPLAINED, Filter, Kind, NORMAL, PREFIX, REASONS, cellOf, jobOf, type Cell, type Shown } from './flow-state-cells';
 
   type Row = { screen: MapScreen; cells: Record<Shown, Cell> };
 
@@ -255,7 +255,7 @@
         {:else if openedCell.kind === Kind.Missing}
           <dt>Missing</dt><dd>The page needs it and nothing in its code shows it.</dd>
         {:else if openedCell.kind === Kind.Unknown}
-          <dt>Unknown</dt><dd>Feega could not tell from the code.</dd>
+          <dt>Unknown</dt><dd>{openedCell.why ? EXPLAINED[openedCell.why] : 'Feega could not tell from the code.'}</dd>
         {:else}
           <dt>Not needed</dt><dd>{detail.column === Column.SignedOut ? 'The page is public.' : 'The page loads nothing that could be in this state.'}</dd>
         {/if}

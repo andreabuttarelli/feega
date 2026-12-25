@@ -42,6 +42,7 @@ export const REASONS: Record<Why | Blocked, string> = {
   [Why.OwnCheck]: 'own check',
   [Why.NotFollowed]: 'code not followed',
   [Why.HandledElsewhere]: 'handled somewhere else',
+  [Why.MayWait]: 'may not wait',
   [Blocked.SignIn]: 'needs a sign in',
   [Blocked.Example]: 'needs an example',
   [Blocked.Capture]: 'did not show'
@@ -53,6 +54,7 @@ export const EXPLAINED: Record<Why | Blocked, string> = {
   [Why.OwnCheck]: 'Your own sign-in check decides it, so the preview cannot switch it.',
   [Why.NotFollowed]: 'Part of the code behind this page could not be read.',
   [Why.HandledElsewhere]: 'The code mentions it, but not in a way that shows what is on screen.',
+  [Why.MayWait]: 'Feega cannot tell whether anyone waits on screen for this data.',
   [Blocked.SignIn]: 'This page asks for a sign in first.',
   [Blocked.Example]: 'This address has a part that needs a real value.',
   [Blocked.Capture]: 'The page was asked for this state and did not show it.'
