@@ -2364,6 +2364,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const target = histories.get(nextOf(reaches(), root, direction) ?? root)!;
     const undoing = direction === Direction.Undo;
     const change = undoing ? target.edits.nextUndo() : target.edits.nextRedo();
+    if (!change) {
+      return;
+    }
     if (change && target.app !== null && target.app !== app) {
       await pickApp(target.app).catch(() => undefined);
     }
