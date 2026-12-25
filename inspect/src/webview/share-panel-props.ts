@@ -21,6 +21,7 @@ export type SharePanelProps = {
   onchooseteam: (id: string) => void;
   onmanageteam: () => void;
   anchor?: HTMLElement | null;
+  onhandoff?: () => void;
   onshow: () => void;
   onpair: () => void;
   onpairremove: (id: string) => void;

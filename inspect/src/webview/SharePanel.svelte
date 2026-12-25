@@ -26,7 +26,7 @@
 
   type ShareView = Extract<ViewMessage, { kind: ToView.Share }>;
 
-  let { look = ShareLook.Label, testid = 'share-button', share, account, pairing, canInvite, roles, invited, teams, onchooseteam, onmanageteam, anchor = $bindable(null), onshow, onpair, onpairremove, onstart, onstop, onkick, onrole, oninvite, onsignin }: SharePanelProps = $props();
+  let { look = ShareLook.Label, testid = 'share-button', share, account, pairing, canInvite, roles, invited, teams, onchooseteam, onmanageteam, anchor = $bindable(null), onhandoff, onshow, onpair, onpairremove, onstart, onstop, onkick, onrole, oninvite, onsignin }: SharePanelProps = $props();
 
   const TICK_MS = 1000;
   const REMOVE_CHOICE = 'remove';
@@ -237,6 +237,7 @@
             {#if stage !== PhoneStage.Hidden}{@render go('share-row-phone', 'open on my phone', Page.Phone, '')}{/if}
             {@render go('share-row-people', 'people', Page.People, String(here.length))}
             {@render go('share-row-team', 'team', Page.Team, activeTeam?.name ?? '')}
+            {#if onhandoff}<button type="button" class="row" data-testid="share-handoff" onclick={() => ((open = false), onhandoff())}><span>hand off to client</span><span class="hint"></span><ChevronRight size={18} /></button>{/if}
           </div>
         </section>
       {:else if page === Page.Phone}
