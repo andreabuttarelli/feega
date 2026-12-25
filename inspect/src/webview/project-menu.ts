@@ -49,8 +49,8 @@ export type DeskBridge = {
   onState: (handle: (state: DeskState) => void) => void;
   act: (act: DeskAct, key?: string) => void;
   summary: (summary: DeskSummary) => void;
-  takeAsks: () => Promise<string[]>;
-  onAsk: (handle: (text: string) => void) => void;
+  takeAsks?: () => Promise<string[]>;
+  onAsk?: (handle: (text: string) => void) => void;
 };
 
 export const SEARCH_ABOVE = 6;
