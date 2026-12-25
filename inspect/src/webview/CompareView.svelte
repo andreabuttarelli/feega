@@ -378,6 +378,7 @@
     position: fixed;
     z-index: 25;
     inset: 0 0 0 var(--rail-w, 44px);
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     background: var(--ui-panel);
@@ -495,6 +496,22 @@
     display: flex;
     flex: 1;
     min-height: 0;
+  }
+
+  @container (max-width: 720px) {
+    .body {
+      flex-direction: column;
+      overflow: auto;
+    }
+
+    .panes {
+      flex: none;
+      height: 70%;
+    }
+
+    .review {
+      width: auto;
+    }
   }
 
   .panes {

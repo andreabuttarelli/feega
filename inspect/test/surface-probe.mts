@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 
@@ -49,7 +49,7 @@ export function fixture(): Fixture {
   writeFileSync(opencode, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`);
   chmodSync(opencode, 0o755);
 
-  return { project, home, stubs, env: { HOME: home, FEEGA_HOME: join(home, 'feega'), FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', STUB_GH_DATA: data, FAKE_REPLY_FILE: reply, PATH: `${stubs}:${GH_STUBS}:/usr/bin:/bin:/usr/sbin:/sbin` } };
+  return { project, home, stubs, env: { HOME: home, FEEGA_HOME: join(home, 'feega'), FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', STUB_GH_DATA: data, FAKE_REPLY_FILE: reply, PATH: `${stubs}:${GH_STUBS}:/usr/bin:/bin:/usr/sbin:/sbin:${dirname(process.execPath)}` } };
 }
 
 export type Row = { step: string; ok: boolean; note: string };
@@ -102,6 +102,13 @@ export async function exercise(page: Page, shot: (name: string) => Promise<void>
     await page.locator('[data-testid=ai-pasted-undo]').click();
     assert.equal(await chips.count(), 1);
   });
+  await step('send-with-paste', async () => {
+    await field.fill('look at the pasted text');
+    await page.locator('[data-testid=ai-send]').click();
+    await page.getByText('Hello', { exact: true }).waitFor({ timeout: TURN_MS });
+    assert.equal(await chips.count(), 0);
+    await shot('2b-sent-with-paste');
+  });
   await step('send-and-reply', async () => {
     await field.fill('look at #12 and `feat/chat-refs`\nstream 6');
     await page.locator('[data-testid=ai-send]').click();
@@ -124,9 +131,36 @@ export async function exercise(page: Page, shot: (name: string) => Promise<void>
     return String(await page.locator('.reply .agent .code [class^=hljs-]').count()) + ' tokens';
   });
   await step('copy', async () => {
+    await page.evaluate("window.copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => window.copied.push(text) } });");
     await page.locator('.reply .agent .code [data-copy]').first().click();
+    const copied = await page.evaluate<string[]>('window.copied');
+    assert.equal(copied.length, 1);
+    assert.match(copied[0], /^export const plan = /);
     assert.equal((await page.locator('.reply .agent .code [data-copy]').first().innerText()).trim(), 'Copied');
     await shot('5-copied');
+  });
+
+  await step('see-in-feega', async () => {
+    await page.locator('.reply .agent .ref-chip[data-ref="#12"]').click();
+    await page.locator('[data-testid=ref-title]').waitFor({ timeout: 15_000 });
+    await page.locator('[data-testid=ref-see]').click();
+    const tab = page.locator('[data-testid=tab]:has-text("compare")');
+    await tab.waitFor({ timeout: 30_000 });
+    await page.locator('.compare').first().waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    const apart = await page.evaluate(`(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const panes = box('.compare .panes');
+      const review = box('[data-testid=compare-review]');
+      const compare = box('.compare');
+      const across = review.left >= panes.right - 1 || review.top >= panes.bottom - 1;
+
+      return { across, panes: panes.width, inside: review.right <= compare.right + 1 && review.left >= compare.left - 1 };
+    })()`);
+    assert.ok((apart as { across: boolean }).across, `files list overlaps the previews: ${JSON.stringify(apart)}`);
+    assert.ok((apart as { inside: boolean }).inside, `files list leaves the work area: ${JSON.stringify(apart)}`);
+    assert.ok((apart as { panes: number }).panes >= 200, `previews squeezed: ${JSON.stringify(apart)}`);
+    await shot('6-see-in-feega');
   });
 
   return rows;
