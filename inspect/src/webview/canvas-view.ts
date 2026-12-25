@@ -126,6 +126,8 @@ type Wheel = { deltaX: number; deltaY: number; ctrlKey: boolean; metaKey: boolea
 
 export type WheelAction = { kind: 'zoom'; factor: number } | { kind: 'pan'; dx: number; dy: number };
 
+export const wheelDeltaOf = (factor: number): number => -Math.log(factor) / WHEEL_SPEED;
+
 export function wheelOf(e: Wheel): WheelAction {
   if (e.ctrlKey || e.metaKey) {
     return { kind: 'zoom', factor: Math.exp(-e.deltaY * WHEEL_SPEED) };

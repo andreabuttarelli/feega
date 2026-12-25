@@ -100,6 +100,8 @@ Replaying the main flow replays the shared steps once, then every branch from it
 
 A journey often crosses apps: the landing on one dev server, the web app on another. In the Pages list, click **New page** and choose **Web page from URL**. Type an address or pick a dev server Feega found running:
 
+In the chat layout, open the menu on the page tab and choose **web pages**, **new page** or **SEO of this page**.
+
 - another local dev server, on any port (`localhost:4001`)
 - a sibling app of the same workspace that is running
 - any `https` page

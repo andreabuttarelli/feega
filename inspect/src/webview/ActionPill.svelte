@@ -1,6 +1,9 @@
 <script lang="ts">
   import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
   import Hand from '@lucide/svelte/icons/hand';
+  import ListTree from '@lucide/svelte/icons/list-tree';
+  import Plus from '@lucide/svelte/icons/plus';
+  import { add, showAdd, strip, toggleStrip } from './layers-strip.svelte';
   import PenTool from '@lucide/svelte/icons/pen-tool';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -16,9 +19,9 @@
 
   const LANGUAGE_PAGE = 'language';
 
-  type Props = { pieces: Piece[]; canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet };
+  type Props = { pieces: Piece[]; canUndo: boolean; canRedo: boolean; groups: MenuGroup[]; language: string | null; onundo: () => void; onredo: () => void; onpreview: () => void; oncomments: () => void; mode: Mode; onmode: (next: Mode) => void; open?: boolean; lead?: Snippet; unread?: string };
 
-  let { pieces, canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead }: Props = $props();
+  let { pieces, canUndo, canRedo, groups, language, onundo, onredo, onpreview, oncomments, mode, onmode, open = $bindable(false), lead, unread = '' }: Props = $props();
 
   type Tool = { icon: Component<{ size?: number }>; label: string; title: string; testid: string; run: () => void; on?: () => boolean; faint?: () => boolean };
 
@@ -26,6 +29,8 @@
     [Piece.Hand]: { icon: Hand, label: 'hand', title: 'hand (H)', testid: 'pill-hand', run: () => onmode(Mode.Navigate), on: () => mode === Mode.Navigate },
     [Piece.Edit]: { icon: PenTool, label: 'edit', title: 'edit (E)', testid: 'pill-edit', run: () => onmode(Mode.Design), on: () => mode === Mode.Design },
     [Piece.Interact]: { icon: MousePointerClick, label: 'interact', title: 'interact (I)', testid: 'pill-interact', run: () => onmode(Mode.Interact), on: () => mode === Mode.Interact },
+    [Piece.Outline]: { icon: ListTree, label: 'layers', title: 'layers (⇧⌘\\)', testid: 'pill-layers', run: toggleStrip, on: () => strip.open },
+    [Piece.Insert]: { icon: Plus, label: 'insert', title: 'insert', testid: 'pill-insert', run: () => showAdd(!add.open), on: () => add.open },
     [Piece.Undo]: { icon: Undo2, label: 'undo', title: 'undo', testid: 'pill-undo', run: () => onundo(), faint: () => !canUndo },
     [Piece.Redo]: { icon: Redo2, label: 'redo', title: 'redo', testid: 'pill-redo', run: () => onredo(), faint: () => !canRedo },
     [Piece.Play]: { icon: Play, label: 'play', title: 'play', testid: 'pill-preview', run: () => onpreview() },
@@ -75,7 +80,7 @@
     {@const tool = TOOLS[id]}
     {#if tool}
       {@const Icon = tool.icon}
-      <button type="button" class="btn" class:on={tool.on?.()} disabled={tool.faint?.()} aria-label={tool.label} aria-pressed={tool.on?.()} title={tool.title} data-testid={tool.testid} onclick={() => (close(), tool.run())}><Icon size={16} /></button>
+      <button type="button" class="btn" class:on={tool.on?.()} disabled={tool.faint?.()} aria-label={tool.label} aria-pressed={tool.on?.()} title={tool.title} data-testid={tool.testid} onclick={() => (close(), tool.run())}><Icon size={16} />{#if id === Piece.Comments && unread}<span class="badge" data-testid="pill-unread">{unread}</span>{/if}</button>
     {:else if id === Piece.Language && language}
       <button type="button" class="btn code" aria-label="language" title="language" data-testid="pill-language" onclick={() => (open && direct ? close() : openAt(LANGUAGE_PAGE))}>{language}</button>
     {:else if id === Piece.More}
@@ -106,6 +111,7 @@
   }
 
   .btn {
+    position: relative;
     display: grid;
     place-items: center;
     min-width: var(--sh-h34);
@@ -116,6 +122,19 @@
     background: transparent;
     color: var(--ui-text);
     cursor: pointer;
+  }
+
+  .badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: var(--sh-warm);
+    color: #fff;
+    font-size: 10px;
+    line-height: 14px;
   }
 
   .code {
