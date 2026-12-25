@@ -15,7 +15,7 @@ Feega asks once per session. **Not now** is remembered for the project.
 
 You can sync at any time from the browser icons on the right of the address bar. The first three browsers are inline; the rest are under the chevron. Click an icon and choose **Sync sign-in from …**. A green dot marks the synced browser. In the chat layout, open the logo menu and pick **app sign-in**: it shows the synced browser, syncs again and stops using the session.
 
-In the flow map, pages behind a login say **needs a sign in**. A line at the top counts them and offers **sign in**, and each card has the same button. After the sync the cards reload and show the real pages. In recorded flows, a card that landed on a login page shows **Sign in with your browser**.
+In the flow map, pages behind a login say **needs a sign in**. A line at the top counts them and offers **sign in**, and each card has the same button. After the sync those cards show the real pages. Each page picture is taken once and kept on your computer, so the map opens right away next time. In recorded flows, a card that landed on a login page shows **Sign in with your browser**.
 
 ## Not signed in yet
 
