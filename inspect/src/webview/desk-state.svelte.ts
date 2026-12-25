@@ -1,7 +1,7 @@
 import { desktopShell } from './host';
-import type { DeskState, DeskSummary } from './project-menu';
+import type { DeskBridge, DeskState, DeskSummary } from './project-menu';
 
-export const bridge = desktopShell?.desk;
+export const bridge = desktopShell?.desk ?? (window as unknown as { feegaDesk?: DeskBridge }).feegaDesk;
 
 export const desk = $state<{ state: DeskState | null }>({ state: null });
 
