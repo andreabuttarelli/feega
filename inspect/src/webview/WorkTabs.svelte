@@ -50,11 +50,12 @@
     onback?: () => void;
     onforward?: () => void;
     onreload?: () => void;
+    pageActions?: { id: string; label: string; run: () => void }[];
     canback?: boolean;
     canforward?: boolean;
   };
 
-  let { pieces, share, publish, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false }: Props = $props();
+  let { pieces, share, publish, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
 
   const MIDDLE = 1;
 
@@ -190,6 +191,7 @@
     });
   });
 
+  const actionsOf = (tab: Tab) => (tab.kind === SideTab.Page ? pageActions : []);
   const shownNow = (tab: Tab) => tab.id === active && !focus?.on;
 
   function aux(event: MouseEvent, id: string) {
@@ -246,7 +248,7 @@
           </span>
           <span class="name">{tab.title}</span>
           {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
-          {#if slug}<button type="button" class="act arrow" aria-label="Choose the value for {tab.title}" data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
         {/if}
       </div>
     {/each}
@@ -338,16 +340,21 @@
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>{/if}
 
-  {#if slugTab && slugList}
+  {#if slugTab && (slugList || actionsOf(slugTab).length)}
     <div class="fmenu menu slug" data-testid="slug-menu" bind:this={slugEl}>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="fm-search" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
+      {#if slugList}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input class="fm-search" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
+      {/if}
       <div class="fm-scroll list">
         {#each slugShown as item (item.key)}
           <button type="button" class="fm-row" data-testid="slug-entry" onclick={(event) => chooseSlug(item.key, howOf(event))}><span class="check">{#if item.key === slugTab.arg}<Check size={13} />{/if}</span>{item.label}</button>
         {/each}
-        {#if slugShown.length === 0}<p class="fm-note">{slugList.typed && slugQuery.trim() ? 'Enter to open this value' : slugList.typed ? 'Nothing found. Type one.' : 'Nothing found'}</p>{/if}
-        {#if slugList.extra}<button type="button" class="fm-row" data-testid="slug-extra" onclick={() => chooseSlug(slugList.extra!.key, Pick.Same)}><span class="check"></span>{slugList.extra.label}</button>{/if}
+        {#if slugList && slugShown.length === 0}<p class="fm-note">{slugList.typed && slugQuery.trim() ? 'Enter to open this value' : slugList.typed ? 'Nothing found. Type one.' : 'Nothing found'}</p>{/if}
+        {#if slugList?.extra}<button type="button" class="fm-row" data-testid="slug-extra" onclick={() => chooseSlug(slugList.extra!.key, Pick.Same)}><span class="check"></span>{slugList.extra.label}</button>{/if}
+        {#each actionsOf(slugTab) as action (action.id)}
+          <button type="button" class="fm-row" data-testid="slug-{action.id}" onclick={() => (action.run(), close())}><span class="check"></span>{action.label}</button>
+        {/each}
       </div>
     </div>
   {/if}

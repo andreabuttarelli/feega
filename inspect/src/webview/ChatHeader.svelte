@@ -12,9 +12,9 @@
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
 
-  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet };
+  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet };
 
-  let { project, folders, logo, branch }: Props = $props();
+  let { project, folders, logo, branch, apps }: Props = $props();
   onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
@@ -24,7 +24,7 @@
 
 <header class="head" class:floating={floatBar.on} data-testid="chat-header">
   {#if logo}<span class="mark-slot" data-testid="header-logo">{@render logo(LogoPlace.Header)}</span>{/if}
-  <h1 class="name" data-testid="project-name">{project}</h1>
+  {#if apps}{@render apps()}{:else}<h1 class="name" data-testid="project-name">{project}</h1>{/if}
   {@render branch?.()}
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
   {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
@@ -69,6 +69,24 @@
 
   .head > .name {
     flex-shrink: 1;
+  }
+
+  .head :global(.project-trigger) {
+    width: auto;
+    height: var(--sh-h32);
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text-2);
+    font-size: var(--sh-t15);
+    font-weight: 500;
+  }
+
+  .head :global(.project-trigger:hover),
+  .head :global(.project-trigger[data-state='open']) {
+    background: var(--sh-card);
   }
 
   .bar-button {

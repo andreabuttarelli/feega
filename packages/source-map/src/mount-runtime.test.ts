@@ -1,5 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
+import { mountUrlFor } from './mount-hosts.js';
 import { reviveProps, rendersNothing, startMount } from './mount-runtime.js';
 
 type Posted = Record<string, unknown>;
@@ -52,6 +53,19 @@ describe('rendersNothing', () => {
 });
 
 describe('startMount', () => {
+  it('draws props too long for a request header without sending them to the server', () => {
+    const NODE_HEADER_LIMIT = 16_384;
+    const text = 'word '.repeat(NODE_HEADER_LIMIT);
+    const url = new URL(mountUrlFor({} as Window, { file: 'src/Card.tsx', name: 'Card', props: { text }, source: 'src/Card.tsx:1:1', index: 0 }), 'http://localhost');
+    const Card = () => null;
+    const { start, rendered } = setup({ url: url.href, exports: { Card } });
+    start({ props: { text: 'sample', size: 'sm' } });
+
+    expect(url.pathname.length + url.search.length).toBeLessThan(NODE_HEADER_LIMIT / 2);
+    expect(JSON.stringify(rendered)).toContain(text);
+    expect(JSON.stringify(rendered)).toContain('"size":"sm"');
+  });
+
   it('fails at once when the file does not export the component', () => {
     const { start, posted } = setup({ exports: { Other: () => null } });
     start();
