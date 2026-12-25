@@ -240,6 +240,56 @@
   border-color: var(--sh-press);
 }
 
+.shell.chat-layout [data-testid='dashboard-view'] :is(.scrollbox, .cohort) {
+  border: 1px solid var(--sh-hover);
+  border-radius: var(--sh-r-row);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scrollbox {
+  overflow: hidden;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll :is(th, td) {
+  height: var(--sh-h40);
+  padding-inline: 14px;
+  border: 0;
+  border-bottom: 1px solid var(--sh-hover);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll td.editing {
+  padding-inline: 7px;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--sh-hover);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll th {
+  background: var(--sh-card);
+  font-size: var(--sh-t13);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll th[data-numeric] {
+  text-align: right;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll td {
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll td:first-child {
+  color: var(--ui-text);
+  font-weight: 500;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll tbody tr:hover {
+  background: var(--sh-card);
+}
+
 .shell.chat-layout [data-testid='collection-view'] .entries {
   margin: 8px 24px 24px;
   padding: 0;
