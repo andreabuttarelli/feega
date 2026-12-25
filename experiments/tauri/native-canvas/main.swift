@@ -37,6 +37,7 @@ final class Page: NSObject, WKNavigationDelegate {
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: size.width, height: size.screen), configuration: settings)
         super.init()
         web.navigationDelegate = self
+        drawWhenCovered()
         web.load(URLRequest(url: site))
     }
 
@@ -49,6 +50,13 @@ final class Page: NSObject, WKNavigationDelegate {
             self.height = max(self.size.screen, (found as? CGFloat) ?? self.size.screen)
             self.onready()
         }
+    }
+
+    private func drawWhenCovered() {
+        let ask = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        guard web.responds(to: ask), let method = web.method(for: ask) else { return }
+        typealias Call = @convention(c) (NSObject, Selector, Bool) -> Void
+        unsafeBitCast(method, to: Call.self)(web, ask, false)
     }
 
     func draw(at density: CGFloat) {
