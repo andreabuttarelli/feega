@@ -17,6 +17,7 @@ import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatu
 import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
+import { asOpened, realFolder } from './linked-folder';
 
 const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
@@ -125,7 +126,8 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<AgentSession> => {
   const emitter = coalesced(given.emit);
-  const deps: AgentDeps = { ...given, emit: emitter };
+  const deps: AgentDeps = { ...given, cwd: realFolder(given.cwd), directories: given.directories.map(realFolder), emit: emitter };
+  const underOpened = asOpened([given.cwd, ...given.directories]);
   const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...childEnvOf(process.env), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
@@ -193,9 +195,9 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
       title: update.title ?? known?.title ?? '',
       kind: update.kind ?? known?.kind ?? 'other',
       status: update.status ? STATUSES[update.status] : (known?.status ?? ToolStatus.Pending),
-      diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? []),
+      diffs: update.content ? diffsOf(update.content).map((diff) => ({ ...diff, path: underOpened(diff.path) })) : (known?.diffs ?? []),
       command: commandOf(update.rawInput) ?? known?.command,
-      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths,
+      paths: update.locations ? update.locations.map((at) => underOpened(at.path)) : known?.paths,
       subagent: subagentOf(update) ?? known?.subagent,
       parent: parentOf(update) ?? known?.parent,
       images: pictures.length ? pictures.map(pictureRef) : known?.images
@@ -278,11 +280,11 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     .onRequest(methods.client.session.requestPermission, (cx) => permitted(cx.params))
     .onRequest(methods.client.fs.readTextFile, async (cx) => {
       guarded(cx.params.path, Touch.Read);
-      return { content: await deps.files.read(cx.params.path, cx.params.line ?? undefined, cx.params.limit ?? undefined) };
+      return { content: await deps.files.read(underOpened(cx.params.path), cx.params.line ?? undefined, cx.params.limit ?? undefined) };
     })
     .onRequest(methods.client.fs.writeTextFile, async (cx) => {
       guarded(cx.params.path, Touch.Write);
-      await deps.files.write(cx.params.path, cx.params.content);
+      await deps.files.write(underOpened(cx.params.path), cx.params.content);
       return {};
     });
 

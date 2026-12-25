@@ -14,6 +14,11 @@ export enum PickMode {
   Add = 'add'
 }
 
+export enum Company {
+  Alone = 'alone',
+  Others = 'others'
+}
+
 const NOT_A_FILE = '(';
 
 export const isElement = (pick: Pick | null): pick is Pick => pick !== null && !pick.source.file.startsWith(NOT_A_FILE);
@@ -50,6 +55,15 @@ export function picksAfter(current: CardPick[], next: CardPick, mode: PickMode):
   };
 
   return rows[mode]();
+}
+
+export function picksWith(held: CardPick[], shown: CardPick, company: Company): CardPick[] | null {
+  const place = held.findIndex((one) => sameSlot(one, shown));
+  if (place >= 0 && company === Company.Others) {
+    return staleAgainst(held[place].pick, shown.pick) ? held.with(place, shown) : null;
+  }
+
+  return held.length === 1 && !staleAgainst(held[0].pick, shown.pick) ? null : [shown];
 }
 
 export type CardView = { route: string; width: number; size: Size };

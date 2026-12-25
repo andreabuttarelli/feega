@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
   import Hand from '@lucide/svelte/icons/hand';
   import PenTool from '@lucide/svelte/icons/pen-tool';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -24,6 +25,7 @@
   const TOOLS: Partial<Record<Piece, Tool>> = {
     [Piece.Hand]: { icon: Hand, label: 'hand', title: 'hand (H)', testid: 'pill-hand', run: () => onmode(Mode.Navigate), on: () => mode === Mode.Navigate },
     [Piece.Edit]: { icon: PenTool, label: 'edit', title: 'edit (E)', testid: 'pill-edit', run: () => onmode(Mode.Design), on: () => mode === Mode.Design },
+    [Piece.Interact]: { icon: MousePointerClick, label: 'interact', title: 'interact (I)', testid: 'pill-interact', run: () => onmode(Mode.Interact), on: () => mode === Mode.Interact },
     [Piece.Undo]: { icon: Undo2, label: 'undo', title: 'undo', testid: 'pill-undo', run: () => onundo(), faint: () => !canUndo },
     [Piece.Redo]: { icon: Redo2, label: 'redo', title: 'redo', testid: 'pill-redo', run: () => onredo(), faint: () => !canRedo },
     [Piece.Play]: { icon: Play, label: 'play', title: 'play', testid: 'pill-preview', run: () => onpreview() },

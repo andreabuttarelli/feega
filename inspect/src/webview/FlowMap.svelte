@@ -11,9 +11,9 @@
 
   type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
   type Tile = { key: string; label: string; url: string | null };
-  type Props = { map: FlowMapData | null; trees?: Record<string, Tile[]>; onfold?: (route: string) => void; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; path?: string[] | null };
+  type Props = { map: FlowMapData | null; trees?: Record<string, Tile[]>; onfold?: (route: string) => void; snaps: Record<string, Snapped>; onopen: (route: string) => void; onask: (route: string) => void; onsignin?: () => void; path?: string[] | null };
 
-  let { map, trees = {}, onfold = () => undefined, snaps, onopen, onask, path = null }: Props = $props();
+  let { map, trees = {}, onfold = () => undefined, snaps, onopen, onask, onsignin = () => undefined, path = null }: Props = $props();
 
   const SHOWN_STATES = 4;
   const DRAG_SLOP = 4;
@@ -393,8 +393,9 @@
                 <img src={snaps[screen.route].url} alt="" draggable="false" style:width={`${CARD_W}px`} />
               </button>
             {:else}
-              <button class="shot" style:height={`${CROP_H}px`} onclick={() => onopen(screen.route)} aria-label={`Open ${screen.title}`}>
+              <button class="shot" class:gated={screen.gated} style:height={`${CROP_H}px`} onclick={() => (screen.gated ? onsignin() : onopen(screen.route))} aria-label={screen.gated ? `Sign in to see ${screen.title}` : `Open ${screen.title}`}>
                 <span class="calm">{screen.gated ? 'needs a sign in' : ''}</span>
+                {#if screen.gated}<span class="signin" data-testid="map-card-sign-in">sign in</span>{/if}
               </button>
             {/if}
             {#if trees[screen.route]}
@@ -464,6 +465,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
+    container-type: inline-size;
     background: #0e0e0e;
     background-image: radial-gradient(#222 1.2px, transparent 1.3px);
     background-size: 28px 28px;
@@ -560,6 +562,26 @@
   .ring.out {
     stroke-dasharray: 3 2;
   }
+  .shot.gated {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .gated .calm {
+    height: auto;
+  }
+
+  .signin {
+    padding: 6px 18px;
+    border-radius: 999px;
+    background: #2b5cff;
+    color: #fff;
+    font-size: 15px;
+  }
+
   .head {
     position: absolute;
     left: 0;
@@ -919,6 +941,15 @@
     border-radius: 999px;
     background: var(--sh-card);
     pointer-events: none;
+  }
+  @container (max-width: 640px) {
+    .dock {
+      bottom: 72px;
+    }
+
+    .caption {
+      bottom: calc(var(--sh-h40) + 96px);
+    }
   }
   .note {
     margin: 40px;

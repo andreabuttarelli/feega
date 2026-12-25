@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerNode, Source } from '../messages';
-import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, rowsAbove, selectionFrom, siblingsOf, toggle, visibleRows } from './selection';
+import { Click, NONE, Surface, clickOf, contains, extend, keepAnchor, keyOf, only, primary, refOf, rowsAbove, selectionFrom, siblingsOf, toggle, visibleRows } from './selection';
 
 const src = (line: number): Source => ({ file: 'a.svelte', line, col: 1 });
 const ref = (line: number, instance = 0) => refOf(src(line), instance);
@@ -143,5 +143,18 @@ describe('clickOf', () => {
 
   it('no picks make no selection', () => {
     expect(selectionFrom([])).toEqual(NONE);
+  });
+});
+
+describe('a selection the canvas repeats', () => {
+  const [a, b, c] = [2, 3, 5].map((line) => refOf({ file: 'a.svelte', line, col: 1 }));
+  const range = { refs: [a, b, c], anchor: a };
+
+  it('keeps where the range started, so the next shift click extends from there', () => {
+    expect(keepAnchor(selectionFrom([a, b, c]), range).anchor).toEqual(a);
+  });
+
+  it('starts from the element just added when the canvas changes it', () => {
+    expect(keepAnchor(selectionFrom([a, b]), { refs: [a], anchor: a }).anchor).toEqual(b);
   });
 });

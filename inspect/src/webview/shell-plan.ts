@@ -20,6 +20,7 @@ export enum Piece {
   Layers = 'layers',
   Hand = 'hand',
   Edit = 'edit',
+  Interact = 'interact',
   Undo = 'undo',
   Redo = 'redo',
   Play = 'play',
@@ -42,6 +43,7 @@ export const PIECES: Record<Piece, PieceRule> = {
   [Piece.Layers]: { zone: Zone.Stage, canHide: true },
   [Piece.Hand]: { zone: Zone.Pill, canHide: true },
   [Piece.Edit]: { zone: Zone.Pill, canHide: true },
+  [Piece.Interact]: { zone: Zone.Pill, canHide: true },
   [Piece.Undo]: { zone: Zone.Pill, canHide: false },
   [Piece.Redo]: { zone: Zone.Pill, canHide: true },
   [Piece.Play]: { zone: Zone.Pill, canHide: true },
@@ -58,7 +60,7 @@ export const SHELL: ShellPlan = {
     [Zone.Column]: [Piece.Chat],
     [Zone.Tabs]: [Piece.Views, Piece.Share, Piece.Publish, Piece.Widen],
     [Zone.Stage]: [Piece.Page, Piece.Work, Piece.Layers],
-    [Zone.Pill]: [Piece.Hand, Piece.Edit, Piece.Undo, Piece.Redo, Piece.Play, Piece.Comments, Piece.Language, Piece.More]
+    [Zone.Pill]: [Piece.Hand, Piece.Edit, Piece.Interact, Piece.Undo, Piece.Redo, Piece.Play, Piece.Comments, Piece.Language, Piece.More]
   },
   tabs: [SideTab.Page],
   widths: { [ColumnWidth.Wanted]: CHAT_DEFAULT_PX, [ColumnWidth.Editing]: CHAT_EDIT_PX, [ColumnWidth.Slim]: CHAT_SLIM_PX }

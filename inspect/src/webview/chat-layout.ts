@@ -25,11 +25,34 @@ export enum ColumnWidth {
 
 export const CHAT_DEFAULT_PX = 560;
 export const CHAT_MIN_PX = 300;
-export const CHAT_MAX_PX = 900;
+export const CHAT_MAX_PX = 1600;
+export const CHAT_DOCK_SHARE = 0.47;
+export const CHAT_SHELL_SHARE = 0.6;
 export const CHAT_SLIM_PX = 340;
 export const CHAT_EDIT_PX = 320;
 
 export const clampChat = (px: number): number => Math.min(CHAT_MAX_PX, Math.max(CHAT_MIN_PX, Math.round(px)));
+export const dockedWidth = (shellPx: number): number => clampChat(shellPx * CHAT_DOCK_SHARE);
+
+const WIDTH_KEY = 'feega.chat.width';
+
+export const savedChatWidth = (project: string): number | null => {
+  try {
+    const raw = localStorage.getItem(`${WIDTH_KEY}.${project}`);
+
+    return raw === null || !Number.isFinite(Number(raw)) ? null : clampChat(Number(raw));
+  } catch {
+    return null;
+  }
+};
+
+export const saveChatWidth = (project: string, px: number): void => {
+  try {
+    localStorage.setItem(`${WIDTH_KEY}.${project}`, String(px));
+  } catch {
+    return;
+  }
+};
 
 export const bootedInChat = (): boolean => typeof document !== 'undefined' && document.documentElement.dataset.layout === LayoutChoice.Chat;
 

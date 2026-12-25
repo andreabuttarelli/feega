@@ -8,7 +8,8 @@ export const issueKey = (issue: Issue): string => `${issue.kind}|${issue.message
 
 export function marksOf(report: CheckReport, issues: Issue[]): FrameMarks {
   const boxes = report.boxes ?? {};
-  const placed = worstFirst(issues.filter((issue) => issue.src !== null && issue.src in boxes));
+  const placeable = worstFirst(issues.filter((issue) => issue.src !== null && issue.src in boxes));
+  const placed = placeable.filter((issue, index) => placeable.findIndex((other) => other.src === issue.src) === index);
   const loose = issues.filter((issue) => !placed.includes(issue));
 
   const pins = placed.map((issue, index) => ({ n: index + 1, issue, box: boxes[issue.src!] }));

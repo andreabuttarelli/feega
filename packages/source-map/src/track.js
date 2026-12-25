@@ -35,7 +35,18 @@ export function trackRects(win, send, changed = () => undefined) {
     return page;
   }
 
-  const elementOf = ({ source, index }) => {
+  function selected(selector) {
+    try {
+      return doc.querySelector(selector);
+    } catch {
+      return null;
+    }
+  }
+
+  const elementOf = ({ source, index, selector }) => {
+    if (selector) {
+      return selected(selector);
+    }
     const root = pageElementOf(doc, source);
     if (root) {
       return root;
@@ -83,6 +94,9 @@ export function trackRects(win, send, changed = () => undefined) {
       last.set(slot, rect);
       send(slot, rect);
     }
+    if (followed.size > 0 && doc.body) {
+      elements.add(doc.body);
+    }
     watch(elements);
   }
 
@@ -118,9 +132,9 @@ export function trackRects(win, send, changed = () => undefined) {
   return {
     find: elementOf,
 
-    follow(slot, source, index = 0) {
-      if (source) {
-        followed.set(slot, { source, index });
+    follow(slot, source, index = 0, selector = null) {
+      if (source || selector) {
+        followed.set(slot, { source, index, selector });
       } else {
         followed.delete(slot);
       }

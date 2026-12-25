@@ -5,7 +5,8 @@
   import Check from '@lucide/svelte/icons/check';
   import type { Browser, SignInView } from '../messages';
   import BrowserIcon from './BrowserIcon.svelte';
-  import { BROWSER_LABEL, FORGET_LABEL, LOCK_TITLE, needsAccess, problemText, syncLabel } from './sign-in-view';
+  import { BROWSER_LABEL, FORGET_LABEL, LOCK_TITLE, needsAccess, problemText, Product, syncLabel } from './sign-in-view';
+  import { desktopShell } from './host';
 
   type Props = { sign: SignInView; onsync: (browser: Browser) => void; onforget: () => void; onaccess: () => void };
 
@@ -35,7 +36,7 @@
         {/each}
         {#if sign.synced}<button type="button" class="dropdown-item" data-testid="sign-in-forget" onclick={onforget}>{FORGET_LABEL}</button>{/if}
         {#if sign.problem}
-          <p class="problem" data-testid="sign-in-problem">{problemText(sign.problem)}</p>
+          <p class="problem" data-testid="sign-in-problem">{problemText(sign.problem, desktopShell ? Product.Desktop : Product.Editor)}</p>
           {#if needsAccess(sign)}<button type="button" class="dropdown-item" data-testid="sign-in-access" onclick={onaccess}>Open Full Disk Access settings</button>{/if}
         {/if}
       </Popover.Content>

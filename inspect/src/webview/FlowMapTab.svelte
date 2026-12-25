@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, onMount } from 'svelte';
+  import { flushSync, onMount, untrack } from 'svelte';
   import FlowMap from './FlowMap.svelte';
   import { routesOf } from '../flow-map/recorded';
   import { flowList } from './flow-list-state.svelte';
@@ -36,6 +36,23 @@
   const queue = snapQueue({ max: SNAP_CONCURRENCY, store: mapStore, capture: (job, signal) => (flowMapHooks.capture ? flowMapHooks.capture(job, signal) : Promise.resolve(null)), changed: () => tick++ });
 
   const keyOf = (route: string) => `map::${route}`;
+  const screens = $derived.by(() => {
+    const signed = Boolean(flowMapView.sign?.synced);
+    const bounced = new Set(flowMapView.sign?.bounced);
+
+    return (flowMapView.map?.screens ?? []).map((screen) => ({ ...screen, gated: (screen.gated && !signed) || bounced.has(flowMapHooks.targetOf(screen.route) ?? screen.route) }));
+  });
+  const gatedCount = $derived(screens.filter((screen) => screen.gated).length);
+  const gatedText = $derived(`${gatedCount} ${gatedCount === 1 ? 'page needs' : 'pages need'} ${flowMapView.sign?.synced ? 'you to sign in again' : 'a sign in'}`);
+
+  const revision = $derived(flowMapView.sign?.revision ?? 0);
+
+  $effect(() => {
+    if (!revision) {
+      return;
+    }
+    untrack(() => queue.invalidate((flowMapView.map?.screens ?? []).map((screen) => keyOf(screen.route))));
+  });
   let folds = $state<string[]>([]);
   function toggleFold(route: string) {
     if (folds.includes(route)) {
@@ -50,7 +67,6 @@
 
   const trees = $derived.by(() => {
     tick;
-    const screens = flowMapView.map?.screens ?? [];
 
     return Object.fromEntries(folds.flatMap((route) => {
       const screen = screens.find((one) => one.route === route);
@@ -73,7 +89,7 @@
     }
     const spots = new Map(map.layout.placements.map((one) => [one.id, one]));
     const pathsOf = (route: string) => [...new Set(map.edges.filter((edge) => edge.from === route).map((edge) => edge.path.split(/[?#]/)[0]))];
-    const jobs = map.screens.flatMap((screen): SnapJob[] => {
+    const jobs = screens.flatMap((screen): SnapJob[] => {
       const target = screen.gated ? null : flowMapHooks.targetOf(screen.route);
       const spot = spots.get(screen.route);
 
@@ -94,7 +110,7 @@
   const snaps = $derived.by(() => {
     tick;
 
-    return Object.fromEntries((flowMapView.map?.screens ?? []).flatMap((screen) => {
+    return Object.fromEntries(screens.flatMap((screen) => {
       const snap = mapStore.get(keyOf(screen.route));
 
       return snap && !screen.gated ? [[screen.route, { url: snap.url, height: snap.height, ways: snap.anchors ?? [], width: snap.geometry?.width ?? DEVICE.w, viewport: snap.geometry?.height ?? DEVICE.h }]] : [];
@@ -106,7 +122,7 @@
   const laidOut = $derived.by(() => {
     const raw = flowMapView.map;
 
-    return raw ? { ...raw, layout: layoutMap(raw.entries, raw.screens, raw.edges, heights, below) } : null;
+    return raw ? { ...raw, screens, layout: layoutMap(raw.entries, screens, raw.edges, heights, below) } : null;
   });
 
   onMount(() => {
@@ -118,7 +134,13 @@
 </script>
 
 <div class="flow-map-tab" data-testid="flow-map-tab">
-  <FlowMap map={laidOut} {snaps} {trees} onfold={toggleFold} onopen={mapOpened} onask={(route) => flowMapHooks.ask(route)} {path} />
+  <FlowMap map={laidOut} {snaps} {trees} onfold={toggleFold} onopen={mapOpened} onask={(route) => flowMapHooks.ask(route)} onsignin={() => flowMapHooks.signIn()} {path} />
+  {#if gatedCount > 0 && flowMapView.sign?.installed.length}
+    <div class="gate" data-testid="map-gate">
+      <span>{gatedText}</span>
+      <button type="button" data-testid="map-sign-in" onclick={() => flowMapHooks.signIn()}>sign in</button>
+    </div>
+  {/if}
   <div class="recorded" data-testid="map-flows">
     <button type="button" class="head" onclick={() => (flowsOpen = !flowsOpen)} aria-expanded={flowsOpen}>flows {flowList.rows.length > 0 ? flowList.rows.length : ''}</button>
     {#if flowsOpen}
@@ -145,6 +167,30 @@
     position: relative;
     width: 100%;
     height: 100%;
+  }
+  .gate {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 6px 6px 16px;
+    border-radius: 999px;
+    background: rgba(20, 20, 20, 0.92);
+    color: #f2eee6;
+    font-size: 13px;
+    white-space: nowrap;
+    z-index: 2;
+  }
+  .gate button {
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #2b5cff;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
   }
   .recorded {
     position: absolute;

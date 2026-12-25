@@ -2684,3 +2684,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A cancel test waited 30 ms and hung for 120 s on a slow runner
 **Signal:** `builder.test.ts` "cancels during the install" times out at 120 s on windows and on a loaded mac, and blocks the desktop release job (2026-12-24). **Cause:** the test aborted after a fixed 30 ms sleep. When writing the files took longer, the abort came before the fake install attached its listener, which never fires for a signal already aborted, so the install never settled. The product was fine: a real `spawn` with an aborted signal fails at once. **Move:** a test waits for the event it needs (the install has started), never for a clock, and a fake that listens to a signal also settles when the signal is already aborted.
+
+## A mark drawn from a check report stays where the element was
+**Signal:** on the canvas a problem badge or an agent cursor sits off its element after the page grows, and zoom and pan do not bring it back (2026-12-25). **Cause:** the box comes from one measurement, made when the check ran. **Move:** follow the element with `cardRects` (`card-rects.svelte.ts`), which uses the page's own tracker and hears again after a reload. Never draw from a box kept in a report.

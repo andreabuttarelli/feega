@@ -132,7 +132,7 @@ export type Platform = Transport & {
   skillHint?: SkillHintHost;
   iconsDir?: string;
   secrets?: { get: (key: string) => Thenable<string | undefined>; store: (key: string, value: string) => Thenable<void>; delete: (key: string) => Thenable<void> };
-  browserSignIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password };
+  browserSignIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown };
   agents?: () => AgentId[];
   adapterDir?: string;
   runsDir?: string;

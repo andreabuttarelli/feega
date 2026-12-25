@@ -52,6 +52,30 @@ describe('element text', () => {
   });
 });
 
+describe('the reach of a change to one element', () => {
+  const shared = { ...pick, classCount: 2 } as Pick;
+
+  it('says the change is for this element only and who shares its class', () => {
+    expect(agentContexts([shared], view)).toContain('scope: this element only, unless the message speaks of several\nshared class: btn is on 2 elements of this page. Its rule changes them all: change it when the message speaks of several, such as these cards, and give this element a rule of its own when it speaks of one');
+  });
+
+  it('says every element of the class when the person chose the class', () => {
+    expect(agentContexts([shared], view, Scope.Class)).toContain('scope: every element with the class btn');
+  });
+});
+
+describe('the measured size', () => {
+  const measured = { ...pick, rect: { x: 0, y: 0, width: 872.4, height: 101 }, styles: { 'font-size': '67.32px', 'font-weight': '500', 'line-height': '67.32px' } } as unknown as Pick;
+
+  it('tells the agent the size on screen, so it does not work it out from the code', () => {
+    expect(agentContexts([measured], view)).toContain('measured on screen: font-size 67.32px, font-weight 500, line-height 67.32px, box 872x101px');
+  });
+
+  it('gives it for every selected element', () => {
+    expect(agentContexts([measured, measured], view).match(/measured on screen/g)).toHaveLength(2);
+  });
+});
+
 describe('color scheme', () => {
   it('tells Claude the user previews the dark scheme', () => {
     expect(agentContexts([], { route: '/', width: 1280, scheme: 'dark' })).toContain('color scheme: dark');
@@ -66,7 +90,7 @@ describe('agentContexts', () => {
   const other = { ...pick, source: { file: 'src/Hero.tsx', line: 20, col: 5 }, tag: 'a', classes: 'link' } as Pick;
 
   it('is the plain block for one element', () => {
-    expect(agentContexts([pick], view)).toBe(agentContext(pick, view));
+    expect(agentContexts([pick], view)).toContain(agentContext(pick, view));
   });
 
   it('puts every selected element in one block, numbered, with the view said once', () => {

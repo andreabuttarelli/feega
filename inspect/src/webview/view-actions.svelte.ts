@@ -206,7 +206,8 @@ async function run(step: ShowStep): Promise<StepResult> {
     },
     [ShowAction.Element]: async () => {
       const route = step.route ?? driver!.facts().page ?? '/';
-      const shown = step.mode === ElementMode.Select ? await within(driver!.select(route, step.selector ?? '', step.value ?? null)) : await within(driver!.outline(route, step.selector ?? '', step.value ?? null, OUTLINE_MS));
+      const card = step.value ?? driver!.facts().device;
+      const shown = step.mode === ElementMode.Select ? await within(driver!.select(route, step.selector ?? '', card)) : await within(driver!.outline(route, step.selector ?? '', card, OUTLINE_MS));
 
       if (!shown) {
         return no(action, `could not find ${step.selector} in the page shown (${route}) within ${ELEMENT_WAIT_MS / 1000} s`);
