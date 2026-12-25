@@ -431,6 +431,7 @@ import { canvasSurface } from './canvas-surface';
   import { PATH_SETTLE_MS, type PathStep } from './branch-path';
   import type { CanvasOpen } from './canvas-open';
   import { RecordPhase, flowsState } from './flows-state.svelte';
+  import { journeys } from './journeys-state.svelte';
   import { FlowMark, StepStatus, marksOf, stepKey } from './flow-status';
   import { autoReplay, type BrokenNotice } from './flow-auto-replay';
   import { FocusKind, type FlowsFocus } from './flows-focus';
@@ -3197,6 +3198,10 @@ import { canvasSurface } from './canvas-surface';
     flowList.replay = (slug) => void flows.replay(slug);
     flowList.retake = (slug, step) => void flows.retake(slug, step);
     flowList.branch = (slug, step) => void branchFrom(slug, step);
+  });
+
+  $effect(() => {
+    Object.assign(journeys, { flows: flows.state.flows, results: flows.state.results, marks: flowMarks, replaying: flows.state.replaying, account: flows.state.account !== null, analyzing: ai.state === AiState.Busy, signinIcon: sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined, landing, ask: askAiAbout, open: (route: string) => openFromCanvas({ route, size: Size.Desktop }), signIn: () => (signInAsked = true) });
   });
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),

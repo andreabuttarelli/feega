@@ -7,7 +7,7 @@ import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import CommentsFace from './CommentsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
-import { ChangesTab, DesignsTab, FlowMapTab } from './lazy-screens';
+import { ChangesTab, DesignsTab, FlowsTab } from './lazy-screens';
 import Frame from '@lucide/svelte/icons/frame';
 import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
@@ -59,7 +59,7 @@ export type TabKind = { label: string; icon: Component<{ size?: number }>; mode:
 export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Designs, view: DesignsTab },
   [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
-  [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
+  [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowsTab },
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },

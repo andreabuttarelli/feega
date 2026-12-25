@@ -1,18 +1,32 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+  import CircleX from '@lucide/svelte/icons/circle-x';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { FlowAudience, StepKind, type AgentFinding } from '../host/flow-record';
   import { pending } from './pending';
   import AddToBoard from './AddToBoard.svelte';
   import { MenuSide } from './board-capture';
   import type { NewView } from './boards-state.svelte';
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
-  import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
+  import { CardDetail, RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; viewOf?: (slug: string, index: number) => NewView | null; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean; skeleton?: boolean };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; viewOf?: (slug: string, index: number) => NewView | null; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean; skeleton?: boolean; detail?: CardDetail; onask?: (prompt: string) => void };
 
-  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, viewOf = () => null, onfix = () => undefined, onsignin, signinIcon, hasAccount = false, skeleton = false }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, viewOf = () => null, onfix = () => undefined, onsignin, signinIcon, hasAccount = false, skeleton = false, detail = CardDetail.Brief, onask = () => undefined }: Props = $props();
 
   const flowNameOf = (slug: string): string =>
     rows.find((row) => row.slug === slug)?.name ?? branches.find((branch) => branch.slug === slug)?.name ?? slug;
+
+  const full = $derived(detail === CardDetail.Full);
+  const WORDS = { [StepStatus.Passed]: MARK_LABELS[FlowMark.Passed], [StepStatus.Broken]: MARK_LABELS[FlowMark.Broken], [StepStatus.NotRun]: 'Not run' };
+  const ICONS = { [FlowMark.Passed]: Check, [FlowMark.Broken]: CircleX, [FlowMark.Recheck]: RefreshCw, [FlowMark.None]: CircleDashed };
+  const MARK_OF = { [StepStatus.Passed]: FlowMark.Passed, [StepStatus.Broken]: FlowMark.Broken, [StepStatus.NotRun]: FlowMark.None };
+
+  const markOfRow = (slug: string): FlowMark => rows.find((row) => row.slug === slug)?.mark ?? branches.find((branch) => branch.slug === slug)?.mark ?? FlowMark.None;
+  const markOfCard = (card: RecordedCard): FlowMark => (markOfRow(card.flow) === FlowMark.Recheck ? FlowMark.Recheck : MARK_OF[card.status]);
+  const wordOf = (card: RecordedCard): string => (markOfRow(card.flow) === FlowMark.Recheck ? MARK_LABELS[FlowMark.Recheck] : WORDS[card.status]);
+  const fixPrompt = (card: RecordedCard) => `Fix the flow "${flowNameOf(card.flow)}": step ${card.step} "${card.label}" is broken: ${card.reason}`;
 </script>
 
 {#each rows as row (row.slug)}
@@ -20,7 +34,7 @@
   <h2 class="row-label" style={`left:${row.x - RECORDED_PANEL_PAD / 2}px;top:${row.y + RECORDED_PANEL_PAD / 2}px`} data-testid="flow-row">
     <span class="pid">{row.id}</span>{row.name}
     {#if row.audience === FlowAudience.Agent}<span class="audience" data-testid="flow-audience-badge">Agent</span>{/if}
-    {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
+    {@render markBadge(row.mark)}
     {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
     {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>{/if}
   </h2>
@@ -29,10 +43,30 @@
 {#each branches as branch (branch.slug)}
   <h3 class="branch-label" style={`left:${branch.x}px;top:${branch.y}px`} data-testid="flow-branch">
     <span class="pid">{branch.id}</span>{branch.name}
-    {#if branch.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={branch.mark}>{MARK_LABELS[branch.mark]}</span>{/if}
+    {@render markBadge(branch.mark)}
     <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(branch.slug)}>{replaying === branch.slug ? 'Replaying…' : 'Replay'}</button>
   </h3>
 {/each}
+
+{#snippet markBadge(mark: FlowMark)}
+  {@const Icon = ICONS[mark]}
+  {#if full}
+    <span class="mark" data-testid="flow-mark" data-mark={mark}><Icon size="1em" />{mark === FlowMark.None ? WORDS[StepStatus.NotRun] : MARK_LABELS[mark]}</span>
+  {:else if mark !== FlowMark.None}
+    <span class="mark" data-testid="flow-mark" data-mark={mark}>{MARK_LABELS[mark]}</span>
+  {/if}
+{/snippet}
+
+{#snippet verdict(card: RecordedCard)}
+  {@const Icon = ICONS[markOfCard(card)]}
+  <div class="verdict" data-testid="step-verdict" data-mark={markOfCard(card)}>
+    <span class="word"><Icon size="1em" />{wordOf(card)}</span>
+    {#if card.status === StepStatus.Broken}
+      <span class="reason" data-testid="flow-broken" title={card.reason}>{card.reason}</span>
+      <button type="button" class="branch" data-testid="step-fix" onclick={() => onask(fixPrompt(card))}>Fix with Feego</button>
+    {/if}
+  </div>
+{/snippet}
 
 {#each cards as card (card.key)}
   <figure class="snap" class:headless={card.headless} data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px${card.radius === null ? '' : `;--card-radius:${card.radius}px`}`}>
@@ -49,13 +83,14 @@
         <div class="headless-label">{card.label}</div>
         {#if card.detail}<p class="headless-detail">{card.detail}</p>{/if}
       </div>
+      {#if full}<figcaption>{@render verdict(card)}</figcaption>{/if}
     {:else}
-      <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}</figcaption>
+      <figcaption title={card.label}><b>{card.step}</b> {card.label}{#if !full && card.status === StepStatus.Broken}<span class="broken" data-testid="flow-broken">{card.reason}</span>{/if}{#if full}{@render verdict(card)}{/if}</figcaption>
       <button type="button" class="open" aria-label={`Open ${card.url}`} title={`Open ${card.url}`} onclick={() => onopen(card.url)}>
         {#if card.image}<img src={card.image} alt={card.label} draggable="false" />{:else}<span class="empty">Needs picture</span>{/if}
       </button>
       <div class="tail" class:needs={!card.image} class:icons={card.radius !== null}>
-        {#if !card.image}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
+        {#if !card.image || full}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
         <button type="button" class="branch" data-testid="flow-branch-from" title="Branch from here" aria-label="Branch from here" onclick={() => onbranch(card.flow, card.step)}>{card.radius === null ? 'Branch from here' : '⑂'}</button>
         {#if !skeleton}
           <AddToBoard capture={() => viewOf(card.flow, card.index)} side={MenuSide.Above} testid="flow-add-to-board">
@@ -65,13 +100,13 @@
       </div>
     {/if}
     {#if card.findings.length > 0}
-      <div class="findings" data-testid="agent-findings" title={card.findings.map((item) => item.message).join(' • ')}>
+      <div class="findings" class:below={full} data-testid="agent-findings" title={card.findings.map((item) => item.message).join(' • ')}>
         <span class="findings-badge" data-testid="agent-findings-badge">{card.findings.length} {card.findings.length === 1 ? 'finding' : 'findings'}</span>
         <ul class="findings-list">
           {#each card.findings as item (item.kind + ':' + item.message)}
             <li class="finding-item">
               <span class="finding-message">{item.message}</span>
-              <button type="button" class="finding-fix" data-testid="agent-finding-fix" onclick={() => onfix(flowNameOf(card.flow), item)}>Fix with agent</button>
+              <button type="button" class="finding-fix" data-testid="agent-finding-fix" onclick={() => onfix(flowNameOf(card.flow), item)}>{full ? 'Fix with Feego' : 'Fix with agent'}</button>
             </li>
           {/each}
         </ul>
@@ -292,6 +327,49 @@
   .mark[data-mark='recheck'] {
     background: color-mix(in srgb, var(--ui-orange) 20%, transparent);
     color: var(--ui-orange);
+  }
+
+  .verdict {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    margin-top: 0.3em;
+    color: var(--ui-text-3);
+    font-size: max(var(--label), 20px);
+  }
+
+  .word {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+
+  .verdict[data-mark='passed'] .word {
+    color: var(--ui-success, #30a46c);
+  }
+
+  .verdict[data-mark='broken'] {
+    color: var(--ui-danger, #e5484d);
+  }
+
+  .verdict[data-mark='recheck'] .word {
+    color: var(--ui-orange);
+  }
+
+  .reason {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mark :global(svg) {
+    margin-right: 0.3em;
+    vertical-align: -0.12em;
+  }
+
+  .findings.below {
+    top: calc(100% + 110px);
+    bottom: auto;
   }
 
   .block {
