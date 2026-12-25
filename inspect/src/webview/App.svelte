@@ -161,6 +161,7 @@
   import { playBar } from './play-bar.svelte';
   import { playNav } from './play-nav.svelte';
   import NoticeLine from './NoticeLine.svelte';
+  import { problemFading } from './problem-fade.svelte';
   import { askFromApp, withdrawAsk } from './feego-asks.svelte';
   import { bindWork, work } from './work-tabs.svelte';
   import { camera, template } from './camera-policy.svelte';
@@ -892,6 +893,7 @@ import { canvasSurface } from './canvas-surface';
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   let saved = $state<Source | null>(null);
   let problem = $state<{ text: string; at?: Source } | null>(null);
+  const problemFade = problemFading({ problem: () => problem, clear: () => (problem = null), project: () => project });
   let warning = $state('');
   let size = $state(Size.Full);
   let custom = $state<number | null>(null);
@@ -5865,7 +5867,7 @@ import { canvasSurface } from './canvas-surface';
 
   $effect(() => {
     const text = problem?.text;
-    syncAsk('problem', chatLayout && text ? [{ id: 'problem', text, actions: problem?.at ? [{ label: 'open it', run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }) }] : [], dismiss: { label: 'ok', run: () => (problem = null) } }] : null);
+    syncAsk('problem', chatLayout && text ? [{ id: 'problem', text, actions: problem?.at ? [{ label: 'open it', run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }) }] : [], dismiss: { label: 'ok', run: () => (problem = null) }, onhold: problemFade.onhold }] : null);
   });
 
   $effect(() => {
@@ -7768,7 +7770,7 @@ import { canvasSurface } from './canvas-surface';
           </div>
         {/if}
         {#if id === CanvasNotice.Status}
-          <div class="notice" class:bad={problem} data-testid="status">
+          <div class="notice" class:bad={problem} data-testid="status" role="presentation" {...problemFade.holds}>
             {#if problem}
               <span>{problem.text}</span>
               {#if problem.at}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: problem!.at! })}>Open in editor</button>{/if}
