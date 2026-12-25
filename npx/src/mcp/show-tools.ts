@@ -4,13 +4,13 @@ import type { Tool } from './tools';
 
 type Show = (query: string, project?: string) => Promise<Record<string, unknown>>;
 
-export const SHOW_INSTRUCTIONS = 'Move what the user sees with feega_show: open a page (with slug and language), board, view, table, flow, the design system or the changes, put one beside another, outline an element, switch device, theme or language. Several steps run in order. Example: {"steps":[{"action":"device","value":"phone"},{"action":"element","route":"/","selector":"#faq"}]}. Call it with the step now to read what the user has open. Each step answers done, offered or not-possible: report only what was done, and say an offered move waits until the user clicks. Never repeat an offered move. For an element, take the selector from the source, never guess it; when it comes back not-possible, read the source again and try once more.';
+export const SHOW_INSTRUCTIONS = 'Move what the user sees with feega_show: open a page (with slug and language), board, view, table, flow, the design system, the changes or a document (a Markdown file of the project, target its path), put one beside another, outline an element, switch device, theme or language. Several steps run in order. Example: {"steps":[{"action":"device","value":"phone"},{"action":"element","route":"/","selector":"#faq"}]}. Call it with the step now to read what the user has open. Each step answers done, offered or not-possible: report only what was done, and say an offered move waits until the user clicks. Never repeat an offered move. For an element, take the selector from the source, never guess it; when it comes back not-possible, read the source again and try once more.';
 
 const STEP = z
   .object({
     action: z.nativeEnum(ShowAction).describe('open: a tab. focus: a tab already open. side: put it beside the current tab. element: select or outline an element. device: desktop, tablet or phone. theme, language: switch. play, stop: the page preview. panel: value layers, with on true or false. close: a tab you opened. now: read what the user sees.'),
     kind: z.nativeEnum(ShowKind).optional().describe('What to open or focus, with open, focus and side'),
-    target: z.string().optional().describe('The route with its slug such as /blog/hello, the board id, the view or table id; with flow, the id of the flow to light on the map'),
+    target: z.string().optional().describe('The route with its slug such as /blog/hello, the board id, the view or table id, the path of a Markdown file with document; with flow, the id of the flow to light on the map'),
     language: z.string().optional().describe('Language code of a page, such as it'),
     route: z.string().optional().describe('With element: the page route the element is on'),
     selector: z.string().optional().describe('With element: CSS selector'),

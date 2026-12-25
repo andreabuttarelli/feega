@@ -65,6 +65,7 @@
 
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-toolbar'] {
   padding: 8px 24px 16px;
+  border: 0;
 }
 
 .shell.chat-layout [data-testid='data-view'] [data-testid='data-updated'],
@@ -118,24 +119,195 @@
   font-size: var(--sh-t15);
 }
 
+.shell.chat-layout [data-testid='data-view'] .body:has([data-testid='data-table']) {
+  flex: 0 1 auto;
+  align-self: flex-start;
+  width: calc(100% - 48px);
+  max-height: calc(100% - 24px);
+  margin: 0 24px;
+  border: 1px solid var(--sh-hover);
+  border-radius: var(--sh-r-menu);
+}
+
 .shell.chat-layout [data-testid='data-table'] th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  height: var(--sh-h48);
+  height: var(--sh-h40);
   border: 0;
-  background: var(--sh-panel);
+  border-bottom: 1px solid var(--sh-hover);
+  background: var(--sh-card);
   font-size: var(--sh-t13);
   font-weight: 500;
 }
 
+.shell.chat-layout [data-testid='data-table'] :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--sh-hover);
+}
+
+.shell.chat-layout [data-testid='data-table'] :is(th button, td),
+.shell.chat-layout [data-testid='data-table'] :is(th:first-child button, td:first-child) {
+  padding-inline: 14px;
+}
+
 .shell.chat-layout [data-testid='data-table'] td {
-  height: var(--sh-h48);
-  padding-block: 0;
-  border: 0;
+  height: var(--sh-h40);
+  border-bottom: 1px solid var(--sh-hover);
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout [data-testid='data-table'] td:first-child {
+  color: var(--ui-text);
+  font-weight: 500;
+}
+
+.shell.chat-layout [data-testid='data-table'] tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .shell.chat-layout [data-testid='data-table'] tbody tr:hover {
+  background: var(--sh-card);
+}
+
+.shell.chat-layout [data-testid='data-table'] tbody tr.on {
+  background: var(--sh-raised);
+}
+
+.shell.chat-layout [data-testid='data-sheet'] {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  z-index: 5;
+  width: min(380px, calc(100% - 24px));
+  height: auto;
+  max-height: calc(100% - 12px);
+  border: 1px solid var(--sh-press);
+  border-radius: var(--sh-r-menu);
+  background: var(--sh-sheet);
+  box-shadow: var(--sh-shadow);
+  font-size: var(--sh-t14);
+  animation: data-sheet-in 0.16s ease-out;
+}
+
+@keyframes data-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell.chat-layout [data-testid='data-sheet'] {
+    animation: none;
+  }
+}
+
+.shell.chat-layout [data-testid='data-sheet'] > header {
+  padding: 0 10px 0 16px;
+  border: 0;
+}
+
+.shell.chat-layout [data-testid='data-sheet'] h3 {
+  font-size: var(--sh-t15);
+}
+
+.shell.chat-layout [data-testid='data-sheet'] .icon:hover:not(:disabled) {
+  background: var(--sh-press);
+}
+
+.shell.chat-layout [data-testid='data-sheet'] .fields {
+  padding: 4px 16px;
+}
+
+.shell.chat-layout [data-testid='data-sheet'] .name {
+  font-size: var(--sh-t12);
+}
+
+.shell.chat-layout [data-testid='data-sheet'] .input:not(:disabled) {
+  background: var(--sh-card);
+  border-color: var(--sh-press);
+  border-radius: var(--sh-r-row);
+}
+
+.shell.chat-layout [data-testid='data-sheet'] .input:disabled {
+  padding: 0;
+  border: 0;
+  color: var(--ui-text);
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  cursor: text;
+}
+
+.shell.chat-layout [data-testid='data-sheet'] > footer {
+  padding: 12px 16px;
+  border-color: var(--sh-press);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] :is(.scrollbox, .cohort) {
+  border: 1px solid var(--sh-hover);
+  border-radius: var(--sh-r-row);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scrollbox {
+  overflow: hidden;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll :is(th, td) {
+  height: var(--sh-h40);
+  padding-inline: 14px;
+  border: 0;
+  border-bottom: 1px solid var(--sh-hover);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll td.editing {
+  padding-inline: 7px;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--sh-hover);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll th {
+  background: var(--sh-card);
+  font-size: var(--sh-t13);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll th[data-numeric] {
+  text-align: right;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll td {
+  color: var(--ui-text-2);
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll td:first-child {
+  color: var(--ui-text);
+  font-weight: 500;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.shell.chat-layout [data-testid='dashboard-view'] .scroll tbody tr:hover {
+  background: var(--sh-card);
+}
+
+.shell.chat-layout [data-testid='collection-view'] .entries {
+  margin: 8px 24px 24px;
+  padding: 0;
+  border: 1px solid var(--sh-hover);
+  border-radius: var(--sh-r-menu);
+}
+
+.shell.chat-layout [data-testid='collection-view'] .entries button {
+  min-height: var(--sh-h40);
+  padding: 0 14px;
+  border-color: var(--sh-hover);
+}
+
+.shell.chat-layout [data-testid='collection-view'] .entries li:last-child button {
+  border-bottom: 0;
+}
+
+.shell.chat-layout [data-testid='collection-view'] .entries button:hover {
   background: var(--sh-card);
 }
 

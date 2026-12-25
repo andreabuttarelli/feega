@@ -35,7 +35,7 @@ export const inDesktop = (): boolean => bridge !== undefined;
 
 export const frameClasses = (chatLayout: boolean): string => {
   const state = desk.state;
-  if (!bridge || !chatLayout) {
+  if (!bridge || bridge.foldersOnly || !chatLayout) {
     return '';
   }
 

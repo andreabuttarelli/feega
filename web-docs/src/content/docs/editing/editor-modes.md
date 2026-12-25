@@ -32,3 +32,7 @@ Data is the database icon in the rail. It takes the whole editor, with no page p
 | Let a client edit the site safely | CMS |
 | See how many people signed up | CMS |
 | See a dashboard your agent made of your data | Data |
+
+## Documents as tabs
+
+In the chat layout, a Markdown file of the project opens as a tab beside your pages. Click its card or its name in the chat, or ask your agent to show it. The tab follows the file: when the file changes, so does the tab.
