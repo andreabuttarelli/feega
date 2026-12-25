@@ -30,4 +30,4 @@ const nested = themeCss
 
 const PINNED_COMPOSER = `.${EDITOR_CLASS} [data-testid='ai-panel'] .dock { position: static; margin-top: auto; }`;
 
-export const EDITOR_CSS = `.${EDITOR_CLASS} {${VSCODE_DARK}}\n.${EDITOR_CLASS} {\n${nested}\n}\n${hoisted}\n${PINNED_COMPOSER}`;
+export const EDITOR_CSS = `:where(.${EDITOR_CLASS}) {${VSCODE_DARK}}\n:where(.${EDITOR_CLASS}) {\n${nested}\n}\n${hoisted}\n${PINNED_COMPOSER}`;

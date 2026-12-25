@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, sep } from 'node:path';
+import type { StepBox } from './flow-record';
 
 const HASH_LENGTH = 24;
 const FOLDER = 'flow-pictures';
 const TEMP_SUFFIX = '.tmp';
 const DATA_URL = /^data:[^;]+;base64,/;
+const BOX_SUFFIX = '.box.json';
 
 export type PictureImage = { path: string; data: string };
 
@@ -19,6 +21,12 @@ export function flowPictureCache({ dir, root }: { dir: string; root: string }) {
     return full.startsWith(folder + sep) ? full : null;
   };
 
+  const put = async (file: string, content: Buffer | string) => {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file + TEMP_SUFFIX, content);
+    await rename(file + TEMP_SUFFIX, file);
+  };
+
   return {
     async save(images: PictureImage[]): Promise<void> {
       for (const image of images) {
@@ -26,10 +34,21 @@ export function flowPictureCache({ dir, root }: { dir: string; root: string }) {
         if (!file) {
           continue;
         }
-        await mkdir(dirname(file), { recursive: true });
-        await writeFile(file + TEMP_SUFFIX, Buffer.from(image.data.replace(DATA_URL, ''), 'base64'));
-        await rename(file + TEMP_SUFFIX, file);
+        await put(file, Buffer.from(image.data.replace(DATA_URL, ''), 'base64'));
       }
+    },
+    async saveBoxes(steps: { image: string; box: StepBox | null }[]): Promise<void> {
+      for (const { image, box } of steps) {
+        const file = image ? fileOf(image + BOX_SUFFIX) : null;
+        if (file && box) {
+          await put(file, JSON.stringify(box));
+        }
+      }
+    },
+    async box(image: string): Promise<StepBox | null> {
+      const file = fileOf(image + BOX_SUFFIX);
+
+      return file ? readFile(file, 'utf8').then((text) => JSON.parse(text) as StepBox, () => null) : null;
     },
     async read(path: string): Promise<Buffer | null> {
       const file = fileOf(path);

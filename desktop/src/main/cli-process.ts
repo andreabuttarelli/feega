@@ -1,12 +1,11 @@
-import { app, powerSaveBlocker } from 'electron';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { OAUTH_READY_LINE } from '../../../inspect/src/host/oauth-cookies';
 import { healthOf, type Health } from '../../../inspect/src/host/health-line';
 import { killTree } from '../../../inspect/src/host/process-tree';
-import { awakeBlocker } from './awake-blocker';
-import { cliEnv, type EnvOptions } from './cli-env';
+import { awakeBlocker, type PowerBlocker } from './awake-blocker';
+import { type EnvOptions } from './cli-env';
 import { WAIT_FOLDER_FLAG } from '../../../npx/src/args';
 import { folderLine } from '../../../npx/src/folder-line';
 import { type PidFile } from './pid-file';
@@ -56,31 +55,26 @@ export async function freePort(from: number = AUTO): Promise<number> {
   return freePort(AUTO);
 }
 
-export const bundledDir = () => (app.isPackaged ? join(process.resourcesPath, 'npx') : join(__dirname, '..', '..', 'npx', 'dist'));
-
-const shippedDictation = () => (app.isPackaged && process.platform === 'darwin' ? join(process.resourcesPath, 'dictation', 'Feega Dictation.app') : undefined);
-
-const bundledCli = () => join(bundledDir(), 'cli.cjs');
-
 export type CliOptions = EnvOptions;
 
-export async function startCli(dir: string | null, pids: PidFile, options: CliOptions, events: CliEvents) {
+export type CliShell = { program: string; cli: string[]; env: (options: CliOptions) => NodeJS.ProcessEnv; blocker: PowerBlocker };
+
+export async function startCli(dir: string | null, pids: PidFile, options: CliOptions, events: CliEvents, shell: CliShell) {
   const port = await freePort(options.editorPort);
-  const cli = bundledCli();
-  const args = [cli, dir ?? WAIT_FOLDER_FLAG, '--no-open', '--port', String(port)];
+  const args = [...shell.cli, dir ?? WAIT_FOLDER_FLAG, '--no-open', '--port', String(port)];
   const row = platformRow(process.platform);
-  const child = spawn(process.execPath, args, {
+  const child = spawn(shell.program, args, {
     detached: row.detached,
     windowsHide: row.windowsHide,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: cliEnv(process.env, options, app.getPath('userData'), shippedDictation())
+    env: shell.env(options)
   });
 
   if (child.pid) {
-    pids.add({ pid: child.pid, command: [process.execPath, ...args].join(' ') });
+    pids.add({ pid: child.pid, command: [shell.program, ...args].join(' ') });
   }
 
-  const awake = awakeBlocker(powerSaveBlocker);
+  const awake = awakeBlocker(shell.blocker);
   const lines: string[] = [];
   let exited = false;
   let buffer = '';

@@ -1,0 +1,7 @@
+{
+  "identifier": "editor",
+  "local": false,
+  "windows": [],
+  "remote": { "urls": [] },
+  "permissions": ["allow-desk-state", "allow-desk-act", "allow-desk-summary", "core:event:allow-listen", "alerts:allow-show", "alerts:allow-clear", "alerts:allow-report"]
+}

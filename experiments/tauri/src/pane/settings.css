@@ -1,0 +1,11 @@
+:root { color-scheme: dark; font: 13px 'BDO Grotesk', -apple-system, system-ui, sans-serif; }
+body { margin: 0; padding: 24px; background: #0e0e0e; color: #f1efe9; }
+h1 { margin: 0 0 8px; font-size: 24px; font-weight: 500; }
+h2 { margin: 24px 0 8px; font-size: 13px; font-weight: 500; opacity: 0.6; text-transform: lowercase; }
+section > div { background: #1c1c1c; border-radius: 16px; padding: 4px 16px; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
+label + label { border-top: 1px solid #2a2a2a; }
+.hint { opacity: 0.6; margin-top: 2px; }
+input, select { font: inherit; }
+input[type='number'], input[type='text'], select { width: 160px; flex: none; padding: 6px 8px; border: 0; border-radius: 8px; background: #262626; color: inherit; }
+input[type='checkbox'] { flex: none; width: 18px; height: 18px; accent-color: #f1efe9; }

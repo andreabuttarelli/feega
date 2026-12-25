@@ -1,239 +1,356 @@
+use std::collections::HashMap;
 use std::env;
-use std::io::{BufRead, BufReader};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::error::Error;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
+use std::time::{Duration, Instant};
 
-use serde_json::json;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tauri::http::{header, Response};
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 
-use crate::{build_window, editor_url, say, start_host};
+use feega_tauri_experiment::update;
 
-pub const ACT_PREFIX: &str = "desk:";
-pub const SCRIPT: &str = include_str!("desk.js");
-const PICK_FOLDER: &str = "pick-folder";
-const SWITCH: &str = "switch";
-const CLOSE: &str = "close-project";
-const OPEN_BROWSER: &str = "open-browser";
-const SHOW_FOLDER: &str = "show-folder";
-const STARTING: &str = "starting";
-const READY: &str = "ready";
-const FAILED: &str = "failed";
+use crate::{build_window, draw_when_covered, pieces, say};
 
-struct Project {
-    label: String,
-    dir: PathBuf,
-    status: &'static str,
-    url: Option<String>,
-    host: Child,
-}
+pub const SCRIPT: &str = include_str!("bridge.js");
+const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
+const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
+const LAUNCH: &str = "launch";
+const LAUNCH_URL: &str = "launch://localhost/";
+const LAUNCH_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost";
+const STATE_EVENT: &str = "desk:state";
+const SERVICE_ENV: &str = "FEEGA_DESK";
+const QUIT_LIMIT: Duration = Duration::from_secs(8);
+const QUIT_POLL: Duration = Duration::from_millis(50);
 
 #[derive(Default)]
-struct Open {
-    projects: Vec<Project>,
-    current: String,
-    made: usize,
-}
-
 pub struct Desk {
-    data: PathBuf,
-    open: Mutex<Open>,
+    input: Mutex<Option<ChildStdin>>,
+    service: Mutex<Option<Child>>,
+    states: Mutex<HashMap<String, Value>>,
 }
 
 impl Desk {
-    pub fn new(data: PathBuf) -> Self {
-        Desk { data, open: Mutex::default() }
-    }
-}
-
-fn name_of(dir: &Path) -> String {
-    dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
-fn window_of(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
-    app.get_webview_window(label)
-}
-
-pub fn tell(app: &AppHandle) {
-    let desk = app.state::<Desk>();
-    let open = desk.open.lock().unwrap();
-    for shown in &open.projects {
-        let projects: Vec<_> = open
-            .projects
-            .iter()
-            .map(|one| json!({ "key": one.label, "kind": "open", "name": name_of(&one.dir), "status": one.status, "working": false, "waiting": 0, "current": one.label == shown.label, "at": 0, "icon": null }))
-            .collect();
-        let state = json!({ "projects": projects, "cloud": [], "signedIn": false, "fullScreen": false, "platform": "darwin", "updateReady": false });
-        if let Some(window) = window_of(app, &shown.label) {
-            let _ = window.eval(format!("window.feegaDeskState?.({state})"));
+    pub fn tell(&self, heard: Value) {
+        if let Some(input) = self.input.lock().unwrap().as_mut() {
+            let _ = writeln!(input, "{heard}");
         }
     }
 }
 
-fn mark(app: &AppHandle, label: &str, status: &'static str, url: Option<String>) {
-    let desk = app.state::<Desk>();
-    if let Some(project) = desk.open.lock().unwrap().projects.iter_mut().find(|one| one.label == label) {
-        project.status = status;
-        project.url = url.or(project.url.take());
-    }
-    tell(app);
+#[derive(Deserialize)]
+#[serde(tag = "do", rename_all = "lowercase")]
+enum Order {
+    Window { label: String },
+    Navigate { label: String, url: Url },
+    Show { label: String, from: Option<String> },
+    Destroy { label: String },
+    State { label: String, state: Value },
+    Pick,
+    Install,
+    Check,
+    External { target: String },
+    Launch { why: String },
 }
 
-pub fn open(app: &AppHandle, dir: PathBuf) -> tauri::Result<()> {
-    let desk = app.state::<Desk>();
-    let known = desk.open.lock().unwrap().projects.iter().find(|one| one.dir == dir).map(|one| one.label.clone());
-    if let Some(label) = known {
-        switch(app, &label);
+pub fn editor_capability(label: &str, url: &Url) -> Option<String> {
+    if url.scheme() != "http" || !url.host_str().is_some_and(|host| LOOPBACK.contains(&host)) {
+        return None;
+    }
+    let mut capability: Value = serde_json::from_str(EDITOR_CAPABILITY).ok()?;
+    capability["identifier"] = format!("editor-{label}").into();
+    capability["windows"] = json!([label]);
+    capability["remote"] = json!({ "urls": [format!("{}/*", url.origin().ascii_serialization())] });
+
+    Some(capability.to_string())
+}
+
+#[tauri::command]
+pub fn desk_state<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>) -> Option<Value> {
+    desk.states.lock().unwrap().get(webview.label()).cloned()
+}
+
+#[tauri::command]
+pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: String, key: String) {
+    desk.tell(json!({ "say": "act", "label": webview.label(), "act": act, "key": key }));
+}
+
+#[tauri::command]
+pub fn desk_summary<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, working: bool, waiting: u32) {
+    desk.tell(json!({ "say": "summary", "label": webview.label(), "working": working, "waiting": waiting }));
+}
+
+pub fn loaded(app: &AppHandle, label: &str) {
+    app.state::<Desk>().tell(json!({ "say": "loaded", "label": label }));
+}
+
+fn hand(app: &AppHandle, label: &str, state: Value) {
+    app.state::<Desk>().states.lock().unwrap().insert(label.to_string(), state.clone());
+    let _ = app.emit_to(EventTarget::webview_window(label), STATE_EVENT, state);
+}
+
+fn launch_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    WebviewWindowBuilder::new(app, LAUNCH, WebviewUrl::CustomProtocol(Url::parse(LAUNCH_URL).unwrap()))
+        .title("Feega")
+        .inner_size(1440.0, 900.0)
+        .initialization_script(SCRIPT)
+        .visible(false)
+        .build()
+        .and_then(|window| draw_when_covered(&window).map(|_| window))
+}
+
+fn show(app: &AppHandle, label: &str, from: Option<&str>) {
+    let Some(to) = app.get_webview_window(label) else {
+        return;
+    };
+    let old = from.and_then(|from| app.get_webview_window(from));
+    if let Some((Ok(at), Ok(size))) = old.as_ref().map(|old| (old.outer_position(), old.inner_size())) {
+        let _ = to.set_size(size);
+        let _ = to.set_position(at);
+    }
+    let _ = to.show();
+    let _ = to.set_focus();
+    if let Some(old) = old {
+        let _ = old.hide();
+    }
+}
+
+fn navigate(app: &AppHandle, label: &str, url: Url) -> tauri::Result<()> {
+    let Some(capability) = editor_capability(label, &url) else {
+        say("refused", url.as_str());
         return Ok(());
+    };
+    app.add_capability(capability)?;
+    match app.get_webview_window(label) {
+        Some(window) => window.navigate(url),
+        None => Ok(()),
+    }
+}
+
+fn picked() -> Option<PathBuf> {
+    #[cfg(feature = "bench")]
+    if let Some(dir) = env::var_os("PROTO_PICK") {
+        return Some(dir.into());
     }
 
-    let mut host = start_host(&desk.data, &dir);
-    let lines = BufReader::new(host.stdout.take().unwrap()).lines();
-    let label = {
-        let mut open = desk.open.lock().unwrap();
-        open.made += 1;
-        let label = format!("project-{}", open.made);
-        open.projects.push(Project { label: label.clone(), dir, status: STARTING, url: None, host });
-        label
-    };
-    let window = build_window(app, &label, &desk.data)?;
-    if app.webview_windows().len() == 1 {
-        desk.open.lock().unwrap().current = label.clone();
+    rfd::FileDialog::new().pick_folder()
+}
+
+fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
+    match order {
+        Order::Window { label } => drop(build_window(app, &label, &data_dir(app)?)?),
+        Order::Navigate { label, url } => navigate(app, &label, url)?,
+        Order::Show { label, from } => show(app, &label, from.as_deref()),
+        Order::Destroy { label } => {
+            app.state::<Desk>().states.lock().unwrap().remove(&label);
+            if let Some(window) = app.get_webview_window(&label) {
+                window.destroy()?;
+            }
+        }
+        Order::State { label, state } => hand(app, &label, state),
+        Order::Install => update::install(app),
+        Order::Check => update::check_now(app),
+        Order::Pick => {
+            if let Some(dir) = picked() {
+                app.state::<Desk>().tell(json!({ "say": "open", "dir": dir }));
+            }
+        }
+        Order::External { target } => drop(Command::new("open").arg(target).spawn()),
+        Order::Launch { why } => {
+            if app.get_webview_window(LAUNCH).is_none() {
+                launch_window(app)?;
+            }
+            hand(app, LAUNCH, json!({ "why": why, "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": "darwin", "updateReady": false }));
+        }
     }
-    tell(app);
+
+    Ok(())
+}
+
+fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
+    match env::var_os(update::DATA_ENV) {
+        Some(dir) => Ok(dir.into()),
+        None => app.path().app_data_dir(),
+    }
+}
+
+fn asked_folder() -> Option<PathBuf> {
+    env::args_os().skip(1).map(PathBuf::from).find(|path| path.is_dir())?.canonicalize().ok()
+}
+
+fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
+    let mut service = Command::new(env::current_exe()?.with_file_name("../Resources/host/feega-host"))
+        .env(SERVICE_ENV, data_dir(app)?)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let lines = BufReader::new(service.stdout.take().ok_or("no service output")?).lines();
+    let desk = app.state::<Desk>();
+    *desk.input.lock().unwrap() = service.stdin.take();
+    *desk.service.lock().unwrap() = Some(service);
+    desk.tell(json!({ "say": "start", "dir": asked_folder() }));
+
+    #[cfg(feature = "bench")]
+    crate::bench::follow_scenes(app.clone());
 
     let app = app.clone();
     thread::spawn(move || {
         for line in lines.map_while(Result::ok) {
-            say("host", &line);
-            if let Some(url) = editor_url(&line) {
-                mark(&app, &label, READY, Some(url.to_string()));
-                let _ = window.navigate(url);
-            }
+            let Ok(order) = serde_json::from_str::<Order>(&line) else {
+                if !pieces::obey(&app, &line) {
+                    say("desk", &line);
+                }
+                continue;
+            };
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Err(problem) = obey(&handle, order) {
+                    say("desk failed", &problem.to_string());
+                }
+            });
         }
-        mark(&app, &label, FAILED, None);
-        let _ = app.clone().run_on_main_thread(move || {
-            let desk = app.state::<Desk>();
-            let first = desk.open.lock().unwrap().current == label;
-            if first {
-                let _ = window.show();
-            }
-        });
+        app.exit(1);
     });
 
     Ok(())
 }
 
-pub fn loaded(app: &AppHandle, label: &str) {
-    let first = {
-        let desk = app.state::<Desk>();
-        let open = desk.open.lock().unwrap();
-        open.projects.last().is_some_and(|one| one.label == label) || open.current == label
-    };
-    if first {
-        switch(app, label);
-    }
-    tell(app);
-}
-
-fn switch(app: &AppHandle, label: &str) {
+fn end(app: &AppHandle) {
     let desk = app.state::<Desk>();
-    let (from, ready) = {
-        let mut open = desk.open.lock().unwrap();
-        let ready = open.projects.iter().any(|one| one.label == label && one.status != STARTING);
-        let from = open.current.clone();
-        if ready {
-            open.current = label.to_string();
+    desk.input.lock().unwrap().take();
+    let Some(mut service) = desk.service.lock().unwrap().take() else {
+        return;
+    };
+    let limit = Instant::now() + QUIT_LIMIT;
+    while Instant::now() < limit {
+        if !matches!(service.try_wait(), Ok(None)) {
+            return;
         }
-        (from, ready)
-    };
-    let Some(to) = window_of(app, label).filter(|_| ready) else {
-        return;
-    };
-    let old = window_of(app, &from).filter(|_| from != label);
-    if let Some(old) = &old {
-        if let (Ok(at), Ok(size)) = (old.outer_position(), old.inner_size()) {
-            let _ = to.set_size(size);
-            let _ = to.set_position(at);
-        }
+        thread::sleep(QUIT_POLL);
     }
-    let _ = to.show();
-    if let Some(old) = old {
-        let _ = to.set_focus();
-        let _ = old.hide();
-    }
+    let _ = service.kill();
 }
 
-fn stop(mut host: Child) {
-    drop(host.stdin.take());
-    let _ = host.wait();
+fn launch_page(path: &str) -> Response<Vec<u8>> {
+    let (kind, body) = match path {
+        "/launch.js" => ("text/javascript", include_str!("launch/launch.js")),
+        "/launch.css" => ("text/css", include_str!("launch/launch.css")),
+        _ => ("text/html; charset=utf-8", include_str!("launch/index.html")),
+    };
+
+    Response::builder().header(header::CONTENT_TYPE, kind).header(header::CONTENT_SECURITY_POLICY, LAUNCH_POLICY).body(body.into()).unwrap()
 }
 
-fn close(app: &AppHandle, label: &str) {
-    let desk = app.state::<Desk>();
-    let next = {
-        let open = desk.open.lock().unwrap();
-        open.projects.iter().rev().find(|one| one.label != label && one.status == READY).map(|one| one.label.clone())
-    };
-    let Some(next) = next else {
-        app.exit(0);
-        return;
-    };
-    let shown = desk.open.lock().unwrap().current == label;
-    if shown {
-        switch(app, &next);
-    }
-    let gone = {
-        let mut open = desk.open.lock().unwrap();
-        open.projects.iter().position(|one| one.label == label).map(|at| open.projects.remove(at))
-    };
-    if let Some(window) = window_of(app, label) {
-        let _ = window.destroy();
-    }
-    if let Some(project) = gone {
-        thread::spawn(move || stop(project.host));
-    }
-    tell(app);
-}
-
-fn show_outside(app: &AppHandle, label: &str, folder: bool) {
-    let desk = app.state::<Desk>();
-    let open = desk.open.lock().unwrap();
-    let Some(project) = open.projects.iter().find(|one| one.label == label) else {
-        return;
-    };
-    let target = if folder { Some(project.dir.clone().into_os_string()) } else { project.url.clone().map(Into::into) };
-    if let Some(target) = target {
-        let _ = Command::new("open").arg(target).spawn();
-    }
-}
-
-pub fn act(app: &AppHandle, text: &str) {
-    let mut words = text.splitn(3, ':').skip(1);
-    let (Some(name), Some(key)) = (words.next(), words.next()) else {
-        return;
-    };
-    let (app, name, key) = (app.clone(), name.to_string(), key.to_string());
-    let _ = app.clone().run_on_main_thread(move || match name.as_str() {
-        PICK_FOLDER => {
-            let chosen = env::var_os("PROTO_PICK").map(PathBuf::from).or_else(|| rfd::FileDialog::new().pick_folder());
-            if let Some(dir) = chosen {
-                if let Err(problem) = open(&app, dir) {
-                    say("open failed", &problem.to_string());
+pub fn plugin() -> TauriPlugin<Wry> {
+    Builder::new("desk")
+        .register_uri_scheme_protocol(LAUNCH, |_, request| launch_page(request.uri().path()))
+        .setup(|app, _| {
+            app.manage(Desk::default());
+            let heard = app.clone();
+            app.listen_any(update::CHANGED, move |_| {
+                let ready = update::info(&heard).state == update::State::Ready;
+                heard.state::<Desk>().tell(json!({ "say": "update", "ready": ready }));
+            });
+            Ok(())
+        })
+        .on_event(|app, event| match event {
+            RunEvent::Ready => {
+                if let Err(problem) = begin(app) {
+                    say("desk failed", &problem.to_string());
+                    app.exit(1);
                 }
             }
-        }
-        SWITCH => switch(&app, &key),
-        CLOSE => close(&app, &key),
-        OPEN_BROWSER => show_outside(&app, &key, false),
-        SHOW_FOLDER => show_outside(&app, &key, true),
-        _ => {}
-    });
+            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { .. }, .. } => app.exit(0),
+            RunEvent::Exit => end(app),
+            _ => {}
+        })
+        .build()
 }
 
-pub fn end(app: &AppHandle) {
-    let projects = std::mem::take(&mut app.state::<Desk>().open.lock().unwrap().projects);
-    let ending: Vec<_> = projects.into_iter().map(|project| thread::spawn(move || stop(project.host))).collect();
-    ending.into_iter().for_each(|one| drop(one.join()));
+#[cfg(test)]
+mod tests {
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY};
+    use tauri::webview::InvokeRequest;
+    use tauri::{App, Manager, Url, WebviewWindow, WebviewWindowBuilder};
+
+    use super::{editor_capability, Desk};
+
+    const EDITOR: &str = "http://127.0.0.1:4100/";
+    const USER_SITE: &str = "http://127.0.0.1:5173/";
+    const USER_SITE_BY_NAME: &str = "http://localhost:4100/";
+
+    fn app() -> App<MockRuntime> {
+        let app = mock_builder().register_uri_scheme_protocol("launch", |_, request| super::launch_page(request.uri().path())).invoke_handler(crate::commands()).build(crate::context()).unwrap();
+        app.manage(Desk::default());
+
+        app
+    }
+
+    fn window(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
+        WebviewWindowBuilder::new(app, label, Default::default()).build().unwrap()
+    }
+
+    fn allowed(window: &WebviewWindow<MockRuntime>, from: &str) -> bool {
+        let request = InvokeRequest { cmd: "desk_state".into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(from).unwrap(), body: InvokeBody::default(), headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
+
+        get_ipc_response(window, request).is_ok()
+    }
+
+    fn granted(label: &str) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        let app = app();
+        let window = window(&app, label);
+        app.add_capability(editor_capability(label, &Url::parse(EDITOR).unwrap()).unwrap()).unwrap();
+
+        (app, window)
+    }
+
+    #[test]
+    fn no_page_has_commands_before_its_editor_is_up() {
+        let app = app();
+
+        assert!(!allowed(&window(&app, "project-1"), EDITOR));
+    }
+
+    #[test]
+    fn the_editor_origin_may_call_its_commands() {
+        let (_app, window) = granted("project-1");
+
+        assert!(allowed(&window, EDITOR));
+    }
+
+    #[test]
+    fn the_users_site_may_call_nothing() {
+        let (_app, window) = granted("project-1");
+
+        assert!(!allowed(&window, USER_SITE));
+        assert!(!allowed(&window, USER_SITE_BY_NAME));
+        assert!(!allowed(&window, "https://example.com/"));
+    }
+
+    #[test]
+    fn another_window_gets_nothing_from_that_origin() {
+        let (app, _editor) = granted("project-1");
+
+        assert!(!allowed(&window(&app, "other"), EDITOR));
+    }
+
+    #[test]
+    fn only_a_loopback_address_can_be_an_editor() {
+        assert!(editor_capability("project-1", &Url::parse("http://evil.example/").unwrap()).is_none());
+    }
+
+    #[test]
+    fn the_empty_state_page_may_open_a_folder() {
+        let app = app();
+
+        assert!(allowed(&window(&app, "launch"), "launch://localhost/"));
+    }
 }

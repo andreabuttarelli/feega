@@ -1,10 +1,7 @@
 import postcss, { type AtRule, type Container, type Document, type Rule } from 'postcss';
+import { ClassScope } from './class-scope';
 
-export enum ClassScope {
-  Global = 'global',
-  Module = 'module',
-  Component = 'component'
-}
+export { ClassScope };
 
 export type RuleSite = { file: string; line: number; selector: string; state: string; media: string; declarations: Record<string, string>; own: boolean };
 

@@ -10,7 +10,8 @@ export enum SideTab {
   Document = 'document',
   Changes = 'changes',
   Compare = 'compare',
-  Studio = 'studio'
+  Studio = 'studio',
+  Plugin = 'plugin'
 }
 
 export enum Skin {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentProblemKind, FlowAudience, StepKind, type AgentFinding, type Flow, type LoadedFlow } from '../host/flow-record';
 import { Fault, FlowMark, StepStatus, resultsOf } from './flow-status';
-import { FRAME_GAP, HEADLESS_CARD_HEIGHT, PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, layoutRecorded, recordedArrows } from './recorded-layout';
+import { FRAME_GAP, HEADLESS_CARD_HEIGHT, PHONE_CARD_W, RECORDED_CARD, RECORDED_GAP, RECORDED_ROW_GAP, elementArrows, endRings, layoutRecorded, recordedArrows } from './recorded-layout';
 
 const BOX = { x: 100 / 1280, y: 50 / 800, w: 200 / 1280, h: 40 / 800 };
 const step = (n: number, box: Flow['steps'][number]['box'] = BOX) => ({ url: `/s${n}`, kind: StepKind.Click, label: `Click 'Step ${n}'`, src: null, box, image: `f/0${n}.webp` });
@@ -322,5 +322,34 @@ describe('layoutRecorded agent flows and findings', () => {
     expect(Number.isFinite(cards[0].height)).toBe(true);
     expect(cards[0].width).toBe(RECORDED_CARD.w);
     expect(cards[0].height).toBe(RECORDED_CARD.h);
+  });
+});
+
+describe('journey drawing', () => {
+  const branch = (): LoadedFlow => {
+    const one = flow('b', 2);
+    one.flow.from = { flow: 'a', step: 2 };
+
+    return one;
+  };
+  const scale = RECORDED_CARD.w / 1280;
+
+  it('starts a branch arrow at its own element on the fork step', () => {
+    const { cards } = layoutRecorded([flow('a'), branch()], ORIGIN, {}, {});
+    const fork = cards.find((c) => c.key === 'a#1')!;
+    const forked = elementArrows(cards).find((a) => a.key === 'a#1>b#1')!;
+
+    expect(forked.source).toEqual({ x: fork.x + 100 * scale, y: fork.y + 50 * scale, w: 200 * scale, h: 40 * scale });
+    expect(forked.from).toEqual({ x: fork.x + 200 * scale, y: fork.y + 90 * scale });
+    expect(forked.anchored).toBe(true);
+    expect(forked.target).toBe('step 1');
+  });
+
+  it('rings the element of a step no arrow leaves', () => {
+    const last = flow('a', 2);
+    last.flow.steps[1].box = BOX;
+    const { cards } = layoutRecorded([last], ORIGIN, {}, {});
+
+    expect(endRings(cards)).toEqual([{ x: cards[1].x + 100 * scale, y: cards[1].y + 50 * scale, w: 200 * scale, h: 40 * scale }]);
   });
 });
