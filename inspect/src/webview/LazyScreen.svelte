@@ -13,7 +13,7 @@
   const RELOAD_HINT = 'If it keeps failing, Feega was updated or the connection is lost. Reload it.';
 
   let slow = $state(false);
-  const close = () => props.onclose?.();
+  const close = () => (props.onclose ?? props.ondone)?.();
 
   untrack(() => void (screen.view || screen.open()));
 
