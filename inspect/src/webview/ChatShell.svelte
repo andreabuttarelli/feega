@@ -4,8 +4,7 @@
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
-  import { ColumnWidth, clampChat } from './chat-layout';
-  import { clampPanel, saveWidth } from './controls-bar';
+  import { CHAT_SHELL_SHARE, clampChat, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
   import { FLOAT_MIN, defaultFloat, raisedRect, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
   import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
@@ -31,12 +30,12 @@
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), panel, panelPx = $bindable(), page, pageHidden, thumbing, split, tabs, pill, dialogs, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), panel, panelPx, page, pageHidden, thumbing, split, tabs, pill, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
 
-  const columnPx = $derived(floating ? 0 : panel ? panelPx : width === ColumnWidth.Wanted ? (dragged ?? plan.widths[width]) : plan.widths[width]);
+  const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plan.widths[width])));
 
   function grab(event: PointerEvent) {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -47,18 +46,21 @@
     if (!dragging || !shell) {
       return;
     }
-    const x = event.clientX - shell.getBoundingClientRect().left;
-    if (panel) {
-      panelPx = clampPanel(x);
-      return;
-    }
-    dragged = clampChat(x);
+    const box = shell.getBoundingClientRect();
+    dragged = clampChat(Math.min(event.clientX - box.left, box.width * CHAT_SHELL_SHARE));
   }
 
   function release() {
-    dragging && panel && saveWidth(panelPx);
     dragging = false;
   }
+
+  $effect(() => {
+    if (dragged === null) {
+      dragged = savedChatWidth(floatKey);
+      return;
+    }
+    saveChatWidth(floatKey, dragged);
+  });
 
   const EDGES = Object.values(Edge);
   const HEAD_DRAG = '.head-slot';
@@ -172,7 +174,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} style:--cl-chat="{columnPx}px" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {@render zone(Zone.Column)}
   {#if floating}
     <div class="float-frame" data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
@@ -205,7 +207,7 @@
     position: relative;
     display: grid;
     flex: 1 1 0;
-    grid-template-columns: var(--cl-chat) minmax(0, 1fr);
+    grid-template-columns: min(var(--cl-chat), var(--cl-chat-max)) minmax(0, 1fr);
     grid-template-rows: calc(var(--sh-h52) + 8px) minmax(0, 1fr);
     min-width: 0;
     height: 100%;
@@ -213,7 +215,7 @@
   }
 
   .chat-divider {
-    z-index: 6;
+    z-index: 42;
     grid-column: 2;
     grid-row: 1 / -1;
     width: 14px;
@@ -221,6 +223,7 @@
     border-radius: 7px;
     cursor: col-resize;
     touch-action: none;
+    -webkit-app-region: no-drag;
   }
 
   .chat-divider:hover,
