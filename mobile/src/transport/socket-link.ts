@@ -136,7 +136,8 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       clearTimeout(timeout);
       if (target.owner) {
         try {
-          await claimOwner(target.owner.grant, { say: write, listen });
+          const { deviceId } = await claimOwner(target.owner.grant, { say: write, listen }, { device: target.owner.device });
+          target.owner.claimed?.(deviceId);
           stop();
           opened = true;
           startBeat();

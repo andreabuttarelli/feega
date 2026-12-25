@@ -4,7 +4,7 @@ import { ClosedReason, GitState, RunPhase, TreeChatState, type ClosedRow, type T
 import { RunStatus, type RunView } from '../agent-runs/run-view';
 import { GIT_DISABLED, GIT_MISSING, type GitRun } from '../git-panel';
 import { isPeekPath } from '../agent-runs/peek-path';
-import { matchChats, type ChatFact } from './chat-match';
+import { matchChats, within, type ChatFact } from './chat-match';
 import { parseTrees } from './tree-parse';
 
 export enum Depth {
@@ -97,7 +97,7 @@ export async function treesView({ git, prs, here, chats, runs, depth = Depth.Ful
     return {
       path: tree.path,
       branch: tree.branch ?? tree.head.slice(0, 7),
-      current: now === tree.path || now.startsWith(`${tree.path}/`),
+      current: within(now, tree.path),
       primary: at === 0,
       running: run?.status === RunStatus.Working || chatRows.some((chat) => chat.running),
       pr: runPr,

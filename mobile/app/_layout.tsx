@@ -30,6 +30,7 @@ function Routes() {
         <Stack.Screen name="email" />
       </Stack.Protected>
       <Stack.Screen name="connect" />
+      <Stack.Screen name="pair" />
       <Stack.Screen name="paywall" />
       <Stack.Protected guard={gate === Gate.App}>
         <Stack.Screen name="settings" />
