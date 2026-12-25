@@ -464,6 +464,7 @@ import { canvasSurface } from './canvas-surface';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
+  import { PageSheet } from './page-sheet';
   import NewPageCta from './NewPageCta.svelte';
   import LayersHead from './LayersHead.svelte';
   import { isInternalRoute } from './flows';
@@ -4897,6 +4898,14 @@ import { canvasSurface } from './canvas-surface';
     pageActions.create = (route) => void createPage(route, null);
   });
 
+  let pageSheet = $state<PageSheet | null>(null);
+
+  const slugActions = [
+    { id: 'new-page', label: PageSheet.New, run: () => ((pageSheet = PageSheet.New), toHost({ kind: ToHost.LibraryList })) },
+    { id: 'page-seo', label: PageSheet.Seo, run: () => (pageSheet = PageSheet.Seo) },
+    { id: 'web-pages', label: PageSheet.Web, run: () => (pageSheet = PageSheet.Web) }
+  ];
+
   const createPage = (route: string, item: string | null) =>
     request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) });
 
@@ -7768,6 +7777,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet dialogs()}
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
+  {#if pageSheet}<Dialog label={pageSheet} testid="page-sheet" size={DialogSize.Small} onescape={() => (pageSheet = null)} onclose={() => (pageSheet = null)}>{#if pageSheet === PageSheet.New}<NewPage items={libraryItems} oncreate={createPage} ondone={() => (pageSheet = null)} />{:else if pageSheet === PageSheet.Seo}{@render seoEditor()}{:else}<AddWebPage bind:editing={() => true, (on) => on || (pageSheet = null)} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={(at) => ((pageSheet = null), openExternal(at))} />{/if}</Dialog>{/if}
   {#if memoryOpen && chatLead}<Dialog label="Agent memory" testid="memory-dialog" size={DialogSize.Small} onescape={() => (memoryOpen = false)} onclose={() => (memoryOpen = false)}><AgentMemory slug={chatLead.slug} name={chatLead.name} view={ai.memory[chatLead.slug]} tohost={toHost} /></Dialog>{/if}
   {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
   {#if connectors.open}<ConnectorsDialog view={connectors.view} onsignin={() => toHost({ kind: ToHost.SignIn })} onlist={(filter) => toHost({ kind: ToHost.AppsList, filter })} onconnect={(toolkit) => toHost({ kind: ToHost.AppsConnect, toolkit })} ondisconnect={(toolkit, filter) => toHost({ kind: ToHost.AppsDisconnect, toolkit, filter })} onclose={closeConnectors} />{/if}
@@ -7792,7 +7802,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatTabs()}
-  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
+  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} pageActions={slugActions} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
 {/snippet}
 
 {#snippet sideRail()}

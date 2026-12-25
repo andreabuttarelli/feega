@@ -331,5 +331,42 @@ await check('focus: a named tab, the props at once, and a close button', async (
   assert.ok(await page.locator('[data-testid=canvas-frame]').first().isVisible());
 });
 
+const openSlug = async (action: string) => {
+  await page.locator('[data-testid=slug-arrow]').first().click();
+  await at(`slug-${action}`).click();
+  await at('page-sheet').waitFor();
+  await settle();
+};
+
+await check('pagemenu: new page, seo and web pages from the page tab', async () => {
+  await at('tab').click();
+  await openSlug('page-seo');
+  await at('seo-bar').waitFor();
+  await shot('pagemenu-1-seo');
+  await page.keyboard.press('Escape');
+  await at('page-sheet').waitFor({ state: 'detached' });
+
+  await openSlug('web-pages');
+  await at('web-page-input').fill('localhost:4999');
+  await page.keyboard.press('Enter');
+  await at('page-sheet').waitFor({ state: 'detached' });
+  await page.setViewportSize(SMALL);
+  await openSlug('web-pages');
+  await at('web-page-row').waitFor();
+  await shot('pagemenu-2-web-1024');
+  await at('web-page-remove').click();
+  await at('web-page-row').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await at('page-sheet').waitFor({ state: 'detached' });
+
+  await openSlug('new-page');
+  await at('new-page-route').fill('parity-new');
+  await shot('pagemenu-3-new-1024');
+  await at('new-page-create').click();
+  await at('page-sheet').waitFor({ state: 'detached', timeout: START_MS });
+  assert.ok(git('status', '--porcelain').includes('parity-new'));
+  await page.setViewportSize(WIDE);
+});
+
 await panel.close();
 process.exit(failures.length ? 1 : 0);
