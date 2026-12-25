@@ -17,6 +17,7 @@ if (CHAT) {
 const HOME = realpathSync(mkdtempSync(join(tmpdir(), 'chat-refs-home-')));
 process.env.HOME = HOME;
 process.env.FEEGA_TELEMETRY = '0';
+process.env.DSF ??= '1';
 process.env.DO_NOT_TRACK = '1';
 const STUBS = fileURLToPath(new URL('./stubs', import.meta.url));
 process.env.PATH = `${STUBS}:${process.env.PATH}`;
@@ -52,7 +53,7 @@ const CODE_REPLY = [
 const prepare = (root: string) => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'Ana', GIT_AUTHOR_EMAIL: 'ana@example.dev', GIT_COMMITTER_NAME: 'Ana', GIT_COMMITTER_EMAIL: 'ana@example.dev' } }).trim();
   git('init', '-q', '-b', 'main');
-  writeFileSync(join(root, '.gitignore'), 'node_modules\n');
+  writeFileSync(join(root, '.gitignore'), '.svelte-kit\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'Site');
   git('switch', '-q', '-c', 'feat/chat-refs');
@@ -102,7 +103,7 @@ async function start(): Promise<{ page: Page; close: () => Promise<void>; shot: 
   cpSync(SITE, root, { recursive: true });
   symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), join(root, 'node_modules'));
   prepare(root);
-  const panel = await openPanel(root, DARK, undefined, ai as never);
+  const panel = await openPanel(root, DARK, undefined, ai as never, { livePreviews: true });
   const { page } = panel;
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.waitForTimeout(800);
@@ -260,8 +261,44 @@ if (PART === 'all' || PART === '2') {
   await press(page.locator('.reply .agent .ref-chip[data-ref="#12"]'));
   await page.locator('[data-testid=ref-see]').waitFor();
   await press(page.locator('[data-testid=ref-see]'));
-  await page.waitForTimeout(2500);
+  if (CHAT) {
+    await page.locator('[data-testid=tab][aria-selected=true]:has-text("compare")').waitFor({ timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelectorAll('.compare iframe').length === 2 && document.querySelectorAll('[data-testid=compare-wait]').length === 0, undefined, { timeout: 40_000 }).catch(async (error) => {
+      await shot('12-compare-never-ready');
+      throw error;
+    });
+    for (const side of [0, 1]) {
+      await page.frameLocator('.compare iframe').nth(side).locator('h1').waitFor({ timeout: 90_000 }).catch(async (error) => {
+        await shot('12-compare-blank');
+        throw error;
+      });
+    }
+    await page.waitForTimeout(800);
+    const layout = await page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const column = rect('.chat-column');
+      const stage = rect('[data-testid=chat-stage]');
+      const compare = rect('.compare');
+      const bar = rect('[data-testid=tab-bar]');
+
+      return { column: [column.left, column.right, column.top, column.bottom], stage: [stage.left, stage.top, stage.right, stage.bottom], compare: [compare.left, compare.top, compare.right, compare.bottom], barBottom: bar.bottom, input: document.querySelector('[data-testid=ai-input]')!.getBoundingClientRect().width };
+    });
+    assert.ok(layout.compare[0] >= layout.stage[0] - 1 && layout.compare[1] >= layout.stage[1] - 1 && layout.compare[2] <= layout.stage[2] + 1 && layout.compare[3] <= layout.stage[3] + 1, `Compare stays inside the work area: ${JSON.stringify(layout)}`);
+    assert.ok(layout.compare[1] >= layout.barBottom - 1, `Compare stays under the tabs: ${JSON.stringify(layout)}`);
+    assert.ok(layout.input > 100, 'the chat stays usable');
+    assert.equal(await page.locator('[data-testid=ai-input]').isVisible(), true);
+  } else {
+    await page.waitForTimeout(2500);
+  }
   await shot('12-see-in-feega');
+  if (CHAT) {
+    await page.locator('[data-testid=tab]:has-text("compare")').hover();
+    await page.locator('[data-testid=tab]:has-text("compare") [data-testid=tab-close]').click();
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator('.compare').count(), 0, 'closing the tab closes Compare');
+    assert.equal(await page.locator('[data-testid=tab]:has-text("compare")').count(), 0, 'the tab is gone');
+    await shot('12b-compare-closed');
+  }
   await noSideways('part 2');
 }
 

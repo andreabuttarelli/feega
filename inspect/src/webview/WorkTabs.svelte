@@ -59,7 +59,7 @@
 
   const MIDDLE = 1;
 
-  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Studio || studio.present));
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && (one !== SideTab.Studio || studio.present)));
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
