@@ -2,11 +2,13 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import X from '@lucide/svelte/icons/x';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import SquarePlus from '@lucide/svelte/icons/square-plus';
   import { FileKind } from '../file-kind';
   import { FileShow } from '../messages';
   import type { ArtifactRef } from './ai-markdown';
   import { markdown } from './ai-markdown';
-  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard } from './artifact-view';
+  import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, excerptOf, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard } from './artifact-view';
   import { artifactBytes } from './file-refs.svelte';
   import { addToBoard, boards } from './boards-state.svelte';
   import { openDocument } from './view-actions.svelte';
@@ -14,7 +16,7 @@
 
   type Picture = { key: string; name: string; mimeType: string; data: string };
 
-  let { refs = [], pictures = [], onshow }: { refs?: ArtifactRef[]; pictures?: Picture[]; onshow: (path: string, how: FileShow) => void } = $props();
+  let { refs = [], pictures = [], column = false, onshow }: { refs?: ArtifactRef[]; pictures?: Picture[]; column?: boolean; onshow: (path: string, how: FileShow) => void } = $props();
 
   const cards = $derived<ArtifactCard[]>([
     ...pictures.map(({ key, name, mimeType, data }) => ({ key, kind: FileKind.Image, name, path: null, bytes: { mimeType, data } })),
@@ -67,29 +69,85 @@
 
 <svelte:window onkeydown={keys} />
 
+{#snippet reveal(card: ArtifactCard)}
+  <button type="button" class="name" title={card.path ?? card.name} disabled={!card.path} onclick={() => card.path && onshow(card.path, FileShow.Reveal)}>{card.name}</button>
+{/snippet}
+
+{#snippet board(card: ArtifactCard)}
+  {#if BOARDABLE.has(card.kind)}
+    <span class="boardwrap">
+      <button type="button" class={column ? 'board-icon' : 'board'} aria-label={column ? 'Add to board' : undefined} title={column ? 'Add to board' : undefined} onclick={() => (choosing = choosing === card.key ? null : card.key)} data-testid="artifact-board" data-open={choosing === card.key || undefined}>{#if column}<SquarePlus size={15} />{:else}Add to board{/if}</button>
+      {#if choosing === card.key}
+        <span class="boards" role="menu" data-testid="artifact-board-menu">
+          {#each boards.list as one (one.id)}
+            <button type="button" role="menuitem" onclick={() => put(card, one.id)}>{one.title}</button>
+          {/each}
+          <button type="button" role="menuitem" onclick={() => put(card, null)}>New board</button>
+        </span>
+      {/if}
+    </span>
+  {:else if !column}
+    <button type="button" class="board" disabled title="Only images and notes go on a board" data-testid="artifact-board">Add to board</button>
+  {/if}
+{/snippet}
+
 {#snippet head(card: ArtifactCard)}
   <div class="head">
-    <button type="button" class="name" title={card.path ?? card.name} disabled={!card.path} onclick={() => card.path && onshow(card.path, FileShow.Reveal)}>{card.name}</button>
-    {#if BOARDABLE.has(card.kind)}
-      <span class="boardwrap">
-        <button type="button" class="board" onclick={() => (choosing = choosing === card.key ? null : card.key)} data-testid="artifact-board">Add to board</button>
-        {#if choosing === card.key}
-          <span class="boards" role="menu" data-testid="artifact-board-menu">
-            {#each boards.list as one (one.id)}
-              <button type="button" role="menuitem" onclick={() => put(card, one.id)}>{one.title}</button>
-            {/each}
-            <button type="button" role="menuitem" onclick={() => put(card, null)}>New board</button>
-          </span>
-        {/if}
-      </span>
-    {:else}
-      <button type="button" class="board" disabled title="Only images and notes go on a board" data-testid="artifact-board">Add to board</button>
-    {/if}
+    {@render reveal(card)}
+    {@render board(card)}
   </div>
 {/snippet}
 
+{#snippet media(card: ArtifactCard)}
+  {@const inline = ARTIFACT_VIEWS[card.kind]?.inline}
+  {#if !card.bytes}
+    <span class="body pending" aria-hidden="true"></span>
+  {:else if inline === Inline.Player}
+    <video class="body video" src={dataUrl(card.bytes)} controls playsinline preload="metadata" aria-label={card.name}><track kind="captions" /></video>
+  {:else if inline === Inline.Frame}
+    <div class="body frame" style:aspect-ratio={FRAME_ASPECT} bind:clientWidth={frameWidth}>
+      <iframe title={card.name} sandbox="" srcdoc={textOf(card.bytes)} style:width="{FRAME_WIDTH_PX}px" style:transform="scale({scaled(frameWidth)})"></iframe>
+      <button type="button" class="cover" aria-label="Open {card.name}" data-testid="chat-artifact-open" onclick={() => (opened = card.key)}></button>
+    </div>
+  {:else if inline === Inline.Reader}
+    {@const text = textOf(card.bytes)}
+    <button type="button" class="body note" aria-label="Open {card.name}" data-testid="chat-artifact-open" onclick={() => read(card)}>
+      <strong>{titleOf(text, card.name)}</strong>
+      <span>{previewOf(text)}</span>
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet paper(card: ArtifactCard)}
+  {@const text = card.bytes && ARTIFACT_VIEWS[card.kind]?.inline === Inline.Reader ? textOf(card.bytes) : null}
+  {@const title = text === null ? card.name : titleOf(text, card.name)}
+  {@const excerpt = text === null ? '' : excerptOf(text)}
+  <div class="doc-head">
+    <FileText size={16} />
+    <div class="doc-names">
+      {#if text === null}
+        {@render reveal(card)}
+      {:else}
+        <span class="doc-title" title={title}>{title}</span>
+        {#if !text.trim()}
+          <span class="doc-file" title={card.path}>{title === card.name ? 'Empty document' : card.name}</span>
+        {:else if title !== card.name}
+          <span class="doc-file" title={card.path}>{card.name}</span>
+        {/if}
+      {/if}
+    </div>
+    {@render board(card)}
+  </div>
+  {#if text === null}
+    {@render media(card)}
+  {:else}
+    {#if excerpt}<div class="excerpt" inert>{@html markdown(excerpt)}</div>{/if}
+    <button type="button" class="cover" aria-label="Open {title}" data-testid="chat-artifact-open" onclick={() => read(card)}></button>
+  {/if}
+{/snippet}
+
 {#if thumbs.length}
-  <div class="grid" data-testid="chat-thumbs">
+  <div class="grid" class:column data-testid="chat-thumbs">
     {#each thumbs as card (card.key)}
       <div class="thumb">
         {#if card.bytes}
@@ -104,25 +162,13 @@
 {/if}
 
 {#each others as card (card.key)}
-  {@const inline = ARTIFACT_VIEWS[card.kind]?.inline}
-  <div class="card" data-testid="chat-artifact" data-kind={card.kind}>
-    {#if !card.bytes}
-      <span class="body pending" aria-hidden="true"></span>
-    {:else if inline === Inline.Player}
-      <video class="body video" src={dataUrl(card.bytes)} controls playsinline preload="metadata" aria-label={card.name}><track kind="captions" /></video>
-    {:else if inline === Inline.Frame}
-      <div class="body frame" style:aspect-ratio={FRAME_ASPECT} bind:clientWidth={frameWidth}>
-        <iframe title={card.name} sandbox="" srcdoc={textOf(card.bytes)} style:width="{FRAME_WIDTH_PX}px" style:transform="scale({scaled(frameWidth)})"></iframe>
-        <button type="button" class="cover" aria-label="Open {card.name}" data-testid="chat-artifact-open" onclick={() => (opened = card.key)}></button>
-      </div>
-    {:else if inline === Inline.Reader}
-      {@const text = textOf(card.bytes)}
-      <button type="button" class="body note" aria-label="Open {card.name}" data-testid="chat-artifact-open" onclick={() => read(card)}>
-        <strong>{titleOf(text, card.name)}</strong>
-        <span>{previewOf(text)}</span>
-      </button>
+  <div class="card" class:doc={column} data-testid="chat-artifact" data-kind={card.kind}>
+    {#if column}
+      {@render paper(card)}
+    {:else}
+      {@render media(card)}
+      {@render head(card)}
     {/if}
-    {@render head(card)}
   </div>
 {/each}
 
@@ -276,6 +322,161 @@
     color: var(--ui-text-1);
   }
 
+  .board-icon {
+    all: unset;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-text-3);
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .board-icon:hover {
+    background: var(--ui-input-hover);
+    color: var(--ui-text);
+  }
+
+  .board-icon:focus-visible {
+    outline: 1px solid var(--ui-accent);
+  }
+
+  .card:hover .board-icon,
+  .card:focus-within .board-icon,
+  .thumb:hover .board-icon,
+  .thumb:focus-within .board-icon,
+  .board-icon[data-open] {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .board-icon {
+      opacity: 1;
+    }
+  }
+
+  .doc {
+    position: relative;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-input);
+  }
+
+  .doc:has(> .cover:hover) {
+    background: var(--ui-input-hover);
+  }
+
+  .doc > .cover {
+    border-radius: inherit;
+    cursor: pointer;
+  }
+
+  .doc > .cover:focus-visible {
+    outline: 1px solid var(--ui-accent);
+  }
+
+  .doc-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--ui-text-3);
+  }
+
+  .doc-head > :global(svg) {
+    flex: none;
+  }
+
+  .doc-head .boardwrap {
+    z-index: 1;
+  }
+
+  .doc-names {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.4;
+  }
+
+  .doc-title,
+  .doc-file {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .doc-title,
+  .doc-names .name {
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+  }
+
+  .doc-names .name {
+    flex: none;
+  }
+
+  .doc-file {
+    font-size: var(--ui-text-xs);
+  }
+
+  .excerpt {
+    max-height: 120px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-sm);
+    line-height: 1.5;
+    mask-image: linear-gradient(#000 80px, transparent 120px);
+  }
+
+  .excerpt :global(:is(p, ul, ol, blockquote, pre, h3, h4, h5, h6, hr, .table-wrap)) {
+    margin: 0 0 6px;
+  }
+
+  .excerpt :global(:is(h3, h4, h5, h6)) {
+    color: var(--ui-text);
+    font-size: inherit;
+  }
+
+  .excerpt :global(:is(ul, ol)) {
+    padding-left: 18px;
+  }
+
+  .excerpt :global(blockquote) {
+    padding-left: 8px;
+    border-left: 2px solid var(--ui-field-border);
+  }
+
+  .excerpt :global(table) {
+    border-collapse: collapse;
+  }
+
+  .excerpt :global(:is(th, td)) {
+    padding: 1px 6px;
+    border: 1px solid var(--ui-field-border);
+    text-align: left;
+  }
+
+  .excerpt :global(hr) {
+    border: 0;
+    border-top: 1px solid var(--ui-field-border);
+  }
+
+  .excerpt :global(:is(img, video)) {
+    max-width: 100%;
+  }
+
+  .excerpt :global(:is(.copy, .lang, .fold)) {
+    display: none;
+  }
+
   .body {
     display: block;
     width: 100%;
@@ -331,6 +532,50 @@
 
   .note strong {
     color: var(--ui-text);
+  }
+
+  .excerpt :global(a) {
+    color: inherit;
+  }
+
+  .grid.column .name {
+    line-height: 24px;
+  }
+
+  .doc .boards,
+  .grid.column .boards {
+    border-color: var(--ui-field-border);
+    background: var(--ui-menu);
+  }
+
+  .doc .boards button:hover,
+  .grid.column .boards button:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .doc .boards {
+    top: 100%;
+    bottom: auto;
+  }
+
+  .grid.column .thumb {
+    position: relative;
+  }
+
+  .grid.column .boardwrap {
+    position: static;
+  }
+
+  .grid.column .boards {
+    right: 0;
+    bottom: 28px;
+    left: 0;
+    min-width: 0;
+  }
+
+  .grid.column .boards button {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .overlay {
