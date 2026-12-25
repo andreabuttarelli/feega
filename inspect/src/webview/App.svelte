@@ -3355,7 +3355,7 @@ import { canvasSurface } from './canvas-surface';
 
   $effect(() => {
     pickedAt;
-    changes.length;
+    changes;
     filesChanged;
     untrack(() => picked && toHost({ kind: ToHost.Wiring, at: sourceText(picked.source), instance: picked.instanceIndex }));
   });
@@ -7249,7 +7249,7 @@ import { canvasSurface } from './canvas-surface';
     <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
     <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
     <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
-    <Interactions pick={picked} {changes} closed={sectionsClosed} ontoggle={toggleSection} />
+    <Interactions pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
     <VariantsSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
     <MotionSection pick={picked} closed={sectionsClosed} ontoggle={toggleSection} />
     <AnimationsSection pick={picked} enabled={motionOn} closed={sectionsClosed} ontoggle={toggleSection} />
