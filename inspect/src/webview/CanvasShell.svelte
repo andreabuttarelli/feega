@@ -7,6 +7,7 @@
   import type { Bounds } from './canvas-layout';
   import { calm } from './calm';
   import { pictureLane } from './picture-lane';
+  import { reportsTarget } from './page-view';
   import { LIVE_CAP, gapToCentre, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
   import { Zooming, labelMetrics, steppedZoom, tagScale } from './canvas-labels';
@@ -17,7 +18,7 @@
   import { LOCATE_IN_VIEW, LOCATE_SELECTOR } from './swarm-replay';
   import { desktopShell, frameName, toHost } from './host';
   import { zoomHold } from './zoom-hold';
-  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, HOLD, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW, ToHost } from '../messages';
+  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, HOLD, INPUT, INPUT_EVENT, INPUT_ON, LOCATION, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW, ToHost } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
@@ -88,6 +89,7 @@
     startView?: CanvasView | null;
     insets?: Insets;
     keeps?: ((view: CanvasView, viewport: Viewport) => boolean) | null;
+    onwander?: (path: string) => void;
     onview?: (view: CanvasView, viewport: Viewport, touched: boolean) => void;
     onmoving?: (moving: boolean, settled: CanvasView, viewport: Viewport) => void;
     world?: Snippet;
@@ -115,7 +117,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { stowed = false, zoombar = true, flash = null, page = null, onglide = () => undefined, frames, bounds, startBounds, label, testid, moves = () => false, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, generation = 0, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, interactive = false, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, claims = () => false, card }: Props = $props();
+  let { stowed = false, zoombar = true, flash = null, page = null, onglide = () => undefined, frames, bounds, startBounds, label, testid, moves = () => false, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, generation = 0, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onwander, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, interactive = false, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, claims = () => false, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -783,10 +785,20 @@
     return true;
   }
 
+  function followed(key: string, path: string | undefined) {
+    const target = frames.find((frame) => frame.key === key)?.target;
+    if (path && target && !navigating[key] && !reportsTarget(path.split('?')[0], target)) {
+      onwander?.(path);
+    }
+  }
+
   function onsteered(event: MessageEvent) {
     const key = keyOfWindow(frameEls, event.source);
     if (key === null) {
       return;
+    }
+    if (event.data?.type === LOCATION || (event.data?.type === BRIDGE_READY && bridged.has(key))) {
+      followed(key, event.data.path);
     }
     if (event.data?.type === BRIDGE_READY) {
       bridged.add(key);
