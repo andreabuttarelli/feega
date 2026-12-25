@@ -528,6 +528,7 @@ import { canvasSurface } from './canvas-surface';
   import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
   import { COMPONENT_DRAG, draggedComponent } from './component-picker';
+  import { afterReload } from './after-reload';
   import { agentContexts, askAgentContext, commentContext, commentPrompt, selectorOf, type AgentView } from './agent-context';
   import { sessionPrompt } from '../host/session-prompt';
   import { handoffLines } from './session-handoff';
@@ -4194,6 +4195,14 @@ import { canvasSurface } from './canvas-surface';
 
     return bridge.again(picked.source, picked.instanceIndex).then((p) => void (picked = p ?? picked));
   }
+
+  $effect(() => {
+    if (!filesChanged) {
+      return;
+    }
+
+    return afterReload(() => editing || dragging !== null || refresh());
+  });
 
   let rereading = $state(false);
   let rereadTimer: ReturnType<typeof setTimeout> | undefined;
