@@ -361,7 +361,8 @@ export type LibraryEntry = { id: string; name: string; description: string; cate
 
 export enum Mode {
   Design = 'design',
-  Navigate = 'navigate'
+  Navigate = 'navigate',
+  Interact = 'interact'
 }
 
 export enum ResolveAs {

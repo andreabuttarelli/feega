@@ -115,11 +115,17 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     const mine = frame()?.contentWindow;
-    if (event.data?.type === EXTERNAL_LINK && ((mine && event.source === mine) || siblings().some((other) => other.contentWindow === event.source))) {
+    const fromPage = (mine && event.source === mine) || siblings().some((other) => other.contentWindow === event.source);
+    if (event.data?.type === EXTERNAL_LINK && fromPage) {
       const safe = httpUrl(event.data.url);
       if (safe) {
         on.externalLink?.(safe);
       }
+      return;
+    }
+    if (event.data?.type === KEY && fromPage) {
+      const { key, code, shiftKey, metaKey, ctrlKey } = event.data;
+      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, code, shiftKey, metaKey, ctrlKey }));
       return;
     }
     if (!mine && hearing === Hearing.ActiveFrameOnly) {
@@ -135,10 +141,6 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     if (data?.type === BRIDGE_READY) {
       lang = data.lang ?? lang;
       data.focus ? on.focusReady() : on.ready(routeFromFrame(event.origin, data.path ?? '/'), Boolean(data.restored));
-      return;
-    }
-    if (data?.type === KEY) {
-      window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: data.key, code: data.code, shiftKey: data.shiftKey, metaKey: data.metaKey, ctrlKey: data.ctrlKey }));
       return;
     }
     if (data?.type === OPEN_EXTERNAL) {
@@ -308,7 +310,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     openPath: (steps: PathStep[]) => send({ type: OPEN_PATH, steps: steps.map(({ act, ...rest }) => ({ ...rest, kind: act })) }, Target.Page),
     palette: () => send({ type: PALETTE }),
     hide: (source: Source, hidden: boolean) => send({ type: HIDE, source: sourceText(source), hidden }),
-    mode: (mode: Mode) => sticky({ type: MODE, mode }),
+    mode: (mode: Mode) => sticky({ type: MODE, mode: mode === Mode.Interact ? Mode.Navigate : mode }),
     reveal: (source: Source, index = 0) => send({ type: REVEAL, source: sourceText(source), index }),
     focus: (source: Source | null, shown = true, index?: number, alone?: boolean) => send({ type: FOCUS, source: source ? sourceText(source) : null, shown, index, alone }, Target.Page),
     canvas: (scheme: string | null, transparent: boolean, surface: CanvasSurface) => sticky({ type: FOCUS_CANVAS, scheme, transparent, ...surface }, Target.Page),

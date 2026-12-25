@@ -1308,7 +1308,7 @@
   }
 
   function aim(frame: CanvasFrame, e: PointerEvent) {
-    if (tool === Mode.Navigate) {
+    if (tool !== Mode.Design) {
       aimed = null;
       return;
     }
@@ -1429,6 +1429,10 @@
       camera.steady && (await offerEdit(frame, e));
       return;
     }
+    if (tool === Mode.Interact) {
+      selected = frame.key;
+      return;
+    }
     if (!cards.isCard(frame)) {
       openFrame(frame);
       return;
@@ -1445,7 +1449,7 @@
   }
 
   async function menued(frame: CanvasFrame, e: MouseEvent) {
-    if (tool === Mode.Navigate || !cards.isCard(frame) || cards.holdBack(frame)) {
+    if (tool !== Mode.Design || !cards.isCard(frame) || cards.holdBack(frame)) {
       return;
     }
     const at = { x: e.clientX, y: e.clientY };
@@ -1458,7 +1462,7 @@
   }
 
   async function doubled(frame: CanvasFrame, e: MouseEvent) {
-    if (tool === Mode.Navigate && !camera.steady) {
+    if (tool === Mode.Interact || (tool === Mode.Navigate && !camera.steady)) {
       return;
     }
     if (tool === Mode.Navigate) {
@@ -1493,7 +1497,7 @@
   const insidePick = (at: Point, rect: Pick['rect']) => at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
 
   function pressElement(frame: CanvasFrame, e: PointerEvent) {
-    if (tool === Mode.Navigate) {
+    if (tool !== Mode.Design) {
       return;
     }
     const first = picks.list[0];
@@ -1773,6 +1777,7 @@
   {unrendered}
   {refreshing}
   panMode={tool === Mode.Navigate}
+  interactive={tool === Mode.Interact}
   editing={editing ? selected : null}
   startView={startCamera}
   keeps={(kept, size) => showsAny(bounds, kept, size)}

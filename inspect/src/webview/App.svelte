@@ -7043,8 +7043,9 @@ import { canvasSurface } from './canvas-surface';
       const key = e.key.toLowerCase();
       key === 'e' && (e.preventDefault(), chooseTool(Mode.Design));
       key === 'h' && (e.preventDefault(), chooseTool(Mode.Navigate));
+      key === 'i' && (e.preventDefault(), chooseTool(Mode.Interact));
     }
-    if (chatLayout && e.key === 'Escape' && !editing && !picked && mode === Mode.Design) {
+    if (chatLayout && e.key === 'Escape' && !editing && !picked && mode !== Mode.Navigate) {
       e.preventDefault();
       chooseTool(Mode.Navigate);
       return;
