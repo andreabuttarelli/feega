@@ -49,4 +49,4 @@ export function setupBrief(steps: Step[], facts: Facts, wish: string): string {
 }
 
 export const TALK_BRIEF =
-  'This is the first message of a person who is new to Feega. Answer it. In Feega they can edit the running app by hand (Design), map paths (Flows), design freely (Boards) and see data (Data). If a setup would help, say what you would make and wait for a yes before you write files.';
+  'This is the first message of a person who is new to Feega. If it asks for a change to the app, however open, make it now: their message is the yes. If it only asks a question, answer it. In Feega they can edit the running app by hand (Design), map paths (Flows), design freely (Boards) and see data (Data). Only flows, boards and data views they did not ask for need a yes first.';
