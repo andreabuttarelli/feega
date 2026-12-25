@@ -59,6 +59,12 @@ In the Pages list on the left, a page with problems carries a badge with its num
 
 When you save a page file, that page is marked changed and checked again. The mark stays until you open one of its problems.
 
+## Journeys
+
+In the chat layout the Flows tab has three views: Journeys, Pages and states, and Map. Journeys opens first. It draws your recorded flows step by step. Each picture is scrolled to the element the step uses, which carries a ring, and the arrow to the next step starts there. A branch is shown under the step it forks from. API and MCP steps are cards. The pictures are saved ones: opening the view does not load your pages.
+
+Above the canvas, switch between People and Agents, and between Phone and Desktop when you recorded both, search pages and journeys, record a flow, ask your agent to find flows, or take the missing pictures. Needs attention lists broken journeys and agent findings, and is hidden when there are none. Each step says Passed, Broken with the reason, Needs recheck or Not run. A flow can be replayed, a picture retaken, and a new branch recorded from any step. Fix with Feego writes the request in the chat and does not send it. Click a picture to open its page.
+
 ## Pages and states
 
 In the chat layout, Pages and states is one row per page and one column per state: normal, loading, empty, error and signed out. Feega reads the page, the files it imports and its server load. A cell shows a picture of the real state, or says `missing` when the page needs the state and nothing handles it. It stays blank when the page does not need it, such as loading on a page that loads nothing. `cannot be drawn` gives the reason, such as a state only the server decides, and `unknown` means Feega could not tell from the code. Only missing states are counted at the top.
