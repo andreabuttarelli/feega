@@ -1,5 +1,3 @@
-import catalogue from './google-fonts.json';
-
 export enum FontCategory {
   Sans = 'sans-serif',
   Serif = 'serif',
@@ -10,12 +8,15 @@ export enum FontCategory {
 
 export type GoogleFont = { family: string; category: FontCategory };
 
-export const GOOGLE_FONTS: GoogleFont[] = (catalogue as [string, FontCategory][]).map(([family, category]) => ({ family, category }));
+let loaded: GoogleFont[] = [];
+let loading: Promise<GoogleFont[]> | null = null;
+
+export const loadGoogleFonts = () => (loading ??= import('./google-fonts.json').then(({ default: catalogue }) => (loaded = (catalogue as [string, FontCategory][]).map(([family, category]) => ({ family, category })))));
 
 export const fallbackOf = (category: FontCategory) => (category === FontCategory.Serif ? 'serif' : category === FontCategory.Mono ? 'monospace' : 'sans-serif');
 
 export function fontCss(family: string): string {
-  const google = GOOGLE_FONTS.find((f) => f.family === family);
+  const google = loaded.find((f) => f.family === family);
   return `'${family}', ${fallbackOf(google?.category ?? FontCategory.Sans)}`;
 }
 

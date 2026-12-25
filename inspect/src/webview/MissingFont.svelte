@@ -2,6 +2,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { FontChoice, MissingFont } from '../messages';
   import FontPicker from './FontPicker.svelte';
+  import { loadGoogleFonts, type GoogleFont } from './fonts';
   import { FontAction, noticeText, offeredAction } from './missing-font';
   import { systemFonts } from './system-fonts';
 
@@ -11,6 +12,8 @@
 
   let choosing = $state(false);
   let system = $state<string[]>([]);
+  let catalogue = $state.raw<GoogleFont[]>([]);
+  void loadGoogleFonts().then((fonts) => (catalogue = fonts));
 
   async function startReplacing() {
     choosing = true;
@@ -26,7 +29,7 @@
 <div class="missing-font" role="alert" data-testid="missing-font">
   <div class="message"><TriangleAlert size={13} /><span>{noticeText(missing)}</span></div>
   <div class="actions">
-    {#if offeredAction(missing) === FontAction.LoadFromGoogle}
+    {#if offeredAction(missing, catalogue) === FontAction.LoadFromGoogle}
       <button type="button" class="action" data-action="load-font" onclick={() => onload(missing.family)}>Load from Google Fonts</button>
     {/if}
     <button type="button" class="action" data-action="replace-font" onclick={startReplacing}>Replace everywhere</button>

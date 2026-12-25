@@ -2,7 +2,7 @@
   import { Combobox } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import type { FontChoice } from '../messages';
-  import { GOOGLE_FONTS, previewUrl } from './fonts';
+  import { loadGoogleFonts, previewUrl, type GoogleFont } from './fonts';
 
   const MAX_SHOWN = 60;
 
@@ -10,10 +10,12 @@
 
   let query = $state('');
   let open = $state(false);
+  let catalogue = $state.raw<GoogleFont[]>([]);
+  void loadGoogleFonts().then((fonts) => (catalogue = fonts));
   const match = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
   const inProject = $derived(project.filter(match));
   const installed = $derived(system.filter((name) => match(name) && !project.includes(name)));
-  const google = $derived(GOOGLE_FONTS.filter((f) => match(f.family) && !project.includes(f.family) && !system.includes(f.family)).slice(0, MAX_SHOWN));
+  const google = $derived(catalogue.filter((f) => match(f.family) && !project.includes(f.family) && !system.includes(f.family)).slice(0, MAX_SHOWN));
 
   $effect(() => {
     if (!open || !google.length) {
