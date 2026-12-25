@@ -98,3 +98,14 @@ Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoo
 Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. The stand-ins are shell scripts, so Windows needs its own.
 
 Set `PROTO_NODE` and `PROTO_CLI` to run the editor process on Node again.
+
+## Start time
+
+One Mac, a SvelteKit site, three starts:
+
+| From launch to | Before | Now |
+|---|---|---|
+| Editor in the window | 5.6-6.6 s | 0.55 s |
+| Page on the canvas | not timed | 5.6-6.4 s |
+
+The shell used to open the editor only once the site's own server was ready. Now it does not wait, and the window stays hidden until the editor is loaded. The seconds that remain are the site compiling its first page (Vite and Svelte); Feega's plugin is 4% of them, and Node and Bun take the same time.

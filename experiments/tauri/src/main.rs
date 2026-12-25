@@ -12,9 +12,10 @@ use objc2::runtime::AnyObject;
 use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSPoint, NSRect, NSString};
 use tauri::utils::config::BackgroundThrottlingPolicy;
+use tauri::webview::PageLoadEvent;
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-const READY: &str = "editor ready on ";
+const READY: &str = "editor up on ";
 const SCREEN_CAP: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
 const BLANK: &str = "about:blank";
 const PROBE_PREFIX: &str = "probe:";
@@ -213,6 +214,13 @@ fn main() {
                         say("part", found);
                     }
                 })
+                .on_page_load(|window, page| {
+                    if page.event() == PageLoadEvent::Finished && page.url().as_str() != BLANK {
+                        say("shown", "");
+                        let _ = window.show();
+                    }
+                })
+                .visible(false)
                 .focused(false)
                 .build()?;
 
@@ -234,6 +242,7 @@ fn main() {
                         window.navigate(url).unwrap();
                     }
                 }
+                let _ = window.show();
             });
 
             Ok(())
