@@ -168,3 +168,12 @@
   font: inherit;
   font-size: var(--sh-t15);
 }
+
+.shell.chat-layout [data-testid='worktree-switcher'] {
+  left: 12px;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  padding: 8px;
+  border-radius: var(--sh-r-menu);
+  background: var(--sh-card);
+}

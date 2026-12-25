@@ -72,3 +72,14 @@ export const retryOf = (sign: SignInView): { browser: Browser; origin: string | 
 };
 
 export const needsAccess = (sign: SignInView): boolean => sign.problem === Problem.FullDiskAccess;
+
+export function statusOf(sign: SignInView): string {
+  if (sign.busy !== null) {
+    return 'reading';
+  }
+  if (sign.problem !== null) {
+    return 'needs attention';
+  }
+
+  return sign.synced === null ? 'not signed in' : `from ${BROWSER_LABEL[sign.synced]}`;
+}

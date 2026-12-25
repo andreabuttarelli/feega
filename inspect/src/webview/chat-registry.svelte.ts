@@ -4,11 +4,10 @@ import type AiPanel from './AiPanel.svelte';
 import type { ChatState } from './ai-state.svelte';
 import type { HomeChat } from './home/home-chat';
 import ChatFace from './ChatFace.svelte';
-import ChangesTab from './ChangesTab.svelte';
 import ControlsFace from './ControlsFace.svelte';
+import CommentsFace from './CommentsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
-import FlowMapTab from './FlowMapTab.svelte';
-import DesignsTab from './DesignsTab.svelte';
+import { ChangesTab, DesignsTab, FlowMapTab } from './lazy-screens';
 import Frame from '@lucide/svelte/icons/frame';
 import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
@@ -24,6 +23,7 @@ import Workflow from '@lucide/svelte/icons/workflow';
 
 export enum Face {
   Chat = 'chat',
+  Comments = 'comments',
   Controls = 'controls',
   Swipes = 'swipes',
   FirstRun = 'first run'
@@ -33,11 +33,14 @@ export type FaceProps = {
   def: AgentDef;
   store: ChatState | null;
   controls?: Snippet<[Snippet]>;
+  comments?: Snippet;
+  oncloseface?: () => void;
   shared: { home?: HomeChat } & Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
 };
 
 export const FACES: Record<Face, Component<FaceProps>> = {
   [Face.Chat]: ChatFace,
+  [Face.Comments]: CommentsFace,
   [Face.Controls]: ControlsFace,
   [Face.Swipes]: SwipesFace,
   [Face.FirstRun]: FirstRunFace
@@ -58,7 +61,7 @@ export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
-  [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: ChangesTab },
+  [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
   [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab }
 };
 

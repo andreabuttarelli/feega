@@ -42,7 +42,7 @@
   import { Company } from './flow-picks';
   import { keepAnchor, rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, selectionFrom, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { GitState, DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onLinkState, onWrite, request, toHost } from './host';
   import { setPendingErrorSink } from './pending';
   import SessionEnded from './SessionEnded.svelte';
@@ -59,7 +59,6 @@
   import Properties from './Properties.svelte';
   import { isContentTag } from '../host/content/editability';
   import LocaleSwitch from '../../../packages/cms-ui/src/LocaleSwitch.svelte';
-  import TranslationsPanel from './TranslationsPanel.svelte';
   import TranslationBadge from './TranslationBadge.svelte';
   import type { Table as TranslationTable } from '@feega/site-text/i18n-table';
   import { Routing } from '@feega/site-text/i18n-library';
@@ -80,7 +79,6 @@
   import { badgeOf } from './states';
   import Interactions from './Interactions.svelte';
   import Attributes from './Attributes.svelte';
-  import DataPanel from './DataPanel.svelte';
   import CollectionsBar from './CollectionsBar.svelte';
   import InviteClient from './InviteClient.svelte';
   import HandoffMenu from './HandoffMenu.svelte';
@@ -95,7 +93,6 @@
   import { hasNoRows } from './dashboard-empty';
   import DataBar from './DataBar.svelte';
   import DataHome from './DataHome.svelte';
-  import ViewTabHost from './ViewTabHost.svelte';
   import { ownTabs } from './own-tabs.svelte';
   import { DataKind, isEmpty, isListed, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
@@ -109,16 +106,12 @@
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
   import ContentEditor from './ContentEditor.svelte';
-  import CollectionsView from '@feega/cms-ui/collections/CollectionsView.svelte';
   import CollectionSkeleton from '@feega/cms-ui/collections/Skeleton.svelte';
   import { SkeletonShape } from '@feega/cms-ui/collections/skeleton';
   import { entriesPort } from './entries-port';
   import type { CollectionView } from '../../../packages/md-collections/src/types';
   import ScheduleBox from './ScheduleBox.svelte';
   import { overlayDrafts } from './team-overlay';
-  import ContentSide from './ContentSide.svelte';
-  import PageForm from './PageForm.svelte';
-  import SeoPanel from '../../../packages/cms-ui/src/SeoPanel.svelte';
   import { renderedInto, renderedOf, type Rendered } from '../../../packages/cms-ui/src/seo-view';
   import { Check, Fix, findingsOf, h1Of } from '../audit';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
@@ -130,7 +123,6 @@
   import type { FormMessage } from '@feega/site-text/form-messages';
   import type { Layout as WorkspaceLayout, Project } from '../host/workspace-model';
   import { formMessageEdits, formMessageItems } from './form-message-items';
-  import ReviewDeck from './ReviewDeck.svelte';
   import SwipeOverlay from './SwipeOverlay.svelte';
   import { SwipeView, openSwipe, swipe } from './swipe-state.svelte';
   import { withdrawMessage, type PendingProposalEdit } from './review-deck';
@@ -139,7 +131,6 @@
   import type { ProposalOverview } from '../host/proposals/overview';
   import type { RoutineRow } from '../host/routines/rows';
   import type { RoutineProblem } from '../host/routines/store';
-  import RoutinesPanel from './RoutinesPanel.svelte';
   import type { Proposal } from '../host/proposals/proposal';
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
@@ -189,7 +180,6 @@
   import { Opens as FirstOpens, failingLine, firstRun, firstRunDone } from './first-run.svelte';
   import { facts as swipeFacts } from './swipes/swipe-deck.svelte';
   import { pickedRequest, startChoices } from './swipes/choices.svelte';
-  import { firstStep, nextStep } from './swipes/choice-stub';
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
   import { ControlsKind, controlsKindOf, pointerOf, savedWidth } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
@@ -210,7 +200,6 @@
   import HomeAsks from './home/HomeAsks.svelte';
   import StageWait from './home/StageWait.svelte';
   import ProductHead from './home/product/ProductHead.svelte';
-  import ProductStage from './home/product/ProductStage.svelte';
   import { product } from './home/product/product.svelte';
   import LayersStrip from './LayersStrip.svelte';
   import PickerPanel from './PickerPanel.svelte';
@@ -270,21 +259,18 @@
   import { previewLockedOf } from './client-preview-view';
   import type { GithubMenu } from '../host/github-account';
   import { FigmaStep, type FigmaView, type OpenTarget } from '../host/figma-view';
-  import FigmaImport from './FigmaImport.svelte';
+  import { BoardCanvas, ChangesTab, CollectionsView, CompareView, ConnectorsDialog, ContentSide, DataPanel, DesignPanel, FigmaImport, LibraryDialog, OnboardingDialog, PageForm, PenpotImport, PluginBrowser, ProductStage, ReviewDeck, RoutinesPanel, SeoPanel, SwarmTests, TranslationsPanel, ViewTabHost } from './lazy-screens';
   import { bring } from './design-bring.svelte';
   import { designInCode, designSeen, designsFor } from './designs-list.svelte';
   import { heardDesigns, wire } from './designs-read.svelte';
   import { wroteFiles } from './design-wrote';
   import type { PenpotView } from '../host/penpot/penpot-view';
-  import PenpotImport from './PenpotImport.svelte';
   import { ImportSource } from './import-sources';
-  import ConnectorsDialog from './ConnectorsDialog.svelte';
   import ConnectorsButton from './ConnectorsButton.svelte';
   import { closeConnectors, connectors } from './connectors.svelte';
   import type { InviteResult, ProfileView } from '../host/onboarding-profile';
   import type { SetupAsk } from '../host/welcome-host';
   import type { Team } from '../host/teams';
-  import PluginBrowser from './PluginBrowser.svelte';
   import RevertDialog from './RevertDialog.svelte';
   import AppPicker from './AppPicker.svelte';
   import { appOffers } from './app-offers.svelte';
@@ -296,7 +282,6 @@
   import ProjectMenu from './ProjectMenu.svelte';
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
-  import OnboardingDialog from './Onboarding.svelte';
   import ProfileAsk from './ProfileAsk.svelte';
   import WelcomeCard from './WelcomeCard.svelte';
   import { isShown, shownAfter } from './board-area-shown';
@@ -316,8 +301,9 @@
   import { TELEMETRY_DOCS_URL } from '../telemetry-docs';
   import ServerPopover from './ServerPopover.svelte';
   import SignInDialog from './SignInDialog.svelte';
+  import SignInRows from './SignInRows.svelte';
   import SignInMenu from './SignInMenu.svelte';
-  import { dialogKind, DialogKind, reloadWanted, skipPersists } from './sign-in-view';
+  import { dialogKind, DialogKind, reloadWanted, skipPersists, statusOf } from './sign-in-view';
   import { isLoginPath } from '../login-page';
   import { copyToClipboard, externalOf, openTab, surfaceOf } from './external';
   import { type AccountView, AccountVia, CommentsAccess, accountRouteOf, commentsAccessOf, commentsOn, canShare, isViewOnly } from './visitor-account';
@@ -341,7 +327,7 @@ import { FocusMode, type MountStatus } from './page-bridge';
 import { canvasSurface } from './canvas-surface';
   import { calm } from './calm';
   import { waitsForTheHand } from './calm-messages';
-  import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, themeOfScheme, wheelFactor, type Focus } from './focus';
+  import { RootPick, FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
     import DeviceBar from './DeviceBar.svelte';
@@ -352,7 +338,6 @@ import { canvasSurface } from './canvas-surface';
   import { DropdownMenu, Tabs } from 'bits-ui';
   import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL } from './tabs';
   import { tabCount } from './tab-badge';
-  import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
   import SwipesFeed from './SwipesFeed.svelte';
   import type { DeckCard } from '../../../packages/swipe-model/src';
@@ -367,7 +352,6 @@ import { canvasSurface } from './canvas-surface';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import LiveStrip from './LiveStrip.svelte';
   import { followed, isLive, neighbour, stepOf, switchable } from './worktree-switch';
-  import CompareView from './CompareView.svelte';
   import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import { savedUnread } from './agent-status';
   import { focus as agentFocus, seen as agentSeen, track } from './agent-focus.svelte';
@@ -395,7 +379,6 @@ import { canvasSurface } from './canvas-surface';
   import VariantsSection from './VariantsSection.svelte';
   import { motionHeard, variantsHeard } from './variants-motion-state.svelte';
   import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
-  import DesignPanel from './DesignPanel.svelte';
   import { unlinkedTotal } from './design-drift';
   import { driftFixPrompt } from './design-fix';
   import type { TypeRow } from '@feega/live-edit/type-styles';
@@ -411,7 +394,6 @@ import { canvasSurface } from './canvas-surface';
   import { drawShot } from './canvas-shot-draw';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import BoardsBar from './BoardsBar.svelte';
-  import ChangesTab from './ChangesTab.svelte';
   import BoardsGrid from './BoardsGrid.svelte';
   import BoardsEmpty from './BoardsEmpty.svelte';
   import { readSeed, writeSeed } from './place-seed';
@@ -419,7 +401,6 @@ import { canvasSurface } from './canvas-surface';
   import { pictureFiller } from './flow-pictures';
   import { AGENT_FLOWS_PROMPT, FLOWS_PROMPT } from './flows-ask';
   import AppFrame from './AppFrame.svelte';
-  import BoardCanvas from './BoardCanvas.svelte';
   import { ItemKind, type Item } from '../../../packages/boards/src/model';
   import { noteOf, viewName } from './board-view';
   import { adoptViews, viewImage, views } from './board-view.svelte';
@@ -483,6 +464,9 @@ import { canvasSurface } from './canvas-surface';
   import { emptyFlowsView, parseFlowsView, type FlowsViewState } from './flows-view-state';
   import AddWebPage from './AddWebPage.svelte';
   import NewPage from './NewPage.svelte';
+  import { PageSheet } from './page-sheet';
+  import { serverRow } from './server-rows';
+  import { logoRows } from './logo-rows';
   import NewPageCta from './NewPageCta.svelte';
   import LayersHead from './LayersHead.svelte';
   import { isInternalRoute } from './flows';
@@ -520,7 +504,6 @@ import { canvasSurface } from './canvas-surface';
   import PreviewBar from './PreviewBar.svelte';
   import { afterAnswer, allMessage, applyMessage, elementMessage, heldOf, hostWait, isElsewhere, lineUp, muteMessage, phoneWords, sourceOfHeld, type Held } from './preview-gate';
   import { detachState } from './detach';
-  import LibraryDialog from './LibraryDialog.svelte';
   import ComponentParams from './ComponentParams.svelte';
   import PageMenu from './PageMenu.svelte';
   import PageAddress from './PageAddress.svelte';
@@ -533,6 +516,8 @@ import { canvasSurface } from './canvas-surface';
   import { agentContexts, askAgentContext, commentContext, commentPrompt, selectorOf, type AgentView } from './agent-context';
   import { sessionPrompt } from '../host/session-prompt';
   import { handoffLines } from './session-handoff';
+  import CloudSave from './CloudSave.svelte';
+  import GitCommit from './GitCommit.svelte';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
   import { aiDraft } from './ai-state.svelte';
@@ -2585,6 +2570,17 @@ import { canvasSurface } from './canvas-surface';
   const cloudPresent = $derived(inCloud || account.visitor !== undefined || cloudAgent.feed.present.length > 0 || cloudAgent.feed.steps.length > 0);
   const cloudAgentView = $derived(agentOf(cloudAgent.feed, project));
   const external = $derived(externalOf(surfaceOf({ inCloud, visitor: account.visitor }), { toHost, open: openTab, copy: copyToClipboard }));
+  const cloudNow = () => (inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject ?? cloudWork.work?.project, visitorRole: account.visitor?.role }));
+
+  function runCloud(action: CloudAction) {
+    const project = share?.cloudProject ?? cloudWork.work?.project;
+    if (!inCloud && action === CloudAction.EnvVars && project) {
+      window.open(envPageUrlOf(project), '_blank', 'noopener');
+      return;
+    }
+    toHost({ kind: ToHost.CloudAction, action });
+  }
+
   const openGithub = () => external.page(github?.settingsUrl, { kind: ToHost.ManageGithub });
   const manageTeam = () => external.page(teamsUrl, { kind: ToHost.ManageTeam });
   let github = $state<GithubMenu | null>(null);
@@ -3213,7 +3209,7 @@ import { canvasSurface } from './canvas-surface';
     openExternal: (next) => external.link(next),
     externalLink: askExternal,
     links: (paths) => (linked = linkedRoutes(linked, paths)),
-    tree: (tree) => ((layers = tree), askPalette()),
+    tree: (tree) => ((layers = tree), askPalette(), untrack(pickFocusRoot)),
     head: (head) => (liveHead = renderedOf(head)),
     mounted: (status) => {
       if (thumbing) {
@@ -3239,6 +3235,7 @@ import { canvasSurface } from './canvas-surface';
       }
       if (count > 0) {
         reportFocusOpened(mode);
+        askFocusRoot();
         reopening = false;
         return;
       }
@@ -3484,8 +3481,24 @@ import { canvasSurface } from './canvas-surface';
     return () => clearInterval(timer);
   });
 
+  const commentsUp = $derived(chatLayout ? column.face === Face.Comments : leftTab === LeftTab.Comments);
+
+  function showComments() {
+    if (chatLayout) {
+      showFace(Face.Comments);
+      return;
+    }
+    leftClosed = false;
+    leftTab = LeftTab.Comments;
+  }
+
+  function closeComments() {
+    cancelComment();
+    showFace(picked && mode === Mode.Design ? Face.Controls : Face.Chat);
+  }
+
   $effect(() => {
-    const next = seenAfter(commentsSeenAt, cloud.comments, leftTab === LeftTab.Comments ? CommentsTab.Open : CommentsTab.Closed);
+    const next = seenAfter(commentsSeenAt, cloud.comments, commentsUp ? CommentsTab.Open : CommentsTab.Closed);
     if (next === commentsSeenAt) {
       return;
     }
@@ -3502,8 +3515,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     commentPage = null;
-    leftClosed = false;
-    leftTab = LeftTab.Comments;
+    showComments();
     composing = true;
   }
 
@@ -3534,12 +3546,12 @@ import { canvasSurface } from './canvas-surface';
     showView(ViewKind.Editor);
     go(page.route);
     commentPage = page;
-    leftClosed = false;
-    leftTab = LeftTab.Comments;
+    showComments();
     composing = true;
   }
 
   function sendCommentToAgent(comment: CloudComment, replies: CloudComment[]) {
+    chatLayout && showFace(Face.Chat);
     askAgentToHandoff(commentPrompt(comment, replies));
   }
 
@@ -3572,8 +3584,7 @@ import { canvasSurface } from './canvas-surface';
     if (thread) {
       select(sourceOfComment(thread.root));
     }
-    leftClosed = false;
-    leftTab = LeftTab.Comments;
+    showComments();
   }
 
   function visited(path: string) {
@@ -4900,6 +4911,14 @@ import { canvasSurface } from './canvas-surface';
     pageActions.create = (route) => void createPage(route, null);
   });
 
+  let pageSheet = $state<PageSheet | null>(null);
+
+  const slugActions = [
+    { id: 'new-page', label: PageSheet.New, run: () => ((pageSheet = PageSheet.New), toHost({ kind: ToHost.LibraryList })) },
+    { id: 'page-seo', label: PageSheet.Seo, run: () => (pageSheet = PageSheet.Seo) },
+    { id: 'web-pages', label: PageSheet.Web, run: () => (pageSheet = PageSheet.Web) }
+  ];
+
   const createPage = (route: string, item: string | null) =>
     request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) });
 
@@ -5185,7 +5204,10 @@ import { canvasSurface } from './canvas-surface';
       findings: [...(failingLine(siteChecks.reports) ? [failingLine(siteChecks.reports)!] : []), ...(mismatch ? [`${mismatch}. Make them one`] : [])],
       newProjectOn: newProjectFlowOn(),
       ask: draftForAgent,
-      choose: async (what) => startChoices(await firstStep(), nextStep, (picked) => draftForAgent(pickedRequest(what, picked))),
+      choose: async (what) => {
+        const { firstStep, nextStep } = await import('./swipes/choice-stub');
+        startChoices(await firstStep(), nextStep, (picked) => draftForAgent(pickedRequest(what, picked)));
+      },
       open: (opens) => FIRST_OPEN[opens](),
       leave: () => ((firstRun.context = null), column.face === Face.FirstRun && showFace(Face.Chat))
     };
@@ -5708,19 +5730,15 @@ import { canvasSurface } from './canvas-surface';
   const COMMENTS_ASK = 'comments';
 
   function openComments() {
-    if (picked && cloud.enabled) {
+    if (picked && mayComment && cloud.enabled) {
       startComment();
       return;
     }
-    if (chatLayout) {
-      askFromApp(
-        cloud.enabled
-          ? { id: COMMENTS_ASK, text: 'pick an element on the page, then press comments.', actions: [], dismiss: { label: 'ok', run: () => undefined } }
-          : { id: COMMENTS_ASK, text: 'comments start when you share the project. people open the link and write on the page.', actions: [{ label: 'share', run: () => shareAnchor?.click() }], dismiss: { label: 'not now', run: () => undefined } }
-      );
+    if (chatLayout && !cloud.enabled) {
+      askFromApp({ id: COMMENTS_ASK, text: 'comments start when you share the project. people open the link and write on the page.', actions: [{ label: 'share', run: () => shareAnchor?.click() }], dismiss: { label: 'not now', run: () => undefined } });
       return;
     }
-    leftTab = LeftTab.Comments;
+    showComments();
     savePrefs();
   }
 
@@ -5746,6 +5764,8 @@ import { canvasSurface } from './canvas-surface';
       { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
       { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', on: warningsOn, set: (on) => (warningsOn = on) },
+      { kind: RowKind.Toggle, id: 'badges', label: 'outline badges', on: badgeVisibility === BadgeVisibility.Shown, set: toggleBadges },
+      serverRow({ state: server, reason: serverReason, info: serverInfo, act: serverAction }),
       { kind: RowKind.Few, id: 'theme', label: 'theme', value: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : Scheme.Device, options: SCHEME_CHOICES, set: (value) => switchScheme(value as Scheme) },
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeNow ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
     ]
@@ -5953,6 +5973,7 @@ import { canvasSurface } from './canvas-surface';
   let libraryOpen = $state(false);
   let workspaceView = $state<{ layout: WorkspaceLayout; projects: Project[]; current: string | null } | null>(null);
   let memoryOpen = $state(false);
+  const pickApp = (app: string) => ((url = ''), toHost({ kind: ToHost.PickApp, app, route }));
 
   $effect(() => {
     presence.peers = peers;
@@ -6317,9 +6338,71 @@ import { canvasSurface } from './canvas-surface';
     syncView();
   }
 
+  let rootPick = RootPick.Idle;
+  let focusFrom: string | null = null;
+
+  function askFocusRoot() {
+    if (rootPick !== RootPick.Entering) {
+      return;
+    }
+    rootPick = RootPick.Mounted;
+    bridge.tree();
+  }
+
+  function pickFocusRoot() {
+    const root = layers[0]?.source;
+    if (rootPick !== RootPick.Mounted || !root) {
+      return;
+    }
+    rootPick = RootPick.Idle;
+    mode !== Mode.Design && chooseTool(Mode.Design);
+    void select(root);
+  }
+
+  function holdFocusTab() {
+    if (sideTab === SideTab.Page) {
+      return;
+    }
+    const page = workTabs.find((tab) => tab.kind === SideTab.Page) ?? newTab(SideTab.Page, null, TABS[SideTab.Page].label);
+    workTabs.includes(page) || (workTabs = [...workTabs, page]);
+    workTab = page.id;
+    sideTab = SideTab.Page;
+  }
+
+  function showFocusTab() {
+    if (!focus || focusUp) {
+      return;
+    }
+    const from = focusFrom;
+    const edited = mount ? Object.fromEntries(mount.touched.map((name) => [name, mount!.values[name]])) : undefined;
+    enterFocus({ ...$state.snapshot(focus), props: $state.snapshot(edited) });
+    focusFrom = from;
+  }
+
+  function closeFocusTab() {
+    const from = workTabs.find((tab) => tab.id === focusFrom);
+    exitFocus();
+    from && activateWork(from);
+  }
+
+  function selectWork(tab: WorkTab) {
+    if (focusUp && tab.id === workTab) {
+      setSingle(null);
+      showTab(View.Page);
+      showView(ViewKind.PagesCanvas);
+      return;
+    }
+    activateWork(tab);
+  }
+
   function enterFocus(next: Focus | null) {
     if (!next) {
       return;
+    }
+    if (chatLayout) {
+      focusFrom = sideTab === SideTab.Page ? null : workTab;
+      rootPick = RootPick.Entering;
+      holdFocusTab();
     }
     reportPropsChanged();
     focusReported = false;
@@ -6371,6 +6454,7 @@ import { canvasSurface } from './canvas-surface';
     address = shownRoute;
   });
   const shown = $derived(canvasShown ? CANVAS_VIEW[canvasShown] : focus && viewing === View.Focus ? ViewKind.Focus : ViewKind.Editor);
+  const focusUp = $derived(shown === ViewKind.Focus && sideTab === SideTab.Page);
   const boardUp = $derived(boardUpAt(editorMode, boardOf(boards.open) ? boards.open : null));
   const viewsPage = $derived(shown === ViewKind.Editor && seoRoute !== null);
   const tabShown = $derived(elementTab === ElementTab.Seo && !viewsPage ? ElementTab.Style : elementTab);
@@ -7040,10 +7124,10 @@ import { canvasSurface } from './canvas-surface';
   });
 
   const COMMENT_KEY = 'c';
-  const toggleBadges = () => {
+  function toggleBadges() {
     badgeVisibility = badgeVisibility === BadgeVisibility.Shown ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
     savePrefs();
-  };
+  }
 
   const HISTORY_LETTERS = new Set(['z', 'y']);
 
@@ -7091,6 +7175,11 @@ import { canvasSurface } from './canvas-surface';
       key === 'e' && (e.preventDefault(), chooseTool(Mode.Design));
       key === 'h' && (e.preventDefault(), chooseTool(Mode.Navigate));
       key === 'i' && (e.preventDefault(), chooseTool(Mode.Interact));
+    }
+    if (chatLayout && e.key === 'Escape' && column.face === Face.Comments) {
+      e.preventDefault();
+      typing(e) ? (document.activeElement as HTMLElement | null)?.blur() : closeComments();
+      return;
     }
     if (chatLayout && e.key === 'Escape' && !editing && !picked && mode !== Mode.Navigate) {
       e.preventDefault();
@@ -7255,7 +7344,7 @@ import { canvasSurface } from './canvas-surface';
       {#if insideComponent}<span class="where" data-testid="component-inner-scope">Editing {insideComponent.file}. Every variant of {insideComponent.export || 'the component'} changes. Variant props stay as they are.</span>{/if}
       <Breadcrumb pick={picked} onselect={select} state={elementState} />
       <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
-      <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · {#if selectedComponent}<button type="button" class="link" data-testid="compare-component" title="Compare this component with another version" onclick={compareSelected}>Compare component</button> · {/if}<button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
+      <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · {#if selectedComponent}<button type="button" class="link" data-testid="compare-component" title="Compare this component with another version" onclick={compareSelected}>Compare component</button> · {/if}{#if picked.component && viewing === View.Page}<button type="button" class="link" data-testid="focus-component" title="Open this component alone (F)" onclick={() => enterFocus(focusOf(picked!))}>Focus</button> · {/if}<button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
       {#if authored(picked.classes)}<code class="classes">{authored(picked.classes)}</code>{/if}
     </div>
     {#if !boardUp || boards.inside === null}<BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}
@@ -7308,9 +7397,29 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 {/snippet}
 
+{#snippet commentsList()}
+  <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+{/snippet}
+
+{#snippet branchRow()}
+  <div class="changes-branch"><BranchMenu bind:open={changesPanel} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} />{#if editView && editView.choice === EditDestination.Worktree}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}</div>
+{/snippet}
+
+{#snippet changesGit()}
+  {@render branchRow()}
+  {#if cloudWork.work}<CloudSave />{:else}<GitCommit {changes} onai={openAgents} onscm={() => toHost({ kind: ToHost.SourceControl })} />{/if}
+{/snippet}
+
+{#snippet branchChip()}
+  {#if treesState.view?.state !== GitState.Off}
+    <button type="button" class="branch-chip" title="Switch worktree (⌥[ ⌥])" aria-label="Active branch" aria-expanded={worktrees.switcher} data-testid="worktree-indicator" onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{treesState.view ? currentBranch() : 'branch'}</span></button>
+    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} />{/if}
+  {/if}
+{/snippet}
+
 {#snippet changesTab()}
   <div class="changes-tab" data-testid="changes-tab">
-    <div class="changes-branch"><BranchMenu bind:open={changesPanel} edits={changes.length} oncommit={() => (toHost({ kind: ToHost.GitOpen, open: true }), (changesPanel = true))} />{#if editView && editView.choice === EditDestination.Worktree}<EditDestinationMenu view={editView} session={sessionView} ask={editAsk} onanswer={(id, yes) => ((editAsk = null), toHost({ kind: ToHost.EditAnswer, id, yes }))} onapply={() => toHost({ kind: ToHost.SessionApply })} ondiscard={() => toHost({ kind: ToHost.SessionDiscard })} onchanges={() => (changesPanel = true)} onchoose={(destination) => toHost({ kind: ToHost.EditDestination, destination })} onend={(ending) => toHost({ kind: ToHost.EditEnd, ending })} />{/if}</div>
+    {@render branchRow()}
     <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
   </div>
 {/snippet}
@@ -7336,11 +7445,15 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet feegaBlock()}
-  <FeegaMenu onmemory={chatLead ? () => (memoryOpen = true) : undefined} onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject ?? cloudWork.work?.project, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && (share?.cloudProject ?? cloudWork.work) ? window.open(envPageUrlOf(share?.cloudProject ?? cloudWork.work!.project), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
+  <FeegaMenu onmemory={chatLead ? () => (memoryOpen = true) : undefined} onprojectsignin={sign?.installed.length ? () => (signInAsked = true) : undefined} notes={notices ? { whatsNew: notices.notices.whatsNew ?? null, update: notices.notices.update ?? null, updateHow: notices.updateHow ?? null } : null} comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={cloudNow()} oncloud={runCloud} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} />
+{/snippet}
+
+{#snippet signInRows()}
+  {#if sign}<SignInRows {sign} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onforget={() => toHost({ kind: ToHost.SignInForget })} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
 {/snippet}
 
 {#snippet logoBlock(place: LogoPlace)}
-  <LogoMenu project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} summon={logoSummon} bare={Boolean(desktopShell?.ownsRail)} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
+  <LogoMenu rows={logoRows({ memory: chatLead ? () => (memoryOpen = true) : undefined, connectors: openConnectors, routines: () => ((swipe.view = SwipeView.Routines), (swipe.open = true)), github, ongithub: openGithub, teams, onteam: (id) => toHost({ kind: ToHost.ChooseTeam, id }), onmanage: manageTeam, cloud: cloudNow(), oncloud: runCloud })} signIn={sign?.installed.length ? { status: statusOf(sign), synced: sign.synced !== null, ask: () => (signInAsked = true), rows: signInRows } : undefined} project={deskBridge && currentKey ? { reveal: () => deskBridge?.act(DeskAct.ShowFolder, currentKey), close: () => deskBridge?.act(DeskAct.CloseProject, currentKey) } : undefined} {place} summon={logoSummon} bare={Boolean(desktopShell?.ownsRail)} {account} onaccount={accountAction} {facts} values={settings} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} onconnect={() => (reopened = true)} onlink={(link) => external.link(link)} updates={deskBridge ? { ready: deskNow.state?.updateReady ?? false, act: () => deskBridge.act(deskNow.state?.updateReady ? DeskAct.InstallUpdate : DeskAct.CheckUpdates) } : undefined} />
 {/snippet}
 
 {#snippet publishBlock()}
@@ -7680,6 +7793,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet dialogs()}
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
+  {#if pageSheet}<Dialog label={pageSheet} testid="page-sheet" size={DialogSize.Small} onescape={() => (pageSheet = null)} onclose={() => (pageSheet = null)}>{#if pageSheet === PageSheet.New}<NewPage items={libraryItems} oncreate={createPage} ondone={() => (pageSheet = null)} />{:else if pageSheet === PageSheet.Seo}{@render seoEditor()}{:else}<AddWebPage bind:editing={() => true, (on) => on || (pageSheet = null)} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={(at) => ((pageSheet = null), openExternal(at))} />{/if}</Dialog>{/if}
   {#if memoryOpen && chatLead}<Dialog label="Agent memory" testid="memory-dialog" size={DialogSize.Small} onescape={() => (memoryOpen = false)} onclose={() => (memoryOpen = false)}><AgentMemory slug={chatLead.slug} name={chatLead.name} view={ai.memory[chatLead.slug]} tohost={toHost} /></Dialog>{/if}
   {#if appChoices}<AppPicker apps={appChoices.apps} current={appChoices.current} onpick={(app) => toHost({ kind: ToHost.PickApp, app })} onclose={() => (appChoices = null)} />{/if}
   {#if connectors.open}<ConnectorsDialog view={connectors.view} onsignin={() => toHost({ kind: ToHost.SignIn })} onlist={(filter) => toHost({ kind: ToHost.AppsList, filter })} onconnect={(toolkit) => toHost({ kind: ToHost.AppsConnect, toolkit })} ondisconnect={(toolkit, filter) => toHost({ kind: ToHost.AppsDisconnect, toolkit, filter })} onclose={closeConnectors} />{/if}
@@ -7692,8 +7806,12 @@ import { canvasSurface } from './canvas-surface';
 
 {/snippet}
 
+{#snippet appChoice()}
+  <ProjectMenu workspace={workspaceView} onpick={pickApp} />
+{/snippet}
+
 {#snippet chatColumn()}
-  <ChatColumn sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+  <ChatColumn branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 {/snippet}
 
 {#snippet boardLead()}<BoardTools room={boardRoom} />{/snippet}
@@ -7704,7 +7822,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatTabs()}
-  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} onselect={activateWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
+  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} pageActions={slugActions} share={shareBlock} publish={publishBlock} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
 {/snippet}
 
 {#snippet sideRail()}
@@ -7733,8 +7851,8 @@ import { canvasSurface } from './canvas-surface';
     {#if sideTab === SideTab.Boards && boards.open !== null}
       <button type="button" class="boards-back" data-testid="boards-back" onclick={boardsBack}><ArrowLeft size={16} />boards</button>
     {/if}
-    {#if sideTab === SideTab.Changes && !TABS[SideTab.Changes].view}
-      <div class="tab-view" data-testid="tab-view"><ChangesTab {changes} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} /></div>
+    {#if sideTab === SideTab.Changes}
+      <div class="tab-view" data-testid="tab-view"><ChangesTab git={changesGit} /></div>
     {/if}
     {#if splitKind}
       <div class="split-pane" data-testid="split-pane">
@@ -7746,7 +7864,7 @@ import { canvasSurface } from './canvas-surface';
         {:else if splitKind === SideTab.DesignSystem}
           {@render designBody()}
         {:else if splitKind === SideTab.Changes}
-          <ChangesTab {changes} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onundo={(ids) => ids.forEach((id) => toHost({ kind: ToHost.Revert, id }))} onpublish={() => document.querySelector<HTMLElement>('[data-testid=publish-button]')?.click()} />
+          <ChangesTab git={changesGit} />
         {:else if splitKind === SideTab.Boards}
           <BoardsGrid boards={boards.list} onopen={(id) => openWork(SideTab.Boards, { key: id, label: boardOf(id)?.title ?? 'board' })} onnew={async () => { const id = await newBoard(); id && openWork(SideTab.Boards, { key: id, label: boardOf(id)?.title ?? 'board' }); }} />
         {/if}
@@ -7769,7 +7887,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet pill()}
     <div class="over-pill">{#if noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}{#if !pillMenu}<ViewLine />{/if}</div>
-    {#if url && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill pieces={SHELL.zones[Zone.Pill]} bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} {mode} onmode={chooseTool} lead={sideTab === SideTab.Boards ? boardLead : undefined} />{/if}
+    {#if url && !playNav.active && (sideTab === SideTab.Page || (sideTab === SideTab.Boards && boards.open !== null))}<ActionPill pieces={SHELL.zones[Zone.Pill]} bind:open={pillMenu} {canUndo} {canRedo} groups={pillGroups} language={localeNow} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onpreview={previewPage} oncomments={openComments} unread={tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text} {mode} onmode={chooseTool} lead={sideTab === SideTab.Boards ? boardLead : undefined} />{/if}
 {/snippet}
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
@@ -7866,7 +7984,7 @@ import { canvasSurface } from './canvas-surface';
     <Tabs.Content value={LeftTab.Layers} class="pages-layers-tab">
     <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
       {#snippet pages()}
-      <ProjectMenu workspace={workspaceView} onpick={(app) => ((url = ''), toHost({ kind: ToHost.PickApp, app, route }))} />
+      <ProjectMenu workspace={workspaceView} onpick={pickApp} />
       <PagesList onimport={openFigma} onwarm={(route) => (warmRoute = route)} pagesNav={nav.pages} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={createPage} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
       <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}
@@ -7882,7 +8000,7 @@ import { canvasSurface } from './canvas-surface';
       <ComponentsList onimport={openFigma} rows={projectComponents} listing={componentsListing} closed={componentFoldersClosed} onfolders={(closed) => ((componentFoldersClosed = closed), savePrefs())} onopen={openComponent} oninsert={picked ? (row) => toHost({ kind: ToHost.ComponentInsert, file: row.file, name: row.name, at: sourceText(picked!.source), place: AddPlace.After }) : undefined} onboard={(row) => putOnBoard({ file: row.file, name: row.name })} oncompare={barCompare.kind === BarCompare.Hidden ? undefined : compareComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Comments} class="scroll-tab">
-      <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
+      {@render commentsList()}
     </Tabs.Content>
     </Tabs.Root>
     {/if}
@@ -8460,6 +8578,34 @@ import { canvasSurface } from './canvas-surface';
 
   .tb-play:hover {
     background: var(--ui-input-hover);
+  }
+
+  .branch-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 130px;
+    height: var(--sh-stack);
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--sh-card);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--sh-t13);
+    cursor: pointer;
+  }
+
+  .branch-chip:hover,
+  .branch-chip[aria-expanded='true'] {
+    background: var(--sh-hover);
+    color: var(--ui-text);
+  }
+
+  .branch-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .branch-pill {

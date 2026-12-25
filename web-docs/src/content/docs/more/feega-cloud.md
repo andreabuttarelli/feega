@@ -43,6 +43,8 @@ If the connection drops, the editor says **You are not connected** and takes no 
 
 Click the status dot left of the address bar, the same menu as in the editor on your computer:
 
+In the chat layout, open **...** in the pill and choose **dev server**.
+
 - **Restart app** stops the dev server and starts it again. Your files and edits stay.
 - **Reinstall dependencies & restart** deletes `node_modules`, installs again and restarts. Use it when an install is broken.
 - **Show logs** opens the Logs panel with the output.

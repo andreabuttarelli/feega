@@ -190,6 +190,7 @@
   }
 
   :global(.branch-popover) {
+    z-index: 60;
     box-sizing: border-box;
     width: 360px;
     max-width: calc(100vw - 16px);

@@ -100,18 +100,36 @@ await esbuild({
 await esbuild({ entryPoints: [`${SOURCE_MAP}expo-babel.ts`], outfile: `${LAUNCHER}expo-babel.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20', footer: { js: 'module.exports = module.exports.default;' } });
 await esbuild({ entryPoints: [`${SOURCE_MAP}expo-preload-entry.ts`], outfile: `${LAUNCHER}expo-preload.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
 
+const LIBRARY_ITEM = /packages\/library\/(items|pages)\/.*\?raw$/;
+
+const fixedEntry = {
+  name: 'fixed-entry',
+  generateBundle(_options, bundle) {
+    const { fileName } = Object.values(bundle).find((chunk) => chunk.isEntry);
+    this.emitFile({ type: 'asset', fileName: 'panel.js', source: `import './${fileName}';\n` });
+  }
+};
+
 await vite({
   configFile: false,
   root: here('src/webview'),
-  plugins: [effectIsolation(), svelte({ configFile: false })],
+  plugins: [effectIsolation(), svelte({ configFile: false }), fixedEntry],
   build: {
     watch: WATCH ? {} : null,
     outDir: here('dist/webview'),
     emptyOutDir: true,
     cssCodeSplit: false,
+    modulePreload: false,
     rollupOptions: {
       input: here('src/webview/main.ts'),
-      output: { entryFileNames: 'panel.js', assetFileNames: 'panel.[ext]', format: 'iife' }
+      output: {
+        format: 'es',
+        entryFileNames: 'panel-chunks/panel-[hash].js',
+        chunkFileNames: 'panel-chunks/[name]-[hash].js',
+        assetFileNames: 'panel.[ext]',
+        hashCharacters: 'hex',
+        manualChunks: (id) => (LIBRARY_ITEM.test(id) ? 'library-items' : undefined)
+      }
     }
   }
 });
