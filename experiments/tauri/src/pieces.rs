@@ -1,7 +1,7 @@
 use tauri::{Builder, Wry};
 
-use crate::desk;
+use crate::{chrome, desk};
 
 pub fn register(app: Builder<Wry>) -> Builder<Wry> {
-    app.plugin(desk::plugin())
+    chrome::register(app.plugin(desk::plugin()))
 }

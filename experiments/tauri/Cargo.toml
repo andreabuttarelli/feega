@@ -11,6 +11,7 @@ tauri = "=2.12.3"
 objc2 = "0.6"
 objc2-foundation = "0.3"
 rfd = "0.15"
+tauri-plugin-window-state = "2"
 serde_json = "1"
 
 [profile.release]
