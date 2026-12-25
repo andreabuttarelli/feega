@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import BranchChip from '../real/BranchChip.svelte';
   import ChatColumn from '../../../../../../inspect/src/webview/ChatColumn.svelte';
   import { ai, chatState } from '../../../../../../inspect/src/webview/ai-state.svelte';
   import { AiState } from '../../../../../../inspect/src/messages';
@@ -9,7 +9,7 @@
   import { AGENT, isWorking, itemsAt } from './demo';
   import type { Frame } from './timeline';
 
-  let { frame, project, branch }: { frame: Frame; project: string; branch: Snippet } = $props();
+  let { frame, project }: { frame: Frame; project: string } = $props();
 
   const store = chatState();
   const PROVIDER = 'gemini' as AcpId;
@@ -30,5 +30,9 @@
     store.state = working ? AiState.Busy : AiState.Idle;
   });
 </script>
+
+{#snippet branch()}
+  <BranchChip />
+{/snippet}
 
 <ChatColumn def={AGENT} {store} {project} {branch} folders={[]} context={null} tohost={() => undefined} capture={async () => null} />

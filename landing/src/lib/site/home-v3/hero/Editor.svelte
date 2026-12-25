@@ -1,34 +1,14 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import GitBranch from '@lucide/svelte/icons/git-branch';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Smartphone from '@lucide/svelte/icons/smartphone';
-  import '../../../../../../inspect/src/webview/shell-tokens.css';
-  import '../../../../../../inspect/src/webview/chat-layout.css';
-  import '../../../../../../inspect/src/webview/desk-frame.css';
-  import '../../../../../../inspect/src/webview/panels-chat.css';
-  import ActionPill from '../../../../../../inspect/src/webview/ActionPill.svelte';
   import CanvasShell from '../../../../../../inspect/src/webview/CanvasShell.svelte';
-  import ChatShell from '../../../../../../inspect/src/webview/ChatShell.svelte';
-  import LogoMenu from '../../../../../../inspect/src/webview/LogoMenu.svelte';
-  import PublishButton from '../../../../../../inspect/src/webview/PublishButton.svelte';
-  import ShareMenu from '../../../../../../inspect/src/webview/ShareMenu.svelte';
-  import SideRail from '../../../../../../inspect/src/webview/SideRail.svelte';
-  import WorkTabs from '../../../../../../inspect/src/webview/WorkTabs.svelte';
-  import { presence } from '../../../../../../inspect/src/webview/header-presence.svelte';
-  import { selfAvatar } from '../../../../../../inspect/src/webview/avatars';
-  import { ShareItem } from '../../../../../../inspect/src/webview/share-menu';
-  import { NO_PUBLISH } from '../../../../../../inspect/src/webview/publish-button';
-  import { ProjectKind, ProjectStatus } from '../../../../../../inspect/src/webview/project-menu';
-  import { ColumnWidth, SideTab } from '../../../../../../inspect/src/webview/chat-layout';
-  import { Piece, SHELL, Zone } from '../../../../../../inspect/src/webview/shell-plan';
-  import { LogoPlace } from '../../../../../../inspect/src/webview/logo-menu';
   import { ZoomControls, fitView } from '../../../../../../inspect/src/webview/canvas-view';
   import { Freezing } from '../../../../../../inspect/src/webview/canvas-pool';
   import { SIZES, Size } from '../../../../../../inspect/src/webview/sizes';
-  import { AccountState, Mode } from '../../../../../../inspect/src/messages';
+  import AppShell from '../real/AppShell.svelte';
+  import { PROJECT } from '../real/project';
   import ChatPane from './ChatPane.svelte';
-  import { EDITOR_CLASS, EDITOR_CSS } from './editor-theme';
   import { FRAMES_WIDE, ISSUE, SITE_BEFORE, boundsOf, startBoundsOf, type DemoFrame } from './demo';
   import { Channel, type Frame } from './timeline';
 
@@ -39,17 +19,6 @@
   const ISSUE_AT = 0.5;
   const NOOP = () => undefined;
   const CHAT_PX = 320;
-  const PROJECT = 'landing';
-  const TAB_ID = 'page:/';
-  const TABS_OPEN = [{ id: TAB_ID, kind: SideTab.Page, arg: '/', title: 'home', pinned: false }];
-  const RAIL_PROJECTS = [{ key: PROJECT, kind: ProjectKind.Open, name: PROJECT, status: ProjectStatus.Ready, working: false, waiting: 0, current: true, at: 0, icon: null }];
-
-  presence.me = selfAvatar('you@feega.app');
-  presence.peers = [
-    { userId: 'sofia', name: 'Sofia Conti', role: 'editor' as const },
-    { userId: 'marco', name: 'Marco Ferri', role: 'viewer' as const }
-  ];
-  presence.jump = NOOP;
 
   const bounds = boundsOf(FRAMES_WIDE);
   const startBounds = startBoundsOf(FRAMES_WIDE);
@@ -120,41 +89,9 @@
   });
 </script>
 
-<svelte:head>{@html `<style>${EDITOR_CSS}</style>`}</svelte:head>
-
-{#snippet logo(place: LogoPlace)}
-  <LogoMenu {place} account={{ state: AccountState.SignedOut }} onaccount={NOOP} facts={null} values={null} onsetting={NOOP} commands={[]} oncommand={NOOP} onplugins={NOOP} onconnect={NOOP} onlink={NOOP} />
-{/snippet}
-
-{#snippet rail()}
-  <SideRail projects={RAIL_PROJECTS} account="you@feega.app" team={null} onact={NOOP} onsignin={NOOP} onsignout={NOOP} oninvite={NOOP} {logo} />
-{/snippet}
-
 {#snippet column()}
-  <ChatPane {frame} project={PROJECT} {branch} />
+  <ChatPane {frame} project={PROJECT} />
 {/snippet}
-
-{#snippet branch()}
-  <button type="button" class="branch-chip"><GitBranch size={13} /><span>main</span></button>
-{/snippet}
-
-{#snippet share()}
-  <ShareMenu items={[ShareItem.Share]} onpick={NOOP} />
-{/snippet}
-
-{#snippet publish()}
-  <PublishButton publish={NO_PUBLISH} oninfo={NOOP} ondeploy={async () => undefined} onagent={NOOP} oncopy={NOOP} onopen={NOOP} plain />
-{/snippet}
-
-{#snippet tabs()}
-  <WorkTabs pieces={SHELL.zones[Zone.Tabs]} {share} {publish} tabs={TABS_OPEN} active={TAB_ID} wide={false} entries={() => null} lists={() => null} onselect={NOOP} onclose={NOOP} onpin={NOOP} onduplicate={NOOP} onothers={NOOP} onreopen={NOOP} recent={[]} onrestore={NOOP} onmove={NOOP} onopen={NOOP} onlist={NOOP} splitId={null} cansplit={() => false} onsplit={NOOP} onwide={NOOP} onadd={NOOP} />
-{/snippet}
-
-{#snippet pill()}
-  <ActionPill pieces={SHELL.zones[Zone.Pill]} canUndo={false} canRedo={false} groups={[]} language={null} onundo={NOOP} onredo={NOOP} onpreview={NOOP} oncomments={NOOP} mode={Mode.Navigate} onmode={NOOP} />
-{/snippet}
-
-{#snippet dialogs()}{/snippet}
 
 {#snippet deviceRow(f: DemoFrame)}
   {@const Icon = f.size === Size.Phone ? Smartphone : Monitor}
@@ -184,18 +121,14 @@
   </section>
 {/snippet}
 
-<div class="{EDITOR_CLASS} editor shell chat-layout rail-on" data-skin="chat" bind:this={root}>
-  <ChatShell plan={SHELL} width={ColumnWidth.Wanted} dragged={CHAT_PX} resumed={CHAT_PX} widthKey={null} panel={false} panelPx={0} pageHidden={false} thumbing={false} split={false} floating={false} floatKey={PROJECT} onback={NOOP} pieces={{ [Piece.Projects]: rail, [Piece.Chat]: column }} {page} {tabs} {pill} {dialogs} />
+<div class="editor" bind:this={root}>
+  <AppShell {column} {page} tab="home" chatPx={CHAT_PX} />
 </div>
 
 <style>
   .editor {
-    display: flex;
     width: 100%;
     height: 100%;
-    overflow: hidden;
-    pointer-events: none;
-    user-select: none;
   }
 
   .view {
@@ -223,19 +156,5 @@
     color: var(--ui-text-3);
     font-style: normal;
     opacity: 0.7;
-  }
-
-  .branch-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: var(--sh-stack);
-    padding: 0 10px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--sh-card);
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--sh-t13);
   }
 </style>
