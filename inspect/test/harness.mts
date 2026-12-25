@@ -106,6 +106,9 @@ import { agentRuns } from '../src/host/agent-runs/runs.ts';
 import { agentEntry } from '../src/host/agent-runs/entry.ts';
 import { RunStatus } from '../src/host/agent-runs/run-view.ts';
 import { gitWorktrees } from '../src/host/agent-runs/git-worktrees.ts';
+import { gitRefs } from '../src/host/git-refs/git-refs.ts';
+import { treesHost } from '../src/host/parallel/trees-host.ts';
+import { runnerOf } from '../src/host/git-runner.ts';
 import { WorktreeKind } from '../src/host/agent-runs/worktrees.ts';
 import { editDestination, type Saved as SavedDestination } from '../src/host/edit-destination/controller.ts';
 import { EditDestination, type EditEnding } from '../src/host/edit-destination/destination.ts';
@@ -230,6 +233,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
   });
   const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
+  const refsHere = gitRefs({ root: () => appRoot, git: runnerOf('git'), gh: runnerOf('gh'), now: Date.now });
+  const gitHere = async (args: string[]) => {
+    const done = await runnerOf('git').run(appRoot, args);
+
+    return { code: done.code, out: done.out.toString('utf8'), err: done.err };
+  };
+  const treesHere = treesHost({ git: gitHere, gh: null, here: () => appRoot, chats: () => [], runs: () => [], post: (message) => void deliver(message), task: async () => ({ outcome: 'failed', text: 'no' }) as never, open: async () => undefined, forgotten: async () => undefined, previews: { ensure: async () => undefined, release: () => undefined } as never, peeks: gitWorktrees(appRoot) });
   const profileServer = { signedIn: false, answers: null as AnswerInput | null, skipped: false, sent: [] as AnswerInput[], usage: [] as string[] };
   const profileStore = memoryProfileStore();
   const profileView = (): ProfileView => ({ pending: !profileServer.answers && !profileServer.skipped, answered: profileServer.answers !== null, ask: false, orgId: 'org1', canInvite: true, roles: ['developer'], start: startFor(null), max: 5 });
@@ -784,6 +794,23 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AgentRunReject) {
       await runs?.reject(m.id as string);
+    }
+    if (m.kind === ToHost.GitRefs) {
+      reply({ kind: ToView.GitRefs, found: await refsHere.lookup((m as unknown as { tokens: string[] }).tokens) });
+    }
+    if (m.kind === ToHost.GitRefCard) {
+      const token = (m as unknown as { token: string }).token;
+      reply({ kind: ToView.GitRefCard, token, card: await refsHere.card(token) });
+    }
+    if (m.kind === ToHost.GitRefSee) {
+      const asked = m as unknown as { token: string; confirmed: boolean };
+      reply({ kind: ToView.GitRefSee, see: await refsHere.see(asked.token, asked.confirmed) });
+    }
+    if (m.kind === ToHost.Trees) {
+      await treesHere.show();
+    }
+    if (m.kind === ToHost.TreePeek) {
+      await treesHere.peek((m as unknown as { branch: string }).branch);
     }
     if (m.kind === ToHost.FileRefs) {
       const paths = (m as unknown as { paths: string[] }).paths;

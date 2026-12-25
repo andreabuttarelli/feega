@@ -71,7 +71,7 @@ const put = (full) => {
 
 const LINKS_REPLY = 'I checked the numbers and put the findings on a board.\n\nThe signups are in [posts](feega:table/posts), the weekly trend is in [Launch week](feega:view/launch), and the card to review is [the promo card](feega:element/pricing-redesign/promo). The whole thread is on [Pricing redesign](feega:board/pricing-redesign).';
 
-const STREAMED_REPLY = 'The **pricing page** has three plans and one problem.\n\nThe header sits at `24px` while the cards use `32px`:\n\n```css\n.plan {\n  padding: 32px;\n\n  gap: 16px;\n}\n```\n\n| Plan | Price |\n| --- | --- |\n| Free | 0 |\n| Pro | 12 |\n\nI will align both to the 32px scale.';
+const STREAMED_REPLY = process.env.FAKE_REPLY_FILE ? readFileSync(process.env.FAKE_REPLY_FILE, 'utf8') : 'The **pricing page** has three plans and one problem.\n\nThe header sits at `24px` while the cards use `32px`:\n\n```css\n.plan {\n  padding: 32px;\n\n  gap: 16px;\n}\n```\n\n| Plan | Price |\n| --- | --- |\n| Free | 0 |\n| Pro | 12 |\n\nI will align both to the 32px scale.';
 
 const handlers = {
   links: async (cx) => {

@@ -74,6 +74,7 @@
   }
 
   .box {
+    box-sizing: border-box;
     width: min(880px, 100%);
     max-height: 100%;
     border: 1px solid var(--ui-border, rgb(255 255 255 / 0.08));

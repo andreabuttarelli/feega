@@ -117,7 +117,9 @@
   import RunBanner from './RunBanner.svelte';
   import { BannerAction } from './run-banner';
   import { branch } from './branch-state.svelte';
-  import { markdownParts, messageArtifacts } from './ai-markdown';
+  import { markdownParts, messageArtifacts, userHtml } from './ai-markdown';
+  import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
+  import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
   type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
@@ -237,8 +239,18 @@
   function agentClick(event: MouseEvent) {
     openChip(event);
     openLinkChip(event);
+    openRefChip(event);
     copyCode(event);
   }
+
+  const REFS_QUIET_MS = 500;
+
+  $effect(() => {
+    const texts = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : item.kind === ItemKind.User ? [parsed(item.text).words] : []));
+    const timer = setTimeout(() => askRefs(unaskedRefs(texts)), REFS_QUIET_MS);
+
+    return () => clearTimeout(timer);
+  });
 
   $effect(() => {
     const paths = unaskedPaths(store.items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : [])));
@@ -1008,7 +1020,7 @@
         {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
-        <div class="user">
+        <div class="user" role="presentation" onclick={openRefChip}>
           {#if view}<span class="chip static" title={view.title}>{@render chipBody(view)}</span>{/if}
           {#if item.images?.length}
             <div class="sent-images" data-testid="ai-sent-images">
@@ -1029,17 +1041,17 @@
             <details class="sent"><summary>see what I sent</summary><pre>{item.text}</pre></details>
           {:else}
           {@const sent = parsed(item.text)}
-          {#if sent.words || !sent.pasted.length}<p>{sent.words || item.text}</p>{/if}
+          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
           {#each sent.pasted as paste, at (at)}
             {@const view = summaryOf(paste.text)}
-            <span class="chip" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="chip-place">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span></span>
+            <span class="chip" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span></span>
           {/each}
           {/if}
         </div>
       {:else if item.kind === ItemKind.Peer}
         <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} onopen={openChat} />
       {:else if item.kind === ItemKind.Agent}
-        {@const parts = markdownParts(item.text, fileLookup)}
+        {@const parts = markdownParts(item.text, fileLookup, refLookup)}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
           <Artifacts refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
@@ -1172,10 +1184,10 @@
       <span class="chip" data-testid="ai-chip" title={chip.title}>{@render chipBody(chip)}<button type="button" aria-label="Remove the selection from the message" onclick={() => ((dropped = context), onclearcontext(ContextClearReason.Dismissed))}><X size={11} /></button></span>
     {/if}
     {#if pasted.items.length}
-      <div class="shots" data-testid="ai-pasted">
+      <div class="shots pasted" data-testid="ai-pasted">
         {#each pasted.items as _, at (at)}
           {@const view = pasted.summary(at)}
-          <span class="chip" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="chip-place">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
+          <span class="chip" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
         {/each}
       </div>
     {/if}
@@ -1479,6 +1491,8 @@
 {#if zoomed}
   <button type="button" class="zoom" data-testid="ai-zoom" aria-label="Close the image" onclick={() => (zoomed = null)}><img src="data:{zoomed.mimeType};base64,{zoomed.data}" alt="Attached" /></button>
 {/if}
+
+<RefCard />
 
 {#if reading}
   {#if 'sent' in reading}
@@ -2360,6 +2374,23 @@
     color: var(--ui-text-2);
   }
 
+  .shots.pasted {
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .shots.pasted .chip,
+  .user > .chip {
+    box-sizing: border-box;
+  }
+
+  .paste-meta {
+    flex: none;
+    color: color-mix(in srgb, var(--ui-accent) 70%, transparent);
+  }
+
   .undo-paste {
     all: unset;
     align-self: flex-start;
@@ -2575,6 +2606,7 @@
   }
 
   .agent :global(.file-chip),
+  .user :global(.link-chip),
   .agent :global(.link-chip) {
     display: inline-flex;
     align-items: center;
@@ -2594,21 +2626,25 @@
   }
 
   .agent :global(.file-chip:hover),
+  .user :global(.link-chip:hover),
   .agent :global(.link-chip:hover) {
     background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   }
 
   .agent :global(.file-chip:focus-visible),
+  .user :global(.link-chip:focus-visible),
   .agent :global(.link-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
   }
 
   .agent :global(.file-chip .file-icon),
+  .user :global(.link-chip .file-icon),
   .agent :global(.link-chip .file-icon) {
     flex: none;
   }
 
   .agent :global(.file-chip .name),
+  .user :global(.link-chip .name),
   .agent :global(.link-chip .name) {
     overflow: hidden;
     text-overflow: ellipsis;
