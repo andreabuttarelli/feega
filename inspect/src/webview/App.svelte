@@ -3072,15 +3072,18 @@ import { canvasSurface } from './canvas-surface';
   const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(insideKind === ItemKind.View ? FOLLOW : reach, picked?.viewport ?? null, breakpoints) : null);
   const target = $derived(insideTarget(insideKind, frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width)));
   const reachBadge = $derived(badgeText(breakpoints, target, fit.width, frameScope?.device));
+  const TREE_QUIET_MS = 120;
   const deviceTarget = () => (frameScope && rangeOf(frameScope.target) ? frameScope.target : undefined);
   $effect(() => {
     fit.width;
-    untrack(() => {
+    const timer = setTimeout(() => {
       if (bridged) {
         bridge.tree();
         refresh();
       }
-    });
+    }, TREE_QUIET_MS);
+
+    return () => clearTimeout(timer);
   });
   const canBack = $derived((navTick, history.canBack()));
   const canForward = $derived((navTick, history.canForward()));
