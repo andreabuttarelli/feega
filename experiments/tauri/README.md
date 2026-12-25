@@ -2,7 +2,7 @@
 
 A macOS window that shows the Feega editor in WebKit instead of Electron. The
 editor is the same one `npx feega` serves: the shell starts it, reads its
-address and opens it. Not a release build: no signing, no updates, no menus.
+address and opens it. `run.sh` makes a dev build: no signing, no updates.
 
 ## Run
 
@@ -11,23 +11,44 @@ From the repository root, with Rust, Node and Bun installed. They are only neede
     npm ci
     (cd inspect && node build.mjs)
     (cd npx && node build.mjs)
-    experiments/tauri/run.sh <project folder>
+    experiments/tauri/run.sh [project folder]
 
 The project needs its dependencies installed. macOS asks for permission when it
 is inside Documents, Desktop or Downloads. The first Rust build takes a few
 minutes. After a change to the editor, rebuild `inspect` and `npx`, then run
 again.
 
+## Release build
+
+`release/build.sh <arm64|x64>` makes the dmg and zip in `target/artifacts`, ad hoc signed unless
+`APPLE_SIGNING_IDENTITY` is set. `tauri.release.conf.json` holds the release identity and the
+update feed. The `Feega Tauri build` workflow is started by hand and publishes nothing:
+
+- signing and notarization: the same secrets as the Electron release
+- updates: the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and the
+  `TAURI_UPDATER_PUBKEY` variable, made with `tauri signer generate`
+- `latest-mac.json` in its artifacts moves installed Electron apps to this build once it is put on
+  the `desktop-latest` release
+
 ## Layout
 
-- `src/main.rs`: the window, the editor process, and the hooks the bench uses
+- `src/main.rs`: the editor window; `src/pieces.rs`: the modules, one Tauri plugin each
+- `src/desk.rs`, `host/desk.ts`: projects, recents and editor processes. The logic is
+  Electron's (`desktop/src/main`), run by the bundled host; Rust only does windows
+- `src/bridge.js`: `window.feegaDesktop`; `src/editor-capability.json`: what it may call
 - `run.sh`, `bundle.sh`: build and open the app; files go to `~/.cache/feega-tauri`, or
   to `OUT`
 - `host/`: builds the editor process as one executable, so the app runs without Node
 - `bench/`: speed and memory checks against Electron
 
-`PROTO_SCENE` and `PROTO_PROBE` run a local script inside the window. They are
-for the bench only and must not reach a real app.
+`PROTO_SCENE`, `PROTO_PROBE`, `PROTO_PICK`, `PROTO_IFRAMES` and synthetic input exist only
+with `cargo build --release --features bench`, which `bundle.sh` does not use.
+
+## Security
+
+Only the editor's own origin, port included, can call a command, and only from its
+window. The user's site has none. `cargo test --release` checks it. The CSP in
+`tauri.conf.json` covers bundled pages only, not the editor, which the host serves.
 
 ## Known limits
 
@@ -87,7 +108,7 @@ Same homepage, desktop and phone, three rounds each:
 
 Checked with real mouse and keyboard events: select, edit text, change a style, save to the source, undo, menus and links in interact mode, flows. Pages behind another tab are paused.
 
-Start with `PROTO_IFRAMES=1` to get the old iframes back and compare.
+Start a bench build with `PROTO_IFRAMES=1` to get the old iframes back and compare.
 
 Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoom, and `alert`, `window.open` and file pickers inside a page do nothing. Screen readers were not checked.
 
@@ -96,8 +117,6 @@ Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoo
 `host/build.sh` compiles the editor process with Bun into one file inside the app. Where the editor used to start `node`, `npm` or `npx`, it now finds a stand-in in `host/bin`, which comes last on the path: a Node installed on the computer is used first. npm is not in the app. It is downloaded once, and checked, the first time something needs it on a computer without npm.
 
 Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. The stand-ins are shell scripts, so Windows needs its own.
-
-Set `PROTO_NODE` and `PROTO_CLI` to run the editor process on Node again.
 
 ## Start time
 

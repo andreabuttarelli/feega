@@ -4,6 +4,7 @@ import { chosenApp } from '../../../inspect/src/host/app-root';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
 import { diskTree } from './app-tree';
 import { startCli, type CliOptions } from './cli-process';
+import { electronShell } from './cli-electron';
 import { type PidFile } from './pid-file';
 import { OpenStep, openStep } from './open-plan';
 import { ViewKind } from '../../../inspect/src/webview/views';
@@ -341,7 +342,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
         patch(id, { status: TabStatus.Starting, message: HOST_STOPPED });
         void run(id, tabs.get(id)?.root ?? root, view, retry);
       }
-    }).catch((error: Error) => {
+    }, electronShell()).catch((error: Error) => {
       patch(id, { status: TabStatus.Failed, message: error.message });
       return null;
     });
