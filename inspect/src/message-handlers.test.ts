@@ -7,9 +7,9 @@ const sourceOf = (path: string) => readFileSync(new URL(path, import.meta.url), 
 const rowsMissing = (kinds: Record<string, string>, name: string, source: string) =>
   Object.keys(kinds).filter((member) => !source.includes(`[${name}.${member}]:`));
 
-const HOST_KINDS_ANSWERED_BY_LEASE = ['Active', 'Stay', 'CloudWork'];
+const HOST_KINDS_ANSWERED_BY_LEASE = ['CloudWork'];
 
-const VIEW_KINDS_WITHOUT_APP_ROW = ['Show', 'GitRefs', 'GitRefCard', 'GitRefSee', 'FilesFound', 'MessageRefused', 'ProposalPicture', 'Swipes', 'SwipesOutcome', 'SwipesChange', 'PhoneFileData'];
+const VIEW_KINDS_WITHOUT_APP_ROW = ['Show', 'GitRefs', 'GitRefCard', 'GitRefSee', 'FilesFound', 'MessageRefused', 'ProposalPicture', 'Swipes', 'SwipesOutcome', 'SwipesChange', 'PhoneFileData', 'ViewEdited', 'ViewVersionList'];
 
 describe('every message has someone to answer it', () => {
   it('gives each message to the host a row in the session handlers', () => {

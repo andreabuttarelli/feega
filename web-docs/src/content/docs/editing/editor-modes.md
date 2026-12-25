@@ -35,4 +35,4 @@ Data is the database icon in the rail. It takes the whole editor, with no page p
 
 ## Documents as tabs
 
-In the chat layout, a Markdown file of the project opens as a tab beside your pages. Click its card in the chat, or ask your agent to show it. The tab follows the file: when the file changes, so does the tab.
+In the chat layout, a Markdown file of the project opens as a tab beside your pages. Click its card or its name in the chat, or ask your agent to show it. The tab follows the file: when the file changes, so does the tab.

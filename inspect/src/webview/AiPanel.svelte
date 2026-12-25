@@ -80,6 +80,8 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
   import { AiState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { FileKind, fileKindOf } from '../file-kind';
+  import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
   import { desktopShell, inVscode, request } from './host';
   import { ai, aiAnswered, aiSaid, claim, type ChatState } from './ai-state.svelte';
@@ -215,6 +217,9 @@
       return;
     }
     const { file, line, end } = chip.dataset;
+    if (column && fileKindOf(file) === FileKind.Markdown && openDocument(file)) {
+      return;
+    }
     host({ kind: ToHost.OpenFile, file, line: line === undefined ? undefined : Number(line), endLine: end === undefined ? undefined : Number(end) });
   }
 
