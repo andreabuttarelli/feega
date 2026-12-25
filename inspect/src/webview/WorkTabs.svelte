@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { revealTab } from './tab-scroll';
   import type { Snippet } from 'svelte';
   import Boxes from '@lucide/svelte/icons/boxes';
   import Check from '@lucide/svelte/icons/check';
@@ -91,7 +92,11 @@
     active;
     focus?.on;
     tabs.length;
-    strip?.querySelector(ACTIVE_TAB)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    const shown = strip?.querySelector<HTMLElement>(ACTIVE_TAB);
+
+    if (strip && shown) {
+      revealTab(strip, shown);
+    }
   });
 
   const found = $derived.by(() => {
