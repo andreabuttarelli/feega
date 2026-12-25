@@ -4,7 +4,11 @@
   import { routesOf } from '../flow-map/recorded';
   import { flowList } from './flow-list-state.svelte';
   import { askFlowMap, flowMapHooks, flowMapView, mapOpened } from './flow-map-state.svelte';
-  import { SNAP_CONCURRENCY, snapQueue, type SnapJob, type StoredSnap } from './canvas-snaps';
+  import { SNAP_CONCURRENCY, snapQueue, type SnapJob } from './canvas-snaps';
+  import { unsavedSnaps } from './canvas-cache';
+  import { sessionSnaps } from './canvas-session';
+  import { toHost } from './host';
+  import { ToHost } from '../messages';
   import { CARD_W, CROP_H, layoutMap, treeHeight } from '../flow-map/layout';
   import { NodeKind, treeOf, type TreeNode } from './flow-tree';
   import { planOf } from './state-card';
@@ -31,11 +35,11 @@
   const DEVICE = { w: 1440, h: 900 };
   const PICTURE_SCALE = 0.6;
   const FIT = { scale: 1, x: 0, y: 0 };
-  const mapStore = new Map<string, StoredSnap>();
+  const MAP_KEY = 'map::';
 
-  const queue = snapQueue({ max: SNAP_CONCURRENCY, store: mapStore, capture: (job, signal) => (flowMapHooks.capture ? flowMapHooks.capture(job, signal) : Promise.resolve(null)), changed: () => tick++ });
+  const queue = snapQueue({ max: SNAP_CONCURRENCY, store: sessionSnaps, capture: (job, signal) => (flowMapHooks.capture ? flowMapHooks.capture(job, signal) : Promise.resolve(null)), changed: keep });
 
-  const keyOf = (route: string) => `map::${route}`;
+  const keyOf = (route: string) => `${MAP_KEY}${route}`;
   const screens = $derived.by(() => {
     const signed = Boolean(flowMapView.sign?.synced);
     const bounced = new Set(flowMapView.sign?.bounced);
@@ -45,13 +49,18 @@
   const gatedCount = $derived(screens.filter((screen) => screen.gated).length);
   const gatedText = $derived(`${gatedCount} ${gatedCount === 1 ? 'page needs' : 'pages need'} ${flowMapView.sign?.synced ? 'you to sign in again' : 'a sign in'}`);
 
-  const revision = $derived(flowMapView.sign?.revision ?? 0);
+  const filesOf = (key: string) => screens.find((screen) => key === keyOf(screen.route) || key.startsWith(`${keyOf(screen.route)}:`))?.sources ?? [];
+
+  function keep() {
+    tick++;
+    const taken = new Map([...sessionSnaps].filter(([key]) => key.startsWith(MAP_KEY)));
+    const entries = unsavedSnaps(taken, (key) => [...filesOf(key)]);
+    entries.length > 0 && toHost({ kind: ToHost.FlowsCacheSave, entries });
+  }
 
   $effect(() => {
-    if (!revision) {
-      return;
-    }
-    untrack(() => queue.invalidate((flowMapView.map?.screens ?? []).map((screen) => keyOf(screen.route))));
+    const bounced = new Set(flowMapView.sign?.bounced);
+    screens.filter(({ route }) => bounced.has(flowMapHooks.targetOf(route) ?? route)).forEach(({ route }) => sessionSnaps.delete(keyOf(route)));
   });
   let folds = $state<string[]>([]);
   function toggleFold(route: string) {
@@ -63,7 +72,7 @@
     flushSync();
     queue.invalidate([keyOf(route)]);
   }
-  const treeKey = (node: TreeNode) => `map::${node.key}`;
+  const treeKey = (node: TreeNode) => `${MAP_KEY}${node.key}`;
 
   const trees = $derived.by(() => {
     tick;
@@ -73,9 +82,9 @@
       if (!screen) {
         return [];
       }
-      const nodes = treeOf(route, screen.cards, mapStore.get(keyOf(route))?.branches).filter((node) => planOf(node) !== null);
+      const nodes = treeOf(route, screen.cards, sessionSnaps.get(keyOf(route))?.branches).filter((node) => planOf(node) !== null);
 
-      return [[route, nodes.map((node) => ({ key: node.key, label: node.label, url: node.kind === NodeKind.Branch ? node.url : (mapStore.get(treeKey(node))?.url ?? null) }))]];
+      return [[route, nodes.map((node) => ({ key: node.key, label: node.label, url: node.kind === NodeKind.Branch ? node.url : (sessionSnaps.get(treeKey(node))?.url ?? null) }))]];
     }));
   });
 
@@ -111,7 +120,7 @@
     tick;
 
     return Object.fromEntries(screens.flatMap((screen) => {
-      const snap = mapStore.get(keyOf(screen.route));
+      const snap = sessionSnaps.get(keyOf(screen.route));
 
       return snap && !screen.gated ? [[screen.route, { url: snap.url, height: snap.height, ways: snap.anchors ?? [], width: snap.geometry?.width ?? DEVICE.w, viewport: snap.geometry?.height ?? DEVICE.h }]] : [];
     }));
