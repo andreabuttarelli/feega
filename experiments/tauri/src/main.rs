@@ -1,5 +1,6 @@
 mod chrome;
 mod desk;
+mod guard;
 mod lifecycle;
 mod links;
 mod menu;
@@ -95,6 +96,7 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
         .data_store_identifier(store_of(std::env::var_os(update::DATA_ENV).as_deref()))
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .initialization_script(desk::SCRIPT)
+        .disable_drag_drop_handler()
         .on_page_load(move |window, page| {
             if page.event() == PageLoadEvent::Finished && page.url().as_str() != BLANK {
                 say("shown", window.label());
