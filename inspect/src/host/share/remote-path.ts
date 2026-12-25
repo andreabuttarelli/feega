@@ -3,6 +3,11 @@ import { dirname, join, sep } from 'node:path';
 import { blockedSharePath } from '../../../../packages/share-protocol/src/file-path';
 
 const FS_MARK = '/@fs';
+export enum Platform {
+  Windows = 'win32',
+  Unix = 'posix',
+}
+
 const SERVED_DIRS = ['', 'public', 'static'];
 
 function nearestReal(file: string): string {
@@ -37,32 +42,36 @@ function fsPathOf(pathname: string): string | null {
   return drive ? drive[1] : absolute;
 }
 
-function insideRoot(root: string, file: string): boolean {
+const folded = (path: string, platform: Platform) => (platform === Platform.Windows ? path.toLowerCase() : path);
+
+const HOST_PLATFORM = process.platform === 'win32' ? Platform.Windows : Platform.Unix;
+
+function insideRoot(root: string, file: string, platform: Platform): boolean {
   try {
     const base = realpathSync(root);
     const target = nearestReal(file);
 
-    return target === base || target.startsWith(base + sep);
+    return folded(target, platform) === folded(base, platform) || folded(target, platform).startsWith(folded(base + sep, platform));
   } catch {
     return false;
   }
 }
 
-function servedInside(root: string, pathname: string): boolean {
+function servedInside(root: string, pathname: string, platform: Platform): boolean {
   const served = SERVED_DIRS.map((dir) => join(root, dir, decodeURIComponent(pathname))).filter((file) => existsSync(file));
 
-  return served.every((file) => insideRoot(root, file));
+  return served.every((file) => insideRoot(root, file, platform));
 }
 
-export function sharePathAllowed(requestPath: string, root: string | undefined): boolean {
+export function sharePathAllowed(requestPath: string, root: string | undefined, platform: Platform = HOST_PLATFORM): boolean {
   const pathname = requestPath.split('?')[0].split('#')[0];
   if (blockedSharePath(pathname)) {
     return false;
   }
   const file = fsPathOf(pathname);
   if (file !== null) {
-    return root !== undefined && insideRoot(root, file);
+    return root !== undefined && insideRoot(root, file, platform);
   }
 
-  return root === undefined || servedInside(root, pathname);
+  return root === undefined || servedInside(root, pathname, platform);
 }
