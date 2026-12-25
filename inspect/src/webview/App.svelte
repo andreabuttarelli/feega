@@ -435,6 +435,7 @@ import { canvasSurface } from './canvas-surface';
   import { PATH_SETTLE_MS, type PathStep } from './branch-path';
   import type { CanvasOpen } from './canvas-open';
   import { RecordPhase, flowsState } from './flows-state.svelte';
+  import { journeys } from './journeys-state.svelte';
   import { FlowMark, StepStatus, marksOf, stepKey } from './flow-status';
   import { autoReplay, type BrokenNotice } from './flow-auto-replay';
   import { FocusKind, type FlowsFocus } from './flows-focus';
@@ -2002,7 +2003,7 @@ import { canvasSurface } from './canvas-surface';
   const chatOfferHere = $derived(chatOffer ?? { line: EMPTY_LINE, asks: mismatch ? [`${mismatch}. Make them one`] : [] });
   const workOpen = (path: string) => openPage(listedPages.find((page) => page.route === path)?.examples[0]?.path ?? path);
   flowMapHooks.open = pageInTab;
-  flowMapHooks.ask = (route) => toChat((store) => aiDraft(`About the ${route} page: `, store));
+  flowMapHooks.ask = (route, about = `About the ${route} page: `) => toChat((store) => aiDraft(about, store));
   flowMapHooks.signIn = () => (signInAsked = true);
   flowMapHooks.capture = (job, signal) => capturer(url, bridge.appearance, desktopShell?.snapPage)(job, signal);
   flowMapHooks.targetOf = (route) => {
@@ -3206,6 +3207,10 @@ import { canvasSurface } from './canvas-surface';
     flowList.retake = (slug, step) => void flows.retake(slug, step);
     flowList.branch = (slug, step) => void branchFrom(slug, step);
   });
+
+  $effect(() => {
+    Object.assign(journeys, { flows: flows.state.flows, results: flows.state.results, marks: flowMarks, replaying: flows.state.replaying, account: flows.state.account !== null, analyzing: ai.state === AiState.Busy, signinIcon: sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined, landing, ask: askAiAbout, open: pageInTab, signIn: () => (signInAsked = true) });
+  });
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),
     ...flows.state.flows.filter((one) => hostedOrigins([one.flow], hostedHosts).length > 0).map((one) => one.flow.slug)
@@ -3768,8 +3773,13 @@ import { canvasSurface } from './canvas-surface';
     savePrefs();
   }
 
-  async function recordFlow() {
+  const showLivePage = () => {
+    chatLayout && pageInTab(routeOf(lastPath, url));
     showView(ViewKind.Editor);
+  };
+
+  async function recordFlow() {
+    showLivePage();
     setMode(Mode.Navigate);
     await liveReady();
     flows.start(routeOf(lastPath, url), { w: pageBox.width, h: pageBox.height });
@@ -3782,7 +3792,7 @@ import { canvasSurface } from './canvas-surface';
 
       return;
     }
-    showView(ViewKind.Editor);
+    showLivePage();
     setMode(Mode.Navigate);
     await liveReady();
     const failed = await flows.branch(slug, step);
@@ -3795,7 +3805,7 @@ import { canvasSurface } from './canvas-surface';
   function saveFlowAs(name: string) {
     const slug = uniqueSlug(name, flows.state.flows.map((f) => f.flow.slug));
     if (flows.save(name)) {
-      pickSwitch(SwitchMode.Flows);
+      chatLayout ? void openWork(SideTab.Map, null) : pickSwitch(SwitchMode.Flows);
       landing = { kind: FocusKind.Flow, slug };
     }
   }
@@ -4641,7 +4651,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => ((seenFiles = [...seenFiles, ...m.files.map((file) => ({ file, at: Date.now() }))].slice(-WORK_LOG_CAP)), m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
+    [ToView.FilesChanged]: (m) => ((seenFiles = [...seenFiles, ...m.files.map((file) => ({ file, at: Date.now() }))].slice(-WORK_LOG_CAP)), m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), flowMapView.changed++, (filesChanged = { files: m.files }))),
     [ToView.FlowMap]: (m) => adoptFlowMap(m.map),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.layout, m.account), (swarmText = m.swarm)),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),

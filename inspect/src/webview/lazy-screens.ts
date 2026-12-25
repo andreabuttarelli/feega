@@ -14,7 +14,7 @@ function lazyScreen<P extends ScreenProps>(frame: Frame, load: Load<P>): Compone
   return (internals, props) => LazyScreen(internals, { screen, frame, props });
 }
 
-export const FlowMapTab = lazyScreen(Frame.Panel, () => import('./FlowMapTab.svelte'));
+export const FlowsTab = lazyScreen(Frame.Panel, () => import('./FlowsTab.svelte'));
 export const ChangesTab = lazyScreen(Frame.Panel, () => import('./ChangesTab.svelte'));
 export const DesignsTab = lazyScreen(Frame.Panel, () => import('./DesignsTab.svelte'));
 export const DesignPanel = lazyScreen(Frame.Panel, () => import('./DesignPanel.svelte'));
