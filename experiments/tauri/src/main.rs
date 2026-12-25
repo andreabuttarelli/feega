@@ -1,10 +1,11 @@
+mod desk;
+
 use std::env;
 use std::ffi::{c_char, c_void, CString};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -13,7 +14,7 @@ use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSPoint, NSRect, NSString};
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 const READY: &str = "editor up on ";
 const SCREEN_CAP: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
@@ -45,8 +46,6 @@ extern "C" {
     fn feega_pages_attach(editor: *const c_void, editor_script: *const c_char, page_script: *const c_char);
 }
 
-struct Host(Mutex<Child>);
-
 fn say(event: &str, detail: &str) {
     let at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
     println!("{at} {event} {detail}");
@@ -70,9 +69,10 @@ fn host_command() -> Command {
     Command::new(env::current_exe().unwrap().with_file_name("../Resources/host/feega-host"))
 }
 
-fn start_host(data: &PathBuf) -> Child {
+fn start_host(data: &Path, project: &Path) -> Child {
     host_command()
-        .args([needed("PROTO_PROJECT"), "--no-open".into(), "--port".into(), free_port().to_string()])
+        .arg(project)
+        .args(["--no-open", "--port", &free_port().to_string()])
         .env("FEEGA_STOP_ON_STDIN_END", "1")
         .env("FORCE_COLOR", "0")
         .env("XDG_CACHE_HOME", data.join("editor-data"))
@@ -166,7 +166,7 @@ fn native(window: &WebviewWindow, step: &str) {
     });
 }
 
-fn follow_scenes(window: WebviewWindow) {
+fn follow_scenes(app: AppHandle) {
     let Ok(file) = env::var("PROTO_SCENE") else {
         return;
     };
@@ -174,6 +174,9 @@ fn follow_scenes(window: WebviewWindow) {
     thread::spawn(move || loop {
         thread::sleep(SCENE_POLL);
         let scene = std::fs::read_to_string(&file).unwrap_or_default();
+        let Some(window) = app.webview_windows().into_values().find(|one| one.is_visible().unwrap_or(false)) else {
+            continue;
+        };
         if scene != seen {
             if let Some(steps) = scene.strip_prefix(INPUT) {
                 for step in steps.lines().filter(|line| !line.is_empty()) {
@@ -188,73 +191,75 @@ fn follow_scenes(window: WebviewWindow) {
     });
 }
 
+fn probe() -> String {
+    env::var("PROTO_PROBE").ok().map(|path| std::fs::read_to_string(path).unwrap()).unwrap_or_default()
+}
+
+fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<WebviewWindow> {
+    let (heard, loaded) = (app.clone(), app.clone());
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
+        .title("Feega Tauri Experiment")
+        .inner_size(1440.0, 900.0)
+        .data_directory(data.join("webview"))
+        .data_store_identifier(EXPERIMENT_STORE)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .initialization_script(desk::SCRIPT)
+        .initialization_script_for_all_frames(probe())
+        .on_document_title_changed(move |_, title| {
+            if let Some(found) = title.strip_prefix(PROBE_PREFIX) {
+                say("probe", found);
+            }
+            if let Some(found) = title.strip_prefix(PART_PREFIX) {
+                say("part", found);
+            }
+            if let Some(found) = title.strip_prefix(desk::ACT_PREFIX) {
+                desk::act(&heard, found);
+            }
+        })
+        .on_page_load(move |window, page| {
+            if page.event() == PageLoadEvent::Finished && page.url().as_str() != BLANK {
+                say("shown", window.label());
+                desk::loaded(&loaded, window.label());
+            }
+        })
+        .visible(false)
+        .focused(false)
+        .build()?;
+
+    window.with_webview(|view| unsafe {
+        let web: *mut AnyObject = view.inner().cast();
+        let _: () = msg_send![web, _setWindowOcclusionDetectionEnabled: false];
+        follow_screen_rate(web);
+        if env::var("PROTO_IFRAMES").is_err() {
+            let scripts = [EDITOR_SCRIPT, PAGE_SCRIPT].map(|script| CString::new(script).unwrap());
+            feega_pages_attach(web.cast(), scripts[0].as_ptr(), scripts[1].as_ptr());
+        }
+    })?;
+
+    Ok(window)
+}
+
 fn main() {
     say("main", "");
-    let probe = env::var("PROTO_PROBE").ok().map(|path| std::fs::read_to_string(path).unwrap()).unwrap_or_default();
 
     tauri::Builder::default()
-        .setup(move |app| {
-            let data = PathBuf::from(needed("PROTO_DATA"));
-            let mut host = start_host(&data);
-            let lines = BufReader::new(host.stdout.take().unwrap()).lines();
-            app.manage(Host(Mutex::new(host)));
-
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(Url::parse(BLANK)?))
-                .title("Feega Tauri Experiment")
-                .inner_size(1440.0, 900.0)
-                .data_directory(data.join("webview"))
-                .data_store_identifier(EXPERIMENT_STORE)
-                .background_throttling(BackgroundThrottlingPolicy::Disabled)
-                .initialization_script_for_all_frames(probe)
-                .on_document_title_changed(|_, title| {
-                    if let Some(found) = title.strip_prefix(PROBE_PREFIX) {
-                        say("probe", found);
-                    }
-                    if let Some(found) = title.strip_prefix(PART_PREFIX) {
-                        say("part", found);
-                    }
-                })
-                .on_page_load(|window, page| {
-                    if page.event() == PageLoadEvent::Finished && page.url().as_str() != BLANK {
-                        say("shown", "");
-                        let _ = window.show();
-                    }
-                })
-                .visible(false)
-                .focused(false)
-                .build()?;
-
-            window.with_webview(|view| unsafe {
-                let web: *mut AnyObject = view.inner().cast();
-                let _: () = msg_send![web, _setWindowOcclusionDetectionEnabled: false];
-                follow_screen_rate(web);
-                if env::var("PROTO_IFRAMES").is_err() {
-                    let scripts = [EDITOR_SCRIPT, PAGE_SCRIPT].map(|script| CString::new(script).unwrap());
-                    feega_pages_attach(web.cast(), scripts[0].as_ptr(), scripts[1].as_ptr());
-                }
-            })?;
-            follow_scenes(window.clone());
-
-            thread::spawn(move || {
-                for line in lines.map_while(Result::ok) {
-                    say("host", &line);
-                    if let Some(url) = editor_url(&line) {
-                        window.navigate(url).unwrap();
-                    }
-                }
-                let _ = window.show();
-            });
+        .setup(|app| {
+            app.manage(desk::Desk::new(PathBuf::from(needed("PROTO_DATA"))));
+            desk::open(app.handle(), PathBuf::from(needed("PROTO_PROJECT")))?;
+            follow_scenes(app.handle().clone());
 
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                window.app_handle().exit(0);
+            }
         })
         .build(tauri::generate_context!())
         .expect("tauri did not start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                let state = app.state::<Host>();
-                let mut host = state.0.lock().unwrap();
-                drop(host.stdin.take());
-                let _ = host.wait();
+                desk::end(app);
             }
         });
 }

@@ -165,6 +165,16 @@ private final class Pages: NSObject, WKScriptMessageHandler {
             guard let self else { return event }
             return self.pass(event)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(end), name: NSWindow.willCloseNotification, object: editor.window)
+    }
+
+    @objc private func end() {
+        watching.map(NSEvent.removeMonitor)
+        watching = nil
+        pages.values.forEach { $0.close() }
+        pages = [:]
+        editor.configuration.userContentController.removeAllScriptMessageHandlers()
+        attached.removeAll { $0 === self }
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -348,10 +358,10 @@ private final class Pages: NSObject, WKScriptMessageHandler {
     }
 }
 
-private var attached: Pages?
+private var attached: [Pages] = []
 
 @_cdecl("feega_pages_attach")
 public func attach(_ editor: UnsafeRawPointer, _ editorScript: UnsafePointer<CChar>, _ pageScript: UnsafePointer<CChar>) {
     let web = Unmanaged<WKWebView>.fromOpaque(editor).takeUnretainedValue()
-    attached = Pages(editor: web, editorScript: String(cString: editorScript), pageScript: String(cString: pageScript))
+    attached.append(Pages(editor: web, editorScript: String(cString: editorScript), pageScript: String(cString: pageScript)))
 }
