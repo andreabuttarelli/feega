@@ -17,10 +17,8 @@ const POSITIVE: { kind: StateKind; pattern: RegExp }[] = [
   { kind: StateKind.Limit, pattern: /(limit|quota|exceed|upgrade|credits?\b|trial)/i },
   { kind: StateKind.Error, pattern: /\b(error|err|failed|failure)\b|form\??\.(message|error)/i }
 ];
-const FAIL = /\bfail\(\s*\d+\s*,\s*\{([^}]*)\}/g;
 const ERROR_CALL = /\berror\(\s*(\d{3})\s*,\s*(['"`])((?:(?!\2).)+)\2/g;
 const RETURNED = /\breturn\s*\{[^}]*?\b(?:error|message)\s*:\s*(['"`])((?:(?!\1).)+)\1/g;
-const STRING_VALUE = /\b(?:message|error)\s*:\s*(['"`])((?:(?!\1).)+)\1/g;
 const MAX_LABEL = 70;
 
 export const firstText = (source: string): string | null => TEXT_NODE.exec(source)?.[1].replace(/\s+/g, ' ') ?? null;
@@ -136,11 +134,6 @@ export function serverStates(file: string, source: string): StateLabel[] {
     label && states.push({ kind, text: label, file, line: lineAt(text, index) });
   };
 
-  for (const match of text.matchAll(FAIL)) {
-    for (const value of match[1].matchAll(STRING_VALUE)) {
-      add(StateKind.Error, value[2], match.index);
-    }
-  }
   for (const match of text.matchAll(ERROR_CALL)) {
     add(match[1] === '404' ? StateKind.NotFound : StateKind.Error, match[3], match.index);
   }

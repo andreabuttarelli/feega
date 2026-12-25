@@ -161,7 +161,7 @@ export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => 
 
 export type PhoneScreen = { width: number; height: number; engine?: 'chromium' | 'webkit' };
 
-export type PanelOptions = { phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { phone?: PhoneScreen; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; openIn?: (browser: Browser, url: string) => unknown; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -664,13 +664,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await showApp();
       await reply({ kind: ToView.Server, state: ServerState.Running });
       await browserSession?.attach();
-      running.onLogin?.(() => void browserSession?.loginSeen());
+      running.onLogin?.((path) => void browserSession?.loginSeen(path));
       await comments.show();
       await settingsShown();
       await profile.show();
     }
     if (m.kind === ToHost.SignInSync) {
       await browserSession?.sync((m as unknown as { browser: Browser }).browser);
+    }
+    if (m.kind === ToHost.SignInOpenApp) {
+      await browserSession?.open((m as unknown as { browser: Browser }).browser);
     }
     if (m.kind === ToHost.SignInLogin) {
       await browserSession?.loginSeen();

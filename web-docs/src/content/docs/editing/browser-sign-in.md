@@ -15,13 +15,17 @@ Feega asks once per session. **Not now** is remembered for the project.
 
 You can sync at any time from the browser icons on the right of the address bar. The first three browsers are inline; the rest are under the chevron. Click an icon and choose **Sync sign-in from …**. A green dot marks the synced browser.
 
-In Flows, a card that landed on a login page shows **Sign in with your browser**, which opens the same dialog.
+In the flow map, pages behind a login say **needs a sign in**. A line at the top counts them and offers **sign in**, and each card has the same button. After the sync the cards reload and show the real pages. In recorded flows, a card that landed on a login page shows **Sign in with your browser**.
+
+## Not signed in yet
+
+If the browser you pick has no session for your app, the dialog shows **Open <your app address> in <browser>**. Sign in there with your own app, come back, and press **I signed in, sync**. Feega never asks for or sees your password.
 
 ## It stays
 
 After you pick a browser, Feega remembers the choice for the project. Each time you open the project, and each time the dev server restarts, it re-reads that browser's cookies for your app. There is no dialog and no confirmation. The cookie values are never stored on disk: they are read again each time, so they stay fresh.
 
-If a page redirects to a login while a browser is chosen, the session may have expired. Feega re-reads the browser and reloads the page if the cookies changed. If the browser has no cookies for your app, the dialog says **Sign in to <your app address> in <browser> first**. Sign in there, then sync again.
+If a page redirects to a login while a browser is chosen, the session may have expired. Feega re-reads the browser and reloads the page if the cookies changed. If the browser has no cookies for your app, the dialog says **Sign in to <your app address> in <browser> first**. If your app sends a page back to the login, the flow map says those pages need you to sign in again.
 
 ## What is read
 
@@ -38,11 +42,11 @@ Sign in inside the preview instead. Clicks on the canvas select elements, so pre
 
 ## The Keychain prompt
 
-Chrome, Brave, Edge, Arc, Opera, Vivaldi and Chromium encrypt their cookies. macOS asks for permission to read the browser's "Safe Storage" key from your Keychain. Choose **Always Allow**, so it asks only once. Feega then keeps the derived key in VS Code's secret storage, per browser, so later reads do not need the Keychain. If the key stops working, for example after the browser reset its key, Feega drops it and asks the Keychain again. If you refuse, nothing is synced. Firefox and Safari cookies are not encrypted, so there is no prompt.
+Chrome, Brave, Edge, Arc, Opera, Vivaldi and Chromium encrypt their cookies. macOS asks for permission to read the browser's "Safe Storage" key from your Keychain. Choose **Always Allow**, so it asks only once. Feega then keeps the derived key in secret storage, per browser, so later reads do not need the Keychain. If the key stops working, for example after the browser reset its key, Feega drops it and asks the Keychain again. If you refuse, nothing is synced. Firefox and Safari cookies are not encrypted, so there is no prompt.
 
 ## Safari and Full Disk Access
 
-Safari keeps its cookies in a protected folder. macOS only lets VS Code read it after you give VS Code Full Disk Access. When the read is blocked, Feega says so and shows **Open Full Disk Access settings**. Turn VS Code on in that list, restart VS Code, then sync again.
+Safari keeps its cookies in a protected folder. macOS only lets Feega read it after you give Full Disk Access to the app you run it in: Feega on desktop, or VS Code. When the read is blocked, Feega says so and shows **Open Full Disk Access settings**. Turn that app on in the list, restart it, then sync again.
 
 ## Forget it
 
