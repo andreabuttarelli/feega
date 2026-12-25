@@ -15,6 +15,7 @@
   import { TABS } from './chat-registry.svelte';
   import { holdOpen } from './open-panels';
   import { view } from './view-actions.svelte';
+  import { pageMatches, pageMenu, type MenuPage } from './page-menu';
   import { Piece } from './shell-plan';
   import { studio } from './studio-state.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
@@ -65,6 +66,7 @@
   let slugFor = $state<string | null>(null);
   let slugQuery = $state('');
   let context = $state<{ id: string; x: number; y: number } | null>(null);
+  let expanded = $state<string[]>([]);
 
   const shown = $derived.by(() => {
     const list = kind ? (entries(kind) ?? []) : [];
@@ -72,7 +74,11 @@
 
     return needle ? list.filter((one) => `${one.label} ${one.hint ?? ''}`.toLowerCase().includes(needle)) : list;
   });
+  const pageRows = $derived(kind === SideTab.Page ? pageMenu(entries(kind) ?? []) : []);
+  const matches = $derived(query.trim() ? pageMatches(pageRows, query) : null);
+  const openPaths = $derived(new Set(tabs.filter((tab) => tab.kind === SideTab.Page).map((tab) => tab.arg)));
   const RECENT_SHOWN = 5;
+  const MENU_EDGE = 12;
   const ACTIVE_TAB = '[aria-selected="true"]';
 
   $effect(() => {
@@ -116,6 +122,11 @@
     }
     kind = next;
     query = '';
+    expanded = [];
+  }
+
+  function toggle(id: string) {
+    expanded = expanded.includes(id) ? expanded.filter((one) => one !== id) : [...expanded, id];
   }
 
   function pick(entry: Entry) {
@@ -154,6 +165,16 @@
   let ctxEl = $state<HTMLElement | null>(null);
 
   $effect(() => {
+    kind;
+    if (!menuEl) {
+      return;
+    }
+    menuEl.style.left = '0px';
+    const over = menuEl.getBoundingClientRect().right - (window.innerWidth - MENU_EDGE);
+    menuEl.style.left = `${-Math.max(0, over)}px`;
+  });
+
+  $effect(() => {
     if (!menu && !slugFor && !context) {
       return;
     }
@@ -181,6 +202,10 @@
 </script>
 
 <svelte:window onkeydown={keys} />
+
+{#snippet pageRow(one: MenuPage, group: string | null, child: boolean)}
+  <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openPaths.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
+{/snippet}
 
 <div class="bar" data-testid="tab-bar">
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
@@ -224,7 +249,7 @@
   <div class="plus">
     <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>
     {#if menu}
-      <div class="fmenu menu" data-testid="tab-menu" bind:this={menuEl}>
+      <div class="fmenu menu" class:picking={kind !== null} data-testid="tab-menu" bind:this={menuEl}>
         {#if kind === null}
           <!-- svelte-ignore a11y_autofocus -->
           <input class="fm-search" placeholder="Search everything" autofocus bind:value={query} data-testid="tab-search-all" />
@@ -232,7 +257,7 @@
             <div class="fm-scroll list">
               {#each found as one (`${one.kind}|${one.entry?.key ?? ''}`)}
                 {@const Icon = TABS[one.kind].icon}
-                <button type="button" class="fm-row" data-testid="tab-found" onclick={() => (onopen(one.kind, one.entry), close())}><Icon size={15} />{one.label}{#if one.where}<small class="fm-value">{one.where}</small>{/if}</button>
+                <button type="button" class="fm-row" data-testid="tab-found" onclick={() => (onopen(one.kind, one.entry), close())}><Icon size={15} /><span class="fm-name" title={one.label}>{one.label}</span>{#if one.where}<small class="fm-value">{one.where}</small>{/if}</button>
               {/each}
               {#if found.length === 0}<p class="fm-note">Nothing found</p>{/if}
             </div>
@@ -262,10 +287,33 @@
           <!-- svelte-ignore a11y_autofocus -->
           <input class="fm-search" placeholder="Search {TABS[kind].label}" autofocus bind:value={query} data-testid="tab-search" />
           <div class="fm-scroll list">
-            {#each shown as entry (entry.key)}
-              <button type="button" class="fm-row" data-testid="tab-entry" onclick={() => pick(entry)}>{entry.label}{#if entry.hint}<small class="fm-value">{entry.hint}</small>{/if}</button>
-            {/each}
-            {#if shown.length === 0}<p class="fm-note">Nothing found</p>{/if}
+            {#if kind !== SideTab.Page}
+              {#each shown as entry (entry.key)}
+                <button type="button" class="fm-row" title={entry.label} data-testid="tab-entry" onclick={() => pick(entry)}><span class="fm-name">{entry.label}</span>{#if entry.hint}<small class="fm-value">{entry.hint}</small>{/if}</button>
+              {/each}
+            {:else if matches}
+              {#each matches as one (one.entry.key)}
+                {@render pageRow(one, one.group, false)}
+              {/each}
+            {:else}
+              {#each pageRows as row (row.id)}
+                {#if 'page' in row}
+                  {@render pageRow(row.page, null, false)}
+                {:else}
+                  {@const open = expanded.includes(row.id)}
+                  <div class="group">
+                    <button type="button" class="fm-row name-of" title={row.own ? `${row.own.name}\n${row.id}` : row.id} aria-expanded={row.own ? undefined : open} data-testid="tab-group" onclick={() => (row.own ? pick(row.own.entry) : toggle(row.id))}><span class="fm-name">{row.group}</span>{#if row.own && openPaths.has(row.own.entry.key)}<Check size={13} />{/if}</button>
+                    <button type="button" class="fm-row more-of" aria-label="{open ? 'Collapse' : 'Expand'} {row.group}" aria-expanded={open} data-testid="tab-group-toggle" onclick={() => toggle(row.id)}><small>{row.pages.length}</small>{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</button>
+                  </div>
+                  {#if open}
+                    {#each row.pages as one (one.entry.key)}
+                      {@render pageRow(one, null, true)}
+                    {/each}
+                  {/if}
+                {/if}
+              {/each}
+            {/if}
+            {#if (matches ?? (kind === SideTab.Page ? pageRows : shown)).length === 0}<p class="fm-note">Nothing found</p>{/if}
           </div>
         {/if}
       </div>
@@ -536,6 +584,56 @@
 
   .fm-row :global(.more),
   .fm-value {
+    margin-left: auto;
+  }
+
+  .fmenu.menu.picking {
+    width: min(320px, calc(100vw - 24px));
+    overflow: hidden;
+  }
+
+  .picking .list {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .picking > :not(.list) {
+    flex: none;
+  }
+
+  .list > .fm-row,
+  .group {
+    flex: none;
+  }
+
+  .fmenu .list .fm-row.child {
+    padding-left: calc(var(--sh-row-pad) * 2);
+  }
+
+  .group {
+    display: flex;
+    gap: 2px;
+  }
+
+  .name-of {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .more-of {
+    flex: none;
+    justify-content: flex-end;
+    min-width: 64px;
+    color: var(--ui-text-3);
+  }
+
+  .opened {
+    display: grid;
+    flex: none;
+    color: var(--ui-text-3);
+  }
+
+  .fm-name + .opened {
     margin-left: auto;
   }
 

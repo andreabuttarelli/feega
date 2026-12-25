@@ -1513,7 +1513,7 @@ import { canvasSurface } from './canvas-surface';
   const tabPageEntries = (row: PageRow): TabEntry[] => {
     const name = slugPrefixOf(row.route);
     if (!row.dynamic) {
-      return [{ key: row.route, label: titleByRoute[row.route] ?? labelOfRoute(row.route), hint: row.route }];
+      return [{ key: row.route, label: titleByRoute[row.route] ?? labelOfRoute(row.route), title: titleByRoute[row.route], hint: row.route }];
     }
     if (row.examples.length === 0) {
       return [{ key: row.route, label: name || row.route, hint: 'type a value' }];
