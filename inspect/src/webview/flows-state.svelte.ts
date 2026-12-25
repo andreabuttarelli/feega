@@ -214,12 +214,11 @@ export function flowsState(deps: FlowsDeps) {
     const pictured = located(withImagePaths(insertedFlow(flow, inserted)), replayed);
     const taken = [...inserted.map((one) => one.index), index + inserted.length];
     const { images, blank } = await usablePictures(pictured, Object.fromEntries(taken.map((at) => [at, replayed.images[at]])));
-    if (blank !== null) {
-      return { failure: null, error: blankPage(blank) };
+    if (blank === null || pictured.steps[index + inserted.length].lost) {
+      deps.save(pictured, images);
     }
-    deps.save(pictured, images);
 
-    return { failure: null, error: null };
+    return { failure: null, error: blank === null ? null : blankPage(blank) };
   }
 
   async function replayWhenFree(slug: string): Promise<ReplayReport> {

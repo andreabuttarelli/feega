@@ -183,6 +183,7 @@ describe('flowsState', () => {
   it('says why a retake gave no picture', async () => {
     const { flows, saved } = setup();
     acts.flat = true;
+    acts.peeks = [{ hit: { x: 128, y: 80, w: 256, h: 40 } }];
     flows.show([{ flow: flowOf('f'), images: {} }]);
 
     const report = await flows.retake('f', 0);
@@ -224,6 +225,17 @@ describe('flowsState', () => {
     await flows.retake('f', 1);
 
     expect(retaken(saved)[1]).toMatchObject({ box: null, lost: true });
+  });
+
+  it('asks for a recheck even when the page without the element pictures blank', async () => {
+    const { flows, saved } = setup();
+    acts.flat = true;
+    flows.show([{ flow: below(), images: {} }]);
+
+    await flows.retake('f', 1);
+
+    expect(retaken(saved)[1]).toMatchObject({ box: null, lost: true });
+    expect(saved.at(-1)?.images).toEqual([]);
   });
 
   it('drops the box of the element a replay cannot find', async () => {
