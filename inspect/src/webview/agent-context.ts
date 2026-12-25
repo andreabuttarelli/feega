@@ -52,22 +52,25 @@ const stylesBlock = (pick: Pick): string[] => {
   return rows.length ? ['styles:', ...rows.map(([prop, value]) => `  ${prop}: ${value}`)] : [];
 };
 
-const scopeLine = (pick: Pick, scope: Scope): string => {
+const scopeLines = (pick: Pick, scope: Scope): string[] => {
   const first = pick.classes.split(/\s+/).find(Boolean);
+  if (scope === Scope.Class && first) {
+    return [`scope: every element with the class ${first}`];
+  }
 
-  return scope === Scope.Class && first ? `scope: every element with the class ${first}` : 'scope: this element only';
+  return present(['scope: this element only, unless the message speaks of several', first && pick.classCount > 1 ? `shared class: ${first} is on ${pick.classCount} elements of this page. Its rule changes them all: change it when the message speaks of several, such as these cards, and give this element a rule of its own when it speaks of one` : null]);
 };
 
-export const askAgentContext = (pick: Pick, view: AgentView, scope: Scope = Scope.Element): string => [agentContext(pick, view), scopeLine(pick, scope), pathLine(pick), ...stylesBlock(pick)].join('\n');
+export const askAgentContext = (pick: Pick, view: AgentView, scope: Scope = Scope.Element): string => [agentContext(pick, view), ...scopeLines(pick, scope), pathLine(pick), ...stylesBlock(pick)].join('\n');
 
 const numbered = (pick: Pick, i: number): string => elementLines(pick).map((line, at) => (at === 0 ? `${i + 1}. ${line}` : `   ${line}`)).join('\n');
 
-export function agentContexts(picks: Pick[], view: AgentView): string {
+export function agentContexts(picks: Pick[], view: AgentView, scope: Scope = Scope.Element): string {
   if (picks.length === 0) {
     return ['Feega page', ...viewLines(view)].join('\n');
   }
   if (picks.length === 1) {
-    return agentContext(picks[0], view);
+    return [agentContext(picks[0], view), ...scopeLines(picks[0], scope)].join('\n');
   }
   return [[`Feega selection: ${picks.length} elements`, ...viewLines(view)].join('\n'), ...picks.map(numbered)].join('\n\n');
 }
