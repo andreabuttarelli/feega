@@ -9,7 +9,7 @@ describe('the chat markdown', () => {
   });
 
   it('renders code fences without touching their content', () => {
-    expect(markdown('```ts\nconst a = **1**;\n```')).toContain('<pre><code>const a = **1**;</code></pre>');
+    expect(markdown('```ts\nconst a = **1**;\n```')).toContain('const a = **1**;</code></pre>');
   });
 
   it('renders inline code, bold and italic', () => {
@@ -55,7 +55,7 @@ describe('the chat markdown', () => {
   });
 
   it('renders an unfinished code fence as code while it streams', () => {
-    expect(markdown('```ts\nconst a = 1;')).toContain('<pre><code>const a = 1;</code></pre>');
+    expect(markdown('```ts\nconst a = 1;')).toContain('const a = 1;</code></pre>');
   });
 
   it('gives every code block a copy button', () => {
@@ -236,5 +236,58 @@ describe('a person message with references', () => {
 
   it('is plain escaped text when nothing is known', () => {
     expect(userHtml('a & b #123')).toBe('a &amp; b #123');
+  });
+});
+
+describe('code blocks', () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, at) => `const v${at} = ${at};`).join('\n');
+
+  it('keep the language of the fence and show its name', () => {
+    const html = markdown('```ts\nconst a = 1;\n```');
+
+    expect(html).toContain('data-lang="ts"');
+    expect(html).toContain('<span class="lang">ts</span>');
+  });
+
+  it('read the language as the first word of the fence line', () => {
+    expect(markdown('```Svelte title=x\n<p>a</p>\n```')).toContain('data-lang="svelte"');
+  });
+
+  it('show no language name when the fence has none', () => {
+    const html = markdown('```\nx\n```');
+
+    expect(html).not.toContain('data-lang');
+    expect(html).not.toContain('class="lang"');
+  });
+
+  it('never let a hostile language name into the markup', () => {
+    const html = markdown('```"><img src=x onerror=alert(1)>\nx\n```');
+
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('data-lang');
+  });
+
+  it('fold after twelve lines with a Show all button', () => {
+    expect(markdown(`\`\`\`ts\n${lines(13)}\n\`\`\``)).toContain('data-fold');
+    expect(markdown(`\`\`\`ts\n${lines(12)}\n\`\`\``)).not.toContain('data-fold');
+  });
+
+  it('keep the whole text in the block when folded, so Copy gets it all', () => {
+    expect(markdown(`\`\`\`ts\n${lines(30)}\n\`\`\``)).toContain('const v29 = 29;');
+  });
+
+  it('are marked open while the fence is still streaming', () => {
+    expect(markdown('```ts\nconst a = 1;')).toContain('data-open');
+    expect(markdown('```ts\nconst a = 1;\n```')).not.toContain('data-open');
+  });
+
+  it('show in the person message the same way, escaped', () => {
+    const html = userHtml('look\n```html\n<img src=x onerror=alert(1)>\n```\nthanks');
+
+    expect(html).toContain('data-lang="html"');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('look');
+    expect(html).toContain('thanks');
   });
 });

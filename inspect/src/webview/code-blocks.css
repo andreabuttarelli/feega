@@ -1,0 +1,99 @@
+.code {
+  position: relative;
+}
+
+.code .lang {
+  display: block;
+  padding: 6px 10px 0;
+  color: var(--ui-text-3);
+  font-size: var(--ui-text-xs);
+  line-height: 18px;
+}
+
+.code .copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-input-hover);
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: var(--ui-text-xs);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.code:hover .copy,
+.code .copy:focus-visible {
+  opacity: 1;
+}
+
+.user .code pre {
+  margin: 0;
+  padding: 8px;
+  overflow-x: auto;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-input);
+  white-space: pre;
+}
+
+.user .code code {
+  font-family: var(--ui-mono, ui-monospace, monospace);
+  font-size: var(--chat-text-code);
+}
+
+.code[data-folded] pre {
+  font-size: var(--chat-text-code);
+  line-height: 1.5;
+  max-height: calc(12 * 1.5em + 16px);
+  overflow-y: hidden;
+}
+
+.code .fold {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-accent);
+  font: inherit;
+  font-size: var(--ui-text-xs);
+  cursor: pointer;
+}
+
+.code .hljs-comment,
+.code .hljs-quote {
+  color: var(--ui-text-3);
+  font-style: italic;
+}
+
+.code .hljs-keyword,
+.code .hljs-selector-tag,
+.code .hljs-tag,
+.code .hljs-built_in,
+.code .hljs-literal,
+.code .hljs-meta {
+  color: var(--ui-orange);
+}
+
+.code .hljs-string,
+.code .hljs-number,
+.code .hljs-attr,
+.code .hljs-attribute,
+.code .hljs-selector-class,
+.code .hljs-selector-id,
+.code .hljs-regexp,
+.code .hljs-variable,
+.code .hljs-template-variable {
+  color: var(--ui-accent);
+}
+
+.code .hljs-title,
+.code .hljs-name,
+.code .hljs-section,
+.code .hljs-property {
+  color: var(--ui-text);
+  font-weight: 600;
+}

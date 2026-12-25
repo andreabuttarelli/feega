@@ -31,6 +31,19 @@ const LONG = Array.from({ length: 14 }, (_, at) => `Line ${at + 1}: the pricing 
 const CODE = ['import { onMount } from "svelte";', 'export const plan = { name: "Pro", price: 12 };', ...Array.from({ length: 10 }, (_, at) => `const row${at} = plan.price * ${at};`), 'export default plan;'].join('\n');
 const REFS_REPLY = (second: string) => `Checked #12 and the branch \`feat/chat-refs\`. The fix is in ${second.slice(0, 10)} and \`release-2\` is untouched.\n\nNothing found for #1 or #333333, and \`site-wt\` holds the experiment. See #13 from the fork.\n\n# Heading with #12\n\n\`\`\`\n#12 feat/chat-refs\n\`\`\`\n`;
 
+const fence = (lang: string, body: string) => `\`\`\`${lang}\n${body}\n\`\`\``;
+const LONG_TS = Array.from({ length: 20 }, (_, at) => `export const step${at}: number = ${at} * 2;`).join('\n');
+const CODE_REPLY = [
+  'Here is the page.\n',
+  fence('html', '<button class="cta" onclick="go()">Start free</button>\n<img src=x onerror=alert(1)>'),
+  fence('css', '.cta {\n  color: #fff;\n  background: orange;\n}'),
+  fence('ts', LONG_TS),
+  fence('json', '{ "name": "site", "private": true }'),
+  fence('sh', 'npm run build && echo "done"'),
+  fence('rust', 'fn main() { println!("hi"); }'),
+  'And that is all.\n'
+].join('\n');
+
 const prepare = (root: string) => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'Ana', GIT_AUTHOR_EMAIL: 'ana@example.dev', GIT_COMMITTER_NAME: 'Ana', GIT_COMMITTER_EMAIL: 'ana@example.dev' } }).trim();
   git('init', '-q', '-b', 'main');
@@ -55,7 +68,7 @@ const prepare = (root: string) => {
   writeFileSync(data, JSON.stringify({ items: { 12: item(12, 'PullRequest', 'Clearer pricing headline', {}), 13: item(13, 'PullRequest', 'Patch from a fork', { headRefName: 'patch-1', isCrossRepository: true, headRepositoryOwner: { login: 'mallory' }, author: { login: 'mallory' } }) } }));
   process.env.STUB_GH_DATA = data;
   const reply = join(HOME, 'reply.md');
-  writeFileSync(reply, REFS_REPLY(second));
+  writeFileSync(reply, PART === '3' ? CODE_REPLY : REFS_REPLY(second));
   process.env.FAKE_REPLY_FILE = reply;
 };
 
@@ -100,6 +113,12 @@ async function start(): Promise<{ page: Page; close: () => Promise<void>; shot: 
 }
 
 const { page, close, shot, reopen } = await start();
+const chunkRequests: string[] = [];
+page.on('request', (request) => {
+  if (/\/core-[0-9a-f]+\.js/.test(request.url())) {
+    chunkRequests.push(request.url());
+  }
+});
 const field = page.locator('[data-testid=ai-input]');
 
 const paste = (text: string) =>
@@ -200,6 +219,39 @@ if (PART === 'all' || PART === '2') {
   await page.waitForTimeout(2500);
   await shot('12-see-in-feega');
   await noSideways('part 2');
+}
+
+if (PART === '3') {
+  assert.equal(chunkRequests.length, 0, 'the highlighter is not loaded before a code block shows');
+  await field.fill('what about\n```js\nconst a = 1;\nconsole.log("<b>x</b>");\n```\nthanks\nstream 6');
+  await send();
+  await page.locator('.reply .agent .code[data-lang=ts]').waitFor({ timeout: TURN_MS });
+  await ready();
+  await page.waitForTimeout(600);
+  assert.ok(chunkRequests.length >= 1, 'the highlighter loads on the first code block');
+  const agent = page.locator('.reply .agent');
+  assert.equal(await agent.locator('.code[data-lang]').count(), 6, 'every fence keeps its language');
+  for (const lang of ['html', 'css', 'ts', 'json', 'sh']) {
+    assert.ok((await agent.locator(`.code[data-lang=${lang}] .hljs-keyword, .code[data-lang=${lang}] [class^=hljs-]`).count()) > 0, `${lang} is coloured`);
+  }
+  assert.equal(await agent.locator('.code[data-lang=rust] [class^=hljs-]').count(), 0, 'an unknown language stays plain');
+  assert.equal(await agent.locator('.code[data-lang=html] img').count(), 0, 'no markup from the code');
+  assert.equal(await agent.locator('.code[data-lang=ts]').getAttribute('data-folded'), '', 'twenty lines fold');
+  assert.equal(await agent.locator('.code[data-lang=css][data-folded]').count(), 0, 'a short block does not fold');
+  assert.ok(((await agent.locator('.code[data-lang=ts] .lang').innerText()) ?? '') === 'ts', 'the language name shows');
+  assert.ok((await page.locator('.user .code[data-lang=js] [class^=hljs-]').count()) > 0, 'the person message is coloured too');
+  assert.equal(await page.locator('.user b').count(), 0, 'no markup from the person code');
+  if (process.env.DEBUG_BOXES) {
+    console.log(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.reply .agent > *')].slice(0, 4).map((el) => `${el.tagName}.${el.className} ${JSON.stringify(el.getBoundingClientRect().toJSON())} bg=${getComputedStyle(el).backgroundColor} mb=${getComputedStyle(el).marginBottom} pad=${getComputedStyle(el).padding}`))));
+  }
+  await agent.locator('.code[data-lang=ts]').scrollIntoViewIfNeeded();
+  await shot('13-code');
+  await press(agent.locator('.code[data-lang=ts] [data-fold]'));
+  assert.equal(await agent.locator('.code[data-lang=ts][data-folded]').count(), 0, 'Show all opens it');
+  await shot('14-code-open');
+  await page.locator('[data-testid=ai-thread]').evaluate((el) => (el.scrollTop = 0));
+  await shot('15-code-user');
+  await noSideways('part 3');
 }
 
 if (PART === 'debug') {

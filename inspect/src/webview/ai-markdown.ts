@@ -1,3 +1,4 @@
+import { FOLD_LINES, langOf } from './code-lang';
 import { FileKind, fileKindOf } from '../file-kind';
 import { fileChip } from './file-chip';
 import { CHAT_LINK, linkChip, refChip } from './chat-links';
@@ -173,7 +174,25 @@ const table = (lines: string[]): string => {
   return `<div class="table-wrap"><table><thead>${row('th', head)}</thead><tbody>${rows.map((line) => row('td', line)).join('')}</tbody></table></div>`;
 };
 
-const code = (lines: string[]): string => `<div class="code"><button type="button" class="copy" data-copy>Copy</button><pre><code>${escaped(lines.join('\n'))}</code></pre></div>`;
+const code = (lines: string[], fenceInfo: string, closed: boolean): string => {
+  const lang = langOf(fenceInfo);
+  const attributes = [lang ? ` data-lang="${lang}"` : '', closed ? '' : ' data-open', lines.length > FOLD_LINES ? ' data-folded' : ''].join('');
+  const name = lang ? `<span class="lang">${lang}</span>` : '';
+  const unfold = lines.length > FOLD_LINES ? `<button type="button" class="fold" data-fold>Show all ${lines.length} lines</button>` : '';
+
+  return `<div class="code"${attributes}>${name}<button type="button" class="copy" data-copy>Copy</button><pre><code>${escaped(lines.join('\n'))}</code></pre>${unfold}</div>`;
+};
+
+const fenced = (lines: string[], at: number): { html: string; next: number } => {
+  const body: string[] = [];
+  let next = at + 1;
+  while (next < lines.length && !FENCE_OPEN.test(lines[next])) {
+    body.push(lines[next++]);
+  }
+  const closed = next < lines.length;
+
+  return { html: code(body, lines[at].replace(FENCE_OPEN, ''), closed), next: next + 1 };
+};
 
 const startsBlock = (lines: string[], at: number): boolean => {
   const line = lines[at];
@@ -200,13 +219,9 @@ const blocks = (lines: string[]): string => {
     if (!line.trim()) {
       at++;
     } else if (FENCE_OPEN.test(line)) {
-      const body: string[] = [];
-      at++;
-      while (at < lines.length && !FENCE_OPEN.test(lines[at])) {
-        body.push(lines[at++]);
-      }
-      at++;
-      out.push(code(body));
+      const block = fenced(lines, at);
+      out.push(block.html);
+      at = block.next;
     } else if (HEADING.test(line)) {
       const [, marks, text] = line.match(HEADING)!;
       const level = Math.min(marks.length + HEADING_SHIFT, MAX_HEADING);
@@ -307,10 +322,36 @@ const userProse = (text: string): string => {
   return refsProsed(spaced, slot).replace(CODE_SLOT, (_, at: string) => slots[Number(at)]);
 };
 
+const userBlocks = (text: string): string => {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let prose: string[] = [];
+  let at = 0;
+  const flush = () => {
+    if (prose.length) {
+      out.push(userProse(prose.join('\n')));
+    }
+    prose = [];
+  };
+  while (at < lines.length) {
+    if (!FENCE_OPEN.test(lines[at])) {
+      prose.push(lines[at++]);
+      continue;
+    }
+    flush();
+    const block = fenced(lines, at);
+    out.push(block.html);
+    at = block.next;
+  }
+  flush();
+
+  return out.join('');
+};
+
 export const userHtml = (text: string, known?: RefLookup): string => {
   refs = known;
   try {
-    return userProse(text);
+    return userBlocks(text);
   } finally {
     refs = undefined;
   }

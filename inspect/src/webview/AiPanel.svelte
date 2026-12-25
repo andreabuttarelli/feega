@@ -5,6 +5,7 @@
   import MenuRows from './MenuRows.svelte';
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { app as inApp, buyVia } from './app-mode';
+  import { codeBlocks } from './code-blocks';
   import { followBottom } from './follow-bottom';
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import VoiceRing from './VoiceRing.svelte';
@@ -203,22 +204,10 @@
     return reply === -1 ? task : reply;
   };
 
-  const COPIED_MS = 1200;
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
   const QUEUED_NEXT_STEP = 'Next';
   const QUEUED_NEXT_TURN = 'Next';
-
-  function copyCode(event: MouseEvent) {
-    const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
-    const source = button?.parentElement?.querySelector('code');
-    if (!button || !source) {
-      return;
-    }
-    void navigator.clipboard?.writeText(source.textContent ?? '');
-    button.textContent = 'Copied';
-    setTimeout(() => (button.textContent = 'Copy'), COPIED_MS);
-  }
 
   function openChip(event: MouseEvent) {
     const chip = (event.target as Element).closest<HTMLElement>('.file-chip');
@@ -240,7 +229,6 @@
     openChip(event);
     openLinkChip(event);
     openRefChip(event);
-    copyCode(event);
   }
 
   const REFS_QUIET_MS = 500;
@@ -981,7 +969,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth>
+  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth use:codeBlocks>
     {@render home?.head()}
     {#if choosing || greeting || home?.quiet || home?.settling || (!current && !ai.agentsHeard)}
     {:else if !current}
@@ -2269,30 +2257,6 @@
     color: var(--ui-text-2);
     font-weight: 500;
     white-space: nowrap;
-  }
-
-  .agent :global(.code) {
-    position: relative;
-  }
-
-  .agent :global(.copy) {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    padding: 1px 6px;
-    border: 0;
-    border-radius: var(--ui-radius-xs);
-    background: var(--ui-input-hover);
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-    opacity: 0;
-  }
-
-  .agent :global(.code:hover .copy),
-  .agent :global(.copy:focus-visible) {
-    opacity: 1;
   }
 
   .agent :global(pre) {

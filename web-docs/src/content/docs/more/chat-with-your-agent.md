@@ -111,6 +111,10 @@ Click a chip for a card with the title, state, author and changed files. **Open 
 
 Branches, worktrees and commits come from local git. Pull request and issue numbers need the `gh` command signed in, and stay plain text without it.
 
+## Code blocks
+
+Fenced code in the chat, from the agent and from you, shows its language next to the **Copy** button. HTML, Svelte, CSS, JavaScript, TypeScript, JSON and shell are coloured. Blocks longer than 12 lines fold, and **Show all** opens them. Copy always takes the whole block. A block still streaming stays plain until its fence closes.
+
 ## What the agent can do
 
 - Replies stream in as the agent writes them, with its plan and tool calls.
