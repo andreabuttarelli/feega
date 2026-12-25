@@ -449,7 +449,15 @@ export function converse(port: ConversePort) {
     [VoiceTalkAction.InstallModel]: installModel
   };
 
+  function close() {
+    const slot = warmed;
+    warmed = null;
+    slot?.cancelExpiry();
+    slot?.helper.stop();
+  }
+
   return {
-    act: async (action: VoiceTalkAction) => ACTIONS[action]()
+    act: async (action: VoiceTalkAction) => ACTIONS[action](),
+    close
   };
 }

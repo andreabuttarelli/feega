@@ -3509,6 +3509,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       void settingsNow.then((guard) => guard?.dispose());
       stopAccountWatch?.();
       void conversation.act(VoiceTalkAction.Cancel);
+      conversation.close();
       remoteWatching.stop();
       forgetOauth();
       close();
