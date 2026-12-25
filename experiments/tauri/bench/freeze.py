@@ -14,6 +14,7 @@ MODES = {
     'move': [f'move {880 + i * 12} {420 + i * 4}' for i in range(20)],
     'wheel': ['move 1000 480', 'wheel 1000 480 0 1', *['wheel 1000 480 -30 2' for _ in range(20)], 'wheel 1000 480 0 4'],
     'click': ['click 1000 480'],
+    'long': [step for turn in range(40) for step in ([f'move {900 + turn * 8} {400 + turn * 3}', 'wheel 1000 480 0 1'] + ['wheel 1000 480 -20 2'] * 8 + ['wheel 1000 480 0 4'] + ([f'click 1000 {440 + turn}'] if turn % 8 == 0 else []))],
 }
 SEND = """
 const text = encodeURIComponent(JSON.stringify(found));
@@ -40,7 +41,7 @@ class Window:
     def native(self, steps):
         self.turn += 1
         (self.work / 'scene.js').write_text('//input\n' + '\n'.join(steps) + '\n' * self.turn)
-        time.sleep(0.6 + 0.04 * len(steps))
+        time.sleep(0.6 + 0.07 * len(steps))
 
     def ask(self, code, limit=30):
         self.turn += 1
@@ -60,7 +61,7 @@ class Window:
         return self.ask('return { got: window.__got, focus: document.activeElement?.tagName };')
 
     def controls(self):
-        return {name: self.press(selector) for name, selector in {'composer': '.chat-shell textarea', 'plus': '[data-testid="tab-plus"]', 'pill': '[data-testid="action-pill"] button:nth-of-type(6)'}.items()}
+        return {name: self.press(selector) for name, selector in {'composer': '.chat-shell textarea', 'plus': '[data-testid="tab-plus"]', 'pill': '[data-testid="pill-more"]'}.items()}
 
     def web(self):
         return next(pid for pid, name in m.tree(self.app).items() if 'WebContent' in name)
