@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Frame } from '@playwright/test';
 import type { AgentSession, OpenAgent } from '../src/host/ai/agent-session.ts';
+import { ToView } from '../src/messages.ts';
 import { seedTeam } from '../src/host/agent-files.ts';
 import { DARK, openPanel } from './harness.mts';
 
@@ -30,6 +31,9 @@ await page.setViewportSize({ width: 1440, height: 900 });
 
 const at = (id: string) => page.locator(`[data-testid="${id}"]`);
 const failed: string[] = [];
+const DOWNLOAD = '#site-links a';
+const GROWN = `document.querySelector('.lead').style.paddingBottom = '90px'`;
+const SHRUNK = `document.querySelector('.lead').style.paddingBottom = ''`;
 
 function check(label: string, ok: boolean, seen?: unknown) {
   console.log(ok ? 'PASS' : 'FAIL', label, seen === undefined ? '' : JSON.stringify(seen));
@@ -105,6 +109,43 @@ async function outlined(selector: string) {
   return { on: marks.some((mark) => spread(mark, box) <= OFF_BY_PX), inPage, box: box.map(Math.round), marks: marks.map((mark) => mark.map(Math.round)) };
 }
 
+let problem = '';
+
+async function badgeOff() {
+  const frame = await pageFrame();
+  const el = await frame.locator(DOWNLOAD).first().evaluate((one) => {
+    const { x, y, width, height } = one.getBoundingClientRect();
+
+    return [x, y, width, height];
+  });
+  const inPage = (await at('check-outline').locator('.box[data-in-page]').count()) > 0;
+  const holder = await (await frame.frameElement()).evaluate((one) => {
+    const { x, y, width } = one.getBoundingClientRect();
+
+    return { x, y, zoom: width / (one as HTMLElement).offsetWidth, card: one.closest('[data-key]')!.getAttribute('data-key') };
+  });
+  const drawn = inPage
+    ? await frame.evaluate(() => [...document.querySelectorAll('[data-feega-mark]')].filter((one) => getComputedStyle(one).display !== 'none').map((one) => one.getBoundingClientRect()).map((m) => ({ text: '', box: [m.x, m.y, m.width, m.height] })))
+    : (await page.locator(`[data-testid=check-markers] [data-key="${holder.card}"] [data-testid=check-outline]`).evaluateAll((els) => els.map((one) => ({ text: one.querySelector('.dot')!.getAttribute('aria-label')!.replace(/^Problem \d+: /, ''), m: one.getBoundingClientRect() })).map(({ text, m }) => ({ text, box: [m.x, m.y, m.width, m.height] })))).map(({ text, box: [x, y, w, h] }) => ({ text, box: [(x - holder.x) / holder.zoom, (y - holder.y) / holder.zoom, w / holder.zoom, h / holder.zoom] }));
+  const near = drawn.map(({ text, box }) => ({ text, off: spread(box, el) })).filter(({ text }) => !problem || inPage || text === problem).sort((one, other) => one.off - other.off)[0];
+  problem ||= near?.text ?? '';
+
+  return near ? Math.round(near.off * 10) / 10 : Infinity;
+}
+
+async function follows(label: string, read: () => Promise<number>, waitMs = 1500) {
+  const seen: number[] = [];
+  const from = Date.now();
+  let settled = -1;
+  while (Date.now() - from < waitMs) {
+    const now = await read();
+    settled = now <= OFF_BY_PX ? (settled < 0 ? Date.now() - from : settled) : -1;
+    seen.push(now);
+    await page.waitForTimeout(100);
+  }
+  check(label, settled >= 0, { settledMs: settled, waitedMs: waitMs, worst: Math.max(...seen.filter(Number.isFinite)), hidden: seen.filter((one) => !Number.isFinite(one)).length, reads: seen.length, last: seen.at(-1) });
+}
+
 const multi = async () => ((await at('multi-selection').count()) ? at('multi-selection').locator('strong').innerText() : null);
 
 async function expect(label: string, wanted: { count: number; on: string[]; panel: string | null }) {
@@ -125,6 +166,84 @@ if (process.env.PAGE_SINGLE) {
   await page.waitForTimeout(4000);
 }
 await shot('0-ready');
+
+if (process.env.MARKS) {
+  await at('check-outline').first().waitFor();
+  await page.waitForTimeout(6000);
+  const badge = badgeOff;
+  const waitMs = Number(process.env.WAIT_MS ?? 1500);
+  await follows('the badge starts on Download', badge);
+  await (await pageFrame()).evaluate(GROWN);
+  await follows('the badge follows a page that grows by itself', badge, waitMs);
+  await shot('7-marks-grown');
+  await page.mouse.move(1000, 500);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 60);
+  await page.keyboard.up('Control');
+  await follows('the badge is on Download after a zoom', badge);
+  await page.mouse.wheel(0, 80);
+  await follows('the badge is on Download after a pan', badge);
+  await panel.reply({ kind: ToView.AgentPoint, point: { agent: 'lead', route: '/', selector: DOWNLOAD, label: 'reading' } } as never);
+  await at('agent-cursor').first().waitFor();
+  await page.waitForTimeout(1500);
+  const cursorOff = async () => {
+    const tip = await at('agent-cursor').first().evaluate((one) => ({ x: one.getBoundingClientRect().x, y: one.getBoundingClientRect().y }));
+    const holder = await (await (await pageFrame()).frameElement()).evaluate((one) => ({ y: one.getBoundingClientRect().y, zoom: one.getBoundingClientRect().width / (one as HTMLElement).offsetWidth }));
+    const middle = await (await pageFrame()).locator(DOWNLOAD).first().evaluate((one) => one.getBoundingClientRect().y + one.getBoundingClientRect().height / 2);
+
+    return Math.round(((tip.y - holder.y) / holder.zoom - middle) * 10) / 10;
+  };
+  const resting = await cursorOff();
+  await (await pageFrame()).evaluate(SHRUNK);
+  await follows('the badge comes back', badge, waitMs);
+  await follows('the agent cursor stays on Download', async () => Math.abs((await cursorOff()) - resting), waitMs);
+  await (await pageFrame()).evaluate('location.reload()');
+  await page.waitForTimeout(8000);
+  await follows('the badge is on Download after a reload', badge);
+  await (await pageFrame()).evaluate(GROWN);
+  await follows('the badge follows a reloaded page', badge, waitMs);
+  await click('#title');
+  const size = page.locator('[data-row="font-size"] input').first();
+  await size.fill('110');
+  await size.press('Enter');
+  await follows('the badge follows a bigger title', badge, Math.max(waitMs, 4000));
+  await shot('8-marks-title');
+  await panel.close();
+  assert.deepEqual(failed, []);
+  process.exit(0);
+}
+
+if (process.env.LAYERS) {
+  const rowOf = async (selector: string) => page.locator(`[data-layer="${await (await pageFrame()).locator(selector).first().getAttribute('data-feega-src')}"]`).first();
+  const pickRow = async (selector: string, modifiers: ('Shift' | 'Meta')[] = []) => {
+    await (await rowOf(selector)).click({ position: { x: 60, y: 10 }, modifiers });
+    await page.waitForTimeout(1800);
+  };
+  const lit = () => page.locator('[data-layer][aria-selected=true]').count();
+  await click('#title');
+  if ((await page.locator('[data-layer]').count()) === 0) {
+    await page.keyboard.press('Meta+Shift+Backslash');
+    await page.locator('[data-layer]').first().waitFor();
+  }
+  await pickRow('#title');
+  await expect('a layer selects one', { count: 1, on: ['#title'], panel: null });
+  await pickRow('#cta', ['Meta']);
+  await expect('cmd click in Layers adds the button', { count: 2, on: ['#title', '#cta'], panel: '2 elements selected' });
+  check('two rows are lit', (await lit()) === 2, await lit());
+  await shot('9-layers-cmd');
+  await pickRow('#cta', ['Meta']);
+  await expect('cmd click again takes it off', { count: 1, on: ['#title'], panel: null });
+  await pickRow('#cta', ['Shift']);
+  await expect('shift click in Layers takes the range', { count: 3, on: ['#title', '.lead', '#cta'], panel: '3 elements selected' });
+  await shot('10-layers-shift');
+  await click('#docs', true);
+  await expect('shift click in the canvas adds to the range', { count: 4, on: ['#title', '.lead', '#cta', '#docs'], panel: '4 elements selected' });
+  await pickRow('.lead');
+  await expect('a plain layer click leaves one', { count: 1, on: ['.lead'], panel: null });
+  await panel.close();
+  assert.deepEqual(failed, []);
+  process.exit(0);
+}
 
 await click('#title');
 await expect('click selects the title', { count: 1, on: ['#title'], panel: null });

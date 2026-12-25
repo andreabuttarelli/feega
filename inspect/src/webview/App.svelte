@@ -40,7 +40,7 @@
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
   import { Company } from './flow-picks';
-  import { rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, selectionFrom, siblingsOf, toggle, visibleRows, type Selection } from './selection';
+  import { keepAnchor, rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, selectionFrom, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onLinkState, onWrite, request, toHost } from './host';
@@ -665,7 +665,7 @@ import { canvasSurface } from './canvas-surface';
 
     return card?.querySelector('iframe') ?? null;
   };
-  let flowsCanvas = $state<{ pickSource: (source: Source) => Promise<void>; shotWorld: () => ShotWorld; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> }>();
+  let flowsCanvas = $state<{ pickSource: (source: Source) => Promise<void>; pickAll: (all: Pick[]) => void; shotWorld: () => ShotWorld; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> }>();
   let canvasFlash = $state<CanvasFlash | null>(null);
   const canvasFrames = () => (shown === ViewKind.PagesCanvas ? [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')] : []);
   const pagedRoute = () => flowsPages.find((page) => page.route === shownRoute)?.route ?? pageBarOf(listedPages, shownRoute)?.row.route ?? null;
@@ -818,7 +818,18 @@ import { canvasSurface } from './canvas-surface';
     panY = y;
   }
 
+  async function selectInCanvas(next: Selection) {
+    const found = (await Promise.all(next.refs.map((ref) => bridge.again(ref.source, ref.instance)))).filter((pick): pick is Pick => pick !== null);
+    selection = next;
+    picked = found.at(-1) ?? null;
+    flowsCanvas?.pickAll(found);
+  }
+
   async function applySelection(next: Selection) {
+    if (flowsCanvas && shown === ViewKind.PagesCanvas) {
+      await selectInCanvas(next);
+      return;
+    }
     selection = next;
     tab = next.refs.length > 0 ? Tab.Properties : tab;
     const head = primary(next);
@@ -6695,8 +6706,9 @@ import { canvasSurface } from './canvas-surface';
   function pickedInCanvas(pick: Pick | null, card: string | null, all: Pick[]) {
     card && card !== pickedCard && (reach = homeReach(shell));
     pickedCard = card ?? pickedCard;
+    const was = selection;
     setSingle(pick);
-    selection = selectionFrom(all.map((one) => refOf(one.source, one.instanceIndex)));
+    selection = keepAnchor(selectionFrom(all.map((one) => refOf(one.source, one.instanceIndex))), was);
   }
 
   function editInCanvas(at: { x: number; y: number }) {

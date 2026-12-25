@@ -511,6 +511,11 @@
     found && card && picks.adopt([{ card, pick: found }]);
   }
 
+  export function pickAll(all: Pick[]) {
+    const card = picks.list[0]?.card ?? (focus === null ? cardFrames[0]?.key : focusKey());
+    card && picks.adopt(all.map((pick) => ({ card, pick })));
+  }
+
   export function locate(selector: string) {
     return shell?.locate(selector) ?? Promise.resolve(null);
   }
