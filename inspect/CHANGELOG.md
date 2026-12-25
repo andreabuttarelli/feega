@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.1
+
+### Chat
+- Your first message now makes the change, instead of only talking about it
+- A new request no longer runs the changes of a proposal that is still waiting
+- Agents work in the real folder of a linked project
+- The agent knows the right size and scope of the element you selected, and measures it again after a file changes
+- An element you pick again is sent again
+
+### Editing
+- Images and other tags with no closing slash can be deleted, and comments no longer confuse a delete
+- Styles load from a package.json that starts with a BOM or has a broken line
+
+### Windows
+- Worktree paths with Windows separators match
+- Shared paths work when the drive letter case differs
+
+### Thanks
+- @efekamak fixed deletes, package.json and the Windows paths
+
 ## 0.10.0
 
 ### Import
