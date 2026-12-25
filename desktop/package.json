@@ -15,7 +15,7 @@
     "dist": "node build.mjs && electron-builder --config electron-builder.config.cjs --publish never"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0"
   },

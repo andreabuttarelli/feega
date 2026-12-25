@@ -2687,3 +2687,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A mark drawn from a check report stays where the element was
 **Signal:** on the canvas a problem badge or an agent cursor sits off its element after the page grows, and zoom and pan do not bring it back (2026-12-25). **Cause:** the box comes from one measurement, made when the check ran. **Move:** follow the element with `cardRects` (`card-rects.svelte.ts`), which uses the page's own tracker and hears again after a reload. Never draw from a box kept in a report.
+
+## Electron 42 and later no longer download the binary on install
+**Signal:** after `npm ci` in `desktop/`, a test that does `require('electron')` or `electron .` fails because `dist/Electron.app` is missing (2026-12-25). **Cause:** the package dropped its `postinstall`. **Move:** run `npx install-electron --no` once in `desktop/`; `electron-builder` downloads its own zip and is not affected.
