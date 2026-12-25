@@ -61,6 +61,7 @@
   import { cardBridge } from './card-bridge';
   import { Company, PickMode, askViewOf, isElement, picksWith, pointInCard, slotOf, worldRect } from './flow-picks';
   import { flowPicks } from './flow-picks.svelte';
+  import { cardRects } from './card-rects.svelte';
   import { layoutRecorded, recordedArrows } from './recorded-layout';
   import type { FlowMark, Results } from './flow-status';
   import { AgentProblemKind, type AgentFinding, type LoadedFlow } from '../host/flow-record';
@@ -771,7 +772,7 @@
       const iframe = selector ? swarmIframe(box.route, box.size) : null;
       const rect = iframe ? (await replayOnFrame(iframe, LOCATE_SELECTOR(selector!))).rect : undefined;
       if (rect) {
-        return { x: box.x + rect.x + rect.w / 2, y: box.y + rect.y + rect.h / 2, selector: selector! };
+        return { x: box.x + rect.x + rect.w / 2, y: box.y + rect.y + rect.h / 2, selector: selector!, card: box.key };
       }
     }
     const side = frames[0];
@@ -1261,7 +1262,23 @@
     }
   });
   const picks = flowPicks({ at: bridge.at, find: bridge.find, follow: bridge.follow });
-  bridge.onmoved(picks.moved);
+  const rects = cardRects(bridge.track);
+  bridge.onmoved((card, slot, rect) => {
+    picks.moved(card, slot, rect);
+    rects.moved(card, slot, rect);
+  });
+
+  const AGENT_MARKS = 'agent';
+  $effect(() => rects.follow(AGENT_MARKS, agentCursors.flatMap(({ id, on }) => (on ? [{ card: on.card, slot: id, target: { selector: on.selector } }] : []))));
+
+  const cursorsNow = $derived(
+    agentCursors.map((cursor) => {
+      const rect = cursor.on && rects.of(AGENT_MARKS, cursor.on.card, cursor.id);
+      const frame = rect && layout.frames.find((one) => one.key === cursor.on!.card);
+
+      return rect && frame ? { ...cursor, point: { x: frame.x + rect.x + rect.width / 2, y: frame.y + rect.y + rect.height / 2 + cursor.on!.lane } } : cursor;
+    })
+  );
   onDestroy(bridge.close);
 
   const pickedCard = $derived(cardFrames.find((f) => f.key === picks.list[0]?.card) ?? null);
@@ -1816,8 +1833,8 @@
     {#each layout.frames.filter(cards.needsSignIn) as f (f.key)}
       <CardNotice kind={NoticeKind.SignIn} box={f} text={f.variant ? f.variant.label : 'After login'} {onsignin} />
     {/each}
-    {#if warnings}<CheckMarkers frames={pageFrames} {fileOf} {onask} offsets={scrolledBy} {page} {gliding} />{/if}
-    <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed {page} />
+    {#if warnings}<CheckMarkers frames={pageFrames} {fileOf} {onask} offsets={scrolledBy} {rects} {page} {gliding} />{/if}
+    <AgentCursors cursors={cursorsNow} clock={spots.clock} zoomed {page} />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
       <PickBox look={PickLook.Picked} box={one.box} {page} id={`pick:${one.id}`} at={markAt(one.pick)} testid="pick-outline"><PickTags pick={one.pick} inside={underFrameLabel(one.box)} ask={askAgent !== null && pickBoxes.length === 1} room={page && pickedCard ? pickedCard.x + pickedCard.width - one.box.x : null} scale={tagScale(view.scale)} /></PickBox>
