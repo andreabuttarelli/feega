@@ -189,4 +189,17 @@ describe('the desk', () => {
   it('points the editor at the settings Electron uses, so a telemetry opt-out holds', () => {
     expect(hostEnv({}, { editorPort: 0, cloud: false }, data).FEEGA_SETTINGS_FILE).toBe(join(data, 'editor-settings.json'));
   });
+
+  it('shows why a project failed even with another open, with a way back', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'open', dir: blog });
+    await settled();
+    hosts[1].events.onExit('port is taken', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ why: 'port is taken', retry: 'project-2', back: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: LAUNCH });
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.Switch, key: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: 'project-1' });
+  });
 });

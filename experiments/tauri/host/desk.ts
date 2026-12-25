@@ -37,7 +37,7 @@ export type OrderOf =
   | { do: Order.State; label: string; state: DeskState }
   | { do: Order.Pick }
   | { do: Order.External; target: string }
-  | { do: Order.Launch; why: string; retry: string | null }
+  | { do: Order.Launch; why: string; retry: string | null; back: string | null }
   | { do: Order.Focus }
   | { do: Order.Say; why: string };
 
@@ -111,8 +111,8 @@ export function deskService({ store, platform, send, start, log = () => undefine
     tell();
   };
 
-  const launch = (why: string, retry: string | null = null) => {
-    send({ do: Order.Launch, why, retry });
+  const launch = (why: string, retry: string | null = null, back: string | null = null) => {
+    send({ do: Order.Launch, why, retry, back });
     show(LAUNCH);
   };
 
@@ -124,21 +124,24 @@ export function deskService({ store, platform, send, start, log = () => undefine
     project.loaded = false;
   };
 
-  const leave = (label: string, why: string, retry: string | null = null) => {
-    const next = projects.filter((project) => project.label !== label && project.loaded).at(-1);
+  const other = (label: string) => projects.filter((project) => project.label !== label && project.loaded).at(-1);
+
+  const leave = (label: string, why: string) => {
+    const next = other(label);
     if (next) {
       wanted = next.label;
       show(next.label);
       return;
     }
-    launch(why, retry);
+    launch(why);
   };
 
   const fail = (project: Project, why: string) => {
     project.status = TabStatus.Failed;
     project.turn++;
-    if (current === project.label || (wanted === project.label && (current === null || current === LAUNCH))) {
-      leave(project.label, why, project.label);
+    if (current === project.label || wanted === project.label) {
+      wanted = null;
+      launch(why, project.label, other(project.label)?.label ?? null);
     }
     drop(project);
     void project.stop();
