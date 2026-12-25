@@ -1,6 +1,6 @@
 export type AskAction = { label: string; run: () => void };
 
-export type Ask = { id: string; text: string; actions: AskAction[]; dismiss: AskAction };
+export type Ask = { id: string; text: string; actions: AskAction[]; dismiss: AskAction; onhold?: (held: boolean) => void };
 
 export const asks: { list: Ask[] } = $state({ list: [] });
 
