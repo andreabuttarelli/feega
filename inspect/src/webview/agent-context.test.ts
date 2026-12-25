@@ -52,6 +52,18 @@ describe('element text', () => {
   });
 });
 
+describe('the measured size', () => {
+  const measured = { ...pick, rect: { x: 0, y: 0, width: 872.4, height: 101 }, styles: { 'font-size': '67.32px', 'font-weight': '500', 'line-height': '67.32px' } } as unknown as Pick;
+
+  it('tells the agent the size on screen, so it does not work it out from the code', () => {
+    expect(agentContexts([measured], view)).toContain('measured on screen: font-size 67.32px, font-weight 500, line-height 67.32px, box 872x101px');
+  });
+
+  it('gives it for every selected element', () => {
+    expect(agentContexts([measured, measured], view).match(/measured on screen/g)).toHaveLength(2);
+  });
+});
+
 describe('color scheme', () => {
   it('tells Claude the user previews the dark scheme', () => {
     expect(agentContexts([], { route: '/', width: 1280, scheme: 'dark' })).toContain('color scheme: dark');

@@ -22,10 +22,18 @@ const textLine = (pick: Pick): string | null => {
   return `text: "${text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX).trimEnd()}…` : text}"`;
 };
 
+const MEASURED = ['font-size', 'font-weight', 'line-height'];
+
+const measuredLine = ({ styles, rect }: Pick): string | null => {
+  const text = MEASURED.filter((prop) => styles?.[prop]).map((prop) => `${prop} ${styles[prop]}`);
+
+  return text.length ? `measured on screen: ${[...text, `box ${Math.round(rect.width)}x${Math.round(rect.height)}px`].join(', ')}` : null;
+};
+
 const present = (lines: (string | null)[]): string[] => lines.filter((line): line is string => line !== null);
 
 const elementLines = (pick: Pick): string[] =>
-  present([`source: ${place(pick.source)}`, `selector: ${selectorOf(pick)}`, textLine(pick), pick.component ? `component: ${place(pick.component)}` : null, pick.instances > 1 ? `instance: ${pick.instanceIndex + 1} of ${pick.instances}` : null]);
+  present([`source: ${place(pick.source)}`, `selector: ${selectorOf(pick)}`, textLine(pick), measuredLine(pick), pick.component ? `component: ${place(pick.component)}` : null, pick.instances > 1 ? `instance: ${pick.instanceIndex + 1} of ${pick.instances}` : null]);
 
 const viewLines = (view: AgentView): string[] =>
   present([`page: ${view.route}`, `preview: ${view.width}px`, view.breakpoint ? `breakpoint: ${view.breakpoint}` : null, view.theme ? `theme: ${view.theme}` : null, view.scheme ? `color scheme: ${view.scheme}` : null, view.state ? `state: ${view.state}` : null, view.focus ? `focused component: ${view.focus.name} (${place(view.focus.source)})` : null]);
