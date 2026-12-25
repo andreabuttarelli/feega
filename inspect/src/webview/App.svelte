@@ -254,6 +254,7 @@
   import BranchMenu from './BranchMenu.svelte';
   import { triggerOf } from './branch-view';
   import ChecksMenu from './ChecksMenu.svelte';
+  import ChangesSession from './ChangesSession.svelte';
   import BadgesToggle from './BadgesToggle.svelte';
   import FeegaMenu from './FeegaMenu.svelte';
   import { CLOUD_STARTING, envPageUrlOf, sandboxCloudOf } from './cloud-menu';
@@ -7481,6 +7482,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet changesGit()}
   {@render branchRow()}
   {#if cloudWork.work}<CloudSave />{:else}<GitCommit {changes} onai={openAgents} onscm={() => toHost({ kind: ToHost.SourceControl })} />{/if}
+  <ChangesSession {changes} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} ondiscardall={() => toHost({ kind: ToHost.Revert, id: null })} />
 {/snippet}
 
 {#snippet branchChip()}
