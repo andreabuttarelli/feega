@@ -1,9 +1,9 @@
 <script lang="ts">
   import { countLabelsOf, ArrowMark, headPath, navLabelsOf, scrollMarkPath, sourcesOf, type Arrow, type Rect } from './flows';
 
-  type Props = { lit?: Record<string, string[]>; arrows: Arrow[]; scale: number; active: Arrow | null; ring: Rect | null; quiet?: boolean; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
+  type Props = { lit?: Record<string, string[]>; arrows: Arrow[]; scale: number; active: Arrow | null; ring: Rect | null; quiet?: boolean; rings?: Rect[]; onhover: (arrow: Arrow | null) => void; ontoggle: (id: string) => void };
 
-  let { lit = {}, arrows, scale, active, ring, quiet = false, onhover, ontoggle }: Props = $props();
+  let { lit = {}, arrows, scale, active, ring, quiet = false, rings = [], onhover, ontoggle }: Props = $props();
   const navLabels = $derived(navLabelsOf(arrows));
   const countLabels = $derived(countLabelsOf(arrows));
   const byKey = (key: string | undefined) => arrows.find((arrow) => arrow.key === key) ?? null;
@@ -30,6 +30,11 @@
       <path class="head" d={headPath(arrow, scale)} />
       <path class="hit" data-testid="flow-hit" d={arrow.d} role="presentation" onmouseenter={() => onhover(arrow)} onmouseleave={() => onhover(null)} />
     </g>
+  {/each}
+
+  {#each rings as box (`${box.x},${box.y}`)}
+    <rect class="ring" data-testid="flow-ring" x={box.x} y={box.y} width={box.w} height={box.h} />
+    <circle class="dot anchored" data-testid="flow-dot" cx={box.x + box.w} cy={box.y + box.h / 2} />
   {/each}
 
   {#each sources as box (`${box.x},${box.y}`)}

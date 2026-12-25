@@ -24,6 +24,11 @@ const TITLE_SHARE = 2;
 export const FRAME_GAP = 24;
 export const HEADLESS_CARD_HEIGHT = 128;
 
+export enum CardDetail {
+  Brief = 'brief',
+  Full = 'full'
+}
+
 export type RecordedFork = { key: string; label: string; box: StepBox | null };
 
 export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null; findings: AgentFinding[]; headless: boolean; kind: StepKind; endpoint?: string; detail?: string };
@@ -190,3 +195,31 @@ export function recordedArrows(cards: RecordedCard[]): Arrow[] {
 
   return arrows;
 }
+
+const forkOrigin = (to: RecordedCard, cards: RecordedCard[]): Rect | null => {
+  const fork = cards.find((card) => card.key === to.fork?.key);
+
+  return fork ? sourceOf({ ...fork, box: to.fork!.box }) : null;
+};
+
+function onElement(arrow: Arrow, cards: RecordedCard[]): Arrow {
+  const to = cards.find((card) => card.key === arrow.target)!;
+  const named = { ...arrow, target: `step ${to.step}` };
+  const source = arrow.key === `${to.fork?.key}>${to.key}` ? forkOrigin(to, cards) : null;
+  if (!source) {
+    return named;
+  }
+  const from = { x: source.x + source.w / 2, y: source.y + source.h };
+
+  return { ...named, from, dot: from, source, anchored: true, d: `M ${from.x} ${from.y} V ${arrow.to.y} H ${arrow.to.x}`, links: [{ label: to.fork!.label, source }] };
+}
+
+export const elementArrows = (cards: RecordedCard[]): Arrow[] => recordedArrows(cards).map((arrow) => onElement(arrow, cards));
+
+export const endRings = (cards: RecordedCard[]): Rect[] =>
+  cards.flatMap((card) => {
+    const goesOn = cards.some((next) => next.flow === card.flow && next.index === card.index + 1);
+    const source = goesOn || card.scrolls ? null : sourceOf(card);
+
+    return source ? [source] : [];
+  });
