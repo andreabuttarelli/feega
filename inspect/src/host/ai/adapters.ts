@@ -5,7 +5,7 @@ import { ADAPTED, adapterHome, adapterOf, type AcpId } from './acp-agents';
 import type { Launch } from './agent-session';
 import { due, locked, newest, retained, type SdkState } from './sdk-update';
 import { atLeast } from './versions';
-import { badKey, pathDirs, findOwnCli, usableOwn, type OwnCli, type OwnCliSpec } from './own-cli';
+import { badKey, pathDirs, findOwnCli, primeOwnCli, usableOwn, type OwnCli, type OwnCliSpec } from './own-cli';
 
 export const NPM_MISSING = 'npm was not found. Install Node.js from nodejs.org, then retry.';
 export const OFFLINE = 'Could not reach npm. Check your connection, then retry.';
@@ -35,6 +35,10 @@ export type NodeRuntime = { command: string; env: Record<string, string> };
 export type AdapterDeps = { dir: string; node: NodeRuntime; npm: (args: string[]) => Promise<void>; own?: (spec: OwnCliSpec) => OwnCli | null; smoke?: (launch: Launch) => Promise<boolean>; published?: (pkg: string) => Promise<string[]>; bundledCli?: (pkg: string, version: string) => Promise<string | null>; now?: () => number; updates?: () => boolean };
 
 export const ownFromPath = (spec: OwnCliSpec): OwnCli | null => findOwnCli(spec, pathDirs(process.env.PATH));
+
+export const primeOwnClis = async (): Promise<void> => {
+  await Promise.all(ADAPTED.flatMap((id) => adapterOf(id)?.own ?? []).map((spec) => primeOwnCli(spec, pathDirs(process.env.PATH))));
+};
 
 export const explain = (code: number | string | null, stderr: string): string => {
   if (code === 'ENOENT') {

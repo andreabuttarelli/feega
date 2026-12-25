@@ -227,7 +227,7 @@ import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill
 import { install } from './dev-server';
 import { terminalLine } from '../source-missing';
 import { SUPPORT_ITEMS } from '../support';
-import { adapters, npmBundledCli, npmVersions, runNpm } from './ai/adapters';
+import { adapters, npmBundledCli, npmVersions, primeOwnClis, runNpm } from './ai/adapters';
 import { smokeTest } from './ai/adapter-smoke';
 import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
 import { importHost } from './import-chat/import-host';
@@ -739,6 +739,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat || bootLayout() === LayoutChoice.Chat;
   const titlesOfTurns = turnTitles();
   const recentWords: string[] = [];
+  if (!platform.ai?.adapters) {
+    void primeOwnClis();
+  }
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
