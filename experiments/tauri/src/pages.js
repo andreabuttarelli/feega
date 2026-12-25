@@ -152,7 +152,7 @@
       [data-testid=canvas-frame]:has(> iframe.shown[name^="${PREFIX}"]) { background: transparent !important; }
       [data-testid=canvas-frame]:has(> iframe.shown[name^="${PREFIX}"]) > :is(.shot, .card) { visibility: hidden !important; }
       [data-zooming] .world > .frame { box-shadow: none !important; }
-      [data-zooming] .world > .frame ~ *, [data-zooming] .world > .frame ~ * * { visibility: hidden !important; }
+      [data-zooming] .world > .frame ~ :not([data-testid=canvas-frame]), [data-zooming] .world > .frame ~ :not([data-testid=canvas-frame]) * { visibility: hidden !important; }
     `;
     document.head.append(sheet);
     new MutationObserver(changed).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
