@@ -1281,6 +1281,7 @@ import { canvasSurface } from './canvas-surface';
   const outline = $derived(outlineOf(layers));
   let probed = $state<Record<string, Probe>>({});
 
+  const PROBE_QUIET_MS = 150;
   const probeItems = outlineProbes({
     ask: (item) => probe(sourceText(item.source), 1),
     take: (found) => found.filter(([item, now]) => !sameContent(probed[outlineKey(item)], now)).forEach(([item, now]) => (probed[outlineKey(item)] = now))
@@ -1290,7 +1291,16 @@ import { canvasSurface } from './canvas-surface';
     const items = outline;
     const project = [filesChanged, changes, route, localeInfo];
 
-    return bridged && role !== Role.Client ? probeItems(items, project) : undefined;
+    if (!bridged || role === Role.Client) {
+      return;
+    }
+    let stop: (() => void) | undefined;
+    const timer = setTimeout(() => (stop = probeItems(items, project)), PROBE_QUIET_MS);
+
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
   });
   const CLIENT_CAN_EDIT = 'Your client can now edit this in the CMS';
   const WRITING_SLOT = 'writing';
