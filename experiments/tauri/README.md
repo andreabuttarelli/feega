@@ -36,3 +36,11 @@ for the bench only and must not reach a real app.
 
 Work on this shell goes to `redesign-tauri`. Editor fixes go to
 `redesign-chat-first`, then get merged here.
+
+## Screen rate and zoom
+
+- macOS: WebKit caps pages at 60 frames a second. `follow_screen_rate` turns that cap off, so a
+  120 Hz screen gets 120. It uses a private WebKit setting and does nothing where it is missing.
+- Windows (not tested): WebView2 is Chromium, so it needs what Electron has: the browser argument
+  `--deadline-to-synchronize-surfaces=0` and `stretchesPages: true` on `window.feegaDesktop`.
+- Linux (not tested): WebKitGTK gets the label change only.

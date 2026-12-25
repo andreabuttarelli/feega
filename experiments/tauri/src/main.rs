@@ -9,12 +9,13 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
-use objc2_foundation::{NSPoint, NSRect};
+use objc2::{class, msg_send, sel};
+use objc2_foundation::{NSPoint, NSRect, NSString};
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const READY: &str = "editor ready on ";
+const SCREEN_CAP: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
 const BLANK: &str = "about:blank";
 const PROBE_PREFIX: &str = "probe:";
 const INPUT: &str = "//input\n";
@@ -67,6 +68,25 @@ fn start_host(data: &PathBuf) -> Child {
 fn editor_url(line: &str) -> Option<Url> {
     let rest = line.split_once(READY)?.1;
     Url::parse(rest.split_whitespace().next()?).ok()
+}
+
+unsafe fn follow_screen_rate(web: *mut AnyObject) {
+    let known: bool = msg_send![class!(WKPreferences), respondsToSelector: sel!(_features)];
+    if !known {
+        return;
+    }
+    let settings: *mut AnyObject = msg_send![web, configuration];
+    let preferences: *mut AnyObject = msg_send![settings, preferences];
+    let features: *mut AnyObject = msg_send![class!(WKPreferences), _features];
+    let count: usize = msg_send![features, count];
+    for at in 0..count {
+        let feature: *mut AnyObject = msg_send![features, objectAtIndex: at];
+        let key: &NSString = msg_send![feature, key];
+        if key.to_string() == SCREEN_CAP {
+            let _: () = msg_send![preferences, _setEnabled: false, forFeature: feature];
+            return;
+        }
+    }
 }
 
 fn native(window: &WebviewWindow, step: &str) {
@@ -168,6 +188,7 @@ fn main() {
             window.with_webview(|view| unsafe {
                 let web: *mut AnyObject = view.inner().cast();
                 let _: () = msg_send![web, _setWindowOcclusionDetectionEnabled: false];
+                follow_screen_rate(web);
             })?;
             follow_scenes(window.clone());
 
