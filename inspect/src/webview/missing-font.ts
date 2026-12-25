@@ -1,5 +1,5 @@
 import type { MissingFont } from '../messages';
-import { GOOGLE_FONTS } from './fonts';
+import type { GoogleFont } from './fonts';
 
 export enum FontAction {
   LoadFromGoogle = 'load-from-google',
@@ -15,7 +15,7 @@ export function missingIn(stack: string, missing: MissingFont[]): MissingFont | 
 
 export const noticeText = (m: MissingFont) => `${m.family} isn't installed or loaded. Text falls back to ${m.fallback}.`;
 
-export function offeredAction(m: MissingFont): FontAction {
-  const onGoogle = GOOGLE_FONTS.some((f) => f.family.toLowerCase() === m.family.toLowerCase());
+export function offeredAction(m: MissingFont, catalogue: GoogleFont[]): FontAction {
+  const onGoogle = catalogue.some((f) => f.family.toLowerCase() === m.family.toLowerCase());
   return onGoogle && !m.declared ? FontAction.LoadFromGoogle : FontAction.ReplaceOnly;
 }
