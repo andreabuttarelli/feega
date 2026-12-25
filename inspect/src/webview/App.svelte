@@ -212,7 +212,7 @@
   import { RoomPlan, rightIdle, rightToggled, rightYields, roomPlan } from './canvas-room';
   import { viewContext } from './view-context';
   import { viewFacts } from './view-facts.svelte';
-  import { Centre, Door, boardUpAt, placeAfter, savedPlace, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+  import { Centre, Door, boardUpAt, placeAfter, savedPlace, EDITOR_OF, EditorMode, FRAMELESS_IN_CHAT, LeftPanel, MODES, RightPanel, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { AskTarget, BOARD_ITEMS, BottomItem, PAGE_VIEW_ITEMS, askTargetOf, bottomItemsOf, staysBeside } from './bottom-bar';
   import BoardTools from './BoardTools.svelte';
@@ -623,6 +623,7 @@ import { canvasSurface } from './canvas-surface';
 
   let url = $state('');
   let previewGeneration = $state(0);
+  let frameGeneration = $state<number | null>(null);
   let pendingGo: string | null = null;
   let liveWaiters: (() => void)[] = [];
   let route = $state('/');
@@ -4058,6 +4059,7 @@ import { canvasSurface } from './canvas-surface';
 
   function mountLive(node: HTMLIFrameElement) {
     untrack(() => {
+      frameGeneration = previewGeneration;
       bridged = false;
       pageLoaded = false;
       node.src = pageUrlOf(speak(pendingGo ?? route), url);
@@ -4083,7 +4085,7 @@ import { canvasSurface } from './canvas-surface';
     if (path === null || !url) {
       return;
     }
-    if (canvasShown !== null) {
+    if (canvasShown !== null || !frameUp) {
       goOnCanvas(path, arrival);
       return;
     }
@@ -6373,6 +6375,15 @@ import { canvasSurface } from './canvas-surface';
     if (!focus || focusUp) {
       return;
     }
+    if (liveFrame && bridged) {
+      focusFrom = sideTab === SideTab.Page ? null : workTab;
+      rootPick = RootPick.Entering;
+      holdFocusTab();
+      setSingle(null);
+      showView(ViewKind.Focus);
+      bridge.focus(focus.source, true, focus.index, focus.alone);
+      return;
+    }
     const from = focusFrom;
     const edited = mount ? Object.fromEntries(mount.touched.map((name) => [name, mount!.values[name]])) : undefined;
     enterFocus({ ...$state.snapshot(focus), props: $state.snapshot(edited) });
@@ -6465,6 +6476,17 @@ import { canvasSurface } from './canvas-surface';
   const bare = $derived(chromeOf(shown) === Chrome.Bare);
   const slim = $derived(row.topBar === TopBar.Git || (bare && shown !== ViewKind.PagesCanvas));
   const beside = $derived(besideOf(shown));
+  const canvasUp = $derived(shown === ViewKind.PagesCanvas && !boardUp && active !== SwitchMode.Boards);
+  let heldFocus = $state<string | null>(null);
+  let heldProject = '';
+  $effect.pre(() => {
+    const kept = heldProject === project ? untrack(() => heldFocus) : null;
+    heldProject = project;
+    heldFocus = canvasUp && pageFocus !== null ? pageFocus : kept;
+  });
+  const canvasStowed = $derived(chatLayout && heldFocus !== null && (!canvasUp || sideTab !== SideTab.Page));
+  const focusKept = $derived(chatLayout && focus !== null && frameGeneration === previewGeneration);
+  const frameUp = $derived(focusKept || (!bare && !(canvasStowed && FRAMELESS_IN_CHAT.has(active))));
   const viewTabs = $derived(tabsOf({ focus: focus?.name ?? null, components: componentsOpen }, shown));
 
   const SHOW_VIEW: Record<ViewKind, () => void> = {
@@ -7532,12 +7554,13 @@ import { canvasSurface } from './canvas-surface';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if boardUp}{#key `${boards.open}|${boards.tick}`}<BoardCanvas {phone} pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{:else if shown === ViewKind.PagesCanvas && url && !phoneFlowsOn}{#key project}<AreaBoundary><PagesCanvas {speak} onwantedit={() => chooseTool(Mode.Design)} bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} company={several ? Company.Others : Company.Alone} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} {activePin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} /></AreaBoundary>{/key}{/if}
+    {#if boardUp}{#key `${boards.open}|${boards.tick}`}<BoardCanvas {phone} pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{/if}
+    {#if (canvasUp || canvasStowed) && url && !phoneFlowsOn}<div class="canvas-hold" class:stowed={canvasStowed} inert={canvasStowed}>{#key project}<AreaBoundary><PagesCanvas {speak} stowed={canvasStowed} onwantedit={() => chooseTool(Mode.Design)} bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={canvasStowed ? heldFocus : pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} company={several ? Company.Others : Company.Alone} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} {activePin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} /></AreaBoundary>{/key}</div>{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
     {#if shown === ViewKind.PagesCanvas}{@render structureMenu()}{@render addMenuView()}{/if}
-    {#if shown !== ViewKind.PagesCanvas && url}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
+    {#if shown !== ViewKind.PagesCanvas && url && !canvasStowed}<SiteChecks pages={probePagesOf(flowsPages)} base={url} changed={filesChanged} moving={false} current={route} />{/if}
     {#if shown === ViewKind.ComponentsCanvas && url}<ComponentsCanvas rows={projectComponents} props={componentProps} base={url} onopen={openFromComponentsCanvas} onclose={() => showView(ViewKind.Editor)} changed={filesChanged} generation={previewGeneration} />{/if}
 
     {#if nativeLine}
@@ -7565,7 +7588,7 @@ import { canvasSurface } from './canvas-surface';
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
         <div class="screen">
         <div class="page" style={`left:${pageBox.left * fit.scale}px;top:${pageBox.top * fit.scale}px;width:${pageBox.width * fit.scale}px;height:${pageBox.height * fit.scale}px`}>
-        {#if url && !bare}<AppFrame generation={previewGeneration} bind:frame={liveFrame} mounted={mountLive} loaded={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`} />{/if}
+        {#if url && frameUp}<AppFrame generation={previewGeneration} bind:frame={liveFrame} mounted={mountLive} loaded={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`} />{/if}
         {#if mode === Mode.Design && bridged && shown !== ViewKind.PagesCanvas}<AgentCursors cursors={agentCursorsScaled} clock={spots.clock} />{/if}
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{loadingTextOf({ phase, server })}</span></div>{/if}
@@ -8484,6 +8507,15 @@ import { canvasSurface } from './canvas-surface';
   main.flows:not(.paged) .tb-center,
   main.flows:not(.paged) .tb-right > :global(:not([data-testid='share-button']):not([data-testid='bar-toggle']):not([data-testid='more-toggle'])) {
     display: none;
+  }
+
+  .canvas-hold {
+    display: contents;
+  }
+
+  .canvas-hold.stowed,
+  .canvas-hold.stowed :global(iframe) {
+    visibility: hidden;
   }
 
   main.bare .backdrop {

@@ -256,11 +256,10 @@
   }
 
   .chat-page.hidden {
-    display: none;
+    visibility: hidden;
   }
 
   .chat-page.hidden.thumbing {
-    display: grid;
     position: fixed;
     inset: 0 auto auto -10000px;
     width: 640px;
