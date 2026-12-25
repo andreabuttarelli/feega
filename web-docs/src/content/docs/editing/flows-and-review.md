@@ -59,6 +59,12 @@ In the Pages list on the left, a page with problems carries a badge with its num
 
 When you save a page file, that page is marked changed and checked again. The mark stays until you open one of its problems.
 
+## Pages and states
+
+In the chat layout, Pages and states is one row per page and one column per state: normal, loading, empty, error and signed out. Feega reads the page, the files it imports and its server load. A cell shows a picture of the real state, or says `missing` when the page needs the state and nothing handles it. It stays blank when the page does not need it, such as loading on a page that loads nothing. `cannot be drawn` gives the reason, such as a state only the server decides, and `unknown` means Feega could not tell from the code. Only missing states are counted at the top.
+
+Click a cell for a large picture, how it was drawn and the source file and line. Ask Feego writes the request in the chat and does not send it. A picture is taken when its row is on screen, and again when a file of that page changes. SvelteKit and Next.js (app router) projects are read.
+
 ## Comments
 
 Comments need a shared session. They anchor to an element or to a page.
