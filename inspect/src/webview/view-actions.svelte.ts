@@ -1,5 +1,7 @@
 import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reached, type Seeing, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
+import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
+import { nameOf } from './artifact-view';
 import { SideTab } from './chat-layout';
 import { DataKind } from './data-mode';
 import { light } from './flow-light.svelte';
@@ -49,6 +51,7 @@ const KIND_TAB: Record<ShowKind, SideTab | null> = {
   [ShowKind.Flow]: SideTab.Map,
   [ShowKind.DesignSystem]: SideTab.DesignSystem,
   [ShowKind.Changes]: SideTab.Changes,
+  [ShowKind.Document]: SideTab.Document,
   [ShowKind.Compare]: null
 };
 const OWN_KIND: Partial<Record<ShowKind, DataKind>> = { [ShowKind.View]: DataKind.View, [ShowKind.Table]: DataKind.Table };
@@ -142,6 +145,9 @@ function entryOf(step: ShowStep): Entry | null {
   if (!step.kind || !target) {
     return null;
   }
+  if (step.kind === ShowKind.Document) {
+    return { key: target, label: nameOf(target) };
+  }
   const own = OWN_KIND[step.kind];
 
   return { key: own ? viewKey(own, target) : target, label: target };
@@ -184,6 +190,9 @@ async function run(step: ShowStep): Promise<StepResult> {
   }
   if (missing && !opens) {
     return no(action, 'give the kind to open');
+  }
+  if (missing && step.kind === ShowKind.Document && (!step.target || fileKindOf(step.target) !== FileKind.Markdown)) {
+    return no(action, 'give the path of a Markdown file in target');
   }
   if (missing && step.kind === ShowKind.Page && step.target && driver.known && !driver.known(step.target)) {
     return no(action, `no page ${step.target} in this project`);
@@ -270,6 +279,12 @@ export function goBack() {
   back.theme && back.theme !== now.theme && driver.theme(back.theme);
   back.language && back.language !== now.language && driver.language(back.language);
   back.camera?.();
+}
+
+export function openDocument(path: string): boolean {
+  void driver?.open(SideTab.Document, { key: path, label: nameOf(path) });
+
+  return driver !== null;
 }
 
 export const acceptOffer = () => {

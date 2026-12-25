@@ -21,6 +21,7 @@ export enum ShowKind {
   Flow = 'flow',
   DesignSystem = 'design-system',
   Changes = 'changes',
+  Document = 'document',
   Compare = 'compare'
 }
 
