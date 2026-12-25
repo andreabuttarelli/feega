@@ -19,7 +19,7 @@ const EACH_OPEN = /\{#each\b/g;
 const EACH_CLOSE = /\{\/each\}/g;
 const MAP_CALL = /\.map\(/g;
 
-const closedAlone = (text: string, name: string, openEnd: number) => text[openEnd - 1] === '/' || VOID.has(name.toLowerCase());
+const closedAlone = (text: string, name: string, openEnd: number) => text[openEnd - 1] === '/' || VOID.has(name);
 
 export const hiddenOut = (text: string) => text.replace(HIDDEN_BLOCK, (block) => block.replace(/[^\n]/g, ' '));
 

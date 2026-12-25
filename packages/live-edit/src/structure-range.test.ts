@@ -21,4 +21,18 @@ describe('structure ranges around comments and void tags', () => {
 
     expect(await deleted(page, 2, 3)).toBe('<div>\n</div>\n');
   });
+
+  it('deletes a React Link component whole', async () => {
+    const page = 'export default () => (\n  <nav>\n    <Link href="/">Home</Link>\n  </nav>\n);\n';
+    const out = await structure(read(page), { op: StructureOp.Delete, at: { file: 'a.tsx', line: 3, col: 5 } });
+
+    expect(out.ok && out.changes[0].after).toBe('export default () => (\n  <nav>\n  </nav>\n);\n');
+  });
+
+  it('deletes an element that contains a Link component whole', async () => {
+    const page = 'export default () => (\n  <nav>\n    <Link href="/">Home</Link>\n  </nav>\n);\n';
+    const out = await structure(read(page), { op: StructureOp.Delete, at: { file: 'a.tsx', line: 2, col: 3 } });
+
+    expect(out.ok && out.changes[0].after).toBe('export default () => (\n);\n');
+  });
 });
