@@ -59,4 +59,15 @@ Measured on a Mac with a real homepage open as desktop and phone, 12,754 and 15,
 
 WebKit draws the pages in the same process as the editor and draws them again at every zoom step. The picture itself is cheap to move, but taking it costs 33-221 ms, and hiding the pages and showing them again costs more than it saves. The runs with real pictures also slowed the live run after them, so their exact numbers are not reliable; the direction is.
 
-What is left to try is one native web view for each page, outside the editor's view.
+## One native web view for each page
+
+`native-canvas/` is a small Mac app that puts the same homepage, desktop and phone, in two `WKWebView`s and moves them with one layer transform. Pages run in their own processes, so they no longer slow the canvas.
+
+| Same homepage | Frames per second | Longest stop |
+|---|---|---|
+| Pan, two runs | 118-119 | 20 ms |
+| Zoom, two runs | 117-119 | 20 ms |
+
+The rate is that of the app's own display link, not of the screen. The pages are sharp again 250 ms after a zoom, through `_setOverrideDeviceScaleFactor:`, which is a private WebKit call. There is no selection, no panel and no click inside a page yet, and nothing was tried on Linux or Windows.
+
+Run it with `native-canvas/run.sh http://127.0.0.1:5173/`.
