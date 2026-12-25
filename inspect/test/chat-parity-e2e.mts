@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cookiesDb, FIXTURE_PASSWORD } from './fixtures/chrome-cookies/make.ts';
 import type { CloudComment } from '../src/host/cloud-api.ts';
 import type { CommentsCloud } from '../src/host/comments.ts';
 
@@ -53,11 +54,19 @@ const cloud: CommentsCloud = {
   }
 } as unknown as CommentsCloud;
 
+const home = mkdtempSync(join(tmpdir(), 'parity-user-'));
+const apps = mkdtempSync(join(tmpdir(), 'parity-apps-'));
+mkdirSync(join(apps, 'Google Chrome.app'));
+const profile = join(home, 'Library/Application Support/Google/Chrome/Default/Network');
+const cookies = join(profile, 'Cookies');
+mkdirSync(profile, { recursive: true });
+writeFileSync(cookies, await cookiesDb([{ host: 'localhost', name: 'session', value: 'first' }, { host: '127.0.0.1', name: 'session', value: 'first' }]));
+
 const { gitPanel } = await import('../src/host/git-panel.ts');
 const { gitBranches } = await import('../src/host/branches/git-branches.ts');
 const { branchHost } = await import('../src/host/branches/branch-host.ts');
 const { nodeGit } = await import('../src/host/node-git.ts');
-const { GitAfter, GitScope, GitState, ToHost, ToView } = await import('../src/messages.ts');
+const { GitAfter, GitScope, Browser, GitState, ToHost, ToView } = await import('../src/messages.ts');
 
 const PAGE = 'src/routes/+page.svelte';
 const run = nodeGit(root, process.env);
@@ -88,7 +97,7 @@ const trees = async (message: { kind: string }) => {
 };
 
 const { openPanel, DARK } = await import('./harness.mts');
-const panel = await openPanel(root, DARK, cloud, undefined, { trees });
+const panel = await openPanel(root, DARK, cloud, undefined, { trees, signIn: { home, appDirs: [apps], defaultBrowser: async () => Browser.Chrome, password: async () => FIXTURE_PASSWORD, openIn: () => undefined } });
 const { page } = panel;
 ready.resolve();
 page.setDefaultTimeout(STEP_MS);
@@ -213,6 +222,51 @@ await check('commit: the changes tab commits and switches branch', async () => {
   await at('worktree-indicator').click();
   await page.locator('[data-testid=switcher-row][data-branch="feat/other"]').click();
   assert.deepEqual(treeOpened, ['/tmp/other']);
+  await page.setViewportSize(WIDE);
+});
+
+const openLogo = async () => {
+  await at('logo-button').click();
+  await at('logo-menu').waitFor();
+};
+
+await check('signin: the logo menu signs in, syncs again and forgets', async () => {
+  await openLogo();
+  assert.match(await at('menu-app-sign-in').innerText(), /not signed in/);
+  await shot('signin-1-row');
+  await at('menu-app-sign-in').click();
+  await at('sign-in-skip').click();
+  await at('sign-in-dialog').waitFor({ state: 'detached' });
+
+  await openLogo();
+  await at('menu-app-sign-in').focus();
+  await page.keyboard.press('Enter');
+  await at('sign-in-dialog').waitFor();
+  await settle();
+  await shot('signin-2-again');
+  await at('sign-in-choice').click();
+  await at('sign-in-dialog').waitFor({ state: 'detached' });
+
+  await page.setViewportSize(SMALL);
+  await openLogo();
+  assert.match(await at('menu-app-sign-in').innerText(), /from Chrome/);
+  await at('menu-app-sign-in').click();
+  await at('sign-in-synced-check').waitFor();
+  await shot('signin-3-synced-1024');
+
+  chmodSync(cookies, 0);
+  await at('sign-in-sync').click();
+  await at('sign-in-access').waitFor();
+  await shot('signin-4-access-1024');
+  chmodSync(cookies, 0o600);
+  await at('sign-in-sync').click();
+  await at('sign-in-access').waitFor({ state: 'detached' });
+
+  await at('sign-in-forget').click();
+  await at('sign-in-forget').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  assert.match(await at('menu-app-sign-in').innerText(), /not signed in/);
+  await page.keyboard.press('Escape');
   await page.setViewportSize(WIDE);
 });
 

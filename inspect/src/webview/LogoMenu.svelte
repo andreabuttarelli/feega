@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+  import KeyRound from '@lucide/svelte/icons/key-round';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import X from '@lucide/svelte/icons/x';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -26,7 +28,10 @@
 
   type Updates = { ready: boolean; act: () => void };
 
+  type AppSignIn = { status: string; synced: boolean; ask: () => void; rows: Snippet };
+
   type Props = {
+    signIn?: AppSignIn;
     account: AccountView;
     onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) => void;
     facts: ReportFacts | null;
@@ -45,7 +50,7 @@
     bare?: boolean;
   };
 
-  let { account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false }: Props = $props();
+  let { signIn, account, onaccount, facts, values, onsetting, onsettings, commands, oncommand, onplugins, onconnect, onlink, updates, project, place = LogoPlace.Rail, summon = 0, bare = false }: Props = $props();
 
   let open = $state(false);
   let page = $state<LogoPage>(LogoPage.Root);
@@ -157,6 +162,7 @@
       {/if}
       <div class="fm-group">
         <button type="button" class="fm-row" role="menuitem" data-testid="connect-agent" onclick={() => run(onconnect)}><Plug size={20} /><span class="fm-name">connect your agent</span></button>
+        {#if signIn}<button type="button" class="fm-row" role="menuitem" data-testid="menu-app-sign-in" onclick={() => (signIn.synced ? show(LogoPage.SignIn) : run(signIn.ask))}><KeyRound size={20} /><span class="fm-name">app sign-in</span><span class="fm-value">{signIn.status}</span>{#if signIn.synced}<ChevronRight size={16} />{/if}</button>{/if}
         <button type="button" class="fm-row" role="menuitem" data-testid="menu-plugins" onclick={() => show(LogoPage.Plugins)}><Puzzle size={20} /><span class="fm-name">plugins</span><ChevronRight size={16} /></button>
       </div>
       <div class="fm-group">
@@ -206,6 +212,8 @@
               <button type="button" class="fm-row" role="menuitem" data-testid="sign-in" onclick={() => run(() => onaccount(ToHost.SignIn))}><span class="fm-name">sign in</span><span class="fm-value">optional</span></button>
             {/if}
           </div>
+        {:else if page === LogoPage.SignIn}
+          <div class="fm-group">{@render signIn?.rows()}</div>
         {:else if page === LogoPage.Plugins}
           <div class="fm-group">
             {#each commands as command (command.plugin + command.entry.id)}
