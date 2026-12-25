@@ -433,24 +433,6 @@ await check('logo: memory, connectors, routines, github and team', async () => {
   await page.setViewportSize(WIDE);
 });
 
-await check('apps: the project name picks the app of a monorepo', async () => {
-  await at('tab').click();
-  await post({ kind: ToView.Workspace, layout: 'monorepo', hosts: {}, current: 'apps/web', projects: [{ path: 'apps/web', name: 'web', framework: 'SvelteKit' }, { path: 'apps/docs', name: 'docs', framework: 'Astro' }] });
-  await page.setViewportSize(SMALL);
-  await at('project-button').click();
-  await at('project-popover').waitFor();
-  await settle();
-  await shot('apps-1-open-1024');
-  await page.keyboard.press('Escape');
-  await at('project-popover').waitFor({ state: 'detached' });
-  await page.setViewportSize(WIDE);
-  await at('project-button').focus();
-  await page.keyboard.press('Enter');
-  await page.locator('[data-testid=project-item][data-project="apps/docs"]').click();
-  await settle();
-  assert.deepEqual(appsAsked, ['apps/docs']);
-});
-
 await check('buttons: layers and insert open from the pill', async () => {
   await at('tab').click();
   await page.setViewportSize(SMALL);
@@ -475,6 +457,24 @@ await check('buttons: layers and insert open from the pill', async () => {
   await shot('buttons-3-both');
   await at('pill-insert').click();
   await at('pill-layers').click();
+});
+
+await check('apps: the project name picks the app of a monorepo', async () => {
+  await at('tab').click();
+  await post({ kind: ToView.Workspace, layout: 'monorepo', hosts: {}, current: 'apps/web', projects: [{ path: 'apps/web', name: 'web', framework: 'SvelteKit' }, { path: 'apps/docs', name: 'docs', framework: 'Astro' }] });
+  await page.setViewportSize(SMALL);
+  await at('project-button').click();
+  await at('project-popover').waitFor();
+  await settle();
+  await shot('apps-1-open-1024');
+  await page.keyboard.press('Escape');
+  await at('project-popover').waitFor({ state: 'detached' });
+  await page.setViewportSize(WIDE);
+  await at('project-button').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-testid=project-item][data-project="apps/docs"]').click();
+  await settle();
+  assert.deepEqual(appsAsked, ['apps/docs']);
 });
 
 await panel.close();
