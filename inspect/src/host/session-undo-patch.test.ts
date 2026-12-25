@@ -99,6 +99,15 @@ describe('undo and redo paint before the file is written', () => {
     expect(t.cssNow()).not.toContain('color: blue');
   });
 
+  it('says nothing is wrong when there is nothing to undo or redo', async () => {
+    const t = await opened();
+
+    await t.send({ kind: ToHost.Undo });
+    await t.send({ kind: ToHost.Redo });
+
+    expect(t.seen.some((s) => s.message.kind === ToView.Edited && !s.message.ok)).toBe(false);
+  });
+
   it('sends the edit again on redo, before the write', async () => {
     const t = await opened();
     await t.send({ kind: ToHost.Edit, ask: BLUE });

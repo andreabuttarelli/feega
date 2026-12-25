@@ -7,6 +7,8 @@ try="${FEEGA_TRY_DIR:-/tmp/feega-try}"
 
 cd "$root"
 [ -d node_modules ] || npm ci --ignore-scripts
+[ -d inspect/node_modules ] || (cd inspect && npm ci --ignore-scripts)
+[ -f .svelte-kit/tsconfig.json ] || npx svelte-kit sync
 
 cd "$here"
 [ -d node_modules ] || npm ci

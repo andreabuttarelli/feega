@@ -6,7 +6,7 @@ import { loopLiteral } from './loop-field';
 import { UNTRACKED_ELEMENT } from './refusal';
 import { PLAIN, unwrapCall, type Wrapper } from './text-wrappers';
 
-export type TextWritten = { ok: true; change: FileChange } | { ok: false; reason: string; at?: LiveAt };
+export type TextWritten = { ok: true; change: FileChange; selected?: LiveAt } | { ok: false; reason: string; at?: LiveAt };
 
 export type LiteralWritten = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 

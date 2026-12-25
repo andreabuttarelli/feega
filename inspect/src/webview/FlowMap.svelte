@@ -7,6 +7,7 @@
   import { roundedPath, routeLines, type RouteLine } from '../flow-map/router';
   import { Goes, ringsOf, type Aim, type Ring, type Way } from '../flow-map/rings';
   import { Mark, StateKind, type FlowMapData, type MapEdge, type MapScreen, type Placement } from '../flow-map/types';
+  import { OPEN_MARGIN, openingView } from './flow-opening';
   import { fitView, panBy, wheelOf, zoomAround, percentOf, type CanvasView, type Viewport } from './canvas-view';
 
   type Snapped = { url: string; height: number; ways: Way[]; width: number; viewport: number };
@@ -20,7 +21,6 @@
   const FAR_SCALE = 0.45;
   const NAME_PX = 13;
   const EDGE_PAD = 28;
-  const MENU_OPEN_MIN_SCALE = 0.7;
   const HEAD_FONT_MAX = 30;
   const stuck = (top: number, height: number) => Math.min(Math.max(0, -view.y / view.scale - top), height - HEAD_H);
   const MARK_TEXT: Record<Mark, string | null> = { [Mark.Changed]: 'changed', [Mark.Unseen]: 'never opened', [Mark.DeadEnd]: 'we did not find a way on', [Mark.Unreachable]: 'we did not find a link in' };
@@ -203,20 +203,9 @@
   const sourceOf = (state: MapScreen['states'][number]) => `${state.file}:${state.line}`;
   const edgeText = (edge: MapEdge) => `${edge.kind} in ${edge.file}:${edge.line}${edge.text ? ` · ${edge.text}` : ''}${edge.count > 1 ? ` · ${edge.count} places` : ''}${edge.shared > 1 ? ` · on ${edge.shared} screens` : ''}`;
 
-  const OPEN_MARGIN = 60;
   const heightOfPic = (route: string) => Math.round((snaps[route].height * CARD_W) / snaps[route].width);
 
-  function openingView(): CanvasView {
-    const first = (map?.layout.placements ?? []).filter((one) => !one.id.startsWith('in:')).sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y)[0];
-
-    const left = Math.min(...(map?.layout.placements ?? []).map((one) => one.box.x));
-    const span = first ? first.box.x + first.box.w - left + 2 * OPEN_MARGIN : 0;
-    const wide = Math.min(1, viewport.w / Math.max(span, 1));
-    const withMenu = first !== undefined && wide >= MENU_OPEN_MIN_SCALE;
-    const scale = withMenu ? wide : 1;
-
-    return first ? { scale, x: OPEN_MARGIN - (withMenu ? left : first.box.x) * scale, y: OPEN_MARGIN - first.box.y * scale + 30 } : fitView({ x: 0, y: 0, width: map!.layout.width, height: map!.layout.height }, viewport);
-  }
+  const openingOf = (): CanvasView => openingView(map?.layout.placements ?? [], viewport) ?? fitView({ x: 0, y: 0, width: map!.layout.width, height: map!.layout.height }, viewport);
 
   function measure() {
     if (!box) {
@@ -226,7 +215,7 @@
     const key = `${map?.project}|${map?.layout.width}x${map?.layout.height}`;
     if (map && fitted !== key && viewport.w > 0) {
       fitted = key;
-      view = openingView();
+      view = openingOf();
     }
   }
 
