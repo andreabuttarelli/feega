@@ -18,9 +18,11 @@
 
 Feega is an open-source design workspace for product makers and their agents.
 
-Open your running app in Feega, click anything, and change it. The change is written to your source files, in your own components, classes and tokens. Your agent works in the same place, on the same files, and sees what you point at.
+Your chat is on the left. Your running app is on the right, on every device. Ask for a change, or click anything and make it yourself. It is written to your source files, in your own components, classes and tokens.
 
 No export, no handoff, no copy of your app. What you see is your app, and what you save is a diff.
+
+This layout is new and still experimental. Start it with `npx feega --layout=chat`, or pick **Chat** under **Window layout** in Settings.
 
 ## Why Feega?
 
@@ -30,15 +32,31 @@ Agents now write whole interfaces in minutes. Getting them right still means des
 
 ## Features
 
+- **Chat and app, side by side.** You talk to Feego, which works through Claude Code, Codex, OpenCode or another agent, with your own account. Point at an element and ask.
+- **Every device at once.** Phone, tablet and desktop, live. Open a page on one and the others follow.
+- **Tabs for the rest.** Pages, app flows, boards (beta), data and Markdown documents open next to your app.
+- **Several projects at once.** Keep them open in the desktop app and switch from the side.
 - **Edit visually.** Text, spacing, type, colours and layout, at every screen size. No model, no credits, no waiting.
 - **Real code, real diffs.** Tailwind or plain CSS, written the way your project writes it. Review and undo every edit.
 - **Know what you touch.** Before you change a shared component, Feega tells you where it's used. Edit it everywhere, or only here.
-- **Your agents, in the room.** Claude Code, Codex, OpenCode and others, with your own account. Point at an element and ask.
-- **Every device at once.** Phone, tablet and desktop side by side, live.
-- **Flows.** See how people move through your app, and what's broken.
 - **Edit with others.** Share a link, design together, and let content editors in for free.
 
 Works with **React, Next.js, SvelteKit, Vue, Nuxt and Astro**.
+
+## Light and fast
+
+The next Mac app is built with Tauri instead of Electron. **It is not released yet.** The download above is still the Electron app.
+
+| On an Apple silicon Mac | Electron app, 0.10.1 | New native app, unreleased |
+|---|---|---|
+| Size on disk | 299 MB | 103 MB |
+| Download | 114 MB | 35 MB |
+| Launch to editor ready | TODO(measure) | TODO(measure) |
+| Memory at rest | TODO(measure) | TODO(measure) |
+| Frames per second, pan | TODO(measure) | TODO(measure) |
+| Frames per second, zoom | TODO(measure) | TODO(measure) |
+
+The native app is not signed and has no updater yet, so its numbers can still move. Memory counts Feega and its web view processes, not your dev server or your agents.
 
 ## Get started
 
