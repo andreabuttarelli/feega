@@ -73,7 +73,7 @@ const FIX_IT = 'fix it';
 const questionWords = (card: DeckCard): Pick<Words, 'shape' | 'yes' | 'title' | 'line' | 'findings'> => {
   const text = withoutCost(card.preview.kind === CardKind.Offer ? card.preview.summary || card.title : card.title);
   const found = FOUND.exec(text);
-  const findings = card.preview.kind === CardKind.Offer ? card.preview.findings.map(withoutCost) : [];
+  const findings = card.preview.kind === CardKind.Offer ? [...new Set(card.preview.findings.map(withoutCost))] : [];
   if (!found) {
     return { shape: Shape.Question, yes: card.yesLabel.toLowerCase(), title: lowerTitle(text), line: '', findings };
   }
