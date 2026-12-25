@@ -15,7 +15,7 @@ mkdirSync(OUT, { recursive: true });
 const fx = fixture();
 const userData = realpathSync(mkdtempSync(join(tmpdir(), 'surface-user-')));
 writeFileSync(join(userData, 'editor-settings.json'), '{"feegaInspect.layout":"chat"}');
-const app = await _electron.launch({ executablePath: electronPath, args: [DESKTOP, `--remote-debugging-port=${PORT}`, `--user-data-dir=${userData}`, '--use-mock-keychain', fx.project], env: { ...process.env, ...fx.env, FEEGA_NO_UPDATE: '1' } });
+const app = await _electron.launch({ executablePath: electronPath, args: [DESKTOP, `--remote-debugging-port=${PORT}`, `--user-data-dir=${userData}`, '--use-mock-keychain', fx.project], env: { ...process.env, ...fx.env, FEEGA_NO_UPDATE: '1', SHELL: '' } });
 const shell = await app.firstWindow();
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1500, 950));
 await shell.waitForTimeout(5000);
@@ -23,7 +23,7 @@ await shell.evaluate((dir) => (globalThis as any).feega.openDir(dir), fx.project
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
 const find = async (): Promise<Page | null> => {
   for (const page of browser.contexts().flatMap((context) => context.pages())) {
-    if ((await page.locator('[data-testid=ai-input]').count()) > 0) {
+    if ((await page.locator('[data-testid=ai-input]').count()) > 0 && (await page.evaluate(() => innerWidth)) > 300) {
       return page;
     }
   }
@@ -41,16 +41,13 @@ if (!page) {
   process.exit(1);
 }
 await page.waitForTimeout(1500);
-const trigger = page.locator('[data-testid=ai-agent]').first();
-if ((await trigger.count()) > 0) {
-  await trigger.click().catch(() => undefined);
-  await page.waitForTimeout(600);
-  console.log('provider menu:', (await page.locator('[role=menu], [role=listbox], [data-testid=ai-agent-menu]').allInnerTexts()).join(' | ').slice(0, 300));
-  const open = page.getByText('OpenCode', { exact: false }).first();
-  (await open.count()) > 0 && (await open.click().catch(() => undefined));
-  await page.waitForTimeout(800);
-}
+await page.locator('[data-testid=ai-more]').click();
+await page.locator('[data-testid=menu-row-provider]').click({ timeout: 10_000 });
+await page.locator('[data-testid=menu-row-agent-opencode]').click({ timeout: 10_000 });
+await page.waitForTimeout(800);
 const rows = await exercise(page, async (name) => void (await page!.waitForTimeout(400), await page!.screenshot({ path: join(OUT, `electron-${name}.png`) })));
 report('electron', rows);
+console.log('DETAILS', await page.locator('details').evaluateAll((nodes) => nodes.map((node) => node.textContent)));
+
 await app.close();
 process.exit(0);
