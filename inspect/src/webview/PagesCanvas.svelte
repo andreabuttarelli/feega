@@ -85,7 +85,7 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
-  import { withPageHeight, framesBounds, pagesBytes } from './page-height';
+  import { withPageHeight, framesBounds, pagesBytes, shownHeight } from './page-height';
   import { ALL_DEVICES, deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
   import { PAGE_MODES, PageMode, ScrollBehaviour, Surface, placeFor } from './page-mode';
   import { placeholdersFor } from './placeholder-flows';
@@ -945,6 +945,8 @@
     if (event.data?.type === SCROLLED && typeof event.data.y === 'number') {
       const key = liveCards().find((one) => one.win === event.source)?.key;
       key && (scrolledBy = { ...scrolledBy, [key]: event.data.y });
+      aimSeq++;
+      aimed = null;
     }
     const playWindow = document.querySelector<HTMLIFrameElement>('[data-testid=play-frame]')?.contentWindow;
     if (playing && event.source === playWindow && document.querySelector('[data-testid=play-view][data-full=true]') === null && event.data?.type === KEY && event.data.code === 'Escape') {
@@ -1936,7 +1938,7 @@
   {#snippet deviceRow(frame: CanvasFrame)}
     {@const Icon = DEVICE_ICON[frame.size] ?? Monitor}
     {@const showSize = sizeFits(frame.width * view.scale, view.scale)}
-    <span class="device-name" role="button" tabindex="-1" data-testid="device-name" onpointerdown={(e) => selectRoot(frame, e)}><Icon size="1.1em" strokeWidth={1.5} /><span class="device-label">{SIZES[frame.size].label}</span>{#if showSize}<em>{SIZES[frame.size].width ?? frame.width}×{SIZES[frame.size].height ?? frame.height}</em>{/if}</span>
+    <span class="device-name" role="button" tabindex="-1" data-testid="device-name" onpointerdown={(e) => selectRoot(frame, e)}><Icon size="1.1em" strokeWidth={1.5} /><span class="device-label">{SIZES[frame.size].label}</span>{#if showSize}<em>{SIZES[frame.size].width ?? frame.width}×{shownHeight(frame, SIZES[frame.size].height, pageView.height)}</em>{/if}</span>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}
     {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{externalLabel(frame.route)}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}

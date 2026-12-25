@@ -421,7 +421,8 @@ import { canvasSurface } from './canvas-surface';
   import PageModeSwitch from './PageModeSwitch.svelte';
   import { tabTitle } from './tab-title';
   import { BottomBar, PAGE_MODES as VIEW_MODES, PageMode, cardOf, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
-  import { PAGE_HEIGHTS, PageHeight, heightChoiceOf, heightNoticeDone, heightPrefs, noticeDue } from './page-height';
+  import { PAGE_HEIGHT_ICONS } from './page-height-icons';
+  import { PAGE_HEIGHTS, PAGE_HEIGHT_NOTICE, PageHeight, RECOMMENDED, heightChoiceOf, heightNoticeDone, heightPrefs, noticeDue } from './page-height';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -3025,6 +3026,7 @@ import { canvasSurface } from './canvas-surface';
   const hasMore = $derived(inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs) || compareInMore || pageHeightShown);
   let heightAnswered = $state(false);
   const heavyPages = $derived(pageHeightShown && noticeDue({ choice: pageView.height, bytes: pageView.bytes, done: heightAnswered }));
+  const heavyInStack = $derived(heavyPages && !chatLayout);
   const answerHeight = (fixed: boolean) => ((heightAnswered = true), fixed && (pageView.height = PageHeight.Device), savePrefs());
   const pageHeightShown = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null && active === SwitchMode.Design && !boardUp && !phone && pageView.mode === PageMode.Canvas);
   const stripHolds = $derived([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo].some(inBottom) || boardBar || (inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden));
@@ -5770,6 +5772,7 @@ import { canvasSurface } from './canvas-surface';
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
     ],
     [
+      ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], hint: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
       { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
       { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', on: warningsOn, set: (on) => (warningsOn = on) },
@@ -5794,6 +5797,9 @@ import { canvasSurface } from './canvas-surface';
     }
     if (saved) {
       return { id: `s:${fileName(saved)}`, text: 'saved', sticky: false, label: 'undo', run: () => toHost({ kind: ToHost.Undo }), close: () => (saved = null) };
+    }
+    if (heavyPages && chatLayout) {
+      return { id: 'page-height', text: PAGE_HEIGHT_NOTICE, sticky: true, label: 'Use fixed size', run: () => answerHeight(true), close: () => answerHeight(false), other: { label: 'Keep full height', run: () => answerHeight(false) } };
     }
     return null;
   });
@@ -7311,7 +7317,7 @@ import { canvasSurface } from './canvas-surface';
             {/if}
             {#if inBottom(BottomItem.Motion)}<DropdownMenu.Item class="dropdown-item" data-testid="motion-toggle" aria-checked={motionOn} onSelect={toggleMotion}><Clapperboard size={13} /><span>Motion</span>{#if motionOn}<Tick size={13} />{/if}</DropdownMenu.Item>{/if}
             {#if inBottom(BottomItem.Warnings)}<DropdownMenu.Item class="dropdown-item" data-testid="warnings-toggle" aria-checked={warningsOn} onSelect={() => (warningsOn = !warningsOn)}><TriangleAlert size={13} /><span>Warnings</span>{#if warningsOn}<Tick size={13} />{/if}</DropdownMenu.Item>{/if}
-            {#if pageHeightShown}<DropdownMenu.Group data-testid="page-height"><DropdownMenu.GroupHeading class="dropdown-heading">Page height</DropdownMenu.GroupHeading>{#each Object.values(PageHeight) as choice (choice)}<DropdownMenu.Item class="dropdown-item" data-testid={`page-height-${choice}`} aria-checked={pageView.height === choice} onSelect={() => (pageView.height = choice)}><span>{PAGE_HEIGHTS[choice]}</span>{#if pageView.height === choice}<Tick size={13} />{/if}</DropdownMenu.Item>{/each}</DropdownMenu.Group>{/if}
+            {#if pageHeightShown}<DropdownMenu.Group data-testid="page-height"><DropdownMenu.GroupHeading class="dropdown-heading">Page height</DropdownMenu.GroupHeading>{#each Object.values(PageHeight) as choice (choice)}<DropdownMenu.Item class="dropdown-item" data-testid={`page-height-${choice}`} aria-checked={pageView.height === choice} onSelect={() => (pageView.height = choice)}>{@const Icon = PAGE_HEIGHT_ICONS[choice]}<Icon size={13} /><span>{PAGE_HEIGHTS[choice]}</span>{#if choice === RECOMMENDED}<span class="recommended">recommended</span>{/if}{#if pageView.height === choice}<Tick size={13} />{/if}</DropdownMenu.Item>{/each}</DropdownMenu.Group>{/if}
             {#if inBottom(BottomItem.Logs)}<DropdownMenu.Item class="dropdown-item" data-testid="logs-toggle" aria-checked={logs.open} onSelect={() => openLogs(!logs.open)}><TerminalIcon size={13} /><span>Logs</span>{#if logs.open}<Tick size={13} />{/if}{#if logs.unseen}<span class="badge inline">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}</DropdownMenu.Item>{/if}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
@@ -8035,7 +8041,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Content>
     </Tabs.Root>
     {/if}
-    {#if notices || devStopShown || heavyPages}<NoticesStack heavyPages={heavyPages} onheight={answerHeight} whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
+    {#if notices || devStopShown || heavyInStack}<NoticesStack heavyPages={heavyInStack} onheight={answerHeight} whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </AreaBoundary>
   </aside>
@@ -9375,6 +9381,12 @@ import { canvasSurface } from './canvas-surface';
   .strip :global(.more-toggle.on) {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  :global(.dropdown-item .recommended) {
+    margin-left: auto;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
   :global(.dropdown-item .badge.inline) {

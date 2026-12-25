@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasFrame } from './canvas-layout';
-import { PageHeight, framesBounds, heightChoiceOf, heightFor, heightPrefs, heightNoticeDone, noticeDue, pagesBytes, withPageHeight, NOTICE_BYTES } from './page-height';
+import { PageHeight, framesBounds, heightChoiceOf, heightFor, heightPrefs, heightNoticeDone, noticeDue, pagesBytes, shownHeight, withPageHeight, NOTICE_BYTES } from './page-height';
 import { Size, SIZES } from './sizes';
 
 const card = (size: Size, x: number, height = 3000): CanvasFrame => ({ key: `/::${size}`, route: '/', size, dynamic: false, target: '/', x, y: 10, width: SIZES[size].width!, height, pageHeight: height });
@@ -85,5 +85,13 @@ describe('page height', () => {
     expect(heightPrefs(PageHeight.Full, true)).toEqual({ pageHeight: 'full', pageHeightNoticeDone: true });
     expect(heightNoticeDone({ pageHeightNoticeDone: true })).toBe(true);
     expect(heightNoticeDone(undefined)).toBe(false);
+  });
+
+  it('labels a fixed card with its real height and a Full page card with the device height', () => {
+    const [fixed] = withPageHeight([card(Size.Desktop, 0)], PageHeight.Classic);
+
+    expect(shownHeight(fixed, 900, PageHeight.Classic)).toBe(810);
+    expect(shownHeight(card(Size.Desktop, 0), 900, PageHeight.Full)).toBe(900);
+    expect(shownHeight(card(Size.Custom, 0, 700), null, PageHeight.Classic)).toBe(700);
   });
 });

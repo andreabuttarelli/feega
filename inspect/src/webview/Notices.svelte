@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
+  import { PAGE_HEIGHT_NOTICE } from './page-height';
   import CloseButton from './CloseButton.svelte';
   import type { WhatsNew } from '../host/whats-new';
   import type { DevStop, ServerAction } from '../messages';
@@ -61,7 +62,7 @@
           </ul>
           <button type="button" class="link" onclick={() => onlink(whatsNew.url)}>Full changelog</button>
         {:else if kind === NoticeKind.PageHeight}
-          <div class="head"><b>Full-height pages use a lot of memory. Fixed-size pages are lighter.</b></div>
+          <div class="head"><b>{PAGE_HEIGHT_NOTICE}</b></div>
           <span class="actions"><button type="button" class="send" data-testid="page-height-fix" onclick={() => onheight(true)}>Use fixed size</button><button type="button" class="link" data-testid="page-height-keep" onclick={() => onheight(false)}>Keep full height</button></span>
         {:else if thanked}
           <div class="head"><span>Thanks. Updates will reach you.</span><CloseButton onclose={() => close(kind)} /></div>
@@ -120,6 +121,10 @@
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+
+  .actions .link {
+    align-self: center;
   }
 
   .output {

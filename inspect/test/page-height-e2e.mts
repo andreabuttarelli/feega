@@ -8,6 +8,9 @@ process.env.FEEGA_TELEMETRY = '0';
 process.env.DO_NOT_TRACK = '1';
 
 const SHOTS = process.env.SHOTS!;
+const TAG = process.env.TAG ? `${process.env.TAG}-` : '';
+const DOCKED = process.env.DOCKED === '1';
+const FAKE_DPR = 2;
 const APP = process.env.INSPECT_APP_ROOT!;
 const SETTLE_MS = 2500;
 const NOTICE_ONLY = process.env.NOTICE_ONLY === '1';
@@ -30,7 +33,7 @@ const check = (label: string, ok: boolean, seen?: unknown) => {
   console.log(ok ? 'PASS' : 'FAIL', label, seen === undefined ? '' : JSON.stringify(seen));
   ok || failed.push(label);
 };
-const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
+const shot = (name: string) => page.screenshot({ path: join(SHOTS, `${TAG}${name}.png`) });
 const at = (id: string) => page.locator(`[data-testid="${id}"]`);
 
 async function pageFrame(): Promise<Frame> {
@@ -64,9 +67,17 @@ async function desktopCard() {
   return { ...card, innerH: inner.h, innerW: inner.w };
 }
 
+const chatMenu = async () => (await at('pill-more').count()) > 0;
+
 async function choose(id: string) {
-  await at('more-toggle').click();
-  await at(`page-height-${id}`).click();
+  if (await chatMenu()) {
+    (await at('pill-menu').count()) === 0 && (await at('pill-more').click());
+    (await at('menu-row-page-height').count()) > 0 && (await at('menu-row-page-height').click());
+    await at(`menu-choice-${id}`).click();
+  } else {
+    await at('more-toggle').click();
+    await at(`page-height-${id}`).click();
+  }
   await page.waitForTimeout(SETTLE_MS);
 }
 
@@ -115,25 +126,44 @@ async function clickH1() {
 
 await pageFrame();
 await page.waitForTimeout(4000);
+if (DOCKED) {
+  await at('side-wide').click();
+  await page.waitForTimeout(SETTLE_MS);
+}
 if ((await at('pill-edit').count()) > 0) {
   await at('pill-edit').click();
   await page.waitForTimeout(1500);
 }
 
 if (NOTICE_ONLY) {
-  await page.waitForTimeout(SETTLE_MS);
-  const shown = await at('page-height-notice').count();
+  await page.addInitScript((dpr) => Object.defineProperty(window, 'devicePixelRatio', { get: () => dpr }), FAKE_DPR);
+  await page.reload();
+  await pageFrame();
+  await page.waitForTimeout(SETTLE_MS * 2);
+  if (DOCKED) {
+    await at('side-wide').click();
+    await page.waitForTimeout(SETTLE_MS);
+  }
+  const chat = await chatMenu();
+  const noticeId = chat ? 'notice-line' : 'page-height-notice';
+  const fixId = chat ? 'notice-action' : 'page-height-fix';
+  const shown = await at(noticeId).count();
   await shot('7-notice');
   check('the notice shows for tall pages in Full page', shown === 1);
-  await at('page-height-fix').click();
+  const notice = await at(noticeId).boundingBox();
+  const others = await Promise.all(['ai-input', 'action-pill', 'strip', 'more-toggle'].map(async (id) => [id, (await at(id).count()) > 0 ? await at(id).first().boundingBox() : null] as const));
+  const overlaps = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  console.log('notice-box', JSON.stringify(notice), JSON.stringify(others));
+  check('the notice covers neither the chat box nor the canvas bar', notice !== null && others.every(([, box]) => box === null || !overlaps(notice, box)), others);
+  await at(fixId).click();
   await page.waitForTimeout(SETTLE_MS);
-  check('Use fixed size switches to Device screen and closes the notice', (await at('page-height-notice').count()) === 0 && (await at('page-height-device').count()) === 0);
+  check('Use fixed size switches to Device screen and closes the notice', (await at(noticeId).count()) === 0);
   const fixed = await cardsOf(page);
   check('every card got a fixed height', fixed.every((one) => one.iframeH === one.cardH && one.cardH! <= 1400), fixed);
   await page.reload();
   await pageFrame();
-  await page.waitForTimeout(4000);
-  check('the notice does not come back after a reload', (await at('page-height-notice').count()) === 0);
+  await page.waitForTimeout(SETTLE_MS * 2);
+  check('the notice does not come back after a reload', (await at(noticeId).count()) === 0);
   await panel.close();
   assert.equal(failed.length, 0, failed.join('\n'));
   process.exit(0);
@@ -144,11 +174,24 @@ console.log('full', JSON.stringify(full));
 check('Full page keeps the page taller than the screen', full.cardH > DESKTOP.classic && full.iframeH === full.cardH, full);
 await shot('1-full');
 
-await at('more-toggle').click();
-await page.waitForTimeout(500);
-await shot('2-menu');
-const menu = await at('page-height').innerText();
-check('the menu lists the three choices', ['Full page', 'Classic', 'Device screen'].every((label) => menu.includes(label)), menu);
+if (await chatMenu()) {
+  await at('pill-more').click();
+  await page.waitForTimeout(500);
+  await at('menu-row-page-height').click();
+  await page.waitForTimeout(500);
+  await shot('2-menu');
+  const hint = await at('menu-hint-device').innerText();
+  check('Device screen is marked recommended', hint.includes('recommended'), hint);
+  const menu = await at('pill-menu').innerText();
+  check('the menu lists the three choices', ['Full page', 'Classic', 'Device screen'].every((label) => menu.includes(label)), menu);
+} else {
+  await at('more-toggle').click();
+  await page.waitForTimeout(500);
+  await shot('2-menu');
+  const menu = await at('page-height').innerText();
+  check('the menu lists the three choices', ['Full page', 'Classic', 'Device screen'].every((label) => menu.includes(label)), menu);
+  check('Device screen is marked recommended', menu.includes('recommended'), menu);
+}
 await page.keyboard.press('Escape');
 
 await choose('classic');
@@ -156,6 +199,8 @@ const classic = await desktopCard();
 console.log('classic', JSON.stringify(classic));
 check('Classic: the iframe is 16:9 of its width', classic.iframeH === DESKTOP.classic && classic.cardH === DESKTOP.classic, classic);
 check('Classic: the page sees that height as its viewport', classic.innerH === DESKTOP.classic && classic.innerW === DESKTOP.width, classic);
+const label = (await page.locator('[data-testid=device-name] em').first().innerText()).replace(/\s/g, '');
+check('the card label says the real size', label === `${DESKTOP.width}×${DESKTOP.classic}`, label);
 await shot('3-classic');
 
 await choose('device');
@@ -204,9 +249,8 @@ console.log('after reload', JSON.stringify(kept));
 check('the choice is remembered after a reload', kept.iframeH === DESKTOP.device, kept);
 
 await page.setViewportSize({ width: PHONE_WIDTH, height: PHONE_HEIGHT });
-await page.waitForTimeout(3000);
+await page.waitForTimeout(SETTLE_MS * 2);
 await shot('8-390');
-
 await panel.close();
 assert.equal(failed.length, 0, failed.join('\n'));
 process.exit(0);

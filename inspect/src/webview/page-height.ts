@@ -13,6 +13,10 @@ export const PAGE_HEIGHTS: Record<PageHeight, string> = {
   [PageHeight.Device]: 'Device screen'
 };
 
+export const PAGE_HEIGHT_NOTICE = 'Full-height pages use a lot of memory. Fixed\u2011size pages are lighter.';
+
+export const RECOMMENDED = PageHeight.Device;
+
 type Ratio = { w: number; h: number };
 
 const WIDE: Ratio = { w: 16, h: 9 };
@@ -53,6 +57,8 @@ export function heightFor(size: Size, choice: PageHeight): number | null {
 
   return null;
 }
+
+export const shownHeight = (frame: CanvasFrame, nominal: number | null, choice: PageHeight): number => (heightFor(frame.size, choice) === null ? (nominal ?? frame.height) : frame.height);
 
 export function withPageHeight(frames: CanvasFrame[], choice: PageHeight): CanvasFrame[] {
   if (choice === PageHeight.Full) {
