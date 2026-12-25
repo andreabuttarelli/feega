@@ -27,6 +27,7 @@ import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
 import { AgentEventKind, INTERRUPTED, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
+import { plainOf } from '../../pasted-text';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
 import { isStep, NOT_WRITING, writing, type Writing } from './step';
@@ -213,7 +214,11 @@ const lastLine = (items: ChatRecord['items']): string => {
   return (said?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, LAST_LINE_MAX);
 };
 
-const titleOf = (text: string): string => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).trimEnd()}…` : text);
+const titleOf = (sent: string): string => {
+  const text = plainOf(sent);
+
+  return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).trimEnd()}…` : text;
+};
 
 const titleFor = (text: string, by?: Sender): string => {
   if (by?.task) {
