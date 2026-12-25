@@ -45,6 +45,28 @@ const SHARPEST: f64 = 4.0;
 const TALLEST: f64 = 15000.0;
 const LONGEST_NAME: usize = 120;
 const PICTURE: &str = ".png";
+const VISIT_COUNTERS: [&str; 20] = [
+    "posthog.com",
+    "googletagmanager.com",
+    "google-analytics.com",
+    "analytics.google.com",
+    "doubleclick.net",
+    "clarity.ms",
+    "c.bing.com",
+    "plausible.io",
+    "vercel-scripts.com",
+    "vercel-insights.com",
+    "segment.io",
+    "segment.com",
+    "mxpnl.com",
+    "mixpanel.com",
+    "hotjar.com",
+    "fullstory.com",
+    "amplitude.com",
+    "sentry.io",
+    "fathom.com",
+    "umami.is",
+];
 
 fn web(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
@@ -217,6 +239,19 @@ pub unsafe extern "C" fn feega_guard_picture(name: *const c_char) -> bool {
     picture_name(text(name))
 }
 
+pub fn blocklist() -> String {
+    let rules: Vec<String> = VISIT_COUNTERS
+        .iter()
+        .map(|host| format!(r#"{{"trigger":{{"url-filter":"^https?://([^/]+\\.)?{}[:/]"}},"action":{{"type":"block"}}}}"#, host.replace('.', r"\\.")))
+        .collect();
+    format!("[{}]", rules.join(","))
+}
+
+#[no_mangle]
+pub extern "C" fn feega_guard_blocklist() -> *mut c_char {
+    CString::new(blocklist()).map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,5 +361,13 @@ mod tests {
         assert!(!picture_name("../../x.png"));
         assert!(!picture_name(".zshrc"));
         assert!(!picture_name("run.command"));
+    }
+
+    #[test]
+    fn a_picture_of_a_page_counts_no_visit() {
+        let rules = blocklist();
+        for host in ["posthog\\\\.com", "google-analytics\\\\.com", "plausible\\\\.io"] {
+            assert!(rules.contains(&format!("^https?://([^/]+\\\\.)?{host}[:/]")), "{host}");
+        }
     }
 }
