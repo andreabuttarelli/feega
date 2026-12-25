@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+version=11.13.0
+sum=7119a16a0843580d65160977520e3f5710c974f04afd4fad36d9eb97d917ba716a856c35c78c4be6dc64367eeaccfb957ef5ce997ca31e9330b2e936ba2b1b92
+here=$(cd "$(dirname "$0")" && pwd)
+store="${XDG_CACHE_HOME:-$HOME/.cache}/feega"
+kept="$store/npm-$version"
+
+if [ ! -d "$kept" ]; then
+  mkdir -p "$store"
+  fresh=$(mktemp -d "$store/npm.XXXXXX")
+  trap 'rm -rf "$fresh"' EXIT
+  curl -fsSL "https://registry.npmjs.org/npm/-/npm-$version.tgz" -o "$fresh/npm.tgz" || { echo "network: npm could not be downloaded" >&2; exit 1; }
+  echo "$sum  $fresh/npm.tgz" | shasum -a 512 -c - >/dev/null 2>&1 || { echo "the npm download is damaged" >&2; exit 1; }
+  tar -xzf "$fresh/npm.tgz" -C "$fresh"
+  mv "$fresh/package" "$kept" 2>/dev/null || [ -d "$kept" ]
+  rm -rf "$fresh"
+  trap - EXIT
+fi
+
+exec "$here/node" "$kept/bin/$(basename "$0")-cli.js" "$@"

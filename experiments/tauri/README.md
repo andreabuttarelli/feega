@@ -6,7 +6,7 @@ address and opens it. Not a release build: no signing, no updates, no menus.
 
 ## Run
 
-From the repository root, with Rust and Node installed:
+From the repository root, with Rust, Node and Bun installed. They are only needed to build:
 
     npm ci
     (cd inspect && node build.mjs)
@@ -23,6 +23,7 @@ again.
 - `src/main.rs`: the window, the editor process, and the hooks the bench uses
 - `run.sh`, `bundle.sh`: build and open the app; files go to `~/.cache/feega-tauri`, or
   to `OUT`
+- `host/`: builds the editor process as one executable, so the app runs without Node
 - `bench/`: speed and memory checks against Electron
 
 `PROTO_SCENE` and `PROTO_PROBE` run a local script inside the window. They are
@@ -89,3 +90,11 @@ Checked with real mouse and keyboard events: select, edit text, change a style, 
 Start with `PROTO_IFRAMES=1` to get the old iframes back and compare.
 
 Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoom, and `alert`, `window.open` and file pickers inside a page do nothing. Screen readers were not checked.
+
+## Without Node
+
+`host/build.sh` compiles the editor process with Bun into one file inside the app. Where the editor used to start `node`, `npm` or `npx`, it now finds a stand-in in `host/bin`, which comes last on the path: a Node installed on the computer is used first. npm is not in the app. It is downloaded once, and checked, the first time something needs it on a computer without npm.
+
+Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. The stand-ins are shell scripts, so Windows needs its own.
+
+Set `PROTO_NODE` and `PROTO_CLI` to run the editor process on Node again.

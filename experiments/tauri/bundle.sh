@@ -18,4 +18,5 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 P
+$HERE/host/build.sh "$APP/Contents/Resources/host"
 codesign --force --sign - "$APP"

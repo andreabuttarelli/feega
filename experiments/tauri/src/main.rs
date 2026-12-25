@@ -60,9 +60,18 @@ fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
+fn host_command() -> Command {
+    if let Ok(node) = env::var("PROTO_NODE") {
+        let mut command = Command::new(node);
+        command.arg(needed("PROTO_CLI"));
+        return command;
+    }
+    Command::new(env::current_exe().unwrap().with_file_name("../Resources/host/feega-host"))
+}
+
 fn start_host(data: &PathBuf) -> Child {
-    Command::new(needed("PROTO_NODE"))
-        .args([needed("PROTO_CLI"), needed("PROTO_PROJECT"), "--no-open".into(), "--port".into(), free_port().to_string()])
+    host_command()
+        .args([needed("PROTO_PROJECT"), "--no-open".into(), "--port".into(), free_port().to_string()])
         .env("FEEGA_STOP_ON_STDIN_END", "1")
         .env("FORCE_COLOR", "0")
         .env("XDG_CACHE_HOME", data.join("editor-data"))
@@ -70,7 +79,7 @@ fn start_host(data: &PathBuf) -> Child {
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
-        .expect("node did not start")
+        .expect("the editor process did not start")
 }
 
 fn editor_url(line: &str) -> Option<Url> {
