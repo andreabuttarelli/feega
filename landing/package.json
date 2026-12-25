@@ -26,6 +26,7 @@
     "@lucide/svelte": "^1.21.0",
     "@vercel/analytics": "^2.0.1",
     "bits-ui": "^2.18.1",
+    "highlight.js": "^11.13.0",
     "simple-icons": "^16.22.0"
   }
 }

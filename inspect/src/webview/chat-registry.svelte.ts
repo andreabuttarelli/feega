@@ -7,8 +7,9 @@ import ChatFace from './ChatFace.svelte';
 import ControlsFace from './ControlsFace.svelte';
 import CommentsFace from './CommentsFace.svelte';
 import FirstRunFace from './FirstRunFace.svelte';
-import { ChangesTab, DesignsTab, FlowMapTab } from './lazy-screens';
+import { ChangesTab, DesignsTab, FlowsTab } from './lazy-screens';
 import Frame from '@lucide/svelte/icons/frame';
+import Blocks from '@lucide/svelte/icons/blocks';
 import StudioTab from './StudioTab.svelte';
 import SwipesFace from './SwipesFace.svelte';
 import { SideTab } from './chat-layout';
@@ -59,14 +60,15 @@ export type TabKind = { label: string; icon: Component<{ size?: number }>; mode:
 export const TABS: Record<SideTab, TabKind> = {
   [SideTab.Designs]: { label: 'designs', icon: Frame, mode: SwitchMode.Designs, view: DesignsTab },
   [SideTab.Page]: { label: 'page', icon: File, mode: SwitchMode.Design, view: null },
-  [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowMapTab },
+  [SideTab.Map]: { label: 'app flows', icon: Workflow, mode: SwitchMode.Flows, view: FlowsTab },
   [SideTab.Boards]: { label: 'boards', icon: LayoutDashboard, mode: SwitchMode.Boards, view: null },
   [SideTab.DesignSystem]: { label: 'design system', icon: Palette, mode: SwitchMode.DesignSystem, view: null },
   [SideTab.Data]: { label: 'data', icon: Database, mode: SwitchMode.Data, view: null },
   [SideTab.Document]: { label: 'document', icon: FileText, mode: null, view: null },
   [SideTab.Changes]: { label: 'changes', icon: GitCompare, mode: SwitchMode.Changes, view: null },
   [SideTab.Compare]: { label: 'compare', icon: Columns2, mode: null, view: null },
-  [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab }
+  [SideTab.Studio]: { label: 'studio', icon: Newspaper, mode: SwitchMode.Cms, view: StudioTab },
+  [SideTab.Plugin]: { label: 'plugin', icon: Blocks, mode: null, view: null }
 };
 
 export { askFromApp as FEEGO_CAN_ASK_FROM_THE_APP } from './feego-asks.svelte';

@@ -1,4 +1,5 @@
 import type { PageState } from '../host/route-states';
+import type { Checks } from './state-detect';
 export enum EdgeKind {
   Link = 'link',
   Form = 'form',
@@ -43,7 +44,7 @@ export type MapEdge = { id: string; from: string; to: string; kind: EdgeKind; fi
 
 export type StateLabel = { kind: StateKind; text: string; file: string; line: number };
 
-export type MapScreen = { route: string; title: string; folder: string; file: string; dynamic: boolean; states: StateLabel[]; moreStates: number; marks: Mark[]; depth: number; sources: string[]; gated: boolean; cards: PageState[] };
+export type MapScreen = { route: string; title: string; folder: string; file: string; dynamic: boolean; states: StateLabel[]; moreStates: number; marks: Mark[]; depth: number; sources: string[]; gated: boolean; cards: PageState[]; checks: Checks; stamp: number };
 
 export type MapEntry = { id: string; kind: EntryKind; title: string; note: string; file: string | null; line: number | null };
 
@@ -70,4 +71,5 @@ export type FlowMapData = {
   edges: MapEdge[];
   layout: MapLayout;
   recorded: RecordedPath[];
+  notFound: string | null;
 };

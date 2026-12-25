@@ -6,6 +6,7 @@ import { componentsOf } from './imports';
 import { layoutMap } from './layout';
 import { outsideRefs, refsOf } from './refs';
 import { resolve } from './resolve';
+import { checksOf, followed } from './state-detect';
 import { firstText, mergedStates, serverStates, templateStates, type Found } from './states';
 import { nextJs } from './nextjs';
 import { svelteKit } from './sveltekit';
@@ -17,6 +18,7 @@ export type BuildInput = { project: string; files: ProjectFiles; lastLook?: numb
 const SHARED_MIN = 3;
 const STATES_KEPT = 8;
 const HOME = '/';
+const NOT_FOUND_FILE = /(^|\/)(\+error\.svelte|not-found\.[jt]sx?)$/;
 const ENTRY_KINDS: { kind: EntryKind; pattern: RegExp; note: string }[] = [
   { kind: EntryKind.Sitemap, pattern: /sitemap|robots/, note: 'a search engine reads the list' },
   { kind: EntryKind.Payment, pattern: /stripe|checkout|billing|payment|paddle/, note: 'back from the payment' },
@@ -28,7 +30,7 @@ type Site = { raw: RawRef; target: string; via: string | null };
 
 const FRAMEWORKS: Partial<Record<MapFramework, Framework>> = { [MapFramework.SvelteKit]: svelteKit, [MapFramework.NextJs]: nextJs };
 
-const emptyMap = (project: string, framework: MapFramework, note: string): FlowMapData => ({ project, framework, note, entries: [], screens: [], edges: [], layout: { placements: [], arrows: [], columns: [], width: 0, height: 0 }, recorded: [] });
+const emptyMap = (project: string, framework: MapFramework, note: string): FlowMapData => ({ project, framework, note, entries: [], screens: [], edges: [], layout: { placements: [], arrows: [], columns: [], width: 0, height: 0 }, recorded: [], notFound: null });
 
 const cached = <T>(store: Map<string, T>, key: string, make: () => T): T => {
   if (!store.has(key)) {
@@ -210,12 +212,15 @@ export function buildFlowMap({ project, files, lastLook = null, opened = null, r
     const changed = dirty !== null ? touched.some((file) => dirty.includes(file)) : lastLook !== null && touched.some((file) => (files.mtimes[file] ?? 0) > lastLook);
     const marks = [changed ? Mark.Changed : null, opened !== null && !opened.includes(page.route) ? Mark.Unseen : null, reachable && !leaves ? Mark.DeadEnd : null, reachable ? null : Mark.Unreachable].filter((mark): mark is Mark => mark !== null);
 
-    return { route: page.route, title: titleOf(page.route, sources.map((file) => files.read(file))), folder: page.folder, file: page.file, dynamic: page.dynamic, states: found.states, moreStates: found.more, marks, depth: depth.get(page.route) ?? -1, sources: markups.get(page.route)!, gated: guards.some((guard) => guard.applies(page)), cards: cardStatesOf(page.file, files.list, [...sources, ...page.server].map((file) => files.read(file)).join('\n')) };
+    const gate = guards.find((guard) => guard.applies(page));
+    const checks = checksOf(files, { file: page.file, server: page.server.filter((file) => !/\+layout/.test(file)), next: framework.id === MapFramework.NextJs, guard: gate ? { file: gate.file, line: gate.line } : null });
+
+    return { route: page.route, title: titleOf(page.route, sources.map((file) => files.read(file))), folder: page.folder, file: page.file, dynamic: page.dynamic, states: found.states, moreStates: found.more, marks, depth: depth.get(page.route) ?? -1, sources: markups.get(page.route)!, gated: gate !== undefined, stamp: Math.max(0, ...[...markups.get(page.route)!, ...followed(files, [page.file, ...page.server]).list].map((file) => Math.round(files.mtimes[file] ?? 0))), cards: cardStatesOf(page.file, files.list, [...sources, ...page.server].map((file) => files.read(file)).join('\n'), checks), checks };
   });
 
   const all = [...pageEdges, ...out];
 
-  return { project, framework: framework.id, note: null, entries, screens, edges: all, layout: layoutMap(entries, screens, all), recorded };
+  return { project, framework: framework.id, note: null, entries, screens, edges: all, layout: layoutMap(entries, screens, all), recorded, notFound: files.list.find((file) => NOT_FOUND_FILE.test(file)) ?? null };
 }
 
 export async function buildFromDisk(root: string, input: Omit<BuildInput, 'files'>): Promise<FlowMapData> {
