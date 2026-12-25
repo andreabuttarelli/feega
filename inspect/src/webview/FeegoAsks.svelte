@@ -1,13 +1,15 @@
 <script lang="ts">
   import BringInRow from './BringInRow.svelte';
   import EmptyState from './EmptyState.svelte';
-  import { answerAsk, asks } from './feego-asks.svelte';
+  import { answerAsk, asks, type Ask } from './feego-asks.svelte';
+
+  const letgo = (_: HTMLElement, ask: Ask) => ({ destroy: () => ask.onhold?.(false) });
 
   let { empty }: { empty: boolean } = $props();
 </script>
 
 {#each asks.list as ask (ask.id)}
-  <div class="ask" data-testid="feego-ask">
+  <div class="ask" data-testid="feego-ask" use:letgo={ask} onpointerenter={() => ask.onhold?.(true)} onpointerleave={() => ask.onhold?.(false)} onfocusin={() => ask.onhold?.(true)} onfocusout={() => ask.onhold?.(false)}>
     <p>{ask.text}</p>
     <div class="buttons">
       {#each ask.actions as action, i (action.label)}
