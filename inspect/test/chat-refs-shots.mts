@@ -184,6 +184,13 @@ if (PART === 'all' || PART === '1') {
       return [...row.querySelectorAll('[data-testid=ai-pasted-chip]')].map((chip) => Math.round((box.right - chip.getBoundingClientRect().right) * 10) / 10);
     });
     assert.ok(inside.every((gap) => gap >= 0), `chips stay inside the message box at ${width}: gaps ${inside}`);
+    const visible = await page.evaluate(() => {
+      const clip = (document.querySelector('.chat-column') ?? document.querySelector('[data-testid=ai-panel]')!).getBoundingClientRect();
+      const reach = (node: Element) => Math.round((clip.right - node.getBoundingClientRect().right) * 10) / 10;
+
+      return [...document.querySelectorAll('[data-testid=ai-pasted-chip]')].flatMap((chip) => [reach(chip), reach(chip.querySelector('button')!), reach(chip.querySelector('.paste-meta')!), window.innerWidth - chip.getBoundingClientRect().right]);
+    });
+    assert.ok(visible.every((gap) => gap >= 0), `chips, line count and X stay inside the chat at ${width}: gaps ${visible}`);
   }
   if (!PHONE) {
     await page.setViewportSize({ width: 1440, height: 900 });
