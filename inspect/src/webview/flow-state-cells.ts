@@ -42,6 +42,7 @@ export const REASONS: Record<Why | Blocked, string> = {
   [Why.OwnCheck]: 'own check',
   [Why.NotFollowed]: 'code not followed',
   [Why.HandledElsewhere]: 'handled somewhere else',
+  [Why.MayWait]: 'may not wait',
   [Blocked.SignIn]: 'needs a sign in',
   [Blocked.Example]: 'needs an example',
   [Blocked.Capture]: 'did not show'
@@ -53,6 +54,7 @@ export const EXPLAINED: Record<Why | Blocked, string> = {
   [Why.OwnCheck]: 'Your own sign-in check decides it, so the preview cannot switch it.',
   [Why.NotFollowed]: 'Part of the code behind this page could not be read.',
   [Why.HandledElsewhere]: 'The code mentions it, but not in a way that shows what is on screen.',
+  [Why.MayWait]: 'Feega cannot tell whether anyone waits on screen for this data.',
   [Blocked.SignIn]: 'This page asks for a sign in first.',
   [Blocked.Example]: 'This address has a part that needs a real value.',
   [Blocked.Capture]: 'The page was asked for this state and did not show it.'
@@ -70,14 +72,16 @@ export type Cell = { kind: Kind; why: Why | Blocked | null; job: SnapJob | null;
 
 export type Ground = { target: string | null; signedIn: boolean; order: number; failed: (key: string) => boolean };
 
-const DEVICE = { w: 1440, h: 900 };
-const PICTURE_SCALE = 0.5;
+const SMALL = { device: { w: 900, h: 600 }, scale: 0.45, maxHeight: 600 };
+const FULL = { device: { w: 1440, h: 900 }, scale: 0.5 };
 
 export const PREFIX = 'states::';
 
 export const keyOf = (screen: { route: string; stamp: number }, column: Shown) => `${PREFIX}${screen.route}::${column}::${screen.stamp}`;
 
-export const jobOf = (key: string, target: string, order: number, sources: string[], more: Partial<SnapJob> = {}): SnapJob => ({ key, target, x: 0, y: order, width: 1, height: 1, device: DEVICE, scale: PICTURE_SCALE, sources: [...sources], ...more });
+export const jobOf = (key: string, target: string, order: number, sources: string[], more: Partial<SnapJob> = {}): SnapJob => ({ key, target, x: 0, y: order, width: 1, height: 1, ...SMALL, sources: [...sources], ...more });
+
+export const fullJobOf = (job: SnapJob): SnapJob => ({ ...job, key: `${job.key}::full`, maxHeight: undefined, ...FULL });
 
 const VERDICT_KINDS: Record<Exclude<Verdict, Verdict.Present>, Kind> = { [Verdict.Missing]: Kind.Missing, [Verdict.NotNeeded]: Kind.NotNeeded, [Verdict.Unknown]: Kind.Unknown };
 

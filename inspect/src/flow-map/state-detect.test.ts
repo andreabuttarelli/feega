@@ -210,6 +210,43 @@ describe('a SvelteKit page', () => {
 
     expect(checks[Column.Empty].verdict).toBe(Verdict.Missing);
     expect(checks[Column.Error].verdict).toBe(Verdict.Missing);
+    expect(checks[Column.Loading].verdict).toBe(Verdict.NotNeeded);
+  });
+});
+
+describe('loading on a page the browser only shows once its data is there', () => {
+  const each = `<script>let { data } = $props();</script>{#each data.items as item}<p>{item}</p>{/each}`;
+  const awaited = 'export const load = async () => ({ items: await db.all() });';
+
+  it('is not needed for a universal load, or a helper only the server load uses', () => {
+    const universal = kitPage(each, { 'src/routes/+page.js': 'export const load = async ({ fetch }) => ({ items: await (await fetch("/api")).json() });' });
+    const helper = kitPage(each, { 'src/routes/+page.server.js': "import { all } from '$lib/db';\nexport const load = async () => ({ items: await all() });", 'src/lib/db.js': "export const all = () => fetch('https://a.example/all');" });
+
+    expect([universal[Column.Loading].verdict, helper[Column.Loading].verdict]).toEqual([Verdict.NotNeeded, Verdict.NotNeeded]);
+  });
+
+  it('is missing when the page awaits a promise without showing it', () => {
+    const checks = kitPage(`<script>let { data } = $props();</script>{#await data.items then items}<p>{items}</p>{/await}`, { 'src/routes/+page.server.js': 'export const load = () => ({ items: db.all() });' });
+
     expect(checks[Column.Loading].verdict).toBe(Verdict.Missing);
+  });
+
+  it('is missing when the page fetches as well', () => {
+    const checks = kitPage(`<script>import { onMount } from 'svelte'; let more; onMount(async () => { more = await fetch('/more'); });</script>`, { 'src/routes/+page.server.js': awaited });
+
+    expect(checks[Column.Loading].verdict).toBe(Verdict.Missing);
+  });
+
+  it('is unknown when the load hands the page a promise it may stream', () => {
+    const checks = kitPage(each, { 'src/routes/+page.server.js': 'export const load = () => ({ items: db.all() });' });
+
+    expect(checks[Column.Loading].verdict).toBe(Verdict.Unknown);
+  });
+
+  it('is not needed for a Next server page in a project with no loading file', () => {
+    const page = 'export default async function P() { const one = await fetch("https://a.example/one").then((r) => r.json()); return <h1>{one.name}</h1>; }';
+
+    expect(nextPage(page)[Column.Loading].verdict).toBe(Verdict.NotNeeded);
+    expect(nextPage(page, { 'app/other/loading.tsx': 'export default function L() { return <p>wait</p>; }' })[Column.Loading].verdict).toBe(Verdict.Unknown);
   });
 });

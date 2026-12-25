@@ -28,7 +28,8 @@ export enum Why {
   OwnFlag = 'own-flag',
   OwnCheck = 'own-check',
   NotFollowed = 'not-followed',
-  HandledElsewhere = 'handled-elsewhere'
+  HandledElsewhere = 'handled-elsewhere',
+  MayWait = 'may-wait'
 }
 
 export type Check = { verdict: Verdict; way: Drawn | null; why: Why | null; file: string | null; line: number | null };
@@ -49,6 +50,8 @@ type Facts = {
   passed: Set<string>;
   reads: boolean;
   sends: boolean;
+  awaits: boolean;
+  streams: boolean;
   list: boolean;
   auth: boolean;
   gatedLib: boolean;
@@ -229,7 +232,7 @@ function conditions(node: Node): Seen[] {
   return named(nameOf(node));
 }
 
-const emptyFacts = (server: boolean): Facts => ({ hits: [], weak: new Set(), passed: new Set(), reads: false, sends: false, list: false, auth: false, gatedLib: false, server });
+const emptyFacts = (server: boolean): Facts => ({ hits: [], weak: new Set(), passed: new Set(), reads: false, sends: false, awaits: false, streams: false, list: false, auth: false, gatedLib: false, server });
 
 function propsOf(node: Node): string[] {
   const pattern = node.type === 'VariableDeclarator' && nameOf((node.init as Node | null)?.callee as Node) === '$props' ? (node.id as Node) : null;
@@ -258,6 +261,8 @@ function isArrayLiteral(node: Node | undefined, constants: Set<string>): boolean
 const isFixedList = (node: Node) => node.type === 'VariableDeclarator' && ((node.init as Node | null)?.type === 'ArrayExpression' ? ((node.init as Node).elements as unknown[]).length > 0 : (node.init as Node | null)?.type === 'TSAsExpression');
 
 const isWrite = (call: Node) => (call.arguments as Node[]).some((arg) => arg.type === 'ObjectExpression' && (arg.properties as Node[]).some((one) => nameOf(one.key as Node) === 'method' && WRITE_METHOD.test(String((one.value as Node).value))));
+
+const streamsSomething = (node: Node) => some(node, (one) => one.type === 'ObjectProperty' && (one.value as Node).type === 'CallExpression');
 
 const loadsSomething = (node: Node) => some(node, (one) => one.type === 'AwaitExpression' || (one.type === 'ObjectProperty' && (one.value as Node).type === 'CallExpression'));
 
@@ -301,6 +306,7 @@ function scan(file: string, text: string, next: boolean): Facts {
       node.fallback && hit(Column.Empty, node);
     },
     AwaitBlock: (node) => {
+      facts.awaits = true;
       node.pending && hit(Column.Loading, node);
       node.catch && hit(Column.Error, node);
     },
@@ -321,11 +327,15 @@ function scan(file: string, text: string, next: boolean): Facts {
       facts.reads ||= !writes && READ_CALL.test(name) && !NOT_A_SOURCE.test(name);
       facts.auth ||= AUTH_CALL.test(name);
       lastOf(name) === 'catch' && facts.weak.add(Column.Error);
+      facts.awaits ||= !server && name.startsWith('data.') && lastOf(name) === 'then';
       facts.list ||= lastOf(name) === 'map' && !isArrayLiteral(callee.object as Node, constants) && (node.arguments as Node[]).some((arg) => some(arg, isJsx));
     },
     CatchClause: () => facts.weak.add(Column.Error),
     ImportDeclaration: (node) => (facts.gatedLib ||= !server && GATED_LIB.test(String((node.source as Node).value))),
-    AwaitExpression: () => (facts.reads ||= next && server && ui),
+    AwaitExpression: (node) => {
+      facts.reads ||= next && server && ui;
+      facts.awaits ||= !server && nameOf(node.argument as Node).startsWith('data.');
+    },
     VariableDeclarator: (node) => {
       const id = node.id as Node;
       const init = node.init as Node | null;
@@ -333,6 +343,7 @@ function scan(file: string, text: string, next: boolean): Facts {
       named(state).filter((one) => FLAGGED.has(one.column)).forEach((one) => hit(one.column, node));
       if (nameOf(id) === 'load' && server && init) {
         facts.reads ||= loadsSomething(init);
+        facts.streams ||= streamsSomething(init);
       }
       if (nameOf(id) === 'actions' && server) {
         facts.sends = true;
@@ -376,7 +387,7 @@ function factsOf(file: string, text: string, next: boolean): Facts | null {
   return facts;
 }
 
-type Page = { own: Set<string>; facts: Facts[]; lost: boolean; conventions: { column: Column; file: string }[]; guard: Spot | null; guarded: boolean };
+type Page = { own: Set<string>; next: boolean; loadingFiles: boolean; facts: Facts[]; lost: boolean; conventions: { column: Column; file: string }[]; guard: Spot | null; guarded: boolean };
 
 const present = (at: Spot, way: Drawn | null, why: Why | null = null): Check => ({ verdict: Verdict.Present, way, why, file: at.file, line: at.line });
 
@@ -394,14 +405,35 @@ function drawing(page: Page, column: Column): { way: Drawn | null; why: Why | nu
     return { way: Drawn.Data, why: null };
   }
 
-  return { way: null, why: page.facts.some((one) => one.server && (one.reads || one.sends)) ? Why.ServerOnly : Why.OwnFlag };
+  return { way: null, why: page.facts.some((one) => one.server && (one.reads || one.sends || one.streams)) ? Why.ServerOnly : Why.OwnFlag };
 }
 
-const NEEDS: Record<Column, (page: Page) => boolean> = {
-  [Column.Loading]: (page) => page.facts.some((one) => one.reads),
-  [Column.Empty]: (page) => page.facts.some((one) => one.reads) && page.facts.some((one) => one.list),
-  [Column.Error]: (page) => page.facts.some((one) => one.reads || one.sends),
-  [Column.SignedOut]: (page) => page.facts.some((one) => one.auth)
+enum Need {
+  Yes = 'yes',
+  No = 'no',
+  Unsure = 'unsure'
+}
+
+const needed = (yes: boolean): Need => (yes ? Need.Yes : Need.No);
+
+function loadingNeed(page: Page): Need {
+  if (page.facts.some((one) => one.awaits || (!one.server && one.reads))) {
+    return Need.Yes;
+  }
+  if (!page.facts.some((one) => one.reads)) {
+    return Need.No;
+  }
+  const hasClient = page.facts.some((one) => !one.server);
+  const doubt = page.facts.some((one) => one.streams) || (page.next && (page.loadingFiles || hasClient));
+
+  return doubt ? Need.Unsure : Need.No;
+}
+
+const NEEDS: Record<Column, (page: Page) => Need> = {
+  [Column.Loading]: loadingNeed,
+  [Column.Empty]: (page) => needed(page.facts.some((one) => one.reads) && page.facts.some((one) => one.list)),
+  [Column.Error]: (page) => needed(page.facts.some((one) => one.reads || one.sends)),
+  [Column.SignedOut]: (page) => needed(page.facts.some((one) => one.auth))
 };
 
 const serverOnly = (page: Page) => page.facts.some((one) => one.server && one.reads);
@@ -426,11 +458,12 @@ function checkOf(page: Page, column: Column): Check {
   if (boundary) {
     return present({ file: boundary.file, line: 1 }, null, Why.ServerOnly);
   }
-  if (!NEEDS[column](page)) {
-    return page.lost ? plain(Verdict.Unknown, Why.NotFollowed) : plain(Verdict.NotNeeded);
-  }
+  const need = NEEDS[column](page);
   if (page.lost) {
     return plain(Verdict.Unknown, Why.NotFollowed);
+  }
+  if (need !== Need.Yes) {
+    return need === Need.No ? plain(Verdict.NotNeeded) : plain(Verdict.Unknown, Why.MayWait);
   }
   const elsewhere = page.facts.some((one) => one.weak.has(column)) || (column === Column.SignedOut && page.guarded);
 
@@ -441,10 +474,17 @@ const GUARD_FILE = /(^|\/)(middleware|proxy|hooks\.server)\.[jt]s$/;
 
 export function checksOf(files: ProjectFiles, ask: PageAsk): Checks {
   const { list, lost } = followed(files, [ask.file, ...ask.server]);
-  const scanned = list.map((file) => factsOf(file, files.read(file), ask.next));
+  const client = new Set(followed(files, [ask.file]).list);
+  const scanned = list.map((file) => {
+    const facts = factsOf(file, files.read(file), ask.next);
+
+    return facts && { ...facts, server: facts.server || !client.has(file) };
+  });
   const folders = new Set(ancestors(dirOf(ask.file)));
   const page: Page = {
     own: new Set([ask.file, ...ask.server]),
+    next: ask.next,
+    loadingFiles: files.list.some((file) => CONVENTIONS.some((one) => one.column === Column.Loading && one.name.test(file))),
     facts: scanned.filter((one): one is Facts => one !== null),
     lost: lost || scanned.includes(null),
     conventions: files.list.flatMap((file) => CONVENTIONS.filter((one) => folders.has(dirOf(file)) && one.name.test(file)).map((one) => ({ column: one.column, file }))),
