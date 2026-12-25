@@ -104,7 +104,7 @@
     clear([...document.querySelectorAll('.canvas')].find((node) => node.querySelector('.world') && node.checkVisibility()) ?? null);
     lighten();
     const [red, green, blue] = stage ? inkOf(getComputedStyle(stage).color) : [0, 0, 0];
-    const now = { act: 'place', behind, stage: stage && { ...boxOf(stage), ink: stageInk, radius: stageRadius, dot: [red, green, blue, DOT_STRENGTH] }, pages: pages().map(placed) };
+    const now = { act: 'place', playing: document.querySelector('iframe[name="feega-play"]') !== null, behind, stage: stage && { ...boxOf(stage), ink: stageInk, radius: stageRadius, dot: [red, green, blue, DOT_STRENGTH] }, pages: pages().map(placed) };
     const said = JSON.stringify(now);
     if (said !== last) {
       last = said;
@@ -128,6 +128,15 @@
       requestAnimationFrame(follow);
     }
   }
+
+  const picture = (act, ask) => window.webkit.messageHandlers.feegaCapture.postMessage({ act, ask });
+  window.feegaCapture = {
+    capturePage: (ask) => picture('frame', ask),
+    snapPage: (ask) => picture('page', ask),
+    savePng: (ask) => picture('save', ask),
+    reveal: (file) => void picture('reveal', file)
+  };
+  window.feegaDesktop && Object.assign(window.feegaDesktop, window.feegaCapture);
 
   window.feegaNativePages = {
     nameOf: (name = '') => PREFIX + JSON.stringify({ id: `${++named}`, name }),

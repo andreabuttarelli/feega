@@ -2700,3 +2700,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A real-surface probe never reached the fake agent, and VS Code hung on a keychain prompt
 **Signal:** the desktop probe answers "OpenCode is not signed in", or VS Code opens and `--remote-debugging-port` never answers (2026-12-25). **Cause:** the host puts the login shell PATH before the stub `opencode`, so the real binary ran; VS Code without `--use-mock-keychain --password-store=basic` waits on a macOS keychain window. **Move:** launch with `SHELL` empty so no login PATH is read, pick the provider in the menu, pass the mock keychain flags, and give the `gh` stub the dir of `node` at the end of PATH. The fake agent reads the last line of the prompt, so a pasted block (ending in its marker) needs its own turn.
+
+## A worktree with a linked `node_modules` tests the packages of another copy
+**Signal:** after a merge the type check says a property does not exist, and the package in this worktree has it (2026-12-26). **Cause:** `node_modules/@feega/*` are links relative to the copy that ran `npm install`, so a linked `node_modules` reads that copy's `packages/`. **Move:** give the worktree its own `node_modules` folder with one link per package, and point `@feega/*` and `feega-source-map` at its own `packages/`.

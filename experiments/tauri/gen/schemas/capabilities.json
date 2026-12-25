@@ -1,1 +1,1 @@
-{}
+{"launch":{"identifier":"launch","description":"","local":true,"windows":["launch"],"permissions":["allow-desk-state","allow-desk-act","core:event:allow-listen"]},"panes":{"identifier":"panes","description":"","local":true,"windows":["settings","wake"],"permissions":["panes:allow-tell","core:event:allow-listen"]}}

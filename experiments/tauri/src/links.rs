@@ -1,0 +1,59 @@
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{AppHandle, Manager, RunEvent, Url, Wry};
+
+use crate::lifecycle;
+
+#[derive(Default)]
+struct Waiting(Mutex<Option<Vec<Value>>>);
+
+fn pass(app: &AppHandle, message: Value) {
+    let waiting = app.state::<Waiting>();
+    let mut queue = waiting.0.lock().unwrap();
+    match queue.as_mut() {
+        Some(queue) => queue.push(message),
+        None => lifecycle::hear(app, message),
+    }
+}
+
+fn flush(app: &AppHandle) {
+    let waiting = app.state::<Waiting>();
+    let held = waiting.0.lock().unwrap().take();
+    for message in held.unwrap_or_default() {
+        lifecycle::hear(app, message);
+    }
+}
+
+fn known(url: &Url) -> String {
+    #[cfg(feature = "bench")]
+    if std::env::var("FEEGA_LINK_SCHEME").is_ok_and(|scheme| scheme == url.scheme()) {
+        return url.as_str().replacen(url.scheme(), "feega", 1);
+    }
+    url.to_string()
+}
+
+pub fn second(app: &AppHandle, argv: Vec<String>, cwd: String) {
+    lifecycle::reveal(app);
+    pass(app, json!({ "say": "launched", "argv": argv, "cwd": cwd }));
+}
+
+pub fn plugin() -> TauriPlugin<Wry> {
+    Builder::new("links")
+        .setup(|app, _| {
+            app.manage(Waiting(Mutex::new(Some(Vec::new()))));
+            Ok(())
+        })
+        .on_event(|app, event| match event {
+            RunEvent::Ready => flush(app),
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => {
+                for url in urls {
+                    pass(app, json!({ "say": "link", "url": known(url) }));
+                }
+            }
+            _ => {}
+        })
+        .build()
+}

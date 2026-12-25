@@ -58,7 +58,7 @@ import type { TeamDetail } from './team-api';
 import { Channel, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
 import { checkNode, runTool } from './node-check';
-import { bundledDir } from './cli-process';
+import { bundledDir } from './cli-electron';
 import { httpAccountProjects } from './account-projects';
 import { OpenStep, requestStep } from './open-plan';
 import { homeRows, type AccountProject } from './home-projects';

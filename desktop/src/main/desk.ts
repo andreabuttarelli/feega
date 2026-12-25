@@ -13,9 +13,11 @@ const STATUS: Record<TabStatus, ProjectStatus> = {
   [TabStatus.Failed]: ProjectStatus.Failed
 };
 
+export type Desked = Pick<ShellState, 'tabs' | 'active' | 'recents' | 'home' | 'email' | 'fullScreen' | 'update'>;
+
 export const chatLayoutOn = (state: Pick<ShellState, 'editor'>): boolean => inChatLayout(state.editor);
 
-const openProjects = (state: ShellState, summaries: Map<string, DeskSummary>): MenuProject[] =>
+const openProjects = (state: Desked, summaries: Map<string, DeskSummary>): MenuProject[] =>
   state.tabs.map((tab) => ({
     key: tab.id,
     kind: ProjectKind.Open,
@@ -28,7 +30,7 @@ const openProjects = (state: ShellState, summaries: Map<string, DeskSummary>): M
     icon: projectIcon(tab.dir)
   }));
 
-const recentProjects = (state: ShellState): MenuProject[] => {
+const recentProjects = (state: Desked): MenuProject[] => {
   const open = new Set(state.tabs.map((tab) => tab.dir));
 
   return state.recents
@@ -37,9 +39,9 @@ const recentProjects = (state: ShellState): MenuProject[] => {
     .map((recent) => ({ key: recent.dir, kind: ProjectKind.Recent, name: recent.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: recent.at, icon: null }));
 };
 
-const cloudProjects = (state: ShellState): CloudProject[] => state.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name }));
+const cloudProjects = (state: Desked): CloudProject[] => state.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name }));
 
-export const deskState = (state: ShellState, summaries: Map<string, DeskSummary>, platform: string): DeskState => ({
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string): DeskState => ({
   projects: [...openProjects(state, summaries), ...recentProjects(state)],
   cloud: cloudProjects(state),
   signedIn: state.email !== null,

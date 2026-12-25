@@ -9,26 +9,26 @@ Block = blocks a first public release (Y / N / ? = product decision). "Host" = t
 
 Electron's main process is about 5,000 lines of TypeScript with Node. Tauri has no Node main process: `T:src/desk.rs` (239 lines) covers open, switch, close, pick folder. Everything below marked "TS service" should be reused as TypeScript in a Bun sidecar (or inside the host), not rewritten in Rust. Rust keeps only OS calls.
 
-The IPC today is a hack: the page writes `desk:` commands into `document.title` (`T:src/desk.js:15`, `T:src/main.rs:208-219`), and Rust answers with `eval` (`T:src/desk.rs:58-72`). Replace with Tauri commands plus a capability with `remote.urls` for `http://127.0.0.1:*`. Tauri docs: on Linux, iframe and window requests cannot be told apart, and the editor embeds the user's app in iframes.
+P0 replaced the `document.title` IPC with commands and a capability built at run time for the editor's origin (T:src/desk.rs, T:src/editor-capability.json). The desk logic is Electron's TypeScript, run by the bundled Bun host (T:host/desk.ts). Line references in untouched rows predate P0.
 
 ## Shell, windows, startup
 
 | # | Capability | Electron | Tauri | How in Tauri 2 | Block |
 |---|---|---|---|---|---|
-|1|Start with no project (cold launch from Finder)|E:main.ts:743-800 (reopen, first project, launch screen)|Missing. Panics without `PROTO_PROJECT`, `PROTO_DATA` (T:src/main.rs:55-57, 247-248)|`app.path().app_data_dir()`; open host with `--wait-folder` (npx/src/args.ts:287)|Y|
+|1|Start with no project (cold launch from Finder)|E:main.ts:743-800 (reopen, first project, launch screen)|**Done (P0).** Last project, or an empty state with "Open a folder"|`app.path().app_data_dir()`; open host with `--wait-folder` (npx/src/args.ts:287)|Y|
 |2|Home / launch screen (new project, open folder, recents, cloud)|E:view-preload.ts:20-47 `home`; renderer/launch-shell.ts; W:home/home.svelte.ts:36|Missing. `desktopShell.home` undefined|Commands implementing `HomeBridge` (W:home/home-bridge)|Y|
 |3|One view per project, switching|E:tabs.ts:192-467 (WebContentsView per tab)|Partly: one window per project, shown/hidden (T:src/desk.rs:140-166)|Keep, or `Window::add_child` (feature `unstable`)|N|
 |4|Spare prewarmed host, sleeping tabs, handover|E:tabs.ts:192-290, 469-471|Missing|Port into desk service|N|
-|5|Host crash restart, retry, failed state|E:tabs.ts:321-343, 515-521; retries.ts|Partly: marks `failed`, shows the blank window (T:src/desk.rs:110-123)|Restart loop; error page with log and retry|Y|
-|6|Editor renderer crash / hang reload|E:editor-watch.ts; tabs.ts:391-404; main.ts:211-215, 280|Missing. Native pages reload (T:src/pages.swift:110), editor does not|WKWebView `webViewWebContentProcessDidTerminate`; WebView2 `ProcessFailed`|Y|
-|7|Quit: flush unsaved work, bounded stop, kill tree|E:main.ts:810-822; tabs.ts:167-180, 534-537; cli-process.ts (4 s then SIGKILL)|Partly: closes stdin then `wait()` with no timeout (T:src/desk.rs:168-171, 235-239); no flush/`onFlush`/`keepStage`|Timeout + process group kill; flush command before close|Y|
-|8|Orphan sweep (pids.json)|E:pid-file.ts; main.ts:135-136|Missing; stdin-end stop covers most (T:src/main.rs:77)|Same file in desk service|N|
-|9|Login shell PATH (Homebrew, nvm, bun...)|E:login-path.ts; main.ts:717|Missing. `run.sh` injects PATH (T:run.sh). From Finder, git, agents, pnpm not found|Run `login-path.ts` before spawning host|Y|
+|5|Host crash restart, retry, failed state|E:tabs.ts:321-343, 515-521; retries.ts|**Done (P3).** Electron's `retries.ts`; a failed project shows the launch page with why, "Try again" and a way back. No Electron-style log view (row 69 writes the file)|Restart loop; error page with log and retry|Y|
+|6|Editor renderer crash / hang reload|E:editor-watch.ts; tabs.ts:391-404; main.ts:211-215, 280|**Done (P3, mac).** A dead web process reloads its page (T:src/lifecycle.rs); a hung one is logged and offers a reload (dialog not clicked in a test). Windows/Linux missing|WKWebView `webViewWebContentProcessDidTerminate`; WebView2 `ProcessFailed`|Y|
+|7|Quit: flush unsaved work, bounded stop, kill tree|E:main.ts:810-822; tabs.ts:167-180, 534-537; cli-process.ts (4 s then SIGKILL)|**Done (P3)** for stop: bounded stop, group kill, no orphans after `kill -9`. A running turn outlives the app unless "Only while the editor is open" is set, as in Electron. Flush before quit waits for `home` (row 2): without it the editor holds nothing to flush|Timeout + process group kill; flush command before close|Y|
+|8|Orphan sweep (pids.json)|E:pid-file.ts; main.ts:135-136|**Done (P3).** Electron's `pid-file.ts` sweep|Same file in desk service|N|
+|9|Login shell PATH (Homebrew, nvm, bun...)|E:login-path.ts; main.ts:717|**Done (P0).** Electron's `login-path.ts` in the desk service|Run `login-path.ts` before spawning host|Y|
 |10|Node/npm check and "Install Node.js"|E:node-check.ts; main.ts:714-723|Replaced: bundled Bun stand-ins + npm download (T:host/). Not verified for Next etc. (T:README "Without Node")|Keep; test frameworks|Y (test)|
-|11|Host environment (shared settings file, desktop surface, cloud, relay URL, editor port, awake, health)|E:cli-env.ts:16-35|Partly: only stop-on-stdin, FORCE_COLOR, XDG_CACHE_HOME (T:src/main.rs:72-84). So npx update notices show (H:node-platform.ts:105), telemetry says `npx` (H:usage.ts:160), settings are per project|Set the same env; rename the `ELECTRON_RUN_AS_NODE` check|Y|
-|12|Single instance, focus|E:main.ts:92-95, 112-117|Missing (`run.sh` uses `open -n`)|`tauri-plugin-single-instance` (feature `deep-link`), registered first|Y (Win/Linux)|
-|13|Open a folder from argv / cwd|E:main.ts:789-800; first-launch.ts|Missing (env var only)|argv in setup and single-instance callback|N|
-|14|Close hides window, dock reopens|E:main.ts:407-413|Missing: close exits app (T:src/main.rs:253-257)|`api.prevent_close()`, `RunEvent::Reopen`|N (Y if tray ships)|
+|11|Host environment (shared settings file, desktop surface, cloud, relay URL, editor port, awake, health)|E:cli-env.ts:16-35|**Done (P0)** except the awake hold (the host holds itself). Electron's `cli-env.ts`|Set the same env; rename the `ELECTRON_RUN_AS_NODE` check|Y|
+|12|Single instance, focus|E:main.ts:92-95, 112-117|**Done (P3).** `tauri-plugin-single-instance`|`tauri-plugin-single-instance` (feature `deep-link`), registered first|Y (Win/Linux)|
+|13|Open a folder from argv / cwd|E:main.ts:789-800; first-launch.ts|**Done (P3).** Electron's `launchCandidates`, first and second launch|argv in setup and single-instance callback|N|
+|14|Close hides window, dock reopens|E:main.ts:407-413|**Done (P3).** Close hides; dock, second launch, link and tray reveal|`api.prevent_close()`, `RunEvent::Reopen`|N (Y if tray ships)|
 |15|Title bar (hidden inset, traffic light position, vibrancy, Win overlay)|E:platform.ts:20-61; main.ts:138-146, 648-655; W `titlebarInset`|Missing: default title bar (T:src/main.rs:198-227)|`title_bar_style(Overlay)`, `traffic_light_position`, `decorum` or custom on Windows; `data-tauri-drag-region`. Recheck `native()` / page offsets|Y|
 |16|Min size 900x600, dark theme, About panel, `data-platform`|E:main.ts:73-74, 118, 122; preload.ts:11-13|Missing (size 1440x900 only, main.rs:202). `platform` hardcoded `darwin` (desk.rs:67)|`min_inner_size`, `theme(Dark)`, `PredefinedMenuItem::about`, `plugin-os`|N|
 |17|Full screen state and presentation (`immersive`, `onShow`)|E:full-screen-sync.ts; tabs.ts:114-117, 522-526; W:PlayView.svelte:149-156|Missing; `fullScreen:false` hardcoded (desk.rs:67). Play view falls back to DOM fullscreen (PlayView:151), effect in WKWebView not checked|`set_fullscreen`, window resize events|N|
@@ -37,9 +37,9 @@ The IPC today is a hack: the page writes `desk:` commands into `document.title` 
 |20|Account menu overlay layer, logo menu, `ownsRail`|E:menu-layer.ts; main.ts:200-214|Not needed if the chat layout only ships: editor draws its own menu (W:App.svelte:2028-2033)|-|?|
 |21|Classic layout (tab bar, renderer screens)|desktop/src/renderer/; setting default is `Classic` (H:../settings.ts:223)|Missing. run.sh forces `FEEGA_LAYOUT=chat`|Decide: ship chat only|?|
 |22|Settings page (port, reopen, auto update, cloud, editor settings)|renderer.ts:327-350; store.ts:14; main.ts:656-667|Missing; `openSettings`, `setPreferences` absent|Port page into the webview, or move rows into the editor; `plugin-store` or the same settings.json|Y|
-|23|Recents, last session, reopen on launch|E:store.ts; last-session.ts; main.ts:743-762|Missing. Rows always `at:0`, no recents (desk.rs:62-66)|Reuse store.ts in desk service|Y|
+|23|Recents, last session, reopen on launch|E:store.ts; last-session.ts; main.ts:743-762|**Done (P0).** Electron's `store.ts` and `last-session.ts`|Reuse store.ts in desk service|Y|
 |24|Migration from the Electron app (settings.json, editor-settings.json, safeStorage account, app browser data)|userData `~/Library/Application Support/Feega`; account already shared in `~/.config/feega/session.json` (E:account.ts:23-26)|Missing. Different identifier and data dir|Read the old folder once. In-app browser sign-ins and localStorage are lost: say so|Y (settings, recents)|
-|25|Desk menu acts: InstallUpdate, CheckUpdates, OpenCloud, CloudHome, Store, NewProduct, cloud list, signedIn, summaries, project icons, asks (`takeAsks`/`onAsk`/`follow`)|E:main.ts:560-567, 579-628; desk.ts|Partly: Switch, PickFolder, CloseProject, OpenBrowser, ShowFolder (desk.rs:212-232); `summary`, asks are no-ops (desk.js:19-25)|Same desk service|Y|
+|25|Desk menu acts: InstallUpdate, CheckUpdates, OpenCloud, CloudHome, Store, NewProduct, cloud list, signedIn, summaries, project icons, asks (`takeAsks`/`onAsk`/`follow`)|E:main.ts:560-567, 579-628; desk.ts|**Partly (P0).** Switch, PickFolder, CloseProject, OpenBrowser, ShowFolder, summaries. Rest missing|Same desk service|Y|
 
 ## Product features living in the Electron main process (TS service)
 
@@ -58,16 +58,16 @@ The IPC today is a hack: the page writes `desk:` commands into `document.title` 
 
 | # | Capability | Electron | Tauri | How | Block |
 |---|---|---|---|---|---|
-|34|`feega://` (signin, open?repo, proposal)|E:main.ts:97-111, 505-515, 769-787; deep-link.ts; builder `protocols`|Missing; bundle.sh Info.plist has no URL types|`tauri-plugin-deep-link` `plugins.deep-link.desktop.schemes`; `register_all` for dev on Win/Linux|Y|
-|35|Focus app after in-app OAuth (`feega: back to the editor`)|E:cli-process.ts (`onFocus`); tabs.ts:314-320|Missing: only the URL line is parsed (desk.rs:104-109)|`set_focus` on that line|N|
+|34|`feega://` (signin, open?repo, proposal)|E:main.ts:97-111, 505-515, 769-787; deep-link.ts; builder `protocols`|**Partly (P3).** Links handled with Electron's validation and queued until ready. Sign-in return and clone need P4; the release bundle must declare `feega` (bundle.sh reads `FEEGA_SCHEME`)|`tauri-plugin-deep-link` `plugins.deep-link.desktop.schemes`; `register_all` for dev on Win/Linux|Y|
+|35|Focus app after in-app OAuth (`feega: back to the editor`)|E:cli-process.ts (`onFocus`); tabs.ts:314-320|**Done (P3).** `onFocus` reveals the window|`set_focus` on that line|N|
 |36|Import browser sessions (Chrome, Safari...)|Host: H:chrome-session/; Electron only provides the app identity|Not checked. Should work (host). Keychain and Full Disk Access prompts now attach to the new app/host binary|Test signed build|Y (test)|
 |37|Sign-in inside the user's app (cookies, popups, persisted storage)|default session; docs more/apps-behind-a-login.md|Partly: persistent store (main.rs:203-204, pages.swift:96). Popups, `alert`, file pickers in pages do nothing (T:README "Limits")|`WKUIDelegate` in pages.swift: createWebView, JS panels, open panel|Y|
 |38|`window.open` / external links|E:tabs.ts:363; page-guard.ts:24-30; main.ts:708-709, 725|Partly: editor links mostly go through the host and work (W:external.ts). `window.open` (W:App.svelte:2613, 2629; external.ts:67) likely does nothing|`on_new_window` + `plugin-opener` (allowlisted)|Y|
 |39|Navigation guard: top frame stays on editor; preview redirect back through proxy; failed loopback frame retry|E:frame-nav.ts; tabs.ts:119-124, 365-390|Missing|`on_navigation`; native page `decidePolicyFor` in Swift. No `webRequest` equivalent: redirect must move to the proxy or nav handler|Y (top frame guard)|
 |40|Permissions (camera, mic, geolocation) and download block for previewed pages|E:page-guard.ts:11-22|Missing. WKWebView/wry defaults apply (not checked)|`on_download`; `requestMediaCapturePermission` delegate|Y (security)|
 |41|Origin-Agent-Cluster header|E:agent-cluster.ts; main.ts:121|Not needed with native page processes (mac); needed again if iframes are used (Win/Linux)|WebView2 separates by site; check|N|
-|42|Test hooks `PROTO_PROBE`, `PROTO_SCENE`, synthetic input, private IDs|none|Present in shipping code (main.rs:110-196, 207, 210-214)|Delete or cfg-gate|Y|
-|43|CSP / isolation|contextIsolation + sandbox on every view|`csp: null` (tauri.conf.json:5); no capabilities file|Capabilities scoped per window label and remote URL|Y|
+|42|Test hooks `PROTO_PROBE`, `PROTO_SCENE`, synthetic input, private IDs|none|**Done (P0).** Behind the cargo feature `bench`; the product binary has no `PROTO_` string|Delete or cfg-gate|Y|
+|43|CSP / isolation|contextIsolation + sandbox on every view|**Done (P0).** Commands only for the editor's exact loopback origin and window; a page in the canvas is refused (checked native and iframe). CSP covers bundled pages only, not the editor served by the host|Capabilities scoped per window label and remote URL|Y|
 
 ## Files, capture, input
 
@@ -118,7 +118,7 @@ The IPC today is a hack: the page writes `desk:` commands into `document.title` 
 
 | # | Capability | Electron | Tauri | How | Block |
 |---|---|---|---|---|---|
-|69|Local log `~/Library/Logs/Feega/diagnostics.log` (crashes, stalls, sleep, editor errors, stuck clicks)|E:diagnostics.ts, trace-log.ts, editor-faults.ts, click-watch.ts, clicks-heard.ts|Missing: host lines go to stdout (main.rs:49-53)|`tauri-plugin-log` + forward console errors|Y (support)|
+|69|Local log `~/Library/Logs/Feega/diagnostics.log` (crashes, stalls, sleep, editor errors, stuck clicks)|E:diagnostics.ts, trace-log.ts, editor-faults.ts, click-watch.ts, clicks-heard.ts|**Partly (P3).** Same file and line format as Electron, written by the desk service: host exits, health, editor gone or stuck. Electron's editor errors, stuck clicks, sleep lines are not ported|`tauri-plugin-log` + forward console errors|Y (support)|
 |70|Trace recording|E:diagnostics.ts:39-55|Missing|Web Inspector / none|N|
 |71|Remote crash reporting|none|none|-|N|
 |72|Telemetry|Host only (`surface=desktop`), legacy opt-out adoption (main.ts:131-133)|Host runs; surface wrong (row 11); old opt-out not carried (row 24)|fix with 11 and 24|Y (opt-out)|
@@ -130,7 +130,7 @@ The IPC today is a hack: the page writes `desk:` commands into `document.title` 
 | Member | Reader | Tauri |
 |---|---|---|
 |home|W:home/home.svelte.ts:36, App.svelte:2158|missing|
-|desk|W:desk-state.svelte.ts:4|stub via `window.feegaDesk` (T:src/desk.js)|
+|desk|W:desk-state.svelte.ts|**Done (P0):** `window.feegaDesktop.desk` over commands (T:src/bridge.js); `feegaDesk` removed; readers tolerate absent members|
 |ownsRail, onLogoMenu|W:App.svelte:2028-2033, 7552, 8001|not set (editor draws rail)|
 |stretchesPages|W:CanvasShell.svelte:608|not set|
 |usage|W:App.svelte:2031|missing|
@@ -192,7 +192,7 @@ The current Electron release ships Windows and Linux and the site links them. A 
 
 ## Not established
 
-- Nothing was run: every "not checked" needs a test on a built app.
+- Only the P0 rows were run on a built app: every "not checked" still needs a test.
 - Whether macOS notification clicks work in notification plugin 2.6.0.
 - Whether a Tauri NSIS installer / AppImage is accepted by installed electron-updater clients.
 - HTML5 drag and drop, clipboard, file input, mic, `window.open`, DOM fullscreen in this WKWebView setup.

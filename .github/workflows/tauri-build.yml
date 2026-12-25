@@ -1,0 +1,130 @@
+name: Feega Tauri build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp (empty keeps desktop/package.json)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  ARTIFACTS: experiments/tauri/target/artifacts
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci --no-audit --no-fund
+      - run: npx svelte-kit sync
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+      - name: Build the editor bundled in the app
+        working-directory: npx
+        run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
+      - name: Universal Apple speech helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
+          mkdir -p native/dictation
+          case "$status" in
+            0) tar -C native/dictation -xf dictation.tar ;;
+            1) node scripts/build-dictate.mjs ;;
+            *) exit "$status" ;;
+          esac
+      - name: Import the Developer ID certificate
+        env:
+          CERT: ${{ secrets.MAC_CSC_LINK }}
+          CERT_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CERT" ]; then
+            echo "::warning::No certificate: the build is ad hoc signed"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application/ { print $2; exit }')"
+          echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+      - name: Build the app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          [ -n "$APPLE_TEAM_ID" ] || unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          extra=""
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            extra="{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$UPDATER_PUBKEY\"}}}"
+          else
+            echo "::warning::No updater key pair: this build cannot update itself"
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          zsh experiments/tauri/release/build.sh ${{ matrix.arch }} "$extra"
+      - name: Manifest fragment for installed Electron apps
+        run: node desktop/scripts/mac-manifest.cjs fragments "$ARTIFACTS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-mac-${{ matrix.arch }}
+          path: ${{ env.ARTIFACTS }}/*
+          if-no-files-found: error
+
+  manifests:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: tauri-mac-*
+          merge-multiple: true
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+      - name: Manifests, not published anywhere
+        run: |
+          node desktop/scripts/mac-manifest.cjs merge assets
+          if ls assets/*.app.tar.gz.sig >/dev/null 2>&1; then
+            node scripts/tauri-manifest.mjs assets "$(node -p "require('./desktop/package.json').version")"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-mac-manifests
+          path: assets/*.json
+          if-no-files-found: error
