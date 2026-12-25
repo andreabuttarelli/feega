@@ -29,8 +29,8 @@ done
 rm -rf $BUNDLE
 (cd $HERE && $TAURI build --target $TRIPLE --config tauri.release.conf.json ${2:+--config} $2)
 
-rm -rf $ARTIFACTS
 mkdir -p $ARTIFACTS
+rm -f $ARTIFACTS/Feega-mac-$ARCH.*(N)
 ditto -c -k --keepParent $BUNDLE/macos/Feega.app $ARTIFACTS/Feega-mac-$ARCH.zip
 cp $BUNDLE/dmg/*.dmg $ARTIFACTS/Feega-mac-$ARCH.dmg
 for suffix in app.tar.gz app.tar.gz.sig; do
