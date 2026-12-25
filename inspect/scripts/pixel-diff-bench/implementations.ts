@@ -49,6 +49,15 @@ const inWorker = (source: string): (() => Instance) => () => {
 
 const onMainThread = (compute: (before: Raster, after: Raster) => PixelDiff): (() => Instance) => () => ({ run: async (before, after) => compute(before, after) });
 
+const WASM_ROWS = [
+  { key: 'rust', name: 'Rust, worker' },
+  { key: 'rust-safe', name: 'Rust checked, worker' },
+  { key: 'rust-simd', name: 'Rust SIMD, worker' },
+  { key: 'rust-simd-safe', name: 'Rust SIMD checked, worker' },
+  { key: 'blood-scalar', name: 'Blood, worker' },
+  { key: 'blood-simd', name: 'Blood SIMD, worker' }
+];
+
 export const IMPLEMENTATIONS: Implementation[] = [
   { name: 'first version, main thread', make: onMainThread(firstVersion) },
   { name: 'first version, worker', make: inWorker(REFERENCE_WORKER_SOURCE) },
@@ -56,8 +65,5 @@ export const IMPLEMENTATIONS: Implementation[] = [
   { name: 'typed arrays, worker', make: inWorker(WORKER_SOURCE) },
   { name: 'typed arrays by word, main thread', make: onMainThread(wordsVersion) },
   { name: 'typed arrays by word, worker', make: inWorker(WORDS_WORKER_SOURCE) },
-  { name: 'Rust wasm, worker', make: inWorker(WASM_WORKER_SOURCES.rust) },
-  { name: 'Rust wasm SIMD, worker', make: inWorker(WASM_WORKER_SOURCES['rust-simd']) },
-  ...(WASM_WORKER_SOURCES['blood-scalar'] ? [{ name: 'Blood wasm, worker', make: inWorker(WASM_WORKER_SOURCES['blood-scalar']) }] : []),
-  ...(WASM_WORKER_SOURCES['blood-simd'] ? [{ name: 'Blood wasm SIMD, worker', make: inWorker(WASM_WORKER_SOURCES['blood-simd']) }] : [])
+  ...WASM_ROWS.filter((row) => WASM_WORKER_SOURCES[row.key]).map((row) => ({ name: row.name, make: inWorker(WASM_WORKER_SOURCES[row.key]) }))
 ];

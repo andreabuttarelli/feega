@@ -21,7 +21,8 @@ await build({ ...common, minify: true, entryPoints: [join(here, '../../src/webvi
 await build({ ...common, entryPoints: [join(here, 'reference-worker.ts')], outfile: join(out, 'reference-worker.js') });
 await build({ ...common, entryPoints: [join(here, 'words-worker.ts')], outfile: join(out, 'words-worker.js') });
 const wasmDir = process.env.WASM_DIR ?? join(here, 'rust/target/wasm');
-const wasmFiles = { rust: 'rust.wasm', 'rust-simd': 'rust-simd.wasm', ...Object.fromEntries(['blood-scalar', 'blood-simd'].filter((key) => existsSync(join(wasmDir, `${key}.wasm`))).map((key) => [key, `${key}.wasm`])) };
+const WASM_KEYS = ['rust', 'rust-safe', 'rust-simd', 'rust-simd-safe', 'blood-scalar', 'blood-simd'];
+const wasmFiles = Object.fromEntries(WASM_KEYS.filter((key) => existsSync(join(wasmDir, `${key}.wasm`))).map((key) => [key, `${key}.wasm`]));
 const wasmWorkers = {};
 const sizes = {};
 for (const [key, file] of Object.entries(wasmFiles)) {

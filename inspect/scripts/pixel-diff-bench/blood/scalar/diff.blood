@@ -1,61 +1,69 @@
 namespace pixel.diff;
 
 pub const TOLERANCE: u32 = 8
-pub const FADED_ALPHA: u8 = 89
+pub const MARK: u32 = 0xff4000ff
+pub const FADED_BITS: u32 = 0x59000000
+pub const COLOR_MASK: u32 = 0x00ffffff
+pub const BYTE: u32 = 0xff
+pub const PIXEL_BYTES: u64 = 4
 
-@inline
-fn near(a: u8, b: u8) -> bool {
-    let x: u32 = a.to_u32()
-    let y: u32 = b.to_u32()
-    let gap: u32 = if x > y { x - y } else { y - x }
-    gap <= TOLERANCE
+@overflow(wrap)
+@inline(always)
+fn gap(a: u32, b: u32) -> u32 { if a > b { a - b } else { b - a } }
+
+@overflow(wrap)
+@inline(always)
+fn close(was: u32, now: u32) -> bool {
+    gap(was & BYTE, now & BYTE) <= TOLERANCE
+        && gap((was >> 8) & BYTE, (now >> 8) & BYTE) <= TOLERANCE
+        && gap((was >> 16) & BYTE, (now >> 16) & BYTE) <= TOLERANCE
+        && gap(was >> 24, now >> 24) <= TOLERANCE
 }
 
-@inline
-fn mark(mut out: [u8], at: u64) {
-    out[at] = 255
-    out[at + 1] = 0
-    out[at + 2] = 64
-    out[at + 3] = 255
+@overflow(wrap)
+@inline(always)
+fn paint(mut out: [u8], from: u64, to: u64)
+    requires to * PIXEL_BYTES <= out.len()
+{
+    for x in from..to { std.bytes.store_u32_le_slice(mut out, x * PIXEL_BYTES, MARK) }
 }
 
+@overflow(wrap)
+fn shared_row(was: [u8], now: [u8], mut row: [u8], shared_w: u64) -> u32
+    requires shared_w * PIXEL_BYTES <= was.len() && shared_w * PIXEL_BYTES <= now.len() && shared_w * PIXEL_BYTES <= row.len()
+{
+    let changed: u32 = 0
+    for x in 0..shared_w {
+        let at: u64 = x * PIXEL_BYTES
+        let w: u32 = std.bytes.load_u32_le(was, at)
+        let n: u32 = std.bytes.load_u32_le(now, at)
+        if w == n || close(w, n) {
+            std.bytes.store_u32_le_slice(mut row, at, (n & COLOR_MASK) | FADED_BITS)
+        } else {
+            std.bytes.store_u32_le_slice(mut row, at, MARK)
+            changed += 1
+        }
+    }
+    changed
+}
+
+@overflow(wrap)
 @export("b_pixel_diff")
 pub fn b_pixel_diff(before: [u8], bw: u32, bh: u32, after: [u8], aw: u32, ah: u32, mut out: [u8]) -> u32 {
     let was_w: u64 = bw.to_u64()
-    let was_h: u64 = bh.to_u64()
     let now_w: u64 = aw.to_u64()
-    let now_h: u64 = ah.to_u64()
     let width: u64 = if was_w > now_w { was_w } else { now_w }
-    let height: u64 = if was_h > now_h { was_h } else { now_h }
+    let height: u64 = if bh > ah { bh.to_u64() } else { ah.to_u64() }
     let shared_w: u64 = if was_w < now_w { was_w } else { now_w }
-    let shared_h: u64 = if was_h < now_h { was_h } else { now_h }
-    let changed: u32 = 0
-    let y: u64 = 0
-    while y < height {
-        let x: u64 = 0
-        while x < width {
-            let at: u64 = (y * width + x) * 4
-            if x >= shared_w || y >= shared_h {
-                mark(mut out, at)
-                changed += 1
-            } else {
-                let b: u64 = (y * was_w + x) * 4
-                let a: u64 = (y * now_w + x) * 4
-                let same: bool = near(before[b], after[a]) && near(before[b + 1], after[a + 1]) && near(before[b + 2], after[a + 2]) && near(before[b + 3], after[a + 3])
-                if same {
-                    out[at] = after[a]
-                    out[at + 1] = after[a + 1]
-                    out[at + 2] = after[a + 2]
-                    out[at + 3] = FADED_ALPHA
-                } else {
-                    mark(mut out, at)
-                    changed += 1
-                }
-            }
-            x += 1
-        }
-        y += 1
+    let shared_h: u64 = if bh < ah { bh.to_u64() } else { ah.to_u64() }
+    let changed: u32 = ((height - shared_h) * width + shared_h * (width - shared_w)).to_u32()
+    for y in 0..shared_h {
+        let was = before[y * was_w * PIXEL_BYTES .. (y * was_w + shared_w) * PIXEL_BYTES]
+        let now = after[y * now_w * PIXEL_BYTES .. (y * now_w + shared_w) * PIXEL_BYTES]
+        changed += shared_row(was, now, mut out[y * width * PIXEL_BYTES .. y * width * PIXEL_BYTES + shared_w * PIXEL_BYTES], shared_w)
+        paint(mut out, y * width + shared_w, (y + 1) * width)
     }
+    paint(mut out, shared_h * width, height * width)
     changed
 }
 
