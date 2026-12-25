@@ -30,6 +30,26 @@ let filePath = args.count > 2 && !args[2].hasPrefix("--") ? args[2] : nil
 let checkOnly = args.contains("--check")
 let live = localeId != "-"
 let warm = args.contains("--warm")
+let hostPidIndex = args.firstIndex(of: "--host-pid")
+let hostPid = hostPidIndex.flatMap { $0 + 1 < args.count ? Int32(args[$0 + 1]) : nil }
+var micOpen = false
+
+let hostWatch = DispatchSource.makeTimerSource(queue: .global())
+if let hostPid = hostPid {
+  hostWatch.schedule(deadline: .now() + 2, repeating: 2)
+  hostWatch.setEventHandler {
+    if kill(hostPid, 0) != 0 && errno == ESRCH { exit(0) }
+  }
+}
+hostWatch.resume()
+
+signal(SIGTERM, SIG_IGN)
+let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
+terminate.setEventHandler {
+  if !micOpen { exit(0) }
+  DispatchQueue.main.async { finish() }
+}
+terminate.resume()
 
 protocol Listener: AnyObject {
   func feed(_ buffer: AVAudioPCMBuffer)
@@ -310,7 +330,6 @@ if let path = filePath {
 let engine = AVAudioEngine()
 var recording: AVAudioFile?
 var listener: Listener?
-var micOpen = false
 
 func startEngine() {
   let input = engine.inputNode
@@ -345,14 +364,9 @@ func finish() {
 }
 
 signal(SIGINT, SIG_IGN)
-signal(SIGTERM, SIG_IGN)
 let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
 interrupt.setEventHandler { finish() }
 interrupt.resume()
-let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-terminate.setEventHandler { finish() }
-terminate.resume()
-
 func openMic() {
   switch AVCaptureDevice.authorizationStatus(for: .audio) {
   case .authorized:
@@ -372,15 +386,7 @@ func openMic() {
   }
 }
 
-let hostPidIndex = args.firstIndex(of: "--host-pid")
-let hostPid = hostPidIndex.flatMap { $0 + 1 < args.count ? Int32(args[$0 + 1]) : nil }
-
 if warm {
-  if let hostPid = hostPid {
-    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-      if kill(hostPid, 0) != 0 && errno == ESRCH { exit(0) }
-    }
-  }
   listener = live ? listenerFor(locale) : nil
   emit(["event": "warm", "live": listener != nil])
   signal(SIGUSR1, SIG_IGN)

@@ -12,9 +12,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::http::{header, Response};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
 
-use crate::{build_window, draw_when_covered, say};
+use crate::{build_window, draw_when_covered, lifecycle, say};
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
@@ -53,7 +53,9 @@ enum Order {
     State { label: String, state: Value },
     Pick,
     External { target: String },
-    Launch { why: String },
+    Launch { why: String, retry: Option<String> },
+    Focus,
+    Say { why: String },
 }
 
 pub fn editor_capability(label: &str, url: &Url) -> Option<String> {
@@ -157,11 +159,13 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
             }
         }
         Order::External { target } => drop(Command::new("open").arg(target).spawn()),
-        Order::Launch { why } => {
+        Order::Focus => lifecycle::reveal(app),
+        Order::Say { why } => lifecycle::say(why),
+        Order::Launch { why, retry } => {
             if app.get_webview_window(LAUNCH).is_none() {
                 launch_window(app)?;
             }
-            hand(app, LAUNCH, json!({ "why": why, "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": "darwin", "updateReady": false }));
+            hand(app, LAUNCH, json!({ "why": why, "retry": retry, "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": "darwin", "updateReady": false }));
         }
     }
 
@@ -255,7 +259,6 @@ pub fn plugin() -> TauriPlugin<Wry> {
                     app.exit(1);
                 }
             }
-            RunEvent::WindowEvent { event: WindowEvent::CloseRequested { .. }, .. } => app.exit(0),
             RunEvent::Exit => end(app),
             _ => {}
         })
