@@ -253,7 +253,7 @@ The user wants both in the app, secondary to chats. Reusing the real editor is t
 
 - The editor has a phone layout. `layoutOf(width)` in `wv/phone.ts` returns `Phone` at 600 CSS px or less. `App.svelte` then shows three panes slid horizontally (`data-testid="phone-left"` Layers, `phone-preview`, `phone-right` Properties), a bottom bar, a page-options sheet (`PhoneSheet.svelte`), and hides the desktop-only edges, strips and toolbar. A WebView in the app is about 390 px wide, so it gets this layout with no change.
 - `react-native-webview` is already a dependency and `m/ui/PageFrame.tsx` already wraps it.
-- The editor is a plain web page: `host/editor-server.ts` serves `/`, `/panel.js`, `/panel.css` and a socket. People already reach it in a browser through the relay.
+- The editor is a plain web page: `host/editor-server.ts` serves `/`, `/panel.js`, `/panel-chunks/*.js`, `/panel.css` and a socket. People already reach it in a browser through the relay.
 
 ### 4.2 Can the app open it in a WebView through the paired connection?
 
@@ -279,7 +279,7 @@ What the relay path costs:
 
 LAN path, what is missing (host work):
 
-- `host/phone/phone-server.ts` serves only `/pair` and the socket. The editor HTML, `/panel.js` and `/panel.css` are served by `editorServer`, which listens on `127.0.0.1` (`const HOST = '127.0.0.1'`) and rejects any request whose `Host` is not loopback (`rejectsRequest`).
+- `host/phone/phone-server.ts` serves only `/pair` and the socket. The editor HTML, `/panel.js`, `/panel-chunks/*.js` and `/panel.css` are served by `editorServer`, which listens on `127.0.0.1` (`const HOST = '127.0.0.1'`) and rejects any request whose `Host` is not loopback (`rejectsRequest`).
 - The editor socket checks `Origin` against `http://127.0.0.1:<port>` and `http://localhost:<port>` (`ORIGINS`). A page served from `http://192.168.x.y:<port>` fails.
 - The editor's socket URL has no session (`wv/host.ts` opens `ws://<host>/<SOCKET_PATH>`), while the phone listener demands `?session=`. Needs a cookie set by a first request, like the relay's.
 - `ToView.App` carries a `localhost` dev server URL. The phone cannot reach it. The listener needs a reverse proxy to the dev proxy (`host/dev-proxy.ts`), the same job the relay does.

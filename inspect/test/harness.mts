@@ -153,7 +153,7 @@ const launcher = fileURLToPath(new URL('../dist/launcher/', import.meta.url));
 const pageHtml = (theme: string, phone: boolean) => `<!doctype html><html><head><meta charset="utf-8">${phone ? `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>body{padding:0}</style>` : '<style>body{padding:0 20px}</style>'}<link rel="stylesheet" href="/panel.css">
 <style>${theme}</style>
 <script>window.acquireVsCodeApi = () => ({ postMessage: (m) => window.toHost(m) });</script>
-</head><body class="vscode-dark"><div id="app"></div><script src="/panel.js"></script></body></html>`;
+</head><body class="vscode-dark"><div id="app"></div><script type="module" src="/panel.js"></script></body></html>`;
 
 export const DARK = ':root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foreground:#1f1f1f;--vscode-sideBar-background:#f8f8f8;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
