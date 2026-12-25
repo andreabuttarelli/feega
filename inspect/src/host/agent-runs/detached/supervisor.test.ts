@@ -163,6 +163,32 @@ describe('the supervisor lifecycle', () => {
     expect(await supervisor.closed).toBe(Exit.Stopped);
   });
 
+  it('lets go at once when the host leaves after seeing the run end', async () => {
+    const { files, supervisor } = await start(LINGER_AFTER_END_MS);
+    const first = await attach(files);
+    send(first.socket, { op: Op.Send, rid: 1, prompt: 'hello', images: [], policy: Policy.Ask });
+    await eventually(() => ended(first.frames));
+
+    first.socket.destroy();
+    const outcome = await Promise.race([supervisor.closed, new Promise((resolve) => setTimeout(() => resolve('open'), WAIT_MS / 2))]);
+
+    expect(outcome).toBe(Exit.Lingered);
+    expect(existsSync(files.log)).toBe(true);
+  });
+
+  it('waits for the host when the run ended with nobody attached', async () => {
+    const { files, supervisor } = await start(LINGER_MS * 4);
+    const first = await attach(files);
+    send(first.socket, { op: Op.Send, rid: 1, prompt: 'slow 100', images: [], policy: Policy.Ask });
+    await eventually(() => textsOf(first.frames).includes('start'));
+    first.socket.destroy();
+    await eventually(() => readMeta(files.meta)?.phase === RunPhase.Idle);
+
+    const outcome = await Promise.race([supervisor.closed, new Promise((resolve) => setTimeout(() => resolve('open'), LINGER_MS))]);
+
+    expect(outcome).toBe('open');
+  });
+
   it('lets go of an idle run within a minute of the host leaving', () => {
     expect(LINGER_AFTER_END_MS).toBeLessThanOrEqual(60_000);
   });
