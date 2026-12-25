@@ -99,6 +99,8 @@ export const MODES: Record<SwitchMode, ModeSpec> = {
   [SwitchMode.Designs]: { topBar: TopBar.Git, where: [], label: 'Designs', icon: RailIcon.Designs, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.Designs, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], boards: false, released: false }
 };
 
+export const FRAMELESS_IN_CHAT: ReadonlySet<SwitchMode> = new Set([SwitchMode.Changes, SwitchMode.Data, SwitchMode.Designs]);
+
 export const SWITCH_LABEL: Record<SwitchMode, string> = Object.fromEntries(Object.entries(MODES).map(([mode, spec]) => [mode, spec.label])) as Record<SwitchMode, string>;
 
 export const SWITCH_SHOWN: SwitchMode[] = Object.values(SwitchMode).filter((mode) => MODES[mode].released);
