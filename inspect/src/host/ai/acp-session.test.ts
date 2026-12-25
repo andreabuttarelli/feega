@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +63,30 @@ const openWith = async (flags: string[], leftRulesOff: () => void) => {
 const sessions: AgentSession[] = [];
 
 afterEach(() => sessions.splice(0).forEach((s) => s.close()));
+
+describe('a project opened through a linked folder', () => {
+  it('runs the agent in the real folder and names files by the folder the person opened', async () => {
+    const real = realpathSync(mkdtempSync(join(tmpdir(), 'acp-real-')));
+    const link = join(realpathSync(mkdtempSync(join(tmpdir(), 'acp-link-'))), 'site');
+    symlinkSync(real, link);
+    const events: AgentEvent[] = [];
+    const written: string[] = [];
+    const session = await openAcpAgent(
+      { command: process.execPath, args: [FAKE] },
+      { chat: 'c1', from: 0, cwd: link, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Auto, emit: (event) => events.push(event), files: { read: async () => '', write: async (path) => void written.push(path) } }
+    );
+    sessions.push(session);
+
+    await session.send('cwd', []);
+    await session.send(`write ${join(real, 'page.svelte')}`, []);
+    await session.send('titled title.svelte', []);
+    session.flush?.();
+
+    expect(events.flatMap((event) => (event.kind === AgentEventKind.Text ? [event.text] : [])).join('')).toContain(real);
+    expect(written).toEqual([join(link, 'page.svelte')]);
+    expect(events.flatMap((event) => (event.kind === AgentEventKind.Tool ? (event.tool.paths ?? []) : []))).toContain(join(link, 'title.svelte'));
+  });
+});
 
 describe('the environment of the agent process', () => {
   it('keeps the host share credentials out and leaves the rest', async () => {
