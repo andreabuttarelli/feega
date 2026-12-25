@@ -72,6 +72,7 @@
       {#each opened.options as option (option.value)}
         <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null), onchosen())}>
           <span class="fm-name">{option.label}</span>
+          {#if option.tag}<span class="fm-tag" data-testid="menu-tag-{option.value}">{option.tag}</span>{/if}
           {#if option.value === opened.value}<Check size={16} />{/if}
         </button>
         {#if option.hint}<p class="fm-note" data-testid="menu-hint-{option.value}">{option.hint}</p>{/if}
@@ -101,6 +102,12 @@
   .fm-sub,
   .fm-note {
     margin: 6px var(--sh-row-pad) 4px;
+    color: var(--ui-text-3);
+    font-size: var(--sh-t15);
+  }
+
+  .fm-tag {
+    margin-left: auto;
     color: var(--ui-text-3);
     font-size: var(--sh-t15);
   }

@@ -1280,13 +1280,27 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
-  it('connects the open chat when the panel lists chats, so the first send finds it ready', async () => {
+  it('does not start the agent when the panel lists chats', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);
     first.chat.close();
 
     const t = setup({ saved: first.saved() });
     t.chat.list();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(t.opened).toHaveLength(0);
+    t.chat.close();
+  });
+
+  it('connects the open chat on the first sign of intent, so the first send finds it ready', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    first.chat.close();
+
+    const t = setup({ saved: first.saved() });
+    t.chat.list();
+    t.chat.wake();
     await eventually(() => t.opened.length === 1);
     await eventually(() => t.sent.some((m) => m.kind === ToView.AiState && m.state === AiState.Ready));
 
@@ -1297,7 +1311,21 @@ describe('connecting in the background', () => {
     t.chat.close();
   });
 
-  it('does not connect on list when the agent is not installed', async () => {
+  it('starts the agent on send when nothing woke it', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    first.chat.close();
+
+    const t = setup({ saved: first.saved() });
+    t.chat.list();
+    await t.chat.send('echo cold', null);
+    await done(t, 1);
+
+    expect(t.opened).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('does not connect on wake when the agent is not installed', async () => {
     const first = setup();
     await first.chat.start(AcpId.OpenCode);
     first.chat.close();
@@ -1305,6 +1333,7 @@ describe('connecting in the background', () => {
 
     const t = setup({ saved: records });
     t.chat.list();
+    t.chat.wake();
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     expect(t.opened).toHaveLength(0);

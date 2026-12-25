@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import X from '@lucide/svelte/icons/x';
 
-  export type Line = { id: string; text: string; sticky: boolean; label: string | null; run: () => void; close: () => void };
+  export type Line = { id: string; text: string; sticky: boolean; label: string | null; run: () => void; close: () => void; other?: { label: string; run: () => void } };
 
   const SELF_CLOSE_MS = 6000;
 
@@ -20,8 +20,9 @@
 
 {#key line.id}
   <div class="line" role="status" data-testid="notice-line">
-    <span class="text">{line.text}</span>
+    <span class="text" class:wraps={line.other}>{line.text}</span>
     {#if line.label}<button type="button" class="act" data-testid="notice-action" onclick={line.run}>{line.label}</button>{/if}
+    {#if line.other}<button type="button" class="alt" data-testid="notice-other" onclick={line.other.run}>{line.other.label}</button>{/if}
     <button type="button" class="x" aria-label="close" data-testid="notice-close" onclick={line.close}><X size={14} /></button>
   </div>
 {/key}
@@ -31,7 +32,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    max-width: min(520px, 90%);
+    max-width: min(760px, 94%);
     padding: 6px 8px 6px 16px;
     border-radius: 20px;
     background: var(--sh-card);
@@ -48,6 +49,11 @@
     white-space: nowrap;
   }
 
+  .text.wraps {
+    overflow: visible;
+    white-space: normal;
+  }
+
   .act {
     flex: none;
     height: var(--sh-h28);
@@ -56,6 +62,17 @@
     border-radius: 14px;
     background: var(--ui-orange);
     color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .alt {
+    flex: none;
+    height: var(--sh-h28);
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
     font: inherit;
     cursor: pointer;
   }

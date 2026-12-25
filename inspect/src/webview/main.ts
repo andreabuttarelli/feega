@@ -8,6 +8,7 @@ import './desk-frame.css';
 import './panels-chat.css';
 import { toHost } from './host';
 import { preloadScreens } from './lazy-screens';
+import { watchChatIntent } from './chat-intent';
 import { pinchAsWheel } from './pinch';
 import { watchErrors } from './usage-report';
 
@@ -15,6 +16,7 @@ const CONTENT_MODE = 'content';
 
 watchErrors(toHost);
 pinchAsWheel(window, navigator.maxTouchPoints);
+watchChatIntent(document, toHost);
 
 const clientMode = new URLSearchParams(location.search).has(CONTENT_MODE);
 

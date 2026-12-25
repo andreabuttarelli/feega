@@ -336,7 +336,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
   let savedWindows: unknown;
-  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+  let savedHeight: unknown;
+  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows, pageHeight: savedHeight } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
@@ -682,6 +683,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.Prefs) {
       savedWindows = (m as unknown as { prefs: { chatWindows?: unknown } }).prefs.chatWindows;
+      savedHeight = (m as unknown as { prefs: { pageHeight?: unknown } }).prefs.pageHeight;
     }
     if (m.kind === ToHost.Ready) {
       await agentImporting.changed();

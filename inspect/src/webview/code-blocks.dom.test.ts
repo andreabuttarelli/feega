@@ -27,9 +27,8 @@ afterEach(() => {
 describe('code blocks in the chat', () => {
   it('colour a finished block and keep its text', async () => {
     const node = host(markdown(ts()));
-    await settle();
 
-    expect(node.querySelector('code .hljs-keyword')).not.toBeNull();
+    await vi.waitFor(() => expect(node.querySelector('code .hljs-keyword')).not.toBeNull());
     expect(node.querySelector('code')!.textContent).toBe('const v0 = 0;\nconst v1 = 1;');
     expect(node.querySelector('.code')!.hasAttribute('data-hl')).toBe(true);
   });

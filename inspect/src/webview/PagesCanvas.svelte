@@ -85,6 +85,8 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
+  import { wheelOwner } from './page-wheel';
+  import { withPageHeight, framesBounds, pagesBytes, shownHeight } from './page-height';
   import { ALL_DEVICES, deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
   import { PAGE_MODES, PageMode, ScrollBehaviour, Surface, placeFor } from './page-mode';
   import { placeholdersFor } from './placeholder-flows';
@@ -236,9 +238,13 @@
   const focusKey = () => singleKey ?? focusedKey(focus!, selected, extraByRoute, lead);
   const boxOf = (f: CanvasFrame): Bounds => ({ x: f.x, y: f.y, width: f.width, height: f.height });
   const bare = $derived(single && PAGE_MODES[pageView.mode].surface === Surface.Bare);
-  const staged = $derived(focus === null ? { frames: placed, view: null } : placeFor(pageView.mode, placed, { size: pageView.device, custom: pageView.custom }, pageView.area));
+  $effect(() => {
+    pageView.bytes = focus === null ? 0 : pagesBytes(placed, devicePixelRatio);
+  });
+  const fixed = $derived(focus === null ? placed : withPageHeight(placed, pageView.height));
+  const staged = $derived(focus === null ? { frames: placed, view: null } : placeFor(pageView.mode, fixed, { size: pageView.device, custom: pageView.custom }, pageView.area));
   const modeFrames = $derived(staged.frames);
-  const modeBounds = $derived(single && modeFrames.length > 0 ? boxOf(modeFrames[0]) : boxedBounds);
+  const modeBounds = $derived(single && modeFrames.length > 0 ? boxOf(modeFrames[0]) : fixed === placed ? boxedBounds : framesBounds(fixed, auto.bounds));
   const layout = $derived({ ...auto, frames: gesture ? modeFrames.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : modeFrames, bounds: modeBounds });
   const enabledExtra = $derived(focus === null ? [] : (extraByRoute[focus] ?? []));
   const extraSlots = $derived(single ? [] : placeholderBoxes(layout.frames, focus, enabledExtra));
@@ -951,6 +957,8 @@
     if (event.data?.type === SCROLLED && typeof event.data.y === 'number') {
       const key = liveCards().find((one) => one.win === event.source)?.key;
       key && (scrolledBy = { ...scrolledBy, [key]: event.data.y });
+      aimSeq++;
+      aimed = null;
     }
     const playWindow = document.querySelector<HTMLIFrameElement>('[data-testid=play-frame]')?.contentWindow;
     if (playing && event.source === playWindow && document.querySelector('[data-testid=play-view][data-full=true]') === null && event.data?.type === KEY && event.data.code === 'Escape') {
@@ -1010,6 +1018,7 @@
 
   const pageFrames = $derived(layout.frames.filter(isPage));
   const cardFrames = $derived(layout.frames.filter(cards.isCard));
+  const wheelKey = $derived(focus === null ? null : wheelOwner({ height: pageView.height, active: selected, keys: cardFrames.map((f) => f.key) }));
   const pickedFrame = $derived(selected ? (cardFrames.find((f) => f.key === selected) ?? null) : null);
 
   $effect(() => {
@@ -1794,7 +1803,7 @@
   startBounds={camera.steady && leadBounds ? leadBounds : focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
   liveOnly={focus === null ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute, lead), woken)}
   scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
-  native={singleKey}
+  native={singleKey ?? wheelKey}
   still={single ? staged.view : null}
   onarea={(w, h) => ((pageView.area.w = w), (pageView.area.h = h))}
   maxLoading={focus === null ? undefined : PAGE_LOADING}
@@ -1942,7 +1951,7 @@
   {#snippet deviceRow(frame: CanvasFrame)}
     {@const Icon = DEVICE_ICON[frame.size] ?? Monitor}
     {@const showSize = sizeFits(frame.width * view.scale, view.scale)}
-    <span class="device-name" role="button" tabindex="-1" data-testid="device-name" onpointerdown={(e) => selectRoot(frame, e)}><Icon size="1.1em" strokeWidth={1.5} /><span class="device-label">{SIZES[frame.size].label}</span>{#if showSize}<em>{SIZES[frame.size].width ?? frame.width}×{SIZES[frame.size].height ?? frame.height}</em>{/if}</span>
+    <span class="device-name" role="button" tabindex="-1" data-testid="device-name" onpointerdown={(e) => selectRoot(frame, e)}><Icon size="1.1em" strokeWidth={1.5} /><span class="device-label">{SIZES[frame.size].label}</span>{#if showSize}<em>{SIZES[frame.size].width ?? frame.width}×{shownHeight(frame, SIZES[frame.size].height, pageView.height)}</em>{/if}</span>
   {/snippet}
   {#snippet card(frame: CanvasFrame)}
     {#if frame.variant}<b>{frame.variant.label}</b><span>{noteOf(frame)}</span>{:else}<b>{externalLabel(frame.route)}</b><span>{frame.target === null ? 'Dynamic route' : dimsOf(frame)}</span>{/if}
