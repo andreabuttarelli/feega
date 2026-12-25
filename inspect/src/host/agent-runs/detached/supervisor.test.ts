@@ -154,6 +154,15 @@ describe('the supervisor lifecycle', () => {
     expect(readMeta(files.meta)!.phase).toBe(RunPhase.Idle);
   });
 
+  it('stops at once when the host leaves an agent that never took a turn', async () => {
+    const { files, supervisor } = await start(LINGER_AFTER_END_MS);
+    const first = await attach(files);
+
+    first.socket.destroy();
+
+    expect(await supervisor.closed).toBe(Exit.Stopped);
+  });
+
   it('lets go of an idle run within a minute of the host leaving', () => {
     expect(LINGER_AFTER_END_MS).toBeLessThanOrEqual(60_000);
   });

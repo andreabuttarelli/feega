@@ -45,6 +45,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
   let session: AgentSession | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let finishing = false;
+  let tookTurn = false;
   let asked = 0;
   let settle: (exit: Exit) => void = () => undefined;
   const closed = new Promise<Exit>((resolve) => (settle = resolve));
@@ -70,6 +71,11 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
   const rest = () => {
     unrest();
     if (host || finishing || meta.phase === RunPhase.Working) {
+      return;
+    }
+
+    if (!tookTurn) {
+      void shutdown(Exit.Stopped);
       return;
     }
 
@@ -168,7 +174,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     }
 
     if (socket.destroyed) {
-      void shutdown(Exit.Stopped);
+      rest();
       return;
     }
 
@@ -195,6 +201,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
     [Op.Attach]: (socket, command) => attach(socket, command),
     [Op.Send]: (socket, command) => {
       policy = command.policy;
+      tookTurn = true;
       unrest();
       saveMeta({ phase: RunPhase.Working, endedAt: null });
 
