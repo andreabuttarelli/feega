@@ -1,0 +1,6 @@
+html { color-scheme: dark; background: #0e0e0e; color: #ededed; font: 14px/1.5 -apple-system, system-ui, sans-serif; }
+main { min-height: 90vh; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; }
+h1 { font-size: 22px; margin: 0; }
+p { margin: 0; color: #a0a0a0; }
+button { margin-top: 12px; padding: 8px 16px; border: 0; border-radius: 8px; background: #ededed; color: #0e0e0e; font: inherit; cursor: pointer; }
+#why { max-width: 480px; margin-top: 12px; white-space: pre-wrap; }
