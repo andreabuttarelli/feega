@@ -167,6 +167,11 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }:
       return;
     }
 
+    if (socket.destroyed) {
+      void shutdown(Exit.Stopped);
+      return;
+    }
+
     if (host) {
       const previous = host.socket;
       lost(previous);

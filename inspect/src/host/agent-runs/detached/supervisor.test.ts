@@ -198,4 +198,28 @@ describe('the supervisor lifecycle', () => {
     expect(frames.find((frame) => frame.frame === Frame.Failed)).toMatchObject({ reason: 'no agent here' });
     expect(await supervisor.closed).toBe(Exit.Failed);
   });
+
+  it('lets go of the run when the host left while the agent was still opening', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sv-'));
+    const files = filesOf(dir, 'c1');
+    let finishOpening: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (finishOpening = resolve));
+    const open: typeof openAcpAgent = async (launch, deps) => {
+      await slow;
+
+      return openAcpAgent(launch, deps);
+    };
+    const supervisor = await runSupervisor({ files, spec: specOf('c1', dir), open, now: Date.now, lingerMs: LINGER_MS });
+    running.push(supervisor);
+    const socket = connect(files.socket);
+    sockets.push(socket);
+    await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
+    send(socket, { op: Op.Attach, from: 0, policy: Policy.Ask, relay: false });
+    socket.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    finishOpening();
+
+    expect(await supervisor.closed).toBe(Exit.Stopped);
+  });
 });
