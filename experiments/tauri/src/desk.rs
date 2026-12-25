@@ -14,7 +14,7 @@ use tauri::http::{header, Response};
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
 
-use crate::{build_window, draw_when_covered, lifecycle, say};
+use crate::{build_window, draw_when_covered, home, lifecycle, say};
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
@@ -132,13 +132,18 @@ fn navigate(app: &AppHandle, label: &str, url: Url) -> tauri::Result<()> {
     }
 }
 
-fn picked() -> Option<PathBuf> {
+pub fn picked(at: Option<&str>) -> Option<PathBuf> {
     #[cfg(feature = "bench")]
     if let Some(dir) = env::var_os("PROTO_PICK") {
         return Some(dir.into());
     }
 
-    rfd::FileDialog::new().pick_folder()
+    let dialog = rfd::FileDialog::new();
+    match at {
+        Some(at) => dialog.set_directory(at),
+        None => dialog,
+    }
+    .pick_folder()
 }
 
 fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
@@ -154,7 +159,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
         }
         Order::State { label, state } => hand(app, &label, state),
         Order::Pick => {
-            if let Some(dir) = picked() {
+            if let Some(dir) = picked(None) {
                 app.state::<Desk>().tell(json!({ "say": "open", "dir": dir }));
             }
         }
@@ -202,6 +207,9 @@ fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let app = app.clone();
     thread::spawn(move || {
         for line in lines.map_while(Result::ok) {
+            if home::heard(&app, &line) {
+                continue;
+            }
             let Ok(order) = serde_json::from_str::<Order>(&line) else {
                 say("desk", &line);
                 continue;
@@ -281,6 +289,7 @@ mod tests {
     fn app() -> App<MockRuntime> {
         let app = mock_builder().register_uri_scheme_protocol("launch", |_, request| super::launch_page(request.uri().path())).invoke_handler(crate::commands()).build(crate::context()).unwrap();
         app.manage(Desk::default());
+        app.manage(crate::home::Calls::default());
 
         app
     }
@@ -290,9 +299,13 @@ mod tests {
     }
 
     fn allowed(window: &WebviewWindow<MockRuntime>, from: &str) -> bool {
-        let request = InvokeRequest { cmd: "desk_state".into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(from).unwrap(), body: InvokeBody::default(), headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
+        !refused(window, from, "desk_state")
+    }
 
-        get_ipc_response(window, request).is_ok()
+    fn refused(window: &WebviewWindow<MockRuntime>, from: &str, cmd: &str) -> bool {
+        let request = InvokeRequest { cmd: cmd.into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse(from).unwrap(), body: InvokeBody::default(), headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
+
+        get_ipc_response(window, request).is_err_and(|error| error.to_string().contains("not allowed"))
     }
 
     fn granted(label: &str) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
@@ -324,6 +337,14 @@ mod tests {
         assert!(!allowed(&window, USER_SITE));
         assert!(!allowed(&window, USER_SITE_BY_NAME));
         assert!(!allowed(&window, "https://example.com/"));
+    }
+
+    #[test]
+    fn only_the_editor_may_reach_the_home_screen() {
+        let (_app, window) = granted("home-1");
+
+        assert!(!refused(&window, EDITOR, "home_call"));
+        assert!(refused(&window, USER_SITE, "home_call"));
     }
 
     #[test]

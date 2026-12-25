@@ -30,6 +30,6 @@ fn build_native_pages() {
 
 fn main() {
     build_native_pages();
-    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary"]);
+    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary", "home_call"]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands)).unwrap();
 }

@@ -1,4 +1,5 @@
 mod desk;
+mod home;
 mod lifecycle;
 mod links;
 mod pieces;
@@ -103,7 +104,7 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
 }
 
 fn commands<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![desk::desk_state, desk::desk_act, desk::desk_summary]
+    tauri::generate_handler![desk::desk_state, desk::desk_act, desk::desk_summary, home::home_call]
 }
 
 fn context<R: Runtime>() -> tauri::Context<R> {

@@ -4,14 +4,68 @@
     return;
   }
   const invoke = (command, args) => internals.invoke(command, args);
-  const listen = (event, handle) => invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label: internals.metadata.currentWindow.label }, handler: internals.transformCallback((heard) => handle(heard.payload)) });
-  window.feegaDesktop = Object.assign(window.feegaDesktop ?? {}, {
+  const label = internals.metadata.currentWindow.label;
+  const listen = (event, handle) => invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label }, handler: internals.transformCallback((heard) => handle(heard.payload)) });
+  const call = (method, ...args) => invoke('home_call', { method, args });
+  const send = (method, ...args) => void call(method, ...args);
+  const on = (event) => (handle) => void listen(`home:${event}`, handle);
+  const shell = (window.feegaDesktop = Object.assign(window.feegaDesktop ?? {}, {
     desk: {
       foldersOnly: true,
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
       act: (act, key = '') => void invoke('desk_act', { act, key }),
-      summary: ({ working, waiting }) => void invoke('desk_summary', { working, waiting })
+      summary: ({ working, waiting }) => void invoke('desk_summary', { working, waiting }),
+      takeAsks: () => call('takeAsks'),
+      onAsk: on('ask')
     }
-  });
+  }));
+  if (!label.startsWith('home-')) {
+    return;
+  }
+  const ARRIVAL = 'feega-arrival';
+  const ignore = () => undefined;
+  shell.home = {
+    landing: () => {
+      const arrival = JSON.parse(sessionStorage.getItem(ARRIVAL) ?? 'null');
+      return { coming: arrival !== null, arrival };
+    },
+    onArrival: (handle) =>
+      on('arrival')((arrival) => {
+        sessionStorage.setItem(ARRIVAL, JSON.stringify(arrival));
+        handle(arrival);
+      }),
+    arrived: ignore,
+    state: () => call('state'),
+    onState: on('state'),
+    open: (dir, lines, follow) => call('open', dir, lines, follow),
+    pickFolder: (lines) => call('pickFolder', lines),
+    switchTo: (key, follow) => send('switchTo', key, follow),
+    forget: (dir) => send('forget', dir),
+    ask: (text, brief) => call('ask', brief, text),
+    chooseAgent: (id) => send('chooseAgent', id),
+    signInAgent: () => call('signInAgent'),
+    signIn: () => send('signIn'),
+    cloud: () => send('cloud'),
+    clone: (url) => send('clone', url),
+    settings: ignore,
+    checkUpdates: ignore,
+    threadNow: (lines) => send('threadNow', lines),
+    onProduct: ignore,
+    product: {
+      agents: () => call('agents'),
+      make: (id, request, round, slots) => call('make', id, request, round, slots),
+      change: (id, look, words, slot) => call('change', id, look, words, slot),
+      build: (id, plan) => call('build', id, plan),
+      cancel: (id) => call('cancel', id),
+      onEvent: on('new-project'),
+      designRead: (file) => call('designRead', file),
+      designConnect: () => call('designConnect'),
+      pickParent: () => call('pickParent'),
+      holdNewAsk: (text) => send('holdNewAsk', text)
+    },
+    onFlush: ignore,
+    flushed: ignore,
+    keepStage: ignore
+  };
 })();

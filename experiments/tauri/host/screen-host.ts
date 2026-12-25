@@ -1,0 +1,91 @@
+import { execFile } from 'node:child_process';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { catalogAt } from '../../../cli/lib/scaffold/node-ports';
+import { httpAccountProjects } from '../../../desktop/src/main/account-projects';
+import { sharedAccount } from '../../../desktop/src/main/account-session';
+import { arrivalOf } from '../../../desktop/src/main/arrival';
+import { cliEnv } from '../../../desktop/src/main/cli-env';
+import { agentChoices, moreAgents } from '../../../desktop/src/main/new-project/agent-link';
+import { registerDesignRead } from '../../../desktop/src/main/new-project/design-read';
+import { newProjectHost } from '../../../desktop/src/main/new-project/host';
+import { shellUrlAllowed } from '../../../desktop/src/main/shell-links';
+import type { settingsStore } from '../../../desktop/src/main/store';
+import { Channel } from '../../../desktop/src/main/types';
+import { CLOUD_BASE, cloudApi } from '../../../inspect/src/host/cloud-api';
+import { feegaHome } from '../../../inspect/src/host/feega-home';
+import { Order, type deskService } from './desk';
+import { homeService, type Call, type Channels, type HomeOrder } from './screen';
+
+const DOCUMENTS_ENV = 'FEEGA_DOCUMENTS';
+const WEB_URL_ENV = 'FEEGA_WEB_URL';
+const STUDIOS_PATH = '/app/studios';
+
+const CHANNEL_METHODS: Partial<Record<Channel, string>> = {
+  [Channel.AskAgent]: 'ask',
+  [Channel.SignInAgent]: 'signInAgent',
+  [Channel.NewProjectAgents]: 'agents',
+  [Channel.NewProjectMake]: 'make',
+  [Channel.NewProjectChange]: 'change',
+  [Channel.NewProjectBuild]: 'build',
+  [Channel.NewProjectCancel]: 'cancel',
+  [Channel.DesignRead]: 'designRead',
+  [Channel.DesignConnect]: 'designConnect'
+};
+
+const REPORTING = new Set(['make', 'change', 'build']);
+
+export type ScreenDeps = { data: string; host: string; store: ReturnType<typeof settingsStore>; desk: () => ReturnType<typeof deskService>; send: (order: HomeOrder) => void };
+
+export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
+  const webUrl = process.env[WEB_URL_ENV] ?? CLOUD_BASE;
+  const open = (url: string) => send({ do: Order.External, target: url });
+  const account = sharedAccount(data, { appUrl: webUrl, openBrowser: open, decrypt: () => '' }, feegaHome());
+  const env = () => cliEnv(process.env, { editorPort: store.get().preferences.editorPort, cloud: store.get().preferences.cloud }, data);
+  const channels: Channels = {};
+  let reporting = '';
+
+  const screen = homeService({
+    store,
+    desk: { open: (dir) => desk().open(dir), hear: (heard) => desk().hear(heard), projects: () => desk().projects(), spare: () => desk().spare() },
+    account,
+    cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
+    documents: process.env[DOCUMENTS_ENV] ?? join(homedir(), 'Documents'),
+    studios: `${webUrl}${STUDIOS_PATH}`,
+    agents: () => ({ agents: agentChoices(), moreAgents: moreAgents() }),
+    git: (args) => new Promise((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))),
+    send,
+    arrival: (dir, root, lines) => arrivalOf({ dir, root, lines, agent: store.get().agent, env: env(), now: Date.now(), stage: null }),
+    channels
+  });
+
+  const handle = (channel: Channel, handler: (event: unknown, ...args: never[]) => unknown) => {
+    const method = CHANNEL_METHODS[channel];
+    if (method) {
+      channels[method] = (...args: never[]) => handler(null, ...args);
+    }
+  };
+
+  newProjectHost({
+    preferred: () => store.get().agent,
+    env: env(),
+    catalog: () => catalogAt(dirname(host)),
+    open: screen.openNew,
+    handle,
+    push: (message) => screen.push(reporting, 'new-project', message)
+  });
+  registerDesignRead(handle, { api: cloudApi({ base: webUrl, token: account.token }).figma, openExternal: (url) => void (shellUrlAllowed(url) && open(url)) });
+  void screen.refresh();
+
+  return {
+    ...screen,
+    call: (call: Call) => {
+      if (REPORTING.has(call.method)) {
+        reporting = call.label;
+      }
+
+      return screen.call(call);
+    },
+    home: { signedIn: screen.signedIn, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, clone: (repo: string) => void screen.cloneRepo(repo) }
+  };
+}

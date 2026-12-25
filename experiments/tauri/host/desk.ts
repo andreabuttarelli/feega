@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { chosenApp } from '../../../inspect/src/host/app-root';
 import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
@@ -17,6 +17,8 @@ import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
 import { DeskAct, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
+import type { Call, HomeOrder } from './screen';
+import { screenHost } from './screen-host';
 
 export const LAUNCH = 'launch';
 
@@ -425,8 +427,13 @@ export async function serve(data: string) {
   const log = lifelog();
   const swept = pids.sweep();
   swept.length > 0 && log('orphans-swept', { count: swept.length });
+  const host = process.execPath;
+  process.execPath = join(dirname(host), 'bin', 'node');
+  process.env.PATH = [process.env.PATH, dirname(process.execPath)].filter(Boolean).join(delimiter);
+  const send = (order: OrderOf | HomeOrder) => void process.stdout.write(`${JSON.stringify(order)}\n`);
+  const screen = screenHost({ data, host, store, desk: () => desk, send });
   const shell: CliShell = {
-    program: process.execPath,
+    program: host,
     cli: [],
     env: (options) => hostEnv(process.env, options, data),
     blocker: { start: () => 0, stop: () => undefined }
@@ -435,11 +442,23 @@ export async function serve(data: string) {
     store,
     platform: process.platform,
     log,
-    send: (order) => void process.stdout.write(`${JSON.stringify(order)}\n`),
+    send,
+    home: screen.home,
     start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
   });
 
   const lines = createInterface({ input: process.stdin });
-  lines.on('line', (line) => desk.hear(JSON.parse(line) as Heard));
+  lines.on('line', (line) => {
+    const heard = JSON.parse(line) as Heard | ({ say: 'call' } & Call) | { say: 'picked'; id: number; dir: string | null };
+    if (heard.say === 'call') {
+      void screen.call(heard);
+      return;
+    }
+    if (heard.say === 'picked') {
+      screen.picked(heard.id, heard.dir);
+      return;
+    }
+    desk.hear(heard);
+  });
   lines.on('close', () => void desk.close().finally(() => process.exit(0)));
 }
