@@ -8,6 +8,7 @@
   import { calm } from './calm';
   import { pictureLane } from './picture-lane';
   import { reportsTarget } from './page-view';
+  import { isInternalRoute } from './flows';
   import { LIVE_CAP, gapToCentre, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
   import { Zooming, labelMetrics, steppedZoom, tagScale } from './canvas-labels';
@@ -787,7 +788,8 @@
 
   function followed(key: string, path: string | undefined) {
     const target = frames.find((frame) => frame.key === key)?.target;
-    if (path && target && !navigating[key] && !reportsTarget(path.split('?')[0], target)) {
+    const route = path?.split('?')[0];
+    if (path && route && target && !navigating[key] && !isInternalRoute(route) && !reportsTarget(route, target)) {
       onwander?.(path);
     }
   }
