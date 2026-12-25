@@ -490,7 +490,7 @@ import { canvasSurface } from './canvas-surface';
   import { CarryPlace, asksSheet, carryPlaceOf, carryTitle, notNowOf } from './carry-phone';
   import type { CarryView } from '../host/carry-session';
   import { SvelteSet } from 'svelte/reactivity';
-  import { layerState, passThrough, type LayerFlag, type SavedLayers } from './layer-state';
+  import { hiddenAfterToggle, layerState, passThrough, type LayerFlag, type SavedLayers } from './layer-state';
   import { ClassFamily } from '@feega/live-edit/live-fields';
   import Breadcrumb from './Breadcrumb.svelte';
   import { pillPlace } from './pill-place';
@@ -1462,9 +1462,13 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function toggleFlag(flag: LayerFlag, source: Source) {
-    const on = layerFlags.toggle(flag, route, sourceText(source));
+    const key = sourceText(source);
     if (flag === 'hidden') {
+      const on = hiddenAfterToggle(layers, key, layerFlags.of(route).hidden.has(key));
+      layerFlags.set(flag, route, key, on);
       setHidden(source, on);
+    } else {
+      layerFlags.toggle(flag, route, key);
     }
     flagTick++;
     savePrefs();
