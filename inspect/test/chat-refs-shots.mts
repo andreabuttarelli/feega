@@ -24,7 +24,7 @@ process.env.PATH = `${STUBS}:${process.env.PATH}`;
 
 const FAKE = fileURLToPath(new URL('../src/host/ai/fake-acp-agent.mjs', import.meta.url));
 const SITE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
-const SHOTS = process.env.SHOTS_DIR ?? '/Users/andreabuttarelli/.feega-lab/chat';
+const SHOTS = process.env.SHOTS_DIR ?? join(tmpdir(), 'feega-chat-shots');
 const PHONE = process.env.PHONE === '1';
 const PART = process.env.PART ?? 'all';
 const PROMPT_LOG = join(HOME, 'prompts.log');
