@@ -197,15 +197,38 @@ const FRAMES_AFTER_SETTLE = 2;
 const nextFrame = (win) => new Promise((resolve) => win.requestAnimationFrame(resolve));
 
 async function settled(win) {
-  const running = win.document.getAnimations().map((animation) => animation.finished.catch(() => undefined));
+  const running = (win.document.getAnimations?.() ?? []).map((animation) => animation.finished.catch(() => undefined));
   await Promise.race([Promise.all(running), new Promise((resolve) => setTimeout(resolve, ANIMATION_WAIT_MS))]);
   for (let frame = 0; frame < FRAMES_AFTER_SETTLE; frame++) {
     await nextFrame(win);
   }
 }
 
+const SERVER_ERROR = 500;
+const FILES_QUIET_MS = 700;
+const FILES_WAIT_MS = 8000;
+const FILES_POLL_MS = 100;
+const FILES_REMEMBERED = 10_000;
+
+export const rememberFiles = (win) => win.performance.setResourceTimingBufferSize?.(FILES_REMEMBERED);
+
+const statusOf = (win) => win.performance.getEntriesByType?.('navigation')[0]?.responseStatus ?? 0;
+
+const lastFileAt = (win) => (win.performance.getEntriesByType?.('resource') ?? []).reduce((last, file) => Math.max(last, file.responseEnd), 0);
+
+async function filesLoaded(win) {
+  const giveUpAt = win.performance.now() + FILES_WAIT_MS;
+  while (win.performance.now() < giveUpAt && lastFileAt(win) > 0 && win.performance.now() - lastFileAt(win) < FILES_QUIET_MS) {
+    await new Promise((resolve) => setTimeout(resolve, FILES_POLL_MS));
+  }
+}
+
 export async function captureFull(win, request, render) {
   const doc = win.document;
+  if (!request.state && statusOf(win) >= SERVER_ERROR) {
+    throw new Error(`the page answered ${statusOf(win)}`);
+  }
+  await filesLoaded(win);
   await doc.fonts?.ready;
   rebuildLayout(win);
   await settled(win);

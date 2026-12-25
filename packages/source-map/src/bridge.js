@@ -31,7 +31,7 @@ import { HOLD, holdPage } from './page-hold.js';
 import { diffTree } from './tree-patch.js';
 import { LinkKind, classifyLink } from './link-guard.js';
 import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
-import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
+import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer, rememberFiles } from './capture.js';
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
 
@@ -117,6 +117,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
   win[INSTALLED] = true;
   installDataStates(win);
+  rememberFiles(win);
   watchScheme(win);
 
   const doc = win.document;
