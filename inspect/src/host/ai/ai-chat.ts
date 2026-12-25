@@ -726,7 +726,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     if (await connect(chat)) {
       persist();
-      if (chat.record.id === active) {
+      if (chat.record.id === active && !chat.draining) {
         snapshot(chat);
       }
     }
@@ -1174,10 +1174,10 @@ export function aiChat(deps: AiChatDeps) {
 
       return { error: capped };
     }
+    const resumedFresh = !chat.live;
     await untilOpened(chat);
     await isolate(chat, typed);
     const refs = await deps.images.save(images);
-    const resumedFresh = !chat.live;
     if (!chat.live && !(await connect(chat))) {
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };

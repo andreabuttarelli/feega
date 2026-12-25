@@ -1388,6 +1388,17 @@ describe('a pick made while the agent is warming', () => {
     t.chat.close();
   });
 
+  it('never replaces the transcript with one that lacks the message just sent', async () => {
+    const t = await warming();
+
+    const before = t.sent.length;
+    await t.chat.send('echo now', null);
+
+    const after = t.sent.slice(before).flatMap((m) => (m.kind === ToView.AiChat ? [m.items] : []));
+    expect(after.filter((items) => !items.some((i) => i.kind === ItemKind.User && i.text === 'echo now'))).toEqual([]);
+    t.chat.close();
+  });
+
   it('keeps the mode picked before the session is up', async () => {
     const t = await warming();
 
