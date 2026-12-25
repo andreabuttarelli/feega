@@ -7511,7 +7511,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet changesTab()}
   <div class="changes-tab" data-testid="changes-tab">
     {@render branchRow()}
-    <ChangesList {changes} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
+    {@render changeRows(false)}
   </div>
 {/snippet}
 
@@ -7534,6 +7534,14 @@ import { canvasSurface } from './canvas-surface';
     {@render handoffBlock()}
   {:else}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
+{#snippet changeRows(rowsOnly: boolean)}
+  <ChangesList {changes} {rowsOnly} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
+{/snippet}
+
+{#snippet changeEdits()}
+  {@render changeRows(true)}
+{/snippet}
+
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {@render handoffBlock()}
@@ -7950,7 +7958,7 @@ import { canvasSurface } from './canvas-surface';
       <button type="button" class="boards-back" data-testid="boards-back" onclick={boardsBack}><ArrowLeft size={16} />boards</button>
     {/if}
     {#if sideTab === SideTab.Changes}
-      <div class="tab-view" data-testid="tab-view"><ChangesTab git={changesGit} /></div>
+      <div class="tab-view" data-testid="tab-view"><ChangesTab git={changesGit} edits={changes.length ? changeEdits : undefined} /></div>
     {/if}
     {#if documentOf(workTab)}
       <div class="tab-view" data-testid="tab-view"><DocumentTab path={documentOf(workTab)!} /></div>
@@ -7970,7 +7978,7 @@ import { canvasSurface } from './canvas-surface';
         {:else if splitKind === SideTab.DesignSystem}
           {@render designBody()}
         {:else if splitKind === SideTab.Changes}
-          <ChangesTab git={changesGit} />
+          <ChangesTab git={changesGit} edits={changes.length ? changeEdits : undefined} />
         {:else if splitKind === SideTab.Boards}
           <BoardsGrid boards={boards.list} onopen={(id) => openWork(SideTab.Boards, { key: id, label: boardOf(id)?.title ?? 'board' })} onnew={async () => { const id = await newBoard(); id && openWork(SideTab.Boards, { key: id, label: boardOf(id)?.title ?? 'board' }); }} />
         {/if}
