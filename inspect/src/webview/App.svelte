@@ -6793,7 +6793,7 @@ import { canvasSurface } from './canvas-surface';
       return null;
     }
     const picks = several ? (await Promise.all(selection.refs.map((r) => bridge.again(r.source, r.instance)))).filter((p): p is Pick => p !== null) : [picked];
-    return agentContexts(picks, agentView());
+    return agentContexts(picks, agentView(), scope);
   }
 
   const agentView = (): AgentView => ({
