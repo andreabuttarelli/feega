@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
-import { LAUNCH, Order, deskService, type OrderOf } from './desk';
+import { LAUNCH, Order, deskService, hostEnv, type OrderOf } from './desk';
 
 type Host = { dir: string; port: number; events: CliEvents; stopped: boolean };
 
@@ -14,6 +14,7 @@ let shop: string;
 let blog: string;
 let hosts: Host[];
 let orders: OrderOf[];
+let logged: unknown[][];
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
 const saved = () => JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8'));
@@ -28,6 +29,7 @@ const service = () =>
     store: settingsStore(data),
     platform: 'darwin',
     send: (order) => void orders.push(order),
+    log: (...entry) => void logged.push(entry),
     start: async (dir, port, events) => {
       const host = { dir, port, events, stopped: false };
       hosts.push(host);
@@ -56,6 +58,7 @@ beforeEach(() => {
   mkdirSync(blog);
   hosts = [];
   orders = [];
+  logged = [];
 });
 
 afterEach(() => rmSync(data, { recursive: true, force: true }));
@@ -135,6 +138,69 @@ describe('the desk', () => {
     expect(last(Order.Show)).toMatchObject({ label: LAUNCH });
     expect(hosts[0].stopped).toBe(true);
     expect(saved().openDirs).toEqual([]);
+  });
+
+  it('reloads a crashed editor page, then stops and offers to try again', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+    desk.hear({ say: 'crashed', label: 'project-1' });
+    expect(last(Order.Navigate)).toMatchObject({ label: 'project-1', url: 'http://127.0.0.1:4101/' });
+
+    [2, 3, 4].forEach(() => desk.hear({ say: 'crashed', label: 'project-1' }));
+    await settled();
+
+    expect(hosts[0].stopped).toBe(true);
+    expect(last(Order.Launch)).toMatchObject({ why: expect.stringContaining('keeps closing'), retry: 'project-1' });
+  });
+
+  it('offers to try again with the log when the editor keeps stopping', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    for (const at of [0, 1, 2, 3]) {
+      hosts[at].events.onExit(`boom ${at}`, { code: 1, signal: null });
+      await settled();
+      at < 3 && (await up(at + 1, 4101));
+    }
+
+    expect(last(Order.Launch)).toMatchObject({ why: expect.stringContaining('boom 3'), retry: 'project-1' });
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.Switch, key: 'project-1' });
+    await settled();
+    expect(hosts).toHaveLength(5);
+  });
+
+  it('opens a link that arrives while the first editor is still starting', async () => {
+    const desk = service();
+    desk.hear({ say: 'start', dir: shop });
+    desk.hear({ say: 'link', url: `feega://proposal?${new URLSearchParams({ dir: blog, id: 'p1' })}` });
+    await settled();
+
+    expect(hosts.map((host) => host.dir)).toEqual([shop, blog]);
+  });
+
+  it('logs how a host ended', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    hosts[0].events.onExit('boom', { code: null, signal: 'SIGKILL' });
+
+    expect(logged).toContainEqual(['host-exit', { status: 'ready', code: null, signal: 'SIGKILL' }]);
+  });
+
+  it('points the editor at the settings Electron uses, so a telemetry opt-out holds', () => {
+    expect(hostEnv({}, { editorPort: 0, cloud: false }, data).FEEGA_SETTINGS_FILE).toBe(join(data, 'editor-settings.json'));
+  });
+
+  it('shows why a project failed even with another open, with a way back', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'open', dir: blog });
+    await settled();
+    hosts[1].events.onExit('port is taken', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ why: 'port is taken', retry: 'project-2', back: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: LAUNCH });
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.Switch, key: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: 'project-1' });
   });
 
   it('offers a downloaded update and hands the install and check asks to the app', async () => {

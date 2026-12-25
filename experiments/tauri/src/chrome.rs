@@ -11,7 +11,7 @@ const TITLE_HIDDEN: isize = 1;
 const REMEMBERED_AS: &str = "editor";
 const EDITOR_WINDOWS: [&str; 2] = ["project-", "launch"];
 
-fn holds_editor(label: &str) -> bool {
+pub fn holds_editor(label: &str) -> bool {
     EDITOR_WINDOWS.iter().any(|prefix| label.starts_with(prefix))
 }
 
