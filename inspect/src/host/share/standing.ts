@@ -42,7 +42,7 @@ const APPROVER: Record<Standing, Approver> = {
 
 export const approverOf = (standing: Standing): Approver => APPROVER[standing];
 
-const OWNER_SAYS: ReadonlySet<string> = new Set([ToHost.CloudWork, ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose, ToHost.AiStart, ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiList, ToHost.AiRename, ToHost.AiDelete]);
+const OWNER_SAYS: ReadonlySet<string> = new Set([ToHost.CloudWork, ToHost.WelcomeStart, ToHost.WelcomeLater, ToHost.WelcomeFinish, ToHost.WelcomeClose, ToHost.AiStart, ToHost.AiSend, ToHost.AiOpen, ToHost.AiSwitch, ToHost.AiCancel, ToHost.AiList, ToHost.AiWake, ToHost.AiRename, ToHost.AiDelete]);
 
 const OWNER_HEARS: ReadonlySet<string> = new Set([ToView.CloudWork, ToView.Welcome, ToView.AiAgents, ToView.AgentDefs, ToView.AiChats, ToView.AiChat, ToView.AiState, ToView.AiEvent, ToView.AiQueue, ToView.AiUpgrade, ToView.AiPolicy, ToView.AgentRuns, ToView.Subagents, ToView.MessageRefused, ToView.Proposals]);
 
