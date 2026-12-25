@@ -16,6 +16,8 @@
     pieces: Partial<Record<Piece, Snippet>>;
     width: ColumnWidth;
     dragged: number | null;
+    resumed: number | null;
+    widthKey: string | null;
     panel: boolean;
     panelPx: number;
     page: Snippet;
@@ -30,7 +32,7 @@
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), panel, panelPx, page, pageHidden, thumbing, split, tabs, pill, dialogs, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, split, tabs, pill, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -51,15 +53,14 @@
   }
 
   function release() {
+    if (dragging && widthKey !== null && dragged !== null) {
+      saveChatWidth(widthKey, dragged);
+    }
     dragging = false;
   }
 
   $effect(() => {
-    if (dragged === null) {
-      dragged = savedChatWidth(floatKey);
-      return;
-    }
-    saveChatWidth(floatKey, dragged);
+    dragged = resumed ?? (widthKey === null ? null : savedChatWidth(widthKey));
   });
 
   const EDGES = Object.values(Edge);

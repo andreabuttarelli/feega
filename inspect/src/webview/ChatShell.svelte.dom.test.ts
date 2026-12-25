@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import ChatShell from './ChatShell.svelte';
+import { ColumnWidth } from './chat-layout';
+import { SHELL } from './shell-plan';
+
+const empty = createRawSnippet(() => ({ render: () => '<i></i>' }));
+let shown: ReturnType<typeof mount>;
+
+function shell(widthKey: string | null, resumed: number | null = null) {
+  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, thumbing: false, split: false, tabs: empty, pill: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
+  shown = mount(ChatShell, { target: document.body, props });
+  flushSync();
+
+  return props;
+}
+
+const column = () => document.querySelector<HTMLElement>('[data-testid=chat-shell]')!.style.getPropertyValue('--cl-chat');
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  unmount(shown);
+  document.body.replaceChildren();
+});
+
+it('a project switch shows the other project width and writes neither', () => {
+  localStorage.setItem('feega.chat.width.a', '700');
+  localStorage.setItem('feega.chat.width.b', '400');
+  const props = shell('a');
+
+  props.widthKey = 'b';
+  flushSync();
+
+  expect(column()).toBe('400px');
+  expect(localStorage.getItem('feega.chat.width.a')).toBe('700');
+  expect(localStorage.getItem('feega.chat.width.b')).toBe('400');
+});
+
+it('loads once the name arrives', () => {
+  localStorage.setItem('feega.chat.width.a', '700');
+  const props = shell(null);
+
+  props.widthKey = 'a';
+  flushSync();
+
+  expect(column()).toBe('700px');
+});
+
+it('the width the desktop restores wins over the browser copy', () => {
+  localStorage.setItem('feega.chat.width.a', '700');
+
+  shell('a', 500);
+
+  expect(column()).toBe('500px');
+});
