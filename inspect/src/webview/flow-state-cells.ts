@@ -72,14 +72,16 @@ export type Cell = { kind: Kind; why: Why | Blocked | null; job: SnapJob | null;
 
 export type Ground = { target: string | null; signedIn: boolean; order: number; failed: (key: string) => boolean };
 
-const DEVICE = { w: 1440, h: 900 };
-const PICTURE_SCALE = 0.5;
+const SMALL = { device: { w: 900, h: 600 }, scale: 0.45, maxHeight: 600 };
+const FULL = { device: { w: 1440, h: 900 }, scale: 0.5 };
 
 export const PREFIX = 'states::';
 
 export const keyOf = (screen: { route: string; stamp: number }, column: Shown) => `${PREFIX}${screen.route}::${column}::${screen.stamp}`;
 
-export const jobOf = (key: string, target: string, order: number, sources: string[], more: Partial<SnapJob> = {}): SnapJob => ({ key, target, x: 0, y: order, width: 1, height: 1, device: DEVICE, scale: PICTURE_SCALE, sources: [...sources], ...more });
+export const jobOf = (key: string, target: string, order: number, sources: string[], more: Partial<SnapJob> = {}): SnapJob => ({ key, target, x: 0, y: order, width: 1, height: 1, ...SMALL, sources: [...sources], ...more });
+
+export const fullJobOf = (job: SnapJob): SnapJob => ({ ...job, key: `${job.key}::full`, maxHeight: undefined, ...FULL });
 
 const VERDICT_KINDS: Record<Exclude<Verdict, Verdict.Present>, Kind> = { [Verdict.Missing]: Kind.Missing, [Verdict.NotNeeded]: Kind.NotNeeded, [Verdict.Unknown]: Kind.Unknown };
 

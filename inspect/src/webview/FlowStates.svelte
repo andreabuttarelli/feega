@@ -9,7 +9,7 @@
   import { unsavedSnaps } from './canvas-cache';
   import { sessionSnaps } from './canvas-session';
   import { NOT_FOUND_ROUTE } from './page-states';
-  import { COLUMNS, EXPLAINED, Filter, Kind, NORMAL, PREFIX, REASONS, cellOf, jobOf, type Cell, type Shown } from './flow-state-cells';
+  import { COLUMNS, EXPLAINED, Filter, Kind, NORMAL, PREFIX, REASONS, cellOf, fullJobOf, jobOf, type Cell, type Shown } from './flow-state-cells';
 
   type Row = { screen: MapScreen; cells: Record<Shown, Cell> };
 
@@ -74,6 +74,8 @@
 
   const opened = $derived(detail ? rows.find((row) => row.screen.route === detail!.route) : undefined);
   const openedCell = $derived(opened && detail ? opened.cells[detail.column] : null);
+  const fullJob = $derived(openedCell?.job ? fullJobOf(openedCell.job) : null);
+  const large = $derived(pictureOf(fullJob?.key) ?? pictureOf(openedCell?.job?.key));
 
   function pictureOf(key: string | undefined): string | null {
     void taken;
@@ -96,7 +98,7 @@
       return;
     }
     const wanted = rows.filter((row) => seen.includes(row.screen.route)).flatMap((row) => COLUMNS.flatMap(({ id }): SnapJob[] => row.cells[id].job ? [row.cells[id].job!] : []));
-    const first = openedCell?.job ? [openedCell.job] : [];
+    const first = fullJob ? [fullJob] : [];
     const last = seen.includes(NOT_FOUND_ROUTE) ? [notFound] : [];
     untrack(() => {
       queue.hold(false);
@@ -236,8 +238,8 @@
         <button type="button" class="x" aria-label="Close" data-testid="states-close" bind:this={closer} onclick={close}>×</button>
       </header>
       <div class="large">
-        {#if openedCell.kind === Kind.Picture && pictureOf(openedCell.job?.key)}
-          <img src={pictureOf(openedCell.job?.key)} alt={`${opened.screen.route}, ${labelOf(detail.column)}`} />
+        {#if openedCell.kind === Kind.Picture && large}
+          <img src={large} alt={`${opened.screen.route}, ${labelOf(detail.column)}`} />
         {:else}
           <span class="wait">{openedCell.kind === Kind.Picture ? 'drawing…' : openedCell.kind.replace('-', ' ')}</span>
         {/if}
@@ -332,9 +334,9 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: 150px repeat(5, minmax(112px, 1fr));
+    grid-template-columns: 150px repeat(5, minmax(120px, 200px));
     column-gap: 8px;
-    min-width: 750px;
+    min-width: 790px;
   }
   .row {
     margin-bottom: 8px;
@@ -375,17 +377,20 @@
     min-width: 0;
   }
   .cell {
+    position: relative;
     display: grid;
     place-items: center;
     box-sizing: border-box;
     width: 100%;
-    height: 80px;
+    aspect-ratio: 3 / 2;
     padding: 0;
     overflow: hidden;
     border-radius: 10px;
     text-align: center;
   }
   .cell img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -435,7 +440,7 @@
     margin: 8px 0 0 16px;
   }
   .lost .cell {
-    width: 132px;
+    width: 180px;
     flex: none;
     background: var(--fill);
   }
