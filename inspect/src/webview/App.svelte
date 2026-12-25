@@ -513,7 +513,7 @@ import { canvasSurface } from './canvas-surface';
   import ComponentParams from './ComponentParams.svelte';
   import PageMenu from './PageMenu.svelte';
   import PageAddress from './PageAddress.svelte';
-  import AddToBoard from './AddToBoard.svelte';
+  import AddToBoard, { putView } from './AddToBoard.svelte';
   import { captureView } from './board-capture';
   import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
@@ -882,7 +882,9 @@ import { canvasSurface } from './canvas-surface';
   const viewOfPage = () => {
     const frame = document.querySelector<HTMLIFrameElement>('[data-testid=pages-canvas] iframe.shown');
 
-    return captureView({ route: shownRoute, device: pageView.device, custom: pageView.custom, frame });
+    const lead = opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop;
+
+    return captureView({ route: shownRoute, device: pageViewShown ? pageView.device : lead, custom: pageViewShown ? pageView.custom : null, frame });
   };
   let remoteWrite = $state<{ path: string; agent: string } | null>(null);
   let flowBroken = $state<BrokenNotice | null>(null);
@@ -4957,11 +4959,12 @@ import { canvasSurface } from './canvas-surface';
 
   let pageSheet = $state<PageSheet | null>(null);
 
-  const slugActions = [
+  const slugActions = $derived([
     { id: 'new-page', label: PageSheet.New, run: () => ((pageSheet = PageSheet.New), toHost({ kind: ToHost.LibraryList })) },
     { id: 'page-seo', label: PageSheet.Seo, run: () => (pageSheet = PageSheet.Seo) },
-    { id: 'web-pages', label: PageSheet.Web, run: () => (pageSheet = PageSheet.Web) }
-  ];
+    { id: 'web-pages', label: PageSheet.Web, run: () => (pageSheet = PageSheet.Web) },
+    { id: 'add-to-board', label: 'add to board', rows: [...boards.list.map((one) => ({ id: one.id, label: one.title, run: () => void putView(viewOfPage, one.id) })), { id: NEW_BOARD, label: 'new board', run: () => void putView(viewOfPage, null) }] }
+  ]);
 
   const createPage = (route: string, item: string | null) =>
     request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) });
@@ -5818,10 +5821,10 @@ import { canvasSurface } from './canvas-surface';
       { kind: RowKind.Action, id: 'refresh', label: 'refresh', run: () => go(route) },
       ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', run: () => void openWork(SideTab.DesignSystem, null) }] : []),
       ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title ?? item.entry.id, run: () => plugins.host.action(item.plugin, item.entry.id) })),
+      ...plugins.sidePanel.map((panel) => ({ kind: RowKind.Action as const, id: `panel-${panel.plugin}-${panel.entry.id}`, label: panel.entry.title ?? panel.entry.id, run: () => void openWork(SideTab.Plugin, { key: panelKey(panel), label: pluginName(panel.plugin) }) })),
       ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
     ],
-      ...plugins.sidePanel.map((panel) => ({ kind: RowKind.Action as const, id: `panel-${panel.plugin}-${panel.entry.id}`, label: panel.entry.title ?? panel.entry.id, run: () => void openWork(SideTab.Plugin, { key: panelKey(panel), label: pluginName(panel.plugin) }) })),
     [
       ...(sideTab === SideTab.Page ? [{ kind: RowKind.Many as const, id: 'page-state', label: 'page state', value: pageState, options: STATE_CHOICES.map((one) => ({ value: one.id, label: one.label.toLowerCase() })), set: (value: string) => pickPageState(value as PageStateChoice) }] : []),
       ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], tag: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
@@ -5858,9 +5861,6 @@ import { canvasSurface } from './canvas-surface';
   });
 
   let pillMenu = $state(false);
-  let startProblem = $state<StartProblem | null>(null);
-
-  const START_FIX: Record<StartAction, (problem: StartProblem) => void> = {
 
   const panelKey = (panel: { plugin: string; entry: { id: string } }) => `${panel.plugin}/${panel.entry.id}`;
   const pluginName = (id: string) => plugins.rows.find((row) => row.id === id)?.name ?? id;
@@ -5875,6 +5875,9 @@ import { canvasSurface } from './canvas-surface';
     oninstall: () => toHost({ kind: ToHost.DesignAuditInstall }),
     onshow: () => toHost({ kind: ToHost.AuditPaths })
   });
+  let startProblem = $state<StartProblem | null>(null);
+
+  const START_FIX: Record<StartAction, (problem: StartProblem) => void> = {
     [StartAction.Install]: () => toHost({ kind: ToHost.Server, action: ServerAction.ReinstallDeps }),
     [StartAction.Open]: ({ action }) => action.at && toHost({ kind: ToHost.Open, at: action.at }),
     [StartAction.OtherPort]: () => toHost({ kind: ToHost.Server, action: ServerAction.ChangeCommand }),
@@ -7531,6 +7534,14 @@ import { canvasSurface } from './canvas-surface';
   </div>
 {/snippet}
 
+{#snippet changeRows(rowsOnly: boolean)}
+  <ChangesList {changes} {rowsOnly} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
+{/snippet}
+
+{#snippet changeEdits()}
+  {@render changeRows(true)}
+{/snippet}
+
 {#snippet seoEditor()}
   {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
@@ -7550,14 +7561,6 @@ import { canvasSurface } from './canvas-surface';
     {@render handoffBlock()}
   {:else}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
-{#snippet changeRows(rowsOnly: boolean)}
-  <ChangesList {changes} {rowsOnly} asking={revertNeeds?.id ?? null} onselect={select} onopen={(at) => toHost({ kind: ToHost.Open, at })} ondiff={(id) => toHost({ kind: ToHost.Diff, id })} onrevert={(id) => toHost({ kind: ToHost.Revert, id })} onrevertall={() => toHost({ kind: ToHost.Revert, id: null })} onscm={() => toHost({ kind: ToHost.SourceControl })} onai={openAgents} onvisual={(id) => toHost({ kind: ToHost.VisualGet, change: id })} onreview={(id) => toHost({ kind: ToHost.ReviewAsk, change: id })} onfix={applySuggestion} copyable={threadsOf(cloud.comments, false).length > 0} oncopy={copySession} />
-{/snippet}
-
-{#snippet changeEdits()}
-  {@render changeRows(true)}
-{/snippet}
-
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {@render handoffBlock()}
@@ -7613,10 +7616,10 @@ import { canvasSurface } from './canvas-surface';
       {/if}
 {/snippet}
 {#snippet designBody()}
+  {#if chatLayout}<ChecksMenu inline {...checks} seo={seoEditor} />{/if}
   {#if chatLayout}<RolesList rules={rolesState.rules} exceptions={rolesState.exceptions} onforget={forgetException} onwrite={() => toHost({ kind: ToHost.RolesPublish, block: rulesBlock(rolesState.rules) })} />{/if}<DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} onpenpot={openPenpot} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} />
 {/snippet}
 {#snippet opening(slug: string | null)}
-  {#if chatLayout}<ChecksMenu inline {...checks} seo={seoEditor} />{/if}
   {#if slug === follows.state.agent && follows.state.mode === Following.Asked}
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
@@ -7980,11 +7983,11 @@ import { canvasSurface } from './canvas-surface';
     {#if documentOf(workTab)}
       <div class="tab-view" data-testid="tab-view"><DocumentTab path={documentOf(workTab)!} /></div>
     {/if}
-    {#if sideTab === SideTab.Compare && treesState.compare}
-      <div class="tab-view compare-tab" data-testid="tab-view"><CompareView {route} env={propEnv} onclose={closeCompare} /></div>
-    {/if}
     {#if panelOf(workTab)}
       <div class="tab-view" data-testid="tab-view">{@render pluginPanel(panelOf(workTab)!)}</div>
+    {/if}
+    {#if sideTab === SideTab.Compare && treesState.compare}
+      <div class="tab-view compare-tab" data-testid="tab-view"><CompareView {route} env={propEnv} onclose={closeCompare} /></div>
     {/if}
     {#if splitKind}
       <div class="split-pane" data-testid="split-pane">
@@ -7993,11 +7996,11 @@ import { canvasSurface } from './canvas-surface';
           <SplitView />
         {:else if documentOf(splitTab)}
           <DocumentTab path={documentOf(splitTab)!} />
+        {:else if panelOf(splitTab)}
+          {@render pluginPanel(panelOf(splitTab)!)}
         {:else if splitKind === SideTab.Data}
           {@render dataBody()}
         {:else if splitKind === SideTab.DesignSystem}
-        {:else if panelOf(splitTab)}
-          {@render pluginPanel(panelOf(splitTab)!)}
           {@render designBody()}
         {:else if splitKind === SideTab.Changes}
           <ChangesTab git={changesGit} edits={changes.length ? changeEdits : undefined} />
@@ -8008,9 +8011,6 @@ import { canvasSurface } from './canvas-surface';
     {/if}
 {/snippet}
 
-{#snippet pagePanels()}
-    {#if sideTab === SideTab.Page}
-      <div class="side-panels" data-testid="side-panels">
 {#snippet pluginPanel(key: string)}
   {@const panel = plugins.sidePanel.find((one) => panelKey(one) === key)}
   {#if panel}
@@ -8020,6 +8020,9 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 {/snippet}
 
+{#snippet pagePanels()}
+    {#if sideTab === SideTab.Page}
+      <div class="side-panels" data-testid="side-panels">
         {#if strip.open}
           <LayersStrip open={true} ontoggle={toggleStrip}><div class="layers" role="tree" aria-label="Layers" data-testid="layers">{@render layersList()}</div></LayersStrip>
         {/if}
