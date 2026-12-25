@@ -3353,10 +3353,10 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    const at = picked ? sourceText(picked.source) : null;
-    const instance = picked?.instanceIndex;
+    pickedAt;
     changes.length;
-    at && untrack(() => toHost({ kind: ToHost.Wiring, at, instance }));
+    filesChanged;
+    untrack(() => picked && toHost({ kind: ToHost.Wiring, at: sourceText(picked.source), instance: picked.instanceIndex }));
   });
 
   $effect(() => {
