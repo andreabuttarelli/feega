@@ -9,6 +9,7 @@
   import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard } from './artifact-view';
   import { artifactBytes } from './file-refs.svelte';
   import { addToBoard, boards } from './boards-state.svelte';
+  import { openDocument } from './view-actions.svelte';
   import { BOARDABLE, boardItemOf } from './artifact-board';
 
   type Picture = { key: string; name: string; mimeType: string; data: string };
@@ -34,6 +35,12 @@
       void addToBoard(boardId, fresh);
     }
   }
+
+  const read = (card: ArtifactCard) => {
+    if (!card.path || !openDocument(card.path)) {
+      opened = card.key;
+    }
+  };
 
   const openCard = $derived(cards.find((card) => card.key === opened) ?? null);
   const lightbox = $derived(lightboxOf(cards));
@@ -110,7 +117,7 @@
       </div>
     {:else if inline === Inline.Reader}
       {@const text = textOf(card.bytes)}
-      <button type="button" class="body note" aria-label="Open {card.name}" data-testid="chat-artifact-open" onclick={() => (opened = card.key)}>
+      <button type="button" class="body note" aria-label="Open {card.name}" data-testid="chat-artifact-open" onclick={() => read(card)}>
         <strong>{titleOf(text, card.name)}</strong>
         <span>{previewOf(text)}</span>
       </button>

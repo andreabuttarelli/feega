@@ -185,6 +185,7 @@
   import ChatShell from './ChatShell.svelte';
   import ViewLine from './ViewLine.svelte';
   import { backHeard, checkpointsHeard, titleHeard, undoneHeard } from './checkpoints.svelte';
+  import DocumentTab from './DocumentTab.svelte';
   import { mountShow } from './view-actions.svelte';
   import { ProblemAction as StartAction, type StartProblem } from '../host/start-problem';
   import { Piece, SHELL, Zone } from './shell-plan';
@@ -1514,10 +1515,11 @@ import { canvasSurface } from './canvas-surface';
   let closedTabs = $state<WorkTab[]>([]);
   let splitTab = $state<string | null>(null);
   const activeWorkKind = $derived(workTabs.find((tab) => tab.id === workTab)?.kind ?? null);
-  const RIGHT_KINDS = [SideTab.Map, SideTab.Data, SideTab.DesignSystem, SideTab.Changes, SideTab.Boards];
+  const RIGHT_KINDS = [SideTab.Map, SideTab.Data, SideTab.DesignSystem, SideTab.Changes, SideTab.Boards, SideTab.Document];
   const LEFT_KINDS = [SideTab.Page, SideTab.Boards, SideTab.Changes];
   const canSplit = (tab: WorkTab) => tab.id !== workTab && RIGHT_KINDS.includes(tab.kind) && activeWorkKind !== null && activeWorkKind !== tab.kind && LEFT_KINDS.includes(activeWorkKind);
   const splitKind = $derived(workTabs.find((tab) => tab.id === splitTab)?.kind ?? null);
+  const documentOf = (id: string | null) => workTabs.find((tab) => tab.id === id && tab.kind === SideTab.Document)?.arg ?? null;
   const SplitView = $derived((splitKind && TABS[splitKind].view) || null);
   let tabsLoaded = $state(false);
 
@@ -1585,6 +1587,7 @@ import { canvasSurface } from './canvas-surface';
     [SideTab.Boards]: boardsList,
     [SideTab.DesignSystem]: () => null,
     [SideTab.Data]: ownList,
+    [SideTab.Document]: () => null,
     [SideTab.Changes]: () => null,
     [SideTab.Compare]: () => null,
     [SideTab.Designs]: () => null,
@@ -7922,6 +7925,9 @@ import { canvasSurface } from './canvas-surface';
     {#if sideTab === SideTab.Changes}
       <div class="tab-view" data-testid="tab-view"><ChangesTab git={changesGit} /></div>
     {/if}
+    {#if documentOf(workTab)}
+      <div class="tab-view" data-testid="tab-view"><DocumentTab path={documentOf(workTab)!} /></div>
+    {/if}
     {#if sideTab === SideTab.Compare && treesState.compare}
       <div class="tab-view compare-tab" data-testid="tab-view"><CompareView {route} env={propEnv} onclose={closeCompare} /></div>
     {/if}
@@ -7930,6 +7936,8 @@ import { canvasSurface } from './canvas-surface';
         <button type="button" class="split-x" aria-label="Close the right side" data-testid="split-close" onclick={() => (splitTab = null)}>x</button>
         {#if SplitView}
           <SplitView />
+        {:else if documentOf(splitTab)}
+          <DocumentTab path={documentOf(splitTab)!} />
         {:else if splitKind === SideTab.Data}
           {@render dataBody()}
         {:else if splitKind === SideTab.DesignSystem}

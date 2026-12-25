@@ -110,6 +110,26 @@ describe('git state intacto', () => {
     rmSync(sub, { recursive: true, force: true });
   });
 
+  it('una cartella con un altro repo dentro resta fuori, il resto si salva', async () => {
+    const nested = join(dir, 'nested');
+    sh(dir, 'init', '-q', nested);
+    writeFileSync(join(nested, 'n.txt'), 'n');
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const made = await makeCheckpoint(git, dir, WORDS);
+    expect(made?.created).toBe(true);
+    expect(files(made!.checkpoint.tree)).toContain('a.txt');
+    expect(files(made!.checkpoint.tree)).not.toContain('nested');
+  });
+
+  it('un file diventato cartella si salva', async () => {
+    await makeCheckpoint(git, dir, WORDS);
+    rmSync(join(dir, 'a.txt'));
+    mkdirSync(join(dir, 'a.txt'));
+    writeFileSync(join(dir, 'a.txt', 'b.txt'), 'b');
+    const made = await makeCheckpoint(git, dir, WORDS);
+    expect(files(made!.checkpoint.tree)).toContain('a.txt/b.txt');
+  });
+
   it('con autocrlf e un filtro lfs: i byte restano, nessun filtro parte', async () => {
     sh(dir, 'config', 'core.autocrlf', 'true');
     const ran = join(dir, '..', `${dir.split('/').pop()}-filter.log`);

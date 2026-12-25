@@ -44,6 +44,7 @@ export enum DropPage {
 export type DeskSummary = { working: boolean; waiting: number };
 
 export type DeskBridge = {
+  foldersOnly?: true;
   state: () => Promise<DeskState>;
   onState: (handle: (state: DeskState) => void) => void;
   act: (act: DeskAct, key?: string) => void;
