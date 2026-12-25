@@ -306,6 +306,8 @@ describe('an agent run that outlives the editor', () => {
     const m = machine();
     const first = m.host();
     await first.chat.start(AcpId.Claude);
+    void first.chat.send('slow 30000', null);
+    await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Text));
     first.chat.close();
     const elsewhere = join(m.dir, 'elsewhere');
     mkdirSync(elsewhere);
