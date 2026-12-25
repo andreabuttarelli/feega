@@ -288,7 +288,7 @@ export enum Problem {
   KeychainSlow = 'keychain-slow'
 }
 
-export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; busy: Browser | null; icons: Partial<Record<Browser, string>> };
+export type SignInView = { installed: Browser[]; defaultBrowser: Browser | null; synced: Browser | null; chosen: Browser | null; asked: boolean; problem: Problem | null; tried: { browser: Browser; origin: string } | null; login: boolean; revision: number; busy: Browser | null; bounced: string[]; icons: Partial<Record<Browser, string>> };
 
 export enum ServerAction {
   Start = 'start',
@@ -500,6 +500,7 @@ export enum ToHost {
   SignInForget = 'sign-in-forget',
   SignInSkip = 'sign-in-skip',
   SignInOpenAccess = 'sign-in-open-access',
+  SignInOpenApp = 'sign-in-open-app',
   SignInLogin = 'sign-in-login',
   Redo = 'redo',
   SessionApply = 'session-apply',
@@ -1394,6 +1395,7 @@ export type HostMessage =
   | { kind: ToHost.AddImage; at: string; place?: AddPlace }
   | { kind: ToHost.Server; action: ServerAction }
   | { kind: ToHost.SignInSync; browser: Browser }
+  | { kind: ToHost.SignInOpenApp; browser: Browser }
   | { kind: ToHost.SignInForget }
   | { kind: ToHost.SignInSkip }
   | { kind: ToHost.SignInOpenAccess }

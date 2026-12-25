@@ -67,7 +67,7 @@ const WARMUPS: Partial<Record<Framework, (url: string) => Promise<void>>> = {
   [Framework.Expo]: firstBundle
 };
 
-export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: () => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
+export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: (path: string) => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
 
 export enum Attach {
   IfRunning = 'if-running',

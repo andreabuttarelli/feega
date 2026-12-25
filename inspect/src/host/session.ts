@@ -68,7 +68,7 @@ import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
 import { ShowSource, type Seeing, type StepResult, type Who } from '../agents/show-steps';
 
 const SHOW_ANSWER_MS = 12000;
-import { AccountState, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, Browser, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { AgentEventKind } from './ai/agent-session';
 import { LayoutChoice, SettingKey, StylingChoice } from '../settings';
 import { bootLayout } from './boot-layout';
@@ -338,6 +338,7 @@ import { browserIcons } from './chrome-session/browser-icons';
 import { appDirsOf } from './chrome-session/browsers';
 import { runTool } from './chrome-session/keychain';
 import { defaultBrowser } from './chrome-session/default-browser';
+import { appOf as browserAppOf } from './chrome-session/sign-in-browser';
 import { keychainPassword } from './chrome-session/keychain';
 import { signIn as browserSignInOf, type Choice } from './chrome-session/sign-in';
 import { secretKeys } from './chrome-session/secret-keys';
@@ -2666,7 +2667,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     externalsFront.stop();
     running = started;
     void browserSession.attach();
-    started.onLogin?.(() => void browserSession.loginSeen());
+    started.onLogin?.((path) => void browserSession.loginSeen(path));
     projects.start();
     carry.start();
     started.exited((exit) => {
@@ -2896,9 +2897,18 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     icons: (browsers) => browserIcons(browsers, { appDirs: platform.browserSignIn?.appDirs ?? appDirsOf(platform.browserSignIn?.home ?? homedir()), cacheDir: platform.iconsDir ?? join(tmpdir(), 'feega-browser-icons'), run: runTool }),
     keys: platform.secrets ? secretKeys(platform.secrets) : undefined,
     choice: { get: () => platform.stored<Choice>(Stored.SignInChoice) ?? null, set: (value) => platform.store(Stored.SignInChoice, value) },
+    openIn: platform.browserSignIn?.openIn ?? openInBrowser,
     onsigned: (browser) => usage?.track(UsageKind.PreviewSignedIn, { action: SignedVia.Browser, choice: browser }),
     post: (sign) => post({ kind: ToView.BrowserSignIn, sign })
   });
+
+  async function openInBrowser(browser: Browser, url: string) {
+    if (process.platform !== 'darwin') {
+      await platform.openExternal(url);
+      return;
+    }
+    await runTool('open', ['-a', browserAppOf(browser), url]).catch(() => platform.openExternal(url));
+  }
 
   const SERVER_ACTIONS: Record<ServerAction, () => unknown> = {
     [ServerAction.Start]: () => startServer(),
@@ -2973,6 +2983,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SignInForget]: () => browserSession.forget(),
     [ToHost.SignInSkip]: () => browserSession.skip(),
     [ToHost.SignInLogin]: () => browserSession.loginSeen(),
+    [ToHost.SignInOpenApp]: (m) => browserSession.open(m.browser),
     [ToHost.SignInOpenAccess]: () => platform.openExternal(FULL_DISK_ACCESS_PANE),
     [ToHost.SaveVariable]: (m) => edits.saveVariable(m.ask, m.name).then((out) => edited(out, m.ask)),
     [ToHost.Font]: (m) => edits.font(m.ask, m.google).then((out) => edited(out, m.ask)),
