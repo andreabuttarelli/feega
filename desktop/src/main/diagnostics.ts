@@ -5,6 +5,7 @@ import { TRACE_CATEGORIES, diagnosticsLog, layerBordersWanted, logDir, traceFile
 
 export const TRACE_SHORTCUT = 'CmdOrCtrl+Shift+Alt+T';
 const MEMORY_DUMP_INTERVAL_MS = 500;
+const SURFACE_WAIT_SWITCH = 'deadline-to-synchronize-surfaces';
 const LAYER_BORDERS_SWITCH = 'show-composited-layer-borders';
 
 export const applyLayerBorders = (env: Record<string, string | undefined>) => {
@@ -12,6 +13,8 @@ export const applyLayerBorders = (env: Record<string, string | undefined>) => {
     app.commandLine.appendSwitch(LAYER_BORDERS_SWITCH);
   }
 };
+
+export const drawWithoutWaiting = () => app.commandLine.appendSwitch(SURFACE_WAIT_SWITCH, '0');
 
 export const startDiagnostics = () => {
   const dir = logDir();

@@ -286,11 +286,16 @@
   const extrasOf = (f: CanvasFrame): Partial<SnapJob> => (f.variant ? { state: { way: WAYS[f.variant.way!], kind: f.variant.key.split(':state:')[1] } } : { branches: f.size === Size.Desktop && focus === null });
 
   const retaking = new Set<string>();
+  const drawnInPage = desktopShell?.snapPage === undefined;
 
   function retake(key: string, frame: HTMLIFrameElement, geometry: Geometry) {
     focus !== null && onframe(key);
     const f = layout.frames.find((one) => one.key === key);
     if (!f || f.target === null || retaking.has(key) || !retakeNeeded(snaps[key]?.geometry, geometry)) {
+      return;
+    }
+    if (drawnInPage) {
+      pendingInvalid.add(key);
       return;
     }
     const job = jobOf(f);
@@ -315,19 +320,25 @@
     }
     clearTimeout(invalidTimer);
     invalidTimer = setTimeout(() => {
-      const next = [...pendingInvalid];
-      pendingInvalid.clear();
-      queue.invalidate(next.filter((key) => shownIframe(key) === null));
+      const next = [...pendingInvalid].filter((key) => (drawnInPage ? readyIframe(key) : shownIframe(key)) === null);
+      drawnInPage ? next.forEach((key) => pendingInvalid.delete(key)) : pendingInvalid.clear();
+      queue.invalidate(next);
       refreshing = queue.stale();
     }, INVALIDATE_DEBOUNCE_MS);
   };
 
+  $effect(() => {
+    focus;
+    untrack(() => scheduleInvalidate([]));
+  });
+
   const shownIframe = (key: string) => document.querySelector<HTMLIFrameElement>(`[data-testid=pages-canvas] [data-key="${key}"] iframe.shown`);
+  const readyIframe = (key: string) => document.querySelector<HTMLIFrameElement>(`[data-testid=pages-canvas] [data-key="${key}"] iframe[data-ready=true]`);
 
   function retakeLive(key: string) {
     const frame = shownIframe(key);
     const f = layout.frames.find((one) => one.key === key);
-    if (!frame || !f || f.target === null) {
+    if (!frame || !f || f.target === null || drawnInPage) {
       return;
     }
     clearTimeout(retakeTimers.get(key));
@@ -360,14 +371,14 @@
 
   const deviceSlot = (f: CanvasFrame) => (f.route === focus && f.variant === undefined && pageKeys(f.route, extraByRoute).includes(f.key) ? `device:${f.size}` : f.key);
 
-  const awaitsLive = (f: CanvasFrame) => f.route === livening && snapFor(snaps, f.key, f.target) === undefined;
+  const awaitsLive = (f: CanvasFrame) => (f.route === livening || (drawnInPage && readyIframe(f.key) !== null)) && snapFor(snaps, f.key, f.target) === undefined;
   const nearby = $derived(focus === null || livening !== null ? [] : prefetchFrames(rowsIn, focus, extraByRoute));
 
   $effect(() => {
     if (moving) {
       return;
     }
-    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...(roaming ? [] : nearby.filter(wanted))].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, extraByRoute));
+    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...(roaming ? [] : nearby.filter((f) => wanted(f) && !(drawnInPage && snaps[f.key])))].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, extraByRoute));
     refreshing = queue.stale();
   });
 

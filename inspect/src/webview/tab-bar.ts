@@ -70,7 +70,7 @@ export const duplicated = (tabs: Tab[], id: string): { tabs: Tab[]; copy: Tab | 
 
 export const onlyThis = (tabs: Tab[], id: string): Tab[] => tabs.filter((tab) => tab.id === id || tab.pinned);
 
-export const remembered = (stack: Tab[], gone: Tab): Tab[] => [...stack, gone].slice(-CLOSED_KEPT);
+export const remembered = (stack: Tab[], gone: Tab): Tab[] => (gone.kind === SideTab.Compare ? stack : [...stack, gone].slice(-CLOSED_KEPT));
 
 export const reopened = (tabs: Tab[], stack: Tab[]): { tabs: Tab[]; stack: Tab[]; back: Tab | null } => {
   const last = stack[stack.length - 1];
@@ -87,7 +87,13 @@ export const parsed = (text: string | null): Saved | null => {
   try {
     const saved = JSON.parse(text ?? 'null') as Saved | null;
 
-    return saved && Array.isArray(saved.tabs) && saved.tabs.length > 0 && saved.tabs.some((tab) => tab.id === saved.active) ? { ...saved, closed: saved.closed ?? [] } : null;
+    if (!saved || !Array.isArray(saved.tabs)) {
+      return null;
+    }
+    const tabs = saved.tabs.filter((tab) => tab.kind !== SideTab.Compare);
+    const active = tabs.some((tab) => tab.id === saved.active) ? saved.active : tabs[0]?.id;
+
+    return tabs.length > 0 && active ? { ...saved, tabs, active, closed: (saved.closed ?? []).filter((tab) => tab.kind !== SideTab.Compare) } : null;
   } catch {
     return null;
   }
