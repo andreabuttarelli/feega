@@ -135,7 +135,7 @@
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
   import DesignSwipe from './DesignSwipe.svelte';
-  import { NOT_FOUND_ROUTE, PageStateChoice, Way, wayOf } from './page-states';
+  import { NOT_FOUND_ROUTE, PageStateChoice, STATE_CHOICES, Way, wayOf } from './page-states';
   import { pageTitle, withLocaleOf, withoutLocale } from './page-title';
   import { pageEntries } from './content-pages';
   import { pageOfFile } from '../host/page-route';
@@ -5804,6 +5804,7 @@ import { canvasSurface } from './canvas-surface';
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
     ],
     [
+      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Many as const, id: 'page-state', label: 'page state', value: pageState, options: STATE_CHOICES.map((one) => ({ value: one.id, label: one.label.toLowerCase() })), set: (value: string) => pickPageState(value as PageStateChoice) }] : []),
       ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], tag: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
       { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
