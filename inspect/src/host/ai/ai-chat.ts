@@ -1588,6 +1588,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   async function changeConfig(chat: Chat | undefined, id: string, value: string): Promise<string | null> {
+    chat && (await warm(chat));
     const option = chat?.record.configs.find((o) => o.id === id);
     if (!chat?.live || !option) {
       return NOT_STARTED;
@@ -1798,6 +1799,8 @@ export function aiChat(deps: AiChatDeps) {
       snapshot(current());
       postChats();
       postSubagents();
+    },
+    wake: () => {
       const open = current();
       if (open) {
         void warm(open);
@@ -1813,7 +1816,11 @@ export function aiChat(deps: AiChatDeps) {
     upgradeModel,
     retry,
     prepare,
-    setMode: async (id: string, chat?: string) => void (await target(chat)?.live?.setMode(id)),
+    setMode: async (id: string, chat?: string) => {
+      const found = target(chat);
+      found && (await warm(found));
+      await found?.live?.setMode(id);
+    },
     start,
     importChat,
     switchAgent,
