@@ -9,6 +9,11 @@ const SURFACE: Color = Color(14, 14, 14, 255);
 const MIN_SIZE: LogicalSize<f64> = LogicalSize { width: 900.0, height: 600.0 };
 const TITLE_HIDDEN: isize = 1;
 const REMEMBERED_AS: &str = "editor";
+const EDITOR_WINDOWS: [&str; 2] = ["project-", "launch"];
+
+fn holds_editor(label: &str) -> bool {
+    EDITOR_WINDOWS.iter().any(|prefix| label.starts_with(prefix))
+}
 
 fn hide_title(window: &Window) -> tauri::Result<()> {
     let native: *mut AnyObject = window.ns_window()?.cast();
@@ -28,6 +33,9 @@ fn dress(window: &Window) -> tauri::Result<()> {
 fn frame() -> TauriPlugin<Wry> {
     Builder::new("chrome")
         .on_window_ready(|window| {
+            if !holds_editor(window.label()) {
+                return;
+            }
             let shown = window.clone();
             let _ = window.run_on_main_thread(move || {
                 if let Err(problem) = dress(&shown) {
@@ -41,7 +49,7 @@ fn frame() -> TauriPlugin<Wry> {
 pub fn register(app: App<Wry>) -> App<Wry> {
     let memory = tauri_plugin_window_state::Builder::default()
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-        .map_label(|_| REMEMBERED_AS)
+        .map_label(|label| if holds_editor(label) { REMEMBERED_AS } else { label })
         .build();
 
     app.plugin(frame()).plugin(memory)

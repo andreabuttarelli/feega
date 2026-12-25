@@ -1,5 +1,8 @@
 mod chrome;
 mod desk;
+mod menu;
+mod notify;
+mod tray;
 mod pieces;
 #[cfg(feature = "bench")]
 mod bench;

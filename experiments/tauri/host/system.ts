@@ -30,6 +30,7 @@ export type SystemOrder =
   | { do: 'badge'; count: number }
   | { do: 'tray'; items: TrayRow[] }
   | { do: 'pane'; pane: Pane; view: unknown }
+  | { do: 'open-pane'; pane: Pane }
   | { do: 'menu'; cloud: boolean }
   | { do: 'reveal'; label: string }
   | { do: 'open-chat'; label: string; chat: string }
@@ -54,6 +55,7 @@ export type SystemPorts = {
   store: ReturnType<typeof settingsStore>;
   send: (order: SystemOrder) => void;
   open: (dir: string) => void;
+  switchTo: (label: string) => void;
   projects: () => { label: string; dir: string }[];
   current: () => string | null;
   now: () => number;
@@ -61,7 +63,7 @@ export type SystemPorts = {
 
 const portOf = (port: number) => (port === AUTO_PORT ? AUTO_PORT : Math.min(PORT_MAX, Math.max(PORT_MIN, port || PORT_CUSTOM)));
 
-export function systemService({ data, store, send, open, projects, current, now }: SystemPorts) {
+export function systemService({ data, store, send, open, switchTo, projects, current, now }: SystemPorts) {
   const editor = editorSettings(editorSettingsPath(data));
   const clicks = new Map<string, () => void>();
   const rows = new Map<string, Item>();
@@ -85,7 +87,10 @@ export function systemService({ data, store, send, open, projects, current, now 
     };
   };
 
-  const reveal = (label: string) => send({ do: 'reveal', label });
+  const reveal = (label: string) => {
+    switchTo(label);
+    send({ do: 'reveal', label });
+  };
   const dock = dockBadge((count) => send({ do: 'badge', count }));
   const alerts = desktopAlerts({
     focused: () => focused,
@@ -178,7 +183,7 @@ export function systemService({ data, store, send, open, projects, current, now 
     [Act.Pause]: () => pauseAll('1h'),
     [Act.PauseDay]: () => pauseAll('tomorrow'),
     [Act.Resume]: () => pauseAll('resume'),
-    [Act.Settings]: () => openPane(Pane.Wake),
+    [Act.Settings]: () => send({ do: 'open-pane', pane: Pane.Wake }),
     [Act.Quit]: () => send({ do: 'quit' })
   };
 

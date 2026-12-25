@@ -14,7 +14,7 @@ use tauri::http::{header, Response};
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 
-use crate::{build_window, draw_when_covered, say};
+use crate::{build_window, draw_when_covered, pieces, say};
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
@@ -199,7 +199,9 @@ fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     thread::spawn(move || {
         for line in lines.map_while(Result::ok) {
             let Ok(order) = serde_json::from_str::<Order>(&line) else {
-                say("desk", &line);
+                if !pieces::obey(&app, &line) {
+                    say("desk", &line);
+                }
                 continue;
             };
             let handle = app.clone();

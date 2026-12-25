@@ -7,7 +7,7 @@ edition = "2021"
 tauri-build = "=2.7.2"
 
 [dependencies]
-tauri = "=2.12.3"
+tauri = { version = "=2.12.3", features = ["tray-icon"] }
 objc2 = "0.6"
 objc2-foundation = "0.3"
 rfd = "0.15"
