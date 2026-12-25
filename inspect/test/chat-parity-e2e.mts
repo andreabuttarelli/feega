@@ -451,5 +451,31 @@ await check('apps: the project name picks the app of a monorepo', async () => {
   assert.deepEqual(appsAsked, ['apps/docs']);
 });
 
+await check('buttons: layers and insert open from the pill', async () => {
+  await at('tab').click();
+  await page.setViewportSize(SMALL);
+  await at('pill-layers').click();
+  await at('layers').waitFor();
+  await settle();
+  await shot('buttons-1-layers-1024');
+  await at('pill-layers').focus();
+  await page.keyboard.press('Enter');
+  await at('layers').waitFor({ state: 'detached' });
+  await at('pill-insert').click();
+  await at('picker-panel').waitFor();
+  await settle();
+  await shot('buttons-2-insert-1024');
+  await at('pill-insert').click();
+  await at('picker-panel').waitFor({ state: 'detached' });
+  await page.setViewportSize(WIDE);
+  await at('pill-layers').click();
+  await at('pill-insert').click();
+  await at('picker-panel').waitFor();
+  await settle();
+  await shot('buttons-3-both');
+  await at('pill-insert').click();
+  await at('pill-layers').click();
+});
+
 await panel.close();
 process.exit(failures.length ? 1 : 0);
