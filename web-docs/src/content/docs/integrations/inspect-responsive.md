@@ -35,6 +35,23 @@ end of the page; Canvas keeps the floating pill. Selecting, Properties and edits
 work the same in both modes. Feega remembers the mode and the device for each project, and Single
 and Play share the device.
 
+## Page height
+
+While you are on a page in Canvas, the **More** menu (the three dots in the bottom bar) has a
+**Page height** choice. Feega remembers it for each project.
+
+- **Full page**: the default. Each card is as tall as its whole page.
+- **Classic**: desktop and XL cards are 16:9, tablets 3:4, phones 9:16.
+- **Device screen**: the height of the device, for example 1440 × 900 on desktop. Recommended.
+
+With a fixed size the card is clipped for real: the page is laid out at that height, so `vh`
+units and media queries see it, and it scrolls inside the card. Selection, drops, comments, zoom
+and undo keep working after you scroll. A page that fills the screen, like a game, looks as it
+does in a browser window.
+
+In Full page, when the cards are tall enough to use a lot of memory, Feega says so once and
+offers **Use fixed size** (Device screen) or **Keep full height**.
+
 ## Choose where an edit lands
 
 The badge at the top of Properties shows where the next edit is written, for example

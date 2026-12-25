@@ -15,7 +15,7 @@ export type RowIcon = Component<{ size?: number }>;
 
 type Base = { id: string; label: string; icon?: RowIcon };
 
-export type Choice = { value: string; label: string; hint?: string };
+export type Choice = { value: string; label: string; hint?: string; tag?: string };
 
 export type MenuRow =
   | (Base & { kind: RowKind.Action; run: () => void })

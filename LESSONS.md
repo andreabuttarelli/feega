@@ -2693,3 +2693,7 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A component with long props opens as a snapshot, with a 431
 **Signal:** focus shows the component without its props and `/__feega/mount` answers 431. **Cause:** the props travel in the query, and Node refuses headers over 16 KB; the module request carries the address twice, as path and referer. **Move:** long props go in the hash, which never reaches the server.
+
+### In the panel harness with `DSF=2` a card's page sees half its iframe
+
+**Signal:** `innerWidth` inside a canvas card is 720 while the iframe is 1440 wide, `innerHeight` is half the card, and the right half of the card paints white. **Cause:** the harness context with `deviceScaleFactor: 2` gives subframes a half-size viewport. **Move:** assert layout sizes with `DSF=1`; use `DSF=2` only for pictures that do not depend on the page viewport.
