@@ -15,7 +15,7 @@ const STEP = z
     route: z.string().optional().describe('With element: the page route the element is on'),
     selector: z.string().optional().describe('With element: CSS selector'),
     mode: z.nativeEnum(ElementMode).optional().describe('With element: outline (default) or select'),
-    value: z.string().optional().describe('With device, theme, language or panel: the value. With element: the card to point at, desktop or phone (default the first card that has it)'),
+    value: z.string().optional().describe('With device, theme, language or panel: the value. With element: the card to point at, desktop or phone (default the device shown)'),
     on: z.boolean().optional().describe('With panel: on or off'),
     label: z.string().max(40).optional().describe('A few words on the outline')
   })
