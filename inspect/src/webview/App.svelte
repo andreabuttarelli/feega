@@ -6918,10 +6918,11 @@ import { canvasSurface } from './canvas-surface';
 
   const visualScope = $derived(activeCard ?? String(size));
   const instanceOfText = (text: string) => (picked && sourceText(picked.source) === text ? picked.instanceIndex : 0);
+  const CHANGE_PICTURE_ELEMENTS = 400;
   const visualCapture = visualShots({
     shoot: async (text) => {
       const source = sourceOfText(text);
-      return source ? bridge.capture(source, instanceOfText(text)) : null;
+      return source ? bridge.capture(source, instanceOfText(text), { limit: CHANGE_PICTURE_ELEMENTS }) : null;
     },
     found: async (text) => {
       const source = sourceOfText(text);

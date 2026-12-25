@@ -294,7 +294,7 @@
     if (!f || f.target === null || retaking.has(key) || !retakeNeeded(snaps[key]?.geometry, geometry)) {
       return;
     }
-    if (drawnInPage && snaps[key]) {
+    if (drawnInPage) {
       pendingInvalid.add(key);
       return;
     }
@@ -371,7 +371,7 @@
 
   const deviceSlot = (f: CanvasFrame) => (f.route === focus && f.variant === undefined && pageKeys(f.route, extraByRoute).includes(f.key) ? `device:${f.size}` : f.key);
 
-  const awaitsLive = (f: CanvasFrame) => f.route === livening && snapFor(snaps, f.key, f.target) === undefined;
+  const awaitsLive = (f: CanvasFrame) => (f.route === livening || (drawnInPage && readyIframe(f.key) !== null)) && snapFor(snaps, f.key, f.target) === undefined;
   const nearby = $derived(focus === null || livening !== null ? [] : prefetchFrames(rowsIn, focus, extraByRoute));
 
   $effect(() => {

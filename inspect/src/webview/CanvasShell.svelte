@@ -9,7 +9,7 @@
   import { pictureLane } from './picture-lane';
   import { LIVE_CAP, gapToCentre, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
-  import { labelMetrics, tagScale } from './canvas-labels';
+  import { Zooming, labelMetrics, steppedZoom, tagScale } from './canvas-labels';
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, needsQuiet, planPool, settler, whenQuiet } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
@@ -159,7 +159,6 @@
 
   const stateOf = (key: string) => (cannotRender(key) ? CardState.Failed : mounted.has(key) ? CardState.Loading : unanswered.includes(key) ? CardState.Unanswered : CardState.Waiting);
 
-  const labels = $derived(labelMetrics(view.scale, 0));
   const imageOf = (key: string) => (snapshots ? snapshots[key]?.url : shots[key]);
   const trusted = (key: string) => imageOf(key) !== undefined && !refreshing.includes(key);
   const liveShown = (frame: F) => live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame);
@@ -594,6 +593,9 @@
   const tell = (key: string, type: string) => post(key, { type });
 
   const moving = $derived(view !== settledView);
+  const labelZoom = steppedZoom(untrack(() => view.scale));
+  const labelScale = $derived(labelZoom(view.scale, moving ? Zooming.Moving : Zooming.Settled));
+  const labels = $derived(labelMetrics(labelScale, 0));
   const zoomHeld = zoomHold({
     hold: (turn) => live.forEach((key) => post(key, { type: HOLD, turn })),
     free: (turn) => toHost({ kind: ToHost.FreePages, turn })
@@ -1154,7 +1156,7 @@
   use:guard
   onpointerdowncapture={press}
 >
-  <div class="world" style={`${placeOf(view)};--zoom:${view.scale};--tag-scale:${tagScale(view.scale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
+  <div class="world" style={`${placeOf(view)};--zoom:${labelScale};--tag-scale:${tagScale(labelScale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
     {@render world?.()}
 
     {#each frames as frame (slotOf(frame))}
