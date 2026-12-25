@@ -22,12 +22,21 @@
   font: inherit;
   font-size: var(--ui-text-xs);
   cursor: pointer;
-  opacity: 0;
+  opacity: 0.6;
 }
 
 .code:hover .copy,
+.code:focus-within .copy,
 .code .copy:focus-visible {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .code .copy {
+    min-width: 44px;
+    min-height: 28px;
+    opacity: 1;
+  }
 }
 
 .user .code pre {

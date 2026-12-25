@@ -9,6 +9,11 @@ import { openAcpAgent } from '../src/host/ai/acp-session.ts';
 import { DARK, openPanel } from './harness.mts';
 import { openPhone } from './phone-kit.mts';
 
+const CHAT = process.env.CHAT === 'docked' || process.env.CHAT === 'floating';
+const FLOATING = process.env.CHAT === 'floating';
+if (CHAT) {
+  process.env.LAYOUT_CHAT = '1';
+}
 const HOME = realpathSync(mkdtempSync(join(tmpdir(), 'chat-refs-home-')));
 process.env.HOME = HOME;
 process.env.FEEGA_TELEMETRY = '0';
@@ -23,7 +28,7 @@ const PHONE = process.env.PHONE === '1';
 const PART = process.env.PART ?? 'all';
 const PROMPT_LOG = join(HOME, 'prompts.log');
 const TURN_MS = 30_000;
-const TAG = PHONE ? 'phone' : 'desktop';
+const TAG = PHONE ? 'phone' : CHAT ? `chatlayout-${FLOATING ? 'float-' : ''}desktop` : 'desktop';
 mkdirSync(SHOTS, { recursive: true });
 process.on('unhandledRejection', (error) => (console.error(error), process.exit(1)));
 
@@ -104,6 +109,22 @@ async function start(): Promise<{ page: Page; close: () => Promise<void>; shot: 
   await page.evaluate(() => window.postMessage({ kind: 'agent-defs', agents: [{ slug: 'copy-editor', name: 'Copy Editor', role: 'Tightens the words', provider: 'opencode', instructions: 'Cut filler.' }] }, '*'));
   await panel.pickAt('h1');
   await page.waitForTimeout(600);
+  if (CHAT) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (FLOATING) {
+      await page.locator('[data-testid=side-wide]').click();
+      await page.waitForTimeout(900);
+    }
+    await page.locator('[data-testid=ai-input]').waitFor({ timeout: 15_000 });
+    const back = FLOATING ? '[data-testid=float-back]' : '[data-testid=side-wide]';
+    const flip = async () => {
+      await page.locator(back).first().click();
+      await page.waitForTimeout(900);
+      await page.locator(FLOATING ? '[data-testid=side-wide]' : '[data-testid=float-back]').first().click();
+      await page.waitForTimeout(900);
+    };
+    return { page, close: () => panel.close(), shot: async (name) => void (await page.waitForTimeout(500), await page.screenshot({ path: join(SHOTS, `${TAG}-${name}.png`) })), reopen: flip };
+  }
   const open = async () => {
     await page.locator('[data-testid=rail-agent][data-slug=copy-editor]').click();
     await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });
@@ -135,7 +156,7 @@ const paste = (text: string) =>
 
 const send = async () => (PHONE ? page.locator('[data-testid=ai-send]').tap() : page.locator('[data-testid=ai-send]').click());
 const press = (target: ReturnType<Page['locator']>) => (PHONE ? target.tap() : target.click());
-const ready = () => page.locator(PHONE ? '[data-testid="phone-composer"][data-state="ready"]' : '[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: TURN_MS });
+const ready = () => page.locator(PHONE || CHAT ? '[data-testid="phone-composer"][data-state="ready"]' : '[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: TURN_MS });
 const noSideways = async (name: string) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${name}: the page does not scroll sideways`);
 
 if (PART === 'all' || PART === '1') {
@@ -151,6 +172,22 @@ if (PART === 'all' || PART === '1') {
   assert.equal(await page.locator('[data-testid=ai-pasted-chip]').count(), 2, 'several are possible');
   assert.ok((await page.locator('[data-testid=ai-pasted-chip]').nth(1).innerText()).includes('code'), 'code is called code');
   await shot('2-two-chips');
+  for (const width of [1440, 1100, 900]) {
+    if (!PHONE) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(500);
+    }
+    const inside = await page.evaluate(() => {
+      const row = document.querySelector('[data-testid=ai-pasted]') as HTMLElement;
+      const box = row.parentElement!.getBoundingClientRect();
+
+      return [...row.querySelectorAll('[data-testid=ai-pasted-chip]')].map((chip) => Math.round((box.right - chip.getBoundingClientRect().right) * 10) / 10);
+    });
+    assert.ok(inside.every((gap) => gap >= 0), `chips stay inside the message box at ${width}: gaps ${inside}`);
+  }
+  if (!PHONE) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
   await press(page.locator('[data-testid=ai-pasted-chip]').first());
   await page.locator('[data-testid=pasted-dialog]').waitFor();
   await page.locator('[data-testid=pasted-text]').fill(`${LONG}\nEdited tail`);
