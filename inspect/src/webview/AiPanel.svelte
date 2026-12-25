@@ -32,7 +32,8 @@
   import FeegoMark from './FeegoMark.svelte';
   import PillFace from './PillFace.svelte';
   import { Life } from './glance';
-  import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
+  import { GateAction, Where, phoneGate } from './phone-gate';
+  import ProviderChoice from './ProviderChoice.svelte';
   import { FeegoPage } from './feego-menu';
   import FeegoBranches from './FeegoBranches.svelte';
   import { holdOpen } from './open-panels';
@@ -297,9 +298,27 @@
   const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
   const askedAny = $derived(store.items.some((item) => item.kind === ItemKind.User));
-  const gate = $derived(phone && ai.agents.length > 0 ? phoneGate({ where, noAgent: available.length === 0, outOfCredits }) : null);
+  const stuck = $derived(available.length === 0 || (outOfCredits && available.every((agent) => agent.id === FEEGA_AGENT)));
+  const choosing = $derived(where === Where.Computer && ai.agents.length > 0 && !home?.quiet && !home?.settling && (stuck || ((!current || outOfCredits) && !askedAny && !greeting)));
+  const gate = $derived(phone && ai.agents.length > 0 && !choosing ? phoneGate({ where, noAgent: stuck, outOfCredits }) : null);
+  let queued = $state(false);
+
+  $effect(() => {
+    if (!queued || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+      return;
+    }
+    queued = false;
+    untrack(send);
+  });
+  const choose = (id: string) => {
+    if (id !== store.agent) {
+      store.state = AiState.Idle;
+      store.items = askedAny ? store.items : [];
+    }
+    pick(id);
+    queued = text.trim() !== '';
+  };
   const GATE_ACTIONS: Record<GateAction, () => void> = {
-    [GateAction.Help]: () => openOffer(HELP_URL),
     [GateAction.Edit]: () => onedit(),
     [GateAction.Credits]: () => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')
   };
@@ -942,7 +961,7 @@
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
   <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth>
     {@render home?.head()}
-    {#if greeting || home?.quiet || home?.settling}
+    {#if choosing || greeting || home?.quiet || home?.settling}
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
@@ -1094,6 +1113,9 @@
         <button type="button" class="link" data-testid="agent-review-swipe" onclick={() => (swipe.open = true)}>Review in Swipe</button>
       </p>
     {/each}
+    {#if choosing}
+      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
+    {/if}
     {@render opening?.(slug ?? null)}
     {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span>{activity.replace('…', '').toLowerCase()}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
@@ -1111,7 +1133,7 @@
         </span>
       </div>
     {/each}
-    {#if feegoMenu && !home?.quiet}<FeegoAsks empty={store.items.length === 0} />{/if}
+    {#if feegoMenu && !home?.quiet && !choosing}<FeegoAsks empty={store.items.length === 0} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
@@ -1167,7 +1189,7 @@
         <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
       </div>
     {/if}
-    {#if block}
+    {#if block && !choosing}
       <div class="block" role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
