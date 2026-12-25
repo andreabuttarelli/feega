@@ -25,7 +25,7 @@
     <button type="button" class="pill" class:on={audience === one.audience} aria-pressed={audience === one.audience} data-testid="journeys-audience" data-audience={one.audience} onclick={() => (journeyPick.audience = one.audience)}>{one.label}</button>
   {/each}
 </div>
-{#if audience === FlowAudience.Human && devices > 1}<FlowsDeviceSwitch mode={shownMode()} onmode={(next) => (deviceChoice.chosen = next)} />{/if}
+{#if audience === FlowAudience.Human && devices > 1}<span class="devices"><FlowsDeviceSwitch mode={shownMode()} onmode={(next) => (deviceChoice.chosen = next)} /></span>{/if}
 <button type="button" class="pill solid" data-testid="journeys-record" title="Record a flow: use the page, Feega draws each step" onclick={() => flowList.record()}>Record a flow</button>
 <button type="button" class="pill" data-testid="journeys-find" onclick={find}>{audience === FlowAudience.Agent ? 'Find agent flows' : 'Find my flows'}</button>
 {#if flowList.missing > 0}<button type="button" class="pill" data-testid="journeys-fill" title="Open each flow's pages and take the pictures it lacks. Nothing is written in your project." onclick={() => flowList.fill()}>Take missing pictures ({flowList.missing})</button>{/if}
@@ -42,6 +42,10 @@
   .group {
     display: flex;
     gap: 2px;
+  }
+
+  .devices :global(.legend) {
+    display: none;
   }
 
   .pill {

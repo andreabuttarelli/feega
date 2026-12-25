@@ -37,8 +37,16 @@
     return card ? { x: card.x, y: card.y, w: card.width, h: card.height } : null;
   });
 
-  const leadOf = (row: RecordedRow): Bounds => ({ x: row.x - RECORDED_PANEL_PAD, y: row.y, width: Math.min(row.width, START_STEPS * (row.width > 0 ? stepWidth(row.slug) : 0)) + RECORDED_PANEL_PAD * 2, height: row.panelHeight });
+  let area = $state({ w: 0, h: 0 });
+
   const stepWidth = (slug: string) => (cards.find((card) => card.flow === slug)?.width ?? 0) + RECORDED_GAP;
+
+  function leadOf(row: RecordedRow): Bounds {
+    const width = Math.min(row.width, START_STEPS * stepWidth(row.slug)) + RECORDED_PANEL_PAD * 2;
+    const height = area.w > 0 ? Math.max(row.panelHeight, (width * area.h) / area.w) : row.panelHeight;
+
+    return { x: row.x - RECORDED_PANEL_PAD, y: row.y, width, height };
+  }
   const bounds = $derived.by(() => {
     if (cards.length === 0) {
       return null;
@@ -94,8 +102,8 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
 </script>
 
-<div class="journeys" data-testid="flow-journeys">
-  {#if bounds}
+<div class="journeys" data-testid="flow-journeys" bind:clientWidth={area.w} bind:clientHeight={area.h}>
+  {#if bounds && area.h > 0}
     <CanvasShell bind:this={shell} frames={[]} {bounds} startBounds={rows.length > 0 ? leadOf(rows[0]) : bounds} startView={journeyPick.camera} onview={watch} label="Journeys" testid="journeys-canvas" frameLabel={() => ''} hitOf={() => ({ label: '', enabled: false })} onopen={() => undefined} onclose={() => undefined}>
       {#snippet card()}{/snippet}
       {#snippet world()}
@@ -110,9 +118,9 @@
         <FlowArrows scale={1} arrows={lines} {rings} {active} {ring} onhover={watchArrow} ontoggle={() => undefined} />
       {/snippet}
     </CanvasShell>
-  {:else if journeyPick.query === ''}
+  {:else if !bounds && journeyPick.query === ''}
     <FlowsEmpty onask={journeys.ask} onrecord={flowList.record} />
-  {:else}
+  {:else if !bounds}
     <p class="none" data-testid="journeys-none">No journey matches "{journeyPick.query}"</p>
   {/if}
 </div>
@@ -123,6 +131,12 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
+  }
+
+  .journeys :global(.ring) {
+    fill: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    stroke-opacity: 1;
+    stroke-width: 2.5px;
   }
 
   .none {
