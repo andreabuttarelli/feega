@@ -28,6 +28,15 @@ again.
 `PROTO_SCENE` and `PROTO_PROBE` run a local script inside the window. They are
 for the bench only and must not reach a real app.
 
+## Bench
+
+`bench/prepare.sh` builds the lab folder. `bench/measure.py N` runs N rounds over
+`KINDS` (tauri, electron-min, electron-app), rotating the order each round. Each
+kind runs twice per round: `full` (start to live canvas, frame gaps on pan and
+zoom, typing) and `rest` (footprint and CPU over a 60 s rest). `FRONT=1` keeps
+the window in front, `PROJECT_DIR` picks the project, `QUIET_S` and `REST_S` set
+the rest lengths.
+
 ## Known limits
 
 - WebKit has no Electron page snapshots, so page pictures are drawn in the page.
