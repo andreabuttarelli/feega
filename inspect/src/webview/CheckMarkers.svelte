@@ -33,16 +33,22 @@
   const fresh = (frame: CanvasFrame, width: number) => Math.round(frame.width) === Math.round(width);
 
   const recheck = new Map<string, ReturnType<typeof setTimeout>>();
+  const askedAt = new Map<string, number>();
 
   $effect(() => {
     for (const { frame, width } of shown) {
-      if (fresh(frame, width) || untrack(() => recheck.has(frame.key))) {
+      if (fresh(frame, width)) {
+        askedAt.delete(frame.key);
+        continue;
+      }
+      if (recheck.has(frame.key) || askedAt.get(frame.key) === frame.width) {
         continue;
       }
       recheck.set(
         frame.key,
         setTimeout(() => {
           recheck.delete(frame.key);
+          askedAt.set(frame.key, frame.width);
           const holder = [...document.querySelectorAll<HTMLElement>(FRAMES)].find((one) => one.dataset.key === frame.key);
           holder?.querySelector('iframe')?.contentWindow?.postMessage({ type: CHECK, rules: bridgeRules(), fresh: true }, '*');
         }, RECHECK_MS)
