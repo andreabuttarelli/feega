@@ -255,6 +255,8 @@
   import { triggerOf } from './branch-view';
   import ChecksMenu from './ChecksMenu.svelte';
   import ChangesSession from './ChangesSession.svelte';
+  import PageVariantDialogs from './PageVariantDialogs.svelte';
+  import { variantRows } from './variant-rows';
   import BadgesToggle from './BadgesToggle.svelte';
   import FeegaMenu from './FeegaMenu.svelte';
   import { CLOUD_STARTING, envPageUrlOf, sandboxCloudOf } from './cloud-menu';
@@ -5807,6 +5809,7 @@ import { canvasSurface } from './canvas-surface';
     [
       ...(sideTab === SideTab.Page ? [{ kind: RowKind.Many as const, id: 'page-state', label: 'page state', value: pageState, options: STATE_CHOICES.map((one) => ({ value: one.id, label: one.label.toLowerCase() })), set: (value: string) => pickPageState(value as PageStateChoice) }] : []),
       ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], tag: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
+      ...(sideTab === SideTab.Page ? variantRows(pageVariantView, variantActs) : []),
       { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
       { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
       { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', on: warningsOn, set: (on) => (warningsOn = on) },
@@ -5839,6 +5842,19 @@ import { canvasSurface } from './canvas-surface';
   });
 
   let pillMenu = $state(false);
+  let variantSaving = $state(false);
+  let variantConfirming = $state(false);
+
+  const discardVariant = (id: string) => toHost({ kind: ToHost.PageVariantDiscard, id });
+
+  const variantActs = {
+    use: (id: string | null) => toHost({ kind: ToHost.PageVariantUse, id }),
+    add: (name: string) => toHost({ kind: ToHost.PageVariantNew, name, route }),
+    share: (id: string, shared: boolean) => toHost({ kind: ToHost.PageVariantShare, id, shared }),
+    apply: (id: string) => toHost({ kind: ToHost.PageVariantApply, id }),
+    save: () => (variantSaving = true),
+    discard: (id: string, shared: boolean) => (shared ? (variantConfirming = true) : discardVariant(id))
+  };
 
   let startProblem = $state<StartProblem | null>(null);
 
@@ -7873,6 +7889,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet dialogs()}
+  {#if chatLayout}<PageVariantDialogs view={pageVariantView} refused={pageVariantRefused} bind:saving={variantSaving} bind:confirming={variantConfirming} ondiscard={discardVariant} onsave={(id, route, shared, dynamic) => toHost({ kind: ToHost.PageVariantToPage, id, route, shared, dynamic })} />{/if}
   <InviteClient open={inviteOpen} request={inviteRequest} onclose={() => { inviteOpen = false; inviteRequest = null; }} />
   {#if pageSheet}<Dialog label={pageSheet} testid="page-sheet" size={DialogSize.Small} onescape={() => (pageSheet = null)} onclose={() => (pageSheet = null)}>{#if pageSheet === PageSheet.New}<NewPage items={libraryItems} oncreate={createPage} ondone={() => (pageSheet = null)} />{:else if pageSheet === PageSheet.Seo}{@render seoEditor()}{:else}<AddWebPage bind:editing={() => true, (on) => on || (pageSheet = null)} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={(at) => ((pageSheet = null), openExternal(at))} />{/if}</Dialog>{/if}
   {#if memoryOpen && chatLead}<Dialog label="Agent memory" testid="memory-dialog" size={DialogSize.Small} onescape={() => (memoryOpen = false)} onclose={() => (memoryOpen = false)}><AgentMemory slug={chatLead.slug} name={chatLead.name} view={ai.memory[chatLead.slug]} tohost={toHost} /></Dialog>{/if}
