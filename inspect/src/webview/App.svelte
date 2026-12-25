@@ -3201,7 +3201,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    Object.assign(journeys, { flows: flows.state.flows, results: flows.state.results, marks: flowMarks, replaying: flows.state.replaying, account: flows.state.account !== null, analyzing: ai.state === AiState.Busy, signinIcon: sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined, landing, ask: askAiAbout, open: (route: string) => openFromCanvas({ route, size: Size.Desktop }), signIn: () => (signInAsked = true) });
+    Object.assign(journeys, { flows: flows.state.flows, results: flows.state.results, marks: flowMarks, replaying: flows.state.replaying, account: flows.state.account !== null, analyzing: ai.state === AiState.Busy, signinIcon: sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined, landing, ask: askAiAbout, open: pageInTab, signIn: () => (signInAsked = true) });
   });
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),
@@ -3765,8 +3765,13 @@ import { canvasSurface } from './canvas-surface';
     savePrefs();
   }
 
-  async function recordFlow() {
+  const showLivePage = () => {
+    chatLayout && pageInTab(routeOf(lastPath, url));
     showView(ViewKind.Editor);
+  };
+
+  async function recordFlow() {
+    showLivePage();
     setMode(Mode.Navigate);
     await liveReady();
     flows.start(routeOf(lastPath, url), { w: pageBox.width, h: pageBox.height });
@@ -3779,7 +3784,7 @@ import { canvasSurface } from './canvas-surface';
 
       return;
     }
-    showView(ViewKind.Editor);
+    showLivePage();
     setMode(Mode.Navigate);
     await liveReady();
     const failed = await flows.branch(slug, step);
@@ -3792,7 +3797,7 @@ import { canvasSurface } from './canvas-surface';
   function saveFlowAs(name: string) {
     const slug = uniqueSlug(name, flows.state.flows.map((f) => f.flow.slug));
     if (flows.save(name)) {
-      pickSwitch(SwitchMode.Flows);
+      chatLayout ? void openWork(SideTab.Map, null) : pickSwitch(SwitchMode.Flows);
       landing = { kind: FocusKind.Flow, slug };
     }
   }
