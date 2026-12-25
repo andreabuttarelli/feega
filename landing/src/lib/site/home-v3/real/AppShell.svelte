@@ -65,3 +65,10 @@
 <Skin>
   <ChatShell plan={SHELL} width={ColumnWidth.Wanted} dragged={chatPx} resumed={chatPx} widthKey={null} panel={false} panelPx={0} pageHidden={false} thumbing={false} split={false} floating={false} floatKey={PROJECT} onback={NOOP} pieces={{ [Piece.Projects]: rail, [Piece.Chat]: column }} {page} tabs={workTabs} {pill} {dialogs} />
 </Skin>
+
+<style>
+  :global(.skin [data-testid='swipes-count']),
+  :global(.skin [data-testid='chat-proposal']) {
+    display: none;
+  }
+</style>
