@@ -183,7 +183,7 @@ describe('the AI panel in the session', () => {
   it('creates the chat without starting the agent until someone writes', async () => {
     const { send, events, states, session } = setup();
 
-    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, request: 'claim-1' });
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     expect(states()).not.toContain(AiState.Starting);
