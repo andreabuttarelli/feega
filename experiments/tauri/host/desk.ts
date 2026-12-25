@@ -24,7 +24,9 @@ export enum Order {
   State = 'state',
   Pick = 'pick',
   External = 'external',
-  Launch = 'launch'
+  Launch = 'launch',
+  Install = 'install',
+  Check = 'check'
 }
 
 export type OrderOf =
@@ -32,7 +34,7 @@ export type OrderOf =
   | { do: Order.Navigate; label: string; url: string }
   | { do: Order.Show; label: string; from: string | null }
   | { do: Order.State; label: string; state: DeskState }
-  | { do: Order.Pick }
+  | { do: Order.Pick | Order.Install | Order.Check }
   | { do: Order.External; target: string }
   | { do: Order.Launch; why: string };
 
@@ -41,6 +43,7 @@ export type Heard =
   | { say: 'open'; dir: string }
   | { say: 'act'; label: string; act: DeskAct; key: string }
   | { say: 'loaded'; label: string }
+  | { say: 'update'; ready: boolean }
   | ({ say: 'summary'; label: string } & DeskSummary);
 
 export type Ports = {
@@ -61,6 +64,7 @@ export function deskService({ store, platform, send, start }: Ports) {
   let current: string | null = null;
   let wanted: string | null = null;
   let quitting = false;
+  let update = UpdateState.Idle;
   const starting = new Set<Promise<void>>();
 
   const byLabel = (label: string) => projects.find((project) => project.label === label);
@@ -78,7 +82,7 @@ export function deskService({ store, platform, send, start }: Ports) {
     const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: [], view: '' }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
     for (const project of projects.filter((one) => one.windowed)) {
-      const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: false, update: { state: UpdateState.Idle, version: '', message: '' } }, summaries, platform);
+      const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } }, summaries, platform);
       send({ do: Order.State, label: project.label, state });
     }
   };
@@ -248,6 +252,8 @@ export function deskService({ store, platform, send, start }: Ports) {
       }
     },
     [DeskAct.PickFolder]: () => send({ do: Order.Pick }),
+    [DeskAct.InstallUpdate]: () => send({ do: Order.Install }),
+    [DeskAct.CheckUpdates]: () => send({ do: Order.Check }),
     [DeskAct.CloseProject]: close,
     [DeskAct.OpenBrowser]: (key) => void external(byLabel(key)?.url),
     [DeskAct.ShowFolder]: (key) => void external(byLabel(key)?.dir)
@@ -256,6 +262,10 @@ export function deskService({ store, platform, send, start }: Ports) {
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {
     start: ({ dir }) => begin(dir),
     open: ({ dir }) => open(dir),
+    update: ({ ready }) => {
+      update = ready ? UpdateState.Ready : UpdateState.Idle;
+      tell();
+    },
     act: ({ act, key }) => ACTS[act]?.(key),
     loaded: ({ label }) => {
       const project = byLabel(label);

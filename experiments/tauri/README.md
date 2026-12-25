@@ -2,7 +2,7 @@
 
 A macOS window that shows the Feega editor in WebKit instead of Electron. The
 editor is the same one `npx feega` serves: the shell starts it, reads its
-address and opens it. Not a release build: no signing, no updates, no menus.
+address and opens it. `run.sh` makes a dev build: no updates, no menus.
 
 ## Run
 
@@ -17,6 +17,18 @@ The project needs its dependencies installed. macOS asks for permission when it
 is inside Documents, Desktop or Downloads. The first Rust build takes a few
 minutes. After a change to the editor, rebuild `inspect` and `npx`, then run
 again.
+
+## Release build
+
+`release/build.sh <arm64|x64>` makes the dmg and zip in `target/artifacts`, ad hoc signed unless
+`APPLE_SIGNING_IDENTITY` is set. `tauri.release.conf.json` holds the release identity and the
+update feed. The `Feega Tauri build` workflow is started by hand and publishes nothing:
+
+- signing and notarization: the same secrets as the Electron release
+- updates: the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and the
+  `TAURI_UPDATER_PUBKEY` variable, made with `tauri signer generate`
+- `latest-mac.json` in its artifacts moves installed Electron apps to this build once it is put on
+  the `desktop-latest` release
 
 ## Layout
 

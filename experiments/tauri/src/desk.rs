@@ -12,7 +12,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::http::{header, Response};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
+
+use feega_tauri_experiment::update;
 
 use crate::{build_window, draw_when_covered, say};
 
@@ -24,7 +26,6 @@ const LAUNCH_URL: &str = "launch://localhost/";
 const LAUNCH_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost";
 const STATE_EVENT: &str = "desk:state";
 const SERVICE_ENV: &str = "FEEGA_DESK";
-const DATA_ENV: &str = "FEEGA_DESKTOP_DATA";
 const QUIT_LIMIT: Duration = Duration::from_secs(8);
 const QUIT_POLL: Duration = Duration::from_millis(50);
 
@@ -52,6 +53,8 @@ enum Order {
     Destroy { label: String },
     State { label: String, state: Value },
     Pick,
+    Install,
+    Check,
     External { target: String },
     Launch { why: String },
 }
@@ -151,6 +154,8 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
             }
         }
         Order::State { label, state } => hand(app, &label, state),
+        Order::Install => update::install(app),
+        Order::Check => update::check_now(app),
         Order::Pick => {
             if let Some(dir) = picked() {
                 app.state::<Desk>().tell(json!({ "say": "open", "dir": dir }));
@@ -169,7 +174,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
 }
 
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
-    match env::var_os(DATA_ENV) {
+    match env::var_os(update::DATA_ENV) {
         Some(dir) => Ok(dir.into()),
         None => app.path().app_data_dir(),
     }
@@ -246,6 +251,11 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .register_uri_scheme_protocol(LAUNCH, |_, request| launch_page(request.uri().path()))
         .setup(|app, _| {
             app.manage(Desk::default());
+            let heard = app.clone();
+            app.listen_any(update::CHANGED, move |_| {
+                let ready = update::info(&heard).state == update::State::Ready;
+                heard.state::<Desk>().tell(json!({ "say": "update", "ready": ready }));
+            });
             Ok(())
         })
         .on_event(|app, event| match event {

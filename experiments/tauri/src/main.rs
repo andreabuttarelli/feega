@@ -69,7 +69,7 @@ fn native_pages() -> bool {
 fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<WebviewWindow> {
     let loaded = app.clone();
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(Url::parse(BLANK).unwrap()))
-        .title("Feega Tauri Experiment")
+        .title(&app.package_info().name)
         .inner_size(1440.0, 900.0)
         .data_directory(data.join("webview"))
         .data_store_identifier(EXPERIMENT_STORE)

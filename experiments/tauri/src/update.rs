@@ -1,0 +1,200 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
+
+use serde_json::Value;
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{async_runtime, AppHandle, Emitter, Manager, RunEvent, Runtime, Url};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+use crate::migrate;
+
+pub const CHANGED: &str = "feega-update";
+pub const DATA_ENV: &str = "FEEGA_DESKTOP_DATA";
+const SETTINGS: &str = "settings.json";
+const OVERRIDE_ENV: &str = "FEEGA_UPDATE_MANIFEST_URL";
+const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
+const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
+const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    Manual,
+    Background,
+    Detect,
+    Install,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum State {
+    #[default]
+    Idle,
+    Checking,
+    Downloading,
+    Available,
+    Ready,
+    UpToDate,
+    Failed,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Info {
+    pub state: State,
+    pub version: String,
+}
+
+#[derive(Default)]
+struct Updates {
+    info: Mutex<Info>,
+    ready: Mutex<Option<(Update, Vec<u8>)>>,
+    busy: AtomicBool,
+}
+
+pub fn info<R: Runtime>(app: &AppHandle<R>) -> Info {
+    app.state::<Updates>().info.lock().unwrap().clone()
+}
+
+pub fn check_now<R: Runtime>(app: &AppHandle<R>) {
+    async_runtime::spawn(check(app.clone(), Mode::Manual));
+}
+
+pub fn install<R: Runtime>(app: &AppHandle<R>) {
+    if info(app).state == State::Available {
+        async_runtime::spawn(check(app.clone(), Mode::Install));
+        return;
+    }
+    if apply(app) {
+        app.request_restart();
+    }
+}
+
+pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("feega-update")
+        .setup(|app, _| {
+            app.manage(Updates::default());
+            let own = std::env::var_os(DATA_ENV);
+            let electron = migrate::source(own.as_deref(), &app.path().data_dir()?);
+            let data = own.map_or_else(|| app.path().app_data_dir(), |dir| Ok(dir.into()))?;
+            if let Some(Err(problem)) = electron.map(|from| migrate::import(&from, &data)) {
+                eprintln!("update: the Electron data was not copied: {problem}");
+            }
+            if app.config().plugins.0.contains_key("updater") {
+                schedule(app.clone(), data.join(SETTINGS));
+            }
+            Ok(())
+        })
+        .on_event(|app, event| {
+            if let RunEvent::Exit = event {
+                apply(app);
+            }
+        })
+        .build()
+}
+
+fn schedule<R: Runtime>(app: AppHandle<R>, settings: PathBuf) {
+    thread::spawn(move || {
+        if let Err(problem) = app.plugin(tauri_plugin_updater::Builder::new().build()) {
+            eprintln!("update: {problem}");
+            return;
+        }
+        thread::sleep(FIRST_CHECK_DELAY);
+        loop {
+            async_runtime::block_on(check(app.clone(), automatic(&settings)));
+            thread::sleep(CHECK_EVERY);
+        }
+    });
+}
+
+fn automatic(settings: &Path) -> Mode {
+    let stored = fs::read_to_string(settings).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let off = stored.is_some_and(|all| all["preferences"]["automaticUpdates"] == Value::Bool(false));
+    if off {
+        return Mode::Detect;
+    }
+    Mode::Background
+}
+
+fn loopback(raw: &str) -> Option<Url> {
+    Url::parse(raw).ok().filter(|url| url.host_str().is_some_and(|host| LOOPBACK.contains(&host)))
+}
+
+fn set<R: Runtime>(app: &AppHandle<R>, state: State, version: &str) {
+    *app.state::<Updates>().info.lock().unwrap() = Info { state, version: version.to_string() };
+    eprintln!("update: {state:?} {version}");
+    let _ = app.emit(CHANGED, ());
+}
+
+async fn check<R: Runtime>(app: AppHandle<R>, mode: Mode) {
+    let updates = app.state::<Updates>();
+    if updates.ready.lock().unwrap().is_some() || updates.busy.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if mode == Mode::Manual {
+        set(&app, State::Checking, "");
+    }
+    if let Err(problem) = find(&app, mode).await {
+        eprintln!("update: {problem}");
+        let asked = matches!(mode, Mode::Manual | Mode::Install);
+        set(&app, if asked { State::Failed } else { State::Idle }, "");
+    }
+    updates.busy.store(false, Ordering::SeqCst);
+}
+
+async fn find<R: Runtime>(app: &AppHandle<R>, mode: Mode) -> tauri_plugin_updater::Result<()> {
+    let mut updater = app.updater_builder();
+    if let Some(url) = std::env::var(OVERRIDE_ENV).ok().and_then(|raw| loopback(&raw)) {
+        updater = updater.endpoints(vec![url])?;
+    }
+    let Some(update) = updater.build()?.check().await? else {
+        set(app, if mode == Mode::Manual { State::UpToDate } else { State::Idle }, "");
+        return Ok(());
+    };
+    let version = update.version.clone();
+    if mode == Mode::Detect {
+        set(app, State::Available, &version);
+        return Ok(());
+    }
+
+    set(app, State::Downloading, &version);
+    let bytes = update.download(|_, _| {}, || {}).await?;
+    *app.state::<Updates>().ready.lock().unwrap() = Some((update, bytes));
+    set(app, State::Ready, &version);
+    Ok(())
+}
+
+fn apply<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let Some((update, bytes)) = app.try_state::<Updates>().and_then(|updates| updates.ready.lock().unwrap().take()) else {
+        return false;
+    };
+    if let Err(problem) = update.install(bytes) {
+        eprintln!("update: {problem}");
+        set(app, State::Failed, &update.version);
+        return false;
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_test_feed_can_only_be_on_this_computer() {
+        assert!(loopback("http://127.0.0.1:8000/latest.json").is_some());
+        assert!(loopback("https://example.com/latest.json").is_none());
+        assert!(loopback("http://127.0.0.1.example.com/latest.json").is_none());
+    }
+
+    #[test]
+    fn switching_automatic_updates_off_only_looks() {
+        let settings = std::env::temp_dir().join(format!("feega-update-{}.json", std::process::id()));
+        assert_eq!(automatic(&settings), Mode::Background);
+
+        fs::write(&settings, r#"{"preferences":{"automaticUpdates":false}}"#).unwrap();
+
+        assert_eq!(automatic(&settings), Mode::Detect);
+    }
+}
