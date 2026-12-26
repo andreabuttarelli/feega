@@ -4,10 +4,13 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Folder from '@lucide/svelte/icons/folder';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import GitBranch from '@lucide/svelte/icons/git-branch';
   import Search from '@lucide/svelte/icons/search';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { onMount } from 'svelte';
   import { appOffers } from './app-offers.svelte';
+  import { BringKind } from './home/bring';
+  import { openBring } from './home/bring.svelte';
   import { DeskAct, DropPage as Page, SEARCH_ABOVE, ProjectKind, matching, type DeskBridge, type DeskState } from './project-menu';
 
   type Props = { desk: DeskBridge; snapshot: DeskState; onclose: () => void };
@@ -32,7 +35,8 @@
           ...shown.map((one) => ({ key: `project:${one.key}`, run: () => choose(() => desk.act(DeskAct.Switch, one.key)) })),
           { key: 'folder', run: () => choose(() => desk.act(DeskAct.PickFolder)) },
           { key: 'cloud', run: () => ((page = Page.Cloud), (cursor = 0)) },
-          { key: 'new', run: () => choose(() => desk.act(DeskAct.NewProduct)) }
+          { key: 'new', run: () => choose(() => desk.act(DeskAct.NewProduct)) },
+          { key: 'clone', run: () => choose(() => openBring(BringKind.Clone)) }
         ]
   );
 
@@ -114,6 +118,7 @@
       <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length} class:cursor={cursor === shown.length} onmouseenter={() => (cursor = shown.length)} onclick={() => rows[shown.length].run()}><FolderOpen size={18} /><span class="fm-name">Open a folder</span></button>
       <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length + 1} class:cursor={cursor === shown.length + 1} onmouseenter={() => (cursor = shown.length + 1)} onclick={() => rows[shown.length + 1].run()}><Cloud size={18} /><span class="fm-name">Cloud projects</span><span class="fm-value">{snapshot.signedIn ? snapshot.cloud.length : 'sign in'}</span><ChevronRight size={18} /></button>
       <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length + 2} class:cursor={cursor === shown.length + 2} onmouseenter={() => (cursor = shown.length + 2)} onclick={() => rows[shown.length + 2].run()}><Sparkles size={18} /><span class="fm-name">New product</span></button>
+      <button type="button" class="fm-row" role="menuitem" data-testid="project-clone" data-cursor={cursor === shown.length + 3} class:cursor={cursor === shown.length + 3} onmouseenter={() => (cursor = shown.length + 3)} onclick={() => rows[shown.length + 3].run()}><GitBranch size={18} /><span class="fm-name">Clone a repository</span></button>
     </div>
     {#if appOffers.apps.length > 1}
       <div class="fm-group">

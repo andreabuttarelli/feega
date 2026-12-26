@@ -9,7 +9,7 @@
   let field = $state<HTMLInputElement | null>(null);
 
   $effect(() => {
-    focusTick && field?.focus();
+    focusTick && field?.focus({ preventScroll: true });
   });
 
   let question = $state('');

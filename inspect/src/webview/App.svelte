@@ -195,7 +195,9 @@
   import { stageKey, stageLive, stageSize } from './home/stage-picture';
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
-  import { Place as HomePlace, hasHome, home, homeTalk, landed } from './home/home.svelte';
+  import { Place as HomePlace, hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
+  import BringDialog from './home/BringDialog.svelte';
+  import { bringing } from './home/bring.svelte';
   import type { Arrival as HomeArrival } from './home/home-bridge';
   import type { HomeChat } from './home/home-chat';
   import HomeList from './home/HomeList.svelte';
@@ -2434,6 +2436,12 @@ import { canvasSurface } from './canvas-surface';
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
 
+  $effect(() => {
+    if (home.place !== HomePlace.Project && home.view) {
+      account = homeAccount(home.view);
+    }
+  });
+
   function sendAtHome(text: string): boolean {
     if (atHome) {
       greeter.converse(text);
@@ -2637,6 +2645,10 @@ import { canvasSurface } from './canvas-surface';
   let welcome = $state.raw<Welcome>({ ...FRESH, phase: WelcomePhase.Closed });
   let welcomed = $state(false);
   function accountAction(kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) {
+    if (home.place !== HomePlace.Project) {
+      homeAccountAct(kind);
+      return;
+    }
     const route = accountRouteOf(account);
     if (route.via === AccountVia.Web) {
       window.open(route.url, '_blank', 'noopener');
@@ -7947,6 +7959,7 @@ import { canvasSurface } from './canvas-surface';
   {#if sign && signInOpen && (signInAsked || !chatLayout)}<SignInDialog {sign} kind={signInShown} onsync={(browser) => toHost({ kind: ToHost.SignInSync, browser })} onopen={(browser) => toHost({ kind: ToHost.SignInOpenApp, browser })} onskip={skipSignIn} onaccess={() => toHost({ kind: ToHost.SignInOpenAccess })} />{/if}
   {#if revertNeeds}<RevertDialog needs={revertNeeds} onconfirm={(id) => (toHost({ kind: ToHost.RevertThrough, id }), (revertNeeds = null))} oncancel={() => (revertNeeds = null)} />{/if}
   {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
+  {#if bringing.kind}<BringDialog kind={bringing.kind} url={bringing.url} />{/if}
   {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
 
 {/snippet}
@@ -7963,7 +7976,7 @@ import { canvasSurface } from './canvas-surface';
 
 {#snippet homeHead()}
   {#if atHome && !product.flow}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
-  {#if atHome && product.flow}<ProductHead onleave={() => greeter.maker()?.leave()} onfill={(text) => aiDraft(text, firstStore)} />{/if}
+  {#if atHome && product.flow}<ProductHead onleave={() => greeter.maker()?.leave()} oncancel={() => greeter.maker()?.cancel()} onfill={(text) => aiDraft(text, firstStore)} />{/if}
 {/snippet}
 
 {#snippet chatTabs()}
@@ -7971,7 +7984,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet sideRail()}
-  {#if railOn}<AreaBoundary><SideRail projects={railProjects} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} onsignin={() => accountAction(ToHost.SignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={manageTeam} logo={logoBlock} /></AreaBoundary>{/if}
+  {#if railOn}<AreaBoundary><SideRail projects={railProjects} usage={usedPercent} account={account.state === AccountState.SignedIn ? (account.email ?? null) : null} team={teamMenuOf(teams)?.current.name ?? null} onact={(act, key) => deskBridge?.act(act, key)} waiting={account.state === AccountState.Waiting} onsignin={() => accountAction(ToHost.SignIn)} oncancel={() => accountAction(ToHost.CancelSignIn)} onsignout={() => accountAction(ToHost.SignOut)} oninvite={home.place === HomePlace.Project ? manageTeam : null} logo={logoBlock} /></AreaBoundary>{/if}
 {/snippet}
 
 {#snippet workArea()}

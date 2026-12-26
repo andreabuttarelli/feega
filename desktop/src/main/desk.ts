@@ -51,13 +51,14 @@ export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, pl
   updateReady: state.update.state === UpdateState.Ready
 });
 
-export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
+export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
 
 export const homeView = (now: Homed): HomeView => ({
   recents: now.recents.map(({ dir, name, at, exists }) => ({ dir, name, at, exists })),
   open: now.tabs.map(({ id, name }) => ({ key: id, name })),
-  cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
+  cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name, cloneUrl: row.cloneUrl })),
   email: now.email,
+  signingIn: now.signingIn,
   documents: now.documents,
   agent: now.agent,
   agents: now.agents,

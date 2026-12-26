@@ -83,13 +83,16 @@ export type HomePorts = {
   changed: () => void;
   clone?: (repo: string) => void;
   openCloud: (id: string | null) => void;
+  cancelSignIn: () => void;
+  signOut: () => void;
   flush: (label: string) => Promise<void>;
 };
 
-type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; turn: number; stop: () => Promise<void>; retry: () => Retry };
+type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; told: boolean; summary: DeskSummary; turn: number; stop: () => Promise<void>; retry: () => Retry };
 
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
+const OWN_WINDOW = 'project-';
 const SYSTEM_TICK_MS = 5000;
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
@@ -112,10 +115,10 @@ export function deskService({ store, platform, send, closed, start, home, log = 
   const byLabel = (label: string) => seated().find((project) => project.label === label);
   const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !seated().includes(project);
 
-  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, turn: 0, stop: async () => undefined, retry: retries() });
+  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, told: false, summary: IDLE, turn: 0, stop: async () => undefined, retry: retries() });
 
   const add = (dir: string) => {
-    const project = blank(`project-${++made}`, dir);
+    const project = blank(`${OWN_WINDOW}${++made}`, dir);
     projects.push(project);
 
     return project;
@@ -160,6 +163,17 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     }
     project.windowed = false;
     project.loaded = false;
+    project.told = false;
+  };
+
+  const welcome = async (project: Project) => {
+    if (!home || !project.label.startsWith(OWN_WINDOW) || project.told) {
+      return;
+    }
+    project.told = true;
+    const root = await chosenApp(project.dir, project.dir, diskTree);
+    const arrival = await home.arrive(project.dir, root ?? project.dir);
+    send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
   };
 
   const rest = () => {
@@ -416,6 +430,8 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     [DeskAct.OpenCloud]: (key) => home?.openCloud(key),
     [DeskAct.CloudHome]: () => home?.openCloud(null),
     [DeskAct.NewProduct]: newProduct,
+    [DeskAct.CancelSignIn]: () => home?.cancelSignIn(),
+    [DeskAct.SignOut]: () => home?.signOut(),
     [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE })
   };
 
@@ -439,6 +455,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
       }
       project.loaded = true;
       offerProduct(project);
+      void welcome(project);
       if (wanted === label) {
         show(label);
         return;

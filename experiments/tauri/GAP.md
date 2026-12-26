@@ -1,9 +1,90 @@
 # Electron to Tauri: gap list
 
-Read on a1c1824bb. Static reading only: nothing was run. The editor side (project rail, "+", switching, logo menu) already works: the rows below are about the shell around it.
+The rows below were read on a1c1824bb. The editor side (project rail, "+", switching, logo menu) already works: the rows below are about the shell around it.
 
 Paths: `E:` = `desktop/src/main/`, `T:` = `experiments/tauri/`, `W:` = `inspect/src/webview/`, `H:` = `inspect/src/host/`.
 Block = blocks a first public release (Y / N / ? = product decision). "Host" = the Node/Bun editor process both apps start.
+
+## Verified on a built app, 2026-12-26
+
+One arm64 release build, ad-hoc signed, under a test name and identifier, on a locked screen: no real mouse, keyboard, menus bar, tray or notifications. Where this table and the older rows below disagree, this table is right. "Missing" means absent from the app.
+
+| # | State | How it was seen, or why not |
+|---|---|---|
+|1|Works|Cold start to the home; relaunch reopened the last projects|
+|2|Works|New product, open a folder, clone, template, sign in. Native folder picker not clicked|
+|3|Works|Four projects, switching from the rail|
+|4|Not checked|Spare and asleep tabs are in host/desk.ts|
+|5|Not checked|Host tests only|
+|6|Not checked||
+|7|Works|Fixed: Dock quit saves the draft first. Logout and the menu click not tried. An npm install running at quit finishes on its own, as in Electron|
+|8|Not checked|Host tests only|
+|9|Not checked|Run with a bare PATH on purpose|
+|10|Works|PATH held no Node; npm was fetched, projects installed, Vite ran. Other dev servers not confirmed|
+|11|Works|Cloud preference and telemetry off reached the editor|
+|12|Works|Second launch stayed one process|
+|13|Works|Folder passed as an argument|
+|14|Works|Close hid the window, second launch revealed it. Dock click needs a screen|
+|15|Not checked|Needs a screen|
+|16|Not checked|Needs a screen; minimum size, dark theme and About are in code|
+|17|Missing|Play runs in the window; `fullScreen` is fixed to false, no `immersive`. View > Full Screen needs a screen|
+|18|Not checked|Needs a screen|
+|19|Works|Settings, Wake, Check for Updates and Cloud fired as menu items in the test build. Shortcuts need a screen|
+|20|Works|Not needed: the editor draws its own menu|
+|21|Works|Chat layout only|
+|22|Works|Settings window; a preference was saved|
+|23|Works|Fixed: reopened projects showed the home without tabs, share and publish|
+|24|Works|From a fake Electron folder: preferences and open folders moved, source untouched. Browser sign-ins do not move|
+|25|Works|Update, cancel sign-in, sign out. OpenCloud not clicked|
+|26|Works|Template, and cancel midway leaves no folder|
+|27|Works|Stand-in agent only. Cancel keeps a folder that was there, emptied|
+|28|Not checked|Needs a Figma account|
+|29|Works|Local bare repository from home and from "+". Fixed: cancelling a hung clone never finished. `feega://open?repo=` not tried|
+|30|Works|Fake server: waiting, reopen, cancel, account shown, sign out|
+|31|Missing||
+|32|Missing||
+|33|Not checked|Signed-in home shows the cloud projects link; not opened|
+|34|Not checked|Test identifier; the real scheme not registered|
+|35|Not checked||
+|36|Not checked|Needs real browser data|
+|37|Not checked|Needs real clicks|
+|38|Not checked|Guard tests only; opening a link would use the real browser|
+|39|Not checked|Guard tests only|
+|40|Not checked||
+|41|Works|Not needed on mac|
+|42|Works|No `PROTO_` string in the product binary|
+|43|Works|The host serves the editor with a CSP: inline script and outside fetch were blocked|
+|44|Not checked|Native picker needs a screen|
+|45|Not checked|Save panel needs a screen|
+|46|Not checked|Native capture is in pages.swift|
+|47|Not checked|Flow replay stored a new step picture; the path was not traced|
+|48|Missing|HTML5 drop is left to the page, but `pathOf` is absent. A real drag needs a screen|
+|49|Not checked|Needs a keyboard|
+|50|Not checked|Needs a click|
+|51|Works|Not needed on WebKit|
+|52|Not checked|macOS refused notifications to the ad-hoc test build|
+|53|Not checked|Needs a screen|
+|54|Not checked||
+|55|Not checked|Wake window works; tray and proposal alerts need a screen|
+|56|Not checked||
+|57|Works|Dev server, edit and a chat turn with a stand-in agent. Real agents not run|
+|58|Not checked|Helper is bundled; needs a microphone|
+|59|Not checked|`node_datachannel.node` is bundled|
+|60|Not checked|Needs a phone|
+|61|Works|None in either app|
+|62|Not checked|Built under a test identifier|
+|63|Works|arm64 only: app 119 MB, dmg 49 MB, zip 41 MB. x64 not built|
+|64|Not checked|Ad-hoc with hardened runtime; Developer ID and notarization not tried|
+|65|Works|Local feed, throwaway key: 0.0.1 downloaded 0.0.2, restarted, signature valid|
+|66|Not checked|Feed tests only. macOS 11 and 12 are no longer offered the Tauri build|
+|67|Not checked|Workflow not run|
+|68|Not checked||
+|69|Works|`diagnostics.log` written|
+|70|Missing||
+|71|Missing|None in either app|
+|72|Not checked|Telemetry was off|
+
+Frame rate was not measured: a locked screen does not give a real figure.
 
 ## The structural gap
 
@@ -192,9 +273,8 @@ The current Electron release ships Windows and Linux and the site links them. A 
 
 ## Not established
 
-- Only the P0 rows were run on a built app: every "not checked" still needs a test.
+- Anything marked "Not checked" above.
 - Whether macOS notification clicks work in notification plugin 2.6.0.
 - Whether a Tauri NSIS installer / AppImage is accepted by installed electron-updater clients.
-- HTML5 drag and drop, clipboard, file input, mic, `window.open`, DOM fullscreen in this WKWebView setup.
 - Whether a Bun-compiled host passes notarization with hardened runtime.
 - Performance against Electron (T:README says it must be measured again).

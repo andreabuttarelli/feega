@@ -30,6 +30,8 @@ const home: HomePorts = {
   arrive: async (dir) => ({ dir, name: 'shop', work: null, first: null, stage: null }),
   changed: () => undefined,
   openCloud: () => undefined,
+  cancelSignIn: () => undefined,
+  signOut: () => undefined,
   flush: async () => undefined
 };
 
@@ -272,6 +274,16 @@ describe('the home screen', () => {
     expect(hosts[0].given).toEqual([shop]);
     expect(orders).toContainEqual(expect.objectContaining({ do: 'push', label, event: 'arrival' }));
     expect(saved()).toMatchObject({ openDirs: [shop], activeDir: shop });
+  });
+
+  it('tells a project opened in its own window that it arrived, once', async () => {
+    const desk = service({ home });
+    await opened(desk, shop);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+    await settled();
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'arrival')).toEqual([expect.objectContaining({ label })]);
   });
 
   it('stays, and says why, when the folder has no web app', async () => {

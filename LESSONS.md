@@ -2709,3 +2709,9 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## The test app runs an old editor after a merge
 **Signal:** a fixed bug or a new control is missing in a built Tauri app. **Cause:** `host/build.sh` bundles `npx/dist` as it is. **Move:** rebuild `inspect`, then `npx`, before building the app.
+
+## A change to the webview rail does nothing in Electron
+**Signal:** the rail, account panel or "+" menu behaves as before in the desktop app (2026-12-26). **Cause:** Electron sets `ownsRail`, draws its own rail in `desktop/src/renderer`, and reads the chat layout from `editor-settings.json`, not from `FEEGA_LAYOUT` alone. **Move:** change both rails; in a check, seed that file in a throwaway `--user-data-dir`.
+
+## Killing `npm install` leaves its children writing
+**Signal:** a cancelled build takes seconds to return, or files reappear in a removed folder. **Cause:** `spawn` with `signal` kills only `npm`; a child keeps the pipes and `close` waits for it. **Move:** spawn detached, signal the process group, and force it after a grace time.
