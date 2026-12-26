@@ -28,6 +28,14 @@
     return () => link.remove();
   });
 
+  function keepTap(e: TouchEvent) {
+    if (open || !e.cancelable) {
+      return;
+    }
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   function choose(value: string | undefined) {
     if (!value) {
       return;
@@ -39,11 +47,11 @@
 
 <Combobox.Root type="single" bind:open value={family} onValueChange={choose}>
   <div class="font-field">
-    <Combobox.Input class="font-input" aria-label="Font family" placeholder={family || placeholder} oninput={(e) => (query = e.currentTarget.value)} defaultValue={family} />
+    <Combobox.Input class="font-input" aria-label="Font family" placeholder={family || placeholder} onfocus={(e) => e.currentTarget.select()} oninput={(e) => (query = e.currentTarget.value)} defaultValue={family} />
     <Combobox.Trigger class="font-trigger" aria-label="Show fonts"><ChevronDown size={12} /></Combobox.Trigger>
   </div>
   <Combobox.Portal>
-    <Combobox.Content class="font-menu" sideOffset={4} collisionPadding={8}>
+    <Combobox.Content class="font-menu" sideOffset={4} collisionPadding={8} ontouchend={keepTap}>
       {#if inProject.length}
         <div class="group-label">In this project</div>
         {#each inProject as name (name)}
@@ -105,7 +113,7 @@
   }
 
   :global(.font-menu) {
-    z-index: 20;
+    z-index: 60;
     width: 260px;
     max-height: 360px;
     padding: 4px;
@@ -131,6 +139,13 @@
     border-radius: var(--ui-radius-sm);
     font-size: 14px;
     cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    :global(.font-item) {
+      min-height: 44px;
+      box-sizing: border-box;
+    }
   }
 
   :global(.font-item[data-highlighted]) {

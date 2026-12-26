@@ -499,6 +499,10 @@
     font-size: var(--sh-t16);
   }
 
+  .font :global(.font-trigger) {
+    width: var(--sh-h44);
+  }
+
   .grip {
     display: block;
     width: var(--sh-h38);
