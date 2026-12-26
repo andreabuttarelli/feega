@@ -13,7 +13,21 @@ ENTITLEMENTS=$ROOT/desktop/build/entitlements.mac.plist
 TAURI=(${=TAURI:-npx --yes @tauri-apps/cli@2.13.1})
 export APPLE_SIGNING_IDENTITY=${APPLE_SIGNING_IDENTITY:--}
 
-$HERE/host/build.sh $STAGE/host $ARCH
+mkdir -p $ARTIFACTS
+if [[ ${FEEGA_SLIM_BUNDLE:-0} == 1 ]]; then
+  VERSION=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' $ROOT/desktop/package.json)
+  STANDALONE_ASSET="feega-host-standalone-darwin-$ARCH-$VERSION.tar.gz"
+  JS_ASSET="feega-host-js-$VERSION.tar.gz"
+
+  $HERE/host/build.sh $STAGE/host-standalone $ARCH
+  FEEGA_HOST_JS=1 $HERE/host/build.sh $STAGE/host-js $ARCH
+
+  rm -rf $STAGE/host
+  mkdir -p $STAGE/host
+  [[ -d $STAGE/host-standalone/webview ]] && cp -R $STAGE/host-standalone/webview $STAGE/host/webview
+else
+  $HERE/host/build.sh $STAGE/host $ARCH
+fi
 
 [[ -d $ROOT/native/dictation/$HELPER ]] || node $ROOT/scripts/build-dictate.mjs
 rm -rf $STAGE/dictation
@@ -22,9 +36,17 @@ ditto "$ROOT/native/dictation/$HELPER" "$STAGE/dictation/$HELPER"
 
 SIGN=(codesign --force --options runtime --entitlements $ENTITLEMENTS --sign $APPLE_SIGNING_IDENTITY)
 [[ $APPLE_SIGNING_IDENTITY == - ]] || SIGN+=(--timestamp)
-for nested in $STAGE/host/feega-host $STAGE/host/**/*.node(N) "$STAGE/dictation/$HELPER"; do
+for nested in $STAGE/host/feega-host $STAGE/host/**/*.node(N) $STAGE/host-standalone/feega-host $STAGE/host-standalone/**/*.node(N) $STAGE/host-js/**/*.node(N) "$STAGE/dictation/$HELPER"; do
+  [[ -e "$nested" ]] || continue
   $SIGN "$nested"
 done
+
+if [[ ${FEEGA_SLIM_BUNDLE:-0} == 1 ]]; then
+  tar -czf $ARTIFACTS/$STANDALONE_ASSET -C $STAGE/host-standalone .
+  tar -czf $ARTIFACTS/$JS_ASSET -C $STAGE/host-js .
+  (cd $ARTIFACTS && shasum -a 256 $STANDALONE_ASSET > $STANDALONE_ASSET.sha256)
+  (cd $ARTIFACTS && shasum -a 256 $JS_ASSET > $JS_ASSET.sha256)
+fi
 
 rm -rf $BUNDLE
 (cd $HERE && $TAURI build --target $TRIPLE --config tauri.release.conf.json ${2:+--config} $2)

@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtim
 
 use feega_tauri_experiment::update;
 
-use crate::{build_window, draw_when_covered, home, lifecycle, pieces, say};
+use crate::{build_window, draw_when_covered, home, host_bootstrap, lifecycle, pieces, say};
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
@@ -213,12 +213,19 @@ fn asked_folder() -> Option<PathBuf> {
 }
 
 fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
-    let mut service = Command::new(env::current_exe()?.with_file_name("../Resources/host/feega-host"))
-        .env(SERVICE_ENV, data_dir(app)?)
+    let data = data_dir(app)?;
+    let launch = host_bootstrap::resolve(&env::current_exe()?, &data)?;
+    let mut command = Command::new(&launch.program);
+    command
+        .args(&launch.args)
+        .env(SERVICE_ENV, &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()?;
+        .stderr(Stdio::inherit());
+    if let Some(home) = &launch.home {
+        command.env(host_bootstrap::HOME_ENV, home);
+    }
+    let mut service = command.spawn()?;
     let lines = BufReader::new(service.stdout.take().ok_or("no service output")?).lines();
     let desk = app.state::<Desk>();
     *desk.input.lock().unwrap() = service.stdin.take();

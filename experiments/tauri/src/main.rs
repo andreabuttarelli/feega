@@ -2,6 +2,7 @@ mod chrome;
 mod desk;
 mod guard;
 mod home;
+mod host_bootstrap;
 mod lifecycle;
 mod links;
 mod menu;

@@ -1,1 +1,1 @@
-globalThis.feegaHome = require('node:path').dirname(process.execPath);
+globalThis.feegaHome = process.env.FEEGA_HOME || require('node:path').dirname(process.execPath);
