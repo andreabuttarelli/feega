@@ -68,6 +68,15 @@
     -webkit-user-select: text;
   }
 
+  .ask input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  .ask:focus-within {
+    box-shadow: 0 0 0 1px var(--ui-line-strong);
+  }
+
   .send {
     display: grid;
     flex: none;

@@ -1,4 +1,4 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { flushSync, mount, tick, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Palette, Pick } from '../messages';
@@ -27,8 +27,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const writing = (onlift: () => void) => {
-  mounted = mount(PhoneElement, { target: document.body, props: { pick: PICK, palette: PALETTE, editing: true, advanced: undefined as never, images: [], previews: {}, onpreview: noop, onchange: noop, canUndo: false, canRedo: false, onundo: noop, onredo: noop, ontext: noop, onask: noop, onclose: noop, ondone: noop, onheight: noop, onlift, onfont: noop, onstructure: noop } });
+const writing = (onlift: () => void) => shownAs(true, onlift);
+
+const shownAs = (editing: boolean, onlift: () => void) => {
+  mounted = mount(PhoneElement, { target: document.body, props: { pick: PICK, palette: PALETTE, editing, advanced: undefined as never, images: [], previews: {}, onpreview: noop, onchange: noop, canUndo: false, canRedo: false, onundo: noop, onredo: noop, ontext: noop, onask: noop, onclose: noop, ondone: noop, onheight: noop, onlift, onfont: noop, onstructure: noop } });
   flushSync();
 };
 
@@ -51,7 +53,15 @@ describe('the phone sheet while a text is written', () => {
     Object.assign(window.visualViewport!, { height: 447 });
     window.visualViewport!.dispatchEvent(new Event('resize'));
 
-    expect(onlift.mock.calls).toEqual([[424], [371, 53]]);
+    expect(onlift.mock.calls).toEqual([[424, undefined], [371, 53]]);
+  });
+
+  it('waits for the keyboard before it moves the page', () => {
+    screenOf({ innerHeight: 800, height: 800, offsetTop: 0, pageTop: 0, scrollY: 0 });
+    const onlift = vi.fn();
+    writing(onlift);
+
+    expect(onlift).not.toHaveBeenCalled();
   });
 
   it('keeps done above the keyboard when iOS scrolls the whole editor', () => {
@@ -60,5 +70,19 @@ describe('the phone sheet while a text is written', () => {
 
     expect(document.querySelector<HTMLElement>('[data-testid="phone-done-bar"]')!.style.bottom).toBe('278px');
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+});
+
+describe('the phone sheet with the keyboard up', () => {
+  it('sits above the keyboard and shows the field being written', async () => {
+    shownAs(false, noop);
+    const field = document.querySelector<HTMLInputElement>('[data-testid="phone-text"]')!;
+    field.scrollIntoView = vi.fn();
+    field.focus();
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+    await tick();
+
+    expect(document.querySelector<HTMLElement>('[data-testid="phone-element"]')!.style.getPropertyValue('--keys')).toBe('300px');
+    expect(field.scrollIntoView).toHaveBeenCalled();
   });
 });

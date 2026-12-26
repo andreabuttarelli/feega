@@ -774,14 +774,14 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
-  function reveal(bottom: number, grew: number | null = null) {
+  function reveal(bottom: number, grew?: number) {
     if (!picked || !liveFrame) {
       return;
     }
     const frameTop = liveFrame.getBoundingClientRect().top;
     const place = editing ? centerFor : scrollFor;
     const span = { top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom };
-    const dy = grew === null ? place(span) : followFor(grew, span);
+    const dy = grew === undefined ? place(span) : followFor(grew, span);
     if (dy) {
       bridge.scroll(0, dy / fit.scale);
     }

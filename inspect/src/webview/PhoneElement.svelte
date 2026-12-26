@@ -15,7 +15,7 @@
   import Space from '@lucide/svelte/icons/space';
   import TypeIcon from '@lucide/svelte/icons/type';
   import X from '@lucide/svelte/icons/x';
-  import { untrack, type Component, type Snippet } from 'svelte';
+  import { tick, untrack, type Component, type Snippet } from 'svelte';
   import { StructureOp } from '@feega/live-edit/structure';
   import type { FontChoice, Palette, Pick } from '../messages';
   import FontPicker from './FontPicker.svelte';
@@ -124,20 +124,24 @@
     onheight(editing ? 0 : height);
   });
 
+  const showField = () => {
+    const field = document.activeElement;
+    sheetEl?.contains(field) && field?.scrollIntoView({ block: 'center' });
+  };
+
   $effect(() => {
-    if (!editing) {
-      lifted = 0;
-      return;
-    }
     const view = window.visualViewport;
-    if (!view) {
+    if (column || !view) {
       return;
     }
+    const writing = editing;
     const lift = () => {
       const offsetTop = Math.max(0, view.pageTop - window.scrollY);
       const bottom = offsetTop + view.height - DONE_BAR_PX;
-      lifted > 0 ? onlift(bottom, shown.bottom - bottom) : onlift(bottom);
+      const opened = lifted === 0;
       lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop });
+      writing && lifted > 0 && onlift(bottom, opened ? undefined : shown.bottom - bottom);
+      writing || void tick().then(showField);
       shown = { bottom, height: textHeight };
       window.scrollY > 0 && window.scrollTo(0, 0);
     };
@@ -149,7 +153,7 @@
     return () => {
       view.removeEventListener('resize', lift);
       view.removeEventListener('scroll', lift);
-      setTimeout(settle, KEYBOARD_CLOSE_MS);
+      writing && setTimeout(settle, KEYBOARD_CLOSE_MS);
     };
   });
 
@@ -287,6 +291,7 @@
     role="dialog"
     aria-label={`${nameOf(kind)} options`}
     data-testid="phone-element"
+    style:--keys={`${lifted}px`}
     data-detent={detent}
     data-peeking={peeking ? '' : undefined}
   >
@@ -392,13 +397,13 @@
     --fade: 180ms;
     position: fixed;
     right: 0;
-    bottom: 0;
+    bottom: var(--keys);
     left: 0;
     z-index: 41;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
+    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px - var(--keys));
     border-top: 1px solid var(--ui-divider);
     border-radius: 28px 28px 0 0;
     background: var(--ui-bg);
@@ -414,7 +419,7 @@
   }
 
   .sheet.tall {
-    height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
+    height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px - var(--keys));
   }
 
   .sheet.tall.asked .body {
