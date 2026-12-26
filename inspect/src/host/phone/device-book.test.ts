@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fileStorage, openBook, type BookPorts, type BookStorage } from './device-book';
 
 const memory = (): BookStorage => {
@@ -76,4 +76,19 @@ describe('two projects open on one computer', () => {
     expect(second.find(phone.id)).toBeNull();
     expect(first.find(phone.id)).toBeNull();
   });
+
+  it('cuts a phone off here when another project removes it', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'feega-book-')), 'phones.json');
+    const here = await openBook(fileStorage(path));
+    const phone = here.add({ name: 'Ada iPhone', publicKey: 'key' });
+    const kept = here.add({ name: 'Spare', publicKey: 'other' });
+    const cut: string[] = [];
+    here.onRemoved((id) => cut.push(id));
+
+    const there = await openBook(fileStorage(path));
+    there.remove(phone.id);
+
+    await vi.waitFor(() => expect(cut).toEqual([phone.id]), { timeout: 5000 });
+    expect(here.find(kept.id)).not.toBeNull();
+  }, 10_000);
 });

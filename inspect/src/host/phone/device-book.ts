@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, watchFile, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hostKeyPair, type HostKeyPair } from '../../../../packages/share-protocol/src/host-proof';
@@ -10,10 +10,11 @@ const PHONE_BOOK = join('.config', 'feega', 'phone-pairing.json');
 const DELIVERED_KEPT = 300;
 const ID_BYTES = 16;
 const PRIVATE_FILE = 0o600;
+const WATCH_EVERY_MS = 1000;
 
 export type Device = { id: string; name: string; publicKey: string; pairedAt: number; lastUsedAt: number | null };
 
-export type BookStorage = { read: () => string | null; write: (text: string) => void };
+export type BookStorage = { read: () => string | null; write: (text: string) => void; watch?: (changed: () => void) => void };
 
 export type BookPorts = { now: () => number; random: () => string };
 
@@ -29,7 +30,8 @@ export const fileStorage = (path: string): BookStorage => ({
     writeFileSync(partial, text, { mode: PRIVATE_FILE });
     chmodSync(partial, PRIVATE_FILE);
     renameSync(partial, path);
-  }
+  },
+  watch: (changed) => void watchFile(path, { interval: WATCH_EVERY_MS, persistent: false }, changed)
 });
 
 const loaded = (storage: BookStorage): Saved | null => {
@@ -50,6 +52,7 @@ export async function openBook(storage: BookStorage, ports: BookPorts = realBook
   const saved = loaded(storage) ?? { hostId: ports.random(), hostKey: await hostKeyPair(), port: null, devices: [], delivered: {} };
   const book = new DeviceBook(storage, ports, saved);
   book.save();
+  storage.watch?.(() => book.refresh());
 
   return book;
 }
@@ -64,7 +67,20 @@ export class DeviceBook {
   ) {}
 
   private get saved(): Saved {
-    return (this.kept = loaded(this.storage) ?? this.kept);
+    this.refresh();
+
+    return this.kept;
+  }
+
+  refresh(): void {
+    const before = this.kept;
+    this.kept = loaded(this.storage) ?? before;
+    const present = new Set(this.kept.devices.map((device) => device.id));
+    before.devices.filter((device) => !present.has(device.id)).forEach((device) => this.dropped(device.id));
+  }
+
+  private dropped(id: string): void {
+    this.removals.forEach((handle) => handle(id));
   }
 
   get hostId(): string {
@@ -109,7 +125,7 @@ export class DeviceBook {
     saved.devices = saved.devices.filter((device) => device.id !== id);
     delete saved.delivered[id];
     this.save();
-    this.removals.forEach((handle) => handle(id));
+    this.dropped(id);
   }
 
   onRemoved(handle: (id: string) => void): () => void {
