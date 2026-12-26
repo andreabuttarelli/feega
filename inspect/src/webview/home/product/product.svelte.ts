@@ -22,6 +22,7 @@ export function productTalk({ bridge, documents, say, signIn, told }: ProductPor
   let problem: ImportProblem | null = null;
 
   const leave = () => {
+    current?.stop();
     current = null;
     product.flow = null;
     product.state = null;
@@ -119,7 +120,7 @@ export function productTalk({ bridge, documents, say, signIn, told }: ProductPor
     answer.kind === 'signed-out' && signIn();
   };
 
-  return { open, bring, send, leave, showOptions, connect: () => void connect() };
+  return { open, bring, send, leave, cancel: () => current?.stop(), showOptions, connect: () => void connect() };
 }
 
 export type ProductTalk = ReturnType<typeof productTalk>;
