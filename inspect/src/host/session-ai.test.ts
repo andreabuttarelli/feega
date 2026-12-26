@@ -31,7 +31,7 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = [], policy?: Policy) {
+function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = [], policy?: Policy, adapterDir?: string) {
   const imagesDir = join(mkdtempSync(join(tmpdir(), 'feega-chat-images-')), 'images');
   const dir = mkdtempSync(join(tmpdir(), 'feega-session-ai-'));
   mkdirSync(join(dir, 'src'));
@@ -48,6 +48,7 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags:
   const open: OpenAgent = (launch, deps) => (launched.push(launch), openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps));
   const platform = {
     version: '1',
+    adapterDir,
     launcher: '/ext/dist/launcher',
     send: (message: ViewMessage) => void sent.push(message),
     receive: (h: (message: HostMessage) => unknown) => void (handle = h),
@@ -299,6 +300,25 @@ describe('the AI panel in the session', () => {
 
     expect(installs).toEqual([AcpId.Claude]);
     expect(launched).toEqual([ADAPTER_LAUNCH]);
+  });
+
+  it('downloads the adapters of the agents found here when the app starts', async () => {
+    const { installs } = setup(['/home/none/.claude'], true, [], undefined, '/adapters');
+
+    await eventually(() => installs.length > 0);
+
+    expect(installs).toEqual([AcpId.Claude]);
+  });
+
+  it('downloads the adapter of an agent installed while the app is open', async () => {
+    const found: string[] = [];
+    const { send, installs } = setup(found, true, [], undefined, '/adapters');
+
+    found.push('/home/none/.claude');
+    await send({ kind: ToHost.AiList });
+    await eventually(() => installs.length > 0);
+
+    expect(installs).toEqual([AcpId.Claude]);
   });
 
   it('downloads the adapters when onboarding reaches the agents step', async () => {

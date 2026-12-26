@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -82,6 +83,36 @@ describe('the adapter store', () => {
     await Promise.all([t.store.install(AcpId.Pi), t.store.install(AcpId.Pi)]);
 
     expect(t.calls).toHaveLength(1);
+  });
+
+  it('downloads once when two projects open at the same time', async () => {
+    const first = setup();
+    const second = setup(undefined, { dir: first.dir });
+
+    await Promise.all([first.store.install(AcpId.Pi), second.store.install(AcpId.Pi)]);
+
+    expect([...first.calls, ...second.calls]).toHaveLength(1);
+    expect(second.store.ready(AcpId.Pi)).toBe(true);
+    expect(readdirSync(first.dir)).toEqual([`pi-acp@${adapterOf(AcpId.Pi)!.version}`]);
+  });
+
+  it('takes over a download whose window was killed', async () => {
+    const t = setup();
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    writeFileSync(join(t.dir, `pi-acp@${adapterOf(AcpId.Pi)!.version}.install.json`), String(gone));
+
+    await t.store.install(AcpId.Pi);
+
+    expect(t.store.ready(AcpId.Pi)).toBe(true);
+  });
+
+  it('leaves the update of another window alone', async () => {
+    const t = setup();
+    writeFileSync(join(t.dir, 'sdk-update.lock'), '5');
+
+    await t.store.install(AcpId.Pi);
+
+    expect(existsSync(join(t.dir, 'sdk-update.lock'))).toBe(true);
   });
 
   it('removes a version that is no longer pinned', async () => {

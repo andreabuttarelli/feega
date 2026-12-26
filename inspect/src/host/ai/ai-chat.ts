@@ -1548,6 +1548,8 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
   }
 
+  let rechecking: NodeJS.Timeout | undefined;
+
   async function prepare() {
     const rows: AdapterRow[] = acpAgents(deps.env())
       .filter((a) => a.installed && a.adapter && !usesGateway(a.id))
@@ -1566,7 +1568,8 @@ export function aiChat(deps: AiChatDeps) {
     }
     const refresh = () => rows.filter((r) => r.state === AdapterState.Ready).forEach((r) => void deps.adapters.update?.(r.agent));
     refresh();
-    setInterval(refresh, RECHECK_MS).unref();
+    clearInterval(rechecking);
+    rechecking = setInterval(refresh, RECHECK_MS).unref();
   }
 
   function announceCredits() {
