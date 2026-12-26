@@ -98,7 +98,7 @@
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
 
@@ -557,7 +557,7 @@
   }
 
   function newChat() {
-    const agent = store.agent ?? available[0]?.id;
+    const agent = startingAgent(store.agent ?? '', ai.agents);
     chatsOpen = false;
     if (agent) {
       tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined });

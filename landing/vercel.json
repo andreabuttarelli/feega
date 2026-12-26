@@ -74,6 +74,7 @@
     }
   },
   "redirects": [
+    { "source": "/download/mobile/apple", "destination": "/download", "statusCode": 302 },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "feega.app" }],

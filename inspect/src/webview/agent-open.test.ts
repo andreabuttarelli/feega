@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToHost, type ChatRow } from '../messages';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { openAgent } from './agent-open';
-import { chatState } from './ai-state.svelte';
+import { ai, chatState } from './ai-state.svelte';
 
 const chat = (id: string, slug: string, updatedAt: number): ChatRow => ({ id, agent: 'claude' as never, slug, title: id, updatedAt, running: false });
 
@@ -53,5 +53,36 @@ describe('opening an agent', () => {
     openAgent(DEFAULT_AGENTS[2], [{ ...chat('first', 'x', 5), slug: null }], tohost);
 
     expect(tohost).toHaveBeenCalledWith({ kind: ToHost.AiStart, agent: 'claude', slug: 'seo-geo' });
+  });
+});
+
+describe('a new chat on a computer without the role provider', () => {
+  const found = (id: string, installed: boolean) => ({ id, label: id, installed, install: '', adapter: false }) as never;
+  const started = (provider: string) => {
+    const tohost = vi.fn();
+    const store = chatState();
+    openAgent({ ...DEFAULT_AGENTS[0], provider }, [], tohost, store);
+
+    return [tohost.mock.calls[0][0].agent, store.agent];
+  };
+
+  afterEach(() => (ai.agents = []));
+
+  it('starts with the agent that is there', () => {
+    ai.agents = [found('claude', false), found('goose', true)];
+
+    expect(started('claude')).toEqual(['goose', 'goose']);
+  });
+
+  it('keeps a chosen agent that is there, whatever ranks above it', () => {
+    ai.agents = [found('claude', true), found('goose', true)];
+
+    expect(started('goose')).toEqual(['goose', 'goose']);
+  });
+
+  it('keeps the role provider when no agent is there', () => {
+    ai.agents = [found('claude', false), found('goose', false)];
+
+    expect(started('claude')).toEqual(['claude', 'claude']);
   });
 });

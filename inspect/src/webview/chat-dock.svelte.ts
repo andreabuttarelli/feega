@@ -1,6 +1,6 @@
 import { ToHost, type ChatRow, type HostMessage } from '../messages';
 import type { AgentDef } from '../agents/agent-def';
-import { openAgent } from './agent-open';
+import { openAgent, startAgent } from './agent-open';
 import { chatState, claim, forget, type ChatState } from './ai-state.svelte';
 import { MAX_COLUMNS, closeColumn, openColumn } from './chat-columns';
 
@@ -63,8 +63,7 @@ export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, chang
     show(def);
     const store = stores.get(def.slug);
     if (store) {
-      store.agent = def.provider;
-      claimed(store)({ kind: ToHost.AiStart, agent: def.provider as never, slug: def.slug });
+      startAgent(def, claimed(store), store);
     }
   }
 

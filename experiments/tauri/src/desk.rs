@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::error::Error;
 use std::io::{BufRead, BufReader, Write};
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::http::{header, Response};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
+use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtime, State, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
 
 use feega_tauri_experiment::update;
 
@@ -34,6 +34,7 @@ pub struct Desk {
     input: Mutex<Option<ChildStdin>>,
     service: Mutex<Option<Child>>,
     states: Mutex<HashMap<String, Value>>,
+    filled: Mutex<HashSet<String>>,
 }
 
 impl Desk {
@@ -86,6 +87,24 @@ pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: Str
 #[tauri::command]
 pub fn desk_summary<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, working: bool, waiting: u32) {
     desk.tell(json!({ "say": "summary", "label": webview.label(), "working": working, "waiting": waiting }));
+}
+
+#[tauri::command]
+pub fn immersive<R: Runtime>(window: WebviewWindow<R>, on: bool) {
+    let _ = window.set_fullscreen(on);
+}
+
+fn resized(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let on = window.is_fullscreen().unwrap_or(false);
+    let desk = app.state::<Desk>();
+    let mut filled = desk.filled.lock().unwrap();
+    let changed = if on { filled.insert(label.to_string()) } else { filled.remove(label) };
+    if changed {
+        desk.tell(json!({ "say": "fullscreen", "label": label, "on": on }));
+    }
 }
 
 pub fn loaded(app: &AppHandle, label: &str) {
@@ -280,6 +299,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
                 }
             }
             RunEvent::Exit => end(app),
+            RunEvent::WindowEvent { label, event: WindowEvent::Resized(_), .. } => resized(app, label),
             _ => {}
         })
         .build()
@@ -357,6 +377,14 @@ mod tests {
 
         assert!(!refused(&window, EDITOR, "home_call"));
         assert!(refused(&window, USER_SITE, "home_call"));
+    }
+
+    #[test]
+    fn only_the_editor_may_fill_the_screen() {
+        let (_app, window) = granted("project-1");
+
+        assert!(!refused(&window, EDITOR, "immersive"));
+        assert!(refused(&window, USER_SITE, "immersive"));
     }
 
     #[test]

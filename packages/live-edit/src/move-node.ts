@@ -13,10 +13,13 @@ export type Span = { start: number; end: number };
 
 const TAG_AT = /^<([a-zA-Z][\w.:-]*)/;
 const TAG = /<(\/?)([a-zA-Z][\w.:-]*)/g;
-const HIDDEN_BLOCK = /<(script|style)\b[\s\S]*?<\/\1>/g;
+const HIDDEN_BLOCK = /<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/g;
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 const EACH_OPEN = /\{#each\b/g;
 const EACH_CLOSE = /\{\/each\}/g;
 const MAP_CALL = /\.map\(/g;
+
+const closedAlone = (text: string, name: string, openEnd: number) => text[openEnd - 1] === '/' || VOID.has(name);
 
 export const hiddenOut = (text: string) => text.replace(HIDDEN_BLOCK, (block) => block.replace(/[^\n]/g, ' '));
 
@@ -26,7 +29,7 @@ export function spanOf(text: string, start: number): Span | null {
   if (!name || openEnd < 0) {
     return null;
   }
-  if (text[openEnd - 1] === '/') {
+  if (closedAlone(text, name, openEnd)) {
     return { start, end: openEnd + 1 };
   }
   const same = new RegExp(`<(/?)${name.replace(/[.]/g, '\\.')}(?=[\\s/>])`, 'g');
@@ -34,7 +37,7 @@ export function spanOf(text: string, start: number): Span | null {
   let depth = 1;
   for (let m = same.exec(text); m; m = same.exec(text)) {
     const tagEnd = openTagEnd(text, m.index);
-    const selfClosing = !m[1] && text[tagEnd - 1] === '/';
+    const selfClosing = !m[1] && closedAlone(text, name, tagEnd);
     depth += m[1] ? -1 : selfClosing ? 0 : 1;
     if (depth === 0) {
       return { start, end: tagEnd + 1 };
@@ -52,7 +55,7 @@ export function parentOf(text: string, start: number): number {
       continue;
     }
     const end = openTagEnd(text, m.index);
-    if (end > 0 && text[end - 1] !== '/') {
+    if (end > 0 && !closedAlone(text, m[2], end)) {
       stack.push(m.index);
     }
   }
