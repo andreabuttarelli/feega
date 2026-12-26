@@ -27,8 +27,9 @@ update feed. The `Feega Tauri build` workflow is started by hand and publishes n
 - signing and notarization: the same secrets as the Electron release
 - updates: the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and the
   `TAURI_UPDATER_PUBKEY` variable, made with `tauri signer generate`
-- `latest-mac.json` in its artifacts moves installed Electron apps to this build once it is put on
-  the `desktop-latest` release
+- `latest-mac.json` in its artifacts is today's feed plus this build under `next`, with the macOS
+  it needs. Put on the `desktop-latest` release, it moves only Electron apps that read `next`, on
+  macOS 13 or later: ship that Electron release first. Older ones and macOS 11 and 12 stay
 
 ## Layout
 

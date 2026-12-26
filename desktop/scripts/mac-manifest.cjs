@@ -5,7 +5,8 @@ const { join } = require('node:path');
 const BASE_URL = 'https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/';
 const FRAGMENT = /^latest-mac-(arm64|x64)\.json$/;
 const ZIP = /^Feega-mac-(arm64|x64)\.zip$/;
-const [mode, dir] = process.argv.slice(2);
+const TAURI_CONFIG = join(__dirname, '..', '..', 'experiments', 'tauri', 'tauri.release.conf.json');
+const [mode, dir, current] = process.argv.slice(2);
 
 const fragments = () => {
   const version = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')).version;
@@ -16,11 +17,21 @@ const fragments = () => {
   }
 };
 
-const merge = () => {
+const merged = () => {
   const parts = readdirSync(dir).filter((file) => FRAGMENT.test(file)).map((file) => JSON.parse(readFileSync(join(dir, file), 'utf8')));
   const version = parts[0].version;
   const files = Object.fromEntries(parts.filter((part) => part.version === version).map((part) => [part.arch, { url: part.url, sha512: part.sha512 }]));
-  writeFileSync(join(dir, 'latest-mac.json'), JSON.stringify({ version, files }, null, 2));
+  return { version, files };
 };
 
-(mode === 'merge' ? merge : fragments)();
+const write = (feed) => writeFileSync(join(dir, 'latest-mac.json'), JSON.stringify(feed, null, 2));
+
+const bridge = () => {
+  const { minimumSystemVersion } = JSON.parse(readFileSync(TAURI_CONFIG, 'utf8')).bundle.macOS;
+  const next = { minimumSystemVersion, ...merged() };
+  write({ ...JSON.parse(readFileSync(current, 'utf8')), next });
+};
+
+const MODES = { fragments, merge: () => write(merged()), bridge };
+
+MODES[mode]();

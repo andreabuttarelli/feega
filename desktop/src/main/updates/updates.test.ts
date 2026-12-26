@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { matchesHash, sha512OfFile } from './hash';
-import { fileFor, parseManifest } from './manifest';
+import { fileFor, parseManifest, releaseFor } from './manifest';
 import { Strategy, updaterRow } from './strategy';
 import { darwinSwapPlan, StepKind } from './swap-plan';
 import { isNewer } from './version';
@@ -52,6 +52,27 @@ describe('parseManifest', () => {
 
   it('has no file for an arch that was not published', () => {
     expect(fileFor(parseManifest({ version: '1.0.0', files: { arm64: sample.files.arm64 } })!, 'x64')).toBeNull();
+  });
+});
+
+describe('a build that needs a newer macOS', () => {
+  const zip = (name: string) => ({ arm64: { url: `https://example.com/${name}.zip`, sha512: 'abc' } });
+  const feed = { version: '0.4.0', files: zip('electron'), next: { minimumSystemVersion: '13.0', version: '0.5.0', files: zip('tauri') } };
+
+  it('is never offered to macOS 11 or 12', () => {
+    expect(releaseFor(parseManifest(feed)!, '11.7.10').version).toBe('0.4.0');
+    expect(releaseFor(parseManifest(feed)!, '12.7.6').version).toBe('0.4.0');
+  });
+
+  it('is offered from the macOS it needs', () => {
+    expect(releaseFor(parseManifest(feed)!, '13.0.0').version).toBe('0.5.0');
+    expect(fileFor(releaseFor(parseManifest(feed)!, '26.5')!, 'arm64')?.url).toBe('https://example.com/tauri.zip');
+  });
+
+  it('is ignored when it does not say which macOS it needs', () => {
+    const unsaid = { ...feed, next: { version: '0.5.0', files: zip('tauri') } };
+
+    expect(releaseFor(parseManifest(unsaid)!, '26.5').version).toBe('0.4.0');
   });
 });
 
