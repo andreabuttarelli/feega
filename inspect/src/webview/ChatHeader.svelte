@@ -12,9 +12,9 @@
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
 
-  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet };
+  type Props = { project: string; folders: Folder[]; logo?: Snippet<[LogoPlace]>; branch?: Snippet; apps?: Snippet; update?: Snippet };
 
-  let { project, folders, logo, branch, apps }: Props = $props();
+  let { project, folders, logo, branch, apps, update }: Props = $props();
   onMount(start);
 
   const working = $derived(folders.filter((folder) => folder.doing !== null));
@@ -29,6 +29,7 @@
   {#if presence.viewOnly}<span class="view-only" data-testid="header-view-only">view only</span>{/if}
   {#if presence.peers.length && presence.me && presence.jump}<PeerAvatars peers={presence.peers} me={presence.me} onjump={presence.jump} />{/if}
   <span class="grow"></span>
+  {@render update?.()}
   {#if count() > 0}<button type="button" class="stack" class:on={ui.dot} aria-pressed={ui.open} aria-label="{count()} waiting for you" data-testid="swipes-count" onclick={toggle}><Layers size={15} />{count()}{#if ui.dot}<i class="dot" data-testid="swipes-dot"></i>{/if}</button>{/if}
   {#if floatBar.on}
     <button type="button" class="bar-button" aria-label="Shrink chat" data-testid="float-shrink" onclick={floatBar.onshrink}><Minus size={14} /></button>

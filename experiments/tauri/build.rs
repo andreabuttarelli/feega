@@ -1,7 +1,7 @@
 use std::process::Command;
 use std::{env, path::Path};
 
-const NATIVE_SOURCES: [&str; 2] = ["src/pages.swift", "src/notify.swift"];
+const NATIVE_SOURCES: [&str; 3] = ["src/pages.swift", "src/notify.swift", "src/drop.swift"];
 const OLDEST_MACOS: &str = "13.0";
 const DEPLOYMENT_ENV: &str = "MACOSX_DEPLOYMENT_TARGET";
 
@@ -45,7 +45,7 @@ fn build_native_pages() {
 
 fn main() {
     build_native_pages();
-    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary", "home_call"]);
+    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary", "immersive", "home_call"]);
     let alerts = tauri_build::InlinedPlugin::new().commands(&["show", "clear", "report"]);
     let panes = tauri_build::InlinedPlugin::new().commands(&["tell"]);
     let attributes = tauri_build::Attributes::new().app_manifest(commands).plugin("alerts", alerts).plugin("panes", panes);

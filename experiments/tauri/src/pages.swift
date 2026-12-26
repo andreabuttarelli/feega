@@ -834,5 +834,6 @@ private var attached: [Pages] = []
 @_cdecl("feega_pages_attach")
 public func attach(_ editor: UnsafeRawPointer, _ editorScript: UnsafePointer<CChar>, _ pageScript: UnsafePointer<CChar>) {
     let web = Unmanaged<WKWebView>.fromOpaque(editor).takeUnretainedValue()
+    tellDrops(of: web)
     attached.append(Pages(editor: web, editorScript: String(cString: editorScript), pageScript: String(cString: pageScript)))
 }

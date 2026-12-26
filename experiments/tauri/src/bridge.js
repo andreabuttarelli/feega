@@ -9,7 +9,13 @@
   const call = (method, ...args) => invoke('home_call', { method, args });
   const send = (method, ...args) => void call(method, ...args);
   const on = (event) => (handle) => void listen(`home:${event}`, handle);
+  const SAME_MOMENT_MS = 1000;
+  let dropped = [];
+  window.feegaDropped = (files) => (dropped = files);
+  const came = (file) => (one) => one.name.normalize() === file.name.normalize() && (one.size < 0 || one.size === file.size) && Math.abs(one.modified - file.lastModified) < SAME_MOMENT_MS;
   const shell = (window.feegaDesktop = Object.assign(window.feegaDesktop ?? {}, {
+    pathOf: (file) => dropped.find(came(file))?.path,
+    immersive: (on) => void invoke('immersive', { on }),
     desk: {
       shell: 'tauri',
       state: () => invoke('desk_state'),

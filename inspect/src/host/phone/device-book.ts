@@ -60,8 +60,12 @@ export class DeviceBook {
   constructor(
     private storage: BookStorage,
     private ports: BookPorts,
-    private saved: Saved
+    private kept: Saved
   ) {}
+
+  private get saved(): Saved {
+    return (this.kept = loaded(this.storage) ?? this.kept);
+  }
 
   get hostId(): string {
     return this.saved.hostId;
@@ -76,7 +80,7 @@ export class DeviceBook {
   }
 
   save(): void {
-    this.storage.write(JSON.stringify(this.saved));
+    this.storage.write(JSON.stringify(this.kept));
   }
 
   setPort(port: number): void {
@@ -101,8 +105,9 @@ export class DeviceBook {
   }
 
   remove(id: string): void {
-    this.saved.devices = this.saved.devices.filter((device) => device.id !== id);
-    delete this.saved.delivered[id];
+    const saved = this.saved;
+    saved.devices = saved.devices.filter((device) => device.id !== id);
+    delete saved.delivered[id];
     this.save();
     this.removals.forEach((handle) => handle(id));
   }
