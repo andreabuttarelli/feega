@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { killTree } from '../../../inspect/src/host/process-tree';
 import type { Brought } from '../../../inspect/src/webview/home/bring';
 
 const ADDRESS = /^(?:(?:https?|ssh|git|file):\/\/[^/\s]*\/|[\w.-]+@[\w.-]+:|\/)(?:[^\s]*\/)?([\w.-]+?)(?:\.git)?\/?$/;
@@ -39,9 +40,14 @@ export const cloneRepo = async (url: string, base: string, run: RunGit, exists: 
 
 export const runGit: RunGit = (args, signal, onLine) =>
   new Promise((done, fail) => {
-    const child = spawn('git', args, { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    const child = spawn('git', args, { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, detached: process.platform !== 'win32' });
     let fatal = FAILED;
-    const stop = () => void child.kill();
+    const stop = () => {
+      if (child.pid) {
+        killTree(child.pid, 'SIGTERM');
+      }
+    };
+    process.once('exit', stop);
     signal?.addEventListener('abort', stop);
     signal?.aborted && stop();
     child.stderr.on('data', (chunk: Buffer) => {
@@ -53,6 +59,7 @@ export const runGit: RunGit = (args, signal, onLine) =>
     child.on('error', () => fail(new Error(NO_GIT)));
     child.on('close', (code) => {
       signal?.removeEventListener('abort', stop);
+      process.removeListener('exit', stop);
       code === 0 && !signal?.aborted ? done() : fail(new Error(fatal));
     });
   });
