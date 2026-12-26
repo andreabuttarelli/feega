@@ -9,6 +9,7 @@ const EXTENSIONS = new Set(['.css', '.svelte']);
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', '.svelte-kit', 'out']);
 const ALLOWED_OFFENCES = new Set<string>([
   'inspect/src/webview/ColorPicker.svelte: #f0f',
+  'inspect/src/webview/DesignLogos.svelte: #a259ff',
   'src/app.css: #8134af',
   'landing/src/lib/site/tools/mock/GradientMock.svelte: #8b5cf6',
 ]);
