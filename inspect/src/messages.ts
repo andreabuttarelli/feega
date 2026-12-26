@@ -1999,6 +1999,7 @@ export const FORCE = 'feega:force';
 export const FREEZE = 'feega:freeze';
 export const THAW = 'feega:thaw';
 export const HOLD = 'feega:page-hold';
+export const ROOM = 'feega:room';
 export const REST = 'feega:rest';
 export const NAVIGATE = 'feega:navigate';
 export const NAVIGATED = 'feega:navigated';

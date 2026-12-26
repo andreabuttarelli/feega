@@ -6,7 +6,7 @@ import { TreeFollower } from './tree-patch';
 import { frameIsExternal, routeFromFrame } from './external-pages';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_PATCH, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, Mode, type Move, type Pick, type Source } from '../messages';
+import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, ROOM, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_PATCH, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -283,7 +283,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
 
   return {
     capture,
-    appearance: () => [...remembered.values()],
+    appearance: () => [...remembered.values()].filter((message) => message.type !== ROOM),
     adopt: (target: HTMLIFrameElement) => {
       const where = new URL(target.dataset.url ?? target.src);
       heardFrom = where.origin;
@@ -318,6 +318,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     mountProps: (props: Record<string, unknown>, variants: Variant[] | null) => send({ type: MOUNT_PROPS, props, variants }, Target.Focus),
     useFocus: (on: boolean) => (inFocus = on),
     scroll: (dx: number, dy: number) => send({ type: SCROLL, dx, dy }),
+    room: (px: number) => sticky({ type: ROOM, px }, Target.Page),
     leave: () => send({ type: LEAVE }),
     track: (slot: string, source: Source | null, index = 0) => send({ type: TRACK, slot, source: source ? sourceText(source) : null, index }),
     motionRead: (source?: string | null) => send({ type: MOTION_READ, source }, Target.Page),

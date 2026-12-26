@@ -782,6 +782,7 @@ import { canvasSurface } from './canvas-surface';
     const place = editing ? centerFor : scrollFor;
     const span = { top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom };
     const dy = grew === undefined ? place(span) : followFor(grew, span);
+    bridge.room((windowH - bottom) / fit.scale);
     if (dy) {
       bridge.scroll(0, dy / fit.scale);
     }
@@ -945,6 +946,10 @@ import { canvasSurface } from './canvas-surface';
     if (phone && pickedKey && elementPx) {
       untrack(() => reveal(windowH - elementPx));
     }
+  });
+  const NAV_ROOM_PX = 110;
+  $effect(() => {
+    phone && bridged && !pickedKey && untrack(() => bridge.room(NAV_ROOM_PX));
   });
   let phoneStarted = false;
   $effect(() => {
