@@ -169,3 +169,30 @@ export default function Paywall() {
     expect(out.ok && out.changes[0].after).toBe(page.replace('get started', 'start here'));
   });
 });
+
+describe('literalText, text around an inline component', () => {
+  const title = `<span class="line quiet">watch it <span class="avatar">{#if mounted}<Face seed={SEED} />{/if}</span> get better.</span>
+`;
+  const readTitle = async () => title;
+  const at = { file: 'src/Title.svelte', line: 1, col: 1 };
+
+  it('keeps the component and rewrites the words before it', async () => {
+    const out = await literalText(readTitle, at, 'look at it get better.', 'watch it get better.');
+
+    expect(out.ok).toBe(true);
+    expect(out.ok ? out.changes[0].after : '').toBe(title.replace('watch it ', 'look at it '));
+  });
+
+  it('keeps the component and rewrites the words after it', async () => {
+    const out = await literalText(readTitle, at, 'watch it get worse.', 'watch it get better.');
+
+    expect(out.ok).toBe(true);
+    expect(out.ok ? out.changes[0].after : '').toBe(title.replace('better', 'worse'));
+  });
+
+  it('says the change spans the component when words on both sides change', async () => {
+    const out = await literalText(readTitle, at, 'look at it get worse.', 'watch it get better.');
+
+    expect(out).toEqual({ ok: false, reason: 'src/Title.svelte:1: the text does not match the source, or the change spans several parts' });
+  });
+});

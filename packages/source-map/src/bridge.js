@@ -299,7 +299,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
 
   const handlers = {
     ...motion,
-    [PREVIEW]: (request) => previewEdit(doc, request),
+    [PREVIEW]: (request) => previewEdit(doc, request, unsaved),
     [PREVIEW_CLEAR]: (request) => clearPreview(doc, request.source, request.state),
     [PREVIEW_CLEAR_ALL]: () => clearPreviews(doc),
     [PREVIEW_SETTLE]: (request) => settleWhenStyled(request, SETTLE_RETRIES),

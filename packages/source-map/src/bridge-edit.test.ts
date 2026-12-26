@@ -91,6 +91,25 @@ describe('text edited in place', () => {
     expect(h1.textContent).toBe('Title');
   });
 
+  it('a text typed in the panel is put back when it is refused', () => {
+    const { send, h1 } = bridged();
+    send({ type: 'feega:preview', source: SOURCE, text: 'Typed in the panel' });
+    expect(h1.textContent).toBe('Typed in the panel');
+    send({ type: 'feega:text:restore', source: SOURCE });
+
+    expect(h1.textContent).toBe('Title');
+  });
+
+  it('a text typed in the panel keeps the inline parts of the element', () => {
+    const { send, h1 } = bridged();
+    h1.innerHTML = 'Build <svg data-icon></svg> today';
+    send({ type: 'feega:preview', source: SOURCE, text: 'Typed in the panel' });
+    expect(h1.querySelector('svg')).not.toBeNull();
+    send({ type: 'feega:text:restore', source: SOURCE });
+
+    expect(h1.innerHTML).toBe('Build <svg data-icon=""></svg> today');
+  });
+
   it('in navigate mode nothing becomes editable', () => {
     const { send, h1 } = bridged();
     send({ type: 'feega:mode', mode: 'navigate' });

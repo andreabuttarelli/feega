@@ -2715,3 +2715,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## Killing `npm install` leaves its children writing
 **Signal:** a cancelled build takes seconds to return, or files reappear in a removed folder. **Cause:** `spawn` with `signal` kills only `npm`; a child keeps the pipes and `close` waits for it. **Move:** spawn detached, signal the process group, and force it after a grace time.
+
+## A text typed in the panel showed on the page and never reached the file, with no message
+**Signal:** the page shows the new text in 100 ms, the file never changes, nothing says why (2026-12-26). **Cause:** three gaps in a row. The page preview (`previewEdit`) set `textContent`, dropping an inline icon and keeping no copy to restore. The writer read `{#if}` blocks of an element as data and refused. The refusal went to the chat's ask list, which is not mounted while the panel is open. **Move:** a preview keeps what it replaces, a refusal shows where the person is looking (`noticeLine`), and a sent text edit with no answer in 3 s goes back (`textAnswer`). Proof: `bridge-edit.test.ts`, `literal-text.test.ts`, `text-answer.test.ts`.
