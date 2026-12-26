@@ -15,7 +15,7 @@
   import Space from '@lucide/svelte/icons/space';
   import TypeIcon from '@lucide/svelte/icons/type';
   import X from '@lucide/svelte/icons/x';
-  import type { Component, Snippet } from 'svelte';
+  import { untrack, type Component, type Snippet } from 'svelte';
   import { StructureOp } from '@feega/live-edit/structure';
   import type { FontChoice, Palette, Pick } from '../messages';
   import FontPicker from './FontPicker.svelte';
@@ -133,7 +133,7 @@
       lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop: view.offsetTop });
       onlift(view.offsetTop + view.height - DONE_BAR_PX);
     };
-    lift();
+    untrack(lift);
     view.addEventListener('resize', lift);
     view.addEventListener('scroll', lift);
 
