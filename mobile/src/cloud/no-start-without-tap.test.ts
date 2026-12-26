@@ -31,7 +31,7 @@ describe('a Cloud machine starts only from a tap', () => {
     expect(calls).toHaveLength(1);
     expect(using('tapProject(')).toEqual(['app/(tabs)/projects.tsx']);
     expect(using('useOpenCloud').sort()).toEqual(['app/editor.tsx', 'src/cloud/use-open.ts']);
-    expect(readFileSync(join(ROOT, 'app/editor.tsx'), 'utf8')).toContain('takeTap(project) ? openAgain() : leave()');
+    expect(readFileSync(join(ROOT, 'app/editor.tsx'), 'utf8')).toContain('tap ? openAgain() : leave()');
   });
 
   it('opens again from the editor only for the project the person tapped, at most once by itself', () => {

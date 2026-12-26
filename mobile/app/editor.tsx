@@ -38,6 +38,7 @@ export default function Editor() {
   const reopenedAt = useRef<number | null>(null);
   const comeBack = useRef('');
   const started = useRef(false);
+  const appChosen = useRef<string | undefined>(undefined);
   const reached = useRef(0);
   const web = useRef<WebView<object>>(null);
   const stopPrevent = useRef<() => void>(() => undefined);
@@ -59,10 +60,14 @@ export default function Editor() {
   const openAgain = useCallback((): void => {
     setSource(null);
     setPhase(Phase.Opening);
-    void openProject.current({ id: project, name }, (fresh) => {
-      setSid(fresh);
-      setAttempt((was) => was + 1);
-    });
+    void openProject.current(
+      { id: project, name },
+      (fresh) => {
+        setSid(fresh);
+        setAttempt((was) => was + 1);
+      },
+      appChosen.current
+    );
   }, [project, name]);
 
   const open = useCallback(async (): Promise<void> => {
@@ -78,7 +83,9 @@ export default function Editor() {
     if (!sid && project) {
       if (!started.current) {
         started.current = true;
-        takeTap(project) ? openAgain() : leave();
+        const tap = takeTap(project);
+        appChosen.current = tap?.app;
+        tap ? openAgain() : leave();
       }
 
       return;

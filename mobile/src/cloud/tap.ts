@@ -1,10 +1,12 @@
-let tapped = '';
+type Tapped = { id: string; app: string | undefined };
 
-export const tapProject = (id: string): void => void (tapped = id);
+let tapped: Tapped | null = null;
 
-export function takeTap(id: string): boolean {
-  const mine = id !== '' && tapped === id;
-  tapped = '';
+export const tapProject = (id: string, app?: string): void => void (tapped = { id, app });
+
+export function takeTap(id: string): { app: string | undefined } | null {
+  const mine = id !== '' && tapped?.id === id ? { app: tapped.app } : null;
+  tapped = null;
 
   return mine;
 }
