@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MenuRows from './MenuRows.svelte';
-import { RowKind, type MenuGroup } from './menu-rows';
+import { PAGE_SIZE, RowKind, SEARCH_CAP, type MenuGroup } from './menu-rows';
 import { markOf } from './ai-view';
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -61,5 +61,74 @@ describe('MenuRows provider logos', () => {
         expect(initial?.textContent).toBe(mark.initial);
       }
     }
+  });
+});
+
+describe('MenuRows search and pagination', () => {
+  const manyModels = (count: number): MenuGroup[] => [
+    [
+      {
+        kind: RowKind.Page,
+        id: 'model',
+        label: 'model',
+        search: true,
+        groups: [
+          Array.from({ length: count }, (_, i) => ({
+            kind: RowKind.Pick as const,
+            id: `model-provider/model-${i}`,
+            label: i === 250 ? 'Claude Opus 4.6' : `Model ${i}`,
+            on: i === 0,
+            run: vi.fn()
+          }))
+        ]
+      }
+    ]
+  ];
+
+  it('paginates long lists to PAGE_SIZE initially and reveals more on click', () => {
+    mounted = mount(MenuRows, { target: document.body, props: { groups: manyModels(320), onclose: vi.fn(), page: 'model' } });
+    flushSync();
+
+    expect(document.querySelectorAll('[role="menuitemradio"]').length).toBe(PAGE_SIZE);
+    const more = document.querySelector('[data-testid="menu-show-more"]') as HTMLButtonElement | null;
+    expect(more).not.toBeNull();
+    expect(more!.textContent).toContain(`${320 - PAGE_SIZE}`);
+
+    more!.click();
+    flushSync();
+    expect(document.querySelectorAll('[role="menuitemradio"]').length).toBe(PAGE_SIZE * 2);
+  });
+
+  it('searches across all 320 models by name or id immediately and caps broad queries cleanly', () => {
+    mounted = mount(MenuRows, { target: document.body, props: { groups: manyModels(320), onclose: vi.fn(), page: 'model' } });
+    flushSync();
+
+    const input = document.querySelector('[data-testid="menu-search"]') as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+
+    input!.value = 'opus 4.6';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(document.querySelectorAll('[role="menuitemradio"]').length).toBe(1);
+    expect(document.querySelector('[data-testid="menu-row-model-provider/model-250"]')).not.toBeNull();
+
+    input!.value = 'provider/model-299';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(document.querySelectorAll('[role="menuitemradio"]').length).toBe(1);
+    expect(document.querySelector('[data-testid="menu-row-model-provider/model-299"]')).not.toBeNull();
+
+    input!.value = 'model';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(document.querySelectorAll('[role="menuitemradio"]').length).toBe(SEARCH_CAP);
+    expect(document.querySelector('[data-testid="menu-show-more"]')).not.toBeNull();
+
+    input!.value = 'does-not-exist';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(document.querySelectorAll('[role="menuitemradio"]').length).toBe(0);
+    expect(document.querySelector('[data-testid="menu-empty"]')).not.toBeNull();
   });
 });

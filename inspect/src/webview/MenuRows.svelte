@@ -3,19 +3,55 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Segmented from './Segmented.svelte';
-  import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
+  import { PAGE_SIZE, RowKind, pageGroups, type MenuGroup, type MenuRow } from './menu-rows';
 
   type Many = Extract<MenuRow, { kind: RowKind.Many }>;
   type Page = Extract<MenuRow, { kind: RowKind.Page }>;
 
   type Props = { groups: MenuGroup[]; onclose: () => void; onchosen?: () => void; page?: string | null };
 
+  const SCROLL_MORE_PX = 48;
+
   let { groups, onclose, onchosen = () => undefined, page = $bindable(null) }: Props = $props();
 
   let query = $state('');
+  let shown = $state(PAGE_SIZE);
+  let searchEl = $state<HTMLInputElement | null>(null);
 
   const rows = $derived(groups.flat());
   const opened = $derived(rows.find((row): row is Many | Page => (row.kind === RowKind.Many || row.kind === RowKind.Page) && row.id === page) ?? null);
+  const paged = $derived(opened?.kind === RowKind.Page ? pageGroups(opened.groups, opened.search ? query : '', shown) : null);
+
+  $effect(() => {
+    void page;
+    query = '';
+    shown = PAGE_SIZE;
+  });
+
+  $effect(() => {
+    void query;
+    shown = PAGE_SIZE;
+  });
+
+  $effect(() => {
+    if (opened?.kind === RowKind.Page && opened.search) {
+      searchEl?.focus();
+    }
+  });
+
+  function showMore() {
+    shown += PAGE_SIZE;
+  }
+
+  function onScroll(event: Event) {
+    if (!paged?.remaining) {
+      return;
+    }
+    const el = event.currentTarget as HTMLElement;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - SCROLL_MORE_PX) {
+      showMore();
+    }
+  }
 
   function labelOf(row: Many): string {
     return row.options.find((one) => one.value === row.value)?.label ?? row.value;
@@ -75,10 +111,14 @@
 {#if opened}
   <div class="fm-group" data-testid="menu-page">
     <button type="button" class="fm-row back" data-testid="menu-back" onclick={() => (page = null)}><ChevronLeft size={18} /><span class="fm-name">{opened.label}</span></button>
-    {#if opened.kind === RowKind.Page}
-      {#if opened.search}<input class="fm-search" type="search" placeholder="search" aria-label="search" data-testid="menu-search" bind:value={query} />{/if}
-      <div class="fm-scroll">{@render list(opened.search ? opened.groups.map((group) => group.filter((row) => row.kind !== RowKind.Pick || row.label.toLowerCase().includes(query.trim().toLowerCase()))) : opened.groups)}</div>
-    {:else}
+    {#if opened.kind === RowKind.Page && paged}
+      {#if opened.search}<input bind:this={searchEl} class="fm-search" type="search" placeholder="search" aria-label="search" data-testid="menu-search" bind:value={query} />{/if}
+      <div class="fm-scroll" onscroll={onScroll}>
+        {@render list(paged.groups)}
+        {#if opened.search && query.trim() !== '' && paged.matched === 0}<p class="fm-note" data-testid="menu-empty">no matches</p>{/if}
+        {#if paged.remaining > 0}<button type="button" class="fm-row fm-more" data-testid="menu-show-more" onclick={showMore}><span class="fm-name">show more ({paged.remaining})</span></button>{/if}
+      </div>
+    {:else if opened.kind === RowKind.Many}
       {#each opened.options as option (option.value)}
         <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null), onchosen())}>
           <span class="fm-name">{option.label}</span>
@@ -144,7 +184,8 @@
     color: var(--ui-text-2);
   }
 
-  .back {
+  .back,
+  .fm-more {
     color: var(--ui-text-2);
   }
 

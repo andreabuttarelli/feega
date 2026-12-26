@@ -1,6 +1,9 @@
 import { AiState, ToHost, type ChatRow, type HostMessage } from '../messages';
 import { Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, type ConfigView } from '../host/ai/agent-session';
+import type { AcpAgent, AcpId } from '../host/ai/acp-agents';
+import type { HomeView } from './home/home-bridge';
+import { defaultAgent } from './ai-view';
 
 export const SEARCH_FROM_CHATS = 8;
 export const MODELS_WAIT_MS = 15_000;
@@ -54,6 +57,19 @@ export function knownModels(agent: string | null): ConfigView[] {
   }
 }
 
+export function rememberChoice(agent: string, category: ConfigCategory, value: string) {
+  const cached = knownModels(agent);
+  if (!cached.length) {
+    return;
+  }
+  const next = cached.map((one) => (one.category === category ? { ...one, current: value } : one));
+  try {
+    localStorage.setItem(MODELS_KEY + agent, JSON.stringify(next));
+  } catch {
+    return;
+  }
+}
+
 export const PLAIN_MODELS: Record<string, { id: string; name: string }[]> = {
   claude: [
     { id: 'default', name: 'default' },
@@ -66,6 +82,49 @@ export const PLAIN_MODELS: Record<string, { id: string; name: string }[]> = {
 export const plainModels = (agent: string | null): { id: string; name: string }[] => (agent ? PLAIN_MODELS[agent] ?? [] : []);
 
 export const matchModel = (values: { id: string; name: string }[], plain: string) => values.find((v) => v.id === plain || v.name.toLowerCase().includes(plain) || v.id.toLowerCase().includes(plain));
+
+export const PLAIN_EFFORTS: { id: string; name: string }[] = [
+  { id: 'low', name: 'low' },
+  { id: 'medium', name: 'medium' },
+  { id: 'high', name: 'high' }
+];
+
+export const plainEfforts = (): { id: string; name: string }[] => PLAIN_EFFORTS;
+
+export const matchEffort = (values: { id: string; name: string }[], plain: string) => values.find((v) => v.id.toLowerCase() === plain.toLowerCase()) ?? values.find((v) => v.name.toLowerCase() === plain.toLowerCase()) ?? values.find((v) => v.id.toLowerCase().includes(plain.toLowerCase()));
+
+export function homeAgentsFromView(view: Pick<HomeView, 'agents' | 'moreAgents'>): AcpAgent[] {
+  const installed: AcpAgent[] = view.agents.map((one) => ({ id: one.id as AcpId, label: one.label, installed: true, adapter: false, install: '' }));
+  const more: AcpAgent[] = view.moreAgents.map((one) => ({ id: one.id as AcpId, label: one.label, installed: false, adapter: false, install: one.install }));
+
+  return [...installed, ...more];
+}
+
+export type AutoPickInput = {
+  hasHome: boolean;
+  homeQuiet: boolean;
+  autoPicked: boolean;
+  listed: boolean;
+  current: string | null;
+  agents: AcpAgent[];
+  chats: ChatRow[];
+  preferred?: string | null;
+};
+
+export function autoPickAgent({ hasHome, homeQuiet, autoPicked, listed, current, agents, chats, preferred }: AutoPickInput): string | null {
+  if ((hasHome && !homeQuiet) || autoPicked || !listed) {
+    return null;
+  }
+  const known = agents.some((agent) => agent.id === current);
+  if (current !== null && known) {
+    return null;
+  }
+  if (preferred && agents.some((agent) => agent.id === preferred && agent.installed)) {
+    return preferred;
+  }
+
+  return defaultAgent(agents, chats);
+}
 
 export type ModelWakeInput = {
   open: boolean;

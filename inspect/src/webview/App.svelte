@@ -201,6 +201,7 @@
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
   import { Place as HomePlace, hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
+  import { homeAgentsFromView } from './feego-pages';
   import BringDialog from './home/BringDialog.svelte';
   import { bringing } from './home/bring.svelte';
   import type { Arrival as HomeArrival } from './home/home-bridge';
@@ -2437,6 +2438,9 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     if (home.place !== HomePlace.Project && home.view) {
       account = homeAccount(home.view);
+      if (!ai.agentsHeard && home.view.agents.length + home.view.moreAgents.length > 0) {
+        ai.agents = homeAgentsFromView(home.view);
+      }
     }
   });
 
@@ -2462,7 +2466,7 @@ import { canvasSurface } from './canvas-surface';
     atHome && untrack(() => (chatFocus += 1));
   });
 
-  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady } : undefined);
+  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady, agent: home.view?.agent ?? null, onprovider: atHome ? (id) => desktopShell?.home?.chooseAgent(id) : undefined } : undefined);
 
   $effect(() => {
     if (!chatReady || home.held.length === 0) {

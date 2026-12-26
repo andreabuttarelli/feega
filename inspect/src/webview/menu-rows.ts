@@ -31,6 +31,46 @@ export type MenuRow =
 
 export type MenuGroup = MenuRow[];
 
+export const PAGE_SIZE = 30;
+export const SEARCH_CAP = 50;
+
+export type PagedGroups = { groups: MenuGroup[]; remaining: number; matched: number };
+
+const matchesQuery = (row: MenuRow, needle: string): boolean => row.label.toLowerCase().includes(needle) || row.id.toLowerCase().includes(needle);
+
+export function pageGroups(groups: MenuGroup[], query: string, limit: number): PagedGroups {
+  const needle = query.trim().toLowerCase();
+  const cap = needle ? Math.max(limit, SEARCH_CAP) : limit;
+  let kept = 0;
+  let matched = 0;
+  const out: MenuGroup[] = [];
+
+  for (const group of groups) {
+    const rows: MenuRow[] = [];
+    for (const row of group) {
+      if (row.kind !== RowKind.Pick) {
+        if (!needle || row.kind !== RowKind.Head) {
+          rows.push(row);
+        }
+        continue;
+      }
+      if (needle && !matchesQuery(row, needle)) {
+        continue;
+      }
+      matched++;
+      if (kept < cap) {
+        kept++;
+        rows.push(row);
+      }
+    }
+    if (rows.length) {
+      out.push(rows);
+    }
+  }
+
+  return { groups: out, remaining: Math.max(0, matched - kept), matched };
+}
+
 export const languageName = (code: string): string => {
   try {
     return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code;

@@ -17,6 +17,7 @@ import type { Platform } from '../../inspect/src/host/platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
 import { NoticeSurface, TERMINAL_NOTICE, noticeOnce } from '../../inspect/src/host/telemetry-notice';
 import { killOrphans } from '../../inspect/src/host/orphans';
+import { homeAi, waitTransport, type HomeAi } from '../../inspect/src/host/ai/home-ai';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
 import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
@@ -492,11 +493,13 @@ async function main(): Promise<number> {
   const accountApi = cloudApiOf(hostEnv, account);
   const wired = wiring.transport(editor.transport);
   const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(sandboxWork(wired, accountApi), accountApi) : wired;
+  let activeTransport = transport;
   const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer });
   let session: ReturnType<typeof inspectSession> | null = null;
+  let waitingAi: HomeAi | null = null;
 
   async function edit(root: string): Promise<boolean> {
-    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport: activeTransport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
     let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
@@ -558,6 +561,7 @@ async function main(): Promise<number> {
   }
 
   const stop = async () => {
+    await waitingAi?.stop();
     await session?.stop();
     await editor.close();
     process.exit(0);
@@ -571,9 +575,13 @@ async function main(): Promise<number> {
   }
 
   if (args.waits) {
+    waitingAi = homeAi({ post: (message) => void transport.send(message) });
+    const waiting = waitTransport(transport, waitingAi);
     say(upLine(editor.url));
     const ask = await folderFrom(process.stdin);
     process.env.PATH = ask.path;
+    activeTransport = await waiting.handoff();
+    waitingAi = null;
     if (!(await edit(ask.dir))) {
       await editor.close();
       return 1;
