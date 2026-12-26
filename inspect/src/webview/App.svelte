@@ -921,7 +921,7 @@ import { canvasSurface } from './canvas-surface';
   let coarse = $state(false);
   let sheets = $state<SheetKind[]>([]);
   let projectTab = $state(NavTab.Pages);
-  const phone = $derived(layoutOf({ width: windowW, height: windowH, coarse }) === Layout.Phone);
+  const phone = $derived(windowW > 0 && windowH > 0 && layoutOf({ width: window.innerWidth, height: window.innerHeight, coarse }) === Layout.Phone);
   const sheetOn = $derived(sheets.at(-1) ?? null);
   const backGesture = sheetBack({ push: () => window.history.pushState({ feegaSheet: true }, ''), go: (steps) => window.history.go(steps) });
   const sheetsClose = () => (sheets = closeTop(sheets));
