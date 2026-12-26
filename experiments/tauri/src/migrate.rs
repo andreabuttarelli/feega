@@ -1,4 +1,5 @@
 use std::ffi::{OsStr, OsString};
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -41,6 +42,7 @@ fn copy(source: &Path, target: &Path) -> io::Result<()> {
     if fs::symlink_metadata(target).is_ok() {
         return Ok(());
     }
+    #[cfg(unix)]
     if found.is_symlink() {
         return symlink(fs::read_link(source)?, target);
     }

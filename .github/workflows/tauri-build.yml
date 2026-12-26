@@ -129,3 +129,71 @@ jobs:
           name: tauri-mac-manifests
           path: assets/*.json
           if-no-files-found: error
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: npm ci --no-audit --no-fund
+      - run: npx svelte-kit sync
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+      - name: Build the editor bundled in the app
+        working-directory: npx
+        run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
+      - name: Build host
+        run: node experiments/tauri/host/build.mjs experiments/tauri/target/stage/host x64 win32
+      - name: Build Windows app
+        working-directory: experiments/tauri
+        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-pc-windows-msvc --config tauri.release.conf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-win-x64
+          path: experiments/tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux Tauri dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: npm ci --no-audit --no-fund
+      - run: npx svelte-kit sync
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+      - name: Build the editor bundled in the app
+        working-directory: npx
+        run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
+      - name: Build host
+        run: node experiments/tauri/host/build.mjs experiments/tauri/target/stage/host x64 linux
+      - name: Build Linux app
+        working-directory: experiments/tauri
+        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-unknown-linux-gnu --config tauri.release.conf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-linux-x64
+          path: experiments/tauri/target/x86_64-unknown-linux-gnu/release/bundle/**/*
+          if-no-files-found: error

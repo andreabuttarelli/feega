@@ -1,6 +1,7 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,14 +9,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const BASE_URL_ENV: &str = "FEEGA_HOST_BASE_URL";
 pub const DEFAULT_BASE_URL: &str = "https://github.com/andreabuttarelli/feega/releases/download";
+#[cfg(target_os = "windows")]
+pub const HOST_BIN: &str = "feega-host.exe";
+#[cfg(not(target_os = "windows"))]
 pub const HOST_BIN: &str = "feega-host";
 pub const HOST_JS: &str = "feega-host.js";
 pub const HOME_ENV: &str = "FEEGA_HOST_DIR";
 pub const SHA256_EXT: &str = ".sha256";
+#[cfg(target_os = "macos")]
 const BUNDLED_RELATIVE: &str = "../Resources/host/feega-host";
+#[cfg(target_os = "windows")]
+const BUNDLED_RELATIVE: &str = "resources/host/feega-host.exe";
+#[cfg(all(unix, not(target_os = "macos")))]
+const BUNDLED_RELATIVE: &str = "resources/host/feega-host";
 const CACHE_ROOT_NAME: &str = "host";
 const RUNTIMES: [&str; 2] = ["bun", "node"];
 const SHA256_HEX_LEN: usize = 64;
+#[cfg(unix)]
 const EXEC_BIT: u32 = 0o111;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +40,7 @@ pub struct Config {
     pub bundled: PathBuf,
     pub data_dir: PathBuf,
     pub version: String,
+    pub os: String,
     pub arch: String,
     pub base_url: String,
     pub path_env: Option<OsString>,
@@ -57,6 +68,16 @@ impl Drop for TempDir {
     }
 }
 
+pub fn host_os() -> &'static str {
+    if cfg!(target_os = "windows") {
+        return "win32";
+    }
+    if cfg!(target_os = "linux") {
+        return "linux";
+    }
+    "darwin"
+}
+
 pub fn host_arch() -> &'static str {
     if cfg!(target_arch = "aarch64") {
         return "arm64";
@@ -71,14 +92,15 @@ pub fn base_url(override_url: Option<&str>, version: &str) -> String {
     format!("{DEFAULT_BASE_URL}/desktop-v{version}")
 }
 
-pub fn js_asset(arch: &str, version: &str) -> String {
-    format!("feega-host-js-darwin-{arch}-{version}.tar.gz")
+pub fn js_asset(os: &str, arch: &str, version: &str) -> String {
+    format!("feega-host-js-{os}-{arch}-{version}.tar.gz")
 }
 
-pub fn standalone_asset(arch: &str, version: &str) -> String {
-    format!("feega-host-standalone-darwin-{arch}-{version}.tar.gz")
+pub fn standalone_asset(os: &str, arch: &str, version: &str) -> String {
+    format!("feega-host-standalone-{os}-{arch}-{version}.tar.gz")
 }
 
+#[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
     let Ok(meta) = fs::metadata(path) else {
         return false;
@@ -86,16 +108,27 @@ fn is_executable(path: &Path) -> bool {
     meta.is_file() && (meta.permissions().mode() & EXEC_BIT != 0)
 }
 
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
 pub fn find_runtime(path_env: Option<&OsStr>) -> Option<PathBuf> {
     let paths = path_env?;
+    #[cfg(target_os = "windows")]
+    let exts: &[&str] = &[".exe", ".cmd", ""];
+    #[cfg(not(target_os = "windows"))]
+    let exts: &[&str] = &[""];
     for name in RUNTIMES {
         for dir in env::split_paths(paths) {
             if dir.as_os_str().is_empty() {
                 continue;
             }
-            let candidate = dir.join(name);
-            if is_executable(&candidate) {
-                return Some(candidate);
+            for ext in exts {
+                let candidate = dir.join(format!("{name}{ext}"));
+                if is_executable(&candidate) {
+                    return Some(candidate);
+                }
             }
         }
     }
@@ -130,21 +163,28 @@ pub fn parse_sha256(manifest: &str, asset: &str) -> Option<String> {
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {
-    let output = Command::new("shasum")
-        .args(["-a", "256"])
-        .arg(path)
-        .output()
-        .map_err(|err| format!("shasum failed: {err}"))?;
+    #[cfg(target_os = "macos")]
+    let (tool, args) = ("shasum", vec!["-a", "256"]);
+    #[cfg(target_os = "linux")]
+    let (tool, args) = ("sha256sum", vec![]);
+    #[cfg(target_os = "windows")]
+    let (tool, args) = ("certutil", vec!["-hashfile"]);
+
+    let mut command = Command::new(tool);
+    command.args(&args).arg(path);
+    #[cfg(target_os = "windows")]
+    command.arg("SHA256");
+
+    let output = command.output().map_err(|err| format!("{tool} failed: {err}"))?;
     if !output.status.success() {
-        return Err(format!("shasum exited with {}", output.status));
+        return Err(format!("{tool} exited with {}", output.status));
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    let Some(digest) = text.split_whitespace().next() else {
-        return Err("shasum produced no output".into());
-    };
-    if !is_hex_digest(digest) {
-        return Err("shasum produced an invalid digest".into());
-    }
+    let digest = text
+        .lines()
+        .flat_map(str::split_whitespace)
+        .find(|token| is_hex_digest(token))
+        .ok_or_else(|| format!("{tool} produced an invalid digest"))?;
     Ok(digest.to_ascii_lowercase())
 }
 
@@ -251,8 +291,8 @@ pub fn resolve_with(config: &Config, fetch: impl Fn(&str, &Path) -> Result<(), S
     }
 
     let asset = match runtime {
-        Some(_) => js_asset(&config.arch, &config.version),
-        None => standalone_asset(&config.arch, &config.version),
+        Some(_) => js_asset(&config.os, &config.arch, &config.version),
+        None => standalone_asset(&config.os, &config.arch, &config.version),
     };
     install_atomic(config, &cache_dir, &asset, runtime.as_deref(), &fetch)
 }
@@ -265,6 +305,7 @@ pub fn resolve(exe: &Path, data_dir: &Path, version: &str) -> Result<HostLaunch,
         data_dir: data_dir.to_path_buf(),
         base_url: base_url(override_url.as_deref(), &version),
         version,
+        os: host_os().to_string(),
         arch: host_arch().to_string(),
         path_env: env::var_os("PATH"),
     };
@@ -333,6 +374,7 @@ mod tests {
             bundled: root.join("Resources/host/feega-host"),
             data_dir: root.join("data"),
             version: "0.3.0".into(),
+            os: "darwin".into(),
             arch: "arm64".into(),
             base_url: "https://example.test/releases".into(),
             path_env,
@@ -357,10 +399,14 @@ mod tests {
 
     #[test]
     fn asset_names_match_release_layout() {
-        assert_eq!(js_asset("arm64", "0.3.0"), "feega-host-js-darwin-arm64-0.3.0.tar.gz");
-        assert_eq!(js_asset("x64", "0.3.0"), "feega-host-js-darwin-x64-0.3.0.tar.gz");
-        assert_eq!(standalone_asset("arm64", "0.3.0"), "feega-host-standalone-darwin-arm64-0.3.0.tar.gz");
-        assert_eq!(standalone_asset("x64", "0.3.0"), "feega-host-standalone-darwin-x64-0.3.0.tar.gz");
+        assert_eq!(js_asset("darwin", "arm64", "0.3.0"), "feega-host-js-darwin-arm64-0.3.0.tar.gz");
+        assert_eq!(js_asset("darwin", "x64", "0.3.0"), "feega-host-js-darwin-x64-0.3.0.tar.gz");
+        assert_eq!(js_asset("win32", "x64", "0.3.0"), "feega-host-js-win32-x64-0.3.0.tar.gz");
+        assert_eq!(js_asset("linux", "x64", "0.3.0"), "feega-host-js-linux-x64-0.3.0.tar.gz");
+        assert_eq!(standalone_asset("darwin", "arm64", "0.3.0"), "feega-host-standalone-darwin-arm64-0.3.0.tar.gz");
+        assert_eq!(standalone_asset("darwin", "x64", "0.3.0"), "feega-host-standalone-darwin-x64-0.3.0.tar.gz");
+        assert_eq!(standalone_asset("win32", "x64", "0.3.0"), "feega-host-standalone-win32-x64-0.3.0.tar.gz");
+        assert_eq!(standalone_asset("linux", "x64", "0.3.0"), "feega-host-standalone-linux-x64-0.3.0.tar.gz");
     }
 
     #[test]
@@ -482,7 +528,7 @@ mod tests {
 
         let fixture = root.join("fixture");
         fs::create_dir_all(&fixture).unwrap();
-        let asset = js_asset("arm64", "0.3.0");
+        let asset = js_asset("darwin", "arm64", "0.3.0");
         let archive = fixture.join(&asset);
         make_tar_gz(&archive, &[(HOST_JS, "console.log('hi');", false)]);
         let digest = sha256_file(&archive).unwrap();
@@ -521,7 +567,7 @@ mod tests {
         let root = temp_dir("download-standalone");
         let fixture = root.join("fixture");
         fs::create_dir_all(&fixture).unwrap();
-        let asset = standalone_asset("arm64", "0.3.0");
+        let asset = standalone_asset("darwin", "arm64", "0.3.0");
         let archive = fixture.join(&asset);
         make_tar_gz(&archive, &[(HOST_BIN, "#!/bin/sh\n", true)]);
         let digest = sha256_file(&archive).unwrap();
@@ -549,7 +595,7 @@ mod tests {
         let root = temp_dir("bad-sha");
         let fixture = root.join("fixture");
         fs::create_dir_all(&fixture).unwrap();
-        let asset = standalone_asset("arm64", "0.3.0");
+        let asset = standalone_asset("darwin", "arm64", "0.3.0");
         let archive = fixture.join(&asset);
         make_tar_gz(&archive, &[(HOST_BIN, "#!/bin/sh\n", true)]);
         let manifest = format!("{}  {asset}\n", "0".repeat(64));

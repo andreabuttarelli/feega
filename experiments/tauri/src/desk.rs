@@ -182,7 +182,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
                 app.state::<Desk>().tell(json!({ "say": "open", "dir": dir }));
             }
         }
-        Order::External { target } => drop(Command::new("open").arg(target).spawn()),
+        Order::External { target } => open_external(&target),
         Order::Focus => lifecycle::reveal(app),
         Order::Say { why } => lifecycle::say(why),
         Order::Launch { why, retry, back } => {
@@ -194,6 +194,15 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
     }
 
     Ok(())
+}
+
+fn open_external(target: &str) {
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg(target).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = Command::new("cmd").args(["/C", "start", "", target]).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = Command::new("xdg-open").arg(target).spawn();
 }
 
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {

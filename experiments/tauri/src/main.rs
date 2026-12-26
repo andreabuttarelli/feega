@@ -13,26 +13,37 @@ mod pieces;
 #[cfg(feature = "bench")]
 mod bench;
 
-use std::ffi::{c_char, c_void, CString, OsStr};
+#[cfg(target_os = "macos")]
+use std::ffi::{c_char, c_void, CString};
+use std::ffi::OsStr;
+#[cfg(target_os = "macos")]
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "macos")]
 use objc2::runtime::AnyObject;
+#[cfg(target_os = "macos")]
 use objc2::{class, msg_send, sel};
+#[cfg(target_os = "macos")]
 use objc2_foundation::NSString;
 use feega_tauri_experiment::update;
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+#[cfg(target_os = "macos")]
 const SCREEN_CAP: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
 const BLANK: &str = "about:blank";
+#[cfg(target_os = "macos")]
 const EDITOR_SCRIPT: &str = include_str!("pages.js");
+#[cfg(target_os = "macos")]
 const PAGE_SCRIPT: &str = include_str!("page.js");
+#[cfg(any(target_os = "macos", test))]
 const EXPERIMENT_STORE: [u8; 16] = *b"feega-experiment";
 
+#[cfg(target_os = "macos")]
 extern "C" {
     fn feega_pages_attach(editor: *const c_void, editor_script: *const c_char, page_script: *const c_char);
 }
@@ -43,6 +54,7 @@ fn say(event: &str, detail: &str) {
     let _ = std::io::stdout().flush();
 }
 
+#[cfg(target_os = "macos")]
 unsafe fn follow_screen_rate(web: *mut AnyObject) {
     let known: bool = msg_send![class!(WKPreferences), respondsToSelector: sel!(_features)];
     if !known {
@@ -62,6 +74,7 @@ unsafe fn follow_screen_rate(web: *mut AnyObject) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn draw_when_covered(window: &WebviewWindow) -> tauri::Result<()> {
     window.with_webview(|view| unsafe {
         let web: *mut AnyObject = view.inner().cast();
@@ -69,6 +82,12 @@ fn draw_when_covered(window: &WebviewWindow) -> tauri::Result<()> {
     })
 }
 
+#[cfg(not(target_os = "macos"))]
+fn draw_when_covered(_window: &WebviewWindow) -> tauri::Result<()> {
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", test))]
 fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
     let Some(dir) = own_data else {
         return EXPERIMENT_STORE;
@@ -81,6 +100,7 @@ fn store_of(own_data: Option<&OsStr>) -> [u8; 16] {
     id
 }
 
+#[cfg(target_os = "macos")]
 fn native_pages() -> bool {
     #[cfg(feature = "bench")]
     if std::env::var_os("PROTO_IFRAMES").is_some() {
@@ -96,7 +116,6 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
         .title(&app.package_info().name)
         .inner_size(1440.0, 900.0)
         .data_directory(data.join("webview"))
-        .data_store_identifier(store_of(std::env::var_os(update::DATA_ENV).as_deref()))
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .initialization_script(desk::SCRIPT)
         .disable_drag_drop_handler()
@@ -108,11 +127,14 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
         })
         .visible(false)
         .focused(false);
+    #[cfg(target_os = "macos")]
+    let builder = builder.data_store_identifier(store_of(std::env::var_os(update::DATA_ENV).as_deref()));
     #[cfg(feature = "bench")]
     let builder = bench::probed(builder);
     let window = builder.build()?;
     draw_when_covered(&window)?;
 
+    #[cfg(target_os = "macos")]
     window.with_webview(|view| unsafe {
         let web: *mut AnyObject = view.inner().cast();
         follow_screen_rate(web);
