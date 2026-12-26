@@ -97,7 +97,7 @@ describe('the outbox', () => {
     const { root, make, box } = setup(dying);
     const made = await box.prepare(draft);
     void box.send(made.id);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(dying).toHaveBeenCalled());
 
     const restarted = outbox({ root: () => root, deliver: vi.fn(async () => ({ ok: true as const })), now: () => 2000, newId: () => 'x' });
     await restarted.recover();
@@ -108,10 +108,11 @@ describe('the outbox', () => {
   });
 
   it('the person can say whether an unknown one went out', async () => {
-    const { root, box } = setup(async () => new Promise<never>(() => undefined));
+    const dying = vi.fn(async () => new Promise<never>(() => undefined));
+    const { root, box } = setup(dying);
     const made = await box.prepare(draft);
     void box.send(made.id);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(dying).toHaveBeenCalled());
     const restarted = outbox({ root: () => root, deliver: async () => ({ ok: true }), now: () => 1, newId: () => 'y' });
     await restarted.recover();
 

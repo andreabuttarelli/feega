@@ -95,7 +95,7 @@ afterEach(() => {
 
 describe('checkpoints in a real session', () => {
   it('chat layout: baseline, hand edit, turn with a hidden title, pause, undo one, going back, close', async () => {
-    process.env.FEEGA_CHECKPOINT_PAUSE_MS = '400';
+    process.env.FEEGA_CHECKPOINT_PAUSE_MS = '2500';
     const app = open(LayoutChoice.Chat);
     const readme = digest(join(app.dir, 'README.md'));
     const env = digest(join(app.dir, '.env'));
