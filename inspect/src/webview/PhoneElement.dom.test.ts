@@ -10,9 +10,15 @@ const noop = () => undefined;
 
 let mounted: ReturnType<typeof mount> | null = null;
 
+const screenOf = ({ innerHeight, scrollY, ...view }: { innerHeight: number; scrollY: number; height: number; offsetTop: number; pageTop: number }) => {
+  vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), view));
+  vi.stubGlobal('innerHeight', innerHeight);
+  vi.stubGlobal('scrollY', scrollY);
+};
+
 beforeEach(() => {
-  const view = Object.assign(new EventTarget(), { height: 500, offsetTop: 0 });
-  vi.stubGlobal('visualViewport', view);
+  vi.stubGlobal('scrollTo', vi.fn());
+  screenOf({ innerHeight: 800, height: 500, offsetTop: 0, pageTop: 0, scrollY: 0 });
 });
 
 afterEach(() => {
@@ -45,5 +51,13 @@ describe('the phone sheet while a text is written', () => {
     window.visualViewport!.dispatchEvent(new Event('resize'));
 
     expect(onlift).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps done above the keyboard when iOS scrolls the whole editor', () => {
+    screenOf({ innerHeight: 817, height: 539, offsetTop: 57, pageTop: 57, scrollY: 57 });
+    writing(noop);
+
+    expect(document.querySelector<HTMLElement>('[data-testid="phone-done-bar"]')!.style.bottom).toBe('278px');
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 });

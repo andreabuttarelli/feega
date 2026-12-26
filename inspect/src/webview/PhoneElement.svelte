@@ -130,8 +130,10 @@
       return;
     }
     const lift = () => {
-      lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop: view.offsetTop });
-      onlift(view.offsetTop + view.height - DONE_BAR_PX);
+      const offsetTop = Math.max(0, view.pageTop - window.scrollY);
+      lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop });
+      onlift(offsetTop + view.height - DONE_BAR_PX);
+      window.scrollY > 0 && window.scrollTo(0, 0);
     };
     untrack(lift);
     view.addEventListener('resize', lift);
