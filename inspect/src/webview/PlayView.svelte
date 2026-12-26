@@ -54,7 +54,7 @@
 
   const WIDE_SETTLE_MS = 350;
 
-  const placed = $derived(playBar.chat ? work.wide ? 'inset:0;' : `top:${area.top}px;left:${area.left}px;right:${area.right}px;bottom:${area.bottom}px;border-radius:22px;overflow:hidden;` : '');
+  const placed = $derived(playBar.chat && !full ? work.wide ? 'inset:0;' : `top:${area.top}px;left:${area.left}px;right:${area.right}px;bottom:${area.bottom}px;border-radius:22px;overflow:hidden;` : '');
 
   onMount(measure);
 
@@ -134,6 +134,7 @@
 
   let stage = $state({ w: 0, h: 0 });
   let full = $state(false);
+  const shellFull = desktopShell?.desk?.shell === 'tauri';
   let idle = $state(false);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const IDLE_MS = 2000;
@@ -148,7 +149,7 @@
     full = true;
     desktopShell?.immersive?.(true);
     wake();
-    void root?.requestFullscreen?.().catch(() => undefined);
+    !shellFull && void root?.requestFullscreen?.().catch(() => undefined);
   }
 
   function leaveFull() {
@@ -158,7 +159,7 @@
     document.fullscreenElement && void document.exitFullscreen().catch(() => undefined);
   }
 
-  const synced = () => !document.fullscreenElement && full && root && leaveFull();
+  const synced = () => !shellFull && !document.fullscreenElement && full && root && leaveFull();
   onDestroy(() => (clearTimeout(idleTimer), full && desktopShell?.immersive?.(false), document.fullscreenElement === root && void document.exitFullscreen().catch(() => undefined)));
   const box = $derived(stageOf(device, custom, stage, full ? Immersion.On : Immersion.Off));
   const width = $derived(box.width);
