@@ -1,4 +1,4 @@
-import { StateKind, StateWay } from '../host/route-states';
+import { StateKind, StateWay } from '../host/route-state-types';
 import type { PathStep } from './branch-path';
 import { Context } from './flow-context';
 import { NodeKind, type TreeNode } from './flow-tree';

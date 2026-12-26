@@ -742,7 +742,7 @@
   }
 
   .sheet.paneled {
-    --sheet-top: 44px;
+    --sheet-top: 40%;
     --sheet-pad-top: 14px;
     --sheet-gap: 12px;
     --sheet-pad-bottom: 14px;

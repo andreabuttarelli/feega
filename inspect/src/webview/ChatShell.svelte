@@ -234,6 +234,7 @@
 
   .chat-stage {
     position: relative;
+    z-index: 0;
     grid-column: 2;
     grid-row: 2;
     min-width: 0;

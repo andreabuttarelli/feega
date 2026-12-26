@@ -1,7 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Check from '@lucide/svelte/icons/check';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
+  import Copy from '@lucide/svelte/icons/copy';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import LogIn from '@lucide/svelte/icons/log-in';
+  import LogOut from '@lucide/svelte/icons/log-out';
   import Smartphone from '@lucide/svelte/icons/smartphone';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
+  import Users from '@lucide/svelte/icons/users';
+  import X from '@lucide/svelte/icons/x';
   import { Tooltip } from 'bits-ui';
   import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
@@ -132,17 +140,30 @@
   <div class="face-panel fmenu" role="menu" data-testid="face-panel">
     <div class="fm-group">
       {#if account}
-        <div class="fm-row" data-testid="face-email"><span class="fm-name">{account}</span></div>
-        {#if team}<div class="fm-row" data-testid="face-team"><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
-        {#if oninvite}<button type="button" class="fm-row" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><span class="fm-name">invite people</span></button>{/if}
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><span class="fm-name">sign out</span></button>
+        <div class="face-account" data-testid="face-email">
+          <PersonFace name={account} />
+          <span class="fm-name">{account}</span>
+        </div>
+        {#if team}<div class="fm-row face-meta" data-testid="face-team"><Users size={15} /><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
+        <div class="face-sep" aria-hidden="true"></div>
+        {#if oninvite}<button type="button" class="fm-row face-action" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><UserPlus size={15} /><span class="fm-name">invite people</span></button>{/if}
+        <button type="button" class="fm-row face-action" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><LogOut size={15} /><span class="fm-name">sign out</span></button>
       {:else if waiting}
-        <p class="face-note" role="status" data-testid="face-waiting">waiting for the browser</p>
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={onsignin}><span class="fm-name">open the page again</span></button>
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-cancel" onclick={oncancel}><span class="fm-name">cancel</span></button>
+        <div class="face-intro">
+          <p class="face-note" role="status" data-testid="face-waiting">waiting for the browser</p>
+        </div>
+        <div class="phone-actions">
+          <button type="button" class="phone-cta primary" role="menuitem" data-testid="face-signin" onclick={onsignin}><ExternalLink size={15} /><span>open the page again</span></button>
+          <button type="button" class="phone-cta secondary" role="menuitem" data-testid="face-cancel" onclick={oncancel}><X size={15} /><span>cancel</span></button>
+        </div>
       {:else}
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={onsignin}><span class="fm-name">sign in</span></button>
-        <p class="face-note">Feega works without it</p>
+        <div class="face-intro">
+          <p class="face-title">Account</p>
+          <p class="face-note">Feega works without it</p>
+        </div>
+        <div class="phone-actions">
+          <button type="button" class="phone-cta primary" role="menuitem" data-testid="face-signin" onclick={onsignin}><LogIn size={15} /><span>sign in</span></button>
+        </div>
       {/if}
     </div>
   </div>
@@ -157,8 +178,10 @@
         <svg viewBox="0 0 {joinQr.size} {joinQr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the iPhone link"><path d={joinQr.path} /></svg>
         <figcaption>Scan with your iPhone camera</figcaption>
       </figure>
-      <button type="button" class="fm-row" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: joinLink }), closePhone())}><span class="fm-name">open the link</span></button>
-      <button type="button" class="fm-row" role="menuitem" data-testid="phone-copy" onclick={copyJoin}><span class="fm-name">{copied ? 'copied' : 'copy the link'}</span></button>
+      <div class="phone-actions">
+        <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: joinLink }), closePhone())}><ExternalLink size={15} /><span>open the link</span></button>
+        <button type="button" class="phone-cta secondary" class:copied role="menuitem" data-testid="phone-copy" onclick={copyJoin}>{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}<span>{copied ? 'copied' : 'copy the link'}</span></button>
+      </div>
     </div>
   </div>
 {/if}
@@ -326,10 +349,73 @@
     margin: 0;
   }
 
+  .face-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px var(--sh-row-pad) 4px;
+  }
+
+  .face-title {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--sh-t14);
+    font-weight: 500;
+  }
+
   .face-note {
-    margin: 4px 14px 10px;
+    margin: 0;
     color: var(--ui-text-3);
-    font-size: 14px;
+    font-size: var(--sh-t13);
+    line-height: 1.4;
+  }
+
+  .face-account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--sh-h38);
+    padding: 6px var(--sh-row-pad);
+    color: var(--ui-text);
+    font-size: var(--sh-t14);
+    font-weight: 500;
+  }
+
+  .face-account :global(.face) {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    background: var(--sh-raised);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .face-meta,
+  .face-action {
+    min-height: var(--sh-h38);
+    font-size: var(--sh-t14);
+  }
+
+  .face-meta :global(svg),
+  .face-action :global(svg) {
+    flex: none;
+    width: var(--sh-icon-s);
+    height: var(--sh-icon-s);
+    color: var(--ui-text-2);
+  }
+
+  .face-action {
+    transition: background var(--ui-dur-fast) ease;
+  }
+
+  .face-action:hover {
+    background: var(--sh-hover);
+  }
+
+  .face-sep {
+    height: 1px;
+    margin: 4px var(--sh-row-pad);
+    background: var(--ui-divider);
   }
 
   .me.phone {
@@ -363,6 +449,69 @@
   .qr figcaption {
     color: var(--ui-text-3);
     font-size: 14px;
+  }
+
+  .phone-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-gap);
+    padding: 6px 4px 4px;
+  }
+
+  .phone-cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--sh-h38);
+    padding: 0 var(--sh-row-pad);
+    border: 0;
+    border-radius: var(--sh-r-row);
+    font: inherit;
+    font-size: var(--sh-t14);
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    transition: background var(--ui-dur-fast) ease, transform var(--ui-dur-fast) ease;
+  }
+
+  .phone-cta:focus-visible {
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+
+  .phone-cta:active {
+    transform: scale(0.99);
+  }
+
+  .phone-cta :global(svg) {
+    flex: none;
+    width: var(--sh-icon-s);
+    height: var(--sh-icon-s);
+  }
+
+  .phone-cta.primary {
+    background: var(--sh-warm);
+    color: #fff;
+  }
+
+  .phone-cta.primary:hover {
+    background: var(--sh-warm-hover);
+  }
+
+  .phone-cta.secondary {
+    background: var(--sh-hover);
+    color: var(--ui-text);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+  }
+
+  .phone-cta.secondary:hover {
+    background: var(--sh-raised);
+  }
+
+  .phone-cta.secondary.copied :global(svg) {
+    color: #30d158;
   }
 
   .tile-menu {

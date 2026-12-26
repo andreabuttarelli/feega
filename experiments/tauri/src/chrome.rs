@@ -9,7 +9,7 @@ const SURFACE: Color = Color(14, 14, 14, 255);
 const MIN_SIZE: LogicalSize<f64> = LogicalSize { width: 900.0, height: 600.0 };
 const TITLE_HIDDEN: isize = 1;
 const REMEMBERED_AS: &str = "editor";
-const EDITOR_WINDOWS: [&str; 2] = ["project-", "launch"];
+const EDITOR_WINDOWS: [&str; 3] = ["project-", "home-", "launch"];
 
 pub fn holds_editor(label: &str) -> bool {
     EDITOR_WINDOWS.iter().any(|prefix| label.starts_with(prefix))
@@ -53,4 +53,18 @@ pub fn register(app: App<Wry>) -> App<Wry> {
         .build();
 
     app.plugin(frame()).plugin(memory)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::holds_editor;
+
+    #[test]
+    fn holds_editor_matches_main_windows_only() {
+        assert!(holds_editor("project-1"));
+        assert!(holds_editor("home-1"));
+        assert!(holds_editor("launch"));
+        assert!(!holds_editor("settings"));
+        assert!(!holds_editor("wake"));
+    }
 }

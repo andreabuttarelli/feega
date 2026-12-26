@@ -1,5 +1,5 @@
 import type { MapScreen } from '../flow-map/types';
-import { Column, Drawn, Verdict, Why, type Check } from '../flow-map/state-detect';
+import { Column, Drawn, Verdict, Why, type Check } from '../flow-map/state-model';
 import { StateWay, type SnapJob } from './canvas-snaps';
 import { Context } from './flow-context';
 
