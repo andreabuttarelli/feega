@@ -69,6 +69,14 @@ export const defaultAgent = (agents: AcpAgent[], chats: ChatRow[]): string | nul
   return lastUsed?.agent ?? detected[0]?.id ?? null;
 };
 
+export const startingAgent = (wanted: string, agents: AcpAgent[]): string => {
+  if (agents.some((a) => a.id === wanted && a.installed)) {
+    return wanted;
+  }
+
+  return byPreference(agents.filter((a) => a.installed))[0]?.id ?? wanted;
+};
+
 export enum SendBlock {
   NoAgent = 'no-agent',
   Choose = 'choose',
