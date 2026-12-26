@@ -124,7 +124,7 @@
     onheight(editing ? 0 : height);
   });
 
-  const TEXT_LINES = '.name, .words';
+  const TEXT_LINES = '.name, .words, .alt input';
   const endLine = (e: KeyboardEvent) => {
     const field = e.target as HTMLElement;
     e.key === 'Enter' && !e.isComposing && field.matches(TEXT_LINES) && field.blur();
