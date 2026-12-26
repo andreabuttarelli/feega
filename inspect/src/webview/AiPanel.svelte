@@ -375,7 +375,7 @@
 
   $effect(() => {
     modelsLate = false;
-    if (!menuWantsModels || model || !store.agent) {
+    if (!menuWantsModels || model || store.configsHeard || !store.agent) {
       return;
     }
     const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
@@ -384,7 +384,7 @@
   });
 
   $effect(() => {
-    const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== undefined, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
+    const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== undefined || store.configsHeard, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
     if (req) {
       tohost(req);
     }
@@ -477,17 +477,20 @@
     const defaultEfforts: MenuRow[] = plainEfforts().map((one) => ({ kind: RowKind.Pick, id: `effort-${one.id}`, label: one.name, on: store.agent ? earlyEffort[store.agent] === one.id : false, run: closing(() => store.agent && (earlyEffort = { ...earlyEffort, [store.agent]: one.id })) }));
     const waiting: MenuRow[] = model
       ? []
-      : modelsLate
-        ? [{ kind: RowKind.Note, id: 'models-failed', label: `${current?.label ?? 'the agent'} did not answer`, action: { label: 'try again', run: retryModels } }]
-        : [{ kind: RowKind.Note, id: 'models-loading', label: menuModel ? 'refreshing models' : plain.length ? 'loading the full list' : 'loading models' }];
+      : store.configsHeard
+        ? [{ kind: RowKind.Note, id: 'models-none', label: `managed by ${current?.label ?? 'the agent'}` }]
+        : modelsLate
+          ? [{ kind: RowKind.Note, id: 'models-failed', label: `${current?.label ?? 'the agent'} did not answer`, action: { label: 'try again', run: retryModels } }]
+          : [{ kind: RowKind.Note, id: 'models-loading', label: menuModel ? 'refreshing models' : plain.length ? 'loading the full list' : 'loading models' }];
+    const settled = model !== undefined || store.configsHeard;
     const reasoningRows: MenuRow[] = menuEffort
       ? picks(menuEffort)
-      : model
+      : settled
         ? [{ kind: RowKind.Note, id: 'reasoning-none', label: 'not configurable for this model' }]
         : [...defaultEfforts, ...waiting];
     const agentName = current?.label ?? '';
     const modelName = menuModel ? valueName(menuModel) : '';
-    const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (model ? 'default' : modelsLate ? 'default' : 'loading');
+    const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
       ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'picture', icon: ImageIcon, run: closing(chooseImages) }]),
       { kind: RowKind.Action, id: 'file', label: 'file', icon: FileIcon, run: closing(() => fileInput?.click()) },
@@ -503,7 +506,7 @@
       ],
       [
         { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
-        { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
+        { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
         { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
       ],
@@ -566,6 +569,7 @@
   function pick(id: string) {
     if (id !== store.agent) {
       store.configs = configsAfterSwitch({ was: store.agent, now: id, held: store.configs });
+      store.configsHeard = false;
       store.agent = id;
       onprovider?.(id);
       home?.onprovider?.(id);

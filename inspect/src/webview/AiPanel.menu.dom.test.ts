@@ -14,7 +14,8 @@ beforeEach(() => {
   Object.assign(ai, {
     agents: [
       { id: AcpId.Claude, label: 'Claude Code', installed: true, adapter: false, install: '' },
-      { id: AcpId.OpenCode, label: 'OpenCode', installed: true, adapter: false, install: '' }
+      { id: AcpId.OpenCode, label: 'OpenCode', installed: true, adapter: false, install: '' },
+      { id: AcpId.Grok, label: 'Grok Build', installed: true, adapter: false, install: '' }
     ],
     agentsHeard: true,
     listed: true,
@@ -23,6 +24,7 @@ beforeEach(() => {
     state: AiState.Idle,
     items: [],
     configs: [],
+    configsHeard: false,
     modes: [],
     mode: null
   });
@@ -92,5 +94,25 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     expect(document.querySelector('[data-testid="menu-row-model-cached-1"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="menu-row-model-cached-2"]')).not.toBeNull();
     expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiWake, chat: 'chat-1' }));
+  });
+
+  it('shows default and managed by agent without waking when configsHeard is true and configs is empty', () => {
+    Object.assign(ai, { agent: AcpId.Grok, chat: 'chat-2', state: AiState.Ready, configs: [], configsHeard: true });
+    const tohost = vi.fn();
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+
+    tapMore();
+
+    const modelRow = document.querySelector('[data-testid="menu-row-model"]') as HTMLButtonElement | null;
+    expect(modelRow?.textContent).toContain('default');
+    expect(tohost).not.toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiWake }));
+
+    modelRow!.click();
+    flushSync();
+
+    expect(document.querySelector('[data-testid="menu-note-models-none"]')?.textContent).toContain('managed by Grok Build');
+    expect(document.querySelector('[data-testid="menu-note-models-loading"]')).toBeNull();
   });
 });

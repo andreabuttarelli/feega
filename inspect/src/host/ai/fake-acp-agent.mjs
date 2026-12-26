@@ -30,6 +30,13 @@ const configOptions = () => [
   { id: 'fast', name: 'Fast mode', category: 'speed', type: 'boolean', currentValue: false }
 ];
 const SESSION_MODELS = process.argv.includes('models');
+const UNCATEGORIZED = process.argv.includes('uncategorized');
+const NO_MODELS = process.argv.includes('no-models');
+const uncategorizedOptions = () => [
+  { id: 'model', name: 'Model', type: 'select', currentValue: chosen.model, options: MODELS },
+  { id: 'reasoning_effort', name: 'Reasoning effort', type: 'select', currentValue: chosen.effort, options: EFFORTS },
+  { id: 'thought_level', name: 'Thought level', type: 'select', currentValue: chosen.effort, options: EFFORTS }
+];
 const sessionModels = () => ({ currentModelId: chosen.model, availableModels: MODELS.map((m) => ({ modelId: m.value, name: m.name, description: m.description })) });
 const WRITTEN = 'written by the agent\n';
 const EDIT_STEPS = Number(process.env.FAKE_EDIT_STEPS ?? 40);
@@ -429,6 +436,12 @@ const app = agent({ name: 'fake' })
     cwd = cx.params.cwd;
     mcpServers = cx.params.mcpServers;
     directories = cx.params.additionalDirectories ?? [];
+    if (NO_MODELS) {
+      return { sessionId: SESSION, modes: { currentModeId: START_MODE, availableModes: MODES } };
+    }
+    if (UNCATEGORIZED) {
+      return { sessionId: SESSION, modes: { currentModeId: START_MODE, availableModes: MODES }, configOptions: uncategorizedOptions() };
+    }
     if (SESSION_MODELS) {
       return { sessionId: SESSION, modes: { currentModeId: START_MODE, availableModes: MODES }, models: sessionModels() };
     }
@@ -438,6 +451,12 @@ const app = agent({ name: 'fake' })
     mcpServers = cx.params.mcpServers;
     directories = cx.params.additionalDirectories ?? [];
     await cx.client.notify(methods.client.session.update, chunk('replayed history'));
+    if (NO_MODELS) {
+      return { sessionId: SESSION, modes: { currentModeId: START_MODE, availableModes: MODES } };
+    }
+    if (UNCATEGORIZED) {
+      return { sessionId: SESSION, modes: { currentModeId: START_MODE, availableModes: MODES }, configOptions: uncategorizedOptions() };
+    }
     if (SESSION_MODELS) {
       return { modes: { currentModeId: 'plan', availableModes: MODES }, models: sessionModels() };
     }
