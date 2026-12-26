@@ -4,14 +4,14 @@ import type { HomeBridge } from '../../../inspect/src/webview/home/home-bridge';
 
 const SOURCE = readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8');
 
-const page = () => {
+const page = (label = 'home-1') => {
   const handlers: ((heard: { payload: unknown }) => void)[] = [];
   const events = new Map<string, (payload: unknown) => void>();
   const window = {
     feegaDesktop: undefined as { home: HomeBridge } | undefined,
     top: null as unknown,
     __TAURI_INTERNALS__: {
-      metadata: { currentWindow: { label: 'home-1' } },
+      metadata: { currentWindow: { label } },
       transformCallback: (handle: (heard: { payload: unknown }) => void) => handlers.push(handle) - 1,
       invoke: async (command: string, args: { event: string; handler: number; method: string }) => {
         command === 'plugin:event|listen' && events.set(args.event, (payload) => handlers[args.handler]({ payload }));
@@ -37,5 +37,12 @@ describe('a new product asked before the home screen is listening', () => {
     await new Promise((done) => setTimeout(done, 5));
 
     expect(heard).toEqual(['/docs', 'product']);
+  });
+});
+
+describe('an editor window before anything arrived', () => {
+  it('is the home screen only when it is not a project', () => {
+    expect(page('home-1').home.landing()).toEqual({ coming: false, arrival: null });
+    expect(page('project-2').home.landing()).toEqual({ coming: true, arrival: null });
   });
 });

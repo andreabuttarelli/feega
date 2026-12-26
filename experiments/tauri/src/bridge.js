@@ -21,6 +21,7 @@
     }
   }));
   const ARRIVAL = 'feega-arrival';
+  const project = label.startsWith('project-');
   const ignore = () => undefined;
   let productAsked = false;
   let startProduct = null;
@@ -38,7 +39,7 @@
   shell.home = {
     landing: () => {
       const arrival = JSON.parse(sessionStorage.getItem(ARRIVAL) ?? 'null');
-      return { coming: arrival !== null, arrival };
+      return { coming: project || arrival !== null, arrival };
     },
     onArrival: (handle) =>
       on('arrival')((arrival) => {

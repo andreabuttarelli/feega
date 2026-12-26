@@ -274,6 +274,16 @@ describe('the home screen', () => {
     expect(saved()).toMatchObject({ openDirs: [shop], activeDir: shop });
   });
 
+  it('tells a project opened in its own window that it arrived, once', async () => {
+    const desk = service({ home });
+    await opened(desk, shop);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+    await settled();
+
+    expect(orders.filter((order) => order.do === Order.Push && order.event === 'arrival')).toEqual([expect.objectContaining({ label })]);
+  });
+
   it('stays, and says why, when the folder has no web app', async () => {
     const { desk } = await atHome();
 
