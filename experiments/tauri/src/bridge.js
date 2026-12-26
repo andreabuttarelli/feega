@@ -7,6 +7,7 @@
   const listen = (event, handle) => invoke('plugin:event|listen', { event, target: { kind: 'WebviewWindow', label: internals.metadata.currentWindow.label }, handler: internals.transformCallback((heard) => handle(heard.payload)) });
   window.feegaDesktop = Object.assign(window.feegaDesktop ?? {}, {
     desk: {
+      shell: 'tauri',
       foldersOnly: true,
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
