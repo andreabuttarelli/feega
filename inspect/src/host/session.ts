@@ -3441,6 +3441,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return refusal === null;
   };
 
+  const resumed = destination?.resume().catch(() => undefined) ?? Promise.resolve();
+
   platform.receive((message: Authored) => {
     if (cameFromPhone(message)) {
       phoneTurn = phoneTurn.then(async () => (await vetPhone(message)) && void received(message));
@@ -3494,8 +3496,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     route = next;
     await showApp();
   }
-
-  const resumed = destination?.resume().catch(() => undefined) ?? Promise.resolve();
 
   return {
     root: () => root,
