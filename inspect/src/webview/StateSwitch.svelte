@@ -41,10 +41,10 @@
 <style>
   .state-row {
     display: grid;
-    grid-template-columns: var(--label-w) minmax(0, 1fr);
+    grid-template-columns: var(--label-w, 88px) minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-    padding: 6px 10px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--ui-divider);
     font-size: var(--ui-text-xs);
   }

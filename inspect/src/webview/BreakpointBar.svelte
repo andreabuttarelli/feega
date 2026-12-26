@@ -41,16 +41,29 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 28px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
+    box-sizing: border-box;
+    height: 29px;
+    padding: 0 8px 0 9px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
     box-shadow: none;
     color: var(--ui-text);
     font: inherit;
     font-size: var(--ui-text-sm);
     cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .reach-row :global(.select:hover) {
+    border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-input));
+  }
+
+  .reach-row :global(.select:focus-visible) {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    outline: none;
   }
 
   .reach-row.bare {
@@ -60,9 +73,9 @@
   }
 
   .reach-row.bare :global(.select) {
-    height: 26px;
-    padding: 0 7px;
-    font-size: var(--ui-text-xs);
+    height: 29px;
+    padding: 0 8px 0 9px;
+    font-size: 11.5px;
   }
 
   .badge {

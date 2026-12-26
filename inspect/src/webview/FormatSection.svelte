@@ -54,22 +54,39 @@
 
   .field {
     display: grid;
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: 88px minmax(0, 1fr);
     align-items: center;
     gap: 8px;
     color: var(--ui-text-2);
-    font-size: var(--ui-text-sm);
+    font-size: 11.5px;
   }
 
   input,
   select {
-    height: 28px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
+    box-sizing: border-box;
+    height: 29px;
+    padding: 0 9px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
+    box-shadow: none;
     color: var(--ui-text);
     font: inherit;
+    font-size: 12px;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  input:hover,
+  select:hover {
+    border-color: var(--ui-field-border-hover);
+    box-shadow: none;
+  }
+
+  input:focus,
+  select:focus {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    outline: none;
   }
 
   .locked {

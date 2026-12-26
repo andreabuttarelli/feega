@@ -18,32 +18,35 @@
   .head {
     display: flex;
     align-items: center;
-    height: 30px;
-    padding: 0 8px 0 6px;
+    height: 34px;
+    padding: 0 10px;
   }
 
   .title {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 4px 0 2px;
+    gap: 5px;
+    height: 26px;
+    padding: 0 6px 0 2px;
     border: 0;
-    border-radius: var(--ui-radius-xs);
+    border-radius: 6px;
     background: none;
     box-shadow: none;
-    color: var(--ui-text);
+    color: var(--ui-text-2);
     font: inherit;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     text-align: left;
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .title:hover {
-    background: color-mix(in srgb, var(--ui-input) 60%, transparent);
+    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+    color: var(--ui-text);
   }
 
   .chevron {
@@ -51,7 +54,11 @@
     place-items: center;
     width: 16px;
     color: var(--ui-text-3);
-    transition: transform 120ms ease;
+    transition: transform 140ms ease, color 120ms ease;
+  }
+
+  .title:hover .chevron {
+    color: var(--ui-text-2);
   }
 
   .chevron.shut {
@@ -60,6 +67,7 @@
 
   .actions {
     display: flex;
+    align-items: center;
     gap: 2px;
   }
 </style>

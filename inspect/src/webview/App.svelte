@@ -9854,8 +9854,8 @@ import { canvasSurface } from './canvas-surface';
   .edit-scope-bar {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
+    gap: 8px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--ui-divider);
   }
 
@@ -9864,10 +9864,11 @@ import { canvasSurface } from './canvas-surface';
     flex: 1;
     gap: 2px;
     min-width: 0;
-    height: 26px;
+    height: 29px;
     box-sizing: border-box;
     padding: 2px;
-    border-radius: var(--ui-radius-md);
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
   }
 
@@ -9891,18 +9892,25 @@ import { canvasSurface } from './canvas-surface';
     flex: 1;
     height: 100%;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 5px;
     background: none;
     color: var(--ui-text-2);
     font: inherit;
-    font-size: var(--ui-text-xs);
+    font-size: 11.5px;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .scope button:hover:not(:disabled):not(.on) {
+    color: var(--ui-text);
   }
 
   .scope button.on {
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), inset 0 0.5px 0 rgb(255 255 255 / 0.14);
   }
 
   .scope button:disabled {
@@ -10043,8 +10051,9 @@ import { canvasSurface } from './canvas-surface';
   .what {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 10px 12px;
+    background: color-mix(in srgb, var(--ui-input) 45%, transparent);
     border-bottom: 1px solid var(--ui-divider);
     font-size: var(--ui-text-sm);
   }
@@ -10060,7 +10069,7 @@ import { canvasSurface } from './canvas-surface';
   .meta-source {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
     flex: 1;
   }
@@ -10069,17 +10078,19 @@ import { canvasSurface } from './canvas-surface';
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    box-sizing: border-box;
     min-width: 0;
-    height: 22px;
-    padding: 0 6px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
+    height: 24px;
+    padding: 0 7px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 6px;
     background: var(--ui-input);
     color: var(--ui-text-2);
     font: inherit;
-    font-size: var(--ui-text-xs);
+    font-size: 11px;
     white-space: nowrap;
     cursor: pointer;
+    transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
   }
 
   .source-pill span {
@@ -10088,6 +10099,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .source-pill:hover {
+    border-color: var(--ui-field-border-hover);
     color: var(--ui-text);
   }
 
@@ -10101,18 +10113,19 @@ import { canvasSurface } from './canvas-surface';
   .icon-act {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 6px;
     background: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .icon-act:hover {
-    background: var(--ui-input);
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
     color: var(--ui-text);
   }
 

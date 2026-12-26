@@ -106,16 +106,19 @@
     align-items: center;
     gap: 2px;
     padding: 2px;
-    border-radius: var(--ui-radius-sm);
+    border: 1px solid var(--ui-field-border);
+    border-radius: 6px;
     background: var(--ui-input);
   }
 
   .choice .link {
-    padding: 1px 6px;
-    border-radius: var(--ui-radius-xs);
+    padding: 2px 7px;
+    border-radius: 4px;
     color: var(--ui-text-2);
     font-size: 11px;
+    font-weight: 500;
     line-height: 16px;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .choice .link:hover:not(:disabled) {
@@ -125,6 +128,7 @@
   .choice .link[aria-pressed='true'] {
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.28), inset 0 0.5px 0 rgb(255 255 255 / 0.14);
     cursor: default;
   }
 
@@ -133,12 +137,13 @@
   }
 
   .files {
-    margin: 4px 0 0;
-    padding: 4px 8px;
+    margin: 6px 0 0;
+    padding: 6px 8px;
     list-style: none;
     max-height: 120px;
     overflow: auto;
-    border-radius: var(--ui-radius-md);
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
   }
 </style>

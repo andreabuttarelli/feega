@@ -746,13 +746,20 @@
     --sheet-pad-top: 10px;
     --sheet-gap: 8px;
     --sheet-pad-bottom: 10px;
+    --ui-input: var(--sh-panel);
+    --ui-input-hover: color-mix(in srgb, #ffffff 6%, var(--sh-panel));
+    --ui-field-border: rgb(255 255 255 / 0.11);
+    --ui-field-border-hover: rgb(255 255 255 / 0.24);
+    --ui-divider: rgb(255 255 255 / 0.08);
+    --ui-thumb: var(--sh-raised);
+    --ui-thumb-ink: #ffffff;
     position: absolute;
     inset: var(--sheet-top) 0 0;
     flex: none;
     border-top: 1px solid rgb(255 255 255 / 0.12);
     border-radius: 16px 16px 0 0;
-    background: var(--sh-sheet);
-    box-shadow: 0 -10px 30px rgb(0 0 0 / 0.45);
+    background: var(--sh-card);
+    box-shadow: 0 -14px 40px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.06);
     animation: rise 180ms cubic-bezier(0.65, 0, 0.35, 1) both;
     transition: top 180ms cubic-bezier(0.65, 0, 0.35, 1);
     pointer-events: auto;
@@ -785,18 +792,38 @@
     display: none;
   }
 
-  .sheet.paneled .close {
-    width: var(--sh-h28);
-    height: var(--sh-h28);
-    background: var(--sh-press);
+  .sheet.paneled .history {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    color: var(--ui-text-2);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .sheet.paneled .history:hover {
+    background: rgb(255 255 255 / 0.08);
     color: var(--ui-text);
   }
 
+  .sheet.paneled .close {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: rgb(255 255 255 / 0.07);
+    color: var(--ui-text-2);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
   .sheet.paneled .close:hover {
-    background: var(--sh-raised);
+    background: rgb(255 255 255 / 0.14);
+    color: var(--ui-text);
   }
 
   .sheet.paneled .pillbar {
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--ui-divider);
     background: var(--chat-surface);
   }
 
@@ -808,22 +835,41 @@
 
   .sheet.paneled .title-row {
     align-items: center;
-    min-height: var(--sh-h28);
-    padding: var(--sheet-pad-top) 12px 0;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px 12px;
   }
 
   .sheet.paneled h1 {
-    font-size: var(--sh-t14);
+    font-size: 13.5px;
     font-weight: 600;
-    letter-spacing: 0;
+    letter-spacing: -0.01em;
     text-transform: capitalize;
   }
 
   .sheet.column.paneled .name.text {
     box-sizing: border-box;
     width: calc(100% - 24px);
-    margin: var(--sheet-gap) 12px var(--sheet-pad-bottom);
-    font-size: var(--sh-t13);
+    height: 32px;
+    margin: 0 12px 10px;
+    padding: 0 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 8px;
+    background: var(--ui-input);
+    box-shadow: none;
+    color: var(--ui-text);
+    font-size: 13px;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .sheet.column.paneled .name.text:hover {
+    border-color: var(--ui-field-border-hover);
+  }
+
+  .sheet.column.paneled .name.text:focus {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 24%, transparent);
+    outline: none;
   }
 
   .panel {
@@ -833,23 +879,12 @@
     --ui-text-md: var(--sh-t13);
     flex: 1;
     min-height: 0;
+    padding-bottom: 12px;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     border-top: 1px solid var(--ui-divider);
     font-size: var(--sh-t12);
-  }
-
-  .panel {
-    --ui-input: var(--sh-panel);
-  }
-
-  .sheet.column.paneled .name.text {
-    background: var(--sh-panel);
-  }
-
-  .panel :global(.sides.quad) {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .sheet.column .name.text {
