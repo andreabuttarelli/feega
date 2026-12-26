@@ -167,6 +167,11 @@ export const isThinking = (busy: boolean, items: Item[]): boolean => {
   return busy && (last === undefined || last.kind === ItemKind.User || last.kind === ItemKind.Peer || last.kind === ItemKind.Thought || last.kind === ItemKind.Tool);
 };
 
+export const isStarting = (state: AiState, items: Item[]): boolean => {
+  const last = items.at(-1);
+  return state === AiState.Starting && (last?.kind === ItemKind.User || last?.kind === ItemKind.Peer);
+};
+
 export const RULES_OFF_NOTICE = 'Rules off: this agent runs in its own auto mode.';
 
 export const rulesOff = (mode: string | null): boolean => mode !== null && RULES_OFF_MODES.has(mode);

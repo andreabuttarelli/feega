@@ -1364,6 +1364,63 @@ describe('connecting in the background', () => {
   });
 });
 
+describe('a pick made while the agent is warming', () => {
+  const warming = async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo earlier', null);
+    await done(first, 1);
+    first.chat.close();
+
+    const t = setup({ saved: first.saved() });
+    t.chat.list();
+    t.chat.wake();
+
+    return t;
+  };
+
+  it('keeps the model picked before the session is up', async () => {
+    const t = await warming();
+
+    await t.chat.setConfig('model', 'haiku');
+
+    expect(t.saved()[0]!.chosen.model).toBe('haiku');
+    t.chat.close();
+  });
+
+  it('never replaces the transcript with one that lacks the message just sent', async () => {
+    const t = await warming();
+
+    const before = t.sent.length;
+    await t.chat.send('echo now', null);
+
+    const after = t.sent.slice(before).flatMap((m) => (m.kind === ToView.AiChat ? [m.items] : []));
+    expect(after.filter((items) => !items.some((i) => i.kind === ItemKind.User && i.text === 'echo now'))).toEqual([]);
+    t.chat.close();
+  });
+
+  it('keeps the mode picked before the session is up', async () => {
+    const t = await warming();
+
+    await t.chat.setMode('plan');
+
+    expect(t.saved()[0]!.mode).toBe('plan');
+    t.chat.close();
+  });
+
+  it('switches the provider picked before the session is up, and sends to it', async () => {
+    const t = await warming();
+
+    const switching = t.chat.switchAgent(AcpId.Grok);
+    const sending = t.chat.send('echo now', null);
+    await Promise.all([switching, sending]);
+
+    expect(t.saved()[0]!.agent).toBe(AcpId.Grok);
+    expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
 describe('messages Feega wrote', () => {
   it('keeps the origin and the task card in the stored transcript, and the title of the chat from the task', async () => {
     const t = setup();
