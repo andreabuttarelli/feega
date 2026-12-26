@@ -183,6 +183,8 @@ const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
 const BOARD_LAYOUT = /^\.feega\/boards\/[^/]+\/board\.json$/;
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
+const FONT_CLASS = /^font-\['(.+)'\]$/;
+const fontNameOf = (value = '') => value.match(FONT_CLASS)?.[1].replaceAll('_', ' ') ?? value;
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
 const NOTHING_TO_IMPORT = 'Nothing to import: every selected token already matches.';
@@ -383,7 +385,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   }
 
   async function fontEdited(ask: EditAsk, google: boolean): Promise<Written> {
-    const wiring = await fontWiring(readNow(), ask.value ?? '', google);
+    const wiring = await fontWiring(readNow(), fontNameOf(ask.value), google);
     const out = await edited(ask, wiring.changes);
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
@@ -396,7 +398,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!planned.ok) {
       return planned;
     }
-    const wiring = await fontWiring(afterChanges(readNow(), planned.changes), asks[0].value ?? '', google);
+    const wiring = await fontWiring(afterChanges(readNow(), planned.changes), fontNameOf(asks[0].value), google);
     meta = { at: `${asks.length} elements`, prop: asks[0].prop, value: asks[0].value ?? '', scope: '', ...noted(asks[0]) };
     const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;

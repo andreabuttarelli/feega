@@ -15,7 +15,7 @@
   import Space from '@lucide/svelte/icons/space';
   import TypeIcon from '@lucide/svelte/icons/type';
   import X from '@lucide/svelte/icons/x';
-  import type { Component, Snippet } from 'svelte';
+  import { tick, untrack, type Component, type Snippet } from 'svelte';
   import { StructureOp } from '@feega/live-edit/structure';
   import type { FontChoice, Palette, Pick } from '../messages';
   import FontPicker from './FontPicker.svelte';
@@ -30,7 +30,7 @@
   import type { PhoneAsking } from './preview-gate';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import type { Scales } from '@feega/live-edit/theme-scales';
-  import { Detent, Place, type Scope, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tileLabelOf, tilesOf } from './phone-element';
+  import { Detent, Place, type Scope, Tile, colourRowOf, closeKeyboard, detentAfter, keyboardInset, kindOf, nameOf, offsetTopOf, rowsOf, tileLabelOf, tilesOf, undoScroll } from './phone-element';
   import { colourTitle } from './fill-titles';
   import { trackBeside } from './beside';
 
@@ -53,7 +53,7 @@
     onclose: () => void;
     ondone: () => void;
     onheight: (px: number) => void;
-    onlift: (bottom: number) => void;
+    onlift: (bottom: number, grew?: number) => void;
     asking?: PhoneAsking | null;
     onfont: (font: FontChoice) => void;
     onstructure: (op: StructureOp) => void;
@@ -85,6 +85,8 @@
   };
 
   const DONE_BAR_PX = 76;
+  const KEYBOARD_CLOSE_MS = 600;
+  const FIELDS = 'input, textarea, [contenteditable]';
   const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const;
 
   const rowOf = (name: string) => ROWS.find((row) => row.name === name)!;
@@ -100,11 +102,13 @@
   let pull = $state(0);
   let height = $state(0);
   let lifted = $state(0);
+  let shown = { bottom: 0, height: 0 };
   let draft = $state('');
   const COLUMN_TILES = 3;
   let sheetEl = $state<HTMLElement | null>(null);
 
   const key = $derived(sourceText(pick.source));
+  const textHeight = $derived(Math.round(pick.rect.height));
 
   $effect(() => {
     key;
@@ -120,27 +124,52 @@
     onheight(editing ? 0 : height);
   });
 
+  const TEXT_LINES = '.name, .words, .alt input';
+  const endLine = (e: KeyboardEvent) => {
+    const field = e.target as HTMLElement;
+    e.key === 'Enter' && !e.isComposing && field.matches(TEXT_LINES) && field.blur();
+  };
+
+  const showField = () => {
+    const field = document.activeElement;
+    sheetEl?.contains(field) && field?.scrollIntoView({ block: 'center' });
+  };
+
   $effect(() => {
-    if (!editing) {
-      lifted = 0;
-      return;
-    }
     const view = window.visualViewport;
-    if (!view) {
+    if (column || !view) {
       return;
     }
+    const writing = editing;
     const lift = () => {
-      lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop: view.offsetTop });
-      onlift(view.offsetTop + view.height - DONE_BAR_PX);
+      const offsetTop = offsetTopOf(view);
+      const bottom = offsetTop + view.height - DONE_BAR_PX;
+      const opened = lifted === 0;
+      lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop });
+      writing && lifted > 0 && onlift(bottom, opened ? undefined : shown.bottom - bottom);
+      writing || void tick().then(showField);
+      shown = { bottom, height: textHeight };
+      undoScroll();
     };
-    lift();
+    const settle = () => view.height < window.innerHeight && !document.activeElement?.matches(FIELDS) && closeKeyboard();
+    untrack(lift);
     view.addEventListener('resize', lift);
     view.addEventListener('scroll', lift);
 
     return () => {
       view.removeEventListener('resize', lift);
       view.removeEventListener('scroll', lift);
+      writing && setTimeout(settle, KEYBOARD_CLOSE_MS);
     };
+  });
+
+  $effect(() => {
+    const grew = textHeight - shown.height;
+    if (!editing || untrack(() => lifted) === 0 || grew === 0) {
+      return;
+    }
+    untrack(() => onlift(shown.bottom, grew));
+    shown.height = textHeight;
   });
 
   const CONTINUOUS = '.square, input[type="range"]';
@@ -268,6 +297,7 @@
     role="dialog"
     aria-label={`${nameOf(kind)} options`}
     data-testid="phone-element"
+    style:--keys={`${lifted}px`}
     data-detent={detent}
     data-peeking={peeking ? '' : undefined}
   >
@@ -280,7 +310,7 @@
       <button type="button" class="history" aria-label={`Delete this ${nameOf(kind)}`} data-testid="phone-delete" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Delete)}><Trash size={20} /></button>
     </div>{/if}
 
-    <div class="body" role="presentation" onpointerdown={pressDown}>
+    <div class="body" role="presentation" onpointerdown={pressDown} onkeydown={endLine}>
       <div class="title-row" role="presentation" onclick={() => (lowered = false)}>
         {#if open}
           <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{open === Tile.More ? ALL_CONTROLS : tileLabelOf(open, kind)}</span></button>
@@ -373,13 +403,13 @@
     --fade: 180ms;
     position: fixed;
     right: 0;
-    bottom: 0;
+    bottom: var(--keys);
     left: 0;
     z-index: 41;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
+    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px - var(--keys));
     border-top: 1px solid var(--ui-divider);
     border-radius: 28px 28px 0 0;
     background: var(--ui-bg);
@@ -395,7 +425,7 @@
   }
 
   .sheet.tall {
-    height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px);
+    height: calc(100dvh - 52px - env(safe-area-inset-top) - 24px - var(--keys));
   }
 
   .sheet.tall.asked .body {
@@ -467,6 +497,10 @@
   .font :global(.font-input) {
     height: var(--sh-h48);
     font-size: var(--sh-t16);
+  }
+
+  .font :global(.font-trigger) {
+    width: var(--sh-h44);
   }
 
   .grip {

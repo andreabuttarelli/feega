@@ -164,6 +164,9 @@ type Span = { top: number; bottom: number; visibleTop: number; visibleBottom: nu
 export const scrollFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
   const limit = visibleBottom - EDGE_PX;
   const start = visibleTop + EDGE_PX;
+  if (top < start && bottom > limit) {
+    return 0;
+  }
   if (top < start) {
     return top - start;
   }
@@ -177,6 +180,29 @@ export const scrollFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
 type Screen = { innerHeight: number; viewHeight: number; offsetTop: number };
 
 export const keyboardInset = ({ innerHeight, viewHeight, offsetTop }: Screen) => Math.max(0, innerHeight - viewHeight - offsetTop);
+
+export const offsetTopOf = (view: VisualViewport) => Math.max(0, view.pageTop - window.scrollY);
+
+export const undoScroll = () => window.scrollY > 0 && window.scrollTo(0, 0);
+
+export function closeKeyboard() {
+  const field = document.createElement('input');
+  field.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.append(field);
+  field.focus();
+  field.blur();
+  field.remove();
+}
+
+const NO_KEYBOARD_TAGS: ReadonlySet<string> = new Set(['button', 'summary']);
+
+export function writeInSheet(tag: string): boolean {
+  const field = NO_KEYBOARD_TAGS.has(tag) ? document.querySelector<HTMLInputElement>('[data-testid="phone-text"]') : null;
+  field?.focus();
+  field?.select();
+
+  return field !== null;
+}
 
 export const SECTION_TITLE: Partial<Record<Section, string>> = {
   [Section.Layout]: 'layout',
@@ -221,6 +247,8 @@ export const centerFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
 
   return Math.min(middle, top - (visibleTop + EDGE_PX));
 };
+
+export const followFor = (grew: number, { bottom, visibleBottom }: Span) => Math.max(0, Math.min(grew, bottom + EDGE_PX - visibleBottom));
 
 export const ROW_LABEL: Record<string, string> = {
   width: 'width',

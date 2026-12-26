@@ -1,7 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { createServer, loadConfigFromFile } from 'vite';
 import { feegaSource, feegaRouterBase } from './vite.js';
 import { dieWithParent } from './die-with-parent.mjs';
-import { dropProjectPlugin } from './own-plugin.mjs';
+import { dropProjectPlugin, freshBridge } from './own-plugin.mjs';
 import { rendererConfigOf } from './renderer-config.mjs';
 
 dieWithParent();
@@ -22,7 +23,7 @@ const renderer = await rendererConfigOf(process.cwd(), () => import('electron-vi
 const loaded = renderer ? null : await loadConfigFromFile(SERVE, undefined, process.cwd()).catch(failed);
 
 const source = feegaSource(renderer ? { root: process.cwd() } : {});
-const ownPlugins = [source, dropProjectPlugin(source), ...(BASE ? [feegaRouterBase({ base: BASE, root: process.cwd() })] : [])];
+const ownPlugins = [source, dropProjectPlugin(source), freshBridge(fileURLToPath(new URL('.', import.meta.url))), ...(BASE ? [feegaRouterBase({ base: BASE, root: process.cwd() })] : [])];
 const serverOptions = { headers: FEEGA_SERVER_HEADERS, port: Number(port), host, strictPort: true };
 const projectConfig = renderer ?? { configFile: loaded?.path ?? false };
 

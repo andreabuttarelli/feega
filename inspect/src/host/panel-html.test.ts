@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PHONE_MAX_PX } from '../webview/phone';
 import { panelHtml } from './panel-html';
 import { bootLayout } from './boot-layout';
 import { LayoutChoice } from '../settings';
@@ -43,5 +44,13 @@ describe('layout in the served page', () => {
   it('knows the layout from the environment before any message', () => {
     expect(bootLayout({ FEEGA_LAYOUT: 'chat' }, '/nowhere')).toBe(LayoutChoice.Chat);
     expect(bootLayout({}, '/nowhere')).toBe(LayoutChoice.Classic);
+  });
+
+  it('the waiting shell drops the chat column on a phone', () => {
+    const html = panelHtml({ script: 'a.js', style: 'a.css', cspSource: 'x', nonce: 'n', layout: LayoutChoice.Chat });
+    const phoneRule = html.slice(html.indexOf('@media'));
+
+    expect(phoneRule).toContain(`(max-width:${PHONE_MAX_PX}px)`);
+    expect(phoneRule).toContain('#boot-shell .boot-chat{display:none}');
   });
 });

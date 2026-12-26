@@ -28,6 +28,7 @@ import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from '
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
 import { REST, restFrame, restable } from './rest.js';
 import { HOLD, holdPage } from './page-hold.js';
+import { ROOM, makeRoom } from './page-room.js';
 import { diffTree } from './tree-patch.js';
 import { LinkKind, classifyLink } from './link-guard.js';
 import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
@@ -335,6 +336,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
     [HOLD]: (request) => holdPage(win, request.turn),
+    [ROOM]: (request) => makeRoom(doc, request.px),
     [REST]: (request) => {
       resting = request.on === true;
       heldFrames.rest(resting);
@@ -620,6 +622,8 @@ function editText(win, target, request, reply, unsaved) {
   const release = () => {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
+    win.removeEventListener('pagehide', onBlur);
+    replaced.disconnect();
     element.removeAttribute('contenteditable');
     win.getSelection()?.removeAllRanges();
   };
@@ -655,9 +659,12 @@ function editText(win, target, request, reply, unsaved) {
     }
   };
   const onBlur = () => finish();
+  const replaced = new win.MutationObserver(() => element.isConnected || finish());
 
   element.addEventListener('keydown', onKey);
   element.addEventListener('blur', onBlur);
+  win.addEventListener('pagehide', onBlur);
+  replaced.observe(win.document, { childList: true, subtree: true });
 }
 
 function caretAtEnd(win, element) {

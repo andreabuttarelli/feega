@@ -23,7 +23,7 @@
   import { sheetBack } from './sheet-back';
   import { NO_ANSWER_NOTE, Restore, refusalText, restoreFor } from './edit-refusal';
   import { textAnswer } from './text-answer';
-  import { centerFor, scrollFor } from './phone-element';
+  import { centerFor, followFor, scrollFor, writeInSheet } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
   import { barTabOf, headOf, placesOf } from './phone-places';
@@ -779,13 +779,15 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
-  function reveal(bottom: number) {
+  function reveal(bottom: number, grew?: number) {
     if (!picked || !liveFrame) {
       return;
     }
     const frameTop = liveFrame.getBoundingClientRect().top;
     const place = editing ? centerFor : scrollFor;
-    const dy = place({ top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom });
+    const span = { top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom };
+    const dy = grew === undefined ? place(span) : followFor(grew, span);
+    bridge.room((windowH - bottom) / fit.scale);
     if (dy) {
       bridge.scroll(0, dy / fit.scale);
     }
@@ -801,7 +803,8 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.Edit, ask: { ...handoff(picked), at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, instance: picked.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
   }
 
-  const finishText = () => (pageFrame() ?? liveFrame)?.blur();
+  const TEXT_END_MS = 400;
+  const finishText = () => ((pageFrame() ?? liveFrame)?.blur(), setTimeout(() => (editing = false), TEXT_END_MS));
 
   function askFromSheet(text: string) {
     void askAgentAboutSelection(text);
@@ -921,7 +924,7 @@ import { canvasSurface } from './canvas-surface';
   let coarse = $state(false);
   let sheets = $state<SheetKind[]>([]);
   let projectTab = $state(NavTab.Pages);
-  const phone = $derived(layoutOf({ width: windowW, height: windowH, coarse }) === Layout.Phone);
+  const phone = $derived(windowW > 0 && windowH > 0 && layoutOf({ width: window.innerWidth, height: window.innerHeight, coarse }) === Layout.Phone);
   const sheetOn = $derived(sheets.at(-1) ?? null);
   const backGesture = sheetBack({ push: () => window.history.pushState({ feegaSheet: true }, ''), go: (steps) => window.history.go(steps) });
   const sheetsClose = () => (sheets = closeTop(sheets));
@@ -948,6 +951,10 @@ import { canvasSurface } from './canvas-surface';
     if (phone && pickedKey && elementPx) {
       untrack(() => reveal(windowH - elementPx));
     }
+  });
+  const NAV_ROOM_PX = 110;
+  $effect(() => {
+    phone && bridged && !pickedKey && untrack(() => bridge.room(NAV_ROOM_PX));
   });
   let phoneStarted = false;
   $effect(() => {
@@ -4975,7 +4982,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   const PHONE_OPEN: Record<NavTab.Pages | NavTab.Boards | NavTab.Flows, (id: string) => void> = {
-    [NavTab.Pages]: (id) => (pickSwitch(SwitchMode.Design), go(id)),
+    [NavTab.Pages]: (id) => (pickSwitch(SwitchMode.Design), showView(ViewKind.Editor), go(id)),
     [NavTab.Boards]: (id) => showBoardItem(id, undefined),
     [NavTab.Flows]: (slug) => (pickSwitch(SwitchMode.Flows), (phoneFlowSlug = slug), (landing = { kind: FocusKind.Flow, slug }))
   };
@@ -5683,7 +5690,7 @@ import { canvasSurface } from './canvas-surface';
       showToast(clickMiss(serverInfo?.framework ?? null));
     }
     if (phone && hit && picked && !several && hit.ownText && sourceText(hit.source) === sourceText(picked.source)) {
-      onDouble(e);
+      writeInSheet(hit.tag) || onDouble(e);
       return;
     }
     setSingle(hit);
