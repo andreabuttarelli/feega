@@ -1,9 +1,9 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import { MASK, PictureStore, Reveal, insertedFlow, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type ReplayReport, type Viewport } from '../host/flow-record';
+import { MASK, PictureStore, Reveal, insertedFlow, withBoxes, withScrolls, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type ReplayReport, type Viewport } from '../host/flow-record';
 import { BranchKind, branchPlan, branchesOf, parentOf, replayBranch, replayFamily, unreachable, type Outcome } from './flow-branch';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
-import { replayFlow, type Replayed, type ReplayDriver } from './flow-replay';
+import { replayFlow, type Replayed, type ReplayDriver, type OnPicture } from './flow-replay';
 import { Fault, resultsOf, stepKey, type Failure, type Results } from './flow-status';
 import { isLoginPath } from '../login-page';
 import { touchedFlows } from './flow-stale';
@@ -93,7 +93,7 @@ export function flowsState(deps: FlowsDeps) {
       const driver = deps.driver(flow.viewport);
       const branched = hasBranches(flow);
       const streaming: Promise<void>[] = [];
-      const onpicture = (index: number, png: string) => void (branched || streaming.push(streamPicture(flow, index, png)));
+      const onpicture: OnPicture = (index, png, boxes) => void (branched || stopAt !== undefined || streaming.push(streamPicture(withBoxes(flow, boxes), index, png)));
 
       const replayed = await replayFlow(flow, abortable(typing(driver), token), stopAt, undefined, branched ? Reveal.Hidden : Reveal.Step, onpicture).finally(() => driver.close());
       await Promise.all(streaming);
@@ -125,13 +125,15 @@ export function flowsState(deps: FlowsDeps) {
     return { images, blank };
   }
 
+  const located = (flow: Flow, replayed: Replayed): Flow => withBoxes(withScrolls(flow, replayed.scrolls ?? {}), replayed.boxes ?? {});
+
   async function keep({ flow: replayedFlow, replayed }: Outcome): Promise<number | null> {
     const flow = insertedFlow(replayedFlow, replayed.inserted ?? []);
     const slugKey = `${flow.slug}#`;
     const kept = Object.entries(state.results).filter(([key]) => !key.startsWith(slugKey));
     state.results = { ...Object.fromEntries(kept), ...resultsOf(flow, replayed.failure, replayed.external) };
     state.stale = state.stale.filter((one) => one !== flow.slug);
-    const pictured = withBoxes(withImagePaths(flow), replayed.boxes ?? {});
+    const pictured = located(withImagePaths(flow), replayed);
     const { images, blank } = await usablePictures(pictured, replayed.images);
     deps.save(pictured, images, storing);
 
@@ -208,13 +210,15 @@ export function flowsState(deps: FlowsDeps) {
     if (replayed.failure) {
       return reportOf(flow, replayed.failure);
     }
-    const { images, blank } = await usablePictures(flow, { [index]: replayed.images[index] });
-    if (blank !== null) {
-      return { failure: null, error: blankPage(blank) };
+    const inserted = replayed.inserted ?? [];
+    const pictured = located(withImagePaths(insertedFlow(flow, inserted)), replayed);
+    const taken = [...inserted.map((one) => one.index), index + inserted.length];
+    const { images, blank } = await usablePictures(pictured, Object.fromEntries(taken.map((at) => [at, replayed.images[at]])));
+    if (blank === null || pictured.steps[index + inserted.length].lost) {
+      deps.save(pictured, images);
     }
-    deps.save(flow, images);
 
-    return { failure: null, error: null };
+    return { failure: null, error: blank === null ? null : blankPage(blank) };
   }
 
   async function replayWhenFree(slug: string): Promise<ReplayReport> {
@@ -260,11 +264,11 @@ export function flowsState(deps: FlowsDeps) {
         state.rec = onStep(state.rec, step);
       }
     },
-    async quiet(url: string, viewport?: Viewport) {
+    async quiet(url: string, viewport?: Viewport, scroll?: number) {
       if (state.phase !== RecordPhase.Recording || !state.rec) {
         return;
       }
-      const next = onQuiet(state.rec, url, viewport);
+      const next = onQuiet(state.rec, url, viewport, scroll);
       state.rec = next.rec;
       if (next.capture !== null) {
         await capture(next.capture);

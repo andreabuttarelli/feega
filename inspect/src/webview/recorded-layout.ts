@@ -33,7 +33,7 @@ export enum CardDetail {
 
 export type RecordedFork = { key: string; label: string; box: StepBox | null };
 
-export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null; findings: AgentFinding[]; headless: boolean; kind: StepKind; endpoint?: string; detail?: string };
+export type RecordedCard = { key: string; flow: string; index: number; step: number; x: number; y: number; width: number; height: number; label: string; url: string; image: string | null; status: StepStatus; reason: string | null; login: boolean; box: StepBox | null; lost: boolean; scrolls: boolean; viewport: Viewport; fork: RecordedFork | null; radius: number | null; findings: AgentFinding[]; headless: boolean; kind: StepKind; endpoint?: string; detail?: string };
 
 const shapeOf = (viewport: Viewport) => (viewport.w > 0 && viewport.w <= PHONE_MAX_WIDTH ? { w: PHONE_CARD_W, h: Math.round((PHONE_CARD_W * viewport.h) / viewport.w) } : RECORDED_CARD);
 
@@ -72,7 +72,7 @@ function cardsOf({ loaded, first, column, top, shape, fork }: Placement, origin:
     const headless = isHeadlessStep(step);
     const height = headless && detail === CardDetail.Brief ? HEADLESS_CARD_HEIGHT : shape.h;
 
-    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport), findings, headless, kind: step.kind, endpoint: step.endpoint, detail: step.detail }];
+    return [{ key, flow: flow.slug, index, step: branched ? index : index + 1, x: origin.x + at * (shape.w + RECORDED_GAP), y: top, width: shape.w, height, label: branched && index === first ? firstLabel(flow.steps[0], step) : step.label, url: step.url, image: images[step.image] ?? null, status: result?.status ?? StepStatus.NotRun, reason: result?.reason ?? null, login: isLoginPath(step.url.split('?')[0]) || (result?.login ?? false), box: step.box, lost: step.lost ?? false, scrolls: step.kind === StepKind.Scroll, viewport: flow.viewport, fork: index === first ? fork : null, radius: radiusOf(flow.viewport), findings, headless, kind: step.kind, endpoint: step.endpoint, detail: step.detail }];
   });
 }
 
@@ -203,7 +203,7 @@ export function recordedArrows(cards: RecordedCard[]): Arrow[] {
 const forkOrigin = (to: RecordedCard, cards: RecordedCard[]): Rect | null => {
   const fork = cards.find((card) => card.key === to.fork?.key);
 
-  return fork ? sourceOf({ ...fork, box: to.fork!.box }) : null;
+  return fork?.image ? sourceOf({ ...fork, box: to.fork!.box }) : null;
 };
 
 function onElement(arrow: Arrow, cards: RecordedCard[]): Arrow {
@@ -218,12 +218,18 @@ function onElement(arrow: Arrow, cards: RecordedCard[]): Arrow {
   return { ...named, from, dot: from, source, anchored: true, d: `M ${from.x} ${from.y} V ${arrow.to.y} H ${arrow.to.x}`, links: [{ label: to.fork!.label, source }] };
 }
 
-export const elementArrows = (cards: RecordedCard[]): Arrow[] => recordedArrows(cards).map((arrow) => onElement(arrow, cards));
+const ringable = (cards: RecordedCard[]) => cards.map((card) => (card.image ? card : { ...card, box: null }));
+
+export function elementArrows(cards: RecordedCard[]): Arrow[] {
+  const drawn = ringable(cards);
+
+  return recordedArrows(drawn).map((arrow) => onElement(arrow, drawn));
+}
 
 export const endRings = (cards: RecordedCard[]): Rect[] =>
   cards.flatMap((card) => {
     const goesOn = cards.some((next) => next.flow === card.flow && next.index === card.index + 1);
-    const source = goesOn || card.scrolls ? null : sourceOf(card);
+    const source = goesOn || card.scrolls || !card.image ? null : sourceOf(card);
 
     return source ? [source] : [];
   });

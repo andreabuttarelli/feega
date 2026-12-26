@@ -25,7 +25,7 @@ export type ReplayDriver = {
   external?: (url: string) => Promise<ExternalPicture>;
 };
 
-export type Replayed = { images: Record<number, string>; failure: Failure | null; external?: number[]; boxes?: Record<number, StepBox>; inserted?: Inserted[] };
+export type Replayed = { images: Record<number, string>; failure: Failure | null; external?: number[]; boxes?: Record<number, StepBox | null>; scrolls?: Record<number, number>; inserted?: Inserted[] };
 
 export const NO_EXTERNAL_BROWSER = 'No browser found. Install Chrome or Edge to picture pages on other sites.';
 
@@ -34,6 +34,10 @@ const ACTED = new Set([StepKind.Click, StepKind.Submit, StepKind.Input]);
 const MAX_PREPARATIONS = 3;
 
 const arrives = (step: Step) => step.kind === StepKind.Navigate || (step.kind === StepKind.Open && !nameOf(step));
+
+const aimed = (step: Step) => !arrives(step) && step.kind !== StepKind.Scroll;
+
+const peekOf = (step: Step): ReplayAction => ({ kind: ReplayKind.Peek, src: step.src, nth: step.nth, name: nameOf(step) });
 
 const QUERY_OR_HASH = /[?#].*$/;
 
@@ -58,15 +62,16 @@ function neededStep(look: ActResult, viewport: Flow['viewport'], step: Step): St
   return scroll === null ? null : { url: step.url, kind: StepKind.Scroll, label: labelOf(StepKind.Scroll, nameOf(step) ?? 'element'), src: null, box: null, scroll, image: '' };
 }
 
-export type OnPicture = (index: number, png: string) => void;
+export type OnPicture = (index: number, png: string, boxes: Record<number, StepBox | null>) => void;
 
 export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = recorded.steps.length, hosted = hostedRoute, reveal = Reveal.Hidden, onpicture: OnPicture = () => undefined): Promise<Replayed> {
   const flow = { ...recorded, start: hosted(recorded.start) ?? recorded.start, steps: recorded.steps.map((step) => ({ ...step, url: hosted(step.url) ?? step.url })) };
   const images: Record<number, string> = {};
   const external: number[] = [];
-  const boxes: Record<number, StepBox> = {};
+  const boxes: Record<number, StepBox | null> = {};
+  const scrolls: Record<number, number> = {};
   const inserted: Inserted[] = [];
-  const result = (failure: Failure | null): Replayed => ({ images, external, boxes, inserted, failure });
+  const result = (failure: Failure | null): Replayed => ({ images, external, boxes, scrolls, inserted, failure });
   const landed = await driver.open(flow.start);
   if (landed && isLoginPath(landed) && !isLoginPath(flow.start)) {
     return result({ index: 0, fault: Fault.WrongRoute, expected: pathOf(flow.start), got: pathOf(landed) });
@@ -96,7 +101,7 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
     let lastScroll: number | undefined;
     let waiting: PageRect | undefined;
     for (let round = 0; reveal === Reveal.Step && ACTED.has(step.kind) && round < MAX_PREPARATIONS; round++) {
-      const look = await driver.act({ kind: ReplayKind.Peek, src: step.src, nth: step.nth, name: nameOf(step) });
+      const look = await driver.act(peekOf(step));
       const extra = neededStep(look, flow.viewport, step);
       waiting = look.hit;
       const place = i + inserted.length;
@@ -113,6 +118,10 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
       if (!done.ok) {
         return result({ index: place, fault: Fault.NotFound });
       }
+      if (extra.kind === StepKind.Scroll && flow.steps[i - 1]?.kind === StepKind.Scroll && inserted.at(-1)?.index !== place - 1) {
+        scrolls[place - 1] = extra.scroll!;
+        continue;
+      }
       if (extra.box) {
         boxes[place] = extra.box;
       }
@@ -124,20 +133,22 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
       return result({ index: Math.max(at - 1, 0), fault: Fault.Error });
     }
     images[at] = picture;
-    if (inserted.length === 0) {
-      onpicture(at, picture);
-    }
+    const streamed = () => void (inserted.length === 0 && onpicture(at, picture, boxes));
     if (i === stopAt) {
+      if (aimed(step)) {
+        boxes[at] = boxOf(waiting ?? (await driver.act(peekOf(step))).hit, flow.viewport);
+      }
       break;
     }
     if (arrives(step)) {
+      streamed();
       continue;
     }
     const done = await driver.act({ kind: step.kind, src: step.src, value: step.value, nth: step.nth, name: nameOf(step), scroll: step.scroll, until: flow.steps[i + 1]?.url });
-    const box = boxOf(done.hit ?? waiting, flow.viewport);
-    if (box) {
-      boxes[at] = box;
+    if (aimed(step)) {
+      boxes[at] = boxOf(done.hit ?? waiting, flow.viewport);
     }
+    streamed();
     if (!done.ok) {
       return result({ index: at, fault: done.error ? Fault.Error : Fault.NotFound });
     }

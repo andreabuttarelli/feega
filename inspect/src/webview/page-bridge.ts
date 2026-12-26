@@ -50,7 +50,7 @@ export type PageEvents = {
   moved: (path: string) => void;
   links: (paths: string[]) => void;
   step?: (step: StepEvent) => void;
-  stepQuiet?: (url: string, viewport: Viewport) => void;
+  stepQuiet?: (url: string, viewport: Viewport, scroll?: number) => void;
   scrolled: (y: number) => void;
   tree: (tree: LayerNode[]) => void;
   head?: (head: Record<string, string>) => void;
@@ -200,7 +200,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     if (data?.type === STEP_QUIET) {
-      on.stepQuiet?.(routeFromFrame(event.origin, data.url), data.viewport);
+      on.stepQuiet?.(routeFromFrame(event.origin, data.url), data.viewport, data.scroll);
       return;
     }
     if (data?.type === LINKS) {
