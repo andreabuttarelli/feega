@@ -237,11 +237,14 @@ const invitePill = (state: ShellState) =>
 const accountMenu = (state: ShellState) => {
   const label = accountMenuText(state.email);
   const who = el('div', { class: 'who' }, el('span', { class: `avatar${state.email ? '' : ' guest'}`, text: (state.email ?? 'guest')[0] }), el('span', { class: 'label', text: label }));
-  const account = state.email ? menuRow('account settings', run(() => bridge.openLink(Link.Account)), '↗') : el('button', { class: 'pill primary small signin', text: 'sign in', on: run(() => bridge.signIn()) });
+  const waiting = !state.email && state.signingIn && inChatLayout(state.editor);
+  const signIn = el('button', { class: 'pill primary small signin', text: waiting ? 'open the page again' : 'sign in', on: run(() => bridge.signIn()) });
+  const account = state.email ? menuRow('account settings', run(() => bridge.openLink(Link.Account)), '↗') : signIn;
   const githubRow = state.email ? githubRowOf(state.github) : null;
   const rows = [
     who,
     account,
+    ...(waiting ? [menuRow('cancel', run(() => bridge.cancelSignIn()), 'waiting for the browser')] : []),
     ...(githubRow ? [menuRow(githubRow, run(() => bridge.openLink(Link.Github)), '↗')] : []),
     menuRow('settings', () => bridge.openSettings(), shortcuts().settings),
     menuRow('check for updates', run(() => bridge.checkUpdates()), updateHint(state)),

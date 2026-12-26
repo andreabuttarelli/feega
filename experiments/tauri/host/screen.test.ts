@@ -88,6 +88,20 @@ describe('the account on the home screen', () => {
     await expect.poll(async () => (await home.view()).email, { timeout: 8000 }).toBeNull();
   });
 
+  it('cancels a waiting sign in and signs out from the home screen', async () => {
+    const stalled = service({ openBrowser: () => undefined });
+    const signing = call(stalled, 'signIn');
+    await expect.poll(async () => (await stalled.view()).signingIn).toBe(true);
+    stalled.cancelSignIn();
+    await signing;
+    expect((await stalled.view()).signingIn).toBe(false);
+
+    const home = service();
+    await call(home, 'signIn');
+    home.signOut();
+    await expect.poll(async () => (await home.view()).email).toBeNull();
+  });
+
   it('takes calls from a project window, as every Electron tab may', async () => {
     const home = service();
     await call(home, 'signIn', [], 'project-1');
@@ -105,26 +119,6 @@ describe('the account on the home screen', () => {
 });
 
 describe('cloning from the home screen', () => {
-  it('opens a folder that is already there without touching it', async () => {
-    const kept = join(root, 'docs', 'repo');
-    mkdirSync(kept);
-    writeFileSync(join(kept, 'mine.txt'), 'x');
-    await call(service(), 'clone', ['https://github.com/owner/repo']);
-
-    expect(gitRuns).toEqual([]);
-    expect(readdirSync(kept)).toEqual(['mine.txt']);
-    expect(opened).toEqual([kept]);
-  });
-
-  it('removes nothing and opens nothing when git fails', async () => {
-    writeFileSync(join(root, 'docs', 'mine.txt'), 'x');
-    const home = service({ git: async () => Promise.reject(new Error('no such repository')) });
-    await call(home, 'clone', ['https://github.com/owner/repo']);
-
-    expect(readdirSync(join(root, 'docs'))).toEqual(['mine.txt']);
-    expect(opened).toEqual([]);
-  });
-
   const picking = () => {
     const home = service({ git: async () => Promise.reject(new Error('destination path already exists')) });
     const asked = () => sent.find((order) => (order as { do: string }).do === 'choose') as { id: number; ask: string } | undefined;

@@ -1,32 +1,19 @@
-import { existsSync } from 'node:fs';
-import { readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { projectName } from '../../../../cli/lib/scaffold/compose';
-import { scaffoldProject, type ScaffoldPorts } from '../../../../cli/lib/scaffold/scaffold';
-import { Stack } from '../../../../cli/lib/scaffold/stacks';
+import type { ScaffoldPorts } from '../../../../cli/lib/scaffold/scaffold';
 import { Step } from '../../../../cli/lib/scaffold/step';
 import { Template } from '../../../../cli/lib/scaffold/templates';
 import type { Catalog } from '../../../../packages/library/src/catalog';
 import { writeFirstRequest } from '../../../../inspect/src/host/first-request';
 import type { AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { BuildFailure, Framework, type BuildLine, type BuildPlan, type BuildResult, type Builder } from '../../../../packages/home-ui/src/new-project/model';
+import { BuildFailure, type BuildLine, type BuildPlan, type BuildResult, type Builder } from '../../../../packages/home-ui/src/new-project/model';
 import { withDesign } from './design-files';
 import { firstPagePrompt } from './first-page';
+import { STACK_OF, freshScaffold, targetOf } from './fresh-scaffold';
 
 export type BuilderDeps = {
   catalog: () => Promise<Catalog>;
   ports: (signal: AbortSignal) => ScaffoldPorts;
   agent: () => AcpId | null;
   open: (dir: string) => void;
-};
-
-const STACK_OF: Record<Framework, Stack> = {
-  [Framework.ReactVite]: Stack.ReactVite,
-  [Framework.Next]: Stack.Next,
-  [Framework.SvelteKit]: Stack.SvelteKit,
-  [Framework.Vue]: Stack.VueVite,
-  [Framework.Astro]: Stack.Astro,
-  [Framework.Nuxt]: Stack.Nuxt
 };
 
 const STEPS = 4;
@@ -41,16 +28,6 @@ const ASKING: BuildLine = { text: 'Asking your agent for the first page', detail
 
 const failed = (reason: BuildFailure): BuildResult => ({ ok: false, reason });
 
-const clear = async (dir: string, existed: boolean) => {
-  if (!existed) {
-    await rm(dir, { recursive: true, force: true });
-
-    return;
-  }
-  const names = await readdir(dir).catch(() => []);
-  await Promise.all(names.map((name) => rm(join(dir, name), { recursive: true, force: true })));
-};
-
 export const builder = ({ catalog, ports, agent, open }: BuilderDeps): Builder => ({
   build: async (plan: BuildPlan, onLine, signal) => {
     const connected = agent();
@@ -58,12 +35,10 @@ export const builder = ({ catalog, ports, agent, open }: BuilderDeps): Builder =
       return failed(BuildFailure.AgentGone);
     }
     const stack = STACK_OF[plan.framework];
-    const dir = join(plan.folder, projectName(plan.name).slug);
     const base = ports(signal);
-    if (await base.occupied(dir)) {
+    if (await base.occupied(targetOf(plan.folder, plan.name))) {
       return failed(BuildFailure.FolderExists);
     }
-    const existed = existsSync(dir);
     const designed: ScaffoldPorts = { ...base, write: (target, files) => base.write(target, withDesign(stack, plan.look, files)) };
     const progress = (step: Step, line = '') => {
       if (step === Step.Install) {
@@ -74,10 +49,8 @@ export const builder = ({ catalog, ports, agent, open }: BuilderDeps): Builder =
       }
     };
 
-    const made = await scaffoldProject({ parent: plan.folder, stack, template: Template.Blank, name: plan.name, catalog: await catalog() }, designed, progress);
-    if (!made.ok || signal.aborted) {
-      await clear(dir, existed);
-
+    const made = await freshScaffold({ parent: plan.folder, stack, template: Template.Blank, name: plan.name, catalog: await catalog() }, designed, signal, progress);
+    if (!made.ok) {
       return failed(signal.aborted ? BuildFailure.Cancelled : BuildFailure.ScaffoldFailed);
     }
 

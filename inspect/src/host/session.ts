@@ -1899,13 +1899,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const stopAccountWatch = platform.account.subscribe?.(() => void externalAccount());
 
   async function startSignIn(provider?: SignInProvider): Promise<boolean> {
-    if (signing) {
+    signing?.abort();
+    const mine = (signing = new AbortController());
+    usage?.track(UsageKind.SignInPrompted);
+    await postAccount(AccountState.Waiting);
+    const outcome = await signIn({ openBrowser: platform.openExternal, signal: mine.signal, provider });
+    if (signing !== mine) {
       return false;
     }
-    usage?.track(UsageKind.SignInPrompted);
-    signing = new AbortController();
-    await postAccount(AccountState.Waiting);
-    const outcome = await signIn({ openBrowser: platform.openExternal, signal: signing.signal, provider });
     signing = null;
     if (outcome.end !== SignInEnd.Done) {
       await postAccount(AccountState.Cancelled);

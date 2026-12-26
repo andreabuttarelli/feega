@@ -23,8 +23,9 @@ export type HomeAgent = { id: string; label: string };
 export type HomeView = {
   recents: HomeRecent[];
   open: { key: string; name: string }[];
-  cloud: { id: string; name: string }[];
+  cloud: { id: string; name: string; cloneUrl: string | null }[];
   email: string | null;
+  signingIn: boolean;
   documents: string;
   agent: string | null;
   agents: HomeAgent[];
@@ -52,7 +53,6 @@ export type HomeBridge = {
   signInAgent: () => Promise<boolean>;
   signIn: () => void;
   cloud: () => void;
-  clone: (url: string) => void;
   settings: () => void;
   checkUpdates: () => void;
   threadNow: (lines: Line[]) => void;

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { sharedAccount } from '../../../desktop/src/main/account-session';
-import { cloneRepo, type RunGit } from '../../../desktop/src/main/clone';
+import type { RunGit } from '../../../desktop/src/main/clone';
 import { homeView } from '../../../desktop/src/main/desk';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
 import { repoOfDir } from '../../../desktop/src/main/local-repo';
@@ -71,6 +71,7 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
       recents: recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), exists: existsSync(dir) })),
       home: rows(),
       email: account.email(),
+      signingIn: account.waiting(),
       documents,
       agent: store.get().agent,
       ...agents()
@@ -104,15 +105,6 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
       picks.set(id, done);
       send({ do: 'choose', id, at, ask });
     });
-
-  const clone = async (url: string) => {
-    const cloned = await cloneRepo(url, documents, git, existsSync);
-    if (cloned.ok) {
-      await openWith(cloned.dir);
-    }
-
-    return cloned;
-  };
 
   const queueAsk = (label: string, text: string) => {
     if (!text) {
@@ -169,7 +161,6 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
     cloud: () => send({ do: Order.External, target: `${web}${STUDIOS_PATH}` }),
     settings: () => send({ do: 'open-pane', pane: Pane.Settings }),
     checkUpdates: () => send({ do: Order.Check }),
-    clone: (_label, url: string) => clone(url),
     threadNow: (_label, lines: Line[]) => void (threadOfNew = lines),
     holdNewAsk: (_label, text: string) => void heldForNew.push(text),
     flushed: (label) => flushes.get(label)?.()
@@ -209,7 +200,13 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
     openCloud,
     publish,
     push,
-    clone,
+    reveal: (dir: string) => openWith(dir),
+    cancelSignIn: () => account.cancel(),
+    signOut: () => {
+      account.clear();
+      listed = null;
+      publish();
+    },
     cloneRepo: async (repo: string) => {
       const base = await choose(documents, `${repo} is not on this computer. Clone it to open it here?`);
       if (!base) {

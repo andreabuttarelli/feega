@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { catalogAt } from '../../../cli/lib/scaffold/node-ports';
@@ -6,6 +5,7 @@ import { httpAccountProjects } from '../../../desktop/src/main/account-projects'
 import { sharedAccount } from '../../../desktop/src/main/account-session';
 import { arrivalOf } from '../../../desktop/src/main/arrival';
 import { cliEnv } from '../../../desktop/src/main/cli-env';
+import { runGit } from '../../../desktop/src/main/clone';
 import { agentChoices, moreAgents } from '../../../desktop/src/main/new-project/agent-link';
 import { registerDesignRead } from '../../../desktop/src/main/new-project/design-read';
 import { newProjectHost } from '../../../desktop/src/main/new-project/host';
@@ -38,6 +38,7 @@ export type ScreenDeps = { data: string; host: string; store: ReturnType<typeof 
 
 export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
   const webUrl = process.env[WEB_URL_ENV] ?? CLOUD_BASE;
+  const documents = process.env[DOCUMENTS_ENV] ?? join(homedir(), 'Documents');
   const open = (url: string) => send({ do: Order.External, target: url });
   const account = sharedAccount(data, { appUrl: webUrl, openBrowser: open, decrypt: () => '' }, feegaHome());
   const env = () => cliEnv(process.env, { editorPort: store.get().preferences.editorPort, cloud: store.get().preferences.cloud }, data);
@@ -49,10 +50,10 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     desk: { open: (dir) => desk().open(dir), hear: (heard) => desk().hear(heard), projects: () => desk().projects(), spare: () => desk().spare() },
     account,
     cloudProjects: httpAccountProjects({ base: webUrl, token: account.token }),
-    documents: process.env[DOCUMENTS_ENV] ?? join(homedir(), 'Documents'),
+    documents,
     web: webUrl,
     agents: () => ({ agents: agentChoices(), moreAgents: moreAgents() }),
-    git: (args) => new Promise((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))),
+    git: runGit,
     send,
     arrival: (dir, root, lines) => arrivalOf({ dir, root, lines, agent: store.get().agent, env: env(), now: Date.now(), stage: null }),
     channels
@@ -70,6 +71,8 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
     env: env(),
     catalog: () => catalogAt(dirname(host)),
     open: screen.openNew,
+    documents,
+    reveal: screen.reveal,
     handle,
     push: (message) => screen.push(reporting, 'new-project', message)
   });
@@ -84,6 +87,6 @@ export function screenHost({ data, host, store, desk, send }: ScreenDeps) {
 
       return screen.call(call);
     },
-    home: { signedIn: screen.signedIn, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
+    home: { signedIn: screen.signedIn, cloud: screen.cloud, arrive: screen.arrive, changed: screen.publish, openCloud: screen.openCloud, cancelSignIn: screen.cancelSignIn, signOut: screen.signOut, flush: screen.flush, clone: (repo: string) => void screen.cloneRepo(repo) }
   };
 }

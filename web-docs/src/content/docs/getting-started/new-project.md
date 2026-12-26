@@ -27,6 +27,14 @@ Templates are built from free [library](/getting-started/library/) sections. The
 
 Installing needs the network and Node.js. If Node.js is missing or too old, the app says so and links to nodejs.org.
 
+## In the chat layout
+
+The home screen has **new product**, where you tell the idea and your agent designs it, and **start from a template**, which needs no agent: pick the template, framework, name and folder, then **create**. While either one works you can **cancel**: nothing is left on disk, and a folder that was there before is kept.
+
+## Clone a repository
+
+In the chat layout, choose **clone a repository** on the home screen; **+** in the rail leads there, or lists **Clone a repository** in its menu. Paste a git address (`https`, `ssh`, `git@host:owner/repo`) or pick one of your cloud projects, choose the folder, then **clone**. Git's progress is shown and you can cancel it. It uses your own git credentials and never asks for a password, so set up access first for a private repository. If the folder already exists, it is opened as it is.
+
 ## Account
 
 An account is optional. After your first project the app offers once to create a free account, with **Sign in** and **Later**. Later is remembered.

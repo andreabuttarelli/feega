@@ -131,7 +131,6 @@ export enum Channel {
   QueueAsk = 'queue-ask',
   PushAsk = 'push-ask',
   ForgetRecent = 'forget-recent',
-  CloneRepo = 'clone-repo',
   ChooseAgent = 'choose-agent',
   SignInAgent = 'sign-in-agent',
   HoldNewAsk = 'hold-new-ask',

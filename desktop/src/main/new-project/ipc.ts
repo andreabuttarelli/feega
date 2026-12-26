@@ -1,5 +1,6 @@
 import type { BuildLine, BuildPlan, BuildResult, Builder, DetectedAgent, Look, LookMaker, LookRequest, MakerEvent } from '../../../../packages/home-ui/src/new-project/model';
 import { Channel } from '../types';
+import type { BringAsk, Brought } from '../../../../inspect/src/webview/home/bring';
 
 import type { NewProjectPush } from '../../../../inspect/src/webview/home/product/new-project-ports';
 
@@ -9,15 +10,16 @@ export type NewProjectDeps = {
   maker: LookMaker;
   builder: Builder;
   agents: () => DetectedAgent[];
-  push: (message: NewProjectPush) => void;
+  bring: (ask: BringAsk, onLine: (line: string) => void, signal: AbortSignal) => Promise<Brought>;
+  push: (message: NewProjectPush, from: unknown) => void;
 };
 
 type Handle = (channel: Channel, handler: (event: unknown, ...args: never[]) => unknown) => void;
 
-export function registerNewProject(handle: Handle, { maker, builder, agents, push }: NewProjectDeps) {
+export function registerNewProject(handle: Handle, { maker, builder, agents, bring, push }: NewProjectDeps) {
   const running = new Map<number, AbortController>();
 
-  const within = async <T>(id: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const within = async <T>(from: unknown, id: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     const control = new AbortController();
     running.set(id, control);
 
@@ -25,19 +27,23 @@ export function registerNewProject(handle: Handle, { maker, builder, agents, pus
       return await work(control.signal);
     } finally {
       running.delete(id);
-      push({ id, event: { kind: 'end' } });
+      push({ id, event: { kind: 'end' } }, from);
     }
   };
 
   handle(Channel.NewProjectAgents, () => agents());
-  handle(Channel.NewProjectMake, (_event, id: number, request: LookRequest, round: number, slots: number[]) =>
-    within(id, (signal) => maker.make(request, round, slots, (event) => push({ id, event }), signal))
+  handle(Channel.NewProjectMake, (from, id: number, request: LookRequest, round: number, slots: number[]) =>
+    within(from, id, (signal) => maker.make(request, round, slots, (event) => push({ id, event }, from), signal))
   );
-  handle(Channel.NewProjectChange, (_event, id: number, look: Look, words: string, slot: number) =>
-    within(id, (signal) => maker.change(look, words, slot, (event) => push({ id, event }), signal))
+  handle(Channel.NewProjectChange, (from, id: number, look: Look, words: string, slot: number) =>
+    within(from, id, (signal) => maker.change(look, words, slot, (event) => push({ id, event }, from), signal))
   );
-  handle(Channel.NewProjectBuild, (_event, id: number, plan: BuildPlan): Promise<BuildResult> =>
-    within(id, (signal) => builder.build(plan, (line) => push({ id, event: { kind: 'line', line } }), signal))
+  handle(Channel.NewProjectBuild, (from, id: number, plan: BuildPlan | BringAsk): Promise<BuildResult | Brought> =>
+    within(from, id, (signal) => {
+      const told = (line: BuildLine) => push({ id, event: { kind: 'line', line } }, from);
+
+      return 'kind' in plan ? bring(plan, (detail) => told({ text: '', detail, step: 1, steps: 1 }), signal) : builder.build(plan, told, signal);
+    })
   );
   handle(Channel.NewProjectCancel, (_event, id: number) => running.get(id)?.abort());
 }
