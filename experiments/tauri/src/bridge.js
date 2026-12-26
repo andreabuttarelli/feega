@@ -21,6 +21,13 @@
   }));
   const ARRIVAL = 'feega-arrival';
   const ignore = () => undefined;
+  let productAsked = false;
+  let startProduct = null;
+  const offerProduct = () => {
+    productAsked = !startProduct;
+    startProduct?.();
+  };
+  on('product')(offerProduct);
   shell.home = {
     landing: () => {
       const arrival = JSON.parse(sessionStorage.getItem(ARRIVAL) ?? 'null');
@@ -47,7 +54,10 @@
     settings: () => send('settings'),
     checkUpdates: () => send('checkUpdates'),
     threadNow: (lines) => send('threadNow', lines),
-    onProduct: on('product'),
+    onProduct: (handle) => {
+      startProduct = handle;
+      productAsked && offerProduct();
+    },
     product: {
       agents: () => call('agents'),
       make: (id, request, round, slots) => call('make', id, request, round, slots),
