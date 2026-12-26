@@ -2703,3 +2703,9 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A worktree with a linked `node_modules` tests the packages of another copy
 **Signal:** after a merge the type check says a property does not exist, and the package in this worktree has it (2026-12-26). **Cause:** `node_modules/@feega/*` are links relative to the copy that ran `npm install`, so a linked `node_modules` reads that copy's `packages/`. **Move:** give the worktree its own `node_modules` folder with one link per package, and point `@feega/*` and `feega-source-map` at its own `packages/`.
+
+## A test dialog stayed on the owner's screen after the app was killed
+**Signal:** `screencapture` or the window list shows nothing of yours, page scripts stop answering, `sample` shows `CFUserNotificationDisplayAlert` (2026-12-26). **Cause:** an `rfd` message dialog with no parent is a system alert owned by `UserNotificationCenter`; it blocks the main thread and outlives the process. **Move:** `set_parent` the window, so it is a sheet that dies with the app.
+
+## The test app runs an old editor after a merge
+**Signal:** a fixed bug or a new control is missing in a built Tauri app. **Cause:** `host/build.sh` bundles `npx/dist` as it is. **Move:** rebuild `inspect`, then `npx`, before building the app.
