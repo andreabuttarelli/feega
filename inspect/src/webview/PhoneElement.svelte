@@ -254,6 +254,7 @@
   </div>
   {#if column}<div class="pillbar"><PhoneAsk about={nameOf(kind).toLowerCase()} chip={nameOf(kind)} {focusTick} {onask} /></div>{/if}
 {:else}
+  {#if column && bar}<button type="button" class="scrim" class:lowered aria-label="Close the controls" data-testid="controls-scrim" onclick={onclose}></button>{/if}
   <section
     class="sheet"
     class:column
@@ -271,7 +272,6 @@
     data-detent={detent}
     data-peeking={peeking ? '' : undefined}
   >
-    {#if column && bar}<button type="button" class="scrim" aria-label="Close the controls" data-testid="controls-scrim" onclick={onclose}></button>{/if}
     {#if !column}<div class="head" role="presentation" data-testid="phone-element-grip" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
       <button type="button" class="history" aria-label="Undo" data-testid="phone-undo" disabled={!canUndo} onpointerdown={(e) => e.stopPropagation()} onclick={onundo}><Undo2 size={20} /></button>
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
@@ -742,7 +742,6 @@
   }
 
   .sheet.paneled {
-    --sheet-top: 10%;
     --sheet-pad-top: 10px;
     --sheet-gap: 8px;
     --sheet-pad-bottom: 10px;
@@ -754,42 +753,46 @@
     --ui-thumb: var(--sh-raised);
     --ui-thumb-ink: #ffffff;
     position: absolute;
-    inset: var(--sheet-top) 0 0;
+    inset: 10% 0 0;
     flex: none;
     border-top: 1px solid rgb(255 255 255 / 0.12);
     border-radius: 16px 16px 0 0;
     background: var(--sh-card);
-    box-shadow: 0 -14px 40px rgb(0 0 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.06);
-    animation: rise 180ms cubic-bezier(0.65, 0, 0.35, 1) both;
-    transition: top 180ms cubic-bezier(0.65, 0, 0.35, 1);
+    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.06);
+    contain: layout style paint;
+    will-change: auto;
+    animation: panel-rise 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: none;
     pointer-events: auto;
   }
 
   .sheet.paneled.lowered {
-    --sheet-top: 50%;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .sheet.paneled {
-      animation: none;
-      transition: none;
-    }
+    inset: 50% 0 0;
   }
 
   .scrim {
     position: absolute;
-    right: 0;
-    bottom: 100%;
-    left: 0;
-    height: 100vh;
+    inset: 0;
     padding: 0;
     border: 0;
     background: rgb(0 0 0 / 0.45);
     cursor: pointer;
+    pointer-events: auto;
+    animation: scrim-in 160ms ease both;
+    transition: opacity 160ms ease;
   }
 
-  .sheet.paneled.lowered .scrim {
-    display: none;
+  .scrim.lowered {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sheet.paneled,
+    .scrim {
+      animation: none;
+      transition: none;
+    }
   }
 
   .sheet.paneled .history {
@@ -883,6 +886,7 @@
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+    contain: layout style paint;
     border-top: 1px solid var(--ui-divider);
     font-size: var(--sh-t12);
   }
@@ -941,6 +945,26 @@
   @keyframes rise {
     from {
       transform: translate3d(0, 100%, 0);
+    }
+  }
+
+  @keyframes panel-rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 18px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 
