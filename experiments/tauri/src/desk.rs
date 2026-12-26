@@ -209,7 +209,8 @@ fn asked_folder() -> Option<PathBuf> {
 
 fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let data = data_dir(app)?;
-    let launch = host_bootstrap::resolve(&env::current_exe()?, &data)?;
+    let version = app.package_info().version.to_string();
+    let launch = host_bootstrap::resolve(&env::current_exe()?, &data, &version)?;
     let mut command = Command::new(&launch.program);
     command
         .args(&launch.args)

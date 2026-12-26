@@ -10,7 +10,7 @@ pub const BASE_URL_ENV: &str = "FEEGA_HOST_BASE_URL";
 pub const DEFAULT_BASE_URL: &str = "https://github.com/andreabuttarelli/feega/releases/download";
 pub const HOST_BIN: &str = "feega-host";
 pub const HOST_JS: &str = "feega-host.js";
-pub const HOME_ENV: &str = "FEEGA_HOME";
+pub const HOME_ENV: &str = "FEEGA_HOST_DIR";
 pub const SHA256_EXT: &str = ".sha256";
 const BUNDLED_RELATIVE: &str = "../Resources/host/feega-host";
 const CACHE_ROOT_NAME: &str = "host";
@@ -71,8 +71,8 @@ pub fn base_url(override_url: Option<&str>, version: &str) -> String {
     format!("{DEFAULT_BASE_URL}/desktop-v{version}")
 }
 
-pub fn js_asset(version: &str) -> String {
-    format!("feega-host-js-{version}.tar.gz")
+pub fn js_asset(arch: &str, version: &str) -> String {
+    format!("feega-host-js-darwin-{arch}-{version}.tar.gz")
 }
 
 pub fn standalone_asset(arch: &str, version: &str) -> String {
@@ -251,14 +251,14 @@ pub fn resolve_with(config: &Config, fetch: impl Fn(&str, &Path) -> Result<(), S
     }
 
     let asset = match runtime {
-        Some(_) => js_asset(&config.version),
+        Some(_) => js_asset(&config.arch, &config.version),
         None => standalone_asset(&config.arch, &config.version),
     };
     install_atomic(config, &cache_dir, &asset, runtime.as_deref(), &fetch)
 }
 
-pub fn resolve(exe: &Path, data_dir: &Path) -> Result<HostLaunch, String> {
-    let version = env!("CARGO_PKG_VERSION").to_string();
+pub fn resolve(exe: &Path, data_dir: &Path, version: &str) -> Result<HostLaunch, String> {
+    let version = version.to_string();
     let override_url = env::var(BASE_URL_ENV).ok();
     let config = Config {
         bundled: exe.with_file_name(BUNDLED_RELATIVE),
@@ -357,7 +357,8 @@ mod tests {
 
     #[test]
     fn asset_names_match_release_layout() {
-        assert_eq!(js_asset("0.3.0"), "feega-host-js-0.3.0.tar.gz");
+        assert_eq!(js_asset("arm64", "0.3.0"), "feega-host-js-darwin-arm64-0.3.0.tar.gz");
+        assert_eq!(js_asset("x64", "0.3.0"), "feega-host-js-darwin-x64-0.3.0.tar.gz");
         assert_eq!(standalone_asset("arm64", "0.3.0"), "feega-host-standalone-darwin-arm64-0.3.0.tar.gz");
         assert_eq!(standalone_asset("x64", "0.3.0"), "feega-host-standalone-darwin-x64-0.3.0.tar.gz");
     }
@@ -481,7 +482,7 @@ mod tests {
 
         let fixture = root.join("fixture");
         fs::create_dir_all(&fixture).unwrap();
-        let asset = js_asset("0.3.0");
+        let asset = js_asset("arm64", "0.3.0");
         let archive = fixture.join(&asset);
         make_tar_gz(&archive, &[(HOST_JS, "console.log('hi');", false)]);
         let digest = sha256_file(&archive).unwrap();
@@ -508,8 +509,8 @@ mod tests {
                 home: Some(cache.clone()),
             }
         );
-        assert!(urls.borrow().iter().any(|url| url == "https://example.test/releases/feega-host-js-0.3.0.tar.gz"));
-        assert!(urls.borrow().iter().any(|url| url == "https://example.test/releases/feega-host-js-0.3.0.tar.gz.sha256"));
+        assert!(urls.borrow().iter().any(|url| url == "https://example.test/releases/feega-host-js-darwin-arm64-0.3.0.tar.gz"));
+        assert!(urls.borrow().iter().any(|url| url == "https://example.test/releases/feega-host-js-darwin-arm64-0.3.0.tar.gz.sha256"));
         assert!(cache.join(HOST_JS).is_file());
 
         let _ = fs::remove_dir_all(&root);

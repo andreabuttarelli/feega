@@ -7,6 +7,8 @@ sidebar:
 
 When you [focus a component](/editing/focus/), the Props section of the right bar shows one control per prop. Feega reads the prop types, names and defaults in your code and picks the control. Nothing is added to your components: no wrapper, no `addPropertyControls`. It works the same for React (`.jsx`, `.tsx`), Svelte, Vue and Astro.
 
+In the chat layout, selecting an element opens the manual controls bottom sheet over the chat column with a compact source pill (`file:line`), icon action buttons, an inline breakpoint and scope bar, and bordered property fields. Shared component instances offer a **Detach this element** action.
+
 ## How a control is picked
 
 The first row that matches wins.

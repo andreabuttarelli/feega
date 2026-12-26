@@ -5861,7 +5861,7 @@ import { canvasSurface } from './canvas-surface';
     [
       { kind: RowKind.Action, id: 'browser', label: 'open in browser', icon: ExternalLink, run: openInBrowser },
       { kind: RowKind.Action, id: 'refresh', label: 'refresh', icon: RotateCw, run: reloadPage },
-      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', icon: Sparkles, run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', icon: Tick, run: () => void openWork(SideTab.DesignSystem, null) }] : []),
+      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', icon: Sparkles, run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', icon: Tick, run: () => void openWork(SideTab.DesignSystem, null) }, { kind: RowKind.Action as const, id: 'agent-tests', label: 'agent tests', icon: Play, run: () => swarmDock.open() }] : []),
       ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title ?? item.entry.id, run: () => plugins.host.action(item.plugin, item.entry.id) })),
       ...plugins.sidePanel.map((panel) => ({ kind: RowKind.Action as const, id: `panel-${panel.plugin}-${panel.entry.id}`, label: panel.entry.title ?? panel.entry.id, run: () => void openWork(SideTab.Plugin, { key: panelKey(panel), label: pluginName(panel.plugin) }) })),
       ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', icon: TriangleAlert, run: askAboutProblems }] : []),
@@ -5877,6 +5877,7 @@ import { canvasSurface } from './canvas-surface';
       { kind: RowKind.Toggle, id: 'badges', label: 'outline badges', on: badgeVisibility === BadgeVisibility.Shown, set: toggleBadges },
       serverRow({ state: server, reason: serverReason, info: serverInfo, act: serverAction }),
       { kind: RowKind.Few, id: 'theme', label: 'theme', value: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : Scheme.Device, options: SCHEME_CHOICES, set: (value) => switchScheme(value as Scheme) },
+      ...(extraThemesOf(themes).length ? [{ kind: RowKind.Many as const, id: 'extra-theme', label: 'project theme', value: extraChosen ? themeName : '', options: extraThemesOf(themes).map((theme) => ({ value: theme.name, label: theme.name })), set: chooseExtra }] : []),
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeNow ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
     ]
   ]);
@@ -5886,6 +5887,9 @@ import { canvasSurface } from './canvas-surface';
   const noticeLine = $derived.by(() => {
     if (toast) {
       return { id: `t:${toast}`, text: toast, sticky: true, label: toastAction?.label ?? null, run: () => (toastAction?.run(), (toast = null)), close: () => (toast = null) };
+    }
+    if (problem) {
+      return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open it' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: () => (problem = null) };
     }
     if (remoteWrite) {
       return { id: `r:${remoteWrite.path}`, text: `${remoteWrite.agent} changed ${remoteWrite.path}`, sticky: false, label: 'undo', run: undoRemoteWrite, close: () => (remoteWrite = null) };
@@ -7582,7 +7586,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet branchChip()}
   {#if treesState.view?.state !== GitState.Off}
     <button type="button" class="branch-chip" title="Switch worktree (⌥[ ⌥])" aria-label="Active branch" aria-expanded={worktrees.switcher} data-testid="worktree-indicator" onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{treesState.view ? currentBranch() : 'branch'}</span></button>
-    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} />{/if}
+    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} />{/if}
   {/if}
 {/snippet}
 
@@ -8261,6 +8265,13 @@ import { canvasSurface } from './canvas-surface';
 
 {#if worktrees.open}
   <WorktreePanel onclose={() => (worktrees.open = false)} />
+{/if}
+
+{#if chatLayout && swarmDock.panel}
+  <aside class="results results-float" data-testid="swarm-results">
+    <header><span>Test results</span><button type="button" class="results-close" aria-label="Close results" data-testid="swarm-results-close" onclick={() => swarmDock.hidePanel()}><X size={14} /></button></header>
+    <div class="results-body"><SwarmTests onask={askAiAbout} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} /></div>
+  </aside>
 {/if}
 
 {#if treesState.compare && !chatLayout}
@@ -10008,6 +10019,20 @@ import { canvasSurface } from './canvas-surface';
     display: flex;
     flex-direction: column;
     background: var(--ui-panel);
+  }
+
+  .results-float {
+    position: fixed;
+    top: 56px;
+    right: 12px;
+    bottom: 12px;
+    left: auto;
+    z-index: 65;
+    width: min(360px, calc(100vw - 24px));
+    overflow: hidden;
+    border: 1px solid var(--ui-divider);
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
   }
 
   .results header {

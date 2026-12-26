@@ -17,7 +17,7 @@ mkdir -p $ARTIFACTS
 if [[ ${FEEGA_SLIM_BUNDLE:-0} == 1 ]]; then
   VERSION=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' $ROOT/desktop/package.json)
   STANDALONE_ASSET="feega-host-standalone-darwin-$ARCH-$VERSION.tar.gz"
-  JS_ASSET="feega-host-js-$VERSION.tar.gz"
+  JS_ASSET="feega-host-js-darwin-$ARCH-$VERSION.tar.gz"
 
   $HERE/host/build.sh $STAGE/host-standalone $ARCH
   FEEGA_HOST_JS=1 $HERE/host/build.sh $STAGE/host-js $ARCH

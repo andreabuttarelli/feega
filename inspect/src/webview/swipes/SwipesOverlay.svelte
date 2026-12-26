@@ -23,7 +23,7 @@
 
 {#if ui.open && (count() > 0 || grown || choices.flow)}
   <div class="over" data-testid="swipes-overlay">
-    <div class="sheet" class:grown={grown || choices.flow} style:--room="{room}px">
+    <div class="sheet" class:grown={choices.flow} style:--room="{room}px">
       {#if choices.flow}
         <ChoiceDeck />
       {:else if grown}

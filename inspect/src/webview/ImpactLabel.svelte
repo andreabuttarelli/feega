@@ -27,10 +27,7 @@
       <span class="chip" title={view.hint}><Icon size={12} />{view.label}</span>
     {/if}
     {#if detachable && (blast || view.files.length)}
-      <span class="choice" role="group" aria-label="Where this edit lands">
-        <button type="button" class="link" data-testid="scope-element" disabled={Boolean(detachReason)} title={detachReason} onclick={ondetach}>This element only</button>
-        <button type="button" class="link" data-testid="scope-everywhere" aria-pressed="true" disabled>Everywhere</button>
-      </span>
+      <button type="button" class="detach" data-testid="scope-element" disabled={Boolean(detachReason)} title={detachReason} onclick={ondetach}>Detach this element</button>
     {:else if blast}
       <span class="warning" data-testid="blast-warning">Changes all {placesOf(blast.places)}</span>
     {/if}
@@ -101,35 +98,29 @@
     cursor: not-allowed;
   }
 
-  .choice {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
+  .detach {
+    padding: 3px 8px;
     border: 1px solid var(--ui-field-border);
     border-radius: 6px;
     background: var(--ui-input);
-  }
-
-  .choice .link {
-    padding: 2px 7px;
-    border-radius: 4px;
     color: var(--ui-text-2);
+    font: inherit;
     font-size: 11px;
     font-weight: 500;
     line-height: 16px;
-    transition: background-color 120ms ease, color 120ms ease;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   }
 
-  .choice .link:hover:not(:disabled) {
+  .detach:hover:not(:disabled) {
+    border-color: var(--ui-field-border-hover);
+    background: var(--sh-hover);
     color: var(--ui-text);
   }
 
-  .choice .link[aria-pressed='true'] {
-    background: var(--ui-thumb);
-    color: var(--ui-thumb-ink);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.28), inset 0 0.5px 0 rgb(255 255 255 / 0.14);
-    cursor: default;
+  .detach:disabled {
+    color: var(--ui-text-3);
+    cursor: not-allowed;
   }
 
   .warning {
