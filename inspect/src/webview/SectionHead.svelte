@@ -18,8 +18,8 @@
   .head {
     display: flex;
     align-items: center;
-    height: 32px;
-    padding: 0 8px 0 4px;
+    height: 30px;
+    padding: 0 8px 0 6px;
   }
 
   .title {
@@ -27,17 +27,23 @@
     flex: 1;
     align-items: center;
     gap: 4px;
-    height: 100%;
-    padding: 0;
+    height: 24px;
+    padding: 0 4px 0 2px;
     border: 0;
+    border-radius: var(--ui-radius-xs);
     background: none;
     box-shadow: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-xs);
+    font-size: 11px;
     font-weight: 600;
+    letter-spacing: 0.02em;
     text-align: left;
     cursor: pointer;
+  }
+
+  .title:hover {
+    background: color-mix(in srgb, var(--ui-input) 60%, transparent);
   }
 
   .chevron {

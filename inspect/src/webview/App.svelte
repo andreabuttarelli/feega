@@ -12,6 +12,11 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Clapperboard from '@lucide/svelte/icons/clapperboard';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Database from '@lucide/svelte/icons/database';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import TerminalIcon from '@lucide/svelte/icons/terminal';
   import SideToggle from './SideToggle.svelte';
@@ -7485,22 +7490,39 @@ import { canvasSurface } from './canvas-surface';
     <div class="what" data-testid="selection">
       {#if insideComponent}<span class="where" data-testid="component-inner-scope">Editing {insideComponent.file}. Every variant of {insideComponent.export || 'the component'} changes. Variant props stay as they are.</span>{/if}
       <Breadcrumb pick={picked} onselect={select} state={elementState} />
-      <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
-      <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · {#if selectedComponent}<button type="button" class="link" data-testid="compare-component" title="Compare this component with another version" onclick={compareSelected}>Compare component</button> · {/if}{#if picked.component && viewing === View.Page}<button type="button" class="link" data-testid="focus-component" title="Open this component alone (F)" onclick={() => enterFocus(focusOf(picked!))}>Focus</button> · {/if}<button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
-      {#if authored(picked.classes)}<code class="classes">{authored(picked.classes)}</code>{/if}
-    </div>
-    {#if !boardUp || boards.inside === null}<BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}
-    {#if classInfo}
-      <div class="scope editing" data-testid="class-editing">
-        <span class="editing-label">{editingLabel(classInfo)}</span>
-        <button type="button" class="on" data-action="class-stop" onclick={() => (classesState.targetKey = null)}>This element</button>
+      <div class="meta-row">
+        <div class="meta-source">
+          <button type="button" class="source-pill" title={picked.component ? `In ${picked.component.file.split('/').pop()} · Open ${picked.source.file.split('/').pop()}:${picked.source.line}` : `Open ${picked.source.file.split('/').pop()}:${picked.source.line}`} onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>
+            <FileText size={11} />
+            <span>{picked.source.file.split('/').pop()}:{picked.source.line}</span>
+          </button>
+          {#if authored(picked.classes)}<code class="classes" title={authored(picked.classes)}>{authored(picked.classes)}</code>{/if}
+        </div>
+        <div class="meta-actions" role="toolbar" aria-label="Element actions">
+          {#if selectedComponent}<button type="button" class="icon-act" data-testid="compare-component" aria-label="Compare component" title="Compare this component with another version" onclick={compareSelected}><Columns2 size={13} /></button>{/if}
+          {#if picked.component && viewing === View.Page}<button type="button" class="icon-act" data-testid="focus-component" aria-label="Focus" title="Open this component alone (F)" onclick={() => enterFocus(focusOf(picked!))}><Maximize2 size={13} /></button>{/if}
+          <button type="button" class="icon-act accent" data-testid="ask-agent" aria-label="Ask agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}><Sparkles size={13} /></button>
+          <button type="button" class="icon-act" data-testid="copy-for-agent" aria-label="Copy for agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}><Copy size={13} /></button>
+          <button type="button" class="icon-act" data-testid="add-to-content" aria-label="Add to CMS" title="Let the client edit this" onclick={addToContent}><Database size={13} /></button>
+          {#if mayComment}<button type="button" class="icon-act" data-testid="comment-start" aria-label="Comment" title="Comment on this element (C)" onclick={startComment}><MessageSquare size={13} /></button>{/if}
+        </div>
       </div>
-    {:else}
-    <div class="scope" role="radiogroup" aria-label="Edit scope" data-testid="scope">
-      <button type="button" class:on={scope === Scope.Element} onclick={() => (scope = Scope.Element)} title="Only this element (every instance of its component: {picked.instances})">This element{picked.instances > 1 ? ` ×${picked.instances}` : ''}</button>
-      <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
+      <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
     </div>
-    {/if}
+    <div class="edit-scope-bar">
+      {#if !boardUp || boards.inside === null}<BreakpointBar bare badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}
+      {#if classInfo}
+        <div class="scope editing" data-testid="class-editing">
+          <span class="editing-label">{editingLabel(classInfo)}</span>
+          <button type="button" class="on" data-action="class-stop" onclick={() => (classesState.targetKey = null)}>This element</button>
+        </div>
+      {:else}
+      <div class="scope" role="radiogroup" aria-label="Edit scope" data-testid="scope">
+        <button type="button" class:on={scope === Scope.Element} onclick={() => (scope = Scope.Element)} title="Only this element (every instance of its component: {picked.instances})">This element{picked.instances > 1 ? ` ×${picked.instances}` : ''}</button>
+        <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
+      </div>
+      {/if}
+    </div>
     {#if held && heldHere}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
     {#if styleLine}<p class="style-note" data-testid="style-note">{styleLine}</p>{/if}
     <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
@@ -9829,12 +9851,21 @@ import { canvasSurface } from './canvas-surface';
     padding: 0 4px;
   }
 
+  .edit-scope-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--ui-divider);
+  }
+
   .scope {
     display: flex;
+    flex: 1;
     gap: 2px;
-    height: 28px;
+    min-width: 0;
+    height: 26px;
     box-sizing: border-box;
-    margin: 8px 12px;
     padding: 2px;
     border-radius: var(--ui-radius-md);
     background: var(--ui-input);
@@ -10012,10 +10043,85 @@ import { canvasSurface } from './canvas-surface';
   .what {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: var(--ui-space-4);
+    gap: 6px;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--ui-divider);
     font-size: var(--ui-text-sm);
+  }
+
+  .meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .meta-source {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .source-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    height: 22px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .source-pill span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .source-pill:hover {
+    color: var(--ui-text);
+  }
+
+  .meta-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+  }
+
+  .icon-act {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .icon-act:hover {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .icon-act.accent {
+    color: var(--ui-accent);
+  }
+
+  .icon-act.accent:hover {
+    background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
   }
 
   .multi-actions {
@@ -10063,9 +10169,16 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .classes {
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-    word-break: break-word;
+    overflow: hidden;
+    max-width: 96px;
+    padding: 1px 5px;
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-input) 80%, transparent);
+    color: var(--ui-text-3);
+    font-size: 11px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .loading {

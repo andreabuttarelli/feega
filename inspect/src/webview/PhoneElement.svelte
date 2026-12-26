@@ -743,9 +743,9 @@
 
   .sheet.paneled {
     --sheet-top: 10%;
-    --sheet-pad-top: 14px;
-    --sheet-gap: 12px;
-    --sheet-pad-bottom: 14px;
+    --sheet-pad-top: 10px;
+    --sheet-gap: 8px;
+    --sheet-pad-bottom: 10px;
     position: absolute;
     inset: var(--sheet-top) 0 0;
     flex: none;

@@ -4,12 +4,12 @@
   import Check from '@lucide/svelte/icons/check';
   import { Select } from 'bits-ui';
 
-  type Props = { badge: string; theme?: string | null; items: { id: string; label: string }[]; choice: string; onchoose: (id: string) => void };
+  type Props = { badge: string; theme?: string | null; items: { id: string; label: string }[]; choice: string; onchoose: (id: string) => void; bare?: boolean };
 
-  let { badge, theme = null, items, choice, onchoose }: Props = $props();
+  let { badge, theme = null, items, choice, onchoose, bare = false }: Props = $props();
 </script>
 
-<div class="reach-row" data-row="breakpoint">
+<div class="reach-row" class:bare data-row="breakpoint">
   <Select.Root type="single" value={choice} onValueChange={(v) => v && onchoose(v)} items={items.map((i) => ({ value: i.id, label: i.label }))}>
     <Select.Trigger class="select reach" aria-label="Breakpoint" data-field="breakpoint" data-choice={choice}>
       <span class="badge" data-testid="breakpoint-badge">{badge}</span>
@@ -51,6 +51,18 @@
     font: inherit;
     font-size: var(--ui-text-sm);
     cursor: pointer;
+  }
+
+  .reach-row.bare {
+    flex: none;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .reach-row.bare :global(.select) {
+    height: 26px;
+    padding: 0 7px;
+    font-size: var(--ui-text-xs);
   }
 
   .badge {

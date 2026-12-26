@@ -661,7 +661,7 @@
   }
 
   .properties {
-    --label-w: 96px;
+    --label-w: 84px;
     font-size: var(--ui-text-sm);
   }
 
@@ -711,12 +711,12 @@
   }
 
   section {
-    padding: 0 0 8px;
-    border-bottom: 1px solid var(--ui-divider);
+    padding: 2px 0 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ui-divider) 80%, transparent);
   }
 
   section:has(:global(> .head [aria-expanded='false'])) {
-    padding: 4px 0;
+    padding: 2px 0;
   }
 
   .tag-note {
@@ -862,9 +862,9 @@
     display: grid;
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     align-items: center;
-    gap: 8px;
-    min-height: 28px;
-    padding: 4px 12px;
+    gap: 6px;
+    min-height: 26px;
+    padding: 3px 10px;
   }
 
   .properties :global(.label) {

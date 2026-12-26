@@ -44,8 +44,9 @@
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--ui-divider);
+    font-size: var(--ui-text-xs);
   }
 
   .current.forced {

@@ -46,15 +46,16 @@
 
 <style>
   .impact {
-    margin: 2px 0 0;
+    margin: 0;
     font-size: var(--ui-text-xs);
   }
 
   .line {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 2px 8px;
+    gap: 4px 8px;
     min-width: 0;
   }
 
@@ -102,7 +103,29 @@
 
   .choice {
     display: inline-flex;
-    gap: 8px;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+  }
+
+  .choice .link {
+    padding: 1px 6px;
+    border-radius: var(--ui-radius-xs);
+    color: var(--ui-text-2);
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .choice .link:hover:not(:disabled) {
+    color: var(--ui-text);
+  }
+
+  .choice .link[aria-pressed='true'] {
+    background: var(--ui-thumb);
+    color: var(--ui-thumb-ink);
+    cursor: default;
   }
 
   .warning {
