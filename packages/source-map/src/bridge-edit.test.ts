@@ -91,6 +91,28 @@ describe('text edited in place', () => {
     expect(h1.textContent).toBe('Title');
   });
 
+  it('a page that reloads hands over the text typed so far, once', () => {
+    const { win, send, replies, h1 } = bridged();
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    h1.textContent = 'Half typed';
+    win.dispatchEvent(new win.Event('pagehide'));
+    win.dispatchEvent(new win.Event('pagehide'));
+
+    expect(replies.filter((one) => one.type === 'feega:text:done')).toEqual([{ type: 'feega:text:done', source: SOURCE, text: 'Half typed', was: 'Title' }]);
+  });
+
+  it('an element replaced under the caret hands over the text typed so far', async () => {
+    const { send, replies, h1 } = bridged();
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    h1.textContent = 'Half typed';
+    h1.closest('section')!.remove();
+    await Promise.resolve();
+
+    expect(replies).toContainEqual({ type: 'feega:text:done', source: SOURCE, text: 'Half typed', was: 'Title' });
+  });
+
   it('in navigate mode nothing becomes editable', () => {
     const { send, h1 } = bridged();
     send({ type: 'feega:mode', mode: 'navigate' });

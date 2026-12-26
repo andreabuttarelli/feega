@@ -178,6 +178,15 @@ type Screen = { innerHeight: number; viewHeight: number; offsetTop: number };
 
 export const keyboardInset = ({ innerHeight, viewHeight, offsetTop }: Screen) => Math.max(0, innerHeight - viewHeight - offsetTop);
 
+export function closeKeyboard() {
+  const field = document.createElement('input');
+  field.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.append(field);
+  field.focus();
+  field.blur();
+  field.remove();
+}
+
 export const SECTION_TITLE: Partial<Record<Section, string>> = {
   [Section.Layout]: 'layout',
   [Section.Size]: 'size',

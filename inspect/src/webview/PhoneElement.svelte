@@ -30,7 +30,7 @@
   import type { PhoneAsking } from './preview-gate';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import type { Scales } from '@feega/live-edit/theme-scales';
-  import { Detent, Place, type Scope, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tileLabelOf, tilesOf } from './phone-element';
+  import { Detent, Place, type Scope, Tile, colourRowOf, closeKeyboard, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tileLabelOf, tilesOf } from './phone-element';
   import { colourTitle } from './fill-titles';
   import { trackBeside } from './beside';
 
@@ -85,6 +85,8 @@
   };
 
   const DONE_BAR_PX = 76;
+  const KEYBOARD_CLOSE_MS = 600;
+  const FIELDS = 'input, textarea, [contenteditable]';
   const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const;
 
   const rowOf = (name: string) => ROWS.find((row) => row.name === name)!;
@@ -135,6 +137,7 @@
       onlift(offsetTop + view.height - DONE_BAR_PX);
       window.scrollY > 0 && window.scrollTo(0, 0);
     };
+    const settle = () => view.height < window.innerHeight && !document.activeElement?.matches(FIELDS) && closeKeyboard();
     untrack(lift);
     view.addEventListener('resize', lift);
     view.addEventListener('scroll', lift);
@@ -142,6 +145,7 @@
     return () => {
       view.removeEventListener('resize', lift);
       view.removeEventListener('scroll', lift);
+      setTimeout(settle, KEYBOARD_CLOSE_MS);
     };
   });
 

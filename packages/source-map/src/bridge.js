@@ -620,6 +620,8 @@ function editText(win, target, request, reply, unsaved) {
   const release = () => {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
+    win.removeEventListener('pagehide', onBlur);
+    replaced.disconnect();
     element.removeAttribute('contenteditable');
     win.getSelection()?.removeAllRanges();
   };
@@ -655,9 +657,12 @@ function editText(win, target, request, reply, unsaved) {
     }
   };
   const onBlur = () => finish();
+  const replaced = new win.MutationObserver(() => element.isConnected || finish());
 
   element.addEventListener('keydown', onKey);
   element.addEventListener('blur', onBlur);
+  win.addEventListener('pagehide', onBlur);
+  replaced.observe(win.document, { childList: true, subtree: true });
 }
 
 function caretAtEnd(win, element) {
