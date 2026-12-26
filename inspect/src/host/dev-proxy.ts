@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer, request as httpRequest, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -22,7 +22,11 @@ import { heldPages } from './page-holds';
 export const BRIDGE_PATH = '/__feega/';
 
 const HOST = '127.0.0.1';
+const HTTP_OK = 200;
+const HTTP_NOT_MODIFIED = 304;
 const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const CACHE_REVALIDATE = 'no-cache';
 const HTML = /text\/html|application\/xhtml\+xml/;
 const BRIDGE_FILES = new Set<string>(bridgeFiles);
 const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
@@ -123,7 +127,8 @@ const LOOPBACK_PROBES = [
   { probe: 'localhost', browser: 'localhost' }
 ];
 
-type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null; closed: boolean; browsers: Map<string, string> };
+type BrowserWatch = { cookie: string; born: number };
+type ReturnGate = { path: string; next: string | null; hostname: string | null; before: string | null; closed: boolean; browsers: Map<string, BrowserWatch> };
 
 export const VARIANT_HEADER = 'x-feega-variant';
 
@@ -146,27 +151,46 @@ const bridgeFileOf = (url: string | undefined): string | null => {
   return BRIDGE_FILES.has(name) ? name : null;
 };
 
-type CachedAsset = { mtimeMs: number; body: Buffer };
+type CachedAsset = { mtimeMs: number; size: number; etag: string; body: Buffer };
 
 const bridgeCache = new Map<string, CachedAsset>();
 
-async function serveBridge(dir: string, name: string, res: ServerResponse) {
+const etagOf = (body: Buffer): string => `"${createHash('sha1').update(body).digest('hex')}"`;
+
+const matchesEtag = (header: string | string[] | undefined, etag: string): boolean => {
+  const value = Array.isArray(header) ? header.join(',') : header;
+  if (!value) {
+    return false;
+  }
+
+  return value.split(',').some((tag) => {
+    const trimmed = tag.trim();
+    return trimmed === etag || trimmed === `W/${etag}` || trimmed === '*';
+  });
+};
+
+async function serveBridge(dir: string, name: string, req: IncomingMessage, res: ServerResponse) {
   const filePath = join(dir, name);
   const info = await stat(filePath).catch(() => null);
   if (!info) {
-    res.writeHead(404, feegaHeaders(FeegaServer.Proxy)).end();
+    res.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Proxy)).end();
     return;
   }
-  const cached = bridgeCache.get(filePath);
-  const body = cached && cached.mtimeMs === info.mtimeMs ? cached.body : await readFile(filePath).catch(() => null);
-  if (!body) {
-    res.writeHead(404, feegaHeaders(FeegaServer.Proxy)).end();
+  let entry = bridgeCache.get(filePath);
+  if (!entry || entry.mtimeMs !== info.mtimeMs || entry.size !== info.size) {
+    const body = await readFile(filePath).catch(() => null);
+    if (!body) {
+      res.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Proxy)).end();
+      return;
+    }
+    entry = { mtimeMs: info.mtimeMs, size: info.size, etag: etagOf(body), body };
+    bridgeCache.set(filePath, entry);
+  }
+  if (matchesEtag(req.headers['if-none-match'], entry.etag)) {
+    res.writeHead(HTTP_NOT_MODIFIED, { etag: entry.etag, 'cache-control': CACHE_REVALIDATE, ...feegaHeaders(FeegaServer.Proxy) }).end();
     return;
   }
-  if (!cached || cached.mtimeMs !== info.mtimeMs) {
-    bridgeCache.set(filePath, { mtimeMs: info.mtimeMs, body });
-  }
-  res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
+  res.writeHead(HTTP_OK, { 'content-type': 'text/javascript', etag: entry.etag, 'cache-control': CACHE_REVALIDATE, ...feegaHeaders(FeegaServer.Proxy) }).end(entry.body);
 }
 
 const portOf = (target: URL) => Number(target.port) || (target.protocol === 'https:' ? HTTPS_PORT : HTTP_PORT);
@@ -446,15 +470,24 @@ function cookiesOf(header: string): CarriedCookie[] {
   return header.split(';').map((pair) => pair.trim()).filter((pair) => pair.includes('=')).map((pair) => ({ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), path: '/' }));
 }
 
+function pruneBrowsers(gate: ReturnGate, now = Date.now()) {
+  for (const [id, watch] of gate.browsers) {
+    if (now - watch.born > WATCH_FOR_MS) {
+      gate.browsers.delete(id);
+    }
+  }
+}
+
 function tookBrowserSession(carried: Carried[], gate: ReturnGate, page: string, header: string): boolean {
-  const before = gate.browsers.get(page);
-  if (before === undefined) {
+  pruneBrowsers(gate);
+  const watch = gate.browsers.get(page);
+  if (watch === undefined) {
     return false;
   }
 
-  const known = new Set(cookiesOf(before).map((cookie) => `${cookie.name}=${cookie.value}`));
+  const known = new Set(cookiesOf(watch.cookie).map((cookie) => `${cookie.name}=${cookie.value}`));
   const fresh = cookiesOf(header).filter((cookie) => !known.has(`${cookie.name}=${cookie.value}`));
-  gate.browsers.set(page, header);
+  gate.browsers.set(page, { cookie: header, born: watch.born });
   if (fresh.length === 0) {
     return false;
   }
@@ -500,6 +533,7 @@ button { font: inherit; font-weight: 600; padding: 14px 28px; border: 0; border-
 <script nonce="${nonce}">
 const { start, poll } = document.querySelector('main').dataset;
 document.getElementById('go').addEventListener('click', () => window.open(start, '_blank', 'noopener'));
+const until = Date.now() + ${WATCH_FOR_MS};
 const check = async () => {
   const res = await fetch(poll, { cache: 'no-store', credentials: 'include' }).catch(() => null);
   if (res && res.status === 200) {
@@ -507,7 +541,9 @@ const check = async () => {
     document.getElementById('title').textContent = 'All set';
     document.getElementById('lead').textContent = 'Feega has your sign-in. Close this tab once you are back in your app.';
   }
-  setTimeout(check, ${POLL_MS * 5});
+  if (Date.now() < until) {
+    setTimeout(check, ${POLL_MS * 5});
+  }
 };
 check();
 </script>
@@ -747,13 +783,14 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
     }
     const bridgeFile = bridgeFileOf(req.url);
     if (bridgeFile) {
-      serveBridge(bridgeDir, bridgeFile, res);
+      serveBridge(bridgeDir, bridgeFile, req, res);
       return;
     }
     const feegaPath = new URL(req.url ?? '/', 'http://base');
     if (feegaPath.pathname === BROWSER_PAGE_PATH) {
+      pruneBrowsers(gate);
       const id = randomUUID();
-      gate.browsers.set(id, req.headers.cookie ?? '');
+      gate.browsers.set(id, { cookie: req.headers.cookie ?? '', born: Date.now() });
       const nonce = randomBytes(NONCE_BYTES).toString('base64');
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': browserPolicy(nonce), 'referrer-policy': 'no-referrer', ...feegaHeaders(FeegaServer.Proxy) }).end(browserPage(feegaPath.searchParams.get('start') ?? '/', `${BROWSER_COOKIES_PATH}?page=${id}`, nonce));
       return;
@@ -799,5 +836,5 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   await listenOn(server, options.stable && originPorts ? await originPorts.portFor(options.stable) : null);
   const { port } = server.address() as { port: number };
   origins.preview = `http://${HOST}:${port}`;
-  return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => ((gate.closed = true), server.closeAllConnections(), server.close()) };
+  return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => ((gate.closed = true), gate.browsers.clear(), server.closeAllConnections(), server.close()) };
 }

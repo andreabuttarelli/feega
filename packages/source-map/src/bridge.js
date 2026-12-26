@@ -35,9 +35,6 @@ import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer, rememberFiles
 import { applyPageState } from './page-state.js';
 import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, statesOf } from './forced-state.js';
 
-const HEIGHT_POLL_MS = 500;
-const HEIGHT_POLL_COUNT = 120;
-
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
 const COOKIE_SECONDS = 31536000;
@@ -462,18 +459,45 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
   toParent({ type: READY, path: win.location.pathname + win.location.search, restored: scroll.restored, marks: true, lang: doc.documentElement.lang });
   if (!nested) {
-    let reported = 0;
-    let polls = 0;
-    const timer = win.setInterval(() => {
-      const documentHeight = pageHeight();
-      documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight, path: win.location.pathname });
-      reported = documentHeight;
-      ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
-    }, HEIGHT_POLL_MS);
+    watchHeight(win, pageHeight, toParent);
   }
   if (!nested) {
     whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight(), path: win.location.pathname }));
   }
+}
+
+function watchHeight(win, pageHeight, toParent) {
+  let reported = 0;
+  const report = () => {
+    const documentHeight = pageHeight();
+    if (documentHeight === reported) {
+      return;
+    }
+    reported = documentHeight;
+    toParent({ type: PAGE_HEIGHT, documentHeight, path: win.location.pathname });
+  };
+  const doc = win.document;
+  const observer = win.ResizeObserver ? new win.ResizeObserver(report) : null;
+  if (observer) {
+    if (doc.documentElement) {
+      observer.observe(doc.documentElement);
+    }
+    if (doc.body) {
+      observer.observe(doc.body);
+    }
+  }
+  const onLoad = () => {
+    if (observer && doc.body) {
+      observer.observe(doc.body);
+    }
+    report();
+  };
+  const stop = () => {
+    observer?.disconnect();
+  };
+  win.addEventListener('load', onLoad, { once: true });
+  win.addEventListener('pagehide', stop, { once: true });
+  win.addEventListener('unload', stop, { once: true });
 }
 
 function keepOnPage(e, mode, baseUrl, send) {

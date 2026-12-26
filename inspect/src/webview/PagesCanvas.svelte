@@ -352,6 +352,8 @@
   onDestroy(() => {
     retakeTimers.forEach(clearTimeout);
     clearTimeout(invalidTimer);
+    clearTimeout(snapTimer);
+    clearTimeout(saveTimer);
   });
 
   const wanted = (f: CanvasFrame) => f.target !== null && !cards.needsSignIn(f) && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
@@ -1584,6 +1586,9 @@
   const DRAG_SLOP_PX = 6;
   let reorder: Reorder | null = null;
   let dragSeq = 0;
+  let dragRaf = 0;
+  let dragInFlight = false;
+  let dragPending: Point | null = null;
   let dragStart: Point = { x: 0, y: 0 };
   let heldClick = false;
   let drop = $state<{ card: string; drop: Drop; onto: Pick } | null>(null);
@@ -1606,9 +1611,31 @@
     reorder = { frame, box, pick: first.pick, active: false };
     window.addEventListener('pointermove', dragElement);
     window.addEventListener('pointerup', dropElement, { once: true });
+    window.addEventListener('pointercancel', dropElement, { once: true });
   }
 
-  async function dragElement(e: PointerEvent) {
+  async function flushDrag() {
+    dragRaf = 0;
+    if (dragInFlight || !dragPending || !reorder) {
+      return;
+    }
+    const at = dragPending;
+    dragPending = null;
+    const seq = ++dragSeq;
+    dragInFlight = true;
+    const target = await bridge.at(reorder.frame.key, at);
+    dragInFlight = false;
+    if (seq === dragSeq && reorder) {
+      const onto = isElement(target) ? target : null;
+      const found = onto ? dropOf(reorder.pick, onto, at) : null;
+      drop = found && onto ? { card: reorder.frame.key, drop: found, onto } : null;
+    }
+    if (dragPending && reorder && !dragRaf) {
+      dragRaf = requestAnimationFrame(() => void flushDrag());
+    }
+  }
+
+  function dragElement(e: PointerEvent) {
     if (!reorder) {
       return;
     }
@@ -1617,18 +1644,19 @@
       return;
     }
     reorder.active = true;
-    const seq = ++dragSeq;
-    const target = await bridge.at(reorder.frame.key, at);
-    if (seq !== dragSeq || !reorder) {
-      return;
+    dragPending = at;
+    if (!dragRaf) {
+      dragRaf = requestAnimationFrame(() => void flushDrag());
     }
-    const onto = isElement(target) ? target : null;
-    const found = onto ? dropOf(reorder.pick, onto, at) : null;
-    drop = found && onto ? { card: reorder.frame.key, drop: found, onto } : null;
   }
 
   function dropElement() {
     window.removeEventListener('pointermove', dragElement);
+    window.removeEventListener('pointerup', dropElement);
+    window.removeEventListener('pointercancel', dropElement);
+    cancelAnimationFrame(dragRaf);
+    dragRaf = 0;
+    dragPending = null;
     dragSeq++;
     const done = reorder?.active ? drop : null;
     const dragged = reorder?.active ?? false;
@@ -1649,7 +1677,13 @@
   const dropCard = $derived(drop ? (cardFrames.find((f) => f.key === drop!.card) ?? null) : null);
   const dropBox = $derived(drop && dropCard ? worldRect(dropCard, { x: drop.drop.line.x, y: drop.drop.line.y, width: drop.drop.line.w, height: drop.drop.line.h }) : null);
 
-  onDestroy(() => (window.removeEventListener('pointermove', dragElement), window.removeEventListener('pointerup', dropElement)));
+  onDestroy(() => {
+    window.removeEventListener('pointermove', dragElement);
+    window.removeEventListener('pointerup', dropElement);
+    window.removeEventListener('pointercancel', dropElement);
+    cancelAnimationFrame(dragRaf);
+    cancelAnimationFrame(aimRaf);
+  });
 
   const TIDY_KEY = 'KeyT';
   const DELETE_CODES = ['Delete', 'Backspace'];

@@ -94,6 +94,33 @@ describe('the editor socket', () => {
     socket.close();
   });
 
+  it('serializes a broadcast once across multiple sockets and skips closed ones', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    const origin = server.url.slice(0, -1);
+    const first = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin });
+    const second = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin });
+    await Promise.all([new Promise((resolve) => first.once('open', resolve)), new Promise((resolve) => second.once('open', resolve))]);
+    const heardFirst: string[] = [];
+    const heardSecond: string[] = [];
+    first.on('message', (data) => heardFirst.push(String(data)));
+    second.on('message', (data) => heardSecond.push(String(data)));
+
+    const stringify = vi.spyOn(JSON, 'stringify');
+    server.transport.send({ kind: 'phase', text: 'ready' } as never);
+    expect(stringify).toHaveBeenCalledTimes(1);
+    stringify.mockRestore();
+
+    await vi.waitFor(() => {
+      expect(heardFirst).toEqual(['{"kind":"phase","text":"ready"}']);
+      expect(heardSecond).toEqual(['{"kind":"phase","text":"ready"}']);
+    });
+
+    first.close();
+    server.transport.send({ kind: 'phase', text: 'after-close' } as never);
+    await vi.waitFor(() => expect(heardSecond).toHaveLength(2));
+    second.close();
+  });
+
   it('keeps what a reconnected page hands over until the session is there to hear it', async () => {
     server = await editorServer('.', 0, SocketOrigin.Own);
     const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin: server.url.slice(0, -1) });

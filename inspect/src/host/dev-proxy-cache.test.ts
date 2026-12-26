@@ -44,3 +44,32 @@ describe('a page we rewrite is never kept by the browser across sessions', () =>
     expect(await reply.text()).toContain('/__feega/bridge.js');
   });
 });
+
+describe('bridge assets use ETag revalidation', () => {
+  it('returns 304 Not Modified when If-None-Match matches and 200 when the file changes', async () => {
+    const app: Server = createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(HTML));
+    await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
+    const dir = mkdtempSync(join(tmpdir(), 'bridge-etag-'));
+    const bridgePath = join(dir, 'bridge.js');
+    writeFileSync(bridgePath, 'export const v = 1;');
+    const proxy = await devProxy(`http://127.0.0.1:${(app.address() as { port: number }).port}`, dir);
+    closers.push(() => (proxy.close(), app.close()));
+
+    const first = await fetch(`${proxy.url}__feega/bridge.js`);
+    const etag = first.headers.get('etag');
+
+    expect(first.status).toBe(200);
+    expect(first.headers.get('cache-control')).toBe('no-cache');
+    expect(etag).toBeTruthy();
+
+    const revalidated = await fetch(`${proxy.url}__feega/bridge.js`, { headers: { 'if-none-match': etag! } });
+    expect(revalidated.status).toBe(304);
+    expect(await revalidated.text()).toBe('');
+
+    writeFileSync(bridgePath, 'export const v = 22;');
+    const updated = await fetch(`${proxy.url}__feega/bridge.js`, { headers: { 'if-none-match': etag! } });
+    expect(updated.status).toBe(200);
+    expect(updated.headers.get('etag')).not.toBe(etag);
+    expect(await updated.text()).toBe('export const v = 22;');
+  });
+});

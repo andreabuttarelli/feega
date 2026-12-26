@@ -12,6 +12,39 @@ import { textOf } from './project-text';
 
 const MAX_SITES = 300;
 const SAFETY_TTL_MS = 5 * 60_000;
+const SAVE_DEBOUNCE_MS = 500;
+const READ_CONCURRENCY = 32;
+
+const byFileOf = new WeakMap<ClassIndex, Map<string, ClassEntry[]>>();
+
+function indexByFile(index: ClassIndex): Map<string, ClassEntry[]> {
+  const byFile = new Map<string, ClassEntry[]>();
+  for (const entry of index.values()) {
+    const files = new Set(entry.uses.map((u) => u.file));
+    for (const file of files) {
+      let list = byFile.get(file);
+      if (!list) {
+        list = [];
+        byFile.set(file, list);
+      }
+      list.push(entry);
+    }
+  }
+
+  return byFile;
+}
+
+async function runBounded<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < items.length) {
+      const item = items[cursor++];
+      await work(item);
+    }
+  };
+  const count = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: count }, worker));
+}
 
 type Seen = { mtime: number; facts: FileFacts };
 
@@ -50,6 +83,19 @@ export function classIndex(root: string, { now = Date.now, watch, factsFile }: O
   let builtAt = 0;
   let reads = 0;
   let watching: { dispose: () => void } | null = null;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const scheduleSave = () => {
+    if (!factsFile) {
+      return;
+    }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = undefined;
+      void saveFacts(factsFile, seen);
+    }, SAVE_DEBOUNCE_MS);
+    saveTimer.unref?.();
+  };
 
   const invalidate = () => {
     built = null;
@@ -68,20 +114,23 @@ export function classIndex(root: string, { now = Date.now, watch, factsFile }: O
         seen.delete(name);
       }
     }
-    await Promise.all(
-      [...names].map(async (name) => {
-        const mtime = (await stat(join(root, name)).catch(() => null))?.mtimeMs ?? 0;
-        if (seen.get(name)?.mtime === mtime) {
-          return;
-        }
-        reads++;
-        const text = await textOf(join(root, name));
-        seen.set(name, { mtime, facts: factsOf(name, text) });
-      })
-    );
-    reads > readsBefore && factsFile && (await saveFacts(factsFile, seen));
+    await runBounded([...names], READ_CONCURRENCY, async (name) => {
+      const mtime = (await stat(join(root, name)).catch(() => null))?.mtimeMs ?? 0;
+      if (seen.get(name)?.mtime === mtime) {
+        return;
+      }
+      reads++;
+      const text = await textOf(join(root, name));
+      seen.set(name, { mtime, facts: factsOf(name, text) });
+    });
+    if (reads > readsBefore) {
+      scheduleSave();
+    }
 
-    return buildIndex(new Map([...seen].map(([name, { facts }]) => [name, facts])));
+    const index = buildIndex(new Map([...seen].map(([name, { facts }]) => [name, facts])));
+    byFileOf.set(index, indexByFile(index));
+
+    return index;
   }
 
   return {
@@ -102,6 +151,8 @@ export function classIndex(root: string, { now = Date.now, watch, factsFile }: O
     dispose: () => {
       watching?.dispose();
       watching = null;
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
     },
     reads: () => reads
   };
@@ -131,7 +182,8 @@ export async function classesAt(root: string, index: ClassIndex, at: string): Pr
   const uses = classUsesOf(live.file, tag);
   const own = uses.filter((u) => u.line === live.line && u.col === live.col);
   const element = own.map((u) => entryOf(index, u, live.file)).filter((e): e is ClassEntry => e !== undefined);
-  const inFile = [...index.values()].filter((e) => e.uses.some((u) => u.file === live.file));
+  const byFile = byFileOf.get(index);
+  const inFile = byFile ? (byFile.get(live.file) ?? []) : [...index.values()].filter((e) => e.uses.some((u) => u.file === live.file));
   return { at, element: [...new Set(element)].map(infoOf), inFile: inFile.map(infoOf), dynamic: own.some((u) => u.dynamic) };
 }
 

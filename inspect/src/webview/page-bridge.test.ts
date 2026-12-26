@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BRIDGE_READY, CAPTURED, EXTERNAL_LINK, FOCUSED, KEY, LINKS, MODE, OPEN_EXTERNAL, PREVIEW, PREVIEW_SETTLE, TEXT_CANCEL, TRACKED, TREE, TREE_PATCH, TREE_RESULT } from '../messages';
-import { CAPTURE_TIMEOUT_MS, pageBridge } from './page-bridge';
+import { CAPTURE_TIMEOUT_MS, INSPECT_TIMEOUT_MS, pageBridge } from './page-bridge';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -426,5 +426,37 @@ describe('external link clicks in Move mode', () => {
     expect(activeSent).toContainEqual({ type: MODE, mode: 'navigate' });
     expect(siblingSent).toContainEqual({ type: MODE, mode: 'navigate' });
     expect(lateSent).toContainEqual({ type: MODE, mode: 'navigate' });
+  });
+});
+
+describe('inspect timeout and dispose', () => {
+  const frameWith = (posted: unknown[]) => ({ src: `${ORIGIN}/`, contentWindow: { postMessage: (message: unknown) => posted.push(message) } }) as unknown as HTMLIFrameElement;
+
+  it('gives up with null when inspect never receives a reply', async () => {
+    vi.useFakeTimers();
+    pageWindow();
+    const bridge = pageBridge(() => frameWith([]), {} as never);
+
+    const pending = bridge.at(10, 20);
+    await vi.advanceTimersByTimeAsync(INSPECT_TIMEOUT_MS + 1);
+
+    expect(await pending).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('removes the message listener and settles pending requests on dispose', async () => {
+    const post = pageWindow();
+    const moved: string[] = [];
+    const bridge = pageBridge(() => frameWith([]), { moved: (path: string) => moved.push(path) } as never);
+
+    const pendingInspect = bridge.at(10, 20);
+    const pendingCapture = bridge.capture(null);
+    bridge.dispose();
+
+    post({ type: 'feega:location', path: '/after-dispose' });
+
+    expect(await pendingInspect).toBeNull();
+    expect(await pendingCapture).toBeNull();
+    expect(moved).toEqual([]);
   });
 });

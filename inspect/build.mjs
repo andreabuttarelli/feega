@@ -22,7 +22,7 @@ const batchedStyles = {
     plugin.onLoad({ filter: /modern-screenshot\/dist\/index\.mjs$/ }, async ({ path }) => ({ contents: batchStyles(await readFile(path, 'utf8')), loader: 'js' }));
   }
 };
-const BUNDLED_BRIDGE_FILES = ['capture-lib.js'];
+const BUNDLED_BRIDGE_FILES = ['bridge.js', 'capture-lib.js'];
 
 const WATCH = process.argv.includes('--watch');
 
@@ -74,6 +74,7 @@ await esbuild({
   banner: { js: "import { createRequire as bundledRequire } from 'node:module'; const require = bundledRequire(import.meta.url);" }
 });
 await Promise.all(BRIDGE_FILES.filter((f) => !BUNDLED_BRIDGE_FILES.includes(f)).map((f) => cp(`${SOURCE_MAP}${f}`, `${LAUNCHER}${f}`)));
+await esbuild({ entryPoints: [`${SOURCE_MAP}bridge.js`], outfile: `${LAUNCHER}bridge.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true, external: ['./capture-lib.js'] });
 await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `${LAUNCHER}capture-lib.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true, plugins: [batchedStyles] });
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
 await esbuild({ entryPoints: [here('../packages/carry-on/src/worker-main.ts')], outfile: `${LAUNCHER}carry-worker.mjs`, bundle: true, minify: true, platform: 'node', format: 'esm', target: 'node20' });

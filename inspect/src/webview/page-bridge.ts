@@ -22,6 +22,7 @@ export type MountStatus = { status: 'ready' | 'error'; reason?: string; controls
 type Inspected = { source: Source; component: Source | null; html: string; rect: Pick['rect']; styles: Record<string, string>; inherited?: Record<string, string>; classes: string; rem: number; viewport: number; ownText: boolean; inlineText: boolean; elements: number; name: string; parentWidth: number; instances: number; instanceIndex: number; usage: Pick['usage']; classCount: number; ancestors: Pick['ancestors']; inner?: string; rendered?: string; page?: Pick['page']; attributes?: Pick['attributes']; states?: string[] };
 
 export const CAPTURE_TIMEOUT_MS = 10000;
+export const INSPECT_TIMEOUT_MS = 10000;
 
 const TAG = /^<([a-zA-Z][\w-]*)/;
 const SOURCE_ATTR = 'data-feega-src';
@@ -103,7 +104,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   };
   const remembered = new Map<string, Record<string, unknown>>();
 
-  window.addEventListener('message', (event) => {
+  const onMessage = (event: MessageEvent) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
       return;
     }
@@ -242,7 +243,9 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     lang = event.data.lang ?? lang;
     waiting.get(event.data.id)?.(pickOf(event.data.result));
     waiting.delete(event.data.id);
-  });
+  };
+
+  window.addEventListener('message', onMessage);
 
   function deliver(target: HTMLIFrameElement | null, message: Record<string, unknown>) {
     const heard = target?.contentWindow ? originsOf.get(target.contentWindow) : undefined;
@@ -266,14 +269,17 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
 
   function inspect(query: { x: number; y: number } | { selector: string; index?: number } | { from: string; move: Move }): Promise<Pick | null> {
     const id = ++next;
+
     return new Promise((resolve) => {
-      waiting.set(id, resolve);
+      const timer = setTimeout(() => (waiting.delete(id), resolve(null)), INSPECT_TIMEOUT_MS);
+      waiting.set(id, (pick) => (clearTimeout(timer), resolve(pick)));
       send({ type: INSPECT, id, ...query });
     });
   }
 
   function capture(source: Source | null, index = 0, shape: { selector?: string; fit?: { width: number; height: number }; limit?: number } = {}): Promise<string | null> {
     const id = ++next;
+
     return new Promise((resolve) => {
       const timer = setTimeout(() => (drawing.delete(id), resolve(null)), CAPTURE_TIMEOUT_MS);
       drawing.set(id, (png) => (clearTimeout(timer), resolve(png)));
@@ -281,8 +287,17 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
     });
   }
 
+  function dispose() {
+    window.removeEventListener('message', onMessage);
+    waiting.forEach((resolve) => resolve(null));
+    waiting.clear();
+    drawing.forEach((resolve) => resolve(null));
+    drawing.clear();
+  }
+
   return {
     capture,
+    dispose,
     appearance: () => [...remembered.values()],
     adopt: (target: HTMLIFrameElement) => {
       const where = new URL(target.dataset.url ?? target.src);

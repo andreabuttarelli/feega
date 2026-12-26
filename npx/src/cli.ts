@@ -93,7 +93,7 @@ import { hostname } from 'node:os';
 import { resolveNoApp, type Opened } from './no-app';
 import { Terminal, askApp as askAppIn, askScript as askScriptIn } from './prompts';
 import { NO_PROJECT_TIP, NoProject, dashboardLine, homeLine, isHome, noProjectRoute } from './no-project-route';
-import { Entry, Outcome as Entered, detectedOf, entryOutcome } from './project-choice';
+import { Entry, Outcome as Entered, Route, detectedOf, entryOutcome, routeOf } from './project-choice';
 import { pickLine } from './menu';
 import { homeLanding, type EditResult } from '../../inspect/src/host/home/landing';
 import { desktopSettingsPath } from '../../inspect/src/host/home/recents';
@@ -193,13 +193,19 @@ async function openable(dir: string): Promise<Opened> {
 type EditorArgs = Extract<Args, { run: Run.Editor }>;
 
 async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | NoProject.Home | NoProject.Dashboard | null> {
-  const detected = existsSync(dir) ? await detectedOf(dir, await appsAt(dir, dir, diskTree), readManifest) : [];
-  const entered = await entryOutcome({ entry: entry ?? Entry.Ask, interactive: interactive(), detected, pick: pickLine });
-  if (entered.outcome === Entered.Dashboard) {
+  const route = routeOf({ entry: entry ?? Entry.Ask, interactive: interactive() });
+  if (route === Route.Dashboard) {
     return NoProject.Dashboard;
   }
-  if (entered.outcome === Entered.Project) {
-    return entered.app;
+  if (route === Route.Ask) {
+    const detected = existsSync(dir) ? await detectedOf(dir, await appsAt(dir, dir, diskTree), readManifest) : [];
+    const entered = await entryOutcome({ entry: entry ?? Entry.Ask, interactive: true, detected, pick: pickLine });
+    if (entered.outcome === Entered.Dashboard) {
+      return NoProject.Dashboard;
+    }
+    if (entered.outcome === Entered.Project) {
+      return entered.app;
+    }
   }
 
   const seen = await look(dir);
@@ -396,17 +402,20 @@ async function main(): Promise<number> {
   if (process.env[RELAUNCHED_ENV]) {
     writeFileSync(process.env[RELAUNCHED_ENV], '');
   }
-  const relaunched = await updated();
-  rmSync(relaunchReadyFile, { force: true });
-  if (relaunched !== null) {
-    return relaunched;
+  const hosted = Boolean(process.env[STOP_ON_STDIN_END]);
+  if (!hosted) {
+    const relaunched = await updated();
+    rmSync(relaunchReadyFile, { force: true });
+    if (relaunched !== null) {
+      return relaunched;
+    }
   }
   const args = argsOf(process.argv.slice(2), process.cwd());
   const commandStore = fileCommandStore();
-  const command = commandOf(commandStore.read(), onPath(process.env.PATH));
-  const offerCommand = () => offerGlobal({ interactive: interactive(), store: commandStore, ask: askLine, install: installGlobal, say });
+  const command = () => commandOf(commandStore.read(), onPath(process.env.PATH));
+  const offerCommand = () => (hosted ? Promise.resolve() : offerGlobal({ interactive: interactive(), store: commandStore, ask: askLine, install: installGlobal, say }));
   if (args.run === Run.Help) {
-    say(usageOf(command));
+    say(usageOf(command()));
     return 0;
   }
   if (args.run === Run.Version) {
@@ -448,7 +457,7 @@ async function main(): Promise<number> {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);
   }
   if (args.run === Run.Error) {
-    say(`feega: ${args.reason}\n\n${usageOf(command)}`);
+    say(`feega: ${args.reason}\n\n${usageOf(command())}`);
     return 1;
   }
   if (args.run === Run.Host) {
@@ -492,13 +501,14 @@ async function main(): Promise<number> {
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
     const platform = { ...host, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message) }) };
-    await killOrphans(memoOf(platform));
+    const orphans = killOrphans(memoOf(platform));
     const editing = inspectSession(platform, root, sandboxed ? startAppOf(process.env) : null);
     session = editing;
 
     say(`feega: editing ${root}`);
     say(upLine(editor.url));
     const siteOf = async () => {
+      await orphans;
       say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
       const result = await (args.url ? editing.attachUrl(args.url) : editing.start());
       if ('refused' in result && !result.attachRefused) {
@@ -519,10 +529,13 @@ async function main(): Promise<number> {
       return false;
     }
     say(readyLine(editor.url));
-    if (await noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env })) {
+    const [shouldNotice, tip] = await Promise.all([
+      noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env }),
+      terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI })
+    ]);
+    if (shouldNotice) {
       say(TERMINAL_NOTICE);
     }
-    const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
     if (tip) {
       say(tip);
     }
