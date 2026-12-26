@@ -45,7 +45,7 @@ fn build_native_pages() {
 
 fn main() {
     build_native_pages();
-    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary"]);
+    let commands = tauri_build::AppManifest::new().commands(&["desk_state", "desk_act", "desk_summary", "home_call"]);
     let alerts = tauri_build::InlinedPlugin::new().commands(&["show", "clear", "report"]);
     let panes = tauri_build::InlinedPlugin::new().commands(&["tell"]);
     let attributes = tauri_build::Attributes::new().app_manifest(commands).plugin("alerts", alerts).plugin("panes", panes);

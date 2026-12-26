@@ -33,8 +33,7 @@ export type SystemOrder =
   | { do: 'open-pane'; pane: Pane }
   | { do: 'menu'; cloud: boolean }
   | { do: 'reveal'; label: string }
-  | { do: 'open-chat'; label: string; chat: string }
-  | { do: 'quit' };
+  | { do: 'open-chat'; label: string; chat: string };
 
 export type SystemHeard =
   | { say: 'focus'; focused: boolean }
@@ -56,6 +55,7 @@ export type SystemPorts = {
   send: (order: SystemOrder) => void;
   open: (dir: string) => void;
   switchTo: (label: string) => void;
+  quit: () => void;
   projects: () => { label: string; dir: string }[];
   current: () => string | null;
   now: () => number;
@@ -63,7 +63,7 @@ export type SystemPorts = {
 
 const portOf = (port: number) => (port === AUTO_PORT ? AUTO_PORT : Math.min(PORT_MAX, Math.max(PORT_MIN, port || PORT_CUSTOM)));
 
-export function systemService({ data, store, send, open, switchTo, projects, current, now }: SystemPorts) {
+export function systemService({ data, store, send, open, switchTo, quit, projects, current, now }: SystemPorts) {
   const editor = editorSettings(editorSettingsPath(data));
   const clicks = new Map<string, () => void>();
   const rows = new Map<string, Item>();
@@ -184,7 +184,7 @@ export function systemService({ data, store, send, open, switchTo, projects, cur
     [Act.PauseDay]: () => pauseAll('tomorrow'),
     [Act.Resume]: () => pauseAll('resume'),
     [Act.Settings]: () => send({ do: 'open-pane', pane: Pane.Wake }),
-    [Act.Quit]: () => send({ do: 'quit' })
+    [Act.Quit]: () => quit()
   };
 
   const HEARD: { [Say in SystemHeard['say']]: (heard: Extract<SystemHeard, { say: Say }>) => unknown } = {

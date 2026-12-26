@@ -1,4 +1,5 @@
 import { ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
+import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
 import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
 import { projectIcon } from './project-icon';
 import { TabStatus, UpdateState, type ShellState } from './types';
@@ -48,4 +49,17 @@ export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, pl
   fullScreen: state.fullScreen,
   platform,
   updateReady: state.update.state === UpdateState.Ready
+});
+
+export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
+
+export const homeView = (now: Homed): HomeView => ({
+  recents: now.recents.map(({ dir, name, at, exists }) => ({ dir, name, at, exists })),
+  open: now.tabs.map(({ id, name }) => ({ key: id, name })),
+  cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name })),
+  email: now.email,
+  documents: now.documents,
+  agent: now.agent,
+  agents: now.agents,
+  moreAgents: now.moreAgents
 });

@@ -1,4 +1,5 @@
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{class, msg_send, sel};
@@ -26,6 +27,8 @@ const WAKE: &str = "menu:wake";
 const CLOUD: &str = "menu:cloud";
 const DELETE: &str = "menu:delete";
 const UPDATES: &str = "menu:updates";
+const QUIT: &str = "menu:quit";
+const QUIT_ANYWAY: Duration = Duration::from_secs(2);
 
 static CLOUD_ITEM: OnceLock<CheckMenuItem<Wry>> = OnceLock::new();
 
@@ -88,8 +91,18 @@ fn choose(app: &AppHandle, id: &str) {
         }
         DELETE => send(sel!(delete:)),
         UPDATES => update::check_now(app),
+        QUIT => quit(app),
         _ => {}
     }
+}
+
+fn quit(app: &AppHandle) {
+    app.state::<Desk>().tell(json!({ "say": "quit" }));
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(QUIT_ANYWAY);
+        app.exit(0);
+    });
 }
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -112,7 +125,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::show_all(app, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, Some("Quit Feega"))?,
+            &MenuItem::with_id(app, QUIT, "Quit Feega", true, Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     let edit = Submenu::with_items(
