@@ -64,7 +64,7 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 - **Tabs per folder.** Add a folder with the plus button. Each folder gets its own tab with its own dev server and editor.
 - **Monorepos.** If a folder holds several apps, the tab asks which one to open.
 - **Sign in.** Sign in from the account chip to use your Feega account, or continue without one.
-- **Updates.** When a new version is downloaded, a panel says "Feega <version> is ready". Press **restart now**, or **later** to hide it until the next launch. The "update ready · restart" button stays in the tab bar. With automatic updates off, the panel offers **update** instead. If an update fails, a small row offers **retry**.
+- **Updates.** When a new version is downloaded, a panel says "Feega <version> is ready". Press **restart now**, or **later** to hide it until the next launch. The "update ready, restart" button stays at the top of the chat, or next to publish when the canvas is widened. With automatic updates off, the panel offers **update** instead. If an update fails, a small row offers **retry**.
 - **Settings.** Open them with Cmd+, or from **Settings** in the Feega menu:
 
 | Setting | Meaning |
