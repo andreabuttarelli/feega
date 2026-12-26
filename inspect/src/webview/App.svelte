@@ -796,7 +796,8 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.Edit, ask: { ...handoff(picked), at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, instance: picked.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
   }
 
-  const finishText = () => (pageFrame() ?? liveFrame)?.blur();
+  const TEXT_END_MS = 400;
+  const finishText = () => ((pageFrame() ?? liveFrame)?.blur(), setTimeout(() => (editing = false), TEXT_END_MS));
 
   function askFromSheet(text: string) {
     void askAgentAboutSelection(text);
