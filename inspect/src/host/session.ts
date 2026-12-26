@@ -739,9 +739,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat || bootLayout() === LayoutChoice.Chat;
   const titlesOfTurns = turnTitles();
   const recentWords: string[] = [];
-  if (!platform.ai?.adapters) {
-    void primeOwnClis();
-  }
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     gateway: async () => {
@@ -814,6 +811,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await postHistory();
     }
   });
+  const prepareAgents = () => {
+    if (platform.adapterDir) {
+      void ai.prepare();
+    }
+  };
+  void (platform.ai?.adapters ? Promise.resolve() : primeOwnClis()).then(prepareAgents);
   detached && void ai.reattach();
   const chatImport = importHost({ home: () => userHome, cwd: () => root, installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id), start: ai.importChat, post: (message) => post(message) });
   const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, taintAsks: () => CAUTION[currentPolicy()].taintAsks.includes(ActionClass.Memory), changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
@@ -3259,7 +3262,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Tags]: (m) => void (tagsGuessed = m.guessed),
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
-    [ToHost.AiList]: () => (ai.list(), runsNow?.show()),
+    [ToHost.AiList]: () => (ai.list(), prepareAgents(), runsNow?.show()),
     [ToHost.AiWake]: () => ai.wake(),
     [ToHost.ImportList]: () => void chatImport.list(),
     [ToHost.ImportSession]: (m) => void chatImport.session(m),

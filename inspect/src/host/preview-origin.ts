@@ -1,6 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { dirname } from 'node:path';
+import { writeAtomic } from './settings-safe/atomic-write';
 
 export const PREVIEW_ORIGIN_FIRST = 24_100;
 export const PREVIEW_ORIGIN_COUNT = 500;
@@ -38,11 +38,7 @@ export const fileOrigins = (path: string): OriginBook => ({
 
     return parsed !== null && typeof parsed === 'object' ? parsed : {};
   },
-  write: async (ports) => {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(`${path}.tmp`, JSON.stringify(ports, null, 2));
-    await rename(`${path}.tmp`, path);
-  }
+  write: (ports) => writeAtomic(path, JSON.stringify(ports, null, 2))
 });
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

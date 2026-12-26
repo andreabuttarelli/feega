@@ -24,8 +24,9 @@
   const MARK_OF = { [StepStatus.Passed]: FlowMark.Passed, [StepStatus.Broken]: FlowMark.Broken, [StepStatus.NotRun]: FlowMark.None };
 
   const markOfRow = (slug: string): FlowMark => rows.find((row) => row.slug === slug)?.mark ?? branches.find((branch) => branch.slug === slug)?.mark ?? FlowMark.None;
-  const markOfCard = (card: RecordedCard): FlowMark => (markOfRow(card.flow) === FlowMark.Recheck ? FlowMark.Recheck : MARK_OF[card.status]);
-  const wordOf = (card: RecordedCard): string => (markOfRow(card.flow) === FlowMark.Recheck ? MARK_LABELS[FlowMark.Recheck] : WORDS[card.status]);
+  const unsure = (card: RecordedCard) => markOfRow(card.flow) === FlowMark.Recheck || (card.lost && card.status !== StepStatus.Broken);
+  const markOfCard = (card: RecordedCard): FlowMark => (unsure(card) ? FlowMark.Recheck : MARK_OF[card.status]);
+  const wordOf = (card: RecordedCard): string => (unsure(card) ? MARK_LABELS[FlowMark.Recheck] : WORDS[card.status]);
   const fixPrompt = (card: RecordedCard) => `Fix the flow "${flowNameOf(card.flow)}": step ${card.step} "${card.label}" is broken: ${card.reason}`;
 </script>
 

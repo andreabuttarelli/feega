@@ -44,6 +44,7 @@ export enum DropPage {
 export type DeskSummary = { working: boolean; waiting: number };
 
 export type DeskBridge = {
+  shell?: 'tauri';
   foldersOnly?: true;
   state: () => Promise<DeskState>;
   onState: (handle: (state: DeskState) => void) => void;

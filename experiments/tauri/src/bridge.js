@@ -11,6 +11,7 @@
   const on = (event) => (handle) => void listen(`home:${event}`, handle);
   const shell = (window.feegaDesktop = Object.assign(window.feegaDesktop ?? {}, {
     desk: {
+      shell: 'tauri',
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
       act: (act, key = '') => void invoke('desk_act', { act, key }),

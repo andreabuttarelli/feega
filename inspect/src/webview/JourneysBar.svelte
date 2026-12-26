@@ -4,6 +4,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { FlowAudience } from '../host/flow-record';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
+  import PanelMenu from './PanelMenu.svelte';
   import { deviceChoice, deviceOfFlow } from './flow-devices.svelte';
   import { flowList } from './flow-list-state.svelte';
   import { audienceOf, attentionOf } from './journeys';
@@ -18,6 +19,10 @@
   const audience = $derived(shownAudience());
   const devices = $derived(new Set(journeys.flows.filter((one) => audienceOf(one) === FlowAudience.Human).map(deviceOfFlow)).size);
   const find = () => (audience === FlowAudience.Agent ? flowList.agents() : flowList.find());
+  const more = $derived([
+    { id: 'journeys-find', label: audience === FlowAudience.Agent ? 'Find agent flows' : 'Find my flows', run: find },
+    ...(flowList.missing > 0 ? [{ id: 'journeys-fill', label: `Take missing pictures (${flowList.missing})`, run: () => flowList.fill() }] : [])
+  ]);
 </script>
 
 <div class="group" role="group" aria-label="Audience">
@@ -27,8 +32,7 @@
 </div>
 {#if audience === FlowAudience.Human && devices > 1}<span class="devices"><FlowsDeviceSwitch mode={shownMode()} onmode={(next) => (deviceChoice.chosen = next)} /></span>{/if}
 <button type="button" class="pill solid" data-testid="journeys-record" title="Record a flow: use the page, Feega draws each step" onclick={() => flowList.record()}>Record a flow</button>
-<button type="button" class="pill" data-testid="journeys-find" onclick={find}>{audience === FlowAudience.Agent ? 'Find agent flows' : 'Find my flows'}</button>
-{#if flowList.missing > 0}<button type="button" class="pill" data-testid="journeys-fill" title="Open each flow's pages and take the pictures it lacks. Nothing is written in your project." onclick={() => flowList.fill()}>Take missing pictures ({flowList.missing})</button>{/if}
+<PanelMenu rows={more} label="More flow actions" />
 <label class="search"><Search size={13} /><input type="search" placeholder="Search pages and journeys" data-testid="journeys-search" bind:value={journeyPick.query} /></label>
 {#if attention.broken.length > 0 || attention.findings > 0}
   <div class="attention" data-testid="journeys-attention">
@@ -98,7 +102,6 @@
 
   .attention {
     display: flex;
-    flex-basis: 100%;
     align-items: center;
     gap: 8px;
     color: var(--ui-text);
