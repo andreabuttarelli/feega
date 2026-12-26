@@ -109,7 +109,29 @@
     },
     "android": {
       "package": "app.feega.mobile",
-      "versionCode": 1
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#181818"
+      },
+      "intentFilters": [
+        {
+          "autoVerify": true,
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "https",
+              "host": "oh.feega.app"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "androidStatusBar": {
+      "backgroundColor": "#181818",
+      "barStyle": "light-content"
     },
     "web": {
       "bundler": "metro",
@@ -144,7 +166,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#181818"
         }
-      ]
+      ],
+      "./plugins/android-cleartext"
     ],
     "experiments": {
       "typedRoutes": false
