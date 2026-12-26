@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
@@ -292,10 +292,13 @@ describe('the home screen', () => {
     const desk = service({ home });
     await opened(desk, shop);
     const { label } = last(Order.Navigate) as { label: string };
+    const arrivals = () => orders.filter((order) => order.do === Order.Push && order.event === 'arrival');
+    desk.hear({ say: 'loaded', label });
+    await vi.waitFor(() => expect(arrivals()).toHaveLength(1), { timeout: 5000 });
     desk.hear({ say: 'loaded', label });
     await settled();
 
-    expect(orders.filter((order) => order.do === Order.Push && order.event === 'arrival')).toEqual([expect.objectContaining({ label })]);
+    expect(arrivals()).toEqual([expect.objectContaining({ label })]);
   });
 
   it('stays, and says why, when the folder has no web app', async () => {

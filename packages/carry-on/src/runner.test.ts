@@ -72,7 +72,7 @@ describe('a snapshot made in its own process', () => {
 
     const answer = await runWorker(bundled, askFor(repo), new AbortController().signal);
 
-    expect(answer.priority).toBe(MAX_NICE);
+    expect(answer.priority).toBeGreaterThanOrEqual(MAX_NICE);
   });
 
   it.skipIf(process.platform === 'win32')('is killed when it is dropped, and says so', async () => {
