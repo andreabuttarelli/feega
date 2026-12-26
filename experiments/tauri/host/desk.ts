@@ -63,6 +63,7 @@ export type Heard =
   | { say: 'crashed'; label: string }
   | { say: 'stuck'; label: string }
   | { say: 'update'; ready: boolean }
+  | { say: 'fullscreen'; label: string; on: boolean }
   | { say: 'quit' }
   | ({ say: 'summary'; label: string } & DeskSummary);
 
@@ -109,6 +110,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
   let quitting = false;
   let asksProduct = false;
   let update = UpdateState.Idle;
+  const filled = new Set<string>();
   const starting = new Set<Promise<void>>();
 
   const seated = () => (spare ? [...projects, spare] : projects);
@@ -130,7 +132,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: [], view: '' }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
     for (const project of seated().filter((one) => one.windowed)) {
-      const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } }, summaries, platform);
+      const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: filled.has(project.label), update: { state: update, version: '', message: '' } }, summaries, platform);
       send({ do: Order.State, label: project.label, state: { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn } });
     }
     home?.changed();
@@ -445,6 +447,10 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     open: ({ dir }) => open(dir),
     update: ({ ready }) => {
       update = ready ? UpdateState.Ready : UpdateState.Idle;
+      tell();
+    },
+    fullscreen: ({ label, on }) => {
+      on ? filled.add(label) : filled.delete(label);
       tell();
     },
     act: ({ act, key }) => ACTS[act]?.(key),

@@ -230,6 +230,18 @@ describe('the desk', () => {
     expect(orders.map((order) => order.do)).toEqual(expect.arrayContaining([Order.Install, Order.Check]));
   });
 
+  it('tells the editor whether its window is full screen', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'fullscreen', label: 'project-1', on: true });
+
+    expect(last(Order.State)).toMatchObject({ state: { fullScreen: true } });
+
+    desk.hear({ say: 'fullscreen', label: 'project-1', on: false });
+
+    expect(last(Order.State)).toMatchObject({ state: { fullScreen: false } });
+  });
+
   it('ignores a message it does not know and keeps serving', () => {
     const desk = service();
 
