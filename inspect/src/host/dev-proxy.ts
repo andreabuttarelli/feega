@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, request as httpRequest, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect } from 'node:net';
@@ -146,11 +146,25 @@ const bridgeFileOf = (url: string | undefined): string | null => {
   return BRIDGE_FILES.has(name) ? name : null;
 };
 
+type CachedAsset = { mtimeMs: number; body: Buffer };
+
+const bridgeCache = new Map<string, CachedAsset>();
+
 async function serveBridge(dir: string, name: string, res: ServerResponse) {
-  const body = await readFile(join(dir, name)).catch(() => null);
+  const filePath = join(dir, name);
+  const info = await stat(filePath).catch(() => null);
+  if (!info) {
+    res.writeHead(404, feegaHeaders(FeegaServer.Proxy)).end();
+    return;
+  }
+  const cached = bridgeCache.get(filePath);
+  const body = cached && cached.mtimeMs === info.mtimeMs ? cached.body : await readFile(filePath).catch(() => null);
   if (!body) {
     res.writeHead(404, feegaHeaders(FeegaServer.Proxy)).end();
     return;
+  }
+  if (!cached || cached.mtimeMs !== info.mtimeMs) {
+    bridgeCache.set(filePath, { mtimeMs: info.mtimeMs, body });
   }
   res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
 }
@@ -696,13 +710,24 @@ async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHea
 }
 
 const LINK_ATTRIBUTES = ['action', 'formaction', 'href'];
+const LINK_ATTR_GROUP = LINK_ATTRIBUTES.join('|');
+const LOOPBACK_HOSTS = ['localhost', '127\\.0\\.0\\.1', '\\[::1\\]'].join('|');
+const LINK_PATTERNS = new Map<string, RegExp>();
+
+function linkPattern(port: string): RegExp {
+  const known = LINK_PATTERNS.get(port);
+  if (known) {
+    return known;
+  }
+  const pattern = new RegExp(`\\b(${LINK_ATTR_GROUP})=(["'])https?://(?:${LOOPBACK_HOSTS}):${port}(?=[/"'?#])`, 'g');
+  LINK_PATTERNS.set(port, pattern);
+  return pattern;
+}
 
 function linksInPreview(page: string, origins: Origins): string {
   const port = origins.app.port || (origins.app.protocol === 'https:' ? '443' : '80');
-  const hosts = ['localhost', '127\\.0\\.0\\.1', '\\[::1\\]'].join('|');
-  const app = new RegExp(`\\b(${LINK_ATTRIBUTES.join('|')})=(["'])https?://(?:${hosts}):${port}(?=[/"'?#])`, 'g');
 
-  return page.replace(app, (_match, attribute: string, quote: string) => `${attribute}=${quote}${origins.preview}`);
+  return page.replace(linkPattern(port), (_match, attribute: string, quote: string) => `${attribute}=${quote}${origins.preview}`);
 }
 
 const unstamped: Stamp = async (html) => html;

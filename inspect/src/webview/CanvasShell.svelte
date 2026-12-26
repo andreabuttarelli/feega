@@ -131,6 +131,8 @@
   const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
   let root = $state<HTMLElement | null>(null);
+  let rootRect: DOMRect | null = null;
+  const readRootRect = () => (rootRect = root ? root.getBoundingClientRect() : null);
   let viewport = $state({ w: 0, h: 0 });
   let view = $state.raw<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
   let touched = $state(untrack(() => startView) !== null);
@@ -890,13 +892,23 @@
     onpaint(key, frameEls[key]!, event.data.geometry);
   }
 
+  $effect(() => {
+    void root;
+    void viewport.w;
+    void viewport.h;
+    void camera.docks;
+    rootRect = null;
+  });
+
   onMount(() => {
+    window.addEventListener('resize', readRootRect);
     window.addEventListener('message', onpainted);
     window.addEventListener('message', onpageheight);
     window.addEventListener('message', onsteered);
     window.addEventListener('message', oninput);
 
     return () => {
+      window.removeEventListener('resize', readRootRect);
       window.removeEventListener('message', onpainted);
       window.removeEventListener('message', onpageheight);
       window.removeEventListener('message', onsteered);
@@ -940,7 +952,7 @@
   }
 
   const pointOf = (e: { clientX: number; clientY: number }): Point => {
-    const box = root!.getBoundingClientRect();
+    const box = rootRect ?? readRootRect()!;
 
     return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
@@ -1016,6 +1028,7 @@
 
   function drag(start: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerId'> & { pointerType?: string }) {
     cancelAnimationFrame(coasting);
+    readRootRect();
     let last = { x: start.clientX, y: start.clientY };
     const samples: FlickSample[] = [];
     const move = (e: PointerEvent) => {

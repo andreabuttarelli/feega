@@ -196,11 +196,19 @@ function rustElements(parsed: unknown): AstroElement[] {
   return elements;
 }
 
-function loadAstroParser(): ((code: string) => AstroElement[]) | null {
+type AstroElementFinder = (code: string) => AstroElement[];
+
+let cachedAstroParser: AstroElementFinder | null | undefined;
+
+function loadAstroParser(): AstroElementFinder | null {
+  if (cachedAstroParser !== undefined) {
+    return cachedAstroParser;
+  }
   for (const { module, elementsOf } of ASTRO_PARSERS) {
     try {
       const { parse } = require(module) as { parse: (src: string) => unknown };
-      return (code) => elementsOf(parse(code), code);
+      cachedAstroParser = (code) => elementsOf(parse(code), code);
+      return cachedAstroParser;
     } catch (error) {
       if ((error as { code?: string }).code !== MODULE_NOT_FOUND) {
         throw error;
@@ -208,6 +216,7 @@ function loadAstroParser(): ((code: string) => AstroElement[]) | null {
     }
   }
 
+  cachedAstroParser = null;
   return null;
 }
 
@@ -276,11 +285,17 @@ function lineStartsOf(code: string): number[] {
 }
 
 function position(lineStarts: number[], offset: number): { line: number; col: number } {
-  let line = 0;
-  while (line + 1 < lineStarts.length && lineStarts[line + 1] <= offset) {
-    line++;
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (lineStarts[mid] <= offset) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
   }
-  return { line: line + 1, col: offset - lineStarts[line] + 1 };
+  return { line: low + 1, col: offset - lineStarts[low] + 1 };
 }
 
 function walk(node: unknown, visit: (node: AstNode) => void): void {
@@ -296,10 +311,10 @@ function walk(node: unknown, visit: (node: AstNode) => void): void {
   if (typeof record.type === 'string') {
     visit(record);
   }
-  for (const [key, value] of Object.entries(record)) {
+  for (const key in record) {
     if (key === 'loc' || key === 'parent') {
       continue;
     }
-    walk(value, visit);
+    walk(record[key], visit);
   }
 }

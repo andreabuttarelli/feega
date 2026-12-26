@@ -66,7 +66,17 @@ const declarationsOf = (rule: Rule): Record<string, string> => {
 
 const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
 
-const ownPattern = (name: string) => new RegExp(`^(?::global\\()?\\.${escaped(name)}\\)?(${PSEUDO.source})$`);
+const OWN_PATTERNS = new Map<string, RegExp>();
+
+function ownPattern(name: string): RegExp {
+  const known = OWN_PATTERNS.get(name);
+  if (known) {
+    return known;
+  }
+  const pattern = new RegExp(`^(?::global\\()?\\.${escaped(name)}\\)?(${PSEUDO.source})$`);
+  OWN_PATTERNS.set(name, pattern);
+  return pattern;
+}
 
 function ruleSites(rule: Rule, block: Block, file: string, scope: ClassScope, media: string): SheetRule[] {
   const declarations = declarationsOf(rule);

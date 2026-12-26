@@ -65,6 +65,7 @@ await esbuild({
   entryPoints: [`${SOURCE_MAP}vite.ts`],
   outfile: `${LAUNCHER}vite.js`,
   bundle: true,
+  minify: true,
   platform: 'node',
   format: 'esm',
   target: 'node20',
@@ -83,12 +84,13 @@ await cp(here('launcher/astro.mjs'), `${LAUNCHER}astro.mjs`);
 await cp(here('launcher/nuxt-layer'), `${LAUNCHER}nuxt-layer`, { recursive: true });
 await esbuild({ entryPoints: [here('src/host/playwright-launcher.ts')], outfile: `${PLAYWRIGHT_SHOT}lib/shot.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20', external: ['bufferutil', 'utf-8-validate'] });
 await Promise.all(['package.json', 'browsers.json'].map((file) => cp(join(PLAYWRIGHT_CORE, file), `${PLAYWRIGHT_SHOT}${file}`)));
-await esbuild({ entryPoints: [here('../npx/src/mcp/local-run.ts')], outfile: `${LAUNCHER}mcp.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
+await esbuild({ entryPoints: [here('../npx/src/mcp/local-run.ts')], outfile: `${LAUNCHER}mcp.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20' });
 await esbuild({ entryPoints: [here('src/host/agent-runs/detached/supervisor-main.ts')], outfile: `${LAUNCHER}run-supervisor.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
 await esbuild({
   entryPoints: [`${SOURCE_MAP}next-loader.ts`],
   outfile: `${LAUNCHER}next-loader.cjs`,
   bundle: true,
+  minify: true,
   platform: 'node',
   format: 'cjs',
   target: 'node20',

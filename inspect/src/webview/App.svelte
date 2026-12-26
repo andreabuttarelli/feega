@@ -8327,7 +8327,6 @@ import { canvasSurface } from './canvas-surface';
     display: grid;
     height: calc(100vh - var(--row, 0px) - var(--cloud-bar, 0px));
     overflow: hidden;
-    transition: grid-template-columns 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   main.bare:not(.flows) {
@@ -8373,7 +8372,6 @@ import { canvasSurface } from './canvas-surface';
 
   .win-gap {
     flex: none;
-    transition: width 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .shell.phone > :global(.rail) {
