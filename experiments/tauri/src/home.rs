@@ -39,8 +39,12 @@ pub async fn home_call<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, c
     heard.recv().await.unwrap_or_else(|| Err(UNANSWERED.into()))
 }
 
-fn agreed(question: &str) -> bool {
-    let answer = rfd::MessageDialog::new().set_title("Feega").set_description(question).set_buttons(rfd::MessageButtons::OkCancel).show();
+fn agreed(app: &AppHandle, question: &str) -> bool {
+    let dialog = rfd::MessageDialog::new().set_title("Feega").set_description(question).set_buttons(rfd::MessageButtons::OkCancel);
+    let answer = match app.webview_windows().into_values().find(|window| window.is_visible().unwrap_or(false)) {
+        Some(window) => dialog.set_parent(&window).show(),
+        None => dialog.show(),
+    };
 
     matches!(answer, rfd::MessageDialogResult::Ok)
 }
@@ -58,7 +62,7 @@ fn obey(app: &AppHandle, order: Order) {
         Order::Choose { id, at, ask } => {
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
-                let dir = ask.is_none_or(|question| agreed(&question)).then(|| desk::picked(at.as_deref())).flatten();
+                let dir = ask.is_none_or(|question| agreed(&handle, &question)).then(|| desk::picked(at.as_deref())).flatten();
                 handle.state::<Desk>().tell(json!({ "say": "picked", "id": id, "dir": dir }));
             });
         }
