@@ -36,16 +36,23 @@
       });
   };
   on('product')(offerProduct);
+  let heldArrival = null;
+  let land = null;
+  on('arrival')((arrival) => {
+    sessionStorage.setItem(ARRIVAL, JSON.stringify(arrival));
+    heldArrival = land ? null : arrival;
+    land?.(arrival);
+  });
   shell.home = {
     landing: () => {
       const arrival = JSON.parse(sessionStorage.getItem(ARRIVAL) ?? 'null');
       return { coming: project || arrival !== null, arrival };
     },
-    onArrival: (handle) =>
-      on('arrival')((arrival) => {
-        sessionStorage.setItem(ARRIVAL, JSON.stringify(arrival));
-        handle(arrival);
-      }),
+    onArrival: (handle) => {
+      land = handle;
+      heldArrival && handle(heldArrival);
+      heldArrival = null;
+    },
     arrived: ignore,
     state: () => call('state'),
     onState: (handle) => {

@@ -7,6 +7,7 @@ const SOURCE = readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8'
 const page = (label = 'home-1') => {
   const handlers: ((heard: { payload: unknown }) => void)[] = [];
   const events = new Map<string, (payload: unknown) => void>();
+  const kept = new Map<string, string>();
   const window = {
     feegaDesktop: undefined as { home: HomeBridge } | undefined,
     top: null as unknown,
@@ -21,9 +22,9 @@ const page = (label = 'home-1') => {
     }
   };
   window.top = window;
-  new Function('window', 'sessionStorage', SOURCE)(window, { getItem: () => null, setItem: () => undefined });
+  new Function('window', 'sessionStorage', SOURCE)(window, { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
 
-  return { home: window.feegaDesktop!.home, emit: (event: string) => events.get(event)?.(null) };
+  return { home: window.feegaDesktop!.home, emit: (event: string, payload: unknown = null) => events.get(event)?.(payload) };
 };
 
 describe('a new product asked before the home screen is listening', () => {
@@ -44,5 +45,18 @@ describe('an editor window before anything arrived', () => {
   it('is the home screen only when it is not a project', () => {
     expect(page('home-1').home.landing()).toEqual({ coming: false, arrival: null });
     expect(page('project-2').home.landing()).toEqual({ coming: true, arrival: null });
+  });
+});
+
+describe('an arrival sent before the editor is listening', () => {
+  it('is handed over once it listens, and is there after a reload', () => {
+    const { home, emit } = page('project-1');
+    emit('home:arrival', { dir: '/shop' });
+    const heard: unknown[] = [];
+    home.onArrival((arrival) => void heard.push(arrival));
+    emit('home:arrival', { dir: '/blog' });
+
+    expect(heard).toEqual([{ dir: '/shop' }, { dir: '/blog' }]);
+    expect(home.landing().arrival).toEqual({ dir: '/blog' });
   });
 });
