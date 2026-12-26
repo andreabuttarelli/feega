@@ -7,7 +7,8 @@ const YES: Record<Kind, string> = {
   [Kind.AgentWork]: 'Bring it into your code',
   [Kind.Problem]: 'Ask the agent to fix it',
   [Kind.Offer]: 'Yes, go ahead',
-  [Kind.Outside]: 'Send'
+  [Kind.Outside]: 'Send',
+  [Kind.Choice]: 'This one'
 };
 
 const SHORT_YES: Record<Kind, string> = {
@@ -16,7 +17,8 @@ const SHORT_YES: Record<Kind, string> = {
   [Kind.AgentWork]: 'Apply',
   [Kind.Problem]: 'Fix it',
   [Kind.Offer]: 'Yes',
-  [Kind.Outside]: 'Send'
+  [Kind.Outside]: 'Send',
+  [Kind.Choice]: 'This one'
 };
 
 export const shortYes = (kind: Kind): string => SHORT_YES[kind];
