@@ -12,14 +12,14 @@ import { Page, leaving } from '../src/editor/leave';
 import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, STUCK_LIMIT_MS, failureLine } from '../src/editor/lines';
 import { OpeningScreen } from '../src/editor/OpeningScreen';
 import { openingOf } from '../src/editor/opening';
-import { Move, STUCK_LINE, afterEnded, afterPatience, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
+import { Move, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from '../src/editor/recover';
 import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 
-type Source = { url: string; origins: string[] };
+type Source = { url: string; origins: string[]; site: string };
 
 const LOCAL = localEditorOf(process.env.EXPO_PUBLIC_EDITOR_DEV_URL, __DEV__);
 const APP_FLAG_SCRIPT = appFlagScript();
@@ -33,6 +33,7 @@ export default function Editor() {
   const { api } = useApp();
   const cloud = useOpenCloud();
   const reopened = useRef(false);
+  const reopenedAt = useRef<number | null>(null);
   const comeBack = useRef('');
   const web = useRef<WebView<object>>(null);
   const stopPrevent = useRef<() => void>(() => undefined);
@@ -59,7 +60,7 @@ export default function Editor() {
   const open = useCallback(async (): Promise<void> => {
     setPhase(Phase.Opening);
     if (LOCAL) {
-      setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin] });
+      setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin], site: '' });
       setPhase(Phase.Loading);
       setRound((was) => was + 1);
 
@@ -91,7 +92,7 @@ export default function Editor() {
       return;
     }
 
-    setSource({ url: withBack(session.url, comeBack.current), origins: allowedOrigins(current.base, session.editorOrigin) });
+    setSource({ url: withBack(session.url, comeBack.current), origins: allowedOrigins(current.base, session.editorOrigin), site: new URL(current.base).origin });
     comeBack.current = '';
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
@@ -212,8 +213,8 @@ export default function Editor() {
       return true;
     }
 
-    if (phase === Phase.Ready && leftForLogin(request.url, origins)) {
-      reopen();
+    if (phase === Phase.Ready && leftForLogin(request.url, source?.site ?? '')) {
+      recover();
 
       return false;
     }
@@ -242,7 +243,19 @@ export default function Editor() {
     void open();
   };
 
-  reopenNow.current = reopen;
+  const recover = (): void => {
+    const next = afterReady(reopenedAt.current, Date.now());
+    if (next.move === Move.Fail) {
+      fail(next.line);
+
+      return;
+    }
+
+    reopenedAt.current = Date.now();
+    reopen();
+  };
+
+  reopenNow.current = recover;
 
   const reopening = cloud.shown;
   const showing = phase !== Phase.Ready || reopening !== null;
@@ -261,7 +274,7 @@ export default function Editor() {
           onMessage={onMessage}
           onError={failPage}
           onHttpError={failPage}
-          onContentProcessDidTerminate={reopen}
+          onContentProcessDidTerminate={recover}
           bounces={false}
           overScrollMode="never"
           automaticallyAdjustContentInsets={false}

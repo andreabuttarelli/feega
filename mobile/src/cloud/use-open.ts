@@ -14,6 +14,7 @@ export type Ready = (sid: string) => void;
 export type Shown = { id: string; name: string; opening: Opening; failure: string | null; limit: LimitPayload | null };
 
 const FIRST_WORDS = 'waking it up';
+const EDITOR_SLIDE_MS = 500;
 
 export function useOpenCloud() {
   const { api, setProject } = useApp();
@@ -83,15 +84,16 @@ export function useOpenCloud() {
       }
 
       if (outcome.result === Result.Ready) {
-        setShown(null);
         setProject(project.name);
         if (onReady) {
+          setShown(null);
           onReady(outcome.sid);
 
           return;
         }
 
         router.push({ pathname: '/editor', params: { sid: outcome.sid, name: project.name, project: project.id } });
+        setTimeout(() => setShown(null), EDITOR_SLIDE_MS);
 
         return;
       }
