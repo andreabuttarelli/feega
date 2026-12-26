@@ -11,9 +11,9 @@
   import { copyToClipboard } from './external';
   import { toHost } from './host';
   import { ToHost } from '../messages';
-  import { COPIED_MS, phoneLinkOf } from './phone-menu';
+  import { COPIED_MS, showsPhoneMenu } from './phone-menu';
   import { qrOf } from './share-qr';
-  import { TESTFLIGHT_URL } from './testflight';
+  import { IPHONE_LINK } from './iphone-link';
   import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
 
   type Props = {
@@ -26,7 +26,6 @@
     onsignout: () => void;
     oninvite: () => void;
     logo: Snippet<[LogoPlace]>;
-    phoneLink?: string;
   };
 
   const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
@@ -35,7 +34,7 @@
     { act: DeskAct.ShowFolder, label: 'show the folder' }
   ];
 
-  let { projects, account, team, usage = null, onact, onsignin, onsignout, oninvite, logo, phoneLink = TESTFLIGHT_URL }: Props = $props();
+  let { projects, account, team, usage = null, onact, onsignin, onsignout, oninvite, logo }: Props = $props();
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
   let face = $state(false);
@@ -44,8 +43,8 @@
   let copied = $state(false);
   let phoneButton = $state<HTMLButtonElement | null>(null);
 
-  const joinLink = $derived(phoneLinkOf(phoneLink, bridge));
-  const joinQr = $derived(joinLink ? qrOf(joinLink) : null);
+  const joinLink = showsPhoneMenu(bridge) ? IPHONE_LINK : null;
+  const joinQr = joinLink ? qrOf(joinLink) : null;
 
   function togglePhone() {
     face = false;
@@ -149,7 +148,7 @@
       <div class="fm-row"><span class="fm-name">Feega on your iPhone</span></div>
       <p class="face-note phone-note">TestFlight beta</p>
       <figure class="qr" data-testid="phone-qr">
-        <svg viewBox="0 0 {joinQr.size} {joinQr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the TestFlight link"><path d={joinQr.path} /></svg>
+        <svg viewBox="0 0 {joinQr.size} {joinQr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the iPhone link"><path d={joinQr.path} /></svg>
         <figcaption>Scan with your iPhone camera</figcaption>
       </figure>
       <button type="button" class="fm-row" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: joinLink }), closePhone())}><span class="fm-name">open the link</span></button>
@@ -334,11 +333,13 @@
   }
 
   .phone-note {
-    margin: 0 14px 6px;
+    margin: 0 0 6px;
+    padding: 0 var(--sh-row-pad);
   }
 
   .qr {
     display: grid;
+    width: 100%;
     justify-items: center;
     gap: 8px;
     margin: 4px 0 8px;

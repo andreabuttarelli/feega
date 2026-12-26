@@ -1,7 +1,5 @@
-const TESTFLIGHT_JOIN = /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]+$/;
-
 export const COPIED_MS = 1500;
 
-type Shell = { foldersOnly?: true } | undefined;
+type Shell = { shell?: 'tauri' } | undefined;
 
-export const phoneLinkOf = (link: string, shell: Shell): string | null => (shell?.foldersOnly && TESTFLIGHT_JOIN.test(link) ? link : null);
+export const showsPhoneMenu = (shell: Shell): boolean => shell?.shell === 'tauri';

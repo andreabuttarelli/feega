@@ -1,31 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { phoneLinkOf } from './phone-menu';
-import { TESTFLIGHT_URL } from './testflight';
+import { showsPhoneMenu } from './phone-menu';
+import { IPHONE_LINK } from './iphone-link';
 
-const LINK = 'https://testflight.apple.com/join/AbC123xyz';
-const TAURI = { foldersOnly: true } as const;
-const ELECTRON = {};
-
-describe('phoneLinkOf', () => {
-  it('shipped link is empty until the TestFlight link exists', () => {
-    expect(TESTFLIGHT_URL).toBe('');
+describe('showsPhoneMenu', () => {
+  it('shows in the Tauri shell', () => {
+    expect(showsPhoneMenu({ shell: 'tauri', foldersOnly: true })).toBe(true);
   });
 
-  it('empty link in Tauri shows no icon', () => {
-    expect(phoneLinkOf('', TAURI)).toBeNull();
+  it('a Tauri bridge without foldersOnly still shows', () => {
+    expect(showsPhoneMenu({ shell: 'tauri' })).toBe(true);
   });
 
-  it('valid link in Tauri shows the icon', () => {
-    expect(phoneLinkOf(LINK, TAURI)).toBe(LINK);
+  it('foldersOnly alone is not a Tauri marker', () => {
+    expect(showsPhoneMenu({ foldersOnly: true })).toBe(false);
   });
 
-  it('same link outside Tauri shows no icon', () => {
-    expect(phoneLinkOf(LINK, undefined)).toBeNull();
-    expect(phoneLinkOf(LINK, ELECTRON)).toBeNull();
+  it('hides outside the desktop shell and in Electron', () => {
+    expect(showsPhoneMenu(undefined)).toBe(false);
+    expect(showsPhoneMenu({})).toBe(false);
   });
 
-  it('a link that is not a TestFlight join link shows no icon', () => {
-    expect(phoneLinkOf('https://example.com/join/abc', TAURI)).toBeNull();
-    expect(phoneLinkOf('http://testflight.apple.com/join/abc', TAURI)).toBeNull();
+  it('the link is the fixed site address', () => {
+    expect(IPHONE_LINK).toBe('https://www.feega.app/download/mobile/apple');
   });
 });
