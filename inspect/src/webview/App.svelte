@@ -4966,7 +4966,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   const PHONE_OPEN: Record<NavTab.Pages | NavTab.Boards | NavTab.Flows, (id: string) => void> = {
-    [NavTab.Pages]: (id) => (pickSwitch(SwitchMode.Design), go(id)),
+    [NavTab.Pages]: (id) => (pickSwitch(SwitchMode.Design), showView(ViewKind.Editor), go(id)),
     [NavTab.Boards]: (id) => showBoardItem(id, undefined),
     [NavTab.Flows]: (slug) => (pickSwitch(SwitchMode.Flows), (phoneFlowSlug = slug), (landing = { kind: FocusKind.Flow, slug }))
   };
