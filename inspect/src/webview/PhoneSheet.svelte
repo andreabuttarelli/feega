@@ -199,8 +199,8 @@
   }
 
   .tool :global(.mark) {
-    width: 44px;
-    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .tool :global(.publish) {
