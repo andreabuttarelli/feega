@@ -261,12 +261,16 @@ function render(doc, updatedKey, updatedCss) {
   style.textContent = [...previewsOf(doc)].map(([source, css]) => ruleOf(source, css)).join('\n');
 }
 
-export function previewEdit(doc, { source, inner, text, src, style, state }) {
+export function previewEdit(doc, { source, inner, text, src, style, state }, unsaved = new Map()) {
   if (typeof text === 'string' || typeof src === 'string') {
     const elements = sourcedIn(doc, source);
     for (const element of elements) {
       if (typeof text === 'string' && elements.length === 1) {
-        element.textContent = text;
+        unsaved.delete(source);
+        if (!element.children.length) {
+          unsaved.set(source, { element, html: element.innerHTML });
+          element.textContent = text;
+        }
       }
       if (typeof src === 'string') {
         element.removeAttribute('srcset');

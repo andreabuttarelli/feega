@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import X from '@lucide/svelte/icons/x';
 
-  export type Line = { id: string; text: string; sticky: boolean; label: string | null; run: () => void; close: () => void; other?: { label: string; run: () => void } };
+  export type Line = { id: string; text: string; sticky: boolean; label: string | null; run: () => void; close: () => void; onhold?: (held: boolean) => void; other?: { label: string; run: () => void } };
 
   const SELF_CLOSE_MS = 6000;
 
@@ -19,8 +19,8 @@
 </script>
 
 {#key line.id}
-  <div class="line" role="status" data-testid="notice-line">
-    <span class="text" class:wraps={line.other}>{line.text}</span>
+  <div class="line" role="status" data-testid="notice-line" onpointerenter={() => line.onhold?.(true)} onpointerleave={() => line.onhold?.(false)} onfocusin={() => line.onhold?.(true)} onfocusout={() => line.onhold?.(false)}>
+    <span class="text" class:wraps={line.other} title={line.text}>{line.text}</span>
     {#if line.label}<button type="button" class="act" data-testid="notice-action" onclick={line.run}>{line.label}</button>{/if}
     {#if line.other}<button type="button" class="alt" data-testid="notice-other" onclick={line.other.run}>{line.other.label}</button>{/if}
     <button type="button" class="x" aria-label="close" data-testid="notice-close" onclick={line.close}><X size={14} /></button>

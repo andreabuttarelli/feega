@@ -19,7 +19,8 @@ enum Kind {
 type Piece = { kind: Kind; raw: string; start: number };
 
 const WRAPPED = /^\s*(\{\{[^{}]*\}\}|\{[^{}]*\})\s*$/;
-const PIECE = /\{\{[\s\S]*?\}\}|\{[^{}]*\}|<[^>]*>/g;
+const PIECE = /\{\{[\s\S]*?\}\}|\{[#:/][^{}]*\}|\{[^{}]*\}|<[^>]*>/g;
+const BLOCK_TAG = /^\{[#:/]/;
 const ANY_EXPRESSION = /\{[^}]*\}/;
 const MARKUP_CHARACTER = /[<{}]/;
 const JSX_FILE = /\.([tj]sx|m?js)$/;
@@ -59,7 +60,7 @@ function piecesOf(inner: string): Piece[] {
     if (found.index > last) {
       pieces.push({ kind: Kind.Text, raw: inner.slice(last, found.index), start: last });
     }
-    pieces.push({ kind: found[0].startsWith('<') ? Kind.Tag : Kind.Expression, raw: found[0], start: found.index });
+    pieces.push({ kind: found[0].startsWith('<') || BLOCK_TAG.test(found[0]) ? Kind.Tag : Kind.Expression, raw: found[0], start: found.index });
     last = found.index + found[0].length;
   }
   if (last < inner.length) {
@@ -186,6 +187,11 @@ async function segmentText(read: ReadFile, text: string, at: LiveAt, pieces: Pie
       return '';
     }
     return collapse(p.kind === Kind.Expression ? literals[i]!.wrapper.shown(literals[i]!.literal.value) : jsx ? jsxText(p.raw) : p.raw);
+  });
+  doms.forEach((dom, i) => {
+    if (dom.startsWith(SPACE) && doms.slice(0, i).join('').endsWith(SPACE)) {
+      doms[i] = dom.slice(1);
+    }
   });
   const edit = editOf(doms, was, value);
   if (edit === 'none') {

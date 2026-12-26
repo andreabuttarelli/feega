@@ -21,7 +21,8 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
-  import { Restore, refusalNote, restoreFor } from './edit-refusal';
+  import { NO_ANSWER_NOTE, Restore, refusalText, restoreFor } from './edit-refusal';
+  import { textAnswer } from './text-answer';
   import { centerFor, scrollFor } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
@@ -724,6 +725,8 @@ import { canvasSurface } from './canvas-surface';
   let editing = $state(false);
   let canvasPointerAt = $state(0);
   let textPending: string | null = null;
+  const unanswered = textAnswer((source) => ((textPending = null), bridge.restoreText(source), (problem = { text: NO_ANSWER_NOTE, fades: true })));
+  const textSent = (source: string) => ((textPending = source), unanswered.sent(source));
   let afterSave: (() => void) | null = null;
 
   async function nextKindOf(source: string) {
@@ -791,7 +794,7 @@ import { canvasSurface } from './canvas-surface';
     }
     beginText();
     bridge.previewText(picked.source, value);
-    textPending = sourceText(picked.source);
+    textSent(sourceText(picked.source));
     toHost({ kind: ToHost.Edit, ask: { ...handoff(picked), at: sourceText(picked.source), prop: LiveProp.Text, value, was: picked.rendered, instance: picked.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
   }
 
@@ -3350,7 +3353,7 @@ import { canvasSurface } from './canvas-surface';
         kind && insertBlock(source, kind, Placement.After);
         return;
       }
-      textPending = source;
+      textSent(source);
       afterSave = kind ? () => insertBlock(source, kind, Placement.After) : null;
       toHost({ kind: ToHost.Edit, ask: { ...handoff(typedPick), at: source, prop: LiveProp.Text, value: text, was, instance: typedPick?.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
     }
@@ -4542,6 +4545,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Edited]: (m) => {
       const unsavedText = textPending;
       textPending = null;
+      unanswered.answered();
       if (!m.ok) {
         visualCapture.refused();
         reloadAfterCell = false;
@@ -4551,7 +4555,7 @@ import { canvasSurface } from './canvas-surface';
         };
         const how = restoreFor(unsavedText);
         restore[how]();
-        problem = { text: refusalNote(how), at: phone ? undefined : m.at, fades: true };
+        problem = { text: refusalText(how, m.reason), at: phone ? undefined : m.at, fades: true };
         saved = null;
         return;
       }
@@ -5844,6 +5848,9 @@ import { canvasSurface } from './canvas-surface';
   const translateMissingPrompt = (codes: string[]) => `Translate every missing text of this project into ${codes.join(', ')}. Write them in the translations file and keep the existing ones.`;
 
   const noticeLine = $derived.by(() => {
+    if (problem && chatLayout && picked) {
+      return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open it' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: () => (problem = null), onhold: problemFade.onhold };
+    }
     if (toast) {
       return { id: `t:${toast}`, text: toast, sticky: true, label: toastAction?.label ?? null, run: () => (toastAction?.run(), (toast = null)), close: () => (toast = null) };
     }

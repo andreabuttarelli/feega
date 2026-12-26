@@ -11,3 +11,7 @@ const NOTE: Record<Restore, string> = {
 };
 
 export const refusalNote = (restore: Restore) => NOTE[restore];
+
+export const refusalText = (restore: Restore, reason: string | undefined) => (reason ? `${refusalNote(restore)}. ${reason}` : refusalNote(restore));
+
+export const NO_ANSWER_NOTE = 'This text got no answer, so it went back';
