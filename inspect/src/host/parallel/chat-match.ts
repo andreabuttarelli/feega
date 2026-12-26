@@ -2,7 +2,14 @@ export type ChatFact = { id: string; title: string; at: number; running: boolean
 
 export type Matched = { byTree: Map<string, ChatFact[]>; orphans: ChatFact[] };
 
-const within = (dir: string, tree: string): boolean => dir === tree || dir.startsWith(`${tree}/`);
+const slash = (path: string) => path.replace(/\\/g, '/');
+
+export const within = (dir: string, tree: string): boolean => {
+  const here = slash(dir);
+  const root = slash(tree);
+
+  return here === root || here.startsWith(`${root}/`);
+};
 
 export function matchChats(trees: string[], chats: ChatFact[]): Matched {
   const byTree = new Map<string, ChatFact[]>(trees.map((tree) => [tree, []]));
