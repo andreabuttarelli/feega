@@ -1,5 +1,8 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { openBook, type BookPorts, type BookStorage } from './device-book';
+import { fileStorage, openBook, type BookPorts, type BookStorage } from './device-book';
 
 const memory = (): BookStorage => {
   let held: string | null = null;
@@ -19,5 +22,17 @@ describe('the phone book', () => {
 
     expect(afterRestart.firstDelivery('phone-1', 'm1')).toBe(false);
     expect(afterRestart.firstDelivery('phone-1', 'm2')).toBe(true);
+  });
+});
+
+describe('two projects opening at the same moment', () => {
+  it('never writes over the half-written file of the other', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'phone-book-')), 'phone-pairing.json');
+    writeFileSync(`${path}.tmp`, 'half');
+
+    fileStorage(path).write('{}');
+
+    expect(readFileSync(`${path}.tmp`, 'utf8')).toBe('half');
+    expect(fileStorage(path).read()).toBe('{}');
   });
 });

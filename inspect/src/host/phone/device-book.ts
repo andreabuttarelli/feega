@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -25,7 +25,7 @@ export const fileStorage = (path: string): BookStorage => ({
   read: () => (existsSync(path) ? readFileSync(path, 'utf8') : null),
   write: (text) => {
     mkdirSync(dirname(path), { recursive: true });
-    const partial = `${path}.tmp`;
+    const partial = `${path}.${randomUUID()}.tmp`;
     writeFileSync(partial, text, { mode: PRIVATE_FILE });
     chmodSync(partial, PRIVATE_FILE);
     renameSync(partial, path);
