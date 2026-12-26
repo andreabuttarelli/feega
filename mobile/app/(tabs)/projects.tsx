@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Laptop } from 'lucide-react-native';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
 import { CloudOpening } from '../../src/cloud/CloudOpening';
+import { Decision, decide, type PhoneApp } from '../../src/cloud/apps';
+import { lastAppOf, rememberApp } from '../../src/cloud/last-app';
 import { useOpenCloud } from '../../src/cloud/use-open';
+import { persisted } from '../../src/persisted';
 import { useBilling } from '../../src/purchases/billing';
 import { HomeView, agoLine, gridRowsOf, homeViewOf, tintOf } from '../../src/state/home';
 import { Tap, cardOfProject, machineOfProject, tapOf } from '../../src/state/project-cards';
@@ -19,6 +22,7 @@ import { Lead } from '../../src/ui/kit/Header';
 import { AccountPill } from '../../src/ui/AccountPill';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { Button, ButtonLook } from '../../src/ui/Button';
+import { AppSheet } from '../../src/ui/AppSheet';
 import { OwnComputerSheet } from '../../src/ui/OwnComputerSheet';
 import { EdgeFade } from '../../src/ui/kit/EdgeFade';
 import { PixelBox } from '../../src/ui/pixel/PixelBox';
@@ -119,9 +123,52 @@ export default function Projects() {
 
   const cloud = useOpenCloud();
 
+  const [asking, setAsking] = useState<{ item: ProjectRow; apps: PhoneApp[]; last: string | null } | null>(null);
+  const [checking, setChecking] = useState<string | null>(null);
+  const picked = useRef<string | undefined>(undefined);
+
+  const start = (item: ProjectRow, app?: string) => {
+    picked.current = app;
+    void cloud.open(item, undefined, app);
+  };
+
+  const choose = async (item: ProjectRow) => {
+    const current = api();
+    if (checking) {
+      return;
+    }
+
+    if (!current) {
+      start(item);
+
+      return;
+    }
+
+    setChecking(item.id);
+    const decided = await decide(current, item.id, await lastAppOf(persisted, item.id));
+    setChecking(null);
+
+    if (decided.kind === Decision.Ask) {
+      setAsking({ item, apps: decided.apps, last: decided.last });
+
+      return;
+    }
+
+    start(item);
+  };
+
+  const pick = (app: string) => {
+    const item = asking?.item;
+    setAsking(null);
+    if (item) {
+      void rememberApp(persisted, item.id, app);
+      start(item, app);
+    }
+  };
+
   const open = (item: ProjectRow) => {
     if (tapOf(item.name, listed) === Tap.Cloud) {
-      void cloud.open(item);
+      void choose(item);
 
       return;
     }
@@ -134,7 +181,7 @@ export default function Projects() {
   const retry = () => {
     const found = rows.find((row) => row.id === cloud.shown?.id);
     if (found) {
-      open(found);
+      start(found, picked.current);
     }
   };
 
@@ -156,7 +203,7 @@ export default function Projects() {
           <View style={styles.grid}>
             <FlatList
               data={pairsOf(gridRows)}
-              extraData={cloud.shown}
+              extraData={[cloud.shown, checking]}
               keyExtractor={(pair) => pair[0].id}
               contentContainerStyle={styles.list}
               scrollEventThrottle={SCROLL_THROTTLE_MS}
@@ -168,7 +215,7 @@ export default function Projects() {
                       const onComputer = item.where === Home.Computer;
                       const where = onComputer ? `on your ${card.where.split(' · ')[0] || 'computer'}` : '';
 
-                      return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.shown?.id === item.id} onPress={() => open(item)} />;
+                      return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.shown?.id === item.id || checking === item.id} onPress={() => open(item)} />;
                   })}
                   {pair.length < COLUMNS ? <View style={styles.card} /> : null}
                 </View>
@@ -188,6 +235,7 @@ export default function Projects() {
         )}
       </Centered>
       <CloudOpening shown={cloud.shown} onRetry={() => retry()} onLeave={cloud.cancel} onStop={cloud.freeUp} />
+      {asking ? <AppSheet apps={asking.apps} last={asking.last} onPick={pick} onClose={() => setAsking(null)} /> : null}
       {pairing ? <OwnComputerSheet onClose={() => setPairing(false)} /> : null}
     </Screen>
   );

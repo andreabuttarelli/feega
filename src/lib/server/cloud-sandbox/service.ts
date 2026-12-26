@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { PRIVATE_FILE, PRIVATE_LIST, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { appFileProbe, appFileSays, PRIVATE_FILE, PRIVATE_LIST, CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { recapOf, type Recap } from './limit-recap';
@@ -698,6 +698,16 @@ async function reshare(deps: Deps, row: SandboxRow, input: OpenInput): Promise<O
   return opened(Outcome.Running, { ...row, shareSessionId: share.sid }, share.sid);
 }
 
+async function servesOtherApp(deps: Deps, row: SandboxRow, input: OpenInput): Promise<boolean> {
+  if (input.appDir === null || input.appDir === undefined) {
+    return false;
+  }
+
+  const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', appFileProbe()] }).catch(() => ({ stdout: '' }));
+
+  return !appFileSays(stdout, input.appDir);
+}
+
 async function relayClosed(deps: Deps, row: SandboxRow | null): Promise<boolean> {
   if (!row?.shareSessionId || !SERVING_STATES.includes(row.state)) {
     return false;
@@ -719,6 +729,10 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
   }
 
   if (row && SERVING_STATES.includes(row.state)) {
+    if (await servesOtherApp(deps, row, input)) {
+      return reshare(deps, row, input);
+    }
+
     const kept = await leaseKept(deps, input);
 
     return kept ? opened(Outcome.Running, kept) : open(deps, input);

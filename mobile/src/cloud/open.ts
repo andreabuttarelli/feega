@@ -35,7 +35,7 @@ export type Outcome = { result: Result.Ready; sid: string } | { result: Exclude<
 
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 
-export type Opening = { api: Api; projectId: string; say(line: string): void; stage?(state: string | null): void; cancelled?(): boolean; clock: Clock };
+export type Opening = { api: Api; projectId: string; app?: string; say(line: string): void; stage?(state: string | null): void; cancelled?(): boolean; clock: Clock };
 
 type Reply = { status: number; body: Record<string, unknown> } | null;
 
@@ -90,12 +90,12 @@ const ERROR_LINE: Record<string, string> = {
 const SIGN_IN_AGAIN = 'Sign in again to open this project.';
 const REFUSED_LINE = 'This request was refused.';
 
-export async function call(api: Api, method: string, path: string, body?: Record<string, unknown>): Promise<Reply> {
+export async function call(api: Api, method: string, path: string, body?: Record<string, unknown>, limitMs = CALL_LIMIT_MS): Promise<Reply> {
   const headers: Record<string, string> = { authorization: `Bearer ${api.token}`, ...(body && { 'content-type': 'application/json' }) };
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const lost = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('no reply')), CALL_LIMIT_MS);
+    timer = setTimeout(() => reject(new Error('no reply')), limitMs);
   });
 
   try {
@@ -150,7 +150,7 @@ enum Phase {
   Watch = 'watch'
 }
 
-export async function openCloud({ api, projectId, say, stage: seen, cancelled, clock }: Opening): Promise<Outcome> {
+export async function openCloud({ api, projectId, app, say, stage: seen, cancelled, clock }: Opening): Promise<Outcome> {
   let phase = Phase.Open;
   let retries = 0;
   let silent = 0;
@@ -178,7 +178,7 @@ export async function openCloud({ api, projectId, say, stage: seen, cancelled, c
     }
 
     if (phase === Phase.Open) {
-      const reply = await call(api, 'POST', OPEN_PATH, { project: projectId });
+      const reply = await call(api, 'POST', OPEN_PATH, { project: projectId, ...(app && { app }) });
       const refusal = reply ? refusalOf(reply) : null;
       if (refusal) {
         return refusal;

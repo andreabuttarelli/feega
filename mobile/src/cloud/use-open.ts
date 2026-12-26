@@ -20,13 +20,14 @@ export function useOpenCloud() {
   const [shown, setShown] = useState<Shown | null>(null);
   const busy = useRef(false);
   const cancelled = useRef(false);
+  const chosen = useRef<string | undefined>(undefined);
 
   const cancel = () => {
     cancelled.current = true;
     setShown(null);
   };
 
-  const open = async (project: { id: string; name: string }, onReady?: Ready) => {
+  const open = async (project: { id: string; name: string }, onReady?: Ready, app?: string) => {
     const current = api();
     if (!current) {
       router.push('/login');
@@ -40,6 +41,7 @@ export function useOpenCloud() {
 
     busy.current = true;
     cancelled.current = false;
+    chosen.current = app;
     let stage: string | null = null;
     let stageSince = realClock.now();
     let memory: Memory | null = null;
@@ -56,6 +58,7 @@ export function useOpenCloud() {
       const outcome = await openCloud({
         api: current,
         projectId: project.id,
+        app,
         say: (text) => {
           slow = text === SLOW_LINE;
           show(null);
@@ -109,7 +112,7 @@ export function useOpenCloud() {
     }
 
     await stopMachine(current, machineId);
-    await open({ id: shown.id, name: shown.name });
+    await open({ id: shown.id, name: shown.name }, undefined, chosen.current);
   };
 
   return { open, cancel, freeUp, shown };

@@ -32,7 +32,7 @@ import { QUIET_MS, TICK_MS, autosaveTick, emptySaved, freshAutosave, memorySaved
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
 import { COPY_TTL_MS, memoryCopies } from './copy';
-import { askedHandler, copyHandler, leaveHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { appsHandler, askedHandler, copyHandler, leaveHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
 import { Visibility, WipPlace } from './visibility';
@@ -633,5 +633,94 @@ describe('reopening when the only copy of the work is the private one', () => {
     const { script } = await rebuilt({ lastSha: 'abc123def456', ref: 'refs/feega/autosave/x', autosave: { ...freshAutosave(null, NOW), savedAtMs: NOW } });
 
     expect(script).not.toContain('memory.invalid');
+  });
+});
+
+describe('the apps of a project', () => {
+  const kit = JSON.stringify({ name: 'web', scripts: { dev: 'vite dev' }, devDependencies: { '@sveltejs/kit': '2' } });
+  const next = JSON.stringify({ name: 'landing', scripts: { dev: 'next dev' }, dependencies: { next: '15' } });
+  const files: Record<string, string> = { 'web/package.json': kit, 'landing/package.json': next };
+  const hubOf = (listed: Record<string, string> | Error) => ({ userId: 'ada', hub: { token: async () => 'ghs_1', headOf: async () => 'abc123def456', treeAt: async () => { if (listed instanceof Error) { throw listed; } return Object.keys(listed).map((path) => ({ path, sha: path, size: 1 })); }, blobText: async (_repo: string, sha: string) => (listed as Record<string, string>)[sha] } }) as never;
+
+  it('lists them for a viewer, read from the repository and never touching a machine', async () => {
+    const { provider } = world('viewer');
+
+    const response = await appsHandler(hubOf(files), { project: PROJECT });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ apps: [{ app: 'landing', name: 'landing', framework: 'Next.js' }, { app: 'web', name: 'web', framework: 'SvelteKit' }] });
+    expect(provider.calls).toEqual([]);
+  });
+
+  it('answers an empty list when GitHub fails or is not connected, so opening never waits on it', async () => {
+    world();
+
+    expect(await (await appsHandler(hubOf(new Error('down')), { project: PROJECT })).json()).toEqual({ apps: [] });
+    expect(await (await appsHandler(noHub, { project: PROJECT })).json()).toEqual({ apps: [] });
+  });
+
+  it('answers 404 for a project the caller cannot see', async () => {
+    world();
+    (mocks.db as { tables: Record<string, unknown[]> }).tables.team_projects = [];
+
+    expect((await appsHandler(hubOf(files), { project: PROJECT })).status).toBe(404);
+  });
+});
+
+describe('opening on a chosen app', () => {
+  async function running() {
+    const w = world();
+    await openHandler(call, { project: PROJECT });
+    w.provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusHandler(call, { project: PROJECT });
+    w.deps.shares.session = async (sid) => ({ sid, url: `https://oh.feega.app/s/${sid}`, expiresAtMs: NOW + 3_600_000, ended: false });
+    let next = 1;
+    w.deps.shares.start = async () => ({ sid: `sid${++next}`, url: 'https://oh.feega.app/s', expiresAtMs: NOW + 3_600_000, ended: false });
+    w.provider.calls.length = 0;
+
+    return w;
+  }
+
+  it('starts the machine on the chosen app', async () => {
+    const { provider } = world();
+
+    expect((await openHandler(call, { project: PROJECT, app: 'apps/web' })).status).toBe(200);
+    expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('echo apps/web > /vercel/.feega-app');
+  });
+
+  it('refuses a folder that is not plain, with no machine started', async () => {
+    const { provider } = world();
+
+    for (const app of ['../etc', 'a b', '', 7]) {
+      expect((await openHandler(call, { project: PROJECT, app })).status).toBe(400);
+    }
+    expect(provider.calls).toEqual([]);
+  });
+
+  it('switches a running machine that serves another app and answers the new session', async () => {
+    const { provider } = await running();
+    provider.answer('cat /vercel/.feega-app', { exitCode: 0, stdout: 'set:landing', stderr: '' });
+
+    const body = await (await openHandler(call, { project: PROJECT, app: 'web' })).json();
+
+    expect(body).toMatchObject({ outcome: 'running', sid: 'sid2' });
+    expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('export FEEGA_APP=web');
+  });
+
+  it('joins a running machine that already serves the chosen app, with no restart', async () => {
+    const { provider } = await running();
+    provider.answer('cat /vercel/.feega-app', { exitCode: 0, stdout: 'set:web', stderr: '' });
+
+    const body = await (await openHandler(call, { project: PROJECT, app: 'web' })).json();
+
+    expect(body).toMatchObject({ outcome: 'running', sid: 'sid1' });
+    expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).not.toContain('FEEGA_APP');
+  });
+
+  it('joins as before when no app is named', async () => {
+    const { provider } = await running();
+
+    expect(await (await openHandler(call, { project: PROJECT })).json()).toMatchObject({ outcome: 'running', sid: 'sid1' });
+    expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).not.toContain('/vercel/.feega-app');
   });
 });
