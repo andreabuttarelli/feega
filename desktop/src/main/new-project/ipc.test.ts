@@ -12,6 +12,7 @@ const setup = (maker: Partial<LookMaker> = {}, builder: Partial<Builder> = {}) =
     maker: { make: async () => undefined, change: async () => undefined, ...maker },
     builder: { build: async () => ({ ok: true, path: '/p' }), ...builder },
     agents: () => [{ id: 'claude', label: 'Claude Code' }],
+    bring: async () => ({ ok: true, dir: '/p' }),
     push: (message) => void pushed.push(message)
   });
   const call = (channel: Channel, ...args: unknown[]) => (handlers.get(channel) as (event: unknown, ...rest: unknown[]) => Promise<unknown>)({}, ...args);

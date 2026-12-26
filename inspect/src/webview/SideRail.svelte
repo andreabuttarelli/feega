@@ -22,9 +22,11 @@
     team: string | null;
     usage?: number | null;
     onact: (act: DeskAct, key?: string) => void;
+    waiting: boolean;
     onsignin: () => void;
+    oncancel: () => void;
     onsignout: () => void;
-    oninvite: () => void;
+    oninvite: (() => void) | null;
     logo: Snippet<[LogoPlace]>;
   };
 
@@ -34,7 +36,7 @@
     { act: DeskAct.ShowFolder, label: 'show the folder' }
   ];
 
-  let { projects, account, team, usage = null, onact, onsignin, onsignout, oninvite, logo }: Props = $props();
+  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, logo }: Props = $props();
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
   let face = $state(false);
@@ -132,10 +134,14 @@
       {#if account}
         <div class="fm-row" data-testid="face-email"><span class="fm-name">{account}</span></div>
         {#if team}<div class="fm-row" data-testid="face-team"><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><span class="fm-name">invite people</span></button>
+        {#if oninvite}<button type="button" class="fm-row" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><span class="fm-name">invite people</span></button>{/if}
         <button type="button" class="fm-row" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><span class="fm-name">sign out</span></button>
+      {:else if waiting}
+        <p class="face-note" role="status" data-testid="face-waiting">waiting for the browser</p>
+        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={onsignin}><span class="fm-name">open the page again</span></button>
+        <button type="button" class="fm-row" role="menuitem" data-testid="face-cancel" onclick={oncancel}><span class="fm-name">cancel</span></button>
       {:else}
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={() => pick(onsignin)}><span class="fm-name">sign in</span></button>
+        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={onsignin}><span class="fm-name">sign in</span></button>
         <p class="face-note">Feega works without it</p>
       {/if}
     </div>

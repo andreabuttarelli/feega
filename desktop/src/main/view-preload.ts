@@ -25,7 +25,6 @@ const home: HomeBridge = {
   signInAgent: () => ipcRenderer.invoke(Channel.SignInAgent),
   signIn: () => void ipcRenderer.invoke(Channel.SignIn),
   cloud: () => void ipcRenderer.invoke(Channel.OpenLink, Link.Studios),
-  clone: (url) => void ipcRenderer.invoke(Channel.CloneRepo, url),
   settings: () => void ipcRenderer.send(Channel.OpenSettings),
   checkUpdates: () => void ipcRenderer.invoke(Channel.CheckUpdates),
   threadNow: (lines) => void ipcRenderer.invoke(Channel.ThreadNow, lines),

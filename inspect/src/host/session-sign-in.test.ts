@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Browser, Problem, ToHost, ToView, type HostMessage, type SignInView, type ViewMessage } from '../messages';
+import { AccountState, Browser, Problem, ToHost, ToView, type HostMessage, type SignInView, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import { memorySupportStore } from './support';
@@ -146,5 +146,24 @@ describe('the browser sign-in in a session', () => {
 
     expect(t.signIns().at(-1)).toMatchObject({ synced: Browser.Chrome, revision: before });
     t.session.stop();
+  });
+});
+
+describe('the account sign in', () => {
+  const states = (views: ViewMessage[]) => views.flatMap((m) => (m.kind === ToView.Account ? [m.state] : []));
+
+  it('opens the browser again on a second click, and one cancel ends it', async () => {
+    const { send, opened, views } = await setup();
+    void send({ kind: ToHost.SignIn });
+    await vi.waitFor(() => expect(opened).toHaveLength(1), { timeout: WAIT_MS });
+
+    void send({ kind: ToHost.SignIn });
+    await vi.waitFor(() => expect(opened).toHaveLength(2), { timeout: WAIT_MS });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(states(views).at(-1)).toBe(AccountState.Waiting);
+
+    await send({ kind: ToHost.CancelSignIn });
+    await vi.waitFor(() => expect(states(views).at(-1)).toBe(AccountState.Cancelled), { timeout: WAIT_MS });
+    expect(states(views).filter((state) => state === AccountState.Cancelled)).toHaveLength(1);
   });
 });

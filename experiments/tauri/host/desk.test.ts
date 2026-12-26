@@ -30,6 +30,8 @@ const home: HomePorts = {
   arrive: async (dir) => ({ dir, name: 'shop', work: null, first: null, stage: null }),
   changed: () => undefined,
   openCloud: () => undefined,
+  cancelSignIn: () => undefined,
+  signOut: () => undefined,
   flush: async () => undefined
 };
 

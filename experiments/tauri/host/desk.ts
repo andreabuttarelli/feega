@@ -83,6 +83,8 @@ export type HomePorts = {
   changed: () => void;
   clone?: (repo: string) => void;
   openCloud: (id: string | null) => void;
+  cancelSignIn: () => void;
+  signOut: () => void;
   flush: (label: string) => Promise<void>;
 };
 
@@ -428,6 +430,8 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     [DeskAct.OpenCloud]: (key) => home?.openCloud(key),
     [DeskAct.CloudHome]: () => home?.openCloud(null),
     [DeskAct.NewProduct]: newProduct,
+    [DeskAct.CancelSignIn]: () => home?.cancelSignIn(),
+    [DeskAct.SignOut]: () => home?.signOut(),
     [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE })
   };
 

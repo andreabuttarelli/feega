@@ -9,6 +9,9 @@ import { ASK_TIMEOUT_MS, askPrompt } from './ask-prompt';
 import { Channel, type AskOutcome } from '../types';
 import { FailReason } from '../../../../packages/home-ui/src/new-project/model';
 import { builder } from './builder';
+import { bringProject } from '../bring';
+import { runGit } from '../clone';
+import type { OpenAnswer } from '../../../../inspect/src/webview/home/home-bridge';
 import { registerNewProject, type NewProjectPush } from './ipc';
 import { lookMaker } from './look-maker';
 
@@ -17,15 +20,17 @@ export type NewProjectHostDeps = {
   env: NodeJS.ProcessEnv;
   catalog: () => Promise<Catalog>;
   open: (dir: string) => void;
+  documents: string;
+  reveal: (dir: string) => OpenAnswer | Promise<OpenAnswer>;
   handle: Parameters<typeof registerNewProject>[0];
-  push: (message: NewProjectPush) => void;
+  push: (message: NewProjectPush, from: unknown) => void;
 };
 
 const LOOK_TIMEOUT_MS = 90_000;
 
 const FIRST_LOOK = 0;
 
-export function newProjectHost({ env, catalog, open, handle, push, preferred }: NewProjectHostDeps) {
+export function newProjectHost({ env, catalog, open, documents, reveal, handle, push, preferred }: NewProjectHostDeps) {
   const link = agentLink(env, preferred);
 
   const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
@@ -52,6 +57,7 @@ export function newProjectHost({ env, catalog, open, handle, push, preferred }: 
     maker: lookMaker({ turn, clean: (request) => looksFor(request.text, FIRST_LOOK)[FIRST_LOOK] }),
     builder: builder({ catalog, ports: nodePorts, agent: link.connected, open }),
     agents: link.installed,
+    bring: (ask, onLine, signal) => bringProject(ask, { documents, git: runGit, ports: nodePorts, catalog, open: reveal }, onLine, signal),
     push
   });
 }

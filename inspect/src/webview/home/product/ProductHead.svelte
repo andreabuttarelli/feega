@@ -13,12 +13,17 @@
     { source: Source.Penpot, from: ImportSource.Penpot }
   ];
 
-  let { onleave, onfill }: { onleave: () => void; onfill: (text: string) => void } = $props();
+  let { onleave, oncancel, onfill }: { onleave: () => void; oncancel: () => void; onfill: (text: string) => void } = $props();
+  const building = $derived(product.state?.moment === Moment.Building && !product.state.done && !product.state.failure);
   const asking = $derived(product.state?.moment === Moment.Ask);
 </script>
 
 <div class="head" data-testid="product-head">
-  <button type="button" class="chip back" data-testid="product-back" onclick={onleave}><ChevronLeft size={14} />back</button>
+  {#if building}
+    <button type="button" class="chip" data-testid="product-cancel" onclick={oncancel}>cancel</button>
+  {:else}
+    <button type="button" class="chip back" data-testid="product-back" onclick={onleave}><ChevronLeft size={14} />back</button>
+  {/if}
   {#if asking}
     {#each EXAMPLES.slice(0, EXAMPLES_SHOWN) as example (example.label)}<button type="button" class="chip" onclick={() => onfill(example.request)}>{example.label}</button>{/each}
     {#each TOOLS as tool (tool.source)}

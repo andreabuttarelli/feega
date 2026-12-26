@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron';
+import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { pageShot, pageShotAskOf, pageSnap, pageSnapAskOf } from './page-shot';
@@ -40,7 +40,6 @@ import type { SettingValue } from '../../../inspect/src/settings';
 import { CHROME_HEIGHT, tabHost } from './tabs';
 import { chatLayoutOn, deskState, homeView } from './desk';
 import { DeskAct, type DeskSummary } from '../../../inspect/src/webview/project-menu';
-import { cloneRepo as cloneLink } from './clone';
 import { arrivalOf } from './arrival';
 import { stageStore } from './stage-store';
 import type { Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
@@ -512,13 +511,14 @@ app.whenReady().then(() => {
     void githubLine.show();
   });
   ipcMain.handle(Channel.CancelSignIn, () => account.cancel());
-  ipcMain.handle(Channel.SignOut, () => {
+  const signOut = () => {
     account.clear();
     settings.unskip();
     void refreshProjects();
     void showTeams();
     void githubLine.show();
-  });
+  };
+  ipcMain.handle(Channel.SignOut, signOut);
   ipcMain.handle(Channel.Skip, () => {
     settings.skip();
     publish();
@@ -556,10 +556,6 @@ app.whenReady().then(() => {
     followsByDir.delete(dir);
 
     return asks;
-  });
-  ipcMain.handle(Channel.CloneRepo, async (_event, url: string) => {
-    const cloned = await cloneLink(url, app.getPath('documents'), (args) => new Promise<void>((done, fail) => execFile('git', args, (error) => (error ? fail(error) : done()))), existsSync);
-    cloned.ok && openDir(cloned.dir);
   });
   ipcMain.handle(Channel.HoldNewAsk, (_event, text: string) => void heldForNew.push(text));
   ipcMain.handle(Channel.ChooseAgent, (_event, id: string) => {
@@ -600,6 +596,8 @@ app.whenReady().then(() => {
     },
     [DeskAct.CloudHome]: () => shell.openExternal(`${CLOUD_BASE}/app`),
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace')),
+    [DeskAct.CancelSignIn]: () => account.cancel(),
+    [DeskAct.SignOut]: () => signOut(),
     [DeskAct.NewProduct]: () => {
       tabs.activate(null);
       chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
@@ -684,10 +682,12 @@ app.whenReady().then(() => {
       threadOfNew = [];
       void openWithThread(dir, lines);
     },
+    documents: app.getPath('documents'),
+    reveal: openDir,
     handle: (channel, handler) => ipcMain.handle(channel, handler as Parameters<typeof ipcMain.handle>[1]),
-    push: (message) => {
-      window.webContents.send(Channel.NewProjectEvent, message);
-      tabs.sendHome(Channel.NewProjectEvent, message);
+    push: (message, from) => {
+      const { sender } = from as IpcMainInvokeEvent;
+      !sender.isDestroyed() && sender.send(Channel.NewProjectEvent, message);
     }
   });
   registerDesignRead(ipcMain.handle.bind(ipcMain) as Parameters<typeof registerDesignRead>[0], { api: teamsApi.figma, openExternal: (url) => void (shellUrlAllowed(url) && shell.openExternal(url)) });

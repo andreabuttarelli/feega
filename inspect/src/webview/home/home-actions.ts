@@ -8,6 +8,7 @@ export type ActionPorts = {
   newProduct: (idea: string) => void;
   importDesign: (source: DesignSource, link: string) => void;
   clone: (url: string) => void;
+  template: () => void;
   settings: () => void;
   signIn: () => void;
   checkUpdates: () => void;

@@ -32,7 +32,7 @@ export type LooksApi = { more: () => void; pick: (slot: number) => void; choose:
 
 export type OptionsApi = { set: (change: Partial<Options>) => void; pickFolder: () => void };
 
-export type Flow = { options: OptionsApi; view: () => View; state: () => State; watch: (listener: () => void) => void; looks: LooksApi; pick: (source: Source, link?: string) => void; start: (request: string) => void };
+export type Flow = { options: OptionsApi; view: () => View; state: () => State; watch: (listener: () => void) => void; looks: LooksApi; pick: (source: Source, link?: string) => void; start: (request: string) => void; stop: () => void };
 
 const FLOW_KEY = 'new-project-flow';
 
@@ -152,9 +152,15 @@ export function createFlow(deps: FlowDeps): Flow {
     apply({ kind: 'choose' });
     const { options } = state;
     const plan = { request: { text: state.request, kind: requestKindOf(state.request) }, look, framework: resolveFramework(state.request, options.framework), folder: options.folder, name: options.name, source: state.source };
-    const result = await deps.builder.build(plan, (line) => apply({ kind: 'line', line }), fresh());
+    const signal = fresh();
+    const result = await deps.builder.build(plan, (line) => apply({ kind: 'line', line }), signal);
     if (result.ok) {
       apply({ kind: 'finished' });
+
+      return;
+    }
+    if (signal.aborted) {
+      apply({ kind: 'revise' });
 
       return;
     }
@@ -278,6 +284,11 @@ export function createFlow(deps: FlowDeps): Flow {
     start: (request) => {
       handlers.type(request);
       handlers.submit();
+    },
+    stop: () => {
+      run += 1;
+      controller.abort();
+      SLOTS.forEach(disarm);
     },
     view: () => ({
       key: FLOW_KEY,
