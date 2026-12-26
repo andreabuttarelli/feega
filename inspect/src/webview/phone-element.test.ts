@@ -91,6 +91,12 @@ describe('scrollFor', () => {
   });
 });
 
+describe('scrollFor on an element that fills the view', () => {
+  it('leaves the page where the person was looking', () => {
+    expect(scrollFor({ top: -400, bottom: 900, visibleTop: 100, visibleBottom: 500 })).toBe(0);
+  });
+});
+
 describe('keyboardInset', () => {
   it('is what the keyboard takes from the bottom of the screen', () => {
     expect(keyboardInset({ innerHeight: 844, viewHeight: 520, offsetTop: 0 })).toBe(324);

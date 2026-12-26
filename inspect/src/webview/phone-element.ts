@@ -164,6 +164,9 @@ type Span = { top: number; bottom: number; visibleTop: number; visibleBottom: nu
 export const scrollFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
   const limit = visibleBottom - EDGE_PX;
   const start = visibleTop + EDGE_PX;
+  if (top < start && bottom > limit) {
+    return 0;
+  }
   if (top < start) {
     return top - start;
   }
