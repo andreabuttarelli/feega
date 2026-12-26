@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -91,6 +92,25 @@ describe('cloning a repository', () => {
     expect(readdirSync(folder)).toEqual([]);
     expect(opened).toEqual([]);
   });
+
+  it('ends a clone from a server that never answers, helpers included', async () => {
+    const control = new AbortController();
+    let hung: Promise<unknown> | undefined;
+    const server = createServer((socket: Socket) => {
+      hung = new Promise((done) => socket.on('close', done));
+      socket.resume();
+      control.abort();
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/slow.git`;
+
+    const answer = await bringProject(clone(url), deps(), () => undefined, control.signal);
+    await hung;
+    server.close();
+
+    expect(answer).toEqual({ ok: false, reason: 'cancelled' });
+    expect(readdirSync(folder)).toEqual([]);
+  }, PROMPT_MS);
 
   it('never deletes a folder that was there before', async () => {
     mkdirSync(join(folder, 'shop'));

@@ -4,6 +4,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{include_image, AppHandle, Manager, Wry};
 
 use crate::desk::Desk;
+use crate::lifecycle;
 
 const TRAY: &str = "feega";
 const PREFIX: &str = "tray:";
@@ -56,7 +57,7 @@ pub fn obey(app: &AppHandle, order: &Value) -> bool {
                 eprintln!("tray: {problem}");
             }
         }
-        "quit" => app.exit(0),
+        "quit" => lifecycle::leave(app),
         _ => return false,
     }
 

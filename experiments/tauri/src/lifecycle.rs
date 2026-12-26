@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
@@ -9,11 +10,15 @@ use tauri::{AppHandle, Manager, RunEvent, Webview, WebviewWindow, WindowEvent, W
 
 use crate::chrome::holds_editor;
 use crate::desk::Desk;
+use crate::menu;
 
 const PING_EVERY: Duration = Duration::from_secs(5);
 const PINGS_MISSED_WHEN_STUCK: u32 = 6;
 const RELOAD: &str = "Reload the editor";
 const WAIT: &str = "Wait";
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static TERMINATING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct Shell {
@@ -80,6 +85,55 @@ fn offer_reload(window: WebviewWindow) {
     gone(window.as_ref());
 }
 
+#[cfg(target_os = "macos")]
+fn hold_terminate(app: &AppHandle) {
+    use objc2::ffi::class_addMethod;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{class, msg_send, sel};
+
+    const TERMINATE_LATER: usize = 2;
+
+    extern "C" fn asked(_: *mut AnyObject, _: Sel, _: *mut AnyObject) -> usize {
+        TERMINATING.store(true, Ordering::SeqCst);
+        if let Some(app) = APP.get() {
+            menu::quit(app);
+        }
+        TERMINATE_LATER
+    }
+
+    let _ = APP.set(app.clone());
+    unsafe {
+        let shared: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let delegate: *mut AnyObject = msg_send![shared, delegate];
+        let Some(delegate) = delegate.as_ref() else {
+            return;
+        };
+        let kind = (delegate.class() as *const AnyClass).cast_mut();
+        let method: Imp = std::mem::transmute(asked as extern "C" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize);
+        class_addMethod(kind, sel!(applicationShouldTerminate:), method, c"Q@:@".as_ptr());
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn hold_terminate(_app: &AppHandle) {}
+
+pub fn leave(app: &AppHandle) {
+    if !TERMINATING.load(Ordering::SeqCst) {
+        app.exit(0);
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app.run_on_main_thread(|| {
+        use objc2::runtime::AnyObject;
+        use objc2::{class, msg_send};
+
+        unsafe {
+            let shared: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![shared, replyToApplicationShouldTerminate: true];
+        }
+    });
+}
+
 fn watch(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(PING_EVERY);
@@ -113,7 +167,10 @@ pub fn plugin() -> TauriPlugin<Wry> {
             Ok(())
         })
         .on_event(|app, event| match event {
-            RunEvent::Ready => watch(app.clone()),
+            RunEvent::Ready => {
+                hold_terminate(app);
+                watch(app.clone());
+            }
             RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } if holds_editor(label) => {
                 api.prevent_close();
                 if let Some(window) = app.get_webview_window(label) {

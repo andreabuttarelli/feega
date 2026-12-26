@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -28,6 +29,21 @@ describe('the feega:// scheme', () => {
   it('is left to the installed app by every other build', async () => {
     expect(await tauri('Info.plist')).not.toContain('CFBundleURLTypes');
     expect(await tauri('tauri.conf.json')).not.toContain('infoPlist');
+  });
+});
+
+describe('the feed installed Electron apps read', () => {
+  it('lists the Tauri build only where the guard looks for it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'feega-bridge-'));
+    const current = { version: '0.4.0', files: { arm64: { url: 'https://example.com/electron.zip', sha512: 'abc' } } };
+    await writeFile(join(dir, 'current.json'), JSON.stringify(current));
+    await writeFile(join(dir, 'latest-mac-arm64.json'), JSON.stringify({ version: '0.5.0', arch: 'arm64', url: 'https://example.com/tauri.zip', sha512: 'def' }));
+
+    execFileSync(process.execPath, ['desktop/scripts/mac-manifest.cjs', 'bridge', dir, join(dir, 'current.json')]);
+
+    const feed = JSON.parse(await readFile(join(dir, 'latest-mac.json'), 'utf8'));
+    expect(feed).toEqual({ ...current, next: { minimumSystemVersion: '13.0', version: '0.5.0', files: { arm64: { url: 'https://example.com/tauri.zip', sha512: 'def' } } } });
+    await rm(dir, { recursive: true, force: true });
   });
 });
 

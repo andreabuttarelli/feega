@@ -237,6 +237,7 @@ app.whenReady().then(() => {
   const updates = updateController({
     platform: process.platform,
     arch: process.arch,
+    system: process.getSystemVersion(),
     version: app.getVersion(),
     userData,
     execPath: process.execPath,

@@ -119,7 +119,8 @@ jobs:
         run: npm version --no-git-tag-version --allow-same-version "$VERSION"
       - name: Manifests, not published anywhere
         run: |
-          node desktop/scripts/mac-manifest.cjs merge assets
+          curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-latest/latest-mac.json"
+          node desktop/scripts/mac-manifest.cjs bridge assets "$RUNNER_TEMP/current-mac.json"
           if ls assets/*.app.tar.gz.sig >/dev/null 2>&1; then
             node scripts/tauri-manifest.mjs assets "$(node -p "require('./desktop/package.json').version")"
           fi
