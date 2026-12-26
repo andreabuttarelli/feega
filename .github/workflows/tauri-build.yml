@@ -154,9 +154,11 @@ jobs:
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
       - name: Build host
         run: node experiments/tauri/host/build.mjs experiments/tauri/target/stage/host x64 win32
+      - name: Test Windows crate
+        run: cargo test --manifest-path experiments/tauri/Cargo.toml
       - name: Build Windows app
         working-directory: experiments/tauri
-        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-pc-windows-msvc --config tauri.release.conf.json
+        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-pc-windows-msvc --config tauri.release.windows.conf.json
       - uses: actions/upload-artifact@v4
         with:
           name: tauri-win-x64
@@ -189,9 +191,11 @@ jobs:
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
       - name: Build host
         run: node experiments/tauri/host/build.mjs experiments/tauri/target/stage/host x64 linux
+      - name: Test Linux crate
+        run: cargo test --manifest-path experiments/tauri/Cargo.toml
       - name: Build Linux app
         working-directory: experiments/tauri
-        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-unknown-linux-gnu --config tauri.release.conf.json
+        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-unknown-linux-gnu --config tauri.release.linux.conf.json
       - uses: actions/upload-artifact@v4
         with:
           name: tauri-linux-x64

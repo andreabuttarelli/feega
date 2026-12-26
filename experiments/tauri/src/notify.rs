@@ -10,6 +10,8 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, Webview
 use crate::lifecycle;
 use crate::desk::Desk;
 
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 const SCRIPT: &str = include_str!("alerts.js");
 const TITLE: &str = "Feega";
 const OPEN_CHAT: &str = "alerts:open";
@@ -59,8 +61,47 @@ fn notify_show(order: &Value) {
     let _ = std::process::Command::new("notify-send").args([TITLE, body]).spawn();
 }
 
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+fn escape_xml(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+fn win_toast_script(title: &str, body: &str) -> String {
+    let xml_title = escape_xml(title).replace('\'', "''");
+    let xml_body = escape_xml(body).replace('\'', "''");
+    let ps_title = title.replace('\'', "''");
+    format!(
+        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
+$xml.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>{xml_title}</text><text>{xml_body}</text></binding></visual></toast>'); \
+$toast = New-Object Windows.UI.Notifications.ToastNotification $xml; \
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{ps_title}').Show($toast)"
+    )
+}
+
 #[cfg(target_os = "windows")]
-fn notify_show(_order: &Value) {}
+fn notify_show(order: &Value) {
+    use std::os::windows::process::CommandExt;
+    let body = order["text"].as_str().unwrap_or_default();
+    let script = win_toast_script(TITLE, body);
+    let _ = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
+}
 
 #[cfg(target_os = "macos")]
 fn notify_close(order: &Value) {
@@ -122,4 +163,27 @@ pub fn plugin() -> TauriPlugin<Wry> {
             }
         })
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{escape_xml, win_toast_script};
+
+    #[test]
+    fn escapes_xml_special_characters() {
+        assert_eq!(
+            escape_xml(r#"<tag attr="x">&'y'"#),
+            "&lt;tag attr=&quot;x&quot;&gt;&amp;&apos;y&apos;"
+        );
+    }
+
+    #[test]
+    fn builds_escaped_windows_toast_script() {
+        let script = win_toast_script("Feega's", r#"<ok> & "it's" done"#);
+        assert!(script.contains("Windows.UI.Notifications.ToastNotificationManager"));
+        assert!(script.contains("Windows.Data.Xml.Dom.XmlDocument"));
+        assert!(script.contains("<text>Feega&apos;s</text>"));
+        assert!(script.contains("<text>&lt;ok&gt; &amp; &quot;it&apos;s&quot; done</text>"));
+        assert!(script.contains("CreateToastNotifier('Feega''s')"));
+    }
 }

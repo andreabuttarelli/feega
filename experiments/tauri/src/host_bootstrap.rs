@@ -19,7 +19,7 @@ pub const SHA256_EXT: &str = ".sha256";
 #[cfg(target_os = "macos")]
 const BUNDLED_RELATIVE: &str = "../Resources/host/feega-host";
 #[cfg(target_os = "windows")]
-const BUNDLED_RELATIVE: &str = "resources/host/feega-host.exe";
+const BUNDLED_RELATIVE: &str = "host/feega-host.exe";
 #[cfg(all(unix, not(target_os = "macos")))]
 const BUNDLED_RELATIVE: &str = "resources/host/feega-host";
 const CACHE_ROOT_NAME: &str = "host";
@@ -297,11 +297,18 @@ pub fn resolve_with(config: &Config, fetch: impl Fn(&str, &Path) -> Result<(), S
     install_atomic(config, &cache_dir, &asset, runtime.as_deref(), &fetch)
 }
 
-pub fn resolve(exe: &Path, data_dir: &Path, version: &str) -> Result<HostLaunch, String> {
+pub fn bundled_path(exe: &Path, resource_dir: Option<&Path>) -> PathBuf {
+    if let Some(dir) = resource_dir {
+        return dir.join(CACHE_ROOT_NAME).join(HOST_BIN);
+    }
+    exe.with_file_name(BUNDLED_RELATIVE)
+}
+
+pub fn resolve(exe: &Path, resource_dir: Option<&Path>, data_dir: &Path, version: &str) -> Result<HostLaunch, String> {
     let version = version.to_string();
     let override_url = env::var(BASE_URL_ENV).ok();
     let config = Config {
-        bundled: exe.with_file_name(BUNDLED_RELATIVE),
+        bundled: bundled_path(exe, resource_dir),
         data_dir: data_dir.to_path_buf(),
         base_url: base_url(override_url.as_deref(), &version),
         version,
@@ -316,6 +323,7 @@ pub fn resolve(exe: &Path, data_dir: &Path, version: &str) -> Result<HostLaunch,
 mod tests {
     use std::cell::RefCell;
     use std::fs;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -335,9 +343,12 @@ mod tests {
     fn write_exec(dir: &Path, name: &str, body: &str) -> PathBuf {
         let path = dir.join(name);
         fs::write(&path, body).unwrap();
-        let mut perms = fs::metadata(&path).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&path, perms).unwrap();
+        #[cfg(unix)]
+        {
+            let mut perms = fs::metadata(&path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&path, perms).unwrap();
+        }
         path
     }
 
@@ -345,13 +356,14 @@ mod tests {
         let stage = archive.with_extension("stage");
         let _ = fs::remove_dir_all(&stage);
         fs::create_dir_all(&stage).unwrap();
-        for (rel, body, exec) in entries {
+        for (rel, body, _exec) in entries {
             let full = stage.join(rel);
             if let Some(parent) = full.parent() {
                 fs::create_dir_all(parent).unwrap();
             }
             fs::write(&full, body).unwrap();
-            if *exec {
+            #[cfg(unix)]
+            if *_exec {
                 let mut perms = fs::metadata(&full).unwrap().permissions();
                 perms.set_mode(0o755);
                 fs::set_permissions(&full, perms).unwrap();
@@ -588,6 +600,14 @@ mod tests {
         assert!(bin.is_file());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bundled_path_prefers_resource_dir_over_relative_fallback() {
+        let exe = Path::new("/app/bin/Feega");
+        let res = Path::new("/app/resources");
+        assert_eq!(bundled_path(exe, Some(res)), res.join(CACHE_ROOT_NAME).join(HOST_BIN));
+        assert_eq!(bundled_path(exe, None), exe.with_file_name(BUNDLED_RELATIVE));
     }
 
     #[test]

@@ -73,7 +73,7 @@ fn open_later(app: &AppHandle, pane: Pane) {
 }
 
 #[cfg(target_os = "macos")]
-fn send_delete() {
+fn send_delete(_app: &AppHandle) {
     let nothing: *mut AnyObject = std::ptr::null_mut();
     let action: Sel = sel!(delete:);
     unsafe {
@@ -83,7 +83,11 @@ fn send_delete() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn send_delete() {}
+fn send_delete(app: &AppHandle) {
+    if let Some(window) = app.webview_windows().values().find(|window| window.is_focused().unwrap_or(false)) {
+        let _ = window.eval("document.execCommand('delete')");
+    }
+}
 
 fn choose(app: &AppHandle, id: &str) {
     if tray::chosen(app, id) {
@@ -96,7 +100,7 @@ fn choose(app: &AppHandle, id: &str) {
             let on = CLOUD_ITEM.get().is_some_and(|item| item.is_checked().unwrap_or(false));
             app.state::<Desk>().tell(json!({ "say": "prefer", "change": { "cloud": on } }));
         }
-        DELETE => send_delete(),
+        DELETE => send_delete(app),
         UPDATES => update::check_now(app),
         QUIT => quit(app),
         _ => {}
