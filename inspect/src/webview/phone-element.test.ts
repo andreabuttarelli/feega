@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROWS, Section } from './controls';
-import { Detent, Kind, Tile, centerFor, pageName, eachOf, colourRowOf, detentAfter, foldsOf, kindOf, keyboardInset, nameOf, rowsOf, scrollFor, tilesOf } from './phone-element';
+import { Detent, Kind, Tile, centerFor, followFor, pageName, eachOf, colourRowOf, detentAfter, foldsOf, kindOf, keyboardInset, nameOf, rowsOf, scrollFor, tilesOf } from './phone-element';
 import { Role, sectionsOf } from './roles';
 
 const facts = (tag: string, ownText = false, elements = 0, display = 'block') => ({ tag, ownText, elements, display, inlineText: false });
@@ -103,6 +103,19 @@ describe('keyboardInset', () => {
   it('never goes below zero', () => {
     expect(keyboardInset({ innerHeight: 844, viewHeight: 844, offsetTop: 0 })).toBe(0);
     expect(keyboardInset({ innerHeight: 800, viewHeight: 844, offsetTop: 0 })).toBe(0);
+  });
+});
+
+describe('followFor', () => {
+  const span = { top: 0, visibleTop: 100, visibleBottom: 400 };
+
+  it('moves a text that grew under the done bar by the lines it gained', () => {
+    expect(followFor(58, { ...span, bottom: 460 })).toBe(58);
+  });
+
+  it('stays still when the text still fits or got shorter', () => {
+    expect(followFor(58, { ...span, bottom: 300 })).toBe(0);
+    expect(followFor(-58, { ...span, bottom: 460 })).toBe(0);
   });
 });
 

@@ -53,7 +53,7 @@
     onclose: () => void;
     ondone: () => void;
     onheight: (px: number) => void;
-    onlift: (bottom: number) => void;
+    onlift: (bottom: number, grew?: number) => void;
     asking?: PhoneAsking | null;
     onfont: (font: FontChoice) => void;
     onstructure: (op: StructureOp) => void;
@@ -102,11 +102,13 @@
   let pull = $state(0);
   let height = $state(0);
   let lifted = $state(0);
+  let shown = { bottom: 0, height: 0 };
   let draft = $state('');
   const COLUMN_TILES = 3;
   let sheetEl = $state<HTMLElement | null>(null);
 
   const key = $derived(sourceText(pick.source));
+  const textHeight = $derived(Math.round(pick.rect.height));
 
   $effect(() => {
     key;
@@ -133,8 +135,10 @@
     }
     const lift = () => {
       const offsetTop = Math.max(0, view.pageTop - window.scrollY);
+      const bottom = offsetTop + view.height - DONE_BAR_PX;
+      lifted > 0 ? onlift(bottom, shown.bottom - bottom) : onlift(bottom);
       lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop });
-      onlift(offsetTop + view.height - DONE_BAR_PX);
+      shown = { bottom, height: textHeight };
       window.scrollY > 0 && window.scrollTo(0, 0);
     };
     const settle = () => view.height < window.innerHeight && !document.activeElement?.matches(FIELDS) && closeKeyboard();
@@ -147,6 +151,15 @@
       view.removeEventListener('scroll', lift);
       setTimeout(settle, KEYBOARD_CLOSE_MS);
     };
+  });
+
+  $effect(() => {
+    const grew = textHeight - shown.height;
+    if (!editing || untrack(() => lifted) === 0 || grew === 0) {
+      return;
+    }
+    untrack(() => onlift(shown.bottom, grew));
+    shown.height = textHeight;
   });
 
   const CONTINUOUS = '.square, input[type="range"]';

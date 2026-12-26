@@ -22,7 +22,7 @@
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
   import { Restore, refusalNote, restoreFor } from './edit-refusal';
-  import { centerFor, scrollFor } from './phone-element';
+  import { centerFor, followFor, scrollFor } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
   import { barTabOf, headOf, placesOf } from './phone-places';
@@ -774,13 +774,14 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
-  function reveal(bottom: number) {
+  function reveal(bottom: number, grew: number | null = null) {
     if (!picked || !liveFrame) {
       return;
     }
     const frameTop = liveFrame.getBoundingClientRect().top;
     const place = editing ? centerFor : scrollFor;
-    const dy = place({ top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom });
+    const span = { top: frameTop + picked.rect.y * fit.scale, bottom: frameTop + (picked.rect.y + picked.rect.height) * fit.scale, visibleTop: frameTop, visibleBottom: bottom };
+    const dy = grew === null ? place(span) : followFor(grew, span);
     if (dy) {
       bridge.scroll(0, dy / fit.scale);
     }

@@ -44,13 +44,14 @@ describe('the phone sheet while a text is written', () => {
     expect(onlift).toHaveBeenCalledTimes(1);
   });
 
-  it('lifts it again when the keyboard changes size', () => {
+  it('follows the text by what a taller keyboard takes', () => {
     const onlift = vi.fn();
     writing(onlift);
 
+    Object.assign(window.visualViewport!, { height: 447 });
     window.visualViewport!.dispatchEvent(new Event('resize'));
 
-    expect(onlift).toHaveBeenCalledTimes(2);
+    expect(onlift.mock.calls).toEqual([[424], [371, 53]]);
   });
 
   it('keeps done above the keyboard when iOS scrolls the whole editor', () => {

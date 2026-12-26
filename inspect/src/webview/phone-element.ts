@@ -231,6 +231,8 @@ export const centerFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
   return Math.min(middle, top - (visibleTop + EDGE_PX));
 };
 
+export const followFor = (grew: number, { bottom, visibleBottom }: Span) => Math.max(0, Math.min(grew, bottom + EDGE_PX - visibleBottom));
+
 export const ROW_LABEL: Record<string, string> = {
   width: 'width',
   height: 'height',
