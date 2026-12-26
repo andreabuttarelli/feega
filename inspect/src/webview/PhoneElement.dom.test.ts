@@ -85,4 +85,13 @@ describe('the phone sheet with the keyboard up', () => {
     expect(document.querySelector<HTMLElement>('[data-testid="phone-element"]')!.style.getPropertyValue('--keys')).toBe('300px');
     expect(field.scrollIntoView).toHaveBeenCalled();
   });
+
+  it('closes the keyboard when the check key ends the text', () => {
+    shownAs(false, noop);
+    const field = document.querySelector<HTMLInputElement>('[data-testid="phone-text"]')!;
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(document.activeElement).toBe(document.body);
+  });
 });

@@ -124,6 +124,12 @@
     onheight(editing ? 0 : height);
   });
 
+  const TEXT_LINES = '.name, .words';
+  const endLine = (e: KeyboardEvent) => {
+    const field = e.target as HTMLElement;
+    e.key === 'Enter' && !e.isComposing && field.matches(TEXT_LINES) && field.blur();
+  };
+
   const showField = () => {
     const field = document.activeElement;
     sheetEl?.contains(field) && field?.scrollIntoView({ block: 'center' });
@@ -304,7 +310,7 @@
       <button type="button" class="history" aria-label={`Delete this ${nameOf(kind)}`} data-testid="phone-delete" onpointerdown={(e) => e.stopPropagation()} onclick={() => onstructure(StructureOp.Delete)}><Trash size={20} /></button>
     </div>{/if}
 
-    <div class="body" role="presentation" onpointerdown={pressDown}>
+    <div class="body" role="presentation" onpointerdown={pressDown} onkeydown={endLine}>
       <div class="title-row" role="presentation" onclick={() => (lowered = false)}>
         {#if open}
           <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{open === Tile.More ? ALL_CONTROLS : tileLabelOf(open, kind)}</span></button>
