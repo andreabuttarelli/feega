@@ -1626,3 +1626,44 @@ describe('importing a conversation', () => {
     expect(second.rows().map((row) => row.title)).toEqual(['Hero']);
   });
 });
+
+describe('loading models for held and switched providers', () => {
+  it('installs and connects an adapted agent on wake so its models arrive', async () => {
+    const t = setup();
+    const id = t.chat.hold(AcpId.Claude);
+
+    t.chat.wake(id);
+    await eventually(() => t.installs.includes(AcpId.Claude));
+    t.finish();
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiEvent && m.chat === id && m.event.kind === AgentEventKind.Config));
+
+    expect(t.opened).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('wakes a specific held chat by id and emits its models', async () => {
+    const t = setup();
+    const first = t.chat.hold(AcpId.OpenCode);
+    t.chat.hold(AcpId.Grok);
+
+    t.chat.wake(first);
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiEvent && m.chat === first && m.event.kind === AgentEventKind.Config));
+
+    expect(t.launched.at(-1)?.command).toBe('opencode');
+    t.chat.close();
+  });
+
+  it('connects the new provider after switchAgent mid-chat so its models load', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo earlier', null);
+    await done(t, 1);
+
+    const before = t.sent.length;
+    await t.chat.switchAgent(AcpId.Grok);
+    await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config));
+
+    expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});

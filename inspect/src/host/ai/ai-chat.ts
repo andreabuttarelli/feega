@@ -721,7 +721,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     const agent = acpAgents(deps.env()).find((a) => a.id === chat.record.agent);
-    if (!agent?.installed || (agent.adapter && !deps.adapters.ready(agent.id))) {
+    if (!agent?.installed) {
       return;
     }
     if (await connect(chat)) {
@@ -826,6 +826,7 @@ export function aiChat(deps: AiChatDeps) {
     snapshot(chat);
     persist();
     postChats();
+    void warm(chat);
   }
 
   async function send(text: string, context: string | null, images: Picture[] = [], id?: string, by?: Sender, files: Attached[] = [], brief?: string): Promise<Outcome> {
@@ -1813,8 +1814,8 @@ export function aiChat(deps: AiChatDeps) {
       postChats();
       postSubagents();
     },
-    wake: () => {
-      const open = current();
+    wake: (id?: string) => {
+      const open = target(id);
       if (open) {
         void warm(open);
       }

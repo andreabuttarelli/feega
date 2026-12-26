@@ -1,4 +1,4 @@
-import type { ChatRow } from '../messages';
+import { AiState, ToHost, type ChatRow, type HostMessage } from '../messages';
 import { Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, type ConfigView } from '../host/ai/agent-session';
 
@@ -66,6 +66,27 @@ export const PLAIN_MODELS: Record<string, { id: string; name: string }[]> = {
 export const plainModels = (agent: string | null): { id: string; name: string }[] => (agent ? PLAIN_MODELS[agent] ?? [] : []);
 
 export const matchModel = (values: { id: string; name: string }[], plain: string) => values.find((v) => v.id === plain || v.name.toLowerCase().includes(plain) || v.id.toLowerCase().includes(plain));
+
+export type ModelWakeInput = {
+  open: boolean;
+  hasModel: boolean;
+  agent: string | null;
+  state: AiState;
+  chat: string | null;
+  hasItems: boolean;
+  slug?: string;
+};
+
+export function modelWakeRequest({ open, hasModel, agent, state, chat, hasItems, slug }: ModelWakeInput): HostMessage | null {
+  if (!open || hasModel || !agent || state === AiState.Starting || state === AiState.Busy) {
+    return null;
+  }
+  if (state === AiState.Idle) {
+    return hasItems ? { kind: ToHost.AiSwitch, agent: agent as never } : { kind: ToHost.AiStart, agent: agent as never, slug };
+  }
+
+  return chat ? { kind: ToHost.AiWake } : null;
+}
 
 export type AsksChoice = { id: string; name: string; policy: Policy; modes: string[]; needsMode: boolean; hint?: string };
 

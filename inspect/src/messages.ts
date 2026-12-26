@@ -1602,7 +1602,7 @@ export type HostMessage =
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
-  | { kind: ToHost.AiWake }
+  | { kind: ToHost.AiWake; chat?: string }
   | { kind: ToHost.ImportList }
   | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null; request?: string }
   | { kind: ToHost.ImportText; text: string; name: string | null; origin: Origin; picked: AcpId | null; request?: string }

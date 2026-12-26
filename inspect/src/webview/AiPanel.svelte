@@ -39,7 +39,7 @@
   import FeegoBranches from './FeegoBranches.svelte';
   import { holdOpen } from './open-panels';
   import { configsAfterSwitch } from './agent-configs';
-  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchModel, modeOf, menuChats, plainModels, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchModel, modeOf, modelWakeRequest, menuChats, plainModels, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -139,7 +139,7 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
+  const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch, ToHost.AiWake]);
   const PICKER_LOGO_PX = 18;
   const HEADER_LOGO_PX = 16;
   const HEADER_CHEVRON_PX = 10;
@@ -372,9 +372,11 @@
     store.agent && rememberModels(store.agent, store.configs);
   });
 
+  const menuWantsModels = $derived(more || (rowPage !== null && LIST_PAGES.has(rowPage)));
+
   $effect(() => {
     modelsLate = false;
-    if (!rowPage || !LIST_PAGES.has(rowPage) || model) {
+    if (!menuWantsModels || model || !store.agent) {
       return;
     }
     const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
@@ -383,10 +385,10 @@
   });
 
   $effect(() => {
-    if (!rowPage || !LIST_PAGES.has(rowPage) || model || store.state !== AiState.Idle || !store.agent) {
-      return;
+    const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== null, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
+    if (req) {
+      tohost(req);
     }
-    tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
   });
 
   let early = $state<Record<string, string>>({});
@@ -404,7 +406,10 @@
 
   function retryModels() {
     modelsLate = false;
-    store.agent && tohost({ kind: ToHost.AiSwitch, agent: store.agent as never });
+    if (!store.agent) {
+      return;
+    }
+    tohost(store.chat ? { kind: ToHost.AiWake } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
   }
   const highlighted = $derived(model ? highlightModels(store.agent, model.values, model.current) : { shown: [], more: [] });
   let moreModels = $state(false);
@@ -459,7 +464,7 @@
         { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
       ],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, on: one.id === store.agent, run: () => pick(one.id) }))] },
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
         { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (modelsLate ? 'its own choice' : 'loading models'), search: modelPicks.length >= SEARCH_FROM_MODELS, groups: [[...modelPicks, ...waiting]] },
         ...(menuEffort ? [{ kind: RowKind.Page as const, id: 'reasoning', label: 'reasoning', icon: Brain, value: valueName(menuEffort), groups: [effortPicks.filter((row) => row.kind === RowKind.Pick)] }] : []),
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
@@ -540,6 +545,7 @@
       if (store.items.length) {
         tohost({ kind: ToHost.AiSwitch, agent: id as never });
       } else {
+        store.chat = null;
         tohost({ kind: ToHost.AiStart, agent: id as never, slug: slug ?? undefined });
       }
     }

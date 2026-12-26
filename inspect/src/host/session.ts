@@ -3264,7 +3264,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Cursor]: (m) => sharing.hostPointed(m.at),
     [ToHost.View]: (m) => sharing.hostViewed(m.at),
     [ToHost.AiList]: () => (ai.list(), prepareAgents(), runsNow?.show()),
-    [ToHost.AiWake]: () => ai.wake(),
+    [ToHost.AiWake]: (m) => ai.wake(m.chat),
     [ToHost.ImportList]: () => void chatImport.list(),
     [ToHost.ImportSession]: (m) => void chatImport.session(m),
     [ToHost.ImportText]: (m) => void chatImport.text(m),

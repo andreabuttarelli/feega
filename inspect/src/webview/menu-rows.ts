@@ -13,7 +13,9 @@ export enum RowKind {
 
 export type RowIcon = Component<{ size?: number }>;
 
-type Base = { id: string; label: string; icon?: RowIcon };
+export type RowMark = { logo: { viewBox: string; path: string } | null; initial: string };
+
+type Base = { id: string; label: string; icon?: RowIcon; mark?: RowMark };
 
 export type Choice = { value: string; label: string; hint?: string; tag?: string };
 
