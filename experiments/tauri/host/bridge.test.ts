@@ -13,8 +13,10 @@ const page = () => {
     __TAURI_INTERNALS__: {
       metadata: { currentWindow: { label: 'home-1' } },
       transformCallback: (handle: (heard: { payload: unknown }) => void) => handlers.push(handle) - 1,
-      invoke: async (command: string, args: { event: string; handler: number }) => {
+      invoke: async (command: string, args: { event: string; handler: number; method: string }) => {
         command === 'plugin:event|listen' && events.set(args.event, (payload) => handlers[args.handler]({ payload }));
+
+        return command === 'home_call' && args.method === 'state' ? { documents: '/docs' } : undefined;
       }
     }
   };
@@ -25,15 +27,15 @@ const page = () => {
 };
 
 describe('a new product asked before the home screen is listening', () => {
-  it('is handed over when it starts to, and only once', () => {
+  it('is handed over once it listens, after the state it reads, and only once', async () => {
     const { home, emit } = page();
     emit('home:product');
-    const first = vi.fn();
-    const second = vi.fn();
-    home.onProduct(first);
-    home.onProduct(second);
+    const heard: string[] = [];
+    home.onState((view) => void heard.push(view.documents));
+    home.onProduct(() => void heard.push('product'));
+    home.onProduct(() => void heard.push('again'));
+    await new Promise((done) => setTimeout(done, 5));
 
-    expect(first).toHaveBeenCalledTimes(1);
-    expect(second).not.toHaveBeenCalled();
+    expect(heard).toEqual(['/docs', 'product']);
   });
 });

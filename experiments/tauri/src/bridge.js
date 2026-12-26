@@ -23,9 +23,15 @@
   const ignore = () => undefined;
   let productAsked = false;
   let startProduct = null;
+  let showState = null;
   const offerProduct = () => {
-    productAsked = !startProduct;
-    startProduct?.();
+    const start = startProduct;
+    productAsked = !start;
+    start &&
+      call('state').then((view) => {
+        showState?.(view);
+        start();
+      });
   };
   on('product')(offerProduct);
   shell.home = {
@@ -40,7 +46,10 @@
       }),
     arrived: ignore,
     state: () => call('state'),
-    onState: on('state'),
+    onState: (handle) => {
+      showState = handle;
+      on('state')(handle);
+    },
     open: (dir, lines, follow) => call('open', dir, lines, follow),
     pickFolder: (lines) => call('pickFolder', lines),
     switchTo: (key, follow) => send('switchTo', key, follow),
