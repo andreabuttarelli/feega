@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
+import { LimitScreen } from '../src/cloud/LimitScreen';
+import { takeTap } from '../src/cloud/tap';
 import { useOpenCloud } from '../src/cloud/use-open';
 import { handleWeb, type Ports } from '../src/editor/handle';
 import { Page, leaving } from '../src/editor/leave';
@@ -35,6 +37,8 @@ export default function Editor() {
   const reopened = useRef(false);
   const reopenedAt = useRef<number | null>(null);
   const comeBack = useRef('');
+  const started = useRef(false);
+  const reached = useRef(0);
   const web = useRef<WebView<object>>(null);
   const stopPrevent = useRef<() => void>(() => undefined);
   const [sid, setSid] = useState(firstSid);
@@ -47,6 +51,10 @@ export default function Editor() {
 
   const openProject = useRef(cloud.open);
   openProject.current = cloud.open;
+  const stopOpening = useRef(cloud.cancel);
+  stopOpening.current = cloud.cancel;
+
+  useEffect(() => () => stopOpening.current(), []);
 
   const openAgain = useCallback((): void => {
     setSource(null);
@@ -63,6 +71,15 @@ export default function Editor() {
       setSource({ url: LOCAL.url, origins: [LOCAL.editorOrigin], site: '' });
       setPhase(Phase.Loading);
       setRound((was) => was + 1);
+
+      return;
+    }
+
+    if (!sid && project) {
+      if (!started.current) {
+        started.current = true;
+        takeTap(project) ? openAgain() : leave();
+      }
 
       return;
     }
@@ -187,6 +204,7 @@ export default function Editor() {
     () => ({
       ready: () => {
         reopened.current = false;
+        reached.current = 0;
         setPhase(Phase.Ready);
       },
       back: asking.left,
@@ -258,6 +276,9 @@ export default function Editor() {
   reopenNow.current = recover;
 
   const reopening = cloud.shown;
+  const failed = reopening?.failure || (!reopening && phase === Phase.Failed);
+  const step = reopening ? reopening.opening : openingOf(phase === Phase.Ready || phase === Phase.Failed ? Phase.Opening : phase);
+  reached.current = Math.max(reached.current, step.progress);
   const showing = phase !== Phase.Ready || reopening !== null;
 
   return (
@@ -292,14 +313,18 @@ export default function Editor() {
       ) : null}
       {showing ? (
         <View style={styles.cover} accessibilityLabel="editor status">
-          {reopening?.failure || (!reopening && phase === Phase.Failed) ? (
+          {reopening?.limit ? (
+            <View style={[styles.limit, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+              <LimitScreen payload={reopening.limit} onLeave={exit} onStop={cloud.freeUp} />
+            </View>
+          ) : failed ? (
             <View style={[styles.center, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
               <Text style={styles.line}>{reopening?.failure ?? failure}</Text>
               <Button label="Try again" onPress={reopen} />
               <Button label="Back to projects" look={ButtonLook.Secondary} onPress={exit} />
             </View>
           ) : (
-            <OpeningScreen name={name} opening={reopening ? reopening.opening : openingOf(phase as Exclude<Phase, Phase.Ready | Phase.Failed>)} onLeave={exit} />
+            <OpeningScreen name={name} opening={{ ...step, progress: reached.current }} onLeave={exit} />
           )}
         </View>
       ) : null}
@@ -311,6 +336,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.panel },
   web: { flex: 1, backgroundColor: color.panel },
   cover: { ...StyleSheet.absoluteFill, backgroundColor: color.panel },
+  limit: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter },
   line: { ...type.body, textAlign: 'center' }
 });

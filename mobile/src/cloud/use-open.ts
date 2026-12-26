@@ -14,23 +14,23 @@ export type Ready = (sid: string) => void;
 export type Shown = { id: string; name: string; opening: Opening; failure: string | null; limit: LimitPayload | null };
 
 const FIRST_WORDS = 'waking it up';
-const EDITOR_SLIDE_MS = 500;
 
 export function useOpenCloud() {
   const { api, setProject } = useApp();
   const [shown, setShown] = useState<Shown | null>(null);
   const busy = useRef(false);
   const cancelled = useRef(false);
+  const whenReady = useRef<Ready>(() => undefined);
 
   const cancel = () => {
     cancelled.current = true;
     setShown(null);
   };
 
-  const open = async (project: { id: string; name: string }, onReady?: Ready) => {
+  const open = async (project: { id: string; name: string }, onReady: Ready) => {
     const current = api();
     if (!current) {
-      router.push('/login');
+      router.replace('/login');
 
       return;
     }
@@ -40,6 +40,7 @@ export function useOpenCloud() {
     }
 
     busy.current = true;
+    whenReady.current = onReady;
     cancelled.current = false;
     let stage: string | null = null;
     let stageSince = realClock.now();
@@ -78,22 +79,15 @@ export function useOpenCloud() {
 
       if (outcome.result === Result.NeedsPlan) {
         setShown(null);
-        router.push('/paywall');
+        router.replace('/paywall');
 
         return;
       }
 
       if (outcome.result === Result.Ready) {
+        setShown(null);
         setProject(project.name);
-        if (onReady) {
-          setShown(null);
-          onReady(outcome.sid);
-
-          return;
-        }
-
-        router.push({ pathname: '/editor', params: { sid: outcome.sid, name: project.name, project: project.id } });
-        setTimeout(() => setShown(null), EDITOR_SLIDE_MS);
+        onReady(outcome.sid);
 
         return;
       }
@@ -111,7 +105,7 @@ export function useOpenCloud() {
     }
 
     await stopMachine(current, machineId);
-    await open({ id: shown.id, name: shown.name });
+    await open({ id: shown.id, name: shown.name }, whenReady.current);
   };
 
   return { open, cancel, freeUp, shown };

@@ -5,8 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
-import { CloudOpening } from '../../src/cloud/CloudOpening';
-import { useOpenCloud } from '../../src/cloud/use-open';
+import { tapProject } from '../../src/cloud/tap';
 import { useBilling } from '../../src/purchases/billing';
 import { HomeView, agoLine, gridRowsOf, homeViewOf, tintOf } from '../../src/state/home';
 import { Tap, cardOfProject, machineOfProject, tapOf } from '../../src/state/project-cards';
@@ -57,7 +56,7 @@ function DevicePill({ onPress }: { onPress: () => void }) {
   );
 }
 
-function Card({ item, where, line, busy, onPress }: { item: ProjectRow; where: string; line: string; busy: boolean; onPress: () => void }) {
+function Card({ item, where, line, onPress }: { item: ProjectRow; where: string; line: string; onPress: () => void }) {
   const tint = tintOf(item.name);
 
   return (
@@ -67,7 +66,6 @@ function Card({ item, where, line, busy, onPress }: { item: ProjectRow; where: s
         <View style={[styles.accent, { backgroundColor: tint.accent }]} />
         <View style={[styles.block, { backgroundColor: tint.block }]} />
         <View style={[styles.block, { backgroundColor: tint.block }]} />
-        {busy ? <ActivityIndicator style={styles.busy} color={tint.accent} /> : null}
       </View>
       <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
       <Text style={styles.time} numberOfLines={1}>{where || line}</Text>
@@ -117,11 +115,10 @@ export default function Projects() {
 
   const listed = [...threads, ...proposals];
 
-  const cloud = useOpenCloud();
-
   const open = (item: ProjectRow) => {
     if (tapOf(item.name, listed) === Tap.Cloud) {
-      void cloud.open(item);
+      tapProject(item.id);
+      router.push({ pathname: '/editor', params: { name: item.name, project: item.id } });
 
       return;
     }
@@ -131,13 +128,6 @@ export default function Projects() {
   };
 
   const gridRows = gridRowsOf(rows, linked.some((link) => link.online));
-  const retry = () => {
-    const found = rows.find((row) => row.id === cloud.shown?.id);
-    if (found) {
-      open(found);
-    }
-  };
-
   const shown = homeViewOf({ subscribed, count: gridRows.length });
 
   const actions = shown === HomeView.Locked ? [<AccountPill key="account" />] : [<DevicePill key="device" onPress={() => setPairing(true)} />, <AccountPill key="account" />];
@@ -156,7 +146,6 @@ export default function Projects() {
           <View style={styles.grid}>
             <FlatList
               data={pairsOf(gridRows)}
-              extraData={cloud.shown}
               keyExtractor={(pair) => pair[0].id}
               contentContainerStyle={styles.list}
               scrollEventThrottle={SCROLL_THROTTLE_MS}
@@ -168,7 +157,7 @@ export default function Projects() {
                       const onComputer = item.where === Home.Computer;
                       const where = onComputer ? `on your ${card.where.split(' · ')[0] || 'computer'}` : '';
 
-                      return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.shown?.id === item.id} onPress={() => open(item)} />;
+                      return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} onPress={() => open(item)} />;
                   })}
                   {pair.length < COLUMNS ? <View style={styles.card} /> : null}
                 </View>
@@ -187,7 +176,6 @@ export default function Projects() {
           </Art>
         )}
       </Centered>
-      <CloudOpening shown={cloud.shown} onRetry={() => retry()} onLeave={cloud.cancel} onStop={cloud.freeUp} />
       {pairing ? <OwnComputerSheet onClose={() => setPairing(false)} /> : null}
     </Screen>
   );
@@ -203,7 +191,6 @@ const styles = StyleSheet.create({
   tileTitle: { fontFamily: face.strong, fontSize: TILE_FONT, lineHeight: TILE_LEADING, letterSpacing: TILE_TRACK },
   accent: { width: 56, height: 14, borderRadius: radius.lg, marginTop: space.s1 },
   block: { height: 26, borderRadius: radius.lg, opacity: 0.9 },
-  busy: { position: 'absolute', right: space.s3, top: space.s3 },
   name: { ...type.body, fontSize: TILE_FONT, fontFamily: face.strong },
   time: { ...type.label, color: color.text3 },
   device: { height: 36, flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.card, marginRight: space.s1 },
