@@ -126,6 +126,7 @@
     if (!floating || !target.closest(HEAD_DRAG) || target.closest(NOT_DRAG)) {
       return;
     }
+    event.preventDefault();
     const start = float;
     gesture(event, (dx, dy) => moveBy(start, dx, dy, areaOf()));
   }
