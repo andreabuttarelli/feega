@@ -12,6 +12,7 @@
     "resources": { "target/stage/host": "host", "target/stage/dictation": "dictation" },
     "macOS": {
       "minimumSystemVersion": "13.0",
+      "infoPlist": "release/Info.plist",
       "signingIdentity": "-",
       "hardenedRuntime": true,
       "entitlements": "../../desktop/build/entitlements.mac.plist"

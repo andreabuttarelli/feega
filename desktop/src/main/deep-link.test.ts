@@ -29,6 +29,9 @@ describe('feega deep links', () => {
   it('rejects an open link without a valid repo and any other link', () => {
     expect(openRequestOf('feega://open')).toBeNull();
     expect(openRequestOf('feega://open?repo=../../etc')).toBeNull();
+    for (const repo of ['../..', 'acme/..', '../shop', './shop', 'acme/.']) {
+      expect(openRequestOf(`feega://open?repo=${encodeURIComponent(repo)}`)).toBeNull();
+    }
     expect(openRequestOf('feega://signin?repo=acme/shop')).toBeNull();
     expect(openRequestOf('not a url')).toBeNull();
   });

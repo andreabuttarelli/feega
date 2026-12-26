@@ -29,9 +29,10 @@ export type LifecyclePorts = {
   focus: () => void;
   say: (why: string) => void;
   recents: () => LocalRecent[];
+  clone?: (repo: string) => void;
 };
 
-export function lifecycle({ open, focus, say, recents }: LifecyclePorts) {
+export function lifecycle({ open, focus, say, recents, clone }: LifecyclePorts) {
   const crashes = new Map<string, () => Retry>();
 
   const show = (dir: string) => {
@@ -56,6 +57,10 @@ export function lifecycle({ open, focus, say, recents }: LifecyclePorts) {
       return;
     }
     focus();
+    if (clone) {
+      clone(asked.repo);
+      return;
+    }
     say(`${asked.repo} is not on this computer. Clone it, then open the folder.`);
   };
 

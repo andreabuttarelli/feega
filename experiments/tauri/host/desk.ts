@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { chosenApp } from '../../../inspect/src/host/app-root';
+import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
+import { diskTree } from '../../../desktop/src/main/app-tree';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskState } from '../../../desktop/src/main/desk';
@@ -12,8 +15,10 @@ import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
-import { DeskAct, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { DeskAct, type CloudProject, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
+import type { Call, HomeOrder } from './screen';
+import { screenHost } from './screen-host';
 import { systemService, type SystemHeard, type SystemOrder } from './system';
 
 export const LAUNCH = 'launch';
@@ -27,6 +32,8 @@ export enum Order {
   Pick = 'pick',
   External = 'external',
   Launch = 'launch',
+  Push = 'push',
+  Quit = 'quit',
   Focus = 'focus',
   Say = 'say',
   Install = 'install',
@@ -41,6 +48,8 @@ export type OrderOf =
   | { do: Order.Pick | Order.Install | Order.Check }
   | { do: Order.External; target: string }
   | { do: Order.Launch; why: string; retry: string | null; back: string | null }
+  | { do: Order.Push; label: string; event: string; payload: unknown }
+  | { do: Order.Quit }
   | { do: Order.Focus }
   | { do: Order.Say; why: string };
 
@@ -54,39 +63,59 @@ export type Heard =
   | { say: 'crashed'; label: string }
   | { say: 'stuck'; label: string }
   | { say: 'update'; ready: boolean }
+  | { say: 'quit' }
   | ({ say: 'summary'; label: string } & DeskSummary);
 
 export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
+  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ give: (root: string) => void; stop: () => Promise<void> }>;
   closed?: (label: string) => void;
-  start: (dir: string, port: number, events: CliEvents) => Promise<{ stop: () => Promise<void> }>;
   log?: (event: string, data: unknown) => void;
+  home?: HomePorts;
 };
 
-type Project = { label: string; dir: string; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; turn: number; stop: () => Promise<void>; retry: () => Retry };
+export type HomePorts = {
+  signedIn: () => boolean;
+  cloud: () => CloudProject[];
+  arrive: (dir: string, root: string) => Promise<Arrival>;
+  changed: () => void;
+  clone?: (repo: string) => void;
+  openCloud: (id: string | null) => void;
+  flush: (label: string) => Promise<void>;
+};
+
+type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; summary: DeskSummary; turn: number; stop: () => Promise<void>; retry: () => Retry };
 
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
+const SYSTEM_TICK_MS = 5000;
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
-const SYSTEM_TICK_MS = 5000;
+const NO_APP = 'no web app (package.json) found in this folder';
+const NO_STORE = 'The store is not in this version of Feega.';
+const OPENED: OpenAnswer = { ok: true };
 
-export function deskService({ store, platform, send, closed, start, log = () => undefined }: Ports) {
+export function deskService({ store, platform, send, closed, start, home, log = () => undefined }: Ports) {
   let projects: Project[] = [];
+  let spare: Project | null = null;
   let made = 0;
   let current: string | null = null;
   let wanted: string | null = null;
   let quitting = false;
+  let asksProduct = false;
   let update = UpdateState.Idle;
   const starting = new Set<Promise<void>>();
 
-  const byLabel = (label: string) => projects.find((project) => project.label === label);
-  const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !projects.includes(project);
+  const seated = () => (spare ? [...projects, spare] : projects);
+  const byLabel = (label: string) => seated().find((project) => project.label === label);
+  const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !seated().includes(project);
+
+  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, turn: 0, stop: async () => undefined, retry: retries() });
 
   const add = (dir: string) => {
-    const project: Project = { label: `project-${++made}`, dir, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, summary: IDLE, turn: 0, stop: async () => undefined, retry: retries() };
+    const project = blank(`project-${++made}`, dir);
     projects.push(project);
 
     return project;
@@ -97,10 +126,11 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     const recents = known.filter((recent) => existsSync(recent.dir)).map((recent) => ({ ...recent, name: basename(recent.dir), framework: '', exists: true }));
     const tabs = projects.map((project) => ({ id: project.label, dir: project.dir, name: basename(project.dir), status: project.status, url: project.url, message: '', log: [], views: [], view: '' }));
     const summaries = new Map(projects.map((project) => [project.label, project.summary]));
-    for (const project of projects.filter((one) => one.windowed)) {
+    for (const project of seated().filter((one) => one.windowed)) {
       const state = deskState({ tabs, active: project.label, recents, home: [], email: null, fullScreen: false, update: { state: update, version: '', message: '' } }, summaries, platform);
-      send({ do: Order.State, label: project.label, state });
+      send({ do: Order.State, label: project.label, state: { ...state, cloud: home?.cloud() ?? state.cloud, signedIn: home?.signedIn() ?? state.signedIn } });
     }
+    home?.changed();
   };
 
   const remember = () => {
@@ -132,6 +162,26 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     project.loaded = false;
   };
 
+  const rest = () => {
+    const project = spare ?? (spare = blank(`home-${++made}`, ''));
+    wanted = project.label;
+    if (project.loaded) {
+      show(project.label);
+      return;
+    }
+    if (project.status === TabStatus.Asleep) {
+      wake(project);
+    }
+  };
+
+  const idle = (why: string, retry: string | null = null) => {
+    if (home && !why) {
+      rest();
+      return;
+    }
+    launch(why, retry);
+  };
+
   const other = (label: string) => projects.filter((project) => project.label !== label && project.loaded).at(-1);
 
   const leave = (label: string, why: string) => {
@@ -141,7 +191,7 @@ export function deskService({ store, platform, send, closed, start, log = () => 
       show(next.label);
       return;
     }
-    launch(why);
+    idle(why);
   };
 
   const fail = (project: Project, why: string) => {
@@ -149,9 +199,12 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     project.turn++;
     if (current === project.label || wanted === project.label) {
       wanted = null;
-      launch(why, project.label, other(project.label)?.label ?? null);
+      launch(why, project === spare ? null : project.label, other(project.label)?.label ?? null);
     }
     drop(project);
+    if (spare === project) {
+      spare = null;
+    }
     void project.stop();
     tell();
   };
@@ -186,13 +239,14 @@ export function deskService({ store, platform, send, closed, start, log = () => 
       onFocus: () => send({ do: Order.Focus }),
       onHealth: ({ event, data }) => log(event, data)
     };
-    const begun: Promise<void> = start(project.dir, port, events)
+    const begun: Promise<void> = start(project.root || project.dir || null, port, events)
       .then(async (host) => {
         if (gone(project, turn)) {
           await host.stop();
           return;
         }
         project.stop = host.stop;
+        project.give = host.give;
       })
       .catch((error: Error) => fail(project, error.message))
       .finally(() => starting.delete(begun));
@@ -218,15 +272,69 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     }
   };
 
-  const open = (dir: string) => {
+  const sit = async (dir: string): Promise<OpenAnswer> => {
+    const root = await chosenApp(dir, dir, diskTree);
+    const project = spare;
+    if (!root) {
+      return { ok: false, reason: NO_APP };
+    }
+    if (!project || !home) {
+      return open(dir);
+    }
+    spare = null;
+    project.dir = dir;
+    project.root = root;
+    project.status = project.url ? TabStatus.Ready : TabStatus.Starting;
+    projects.push(project);
+    store.visit(dir);
+    remember();
+    tell();
+    void home.arrive(dir, root).then((arrival) => {
+      send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
+      project.give(root);
+    });
+
+    return OPENED;
+  };
+
+  const open = (dir: string): OpenAnswer | Promise<OpenAnswer> => {
     const known = projects.find((project) => project.dir === dir);
     if (known) {
       switchTo(known);
-      return;
+      return OPENED;
+    }
+    if (spare && current === spare.label) {
+      return sit(dir);
     }
     store.visit(dir);
     switchTo(add(dir));
     remember();
+
+    return OPENED;
+  };
+
+  const saveWork = async (project: Project) => {
+    if (home && project.loaded && project.dir) {
+      await home.flush(project.label);
+    }
+  };
+
+  const newProduct = () => {
+    asksProduct = true;
+    rest();
+    spare?.loaded && offerProduct(spare);
+  };
+
+  const offerProduct = (project: Project) => {
+    if (asksProduct && project === spare) {
+      asksProduct = false;
+      send({ do: Order.Push, label: project.label, event: 'product', payload: null });
+    }
+  };
+
+  const quit = async () => {
+    await Promise.all(projects.map(saveWork));
+    send({ do: Order.Quit });
   };
 
   const close = (label: string) => {
@@ -237,12 +345,14 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     projects = projects.filter((one) => one !== project);
     if (current === label) {
       leave(label, '');
-      const next = current === LAUNCH ? projects.at(-1) : undefined;
+      const next = projects.some((one) => one.loaded) ? undefined : projects.at(-1);
       next && switchTo(next);
     }
-    drop(project);
     closed?.(label);
-    void project.stop();
+    void saveWork(project).then(() => {
+      drop(project);
+      void project.stop();
+    });
     remember();
     tell();
   };
@@ -257,7 +367,7 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     plan.dirs.forEach(add);
     const last = projects.find((project) => project.dir === (plan.active ?? plan.dirs[0]));
     if (!last) {
-      launch('');
+      idle('');
       return;
     }
     switchTo(last);
@@ -267,7 +377,8 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     open,
     focus: () => send({ do: Order.Focus }),
     say: (why) => send({ do: Order.Say, why }),
-    recents: () => repoRecents(store.get().recents)
+    recents: () => repoRecents(store.get().recents),
+    clone: home?.clone
   });
 
   const crashed = (label: string) => {
@@ -285,7 +396,7 @@ export function deskService({ store, platform, send, closed, start, log = () => 
 
   const external = (target: string | undefined) => target && send({ do: Order.External, target });
 
-  const ACTS: Partial<Record<DeskAct, (key: string) => void>> = {
+  const ACTS: Record<DeskAct, (key: string) => void> = {
     [DeskAct.Switch]: (key) => {
       const project = byLabel(key);
       if (project) {
@@ -301,7 +412,11 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     [DeskAct.CheckUpdates]: () => send({ do: Order.Check }),
     [DeskAct.CloseProject]: close,
     [DeskAct.OpenBrowser]: (key) => void external(byLabel(key)?.url),
-    [DeskAct.ShowFolder]: (key) => void external(byLabel(key)?.dir)
+    [DeskAct.ShowFolder]: (key) => void external(byLabel(key)?.dir),
+    [DeskAct.OpenCloud]: (key) => home?.openCloud(key),
+    [DeskAct.CloudHome]: () => home?.openCloud(null),
+    [DeskAct.NewProduct]: newProduct,
+    [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE })
   };
 
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {
@@ -310,6 +425,7 @@ export function deskService({ store, platform, send, closed, start, log = () => 
     crashed: ({ label }) => crashed(label),
     stuck: ({ label }) => log('editor-stuck', { label }),
     start: ({ dir }) => begin(dir),
+    quit: () => void quit(),
     open: ({ dir }) => open(dir),
     update: ({ ready }) => {
       update = ready ? UpdateState.Ready : UpdateState.Idle;
@@ -322,6 +438,7 @@ export function deskService({ store, platform, send, closed, start, log = () => 
         return;
       }
       project.loaded = true;
+      offerProduct(project);
       if (wanted === label) {
         show(label);
         return;
@@ -340,6 +457,8 @@ export function deskService({ store, platform, send, closed, start, log = () => 
 
   return {
     open,
+    rest,
+    spare: () => spare?.label ?? null,
     switchTo: (label: string) => ACTS[DeskAct.Switch]?.(label),
     projects: () => projects.map(({ label, dir }) => ({ label, dir })),
     current: () => current,
@@ -373,29 +492,43 @@ export async function serve(data: string) {
   const log = lifelog();
   const swept = pids.sweep();
   swept.length > 0 && log('orphans-swept', { count: swept.length });
+  const host = process.execPath;
+  process.execPath = join(dirname(host), 'bin', 'node');
+  process.env.PATH = [process.env.PATH, dirname(process.execPath)].filter(Boolean).join(delimiter);
+  const send = (order: OrderOf | HomeOrder | SystemOrder) => void process.stdout.write(`${JSON.stringify(order)}\n`);
+  const screen = screenHost({ data, host, store, desk: () => desk, send });
   const shell: CliShell = {
-    program: process.execPath,
+    program: host,
     cli: [],
     env: (options) => hostEnv(process.env, options, data),
     blocker: { start: () => 0, stop: () => undefined }
   };
-  const send = (order: OrderOf | SystemOrder) => void process.stdout.write(`${JSON.stringify(order)}\n`);
   const desk = deskService({
     store,
     platform: process.platform,
     log,
     send,
+    home: screen.home,
     closed: (label) => system.closed(label),
     start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
   });
+  void screen.refresh();
 
-  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, projects: desk.projects, current: desk.current, now: Date.now });
+  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), projects: desk.projects, current: desk.current, now: Date.now });
   send({ do: 'menu', cloud: store.get().preferences.cloud });
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
 
   const lines = createInterface({ input: process.stdin });
   lines.on('line', (line) => {
-    const heard = JSON.parse(line) as Heard | SystemHeard;
+    const heard = JSON.parse(line) as Heard | ({ say: 'call' } & Call) | SystemHeard | { say: 'picked'; id: number; dir: string | null };
+    if (heard.say === 'call') {
+      void screen.call(heard);
+      return;
+    }
+    if (heard.say === 'picked') {
+      screen.picked(heard.id, heard.dir);
+      return;
+    }
     void (system.hears(heard.say) ? system.hear(heard as SystemHeard) : desk.hear(heard as Heard));
   });
   lines.on('close', () => void desk.close().finally(() => process.exit(0)));

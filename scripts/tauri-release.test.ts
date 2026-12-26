@@ -15,6 +15,22 @@ describe('the Tauri app replaces the Electron app', () => {
   });
 });
 
+describe('the feega:// scheme', () => {
+  const tauri = (file: string) => readFile(new URL(`../experiments/tauri/${file}`, import.meta.url), 'utf8');
+  const schemesOf = (plist: string) => [...(plist.match(/<key>CFBundleURLSchemes<\/key>\s*<array>(.*?)<\/array>/s)?.[1] ?? '').matchAll(/<string>(.*?)<\/string>/g)].map((found) => found[1]);
+
+  it('is declared by the release build, as Electron declares it', async () => {
+    const release = JSON.parse(await tauri('tauri.release.conf.json'));
+
+    expect(schemesOf(await tauri(release.bundle.macOS.infoPlist ?? 'Info.plist'))).toEqual(electron.protocols.flatMap((one: { schemes: string[] }) => one.schemes));
+  });
+
+  it('is left to the installed app by every other build', async () => {
+    expect(await tauri('Info.plist')).not.toContain('CFBundleURLTypes');
+    expect(await tauri('tauri.conf.json')).not.toContain('infoPlist');
+  });
+});
+
 describe('the update manifest', () => {
   let dir = '';
 

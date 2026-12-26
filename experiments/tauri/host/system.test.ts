@@ -9,7 +9,7 @@ import { systemService, type SystemOrder } from './system';
 const service = () => {
   const data = mkdtempSync(join(tmpdir(), 'feega-system-'));
   const sent: SystemOrder[] = [];
-  const system = systemService({ data, store: settingsStore(data), send: (order) => sent.push(order), open: () => undefined, switchTo: () => undefined, projects: () => [{ label: 'project-1', dir: data }], current: () => 'project-1', now: Date.now });
+  const system = systemService({ data, store: settingsStore(data), send: (order) => sent.push(order), open: () => undefined, switchTo: () => undefined, quit: () => undefined, projects: () => [{ label: 'project-1', dir: data }], current: () => 'project-1', now: Date.now });
 
   return { system, sent };
 };
