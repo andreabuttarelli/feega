@@ -109,4 +109,19 @@ describe('attributeWrite', () => {
     const out = await attributeWrite(reading({ 'a.html': source }), AT, 'srcset', '/b.jpg 1x');
     expect(out.ok && out.change.after).toBe('<img src="/a.jpg" srcset="/b.jpg 1x" />\n');
   });
+
+  it('keeps a single-quoted attribute valid when the value has an apostrophe', async () => {
+    const out = await attributeWrite(reading({ 'a.html': "<img alt='pic' src=\"/a.jpg\" />\n" }), AT, 'alt', "it's");
+    expect(out.ok && out.change.after).toBe('<img alt="it\'s" src="/a.jpg" />\n');
+  });
+
+  it('quotes an unquoted attribute when it changes', async () => {
+    const out = await attributeWrite(reading({ 'a.html': '<img alt=pic src="/a.jpg" />\n' }), AT, 'alt', 'two words');
+    expect(out.ok && out.change.after).toBe('<img alt="two words" src="/a.jpg" />\n');
+  });
+
+  it('gives a value to an attribute written without one', async () => {
+    const out = await attributeWrite(reading({ 'a.html': '<input placeholder class="x" />\n' }), AT, 'placeholder', 'Name');
+    expect(out.ok && out.change.after).toBe('<input placeholder="Name" class="x" />\n');
+  });
 });
