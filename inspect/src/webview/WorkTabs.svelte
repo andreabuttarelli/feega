@@ -28,6 +28,7 @@
     pieces: Piece[];
     share: Snippet;
     publish: Snippet;
+    update?: Snippet;
     tabs: Tab[];
     active: string;
     wide: boolean;
@@ -58,7 +59,7 @@
     canforward?: boolean;
   };
 
-  let { pieces, share, publish, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, splitId, cansplit, onsplit, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
 
   const MIDDLE = 1;
 
@@ -345,6 +346,7 @@
     {/if}
   </div>
   <TabActions {pieces} {share} {publish} />
+  {@render update?.()}
   {#if pieces.includes(Piece.Widen)}<button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
     {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
   </button>{/if}
