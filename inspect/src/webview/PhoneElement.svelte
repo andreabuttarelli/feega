@@ -30,7 +30,7 @@
   import type { PhoneAsking } from './preview-gate';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import type { Scales } from '@feega/live-edit/theme-scales';
-  import { Detent, Place, type Scope, Tile, colourRowOf, closeKeyboard, detentAfter, keyboardInset, kindOf, nameOf, rowsOf, tileLabelOf, tilesOf } from './phone-element';
+  import { Detent, Place, type Scope, Tile, colourRowOf, closeKeyboard, detentAfter, keyboardInset, kindOf, nameOf, offsetTopOf, rowsOf, tileLabelOf, tilesOf, undoScroll } from './phone-element';
   import { colourTitle } from './fill-titles';
   import { trackBeside } from './beside';
 
@@ -142,14 +142,14 @@
     }
     const writing = editing;
     const lift = () => {
-      const offsetTop = Math.max(0, view.pageTop - window.scrollY);
+      const offsetTop = offsetTopOf(view);
       const bottom = offsetTop + view.height - DONE_BAR_PX;
       const opened = lifted === 0;
       lifted = keyboardInset({ innerHeight: window.innerHeight, viewHeight: view.height, offsetTop });
       writing && lifted > 0 && onlift(bottom, opened ? undefined : shown.bottom - bottom);
       writing || void tick().then(showField);
       shown = { bottom, height: textHeight };
-      window.scrollY > 0 && window.scrollTo(0, 0);
+      undoScroll();
     };
     const settle = () => view.height < window.innerHeight && !document.activeElement?.matches(FIELDS) && closeKeyboard();
     untrack(lift);

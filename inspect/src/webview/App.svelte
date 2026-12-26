@@ -22,7 +22,7 @@
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
   import { Restore, refusalNote, restoreFor } from './edit-refusal';
-  import { centerFor, followFor, scrollFor } from './phone-element';
+  import { centerFor, followFor, scrollFor, writeInSheet } from './phone-element';
   import { leaveProject } from './phone-leave';
   import { boardItems, editsOf, flowItems, pageItems } from './phone-project';
   import { barTabOf, headOf, placesOf } from './phone-places';
@@ -5674,7 +5674,7 @@ import { canvasSurface } from './canvas-surface';
       showToast(clickMiss(serverInfo?.framework ?? null));
     }
     if (phone && hit && picked && !several && hit.ownText && sourceText(hit.source) === sourceText(picked.source)) {
-      onDouble(e);
+      writeInSheet(hit.tag) || onDouble(e);
       return;
     }
     setSingle(hit);

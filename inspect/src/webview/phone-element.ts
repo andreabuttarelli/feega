@@ -181,6 +181,10 @@ type Screen = { innerHeight: number; viewHeight: number; offsetTop: number };
 
 export const keyboardInset = ({ innerHeight, viewHeight, offsetTop }: Screen) => Math.max(0, innerHeight - viewHeight - offsetTop);
 
+export const offsetTopOf = (view: VisualViewport) => Math.max(0, view.pageTop - window.scrollY);
+
+export const undoScroll = () => window.scrollY > 0 && window.scrollTo(0, 0);
+
 export function closeKeyboard() {
   const field = document.createElement('input');
   field.style.cssText = 'position:fixed;top:0;opacity:0';
@@ -188,6 +192,16 @@ export function closeKeyboard() {
   field.focus();
   field.blur();
   field.remove();
+}
+
+const NO_KEYBOARD_TAGS: ReadonlySet<string> = new Set(['button', 'summary']);
+
+export function writeInSheet(tag: string): boolean {
+  const field = NO_KEYBOARD_TAGS.has(tag) ? document.querySelector<HTMLInputElement>('[data-testid="phone-text"]') : null;
+  field?.focus();
+  field?.select();
+
+  return field !== null;
 }
 
 export const SECTION_TITLE: Partial<Record<Section, string>> = {

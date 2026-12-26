@@ -3,6 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Palette, Pick } from '../messages';
 import PhoneElement from './PhoneElement.svelte';
+import { writeInSheet } from './phone-element';
 
 const PICK: Pick = { source: { file: 'a.svelte', line: 1, col: 1 }, component: null, tag: 'h1', rect: { x: 0, y: 0, width: 100, height: 40 }, styles: {}, classes: '', rem: 16, viewport: 390, ownText: true, inlineText: true, elements: 0, name: 'h1', parentWidth: 390, instances: 1, instanceIndex: 0, usage: { index: 0, count: 1 }, classCount: 0, ancestors: [], rendered: 'Title' };
 const PALETTE = { colors: [] } as unknown as Palette;
@@ -93,5 +94,20 @@ describe('the phone sheet with the keyboard up', () => {
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('writeInSheet', () => {
+  it('writes the text of a button in the sheet, where iOS shows the keyboard', () => {
+    const field = document.createElement('input');
+    field.dataset.testid = 'phone-text';
+    document.body.append(field);
+
+    expect(writeInSheet('h1')).toBe(false);
+    expect(writeInSheet('button')).toBe(true);
+    expect(document.activeElement).toBe(field);
+
+    field.remove();
+    expect(writeInSheet('button')).toBe(false);
   });
 });
