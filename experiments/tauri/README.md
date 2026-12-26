@@ -36,7 +36,7 @@ update feed. The `Feega Tauri build` workflow is started by hand and publishes n
 - `src/desk.rs`, `host/desk.ts`: projects, recents and editor processes. The logic is
   Electron's (`desktop/src/main`), run by the bundled host; Rust only does windows
 - `src/home.rs`, `host/screen.ts`: the home screen. With no project a `home-*` window is an editor
-  waiting for a folder, as in Electron; only that window gets `window.feegaDesktop.home`
+  waiting for a folder, as in Electron; every editor window gets `window.feegaDesktop.home`
 - `src/bridge.js`: `window.feegaDesktop`; `src/editor-capability.json`: what it may call
 - `run.sh`, `bundle.sh`: build and open the app; files go to `~/.cache/feega-tauri`, or
   to `OUT`
