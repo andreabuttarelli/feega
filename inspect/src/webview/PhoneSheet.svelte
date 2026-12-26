@@ -177,7 +177,7 @@
     width: 100%;
     min-height: 48px;
     margin: 0;
-    padding: 6px 12px;
+    padding: 2px 12px;
     border: 0;
     background: none;
     color: inherit;
@@ -196,6 +196,11 @@
 
   b {
     font-weight: 500;
+  }
+
+  .tool :global(.mark) {
+    width: 44px;
+    height: 44px;
   }
 
   .tool :global(.publish) {
@@ -224,7 +229,7 @@
     box-sizing: border-box;
     font-size: 16px;
     width: 100%;
-    height: 36px;
+    height: 44px;
     padding: 0 12px;
     border: 0;
     border-radius: 8px;
@@ -254,7 +259,7 @@
     justify-content: center;
     gap: 6px;
     min-width: 0;
-    height: 32px;
+    height: 44px;
     padding: 0 4px;
     border: 0;
     border-radius: 7px;
