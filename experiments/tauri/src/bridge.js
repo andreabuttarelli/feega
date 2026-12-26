@@ -68,7 +68,6 @@
     signInAgent: () => call('signInAgent'),
     signIn: () => send('signIn'),
     cloud: () => send('cloud'),
-    clone: (url) => send('clone', url),
     settings: () => send('settings'),
     checkUpdates: () => send('checkUpdates'),
     threadNow: (lines) => send('threadNow', lines),
