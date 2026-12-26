@@ -5,7 +5,7 @@ import { UNTRACKED_ELEMENT } from './refusal';
 
 export type Css = Record<string, string>;
 
-const STYLE_LITERAL = /(\sstyle=)"([^"{}]*)"/;
+const STYLE_LITERAL = /(\sstyle=)(["'])((?:(?!\2)[^{}])*)\2/;
 const JSX_STYLE_LITERAL = /(\sstyle=)\{\{([^{}]*)\}\}/;
 const JSX_ENTRY = /^\s*([A-Za-z]+|'--[\w-]+'):\s*('[^']*'|-?\d+(?:\.\d+)?)\s*$/;
 const CUSTOM = /^--/;
@@ -43,9 +43,10 @@ function jsxDeclarations(text: string): Map<string, string> | null {
 function restyled(open: string, file: string, css: Css): string | null {
   const literal = open.match(STYLE_LITERAL);
   if (literal) {
-    const all = declarations(literal[2]);
+    const [, prefix, quote, body] = literal;
+    const all = declarations(body);
     Object.entries(css).forEach(([name, value]) => (value === REMOVED ? all.delete(name) : all.set(name, value)));
-    return all.size ? open.replace(STYLE_LITERAL, `$1"${cssText(all)}"`) : open.replace(STYLE_LITERAL, '');
+    return open.replace(STYLE_LITERAL, () => (all.size ? `${prefix}${quote}${cssText(all)}${quote}` : ''));
   }
   const jsx = open.match(JSX_STYLE_LITERAL);
   const jsxAll = jsx ? jsxDeclarations(jsx[2]) : null;
