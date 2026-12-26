@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, Url, Webview, Web
 use feega_tauri_experiment::update;
 
 use crate::desk::Desk;
-use crate::{draw_when_covered, tray};
+use crate::{draw_when_covered, lifecycle, tray};
 
 const SCRIPT: &str = include_str!("pane/pane.js");
 const SCHEME: &str = "pane";
@@ -96,12 +96,12 @@ fn choose(app: &AppHandle, id: &str) {
     }
 }
 
-fn quit(app: &AppHandle) {
+pub fn quit(app: &AppHandle) {
     app.state::<Desk>().tell(json!({ "say": "quit" }));
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(QUIT_ANYWAY);
-        app.exit(0);
+        lifecycle::leave(&app);
     });
 }
 
