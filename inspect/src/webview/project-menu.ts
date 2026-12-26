@@ -29,6 +29,8 @@ export enum DeskAct {
   CloudHome = 'cloud-home',
   Store = 'store',
   NewProduct = 'new-product',
+  CancelSignIn = 'cancel-sign-in',
+  SignOut = 'sign-out',
   InstallUpdate = 'install-update',
   CheckUpdates = 'check-updates',
   CloseProject = 'close-project',

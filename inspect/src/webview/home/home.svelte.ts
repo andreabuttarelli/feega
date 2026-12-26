@@ -3,6 +3,10 @@ import { AiState } from '../../messages';
 import { ItemKind } from '../../host/ai/transcript';
 import type { ChatState } from '../ai-state.svelte';
 import { desktopShell } from '../host';
+import { AccountState, ToHost } from '../../messages';
+import { DeskAct } from '../project-menu';
+import { BringKind } from './bring';
+import { openBring } from './bring.svelte';
 import { ACTIONS, candidatesOf } from './home-actions';
 import { agentBrief, parseAgentReply } from './agent-reply';
 import type { Arrival, DesignSource, HomeAgent, HomeView, Landing, Line, OpenAnswer } from './home-bridge';
@@ -52,6 +56,18 @@ export const landed: Arrival | null = landing?.arrival ?? null;
 
 export const hasHome = bridge !== undefined;
 
+const HOME_ACCOUNT: Record<ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut, () => void> = {
+  [ToHost.SignIn]: () => bridge?.signIn(),
+  [ToHost.CancelSignIn]: () => desktopShell?.desk?.act(DeskAct.CancelSignIn),
+  [ToHost.SignOut]: () => desktopShell?.desk?.act(DeskAct.SignOut)
+};
+
+export const homeAccountAct = (kind: keyof typeof HOME_ACCOUNT) => HOME_ACCOUNT[kind]();
+
+const accountStateOf = ({ signingIn, email }: HomeView) => (signingIn ? AccountState.Waiting : email ? AccountState.SignedIn : AccountState.SignedOut);
+
+export const homeAccount = (view: HomeView) => ({ state: accountStateOf(view), email: view.email ?? undefined });
+
 export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) {
   let waiting: string | null = null;
 
@@ -81,7 +97,8 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     switchTo: (key: string, follow: string) => bridge?.switchTo(key, follow),
     newProduct: (idea: string) => maker()?.open(idea),
     importDesign: (source: DesignSource, link: string) => maker()?.bring(source, link),
-    clone: (url: string) => bridge?.clone(url),
+    clone: (url: string) => openBring(BringKind.Clone, url),
+    template: () => openBring(BringKind.Template),
     settings: () => bridge?.settings(),
     signIn: () => bridge?.signIn(),
     checkUpdates: () => bridge?.checkUpdates(),
