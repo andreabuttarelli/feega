@@ -502,7 +502,7 @@
   const EXPAND_KEY = 'KeyE';
   const FOCUS_REACH = 2200;
 
-  let pointer = $state<{ x: number; y: number } | null>(null);
+  let pointer: { x: number; y: number } | null = null;
 
   const REFRESH_SETTLE_MS = 2000;
 
@@ -1187,6 +1187,8 @@
     addDevice(frame, id as Size);
   }
 
+  const PLUS_SETTLE_PX = 0.05;
+
   let plusEl = $state<HTMLElement | null>(null);
 
   $effect(() => {
@@ -1196,22 +1198,56 @@
     }
     let pull = { x: 0, y: 0 };
     let id = 0;
+
     const tick = () => {
-      const box = el.parentElement!.getBoundingClientRect();
+      id = 0;
+      const parent = el.parentElement;
+      if (!parent) {
+        return;
+      }
+      const box = parent.getBoundingClientRect();
       const centre = { x: box.right + PLUS_GAP_PX + PLUS_SIZE_PX / 2, y: box.top + box.height / 2 };
-      const at = untrack(() => pointer);
+      const at = pointer;
       const dx = at ? at.x - centre.x : 0;
       const dy = at ? at.y - centre.y : 0;
       const away = Math.hypot(dx, dy);
       const strength = at && away > 0 && away < PLUS_RANGE_PX ? Math.min(PLUS_PULL_PX, away * 0.25) : 0;
       const goal = strength === 0 ? { x: 0, y: 0 } : { x: (dx / away) * strength, y: (dy / away) * strength };
+      if (strength === 0 && pull.x === 0 && pull.y === 0) {
+        return;
+      }
       pull = { x: pull.x + (goal.x - pull.x) * PLUS_EASE, y: pull.y + (goal.y - pull.y) * PLUS_EASE };
+      const settled = Math.hypot(goal.x - pull.x, goal.y - pull.y) < PLUS_SETTLE_PX;
+      if (settled && strength === 0) {
+        pull = { x: 0, y: 0 };
+        el.style.transform = '';
+        return;
+      }
+      if (settled) {
+        pull = goal;
+      }
       el.style.transform = `translate(${pull.x / view.scale}px, ${pull.y / view.scale}px)`;
+      if (!settled) {
+        id = requestAnimationFrame(tick);
+      }
+    };
+
+    const onmove = (e: PointerEvent) => {
+      pointer = { x: e.clientX, y: e.clientY };
+      if (id !== 0) {
+        return;
+      }
       id = requestAnimationFrame(tick);
     };
-    id = requestAnimationFrame(tick);
 
-    return () => cancelAnimationFrame(id);
+    window.addEventListener('pointermove', onmove, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointermove', onmove);
+      if (id !== 0) {
+        cancelAnimationFrame(id);
+      }
+    };
   });
 
   function onpointerdown(e: PointerEvent) {
@@ -1762,7 +1798,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {onpointerdown} onmessage={heardCard} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
+<svelte:window {onkeydown} {onpointerdown} onmessage={heardCard} />
 
 <CanvasShell
   {stowed}
