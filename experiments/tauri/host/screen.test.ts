@@ -163,7 +163,7 @@ describe('before a window goes away', () => {
 
 describe('the cloud rows', () => {
   it('opens the project page of a known repo and the app otherwise', async () => {
-    const home = service({ cloudProjects: async () => [{ id: 'p1', name: 'shop', repo: 'acme/shop' }] as never });
+    const home = service({ cloudProjects: async () => [{ id: 'p1', name: 'shop', repo: 'acme/shop', presence: [], links: { live: 0, viewers: 0 } }] as never });
     await call(home, 'signIn');
     home.openCloud('p1');
     home.openCloud(null);
