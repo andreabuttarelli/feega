@@ -93,6 +93,51 @@ describe('a page opened while the dev server is still starting', () => {
     expect(await reply.text()).toContain('boom');
   });
 
+  it('waits through a 404 before the first page answers well', async () => {
+    let compiling = true;
+    const url = await previewOf(await appAnswering(() => (compiling ? { status: 404, body: '<h1>Not Found</h1>' } : { status: 200, body: PAGE })));
+
+    const first = await fetch(url, { headers: DOCUMENT });
+    const text = await first.text();
+
+    expect(text).toContain('location.reload');
+    expect(text).toContain('compiling the first page');
+    expect(text).not.toContain('Not Found');
+
+    compiling = false;
+    expect((await fetch(url, { headers: DOCUMENT })).status).toBe(200);
+  });
+
+  it('shows the real 404 once the page answered well before', async () => {
+    let missing = false;
+    const url = await previewOf(await appAnswering(() => (missing ? { status: 404, body: '<h1>Not Found</h1>' } : { status: 200, body: PAGE })));
+    await fetch(url, { headers: DOCUMENT });
+
+    missing = true;
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(404);
+    expect(await reply.text()).toContain('Not Found');
+  });
+
+  it('shows the real 404 for the not-found preview route even before a good start', async () => {
+    const url = await previewOf(await appAnswering(() => ({ status: 404, body: '<h1>Not Found</h1>' })));
+
+    const reply = await fetch(`${url}__feega-not-found`, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(404);
+    expect(await reply.text()).toContain('Not Found');
+  });
+
+  it('shows the real 404 when the first compile outlasts the wait', async () => {
+    const url = await previewOf(await appAnswering(() => ({ status: 404, body: '<h1>Not Found</h1>' })), { firstCompileMs: 0 });
+
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(404);
+    expect(await reply.text()).toContain('Not Found');
+  });
+
   it('keeps 502 for what is not a page', async () => {
     const url = await previewOf(await appAnswering(() => ({ status: 502, body: '' })));
 
