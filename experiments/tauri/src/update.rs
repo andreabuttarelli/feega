@@ -1,13 +1,22 @@
+#[cfg(any(feature = "updater", test))]
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(any(feature = "updater", test))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+#[cfg(feature = "updater")]
 use std::thread;
+#[cfg(feature = "updater")]
 use std::time::Duration;
 
+#[cfg(any(feature = "updater", test))]
 use serde_json::Value;
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{async_runtime, AppHandle, Emitter, Manager, RunEvent, Runtime, Url};
+#[cfg(any(feature = "updater", test))]
+use tauri::Url;
+use tauri::{async_runtime, AppHandle, Emitter, Manager, RunEvent, Runtime};
+#[cfg(feature = "updater")]
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::migrate;
@@ -15,9 +24,13 @@ use crate::migrate;
 pub const CHANGED: &str = "feega-update";
 pub const DATA_ENV: &str = "FEEGA_DESKTOP_DATA";
 const SETTINGS: &str = "settings.json";
+#[cfg(feature = "updater")]
 const OVERRIDE_ENV: &str = "FEEGA_UPDATE_MANIFEST_URL";
+#[cfg(any(feature = "updater", test))]
 const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
+#[cfg(feature = "updater")]
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
+#[cfg(feature = "updater")]
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,6 +62,7 @@ pub struct Info {
 #[derive(Default)]
 struct Updates {
     info: Mutex<Info>,
+    #[cfg(feature = "updater")]
     ready: Mutex<Option<(Update, Vec<u8>)>>,
     busy: AtomicBool,
 }
@@ -94,6 +108,7 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+#[cfg(feature = "updater")]
 fn schedule<R: Runtime>(app: AppHandle<R>, settings: PathBuf) {
     thread::spawn(move || {
         if let Err(problem) = app.plugin(tauri_plugin_updater::Builder::new().build()) {
@@ -108,6 +123,10 @@ fn schedule<R: Runtime>(app: AppHandle<R>, settings: PathBuf) {
     });
 }
 
+#[cfg(not(feature = "updater"))]
+fn schedule<R: Runtime>(_app: AppHandle<R>, _settings: PathBuf) {}
+
+#[cfg(any(feature = "updater", test))]
 fn automatic(settings: &Path) -> Mode {
     let stored = fs::read_to_string(settings).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
     let off = stored.is_some_and(|all| all["preferences"]["automaticUpdates"] == Value::Bool(false));
@@ -117,6 +136,7 @@ fn automatic(settings: &Path) -> Mode {
     Mode::Background
 }
 
+#[cfg(any(feature = "updater", test))]
 fn loopback(raw: &str) -> Option<Url> {
     Url::parse(raw).ok().filter(|url| url.host_str().is_some_and(|host| LOOPBACK.contains(&host)))
 }
@@ -127,8 +147,24 @@ fn set<R: Runtime>(app: &AppHandle<R>, state: State, version: &str) {
     let _ = app.emit(CHANGED, ());
 }
 
+#[cfg(feature = "updater")]
 fn configured<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.config().plugins.0.contains_key("updater")
+}
+
+#[cfg(not(feature = "updater"))]
+fn configured<R: Runtime>(_app: &AppHandle<R>) -> bool {
+    false
+}
+
+#[cfg(feature = "updater")]
+fn has_ready(updates: &Updates) -> bool {
+    updates.ready.lock().unwrap().is_some()
+}
+
+#[cfg(not(feature = "updater"))]
+fn has_ready(_updates: &Updates) -> bool {
+    false
 }
 
 async fn check<R: Runtime>(app: AppHandle<R>, mode: Mode) {
@@ -136,7 +172,7 @@ async fn check<R: Runtime>(app: AppHandle<R>, mode: Mode) {
         return;
     }
     let updates = app.state::<Updates>();
-    if updates.ready.lock().unwrap().is_some() || updates.busy.swap(true, Ordering::SeqCst) {
+    if has_ready(&updates) || updates.busy.swap(true, Ordering::SeqCst) {
         return;
     }
     if mode == Mode::Manual {
@@ -150,6 +186,7 @@ async fn check<R: Runtime>(app: AppHandle<R>, mode: Mode) {
     updates.busy.store(false, Ordering::SeqCst);
 }
 
+#[cfg(feature = "updater")]
 async fn find<R: Runtime>(app: &AppHandle<R>, mode: Mode) -> tauri_plugin_updater::Result<()> {
     let mut updater = app.updater_builder();
     if let Some(url) = std::env::var(OVERRIDE_ENV).ok().and_then(|raw| loopback(&raw)) {
@@ -172,6 +209,12 @@ async fn find<R: Runtime>(app: &AppHandle<R>, mode: Mode) -> tauri_plugin_update
     Ok(())
 }
 
+#[cfg(not(feature = "updater"))]
+async fn find<R: Runtime>(_app: &AppHandle<R>, _mode: Mode) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(feature = "updater")]
 fn apply<R: Runtime>(app: &AppHandle<R>) -> bool {
     let Some((update, bytes)) = app.try_state::<Updates>().and_then(|updates| updates.ready.lock().unwrap().take()) else {
         return false;
@@ -182,6 +225,11 @@ fn apply<R: Runtime>(app: &AppHandle<R>) -> bool {
         return false;
     }
     true
+}
+
+#[cfg(not(feature = "updater"))]
+fn apply<R: Runtime>(_app: &AppHandle<R>) -> bool {
+    false
 }
 
 #[cfg(test)]

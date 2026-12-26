@@ -160,12 +160,7 @@ pub fn picked(at: Option<&str>) -> Option<PathBuf> {
         return Some(dir.into());
     }
 
-    let dialog = rfd::FileDialog::new();
-    match at {
-        Some(at) => dialog.set_directory(at),
-        None => dialog,
-    }
-    .pick_folder()
+    crate::dialog::pick_folder(at)
 }
 
 fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {

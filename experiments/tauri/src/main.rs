@@ -1,5 +1,6 @@
 mod chrome;
 mod desk;
+mod dialog;
 mod guard;
 mod home;
 mod host_bootstrap;
