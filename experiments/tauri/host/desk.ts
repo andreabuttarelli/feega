@@ -15,7 +15,7 @@ import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
-import { DeskAct, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { DeskAct, type CloudProject, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
 import type { Call, HomeOrder } from './screen';
 import { screenHost } from './screen-host';

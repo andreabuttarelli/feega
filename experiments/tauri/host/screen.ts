@@ -6,7 +6,7 @@ import { homeView } from '../../../desktop/src/main/desk';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
 import { repoOfDir } from '../../../desktop/src/main/local-repo';
 import { frameworkOf } from '../../../desktop/src/main/project-info';
-import type { settingsStore } from '../../../desktop/src/main/store';
+import type { Recent, settingsStore } from '../../../desktop/src/main/store';
 import { TabStatus } from '../../../desktop/src/main/types';
 import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject } from '../../../inspect/src/webview/project-menu';
@@ -18,7 +18,8 @@ export type Call = { label: string; id: number; method: string; args: unknown[] 
 export type HomeOrder =
   | { do: 'reply'; id: number; value?: unknown; error?: string }
   | { do: 'choose'; id: number; at: string | null; ask: string | null }
-  | Extract<OrderOf, { do: Order.Push | Order.External | Order.Say | Order.Check }>
+  | Extract<OrderOf, { do: Order.Push | Order.External | Order.Say }>
+  | { do: Order.Check }
   | Extract<SystemOrder, { do: 'open-pane' }>;
 
 export type Channels = Record<string, (...args: never[]) => unknown>;
@@ -54,18 +55,20 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
   let listed: AccountProject[] | null = null;
   let picked = 0;
 
+  const recents = (): Recent[] => store.get().recents;
+
   const push = (label: string, event: string, payload: unknown) => send({ do: Order.Push, label, event, payload });
 
   const rows = () => {
-    const recents = store.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
+    const local = recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
 
-    return homeRows({ recents, projects: listed, now: Date.now() });
+    return homeRows({ recents: local, projects: listed, now: Date.now() });
   };
 
   const view = async (): Promise<HomeView> =>
     homeView({
       tabs: desk.projects().map(({ label, dir }) => ({ id: label, dir, name: basename(dir), status: TabStatus.Ready, message: '', log: [], url: '', views: [], view: '' })),
-      recents: store.get().recents.map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), exists: existsSync(dir) })),
+      recents: recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), exists: existsSync(dir) })),
       home: rows(),
       email: account.email(),
       documents,
