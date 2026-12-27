@@ -1,0 +1,320 @@
+namespace app.mobile
+
+pub fn screen_draw(s: State, mut v: ui.View<Msg>) {
+    match s.screen {
+        .Loading => {}
+        .Onboarding => { screen_onboarding(s, mut v) }
+        .NewPassword => { screen_new_password(s, mut v) }
+        .Login => { screen_login(s, mut v) }
+        .Email => { screen_email(s, mut v) }
+        .Connect => { screen_connect(s, mut v) }
+        .Pair => { screen_pair(s, mut v) }
+        .Paywall => { screen_paywall(s, mut v) }
+        .Tabs => { screen_tabs(s, mut v) }
+        .Thread => { screen_thread(s, mut v) }
+        .Run => { screen_run(s, mut v) }
+        .Editor => { screen_editor(s, mut v) }
+        .Page => { screen_page(s, mut v) }
+        .Settings => { screen_settings(s, mut v) }
+        .DeleteAccount => { screen_delete_account(s, mut v) }
+        .Callback => { screen_callback(s, mut v) }
+    }
+}
+
+fn m_root(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Fill, bg: BG, gap: 0.0 }) { mut v => body(mut v) }
+}
+
+fn m_empty_state(mut v: ui.View<Msg>, key: str, title: str, note: str, action: str, enabled: bool, msg: Msg) {
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 12.0, pt: 48.0, pb: 48.0, align: .Start }) { mut v =>
+        kit.text(mut v, "t", title, kit.Style { size: 20.0, weight: .Semibold, fg: BRIGHT })
+        if note.len() > 0u64 {
+            kit.text(mut v, "n", note, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+        }
+        if action.len() > 0u64 {
+            m_button(mut v, "a", action, .Primary, !enabled, msg.clone())
+        }
+    }
+}
+
+fn m_mark(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 300.0
+        let st = ui.canvas.StrokeStyle { width: std.f32.max(3.0, size * 0.12), ink: m_ink(c) }
+        cv.arc(ui.canvas.Pt { x: 88.0 * k, y: 150.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
+        cv.arc(ui.canvas.Pt { x: 212.0 * k, y: 150.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
+        cv.arc(ui.canvas.Pt { x: 150.0 * k, y: 88.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
+        cv.arc(ui.canvas.Pt { x: 150.0 * k, y: 212.0 * k }, 52.0 * k, 0.0, 6.2831853, st)
+    }
+}
+
+fn m_stage_wrap(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    m_root(mut v, key) { mut v =>
+        kit.row(mut v, "brandbar", kit.Style { w: .Fill, h: .Px(56.0), gap: 12.0, align: .Center, justify: .Center }) { mut v =>
+            m_mark(mut v, "mark", 28.0, PRIMARY)
+            kit.text(mut v, "word", "feega", kit.Style { size: 20.0, weight: .Semibold, fg: TEXT })
+        }
+        body(mut v)
+    }
+}
+
+fn m_legal_line(mut v: ui.View<Msg>) {
+    kit.col(mut v, "legal", kit.Style { w: .Fill, gap: 2.0, align: .Center }) { mut v =>
+        kit.text(mut v, "t", "By continuing you agree to the Terms and the Privacy policy.", kit.Style { size: 12.0, fg: TEXT3, text: .Center })
+        kit.row(mut v, "links", kit.Style { w: .Fill, gap: 4.0, justify: .Center, align: .Center }) { mut v =>
+            kit.button(mut v, "terms", "Terms", kit.Style { h: .Px(28.0), pl: 6.0, pr: 6.0, size: 12.0, fg: TEXT2 }, .SettingsLink("https://www.feega.app/terms"))
+            kit.button(mut v, "privacy", "Privacy policy", kit.Style { h: .Px(28.0), pl: 6.0, pr: 6.0, size: 12.0, fg: TEXT2 }, .SettingsLink("https://www.feega.app/privacy"))
+        }
+    }
+}
+
+fn m_quiet_links(mut v: ui.View<Msg>, key: str, labels: Vec<str>, msgs: Vec<Msg>) {
+    kit.row(mut v, key, kit.Style { w: .Fill, gap: 0.0, justify: .Center, align: .Center }) { mut v =>
+        for i in 0..labels.len() {
+            if i >= msgs.len() { continue }
+            kit.button(mut v, "q${i}", labels[i], kit.Style { h: .Px(44.0), pl: 12.0, pr: 12.0, size: 15.0, weight: .Semibold, fg: TEXT2 }, msgs[i].clone())
+        }
+    }
+}
+
+fn screen_onboarding(s: State, mut v: ui.View<Msg>) {
+    m_stage_wrap(mut v, "onboard") { mut v =>
+        kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, gap: 24.0 }) { mut v =>
+            kit.col(mut v, "art", kit.Style { w: .Fill, h: .Fill, pt: 8.0, min_h: 220.0 }) { mut v =>
+                kit.col(mut v, "card", kit.Style { w: .Fill, h: .Fill, bg: CARD, radius: 10.0, pt: GUTTER, pb: GUTTER, pl: GUTTER, pr: GUTTER, gap: 16.0 }) { mut v =>
+                    kit.text(mut v, "t", "Your first proposal", kit.Style { size: 28.0, weight: .Semibold, fg: BRIGHT })
+                    kit.text(mut v, "w", "Right keeps it · Left lets it go", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+                    kit.col(mut v, "note", kit.Style { w: .Fill, h: .Fill, bg: BG, radius: 6.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+                        m_icon(mut v, "i", .Sparkle, 32.0, TEXT3)
+                        kit.text(mut v, "n", "When an agent proposes a change, it shows up here to swipe.", kit.Style { w: .Fill, text: .Center, size: 13.0, line: 18.0, fg: TEXT3, pl: 12.0, pr: 12.0 })
+                    }
+                }
+            }
+            kit.col(mut v, "copy", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                kit.text(mut v, "title", "swipe what\nyour agents made", kit.Style { w: .Fill, size: 36.0, weight: .Semibold, fg: BRIGHT })
+                kit.text(mut v, "note", "Right brings it into your code. Left lets it go.", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+            }
+            kit.col(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, pb: 16.0 }) { mut v =>
+                m_button(mut v, "go", "Get started", .Primary, false, .FinishOnboarding)
+            }
+        }
+    }
+}
+
+fn screen_login(s: State, mut v: ui.View<Msg>) {
+    m_stage_wrap(mut v, "login") { mut v =>
+        kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, gap: 24.0 }) { mut v =>
+            kit.col(mut v, "art", kit.Style { w: .Fill, h: .Fill, min_h: 140.0 }) { _v => }
+            kit.col(mut v, "copy", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                kit.text(mut v, "title", "your coding agents,\non your phone", kit.Style { w: .Fill, size: 36.0, weight: .Semibold, fg: BRIGHT })
+                if s.login_note.len() > 0u64 {
+                    kit.text(mut v, "note", s.login_note, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: STATUS_INK })
+                }
+            }
+            kit.col(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, pb: 8.0 }) { mut v =>
+                if s.login_apple { m_button(mut v, "apple", "Continue with Apple", .Light, false, .LoginApple) }
+                m_button(mut v, "google", "Continue with Google", .Secondary, false, .LoginGoogle)
+                m_button(mut v, "github", "Continue with GitHub", .Secondary, false, .LoginGithub)
+                m_button(mut v, "email", "Continue with email", .Secondary, false, .LoginEmail)
+            }
+            m_quiet_links(mut v, "quiet", ["Continue without an account"], [.LoginConnect])
+            m_legal_line(mut v)
+        }
+    }
+}
+
+fn m_email_needs_password(mode: EmailMode) -> bool {
+    mode == .SignIn || mode == .Create
+}
+
+fn m_email_title(mode: EmailMode) -> str {
+    if mode == .SignIn { "sign in" } else if mode == .Create { "create account" } else if mode == .Forgot { "new password" } else { "sign in link" }
+}
+
+fn m_email_button(mode: EmailMode) -> str {
+    if mode == .SignIn { "Sign in" } else if mode == .Create { "Create account" } else { "Send me a link" }
+}
+
+fn m_email_sent(mode: EmailMode) -> str {
+    if mode == .Create { "Open the link we sent to confirm it is you." } else if mode == .Forgot { "Open the link on this phone to choose a new password." } else if mode == .Link { "Open the link on this phone to sign in." } else { "" }
+}
+
+fn m_email_can_submit(s: State) -> bool {
+    if s.email_busy { return false }
+    if !s.email_address.contains("@") { return false }
+    if m_email_needs_password(s.email_mode) && s.email_password.len() == 0u64 { return false }
+    true
+}
+
+fn screen_email(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "email") { mut v =>
+        m_header_sub(mut v, "", .Back, .EmailBack) { _v => }
+        kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            m_center_box(mut v, "center", 560.0, kit.Style { gap: 16.0, pt: 0.0 }) { mut v =>
+                if s.email_sent {
+                    m_heading(mut v, "check your email")
+                    kit.text(mut v, "sub", "${m_email_sent(s.email_mode)} It went to ${s.email_address.trim()}.", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+                    m_button(mut v, "back", "Back to sign in", .Secondary, false, .EmailMode(.SignIn))
+                } else {
+                    m_heading(mut v, m_email_title(s.email_mode))
+                    kit.field(mut v, "email", "Email", s.email_address, m_field_style(true), { move t => .EmailAddress(move t) })
+                    if m_email_needs_password(s.email_mode) {
+                        kit.field(mut v, "password", "Password", s.email_password, m_field_style(true), { move t => .EmailPassword(move t) })
+                    }
+                    if s.email_problem.len() > 0u64 {
+                        kit.text(mut v, "problem", s.email_problem, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: STATUS_INK, pl: 16.0, pr: 16.0 })
+                    }
+                    let label = if s.email_busy { "One moment" } else { m_email_button(s.email_mode) }
+                    m_button(mut v, "submit", label, .Primary, !m_email_can_submit(s), .EmailSubmit)
+                    let labels: Vec<str> = []
+                    let msgs: Vec<Msg> = []
+                    if s.email_mode == .SignIn {
+                        labels.push("Forgot password?")
+                        msgs.push(.EmailMode(.Forgot))
+                        labels.push("Create an account")
+                        msgs.push(.EmailMode(.Create))
+                    } else if s.email_mode == .Create {
+                        labels.push("I have an account")
+                        msgs.push(.EmailMode(.SignIn))
+                    } else if s.email_mode == .Forgot {
+                        labels.push("Just sign me in with a link")
+                        msgs.push(.EmailMode(.Link))
+                    } else {
+                        labels.push("Use a password")
+                        msgs.push(.EmailMode(.SignIn))
+                    }
+                    m_quiet_links(mut v, "links", labels, msgs)
+                }
+            }
+        }
+    }
+}
+
+fn screen_new_password(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "newpass") { mut v =>
+        m_header_root(mut v, "choose a new password") { _v => }
+        kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            m_center_box(mut v, "center", 560.0, kit.Style { gap: 16.0, pt: 8.0 }) { mut v =>
+                kit.field(mut v, "pw", "New password", s.new_password, m_field_style(true), { move t => .NewPassword(move t) })
+                if s.new_password_problem.len() > 0u64 {
+                    kit.text(mut v, "problem", s.new_password_problem, kit.Style { w: .Fill, size: 13.0, fg: STATUS_INK })
+                }
+                let label = if s.new_password_busy { "One moment" } else { "Save password" }
+                m_button(mut v, "save", label, .Primary, s.new_password.len() == 0u64 || s.new_password_busy, .SaveNewPassword)
+                m_button(mut v, "old", "Keep the old one", .Plain, false, .KeepOldPassword)
+            }
+        }
+    }
+}
+
+fn screen_callback(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "callback") { mut v =>
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, justify: .Center, align: .Stretch, pl: GUTTER, pr: GUTTER, gap: 16.0 }) { mut v =>
+            kit.text(mut v, "t", if s.callback_problem.len() > 0u64 { s.callback_problem } else { "Signing you in…" }, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, line: 18.0, fg: TEXT })
+            if s.callback_problem.len() > 0u64 {
+                m_button(mut v, "back", "Back to sign in", .Secondary, false, .Go(.Login))
+            }
+        }
+    }
+}
+
+fn screen_connect(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "connect") { mut v =>
+        if s.phone_qr { pair_screen(s, mut v, true) } else { sheet_own(s, mut v) }
+    }
+}
+
+fn screen_pair(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "pair") { mut v => pair_screen(s, mut v, false) }
+}
+
+fn pair_screen(s: State, mut v: ui.View<Msg>, on_connect_screen: bool) {
+    if s.pair_attempt == .Done {
+        kit.col(mut v, "done", kit.Style { w: .Fill, h: .Fill, align: .Center, pt: 40.0, pl: GUTTER, pr: GUTTER, gap: 16.0 }) { mut v =>
+            m_wave(mut v, "wave", 300.0, 200.0, true)
+            kit.text(mut v, "t", "you're connected", kit.Style { w: .Fill, text: .Center, size: 36.0, weight: .Semibold, fg: BRIGHT })
+            kit.text(mut v, "n", "This phone now opens what's on your computer, from anywhere.", kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT2 })
+            if s.linked.len() > 0u64 {
+                kit.text(mut v, "c", s.linked[s.linked.len() - 1u64].label, kit.Style { w: .Fill, text: .Center, size: 20.0, weight: .Semibold, fg: TEXT })
+            }
+            m_button(mut v, "open", "open", .Primary, false, .Go(.Tabs))
+        }
+        return
+    }
+    if s.pair_mode == .Scanning {
+        kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(56.0), pl: 16.0, align: .Center }) { mut v =>
+            m_icon_button(mut v, "back", .Back, 44.0, TEXT, TILE, .PairMode(.Intro))
+        }
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 16.0, pl: GUTTER, pr: GUTTER }) { mut v =>
+            kit.col(mut v, "camera", kit.Style { w: .Px(300.0), h: .Px(300.0), bg: kit.rgb(0x000000), border: PRIMARY, border_w: 3.0, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                m_icon(mut v, "i", .Scan, 56.0, PRIMARY)
+                kit.text(mut v, "h", "Camera preview is not connected in this build.", kit.Style { w: .Fill, text: .Center, size: 13.0, line: 18.0, fg: TEXT2, pl: 12.0, pr: 12.0 })
+            }
+            if s.pair_note.len() > 0u64 { kit.text(mut v, "note", s.pair_note, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: STATUS_INK }) }
+            kit.text(mut v, "title", "point at the code", kit.Style { w: .Fill, text: .Center, size: 36.0, weight: .Semibold, fg: BRIGHT })
+            kit.text(mut v, "n", "It's on your computer's screen. It works once, for two minutes.", kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT2 })
+            m_button(mut v, "allow", "Allow the camera", .Primary, false, .PairAskCamera)
+        }
+        kit.col(mut v, "foot", kit.Style { w: .Fill, pl: GUTTER, pr: GUTTER, pb: 32.0 }) { mut v =>
+            m_button(mut v, "paste", "paste a link instead", .Plain, false, .PairMode(.Pasting))
+        }
+        return
+    }
+    if s.pair_mode == .Pasting {
+        kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(56.0), pl: 16.0, align: .Center }) { mut v =>
+            m_icon_button(mut v, "back", .Back, 44.0, TEXT, TILE, .PairMode(.Intro))
+        }
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 16.0, pl: GUTTER, pr: GUTTER }) { mut v =>
+            kit.text(mut v, "title", "paste a link instead", kit.Style { w: .Fill, text: .Center, size: 36.0, weight: .Semibold, fg: BRIGHT })
+            kit.field(mut v, "f", "Paste the link from your computer", s.pair_pasted, kit.Style { w: .Fill, h: .Px(48.0), size: 16.0, fg: TEXT, bg: TILE, radius: 6.0, pl: 16.0, pr: 16.0 }, { move t => .PairPaste(move t) })
+            if s.pair_note.len() > 0u64 { kit.text(mut v, "note", s.pair_note, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: STATUS_INK }) }
+        }
+        kit.col(mut v, "foot", kit.Style { w: .Fill, pl: GUTTER, pr: GUTTER, pb: 32.0, gap: 8.0 }) { mut v =>
+            m_button(mut v, "connect", "Connect", .Primary, !m_has_text(s.pair_pasted), .PairConnect)
+            m_button(mut v, "scan", "scan the code", .Plain, false, .PairScan)
+        }
+        return
+    }
+    kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(56.0), pl: 16.0, align: .Center }) { mut v =>
+        m_icon_button(mut v, "back", .Back, 44.0, TEXT, TILE, if on_connect_screen { .CloseConnect } else { .Back })
+    }
+    kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pb: 16.0, gap: 16.0 }) { mut v =>
+        kit.col(mut v, "content", kit.Style { w: .Fill, align: .Center, gap: 16.0 }) { mut v =>
+            m_wave(mut v, "wave", 300.0, 200.0, false)
+            kit.text(mut v, "title", "use your computer", kit.Style { w: .Fill, text: .Center, size: 36.0, weight: .Semibold, fg: BRIGHT })
+            let seg_labels: Vec<str> = ["Feega app", "terminal"]
+            let seg_msgs: Vec<Msg> = [.PairWay(.App), .PairWay(.Terminal)]
+            kit.col(mut v, "segwrap", kit.Style { w: .Px(240.0) }) { mut v =>
+                s_segment(mut v, "way", seg_labels, if s.pair_way == .App { 0u64 } else { 1u64 }, seg_msgs)
+            }
+            let steps: Vec<str> = []
+            if s.pair_way == .App {
+                steps.push("Open Feega on your computer")
+                steps.push("Press your phone, next to Share")
+                steps.push("Scan the code you see")
+            } else {
+                steps.push("In your project, run")
+                steps.push("Scan the code it shows")
+            }
+            kit.col(mut v, "steps", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                for i in 0..steps.len() {
+                    kit.row(mut v, "step${i}", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+                        kit.text(mut v, "n", "${i + 1u64}", kit.Style { w: .Px(16.0), size: 12.0, fg: TEXT3 })
+                        kit.text(mut v, "t", steps[i], kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: BRIGHT })
+                    }
+                    if s.pair_way == .Terminal && i == 0u64 {
+                        s_command_line(s, mut v, "npx feega pair")
+                    }
+                }
+            }
+            if s.pair_note.len() > 0u64 {
+                kit.text(mut v, "note", s.pair_note, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: STATUS_INK })
+            }
+        }
+    }
+    kit.col(mut v, "foot", kit.Style { w: .Fill, pl: GUTTER, pr: GUTTER, pt: 8.0, pb: 32.0, gap: 8.0 }) { mut v =>
+        let scan_label = if s.pair_attempt == .Expired { "scan a new code" } else { "scan the code" }
+        m_button(mut v, "scan", scan_label, .Primary, s.pair_attempt == .Busy, .PairScan)
+        m_button(mut v, "cloud", "or work in Cloud", .Plain, false, .PairCloud)
+    }
+}

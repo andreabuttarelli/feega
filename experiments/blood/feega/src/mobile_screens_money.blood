@@ -1,0 +1,259 @@
+namespace app.mobile
+
+fn m_selected_package(s: State) -> Option<StoreProduct> {
+    for i in 0..s.packages.len() {
+        if s.packages[i].identifier == s.chosen_package { return .Some(s.packages[i].clone()) }
+    }
+    for i in 0..s.packages.len() {
+        if s.packages[i].identifier == "small" { return .Some(s.packages[i].clone()) }
+    }
+    if s.packages.len() > 0u64 { return .Some(s.packages[0].clone()) }
+    .None
+}
+
+fn m_package_index(s: State) -> u64 {
+    for i in 0..s.packages.len() {
+        if s.packages[i].identifier == s.chosen_package { return i }
+        if s.chosen_package.len() == 0u64 && s.packages[i].identifier == "small" { return i }
+    }
+    0u64
+}
+
+fn m_package_credits(s: State, index: u64) -> Option<u64> {
+    if index < s.package_credits.len() && s.package_credits[index] > 0u64 { return .Some(s.package_credits[index]) }
+    if index < s.packages.len() {
+        let k = known_credits(s.packages[index].identifier)
+        if k > 0u64 { return .Some(k) }
+    }
+    .None
+}
+
+fn screen_paywall(s: State, mut v: ui.View<Msg>) {
+    if s.bought {
+        purchase_done(s, mut v)
+        return
+    }
+    m_root(mut v, "paywall") { mut v =>
+        v.stack("headwrap", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 56.0 } }) { mut v =>
+            m_header_sub(mut v, "", .Back, .PaywallBack) { _v => }
+            kit.row(mut v, "mark", kit.Style { w: .Fill, h: .Px(56.0), align: .Center, justify: .Center }) { mut v =>
+                m_mark(mut v, "m", 28.0, PRIMARY)
+            }
+        }
+        kit.col(mut v, "bodybox", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pb: 12.0 }) { mut v =>
+                m_center_box(mut v, "center", 560.0, kit.Style { gap: 24.0 }) { mut v =>
+                    kit.text(mut v, "title", "Your agents, always on", kit.Style { w: .Fill, text: .Center, size: 26.0, line: 28.0, fg: BRIGHT })
+                    kit.col(mut v, "panel", kit.Style { w: .Fill, gap: 24.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, bg: CARD, radius: 20.0 }) { mut v =>
+                        if s.packages.len() > 0u64 {
+                            let idx = m_package_index(s)
+                            let labels: Vec<str> = []
+                            let msgs: Vec<Msg> = []
+                            for i in 0..s.packages.len() {
+                                labels.push(if i < 3u64 { PLAN_NAMES[i].clone() } else { s.packages[i].title.clone() })
+                                msgs.push(.PaywallPick(s.packages[i].identifier.clone()))
+                            }
+                            s_segment(mut v, "seg", labels, idx, msgs)
+                            let credits_opt = m_package_credits(s, idx)
+                            if credits_opt is .Some(credits) {
+                                kit.col(mut v, "fig", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                                    kit.row(mut v, "row", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                                        kit.text(mut v, "n", "${credits} credits", kit.Style { size: 36.0, line: 38.0, fg: BRIGHT })
+                                        let base_opt = m_package_credits(s, 0u64)
+                                        if idx > 0u64 && base_opt is .Some(base) && credits > base {
+                                            kit.text(mut v, "pill", multiple_of(credits, base), kit.Style { size: 13.0, weight: .Semibold, fg: ACCENT, bg: ACCENT_SOFT, pl: 12.0, pt: 4.0, pb: 4.0, radius: 9999.0 })
+                                        }
+                                    }
+                                    if s.plan is .Some(pl) {
+                                        let hours = hours_of(credits, pl.costs)
+                                        let unit = if hours == 1u64 { "hour" } else { "hours" }
+                                        kit.text(mut v, "unit", "about ${hours} ${unit} of cloud machine a month, or AI", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: BRIGHT })
+                                    }
+                                }
+                            }
+                            let ticks = ticks_of(idx, m_package_credits(s, idx), m_package_credits(s, 0u64), s.plan_trial_hours)
+                            kit.col(mut v, "ticks", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                                for i in 0..ticks.len() {
+                                    kit.row(mut v, "tick${i}", kit.Style { w: .Fill, gap: 12.0, align: .Start }) { mut v =>
+                                        m_icon(mut v, "i", .Check, 18.0, BRIGHT)
+                                        kit.text(mut v, "t", ticks[i], kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: BRIGHT })
+                                    }
+                                }
+                            }
+                        } else {
+                            for i in 0..3u64 {
+                                kit.col(mut v, "sk${i}", kit.Style { w: .Fill, h: .Px(56.0), bg: TILE, radius: 10.0 }) { _v => }
+                            }
+                        }
+                    }
+                }
+            }
+            m_paywall_footer(s, mut v)
+        }
+    }
+}
+
+fn purchase_done(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "done") { mut v =>
+        m_header_sub(mut v, "", .Back, .PaywallBack) { _v => }
+        m_heading(mut v, "you're in")
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER }) { mut v =>
+            kit.text(mut v, "line", "Your agents now work in the cloud. Open a project or connect one.", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+        }
+        kit.col(mut v, "foot", kit.Style { w: .Fill, pt: 12.0, pb: 16.0, pl: GUTTER, pr: GUTTER }) { mut v =>
+            m_button(mut v, "open", "Open a project", .Primary, false, .EditorBackToProjects)
+        }
+    }
+}
+
+fn m_paywall_footer(s: State, mut v: ui.View<Msg>) {
+    let sel = m_selected_package(s)
+    let linked = s.store == .RevenueCat && s.purchase_mode != .Unavailable
+    let note = paywall_note_of(s.paywall_view, s.billing_note, linked)
+    let failed = s.paywall_view == .Hidden || s.paywall_view == .NotOpen || s.paywall_view == .Unreachable || s.billing_note.len() > 0u64
+    let cloud_open = cloud_step_of(s.paywall_view) == .Open
+    let buyable = s.paywall_view == .Sell || s.paywall_view == .SignInToBuy
+    let store_name = storefront_of(s.os_kind).cancel_at
+    let label = if s.billing_busy { "One moment" } else if cloud_open && !shows_entry(s.paywall_view) { "Open Feega Cloud" } else if !linked { "Purchases unavailable" } else if sel is .Some(p) { offer_of(p, p.intro_price == 0.0, store_name).button } else { "Subscribe" }
+    kit.col(mut v, "footer", kit.Style { w: .Fill, pl: GUTTER, pr: GUTTER, pt: 12.0, pb: 16.0, gap: 8.0, bg: BG }) { mut v =>
+        if sel is .Some(p) && linked {
+            let offer = offer_of(p, p.intro_price == 0.0, store_name)
+            kit.col(mut v, "price", kit.Style { w: .Fill, gap: 4.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, radius: 10.0, border: ACCENT, border_w: 2.0, bg: ACCENT_FAINT }) { mut v =>
+                kit.text(mut v, "p", p.price_string, kit.Style { w: .Fill, size: 28.0, line: 29.0, weight: .Semibold, fg: BRIGHT })
+                let billed = billed_of(p.subscription_period)
+                if billed.len() > 0u64 { kit.text(mut v, "b", "Billed ${billed}", kit.Style { w: .Fill, size: 15.0, fg: TEXT2 }) }
+                if offer.trial.len() > 0u64 { kit.text(mut v, "t", "Free for ${offer.trial}, then ${offer.price}", kit.Style { w: .Fill, size: 15.0, fg: ACCENT }) }
+            }
+            let billed = billed_of(p.subscription_period)
+            if billed.len() > 0u64 { kit.text(mut v, "renews", "Renews ${billed}, cancel any time", kit.Style { w: .Fill, text: .Center, size: 12.0, fg: TEXT2 }) }
+        }
+        let look = if cloud_open && !buyable { 0u8 } else if linked || buyable { 0u8 } else { 1u8 }
+        let disabled = s.billing_busy || (!linked && !cloud_open)
+        let buy_msg: Msg = if cloud_open && !buyable { .Notice("Feega Cloud is not open in this build.") } else if buyable { .PaywallBuy } else { .PaywallRetry }
+        if look == 0u8 {
+            m_button_lg(mut v, "buy", label, .Primary, disabled, buy_msg)
+        } else {
+            m_button_lg(mut v, "buy", label, .Secondary, disabled, buy_msg)
+        }
+        if note.len() > 0u64 { kit.text(mut v, "note", note, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: STATUS_INK }) }
+        if failed {
+            kit.button(mut v, "retry", "Try again", kit.Style { h: .Px(32.0), size: 15.0, fg: TEXT2 }, .PaywallRetry)
+        }
+        kit.row(mut v, "fine", kit.Style { w: .Fill, justify: .Center, gap: 16.0, align: .Center }) { mut v =>
+            kit.button(mut v, "restore", "Restore", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, size: 11.0, fg: TEXT3 }, .PaywallRestore)
+            kit.button(mut v, "terms", "Terms of Use", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, size: 11.0, fg: TEXT3 }, .SettingsLink("https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"))
+            kit.button(mut v, "privacy", "Privacy", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, size: 11.0, fg: TEXT3 }, .SettingsLink("https://www.feega.app/privacy"))
+        }
+    }
+}
+
+fn m_setting_row(mut v: ui.View<Msg>, key: str, title: str, note: str, value: str, trail: str, danger: bool, chevron: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, min_h: 52.0, gap: 12.0, align: .Center, hover_bg: CARD }, true, move msg) { mut v =>
+        kit.col(mut v, "txt", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 4.0 }) { mut v =>
+            kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 15.0, fg: if danger { STATUS_INK } else { TEXT } })
+            if note.len() > 0u64 { kit.text(mut v, "n", note, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT3 }) }
+        }
+        if value.len() > 0u64 { kit.text(mut v, "v", value, kit.Style { size: 15.0, fg: TEXT2 }) }
+        if trail.len() > 0u64 { kit.text(mut v, "tr", trail, kit.Style { size: 13.0, weight: .Semibold, fg: TEXT2 }) }
+        if chevron { m_icon(mut v, "c", .Chevron, 16.0, TEXT3) }
+    }
+}
+
+fn screen_settings(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "settings") { mut v =>
+        m_header_root(mut v, "settings") { _v => }
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pb: 32.0, gap: 32.0 }) { mut v =>
+                m_center_box(mut v, "center", 560.0, kit.Style { gap: 32.0 }) { mut v =>
+                    kit.col(mut v, "sec-account", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        m_label(mut v, "l", "Account")
+                        let known = s.account == .Ok
+                        let who = if known && s.account_name.len() > 0u64 { s.account_name } else if s.account_email.len() > 0u64 { s.account_email } else { "Signed out" }
+                        let note = if known && s.account_email.len() > 0u64 { s.account_email } else if s.account != .Ok { m_account_note(s) } else { "" }
+                        m_setting_row(mut v, "who", who, note, "", "", false, false, .Nothing)
+                        if known {
+                            m_setting_row(mut v, "org", s.account_org, "", s.account_role, "", false, false, .Nothing)
+                        }
+                    }
+                    kit.col(mut v, "sec-where", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        m_label(mut v, "l", "Where Feega runs")
+                        for i in 0..s.linked.len() {
+                            let l = s.linked[i]
+                            let note = if l.note.len() > 0u64 { l.note } else { m_state_line(l.state) }
+                            m_setting_row(mut v, "link${i}", l.label, note, "", if l.paired { "Remove" } else { "Disconnect" }, false, false, .LinkDrop(l.id.clone()))
+                        }
+                        if s.linked.len() > 0u64 {
+                            m_setting_row(mut v, "agents", "Agents", "", "", "", false, true, .SettingsAgents)
+                        }
+                        m_setting_row(mut v, "add", "Add a place to run", "Feega Cloud or your own computer", "", "", false, true, .SettingsConnect)
+                    }
+                    if s.consent_granted.len() > 0u64 {
+                        kit.col(mut v, "sec-consent", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            m_label(mut v, "l", "Agents that receive your messages")
+                            for i in 0..s.consent_granted.len() {
+                                let p = s.consent_granted[i]
+                                m_setting_row(mut v, "c${i}", m_agent_name(p), "", "", "Withdraw", false, false, .SettingsWithdraw(p.clone()))
+                            }
+                        }
+                    }
+                    if s.account == .Ok && s.paywall_view == .ManagedOnWeb {
+                        kit.col(mut v, "sec-plan", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            m_label(mut v, "l", "Plan")
+                            m_setting_row(mut v, "cp", "Credit plan", "", "Managed on the web", "", false, false, .Nothing)
+                        }
+                    }
+                    if shows_entry(s.paywall_view) {
+                        kit.col(mut v, "sec-plan2", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            m_label(mut v, "l", "Plan")
+                            let title = if s.paywall_view == .ManagedInStore { "Your credit plan" } else { "Credit plans" }
+                            m_setting_row(mut v, "pl", title, "", "", "", false, true, .SettingsPlan)
+                        }
+                    }
+                    kit.col(mut v, "sec-help", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        m_label(mut v, "l", "Help")
+                        m_setting_row(mut v, "terms", "Terms", "", "", "", false, true, .SettingsLink("https://www.feega.app/terms"))
+                        m_setting_row(mut v, "eula", "Terms of Use (EULA)", "", "", "", false, true, .SettingsLink("https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"))
+                        m_setting_row(mut v, "privacy", "Privacy", "", "", "", false, true, .SettingsLink("https://www.feega.app/privacy"))
+                        m_setting_row(mut v, "support", "Support", "", "", "", false, true, .SettingsLink("mailto:support@feega.app"))
+                    }
+                    kit.col(mut v, "sec-out", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        m_setting_row(mut v, "signout", "Sign out", "", "", "", false, false, .SettingsSignOut)
+                        if s.account == .Ok {
+                            m_setting_row(mut v, "delete", "Delete account", "", "", "", true, false, .SettingsDelete)
+                        }
+                    }
+                    if s.settings_note.len() > 0u64 || s.notice.len() > 0u64 {
+                        let note = if s.settings_note.len() > 0u64 { s.settings_note } else { s.notice }
+                        kit.text(mut v, "note", note, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: STATUS_INK })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn screen_delete_account(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "delete") { mut v =>
+        m_header_sub(mut v, "", .Back, .DeleteKeep) { _v => }
+        m_heading(mut v, "delete account")
+        kit.col(mut v, "bodybox", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pb: 24.0 }) { mut v =>
+                m_center_box(mut v, "center", 560.0, kit.Style { gap: 16.0 }) { mut v =>
+                    m_para(mut v, "p1", "Deleted now: your account, your profile, the teams where you are the only member, and their files and plans. A web plan of those teams ends at the end of its paid period. It cannot be undone.")
+                    m_para(mut v, "p2", "Kept: invoices and payment records, for 10 years, because Italian tax law requires it. A team with other members stays with them.")
+                    if in_app_storefront(s.os_kind) is .Some(st) {
+                        m_para(mut v, "warn", delete_warning_of(st))
+                        m_button(mut v, "manage", st.manage, .Secondary, false, .DeleteStoreManage)
+                    }
+                    kit.field(mut v, "typed", "Type DELETE to confirm", s.delete_typed, m_field_style(true), { move t => .DeleteTyped(move t) })
+                    if s.delete_note.len() > 0u64 { m_para(mut v, "note", s.delete_note) }
+                }
+            }
+            kit.col(mut v, "foot", kit.Style { w: .Fill, pl: GUTTER, pr: GUTTER, pt: 12.0, pb: 16.0, gap: 8.0, bg: BG }) { mut v =>
+                let label = if s.delete_busy { "One moment" } else { "Delete my account" }
+                m_button(mut v, "delete", label, .Danger, s.delete_busy || s.delete_typed.trim() != "DELETE", .DeleteConfirm)
+                m_button(mut v, "keep", "Keep my account", .Primary, false, .DeleteKeep)
+            }
+        }
+    }
+}

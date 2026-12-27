@@ -1,0 +1,812 @@
+namespace app.mobile
+
+fn sheet_tall(sh: Sheet) -> bool {
+    sh == .App || sh == .Agents || sh == .Model || sh == .NewChat || sh == .SwitchAgent || sh == .Plus || sh == .Import || sh == .FileSheet || sh == .Background || sh == .OwnComputer
+}
+
+fn s_row_body(mut v: ui.View<Msg>, title: str, note: str, selected: bool, chevron: bool, icon: MIcon) {
+    if icon != .None {
+        kit.col(mut v, "lead", kit.Style { w: .Px(20.0), h: .Px(20.0), align: .Center, justify: .Center }) { mut v => m_icon(mut v, "i", icon, 18.0, TEXT2) }
+    }
+    kit.col(mut v, "text", kit.Style { w: .Fill, pt: 12.0, pb: 12.0, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+        if note.len() > 0u64 {
+            kit.text(mut v, "n", note, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT3 })
+        }
+    }
+    if selected { m_icon(mut v, "chk", .Check, 18.0, TEXT) }
+    if chevron { m_icon(mut v, "chev", .Chevron, 16.0, TEXT3) }
+}
+
+fn s_row(mut v: ui.View<Msg>, key: str, title: str, note: str, selected: bool, chevron: bool, disabled: bool, icon: MIcon, move msg: Msg) {
+    if disabled {
+        kit.row(mut v, key, kit.Style { w: .Fill, min_h: 52.0, gap: 12.0, align: .Center, opacity: 0.5 }) { mut v => s_row_body(mut v, title, note, selected, chevron, icon) }
+    } else {
+        kit.tap(mut v, key, kit.Style { w: .Fill, min_h: 52.0, gap: 12.0, align: .Center, hover_bg: CARD }, true, move msg) { mut v => s_row_body(mut v, title, note, selected, chevron, icon) }
+    }
+}
+
+fn s_label(mut v: ui.View<Msg>, key: str, t: str) {
+    kit.text(mut v, key, t, kit.Style { w: .Fill, size: 12.0, fg: TEXT3, pt: 20.0, pb: 8.0 })
+}
+
+fn s_note(mut v: ui.View<Msg>, key: str, t: str) {
+    kit.text(mut v, key, t, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT3, pt: 16.0, pb: 16.0 })
+}
+
+fn s_primary(mut v: ui.View<Msg>, key: str, label: str, disabled: bool, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(50.0), radius: 25.0, size: 15.0, weight: .Semibold, bg: if disabled { TILE } else { PRIMARY }, hover_bg: if disabled { TILE } else { kit.rgb(0xFF6A26) }, fg: if disabled { TEXT3 } else { PRIMARY_INK } }, if disabled { .Nothing } else { move msg })
+}
+
+fn s_secondary(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(50.0), radius: 25.0, size: 15.0, weight: .Semibold, bg: TILE, hover_bg: kit.rgb(0x2A2A2A), fg: TEXT }, move msg)
+}
+
+fn s_segment(mut v: ui.View<Msg>, key: str, labels: Vec<str>, at: u64, msgs: Vec<Msg>) {
+    kit.row(mut v, key, kit.Style { w: .Fill, bg: BG, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 4.0 }) { mut v =>
+        for i in 0..labels.len() {
+            if i >= msgs.len() { continue }
+            kit.tap(mut v, "${i}", kit.Style { w: .Fill, h: .Px(44.0), radius: 6.0, bg: if i == at { TILE } else { kit.NONE }, hover_bg: TILE, align: .Center, justify: .Center }, true, msgs[i].clone()) { mut v =>
+                kit.text(mut v, "t", labels[i], kit.Style { size: 13.0, weight: if i == at { .Semibold } else { .Regular }, fg: if i == at { TEXT } else { TEXT2 } })
+            }
+        }
+    }
+}
+
+fn s_sheet_frame(s: State, mut v: ui.View<Msg>, title: str, tall: bool, back: bool, body: |mut ui.View<Msg>| -> ()) {
+    let h = v.height()
+    let max_h = h * if tall { SHEET_TALL } else { SHEET_SHORT }
+    v.col("sheetdock", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End }) { mut v =>
+        kit.col(mut v, "sheet", kit.Style { w: .Fill, h: .Px(max_h), max_w: PHONE_MAX, bg: DIALOG, radius: 12.0, clip: true, gap: 0.0 }) { mut v =>
+            kit.row(mut v, "grab", kit.Style { w: .Fill, h: .Px(20.0), align: .Center, justify: .Center }) { mut v =>
+                kit.col(mut v, "bar", kit.Style { w: .Px(36.0), h: .Px(4.0), radius: 2.0, bg: LINE_STRONG }) { _v => }
+            }
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(46.0), pl: if back { 8.0 } else { GUTTER }, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
+                if back {
+                    m_icon_button(mut v, "back", .Back, 44.0, TEXT2, kit.NONE, .Back)
+                }
+                kit.text(mut v, "title", std.text.lower(title), kit.Style { w: .Fill, size: 20.0, weight: .Semibold, fg: BRIGHT })
+                m_icon_button(mut v, "close", .Close, 44.0, TEXT2, kit.NONE, .CloseSheet)
+            }
+            kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pb: 20.0, gap: 8.0 }) { mut v => body(mut v) }
+        }
+    }
+}
+
+fn sheet_account(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "account", false, false) { mut v =>
+        if s.signed_in {
+            kit.col(mut v, "who", kit.Style { w: .Fill, gap: 4.0, pb: 8.0 }) { mut v =>
+                kit.text(mut v, "n", if s.account_name.len() > 0u64 { s.account_name } else { s.account_email }, kit.Style { w: .Fill, size: 20.0, weight: .Semibold, fg: BRIGHT })
+                kit.text(mut v, "e", if s.account_email.len() > 0u64 { s.account_email } else { "signed in" }, kit.Style { w: .Fill, size: 15.0, fg: TEXT2 })
+                if s.account_org.len() > 0u64 { kit.text(mut v, "o", s.account_org, kit.Style { w: .Fill, size: 15.0, fg: TEXT2 }) }
+            }
+        } else {
+            m_button(mut v, "signin", "Sign in", .Primary, false, .AccountSignIn)
+        }
+        if s.signed_in { s_row(mut v, "plan", "Plan", if s.paywall_view == .ManagedInStore { "Plan active" } else if s.paywall_view == .ManagedOnWeb { "Plan managed on the web" } else { "No plan" }, false, true, false, .None, .AccountPlan) }
+        let where_line = if s.linked.len() > 0u64 { m_links_line(s) } else { "No place yet" }
+        s_row(mut v, "where", "Where Feega runs", where_line, false, true, false, .None, .AccountConnect)
+        if s.signed_in { s_row(mut v, "settings", "Settings", "", false, true, false, .None, .AccountSettings) }
+        s_row(mut v, "help", "Help", "", false, true, false, .None, .AccountHelp)
+        if s.signed_in { s_secondary(mut v, "out", "Sign out", .AccountSignOut) }
+    }
+}
+
+fn m_links_line(s: State) -> str {
+    let out = ""
+    for i in 0..s.linked.len() {
+        if i > 0u64 { out = "${out}, " }
+        out = "${out}${s.linked[i].label} ${if s.linked[i].online { "on" } else { "off" }}"
+    }
+    out
+}
+
+fn sheet_app(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "which app do you want to open?", true, false) { mut v =>
+        for i in 0..s.apps.len() {
+            let a = s.apps[i]
+            let folder = if a.app == "." { "main folder" } else { "folder ${a.app}" }
+            let note = "${folder} · ${a.framework}${if a.app == s.last_app { " · opened last" } else { "" }}"
+            s_row(mut v, a.app.clone(), a.name.clone(), note, a.app == s.last_app, true, false, .None, .Sheet(.None))
+        }
+    }
+}
+
+fn sheet_own(s: State, mut v: ui.View<Msg>) {
+    let role = s.own_role
+    if s.own_scanning {
+        s_sheet_frame(s, mut v, "scan the code", true, true) { mut v =>
+            kit.col(mut v, "scan", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                if s.own_note.len() > 0u64 { kit.text(mut v, "note", s.own_note, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: STATUS_INK }) }
+                kit.col(mut v, "camera", kit.Style { w: .Fill, h: .Px(240.0), radius: 10.0, bg: kit.rgb(0x000000), border: PRIMARY, border_w: 3.0, align: .Center, justify: .Center }) { mut v =>
+                    m_icon(mut v, "scan", .Scan, 48.0, PRIMARY)
+                    kit.text(mut v, "hint", "Camera preview is not connected in this build.", kit.Style { size: 13.0, fg: TEXT2 })
+                }
+                m_button(mut v, "allow", "Allow the camera", .Primary, false, .OwnAskCamera)
+                m_plain_text(mut v, "help", if role is .Some(.Server) { "Run this on the machine, then confirm its code on the Hosts page and allow remote access. It shows up here." } else { "On your computer: Feega → Phone → show code. No Phone entry? You need Feega 0.9.0 or later." })
+            }
+        }
+        return
+    }
+    if role is .None {
+        s_sheet_frame(s, mut v, "use your own computer", false, false) { mut v =>
+            s_row(mut v, "computer", "Your computer", "With Feega open and running", false, true, false, .Laptop, .OwnRole(.Computer))
+            s_row(mut v, "host", "Your host", "Any machine that runs npx feega host", false, true, false, .Server, .OwnRole(.Server))
+        }
+        return
+    }
+    let r = role ?? .Computer
+    s_sheet_frame(s, mut v, if r == .Computer { "Your computer" } else { "Your host" }, true, true) { mut v =>
+        if s.own_note.len() > 0u64 { kit.text(mut v, "note", s.own_note, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: STATUS_INK }) }
+        for i in 0..s.machines.len() {
+            let m = s.machines[i]
+            if m.role != r { continue }
+            let note = if m.online { m.line } else { "${m.line}. ${if r == .Computer { "It is off or asleep. Wake it and open Feega, then pull to refresh." } else { "It is not reporting. Check the server is running npx feega host." }}" }
+            kit.tap(mut v, m.id.clone(), kit.Style { w: .Fill, min_h: 52.0, gap: 12.0, align: .Center, hover_bg: CARD }, true, if m.online { .Sheet(.None) } else { .Nothing }) { mut v =>
+                kit.col(mut v, "dot", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: if m.online { ACCENT } else { OFFLINE } }) { _v => }
+                kit.col(mut v, "text", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 2.0 }) { mut v =>
+                    kit.text(mut v, "n", m.name, kit.Style { w: .Fill, size: 15.0, fg: TEXT })
+                    kit.text(mut v, "l", note, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT3 })
+                }
+                if m.online { m_icon(mut v, "chev", .Chevron, 16.0, TEXT3) }
+            }
+        }
+        m_plain_text(mut v, "help", if r == .Computer { "On your computer: Feega → Phone → show code. No Phone entry? You need Feega 0.9.0 or later." } else { "Run this on the machine, then confirm its code on the Hosts page and allow remote access. It shows up here." })
+        if r == .Server {
+            s_command_line(s, mut v, "npx feega host")
+            m_button(mut v, "hosts", if s.signed_in { "Open the Hosts page" } else { "Sign in to see your hosts" }, .Primary, false, if s.signed_in { .Notice("The Hosts page opens in your browser.") } else { .Go(.Login) })
+        }
+        m_button(mut v, "scan", if s.own_attempt == .Expired { "Scan a new code" } else { "Scan the code" }, .Primary, s.own_attempt == .Busy, .OwnScan)
+        kit.field(mut v, "paste", if r == .Computer { "Or paste the link" } else { "Or paste a link from your own relay" }, s.own_pasted, m_field_style(true), { move t => .OwnPaste(move t) })
+        if m_has_text(s.own_pasted) { m_button(mut v, "connect", "Connect", .Secondary, s.own_attempt == .Busy, .OwnConnect) }
+    }
+}
+
+fn m_plain_text(mut v: ui.View<Msg>, key: str, t: str) {
+    kit.text(mut v, key, t, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+}
+
+fn s_command_line(s: State, mut v: ui.View<Msg>, command: str) {
+    kit.tap(mut v, "cmd", kit.Style { w: .Fill, min_h: 48.0, bg: TILE, radius: 6.0, pl: 16.0, pr: 16.0, gap: 12.0, align: .Center }, true, .CopyCommand) { mut v =>
+        kit.text(mut v, "c", command, kit.Style { w: .Fill, size: 12.0, mono: true, fg: TEXT })
+        m_icon(mut v, "i", if s.copied_command { .Check } else { .Copy }, 16.0, if s.copied_command { TEXT } else { TEXT2 })
+    }
+}
+
+fn sheet_agents(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "Agents", true, false) { mut v =>
+        if s.roster.len() > 10u64 {
+            kit.field(mut v, "search", "Search agents", s.agents_query, kit.Style { w: .Fill, h: .Px(44.0), bg: BG, size: 15.0, fg: TEXT, radius: 10.0, pl: 12.0, pr: 12.0 }, { move t => .AgentsQuery(move t) })
+        }
+        if s.roster_failed.len() > 0u64 { s_note(mut v, "failed", s.roster_failed) }
+        if s.roster_ready && s.roster_failed.len() == 0u64 && s.roster.len() == 0u64 {
+            s_note(mut v, "empty", "No team agents yet. Create them in the editor on your computer.")
+        }
+        let states: [AgentState; 3] = [.Active, .Hidden, .Off]
+        let labels: [str; 3] = ["", "Hidden", "Off"]
+        for g in 0..3u64 {
+            let first = true
+            for i in 0..s.roster.len() {
+                let a = s.roster[i]
+                if a.state != states[g] { continue }
+                if !m_roster_matches(a, s.agents_query) { continue }
+                if labels[g].len() > 0u64 && first {
+                    first = false
+                    s_label(mut v, "gl${g}", labels[g])
+                }
+                kit.col(mut v, "card${i}", kit.Style { w: .Fill, gap: 0.0, border: DIVIDER, border_w: 0.0 }) { mut v =>
+                    kit.row(mut v, "r", kit.Style { w: .Fill, min_h: 56.0, gap: 12.0, align: .Center, pl: 12.0, pr: 4.0, opacity: if a.state == .Off { 0.55 } else { 1.0 } }) { mut v =>
+                        m_avatar(mut v, "av", a.slug, 36.0)
+                        kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            kit.text(mut v, "n", a.name, kit.Style { w: .Fill, size: 15.0, fg: TEXT })
+                            kit.text(mut v, "r", if a.role.len() > 0u64 { a.role } else { a.provider }, kit.Style { w: .Fill, size: 12.0, fg: TEXT3 })
+                        }
+                        m_icon_button(mut v, "eye", if a.state == .Active { .Eye } else { .EyeOff }, 44.0, if a.state == .Active { TEXT2 } else { TEXT3 }, kit.NONE, if a.state == .Off { .Nothing } else { .AgentToggleEye(a.slug.clone()) })
+                        m_icon_button(mut v, "pow", .Power, 44.0, if a.state == .Off { TEXT } else { TEXT3 }, kit.NONE, if a.state == .Off { .AgentTogglePower(a.slug.clone()) } else { .AgentTogglePower(a.slug.clone()) })
+                    }
+                    if s.agents_asking == a.slug {
+                        kit.col(mut v, "ask", kit.Style { w: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, border: DIVIDER, border_w: 1.0 }) { mut v =>
+                            kit.text(mut v, "q", "This agent has work. Turn off after this reply?", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: STATUS_INK })
+                            kit.row(mut v, "btns", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                                kit.col(mut v, "a", kit.Style { w: .Fill }) { mut v => m_button(mut v, "off", "Turn off", .Primary, false, .AgentOff(a.slug.clone())) }
+                                kit.col(mut v, "b", kit.Style { w: .Fill }) { mut v => m_button(mut v, "keep", "Keep on", .Secondary, false, .AgentKeep) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        kit.text(mut v, "import", "Importing agents stays on your computer.", kit.Style { w: .Fill, size: 13.0, fg: TEXT3, pt: 12.0, pb: 12.0 })
+    }
+}
+
+fn m_roster_matches(a: TeamAgent, query: str) -> bool {
+    let q = std.text.lower(query.trim())
+    if q.len() == 0u64 { return true }
+    std.text.lower("${a.name} ${a.role}").contains(q)
+}
+
+fn sheet_model(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "Model", true, false) { mut v =>
+        if s.upgrade_text.len() > 0u64 {
+            kit.row(mut v, "up", kit.Style { w: .Fill, gap: 8.0, align: .Center, bg: ACCENT_SOFT, radius: 10.0, pl: 12.0 }) { mut v =>
+                kit.text(mut v, "t", s.upgrade_text, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT, pt: 12.0, pb: 12.0 })
+                if s.upgrade_action.len() > 0u64 {
+                    m_icon_button(mut v, "act", .Check, 44.0, TEXT, kit.NONE, .Notice("Switching models needs a connected computer."))
+                }
+                if s.upgrade_dismissible {
+                    kit.button(mut v, "later", "Not now", kit.Style { h: .Px(44.0), pl: 8.0, pr: 8.0, size: 13.0, fg: TEXT2 }, .CloseSheet)
+                }
+            }
+        }
+        if s.setup_models.len() > 0u64 {
+            s_label(mut v, "ml", "Model")
+            let shown = if s.model_more { s.setup_models.len() } else { std.num.min(s.setup_models.len(), 5u64) }
+            for i in 0..shown {
+                let m = s.setup_models[i]
+                s_row(mut v, m.id.clone(), m.name.clone(), m.description.clone(), m.id == s.setup_model, false, false, .None, .ModelPick(m.id.clone()))
+            }
+            if !s.model_more && s.setup_models.len() > 5u64 {
+                s_row(mut v, "more", "More models", "${s.setup_models.len() - 5u64} more", false, true, false, .None, .ModelMore)
+            }
+        }
+        if s.setup_efforts.len() > 0u64 {
+            s_label(mut v, "el", "Effort")
+            let labels: Vec<str> = []
+            let msgs: Vec<Msg> = []
+            let at_index: u64 = 0u64
+            let i = 0u64
+            while i < s.setup_efforts.len() {
+                labels.push(s.setup_efforts[i].name.clone())
+                msgs.push(.EffortPick(s.setup_efforts[i].id.clone()))
+                if s.setup_efforts[i].id == s.setup_effort { at_index = i }
+                i += 1u64
+            }
+            s_segment(mut v, "eff", labels, at_index, msgs)
+        }
+        if s.setup_modes.len() > 0u64 {
+            s_label(mut v, "mol", m_mode_title(s))
+            for i in 0..s.setup_modes.len() {
+                let m = s.setup_modes[i]
+                s_row(mut v, m.id.clone(), m.name.clone(), m.description.clone(), m.id == s.setup_mode, false, false, .None, .ModePick(m.id.clone()))
+            }
+        }
+    }
+}
+
+fn m_mode_title(s: State) -> str {
+    if s.setup_provider.len() == 0u64 { "Agent mode" } else { "${m_agent_name(s.setup_provider)} mode" }
+}
+
+fn sheet_policy(s: State, mut v: ui.View<Msg>) {
+    if s.policy_asking is .Some(next) {
+        let n = s.policy_asking ?? .Ask
+        if m_policy_confirm(s.policy, n) is .Some(c) {
+            s_sheet_frame(s, mut v, c.0.clone(), false, false) { mut v =>
+                m_para(mut v, "body", c.1.clone())
+                kit.col(mut v, "btns", kit.Style { w: .Fill, gap: 8.0, pb: 8.0 }) { mut v =>
+                    m_button(mut v, "yes", c.2.clone(), .Primary, false, .PolicyConfirm)
+                    m_button(mut v, "no", "Keep it as it is", .Secondary, false, .PolicyCancel)
+                }
+            }
+            return
+        }
+    }
+    s_sheet_frame(s, mut v, "Approvals", false, false) { mut v =>
+        let ps: [Policy; 3] = [.Ask, .Edits, .Auto]
+        for i in 0..3u64 {
+            let p = ps[i]
+            s_row(mut v, "p${i}", m_policy_name(p), m_policy_hint(p), p == s.policy, false, false, .None, .PolicyPick(p))
+        }
+        kit.text(mut v, "hint", "Shared with the editor on your computer.", kit.Style { w: .Fill, size: 13.0, fg: TEXT3, pb: 8.0 })
+    }
+}
+
+fn sheet_context(s: State, mut v: ui.View<Msg>) {
+    let total = if s.setup_usage_size > 0u64 { std.num.min(100u64, (s.setup_usage_used * 100u64 + s.setup_usage_size / 2u64) / s.setup_usage_size) } else { 0u64 }
+    let free = if s.setup_usage_size > s.setup_usage_used { s.setup_usage_size - s.setup_usage_used } else { 0u64 }
+    s_sheet_frame(s, mut v, "Context", false, false) { mut v =>
+        if s.setup_model.len() > 0u64 { kit.text(mut v, "model", s.setup_model, kit.Style { w: .Fill, size: 15.0, fg: TEXT2 }) }
+        kit.row(mut v, "total", kit.Style { w: .Fill, justify: .Between, align: .End }) { mut v =>
+            kit.text(mut v, "big", "${total}% used", kit.Style { size: 20.0, weight: .Semibold, fg: TEXT })
+            kit.text(mut v, "num", "${m_tokens(s.setup_usage_used)} / ${m_tokens(s.setup_usage_size)}", kit.Style { size: 15.0, fg: TEXT2 })
+        }
+        kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(8.0), radius: 4.0, bg: LINE_STRONG, clip: true }) { mut v =>
+            if total > 0u64 { kit.col(mut v, "fill", kit.Style { w: .Fill, h: .Px(8.0), bg: ACCENT }) { _v => } }
+        }
+        let used_pct = if s.setup_usage_size > 0u64 { std.num.min(100u64, (s.setup_usage_used * 100u64 + s.setup_usage_size / 2u64) / s.setup_usage_size) } else { 0u64 }
+        let free_pct = if s.setup_usage_size > 0u64 { std.num.min(100u64, (free * 100u64 + s.setup_usage_size / 2u64) / s.setup_usage_size) } else { 0u64 }
+        m_context_row(mut v, "r1", ACCENT, "Used", s.setup_usage_used, used_pct)
+        m_context_row(mut v, "r2", LINE_STRONG, "Free space", free, free_pct)
+    }
+}
+
+fn m_tokens(n: u64) -> str {
+    if n >= 1000000u64 { return "${std.num.min(n, 0u64)}M" }
+    if n >= 1000u64 { return "${(n + 50u64) / 100u64 / 10u64}K" }
+    "${n}"
+}
+
+fn m_context_row(mut v: ui.View<Msg>, key: str, swatch: kit.Color, name: str, tokens: u64, pct: u64) {
+    kit.row(mut v, key, kit.Style { w: .Fill, min_h: 44.0, gap: 12.0, align: .Center }) { mut v =>
+        kit.col(mut v, "sw", kit.Style { w: .Px(10.0), h: .Px(10.0), radius: 5.0, bg: swatch }) { _v => }
+        kit.text(mut v, "n", name, kit.Style { w: .Fill, size: 15.0, fg: TEXT })
+        kit.text(mut v, "tok", m_tokens(tokens), kit.Style { size: 15.0, fg: TEXT2 })
+        kit.text(mut v, "pct", "${pct}%", kit.Style { w: .Px(44.0), text: .End, size: 15.0, fg: TEXT2 })
+    }
+}
+
+fn m_choices(s: State, query: str) -> Vec<ChoiceItem> {
+    let out: Vec<ChoiceItem> = []
+    let q = std.text.lower(query.trim())
+    for i in 0..s.roster.len() {
+        let a = s.roster[i]
+        if a.state == .Off { continue }
+        let text = std.text.lower("${a.name} ${a.role}")
+        if q.len() > 0u64 && !text.contains(q) { continue }
+        out.push(ChoiceItem { id: "team:${a.slug}", kind: .Team, name: a.name.clone(), note: a.role.clone(), seed: a.slug.clone(), provider: a.provider.clone(), slug: a.slug.clone() })
+    }
+    for i in 0..s.providers.len() {
+        let p = s.providers[i]
+        if !p.installed { continue }
+        if q.len() > 0u64 && !std.text.lower(p.label).contains(q) { continue }
+        out.push(ChoiceItem { id: "provider:${p.id}", kind: .Provider, name: p.label.clone(), note: "", seed: p.id.clone(), provider: p.id.clone(), slug: "" })
+    }
+    out
+}
+
+@derive(Eq, std.Json) pub struct ChoiceItem {
+    pub id: str = ""
+    pub kind: ChoiceKind = .Provider
+    pub name: str = ""
+    pub note: str = ""
+    pub seed: str = ""
+    pub provider: str = ""
+    pub slug: str = ""
+}
+
+fn sheet_new_chat(s: State, mut v: ui.View<Msg>) {
+    let everyone = m_choices(s, "")
+    let shown = m_choices(s, s.new_chat_query)
+    let pick_id = if s.new_chat_selected.len() > 0u64 { s.new_chat_selected } else if everyone.len() > 0u64 { everyone[0].id.clone() } else { "" }
+    s_sheet_frame(s, mut v, "New chat", true, false) { mut v =>
+        if everyone.len() > 10u64 {
+            kit.field(mut v, "search", "Search agents", s.new_chat_query, kit.Style { w: .Fill, h: .Px(44.0), bg: BG, size: 15.0, fg: TEXT, radius: 10.0, pl: 12.0, pr: 12.0 }, { move t => .NewChatQuery(move t) })
+        }
+        if s.roster_failed.len() > 0u64 { s_note(mut v, "failed", s.roster_failed) }
+        if s.roster_ready && s.roster_failed.len() == 0u64 && everyone.len() == 0u64 {
+            s_note(mut v, "empty", "No agent is installed on your computer yet.")
+        }
+        let team_label = false
+        let prov_label = false
+        for i in 0..shown.len() {
+            let c = shown[i]
+            if c.kind == .Team && !team_label {
+                s_label(mut v, "tl", "Your team")
+            }
+            if c.kind == .Provider && !prov_label && !team_label {
+                s_label(mut v, "pl", "Agents on your computer")
+            }
+            kit.tap(mut v, c.id.clone(), kit.Style { w: .Fill, min_h: 52.0, gap: 12.0, align: .Center, hover_bg: CARD }, true, .NewChatPick(c.id.clone())) { mut v =>
+                m_avatar(mut v, "av", c.seed.clone(), 36.0)
+                kit.col(mut v, "txt", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 4.0 }) { mut v =>
+                    kit.text(mut v, "n", c.name.clone(), kit.Style { w: .Fill, size: 15.0, fg: TEXT })
+                    kit.text(mut v, "note", if c.note.len() > 0u64 { c.note.clone() } else if c.kind == .Provider { "Runs alone, no team role" } else { "" }, kit.Style { w: .Fill, size: 12.0, fg: TEXT3 })
+                }
+                if c.id == pick_id { m_icon(mut v, "chk", .Check, 18.0, TEXT) }
+            }
+        }
+        if s.roster_ready && shown.len() == 0u64 && everyone.len() > 0u64 {
+            s_note(mut v, "nomatch", "Nothing matches.")
+        }
+        kit.col(mut v, "foot", kit.Style { w: .Fill, pt: 12.0, pb: 8.0 }) { mut v =>
+            m_button(mut v, "manage", "Hide or turn off agents", .Secondary, false, .NewChatManage)
+        }
+    }
+}
+
+fn sheet_switch_agent(s: State, mut v: ui.View<Msg>) {
+    let choices = m_choices(s, "")
+    if s.switch_chosen.len() > 0u64 {
+        let chosen = m_choice_by_id(choices, s.switch_chosen)
+        if chosen is .Some(c) {
+            s_sheet_frame(s, mut v, "Switch to ${c.name}", false, true) { mut v =>
+                kit.row(mut v, "who", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                    m_avatar(mut v, "av", c.seed, 48.0)
+                    kit.text(mut v, "n", c.name, kit.Style { size: 20.0, weight: .Semibold, fg: TEXT })
+                }
+                kit.text(mut v, "words", if s.switch_busy { "Wait for the reply to end, then switch." } else { "${c.name} takes over this chat and reads what was said so far." }, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+                if s.switch_failure.len() > 0u64 { kit.text(mut v, "fail", s.switch_failure, kit.Style { w: .Fill, size: 13.0, fg: PRIMARY }) }
+                s_primary(mut v, "go", "Switch to ${c.name}", s.switch_busy, .SwitchConfirm)
+                s_secondary(mut v, "keep", "Keep this agent", .SwitchKeep)
+            }
+            return
+        }
+    }
+    s_sheet_frame(s, mut v, "Switch agent", true, false) { mut v =>
+        let team = false
+        let prov = false
+        for i in 0..choices.len() {
+            let c = choices[i]
+            if c.kind == .Team && !team { s_label(mut v, "tl", "Your team") }
+            if c.kind == .Provider && !prov { s_label(mut v, "pl", "Agents on your computer") }
+            s_row(mut v, c.id.clone(), c.name.clone(), c.note.clone(), false, false, false, .None, .SwitchPick(c.id.clone()))
+        }
+        if s.roster_ready && choices.len() == 0u64 { s_note(mut v, "none", "No other agent is installed and turned on.") }
+    }
+}
+
+fn m_choice_by_id(choices: Vec<ChoiceItem>, id: str) -> Option<ChoiceItem> {
+    for i in 0..choices.len() {
+        if choices[i].id == id { return .Some(choices[i].clone()) }
+    }
+    .None
+}
+
+fn sheet_tweak(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "Tweak: ${s.tweak_about}", false, false) { mut v =>
+        kit.field(mut v, "say", "What should change?", s.tweak_text, kit.Style { w: .Fill, h: .Px(96.0), bg: INPUT, border: FIELD_BORDER, border_w: 1.0, radius: 10.0, size: 15.0, fg: TEXT, pl: 12.0, pr: 12.0, pt: 12.0, pb: 12.0 }, { move t => .TweakText(move t) })
+        m_button(mut v, "send", "Send", .Primary, !m_has_text(s.tweak_text), .TweakSend)
+    }
+}
+
+fn sheet_plus(s: State, mut v: ui.View<Msg>) {
+    if s.plus_screen == .Files {
+        s_sheet_frame(s, mut v, "Files from the project", true, true) { mut v =>
+            kit.row(mut v, "search", kit.Style { w: .Fill, h: .Px(44.0), bg: CARD, radius: 10.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                m_icon(mut v, "i", .Search, 16.0, TEXT3)
+                kit.field(mut v, "q", "Search files", s.files_query, kit.Style { w: .Fill, h: .Px(40.0), size: 15.0, fg: TEXT }, { move t => .FileQuery(move t) })
+            }
+            if !s.connected { s_note(mut v, "off", "No computer connected. Connect one to see this.") }
+            else if s.files.len() == 0u64 { s_note(mut v, "empty", "No files match.") }
+            else {
+                for i in 0..s.files.len() {
+                    let p = s.files[i].clone()
+                    s_row(mut v, p.clone(), m_tail(p.clone()), p.clone(), false, false, false, .File, .FilePick(p))
+                }
+            }
+        }
+        return
+    }
+    if s.plus_screen == .Boards {
+        s_sheet_frame(s, mut v, "Boards", true, true) { mut v =>
+            if !s.connected { s_note(mut v, "off", "No computer connected. Connect one to see this.") }
+            else if s.boards.len() == 0u64 { s_note(mut v, "empty", "No boards in this project yet.") }
+            else {
+                for i in 0..s.boards.len() {
+                    let b = s.boards[i]
+                    let count = if b.items.len() == 1u64 { "1 item" } else { "${b.items.len()} items" }
+                    s_row(mut v, b.id.clone(), b.title.clone(), count, false, true, false, .Grid, .BoardPick(b.id.clone()))
+                }
+            }
+        }
+        return
+    }
+    if s.plus_screen == .Board {
+        let board = m_board_by_id(s.boards, s.plus_board)
+        s_sheet_frame(s, mut v, if board is .Some(b) { b.title } else { "Board" }, true, true) { mut v =>
+            if board is .Some(b) {
+                s_row(mut v, "whole", "The whole board", b.title, false, false, false, .None, .Notice("Adding context needs a connected computer."))
+                if b.items.len() > 0u64 { s_label(mut v, "cap", "Or pick items") }
+                for i in 0..b.items.len() {
+                    let it = b.items[i]
+                    s_row(mut v, it.id.clone(), if it.name.len() > 0u64 { it.name } else { it.id }, it.kind, s.plus_board_items.contains(it.id), false, false, .None, .BoardItemToggle(it.id.clone()))
+                }
+                if s.plus_board_items.len() > 0u64 {
+                    s_row(mut v, "add", if s.plus_board_items.len() == 1u64 { "Add this item" } else { "Add ${s.plus_board_items.len()} items" }, "", false, false, false, .None, .Notice("Adding context needs a connected computer."))
+                }
+            }
+        }
+        return
+    }
+    if s.plus_screen == .Import {
+        sheet_import_body(s, mut v)
+        return
+    }
+    s_sheet_frame(s, mut v, "Add context", false, false) { mut v =>
+        s_row(mut v, "lib", "Photo library", "", false, false, !s.connected, .Image, .Notice("Photos are not connected in this build."))
+        s_row(mut v, "cam", "Camera", "", false, false, !s.connected, .Camera, .Notice("Camera capture is not connected in this build."))
+        s_row(mut v, "paste", "Paste", "", false, false, !s.connected, .Paste, .Notice("Pasted pictures are not connected in this build."))
+        if s.page_url.len() > 0u64 {
+            s_row(mut v, "page", "This page", if s.page_title.len() > 0u64 { s.page_title } else { s.page_url }, false, false, false, .Page, .Notice("Adding context needs a connected computer."))
+        }
+        s_row(mut v, "files", "Files from the project", "", false, true, false, .File, .PlusScreen(.Files))
+        s_row(mut v, "boards", "A board or board item", "", false, true, false, .Grid, .PlusScreen(.Boards))
+        s_row(mut v, "import", "Import conversation", "", false, true, false, .Download, .PlusScreen(.Import))
+    }
+}
+
+fn m_board_by_id(boards: Vec<Board>, id: str) -> Option<Board> {
+    for i in 0..boards.len() {
+        if boards[i].id == id { return .Some(boards[i].clone()) }
+    }
+    .None
+}
+
+fn sheet_import(s: State, mut v: ui.View<Msg>) {
+    sheet_import_body(s, mut v)
+}
+
+fn sheet_import_body(s: State, mut v: ui.View<Msg>) {
+    if s.import_chosen.len() > 0u64 {
+        let chosen = m_session_by_id(s.import_sessions, s.import_chosen)
+        let title = if chosen is .Some(c) { if c.title.len() > 0u64 { c.title } else { m_source_label(c.source) } } else { "Import conversation" }
+        s_sheet_frame(s, mut v, title, true, true) { mut v =>
+            kit.text(mut v, "hint", "The original conversation is only read. It is never changed.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT3 })
+            if s.import_failure.len() > 0u64 { kit.text(mut v, "fail", s.import_failure, kit.Style { w: .Fill, size: 13.0, fg: PRIMARY, pt: 8.0, pb: 8.0 }) }
+            if chosen is .Some(c) {
+                s_row(mut v, "resume", "Resume", if s.import_busy == c.agent { "Importing…" } else { "Continue in ${m_source_label(c.source)}" }, false, false, false, .None, .ImportResume)
+                if s.providers.len() > 0u64 { s_label(mut v, "others", "Continue with another agent") }
+                for i in 0..s.providers.len() {
+                    let p = s.providers[i]
+                    if !p.installed || p.id == c.agent { continue }
+                    s_row(mut v, p.id.clone(), p.label.clone(), if s.import_busy == p.id { "Importing…" } else { "Starts from a summary" }, false, false, false, .None, .ImportChoose(p.id.clone()))
+                }
+            }
+        }
+        return
+    }
+    s_sheet_frame(s, mut v, "Import conversation", true, false) { mut v =>
+        kit.text(mut v, "hint", "Claude Code and Codex conversations on your computer, for this project.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT3 })
+        if !s.connected { s_note(mut v, "off", "No computer connected. Connect one to see this.") }
+        else if s.import_sessions.len() == 0u64 { s_note(mut v, "empty", "No conversations found for this project on your computer.") }
+        else {
+            for i in 0..s.import_sessions.len() {
+                let x = s.import_sessions[i]
+                s_row(mut v, "${x.source}:${x.id}", if x.title.len() > 0u64 { x.title } else { m_source_label(x.source) }, "${m_source_label(x.source)} · ${x.count} messages · ${x.age}", false, false, false, .Download, .ImportPick(x.id.clone()))
+            }
+        }
+    }
+}
+
+fn m_source_label(source: str) -> str {
+    if source == "claude-code" { "Claude Code" } else if source == "codex" { "Codex" } else { source.clone() }
+}
+
+fn m_session_by_id(sessions: Vec<SessionRec>, id: str) -> Option<SessionRec> {
+    for i in 0..sessions.len() {
+        if sessions[i].id == id { return .Some(sessions[i].clone()) }
+    }
+    .None
+}
+
+fn sheet_file(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, m_tail(s.file_path), true, false) { mut v =>
+        kit.text(mut v, "path", "${s.file_path}${if s.file_line > 0u64 { ":${s.file_line}" } else { "" }}", kit.Style { w: .Fill, size: 13.0, mono: true, fg: TEXT2 })
+        if !s.file_loaded && !s.file_failed {
+            m_spinner(mut v, "loading", "Loading file…", TEXT3)
+        }
+        if s.file_failed {
+            kit.text(mut v, "reason", s.file_reason, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+            if !s.file_private { m_button(mut v, "retry", "Try again", .Secondary, false, .FileRetry) }
+        }
+        if s.file_loaded {
+            let lines = std.text.lines(s.file_text)
+            let shown: Vec<str> = []
+            let from = if s.file_line > 3u64 { s.file_line - 3u64 } else { 1u64 }
+            let to = std.num.min(lines.len(), s.file_line + 24u64)
+            for i in from - 1u64..to {
+                shown.push(lines[i].clone())
+            }
+            if from > 1u64 { kit.text(mut v, "above", "${from - 1u64} lines above", kit.Style { w: .Fill, size: 12.0, fg: TEXT3, pl: 12.0, pt: 4.0, pb: 4.0 }) }
+            kit.col(mut v, "code", kit.Style { w: .Fill, bg: INPUT, radius: 4.0, pt: 8.0, pb: 8.0, gap: 0.0 }) { mut v =>
+                for i in 0..shown.len() {
+                    let n = from + i
+                    let hit = n == s.file_line
+                    kit.row(mut v, "l${n}", kit.Style { w: .Fill, min_h: 20.0, gap: 8.0, pl: 8.0, pr: 8.0, bg: if hit { ACCENT_SOFT } else { kit.NONE } }) { mut v =>
+                        kit.text(mut v, "n", "${n}", kit.Style { w: .Px(36.0), text: .End, size: 12.0, mono: true, fg: TEXT3 })
+                        kit.text(mut v, "t", if shown[i].len() == 0u64 { " " } else { shown[i] }, kit.Style { w: .Fill, size: 12.0, mono: true, fg: TEXT })
+                    }
+                }
+            }
+            if to < lines.len() { kit.text(mut v, "below", "${lines.len() - to} lines below", kit.Style { w: .Fill, size: 12.0, fg: TEXT3, pl: 12.0, pt: 4.0, pb: 4.0 }) }
+        }
+        if !(s.file_failed && s.file_private) {
+            m_button(mut v, "show", "Show on computer", .Secondary, false, .FileComputer)
+        }
+    }
+}
+
+fn sheet_chat_menu(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, m_thread_title(s, s.chat_menu_id.clone()), false, false) { mut v =>
+        s_row(mut v, "rename", "Rename", "", false, false, false, .Pencil, .ChatRename)
+        s_row(mut v, "delete", "Delete", "", false, false, false, .Trash, .ChatDelete)
+    }
+}
+
+fn sheet_rename(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "Rename chat", false, false) { mut v =>
+        kit.field(mut v, "name", "Chat name", s.rename_text, kit.Style { w: .Fill, h: .Px(48.0), bg: INPUT, border: FIELD_BORDER, border_w: 1.0, radius: 10.0, size: 15.0, fg: TEXT, pl: 12.0, pr: 12.0 }, { move t => .RenameText(move t) })
+        if s.rename_failure.len() > 0u64 { kit.text(mut v, "fail", s.rename_failure, kit.Style { w: .Fill, size: 13.0, fg: PRIMARY }) }
+        m_button(mut v, "save", "Save", .Primary, !m_has_text(s.rename_text), .SaveRename)
+    }
+}
+
+fn sheet_delete_chat(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "Delete this chat?", false, false) { mut v =>
+        kit.text(mut v, "warn", "\"${m_thread_title(s, s.chat_menu_id.clone())}\" is removed from this project on your computer. This cannot be undone.", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+        if s.delete_failure.len() > 0u64 { kit.text(mut v, "fail", s.delete_failure, kit.Style { w: .Fill, size: 13.0, fg: PRIMARY }) }
+        m_button(mut v, "delete", "Delete chat", .Primary, false, .ConfirmDelete)
+        m_button(mut v, "keep", "Keep it", .Secondary, false, .CloseSheet)
+    }
+}
+
+fn sheet_thread_menu(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "Chat detail", false, false) { mut v =>
+        s_segment(mut v, "seg", ["Conversation", "Steps", "Full"], m_detail_index(s), [.DetailSet(.Conversation), .DetailSet(.Steps), .DetailSet(.Full)])
+        kit.text(mut v, "hint", "Messages, and a chip with the files each turn changed. Shared with the editor on your computer.", kit.Style { w: .Fill, size: 13.0, line: 22.0, fg: TEXT3, pb: 8.0 })
+        if s.thread_id.len() > 0u64 && s.thread_id != "new" {
+            kit.tap(mut v, "report", kit.Style { w: .Fill, h: .Px(44.0), align: .Center }, true, .Notice("Report a problem opens your browser.")) { mut v =>
+                kit.text(mut v, "t", "Report a problem", kit.Style { size: 13.0, fg: TEXT })
+            }
+        }
+    }
+}
+
+fn m_detail_index(s: State) -> u64 {
+    if s.detail == .Steps { 1u64 } else if s.detail == .Full { 2u64 } else { 0u64 }
+}
+
+fn sheet_background(s: State, mut v: ui.View<Msg>) {
+    let title = if s.work_items.len() == 1u64 { "1 agent working" } else { "${s.work_items.len()} agents working" }
+    s_sheet_frame(s, mut v, title, true, false) { mut v =>
+        for i in 0..s.work_items.len() {
+            let w = s.work_items[i]
+            kit.row(mut v, w.id.clone(), kit.Style { w: .Fill, min_h: 72.0, align: .Center, border: DIVIDER, border_w: 1.0 }) { mut v =>
+                kit.tap(mut v, "body", kit.Style { w: .Fill, min_h: 44.0, pt: 12.0, pb: 12.0, gap: 4.0 }, false, .WorkOpen(w.id.clone())) { mut v =>
+                    kit.text(mut v, "t", w.title, kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT })
+                    kit.text(mut v, "s", "${w.agent}${if w.status.len() > 0u64 { " · ${w.status}" } else { "" }}", kit.Style { w: .Fill, size: 13.0, fg: TEXT2 })
+                    kit.text(mut v, "p", "${w.place}${if w.elapsed.len() > 0u64 { " · ${w.elapsed}" } else { "" }}", kit.Style { w: .Fill, size: 12.0, fg: TEXT3 })
+                }
+                if w.stoppable {
+                    kit.tap(mut v, "stop", kit.Style { w: .Px(64.0), h: .Px(44.0), align: .Center, justify: .Center }, true, .BackgroundStop(w.id.clone())) { mut v =>
+                        kit.text(mut v, "s", "Stop", kit.Style { size: 13.0, weight: .Semibold, fg: PRIMARY })
+                    }
+                }
+            }
+        }
+        if s.work_items.len() > 0u64 && !(s.work_items.any { w => w.stoppable }) {
+            kit.text(mut v, "note", "Subagents end on their own when the agent is done with them.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT3, pt: 12.0, pb: 8.0 })
+        }
+    }
+}
+
+fn sheet_stop_confirm(s: State, mut v: ui.View<Msg>) {
+    let item = m_work_by_id(s.work_items, s.stop_confirm_id)
+    let title = if item is .Some(w) { "Stop ${w.agent}?" } else { "Stop this agent?" }
+    s_sheet_frame(s, mut v, title, false, false) { mut v =>
+        m_para(mut v, "body", "It stops where it is. Its chat and what it already changed stay.")
+        s_primary(mut v, "stop", "Stop", false, .StopConfirm)
+        s_secondary(mut v, "keep", "Keep working", .StopCancel)
+    }
+}
+
+fn m_work_by_id(items: Vec<WorkItem>, id: str) -> Option<WorkItem> {
+    for i in 0..items.len() {
+        if items[i].id == id { return .Some(items[i].clone()) }
+    }
+    .None
+}
+
+fn sheet_run_confirm(s: State, mut v: ui.View<Msg>, apply: bool) {
+    let run = m_run_by_id(s)
+    let title = if apply { "Apply to your project?" } else { "Discard this run?" }
+    s_sheet_frame(s, mut v, title, false, false) { mut v =>
+        if run is .Some(r) {
+            let totals = m_run_totals(r)
+            if apply {
+                m_para(mut v, "body", "${totals.0} ${if totals.0 == 1u64 { "file" } else { "files" }} (+${totals.1} −${totals.2}) will be written to your project on your computer. It checks first that your project has not changed under them.")
+            } else {
+                m_para(mut v, "body", "The run, its worktree and all its changes are deleted. Your project is not touched.")
+            }
+        }
+        s_primary(mut v, "yes", if apply { "Apply changes" } else { "Discard run" }, false, if apply { .RunApply } else { .RunDiscard })
+        s_secondary(mut v, "cancel", "Cancel", .RunCancel)
+    }
+}
+
+fn sheet_project_switch(s: State, mut v: ui.View<Msg>) {
+    s_sheet_frame(s, mut v, "project", false, false) { mut v =>
+        s_row(mut v, "all", "All projects", "", s.project.len() == 0u64, false, false, .None, .ProjectSwitchPick(""))
+        let names = m_project_names(s)
+        for i in 0..names.len() {
+            s_row(mut v, "p${i}", names[i].clone(), "", s.project == names[i], false, false, .None, .ProjectSwitchPick(names[i].clone()))
+        }
+    }
+}
+
+fn m_project_names(s: State) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..s.threads.len() {
+        let n = s.threads[i].project.clone()
+        if n.len() > 0u64 && !out.contains(n.clone()) { out.push(n) }
+    }
+    for i in 0..s.projects.len() {
+        let n = s.projects[i].name.clone()
+        if n.len() > 0u64 && !out.contains(n.clone()) { out.push(n) }
+    }
+    out
+}
+
+fn sheet_viewer(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { bg: .Some(m_ink(kit.rgb(0x000000))), overlay: true, blocks_input: true })
+    v.stack("viewer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 12.0 }) { mut v =>
+            m_icon(mut v, "icon", .Image, 48.0, TEXT3)
+            kit.text(mut v, "msg", if s.viewer_count == 0u64 { "No pictures to show." } else { "Picture preview is not loaded in this build." }, kit.Style { size: 15.0, fg: TEXT2 })
+        }
+        kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(56.0), pl: 16.0, pr: 16.0, gap: 12.0, align: .Center }) { mut v =>
+            m_icon_button(mut v, "close", .Close, 44.0, TEXT, FLOAT_BG, .ViewerClose)
+            kit.col(mut v, "cap", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "n", s.viewer_name, kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT })
+                kit.text(mut v, "c", "${s.viewer_at + 1u64} / ${s.viewer_count}", kit.Style { size: 12.0, fg: TEXT2 })
+            }
+        }
+        if s.viewer_count > 1u64 {
+            kit.row(mut v, "arrows", kit.Style { w: .Fill, h: .Fill, pl: 16.0, pr: 16.0, justify: .Between, align: .End, pb: 24.0 }) { mut v =>
+                m_icon_button(mut v, "prev", .Back, 44.0, TEXT, FLOAT_BG, .ViewerPrev)
+                m_icon_button(mut v, "next", .Chevron, 44.0, TEXT, FLOAT_BG, .ViewerNext)
+            }
+        }
+    }
+}
+
+fn sheet_camera(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { bg: .Some(m_ink(kit.rgb(0x000000))), overlay: true, blocks_input: true })
+    v.stack("camera", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(56.0), pl: 12.0, pr: 12.0, align: .Center }) { mut v =>
+            m_icon_button(mut v, "close", .Close, 44.0, TEXT, kit.NONE, .CameraClose)
+            kit.text(mut v, "t", "Photo", kit.Style { w: .Fill, size: 20.0, weight: .Semibold, fg: BRIGHT, pl: 4.0 })
+        }
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 16.0, pl: GUTTER, pr: GUTTER }) { mut v =>
+            m_icon(mut v, "cam", .Camera, 56.0, TEXT3)
+            kit.text(mut v, "msg", if s.camera_allowed { "Camera capture is not connected in this build." } else { "Feega uses the camera to take photos to send to the agent on your computer." }, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT2 })
+            if !s.camera_allowed {
+                m_button(mut v, "allow", "Allow the camera", .Primary, false, .CameraAllow)
+            } else {
+                m_button(mut v, "shoot", "Take photo", .Primary, false, .CameraShoot)
+            }
+        }
+    }
+}
+
+pub fn sheet_draw(s: State, mut v: ui.View<Msg>) {
+    if s.sheet == .Viewer {
+        sheet_viewer(s, mut v)
+        return
+    }
+    if s.sheet == .Camera {
+        sheet_camera(s, mut v)
+        return
+    }
+    let over = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.stack("sheetlayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: SCRIM }, true, .CloseSheet) { _v => }
+        match s.sheet {
+            .Account => { sheet_account(s, mut v) }
+            .App => { sheet_app(s, mut v) }
+            .OwnComputer => { sheet_own(s, mut v) }
+            .Agents => { sheet_agents(s, mut v) }
+            .Model => { sheet_model(s, mut v) }
+            .Policy => { sheet_policy(s, mut v) }
+            .Context => { sheet_context(s, mut v) }
+            .NewChat => { sheet_new_chat(s, mut v) }
+            .SwitchAgent => { sheet_switch_agent(s, mut v) }
+            .Tweak => { sheet_tweak(s, mut v) }
+            .Plus => { sheet_plus(s, mut v) }
+            .Import => { sheet_import(s, mut v) }
+            .FileSheet => { sheet_file(s, mut v) }
+            .ChatMenu => { sheet_chat_menu(s, mut v) }
+            .Rename => { sheet_rename(s, mut v) }
+            .Delete => { sheet_delete_chat(s, mut v) }
+            .ThreadMenu => { sheet_thread_menu(s, mut v) }
+            .Background => { sheet_background(s, mut v) }
+            .StopConfirm => { sheet_stop_confirm(s, mut v) }
+            .RunApply => { sheet_run_confirm(s, mut v, true) }
+            .RunDiscard => { sheet_run_confirm(s, mut v, false) }
+            .ProjectSwitch => { sheet_project_switch(s, mut v) }
+            _ => {}
+        }
+    }
+}
