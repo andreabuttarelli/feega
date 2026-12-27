@@ -474,6 +474,7 @@ pub fn flows_pane(s: State, mut v: ui.View<Msg>) {
     let head_h = flow_head_h(s.flows, pw)
     kit.col(mut v, "flows-panel", kit.Style { w: .Fill, h: .Fill, bg: F_STAGE, radius: 22.0, clip: true }) { mut v =>
         v.stack("flows-root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.surface("flows-hole", 290u32, ui.Sizing.Fill, ui.Sizing.Fill)
             flows_head(s, pw, head_h, mut v)
             if !s.project.connected {
                 fplace(mut v, "foff", 0.0, head_h, pw, ph - head_h) { mut v =>

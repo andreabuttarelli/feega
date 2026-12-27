@@ -21,7 +21,7 @@ pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     flows_pane(s, mut v)
     doc_pane(s, mut v)
     history_pane(s, mut v)
-    checks_pane(s, mut v)
+    if !s.flows.open { checks_pane(s, mut v) }
 }
 
 pub fn app_panels(s: State, mut v: ui.View<Msg>) {
