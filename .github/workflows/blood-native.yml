@@ -3,7 +3,7 @@ name: blood-native
 on:
   push:
     branches: [experiment/blood]
-    paths: ['experiments/blood/**', '.github/workflows/blood-native.yml']
+    paths: ['experiments/blood/ci-run']
 
 permissions:
   contents: read
