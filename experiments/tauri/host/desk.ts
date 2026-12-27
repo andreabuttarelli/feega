@@ -11,6 +11,7 @@ import { deskState } from '../../../desktop/src/main/desk';
 import { reopenPlan } from '../../../desktop/src/main/last-session';
 import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
 import { pidFile } from '../../../desktop/src/main/pid-file';
+import { endElectronLeftovers } from './electron-leftovers';
 import { Retry, retries } from '../../../desktop/src/main/retries';
 import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
@@ -667,7 +668,7 @@ export async function serve(data: string) {
   const store = settingsStore(data);
   const pids = pidFile(data);
   const log = lifelog();
-  const swept = pids.sweep();
+  const swept = [...pids.sweep(), ...endElectronLeftovers(data)];
   swept.length > 0 && log('orphans-swept', { count: swept.length });
   const host = process.execPath;
   process.execPath = join(dirname(host), 'bin', 'node');
