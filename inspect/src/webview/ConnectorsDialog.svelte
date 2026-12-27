@@ -137,7 +137,7 @@
   }
 
   h2 {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: var(--ui-text-md, 14px);
     font-weight: 600;
   }
@@ -146,7 +146,6 @@
     display: flex;
     align-items: center;
     gap: var(--ui-space-2);
-    margin-left: auto;
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
   }
