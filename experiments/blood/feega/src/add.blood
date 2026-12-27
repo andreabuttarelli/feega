@@ -289,6 +289,8 @@ pub fn add_pane(s: State, mut v: ui.View<Msg>) {
             overlay: true,
             blocks_input: true,
         })
+        v.stack("addbox", ui.Box { w: ui.Sizing.Fixed { pt: ADD_OUTER_W }, h: ui.Sizing.Fixed { pt: panel_h } }) { mut v =>
+        v.surface("addhole", ADD_HOLE, .Fill, .Fill)
         v.col("addpanel", ui.Box { w: ui.Sizing.Fixed { pt: ADD_OUTER_W }, h: ui.Sizing.Fixed { pt: panel_h }, style: panel_style, pad: ui.Insets { left: ADD_PAD, top: ADD_PAD, right: ADD_PAD, bottom: ADD_PAD }, gap: ADD_GAP }) { mut v =>
             add_head(a, mut v)
             add_search(a, mut v)
@@ -329,6 +331,7 @@ pub fn add_pane(s: State, mut v: ui.View<Msg>) {
                 kit.col(mut v, "grid", kit.Style { w: .Fill, h: .Px(0.0) }) { _v => }
             }
             if message.len() > 0 { add_msg(message, mut v) }
+        }
         }
     }
 }

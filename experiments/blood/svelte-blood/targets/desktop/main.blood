@@ -7,6 +7,7 @@ extern service Pages {
     fn ask(text: [u8]) = "feega_ask"
     fn begin() = "feega_begin"
     fn hole(x: f32, y: f32, w: f32, h: f32) = "feega_hole"
+    fn mode(m: u32) = "feega_mode"
     fn end() = "feega_end"
 }
 
@@ -21,6 +22,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let opened = false
     let clean = true
     let moved = false
+    let mode_sent = 999u64
     let buffer = [0u8; 512]
     defer { if !clean { r.abort_turn() } }
     while !r.should_exit() {
@@ -35,6 +37,10 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
         if moved {
             moved = false
             r.invalidate_all()
+        }
+        if s.mode != mode_sent {
+            mode_sent = s.mode
+            Pages.mode(mode_sent.to_u32())
         }
         let spec = ui.app.WindowSpec.standard(960.0, 680.0)
         spec.theme = if s.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }
@@ -84,7 +90,7 @@ fn serve() -> u8 needs { ui.WindowHost, Pages } {
                 if p.slot_id >= app.PANEL_SLOT && p.slot_id < 300u32 && p.visible {
                     Pages.hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h)
                 }
-                if p.slot_id < 4u32 {
+                if p.slot_id < 4u32 || p.slot_id == app.PLAY_SLOT {
                     Pages.place(p.slot_id, p.rect.x, p.rect.y, p.rect.w, p.rect.h, p.clip.x, p.clip.y, p.clip.w, p.clip.h, if p.visible { 1u32 } else { 0u32 })
                 }
             }

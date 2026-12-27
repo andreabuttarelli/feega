@@ -6,6 +6,9 @@ const DOCK_BORDER: kit.Color = kit.rgb(0x262626)
 const DEVICE_GAP: f32 = 80.0
 priv const PAGE_MENU: str = "__page_menu"
 priv const MENU_ROW_H: f32 = 30.0
+priv const DOCK_GAP: f32 = 2.0
+priv const DOCK_EDGE: f32 = 6.0
+priv const DOCK_W: f32 = 310.0
 
 priv fn right_ink(c: kit.Color) -> ui.Color {
     ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
@@ -177,8 +180,9 @@ priv fn right_dock(s: State, mut v: ui.View<Msg>) {
     if s.page_area.playing { return }
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("dockwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 28.0 } }) { mut v =>
-        // Floating pill with 10 tools: Hand (blue active), PenTool, MousePointerClick, ListTree, Plus, Undo2, Redo2, Play, MessageCircle, Ellipsis
-        kit.row(mut v, "dock", kit.Style { w: .Hug, h: .Px(INPUT_H), radius: INPUT_H / 2.0, pl: 6.0, pr: 6.0, gap: 2.0, bg: DOCK_BG, border: DOCK_BORDER, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+        v.stack("dockbox", ui.Box { w: ui.Sizing.Fixed { pt: DOCK_W }, h: ui.Sizing.Fixed { pt: INPUT_H } }) { mut v =>
+        v.surface("dockhole", DOCK_HOLE, .Fill, .Fill)
+        kit.row(mut v, "dock", kit.Style { w: .Hug, h: .Px(INPUT_H), radius: INPUT_H / 2.0, pl: DOCK_EDGE, pr: DOCK_EDGE, gap: DOCK_GAP, bg: DOCK_BG, border: DOCK_BORDER, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
             let tools: [app.icons.Icon; 10] = [.Hand, .PenTool, .MousePointerClick, .ListTree, .Plus, .Undo2, .Redo2, .Play, .MessageCircle, .Ellipsis]
             let has_pick = s.pick is .Some(_)
             let pick_label = if s.pick is .Some(p) { p.label.clone() } else { "" }
@@ -197,12 +201,16 @@ priv fn right_dock(s: State, mut v: ui.View<Msg>) {
                 right_knob(mut v, "t${i}", tools[i], ICON, bg, hover, fg, move msg)
             }
         }
+        }
     }
 }
 
 priv fn right_menu(s: State, mut v: ui.View<Msg>) {
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("menuwrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over }) { mut v =>
+        let menu_h = MENU_PAD * 2.0 + s.project.routes.len().to_f32() * MENU_ROW_H
+        v.stack("menubox", ui.Box { w: ui.Sizing.Fixed { pt: MENU_W }, h: ui.Sizing.Fixed { pt: menu_h } }) { mut v =>
+        v.surface("menuhole", MENU_HOLE, .Fill, .Fill)
         kit.col(mut v, "pages", kit.Style { w: .Px(MENU_W), bg: CARD, radius: R_MENU, border: LINE, border_w: 1.0, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, gap: 0.0 }) { mut v =>
             for i in 0..s.project.routes.len() {
                 let route = s.project.routes[i]
@@ -215,6 +223,7 @@ priv fn right_menu(s: State, mut v: ui.View<Msg>) {
                     }
                 }
             }
+        }
         }
     }
 }
