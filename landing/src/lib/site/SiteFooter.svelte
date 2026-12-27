@@ -2,19 +2,11 @@
   import { lower } from './lower';
   import { LEGAL_DOCS } from './legal';
   import Mark from './Mark.svelte';
-  import { COFFEE_URL, DOCS_URL, GITHUB_URL, SOCIAL_LINKS, STORY_URL } from './links';
+  import { DOCS_URL, GITHUB_URL, SOCIAL_LINKS, STORY_URL } from './links';
   import { PRICING_PATH } from './paths';
-  import { AGENCIES_PATH } from './agencies';
-  import { HEADLESS_PATH } from './headless';
-  import { AGENTS_PATH } from './agents';
-  import { CONNECTORS_PATH } from './connectors';
-  import { MCP_PATH } from './mcp';
-  import { VISUAL_EDITOR_PATH } from './visual-editor';
   import { DOWNLOAD_PATH } from './links';
-  import { ALTERNATIVES_PATH } from './alternatives';
-  import { HUBS } from './topics';
+  import { FEATURES_HUB } from './topics';
   import { TEMPLATES_PATH } from './templates/paths';
-  import { TOOLS_PATH, USER_TEST_PATH } from './tools';
   import { eventAttrs } from './analytics/attrs';
 
   const legal = Object.entries(LEGAL_DOCS).map(([slug, doc]) => ({ href: `/${slug}`, label: doc.label }));
@@ -38,31 +30,18 @@
 
     <nav class="col" aria-label="Product">
       <p class="head">product</p>
-      <a href="/">home</a>
-      <a href={VISUAL_EDITOR_PATH}>visual editor</a>
       <a href={DOWNLOAD_PATH} {...eventAttrs('download_click', { target: 'download_page', place: 'footer' })}>download</a>
-      <a href={PRICING_PATH}>pricing</a>
+      <a href={FEATURES_HUB.path}>features</a>
       <a href={TEMPLATES_PATH}>templates</a>
-      <a href={AGENCIES_PATH}>agencies</a>
-      <a href={HEADLESS_PATH}>headless commerce</a>
-      <a href={AGENTS_PATH}>agents</a>
-      <a href={CONNECTORS_PATH}>connectors</a>
-      <a href={MCP_PATH}>mcp</a>
-      <a href="/changelog">changelog</a>
-      <a href={GITHUB_URL} {...eventAttrs('github_click', { place: 'footer' })}>star on github</a>
-      <a href={COFFEE_URL}>support with a coffee</a>
+      <a href={PRICING_PATH}>pricing</a>
     </nav>
 
     <nav class="col" aria-label="Learn">
       <p class="head">learn</p>
       <a href={DOCS_URL} {...eventAttrs('docs_click', { place: 'footer' })}>docs</a>
-      {#each HUBS as hub (hub.path)}
-        <a href={hub.path}>{hub.menuLabel}</a>
-      {/each}
-      <a href={ALTERNATIVES_PATH}>alternatives</a>
-      <a href={TOOLS_PATH}>free tools</a>
-      <a href={USER_TEST_PATH}>ai user test</a>
+      <a href="/changelog">changelog</a>
       <a href={STORY_URL}>blog</a>
+      <a href={GITHUB_URL} {...eventAttrs('github_click', { place: 'footer' })}>github</a>
     </nav>
 
     <nav class="col" aria-label="Legal">

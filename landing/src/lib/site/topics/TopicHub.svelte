@@ -37,6 +37,10 @@
     {/each}
   </div>
 
+  {#each hub.more ?? [] as link (link.href)}
+    <p><a href={link.href}>{link.label} →</a></p>
+  {/each}
+
   {#each others as other (other.path)}
     <p><a href={other.path}>{lower(other.heading)} →</a></p>
   {/each}
