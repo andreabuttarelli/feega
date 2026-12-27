@@ -219,6 +219,7 @@ import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run'
 import { appSwitch, plannedRoot } from './app-root';
 import type { Attached } from '../attachments';
 import type { Picture } from './ai/agent-session';
+import { NO_APP_NOTE } from './ai/no-app-note';
 import { ARTIFACT_NOTE } from './ai/artifact-note';
 import { artifactFile, referencedFile } from './artifact-files';
 import { phoneFile, showable } from './phone/phone-file';
@@ -786,7 +787,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
     projects: projectRoots,
-    workspace: async (dir) => [await workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })), ARTIFACT_NOTE, checkpointsOn() ? TITLE_CLOSING : null].filter(Boolean).join('\n\n'),
+    workspace: async (dir) => [await workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })), folder ? NO_APP_NOTE : null, ARTIFACT_NOTE, checkpointsOn() ? TITLE_CLOSING : null].filter(Boolean).join('\n\n'),
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
     showing: () => seeingNow !== null,

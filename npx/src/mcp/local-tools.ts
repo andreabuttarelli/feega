@@ -6,7 +6,9 @@ import { swarmTools } from './swarm-tools';
 import { loopTools } from './loop-tools';
 import { personaTools } from './persona-tools';
 import { viewTools } from './view-tools';
+import { catalogAt } from '../../../cli/lib/scaffold/node-ports';
 import { boardTools } from './board-tools';
+import { templateTools } from './template-tools';
 import { navTools } from './nav-tools';
 import { teamTools } from './team-tools';
 import { appTools } from './app-tools';
@@ -170,6 +172,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...viewTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...boardTools((path, ask) => answer(path, wantOf(ask)), cwd, send),
+    ...templateTools(cwd, () => catalogAt(__dirname)),
     ...navTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
