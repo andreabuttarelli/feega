@@ -2,7 +2,6 @@ namespace app
 
 pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     if s.mode == EDIT { inspector_pane(s, mut v) }
-    if s.mode == LAYERS { tree_pane(s, mut v) }
     page_pane(s, mut v)
     sheet_pane(s, mut v)
     add_pane(s, mut v)
