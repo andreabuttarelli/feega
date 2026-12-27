@@ -3,37 +3,39 @@ import { pipeline, type Readable } from 'node:stream';
 import { readsAhead } from './app-request';
 
 const LOOK_EVERY_MS = 250;
+const BUN_HANDLE = 'handle';
 
-enum Room {
-  Made = 'made',
-  PageGone = 'page-gone'
+function pageGone(to: ServerResponse): boolean {
+  const key = Object.getOwnPropertySymbols(to).find(({ description }) => description === BUN_HANDLE);
+  const handle = key && (to as unknown as Record<symbol, { aborted?: boolean } | undefined>)[key];
+
+  return handle?.aborted === true;
 }
 
 const roomIn = (to: ServerResponse) =>
-  new Promise<Room>((resolve) => {
-    const settle = (room: Room) => {
+  new Promise<void>((resolve) => {
+    const settle = () => {
       clearInterval(look);
-      to.off('drain', made);
-      resolve(room);
+      to.off('drain', settle);
+      resolve();
     };
-    const made = () => settle(Room.Made);
-    const look = setInterval(() => to.writableNeedDrain || settle(Room.PageGone), LOOK_EVERY_MS);
-    to.once('drain', made);
+    const look = setInterval(() => to.writableNeedDrain || settle(), LOOK_EVERY_MS);
+    to.once('drain', settle);
   });
 
 async function relayPaced(from: Readable, to: ServerResponse) {
+  const look = setInterval(() => pageGone(to) && from.destroy(new Error('the page is gone')), LOOK_EVERY_MS);
   try {
     for await (const chunk of from) {
-      if (to.write(chunk) || !to.writableNeedDrain) {
-        continue;
-      }
-      if ((await roomIn(to)) === Room.PageGone) {
-        break;
+      if (!to.write(chunk) && to.writableNeedDrain) {
+        await roomIn(to);
       }
     }
     to.end();
   } catch {
     to.destroy();
+  } finally {
+    clearInterval(look);
   }
 }
 

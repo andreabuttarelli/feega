@@ -10,6 +10,8 @@ import { devProxy } from './dev-proxy';
 const MB = 1024 * 1024;
 const BODY = Buffer.alloc(4 * MB);
 const CANCELLED = 12;
+const PHOTO = Buffer.alloc(5 * MB);
+const UPLOADS = 8;
 const LONG_MB = 200;
 const HELD_AT_MOST = 24 * MB;
 const PAUSE_MS = 1500;
@@ -155,6 +157,44 @@ describe.each([
     page.resume();
 
     await expect.poll(() => got, { timeout: 10_000 }).toBeGreaterThan(LONG_MB * MB);
+  }, 20_000);
+
+  it.skipIf(skipped)('takes a photo sent by a form, every time', async () => {
+    const app = await appThat((request, response) => {
+      let got = 0;
+      request.on('data', (piece) => (got += piece.length)).on('end', () => response.end(String(got)));
+    });
+    const { url } = await serve(app.url);
+
+    for (let sent = 0; sent < UPLOADS; sent++) {
+      const reply = await fetch(new URL('/photo', url), { method: 'POST', body: PHOTO, signal: AbortSignal.timeout(3000) });
+      expect(await reply.text()).toBe(String(PHOTO.length));
+    }
+  }, 20_000);
+
+  it.skipIf(skipped)('drops an upload when its page goes', async () => {
+    const reading: (() => void)[] = [];
+    const app = await appThat((request) => void request.once('data', () => (request.pause(), reading.push(() => request.resume()))));
+    const { url } = await serve(app.url);
+    const { host, hostname, port } = new URL(url);
+    const page = connect(Number(port), hostname);
+    page.on('error', () => undefined);
+    page.write(`POST /upload HTTP/1.1\r\nHost: ${host}\r\ncontent-length: ${LONG_MB * MB}\r\n\r\n`);
+    page.write(Buffer.alloc(MB));
+    await expect.poll(() => reading.length).toBe(1);
+    page.destroy();
+    reading.forEach((resume) => resume());
+    await expect.poll(() => app.seen.open, { timeout: 4000 }).toBe(0);
+  }, 20_000);
+
+  it.skipIf(skipped)('keeps no POST stream open once its page is gone', async () => {
+    const app = await appThat((_request, response) => void response.writeHead(200, { 'content-type': 'text/event-stream' }).write('data: now\n\n'));
+    const { url } = await serve(app.url);
+    const page = pageAsking(url, 'POST', 'asked');
+    await firstBytes(page);
+    page.destroy();
+
+    await expect.poll(() => app.seen.open, { timeout: 4000 }).toBe(0);
   }, 20_000);
 
   it.skipIf(skipped)('keeps the meaning of every kind of answer', async () => {
