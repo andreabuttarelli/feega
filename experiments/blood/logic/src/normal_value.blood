@@ -1,0 +1,41 @@
+namespace normal_value
+
+const NORMAL: str = "normal"
+
+priv fn is_normal_row(name: str) -> bool {
+    name == "line-height" || name == "letter-spacing"
+}
+
+pub fn is_normal(name: str, styles: Map<str, str>) -> bool {
+    is_normal_row(name) && (styles.lookup_str(name) ?? NORMAL) == NORMAL
+}
+
+test "is true for a line height or letter spacing the page leaves at normal" {
+    let line: Map<str, str> = Map.new()
+    line.insert("line-height", "normal")
+    assert is_normal("line-height", line)
+    let spacing: Map<str, str> = Map.new()
+    spacing.insert("letter-spacing", "normal")
+    assert is_normal("letter-spacing", spacing)
+}
+
+test "is false once a number is set" {
+    let line: Map<str, str> = Map.new()
+    line.insert("line-height", "24px")
+    assert !is_normal("line-height", line)
+    let spacing: Map<str, str> = Map.new()
+    spacing.insert("letter-spacing", "-0.5px")
+    assert !is_normal("letter-spacing", spacing)
+}
+
+test "is false for rows that have no normal" {
+    let styles: Map<str, str> = Map.new()
+    styles.insert("width", "normal")
+    assert !is_normal("width", styles)
+}
+
+test "is true when the page sends no value, which is what normal looks like" {
+    let empty: Map<str, str> = Map.new()
+    assert is_normal("line-height", empty)
+    assert !is_normal("width", empty)
+}

@@ -1,0 +1,411 @@
+namespace units
+
+@derive(Copy, Eq)
+pub enum Unit {
+    Px
+    Rem
+    Em
+    Percent
+    Vw
+    Vh
+    Dvh
+    Ch
+    None
+    Auto
+    Unlimited
+    FitContent
+    MinContent
+    MaxContent
+}
+
+pub struct Length {
+    pub value: f64
+    pub unit: Unit
+}
+
+pub struct Viewport {
+    pub w: f64
+    pub h: f64
+}
+
+pub struct UnitContext {
+    pub rem: f64
+    pub em: f64
+    pub parent: f64
+    pub viewport: Viewport
+}
+
+pub fn is_keyword(unit: Unit) -> bool {
+    match unit {
+        .Auto | .Unlimited | .FitContent | .MinContent | .MaxContent => true
+        _ => false
+    }
+}
+
+priv fn unit_text(unit: Unit) -> str {
+    match unit {
+        .Px => "px"
+        .Rem => "rem"
+        .Em => "em"
+        .Percent => "%"
+        .Vw => "vw"
+        .Vh => "vh"
+        .Dvh => "dvh"
+        .Ch => "ch"
+        .None => ""
+        .Auto => "auto"
+        .Unlimited => "none"
+        .FitContent => "fit-content"
+        .MinContent => "min-content"
+        .MaxContent => "max-content"
+    }
+}
+
+priv fn keyword_unit(text: str) -> Option<Unit> {
+    if text == "auto" { return .Some(Unit.Auto) }
+    if text == "none" { return .Some(Unit.Unlimited) }
+    if text == "fit-content" { return .Some(Unit.FitContent) }
+    if text == "min-content" { return .Some(Unit.MinContent) }
+    if text == "max-content" { return .Some(Unit.MaxContent) }
+    .None
+}
+
+priv fn suffix_unit(text: str) -> Option<Unit> {
+    if text == "px" { return .Some(Unit.Px) }
+    if text == "rem" { return .Some(Unit.Rem) }
+    if text == "em" { return .Some(Unit.Em) }
+    if text == "%" { return .Some(Unit.Percent) }
+    if text == "vw" { return .Some(Unit.Vw) }
+    if text == "vh" { return .Some(Unit.Vh) }
+    if text == "dvh" { return .Some(Unit.Dvh) }
+    if text == "ch" { return .Some(Unit.Ch) }
+    .None
+}
+
+priv fn box_units() -> Vec<Unit> {
+    [Unit.Px, Unit.Rem, Unit.Em, Unit.Percent]
+}
+
+priv fn size_units() -> Vec<Unit> {
+    [Unit.Px, Unit.Rem, Unit.Percent, Unit.Vw, Unit.Vh, Unit.Auto, Unit.FitContent]
+}
+
+priv fn limit_units() -> Vec<Unit> {
+    [Unit.Px, Unit.Percent, Unit.Rem, Unit.Em, Unit.Vw, Unit.Vh, Unit.Dvh, Unit.Ch, Unit.FitContent, Unit.MinContent, Unit.MaxContent]
+}
+
+pub fn units_of(name: str) -> Vec<Unit> {
+    if name == "padding" { return box_units() }
+    if name == "margin" {
+        let out = box_units()
+        out.push(Unit.Auto)
+        return out
+    }
+    if name == "gap" { return [Unit.Px, Unit.Rem, Unit.Em] }
+    if name == "width" || name == "height" { return size_units() }
+    if name == "min-width" || name == "min-height" {
+        let out = limit_units()
+        out.push(Unit.Auto)
+        return out
+    }
+    if name == "max-width" || name == "max-height" {
+        let out = limit_units()
+        out.push(Unit.Unlimited)
+        return out
+    }
+    if name == "radius" { return [Unit.Px, Unit.Rem, Unit.Percent] }
+    if name == "font-size" { return [Unit.Px, Unit.Rem, Unit.Em] }
+    if name == "line-height" { return [Unit.Percent, Unit.None, Unit.Px, Unit.Rem, Unit.Em] }
+    if name == "letter-spacing" { return [Unit.Percent, Unit.Em, Unit.Px, Unit.Rem] }
+    if name == "border" { return [Unit.Px, Unit.Rem] }
+    if name == "offset" { return [Unit.Px, Unit.Percent, Unit.Auto] }
+    []
+}
+
+pub fn step_of(unit: Unit) -> f64 {
+    match unit {
+        .Px => 1.0
+        .Rem => 0.125
+        .Em => 0.125
+        .Percent => 1.0
+        .Vw => 1.0
+        .Vh => 1.0
+        .Dvh => 1.0
+        .Ch => 1.0
+        .None => 0.05
+        .Auto => 1.0
+        .Unlimited => 1.0
+        .FitContent => 1.0
+        .MinContent => 1.0
+        .MaxContent => 1.0
+    }
+}
+
+priv fn px_per(unit: Unit, c: UnitContext) -> f64 {
+    match unit {
+        .Px => 1.0
+        .Rem => c.rem
+        .Em => c.em
+        .Percent => c.parent / 100.0
+        .Vw => c.viewport.w / 100.0
+        .Vh => c.viewport.h / 100.0
+        .Dvh => c.viewport.h / 100.0
+        .Ch => c.em / 2.0
+        .None => c.em
+        .Auto => 0.0
+        .Unlimited => 0.0
+        .FitContent => 0.0
+        .MinContent => 0.0
+        .MaxContent => 0.0
+    }
+}
+
+priv fn parse_typed_number(s: str) -> f64 {
+    let neg = false
+    let i: u64 = 0
+    if s.byte(0) == '-' {
+        neg = true
+        i = 1
+    }
+    let seen_dot = false
+    let seen_digit = false
+    let int_val: f64 = 0.0
+    let frac: f64 = 0.0
+    let scale: f64 = 0.1
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == '.' {
+            if seen_dot { return std.f64.NAN }
+            seen_dot = true
+        } else if b >= '0' && b <= '9' {
+            seen_digit = true
+            let d = (b - '0').to_f64()
+            if !seen_dot {
+                int_val = int_val * 10.0 + d
+            } else {
+                frac += d * scale
+                scale *= 0.1
+            }
+        } else {
+            return std.f64.NAN
+        }
+        i += 1
+    }
+    if !seen_digit { return std.f64.NAN }
+    let value = int_val + frac
+    if neg { -value } else { value }
+}
+
+pub fn parse_length(text: str, current: Unit) -> Option<Length> {
+    let trimmed = std.text.lower(std.text.trim(text))
+    if keyword_unit(trimmed) is .Some(u) {
+        return .Some(Length { value: 0.0, unit: u })
+    }
+    let n: u64 = trimmed.len()
+    if n == 0 { return .None }
+    let i: u64 = 0
+    if trimmed.byte(i) == '-' { i += 1 }
+    let digits_at = i
+    while i < n && (trimmed.byte(i) == '.' || (trimmed.byte(i) >= '0' && trimmed.byte(i) <= '9')) {
+        i += 1
+    }
+    if i == digits_at { return .None }
+    let number_text = trimmed[0..i]
+    let value = parse_typed_number(number_text)
+    while i < n {
+        let d = std.text.decode_char(trimmed, i)
+        if !std.text.is_whitespace(d.c) { break }
+        i += d.len
+    }
+    let rest = trimmed[i..]
+    if rest.len() == 0 {
+        return .Some(Length { value: value, unit: current })
+    }
+    if suffix_unit(rest) is .Some(u) {
+        return .Some(Length { value: value, unit: u })
+    }
+    .None
+}
+
+priv fn round_to_fixed_3(x: f64) -> f64 {
+    if !x.is_finite() { return x }
+    let s = std.text.fmt_f64_fixed(x, 3)
+    std.num.parse_f64(s) ?? x
+}
+
+pub fn convert(length: Length, to: Unit, context: UnitContext) -> Length {
+    if is_keyword(to) || is_keyword(length.unit) {
+        return Length { value: 0.0, unit: to }
+    }
+    let px = length.value * px_per(length.unit, context)
+    let per = px_per(to, context)
+    let value = if per != 0.0 && !per.is_nan() { round_to_fixed_3(px / per) } else { 0.0 }
+    Length { value: value, unit: to }
+}
+
+priv fn js_num(x: f64) -> str {
+    if x.is_nan() { return "NaN" }
+    if x == 0.0 { return "0" }
+    if x.abs() < 1.0e15 && x == x.trunc() { return "${x.to_i64()}" }
+    let s = ""
+    std.text.push_f64_shortest_compact(mut s, x)
+    s
+}
+
+pub fn css_of(length: Length) -> str {
+    if is_keyword(length.unit) {
+        return unit_text(length.unit)
+    }
+    "${js_num(length.value)}${unit_text(length.unit)}"
+}
+
+pub fn keyword_of(css: str, allowed: Vec<Unit>) -> Option<Unit> {
+    let trimmed = std.text.trim(css)
+    for unit in allowed {
+        if is_keyword(unit) && unit_text(unit) == trimmed {
+            return .Some(unit)
+        }
+    }
+    .None
+}
+
+priv fn check_length(result: Option<Length>, value: f64, unit: Unit) {
+    assert result.is_some()
+    if result is .Some(length) {
+        assert length.value == value
+        assert length.unit == unit
+    }
+}
+
+priv fn check_value(length: Length, value: f64, unit: Unit) {
+    assert length.value == value
+    assert length.unit == unit
+}
+
+priv fn context() -> UnitContext {
+    UnitContext { rem: 16.0, em: 20.0, parent: 400.0, viewport: Viewport { w: 1000.0, h: 800.0 } }
+}
+
+test "reads a typed value with its unit" {
+    check_length(parse_length("2rem", Unit.Px), 2.0, Unit.Rem)
+    check_length(parse_length("50%", Unit.Px), 50.0, Unit.Percent)
+}
+
+test "a bare number keeps the current unit" {
+    check_length(parse_length("12", Unit.Rem), 12.0, Unit.Rem)
+}
+
+test "auto is a value of its own" {
+    check_length(parse_length("auto", Unit.Px), 0.0, Unit.Auto)
+}
+
+test "none is a value of its own" {
+    check_length(parse_length("none", Unit.Px), 0.0, Unit.Unlimited)
+    assert css_of(Length { value: 0.0, unit: Unit.Unlimited }) == "none"
+}
+
+test "fit-content is a value of its own" {
+    check_length(parse_length("fit-content", Unit.Px), 0.0, Unit.FitContent)
+    assert css_of(Length { value: 0.0, unit: Unit.FitContent }) == "fit-content"
+}
+
+test "min-content is a value of its own" {
+    check_length(parse_length("min-content", Unit.Px), 0.0, Unit.MinContent)
+    assert css_of(Length { value: 0.0, unit: Unit.MinContent }) == "min-content"
+}
+
+test "max-content is a value of its own" {
+    check_length(parse_length("max-content", Unit.Px), 0.0, Unit.MaxContent)
+    assert css_of(Length { value: 0.0, unit: Unit.MaxContent }) == "max-content"
+}
+
+test "reads dvh and ch" {
+    check_length(parse_length("100dvh", Unit.Px), 100.0, Unit.Dvh)
+    check_length(parse_length("65ch", Unit.Px), 65.0, Unit.Ch)
+}
+
+test "a keyword converts to no number" {
+    check_value(convert(Length { value: 0.0, unit: Unit.FitContent }, Unit.Px, context()), 0.0, Unit.Px)
+    assert is_keyword(Unit.FitContent)
+    assert !is_keyword(Unit.Px)
+}
+
+test "dvh follows the preview height" {
+    check_value(convert(Length { value: 400.0, unit: Unit.Px }, Unit.Dvh, context()), 50.0, Unit.Dvh)
+}
+
+test "max sizes offer none, min sizes do not" {
+    assert units_of("max-width").contains(Unit.Unlimited)
+    assert units_of("max-height").contains(Unit.Unlimited)
+    assert !units_of("min-width").contains(Unit.Unlimited)
+    assert units_of("min-height").contains(Unit.Auto)
+}
+
+test "min-width takes every length unit and the content keywords" {
+    let units = units_of("min-width")
+    for unit in [Unit.Px, Unit.Percent, Unit.Rem, Unit.Em, Unit.Vw, Unit.Vh, Unit.Dvh, Unit.Ch, Unit.FitContent, Unit.MinContent, Unit.MaxContent] {
+        assert units.contains(unit)
+    }
+}
+
+test "max-width takes every length unit and the content keywords" {
+    let units = units_of("max-width")
+    for unit in [Unit.Px, Unit.Percent, Unit.Rem, Unit.Em, Unit.Vw, Unit.Vh, Unit.Dvh, Unit.Ch, Unit.FitContent, Unit.MinContent, Unit.MaxContent] {
+        assert units.contains(unit)
+    }
+}
+
+test "min-height takes every length unit and the content keywords" {
+    let units = units_of("min-height")
+    for unit in [Unit.Px, Unit.Percent, Unit.Rem, Unit.Em, Unit.Vw, Unit.Vh, Unit.Dvh, Unit.Ch, Unit.FitContent, Unit.MinContent, Unit.MaxContent] {
+        assert units.contains(unit)
+    }
+}
+
+test "max-height takes every length unit and the content keywords" {
+    let units = units_of("max-height")
+    for unit in [Unit.Px, Unit.Percent, Unit.Rem, Unit.Em, Unit.Vw, Unit.Vh, Unit.Dvh, Unit.Ch, Unit.FitContent, Unit.MinContent, Unit.MaxContent] {
+        assert units.contains(unit)
+    }
+}
+
+test "width and height take fit-content" {
+    assert units_of("width").contains(Unit.Auto)
+    assert units_of("width").contains(Unit.FitContent)
+    assert units_of("height").contains(Unit.Auto)
+    assert units_of("height").contains(Unit.FitContent)
+}
+
+test "px to rem uses the page root font size" {
+    check_value(convert(Length { value: 24.0, unit: Unit.Px }, Unit.Rem, context()), 1.5, Unit.Rem)
+}
+
+test "px to percent uses the parent size" {
+    check_value(convert(Length { value: 100.0, unit: Unit.Px }, Unit.Percent, context()), 25.0, Unit.Percent)
+}
+
+test "vw and vh use the preview viewport" {
+    check_value(convert(Length { value: 500.0, unit: Unit.Px }, Unit.Vw, context()), 50.0, Unit.Vw)
+    check_value(convert(Length { value: 400.0, unit: Unit.Px }, Unit.Vh, context()), 50.0, Unit.Vh)
+}
+
+test "rem back to px" {
+    check_value(convert(Length { value: 2.0, unit: Unit.Rem }, Unit.Px, context()), 32.0, Unit.Px)
+}
+
+test "margin allows auto, padding does not" {
+    assert units_of("margin").contains(Unit.Auto)
+    assert !units_of("padding").contains(Unit.Auto)
+}
+
+test "line height and letter spacing default to percent" {
+    let line = units_of("line-height")
+    assert line[0] == Unit.Percent
+    assert line.contains(Unit.None)
+    assert units_of("letter-spacing")[0] == Unit.Percent
+}
+
+test "the scrub step follows the unit" {
+    assert step_of(Unit.Px) == 1.0
+    assert step_of(Unit.Rem) == 0.125
+}

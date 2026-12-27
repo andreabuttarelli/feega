@@ -1,0 +1,73 @@
+namespace phone_hold
+
+pub const HOLD_MS: u64 = 300
+pub const MOVE_PX: f64 = 8.0
+
+@derive(Copy, Eq)
+pub enum Phase {
+    Idle
+    Waiting
+    Faded
+    Scrolling
+}
+
+@derive(Copy, Eq)
+pub enum Press {
+    Down
+    Move
+    Timer
+    Up
+}
+
+pub struct Step {
+    pub press: Press
+    pub dx: f64 = 0.0
+    pub dy: f64 = 0.0
+}
+
+priv fn is_scroll(dx: f64, dy: f64) -> bool {
+    std.f64.hypot(dx, dy) > MOVE_PX && std.f64.abs(dy) > std.f64.abs(dx)
+}
+
+pub fn step_hold(phase: Phase, step: Step) -> Phase {
+    match step.press {
+        .Down => Phase.Waiting,
+        .Move => if phase == Phase.Waiting && is_scroll(step.dx, step.dy) { Phase.Scrolling } else { phase },
+        .Timer => if phase == Phase.Waiting { Phase.Faded } else { phase },
+        .Up => Phase.Idle
+    }
+}
+
+priv fn run(steps: Vec<Step>) -> Phase {
+    let phase = Phase.Idle
+    for step in steps {
+        phase = step_hold(phase, step)
+    }
+    phase
+}
+
+test "a tap never fades the sheet" {
+    assert run([Step { press: .Down }, Step { press: .Up }]) == Phase.Idle
+}
+
+test "a finger still down at the timer fades the sheet" {
+    assert run([Step { press: .Down }, Step { press: .Timer }]) == Phase.Faded
+}
+
+test "release brings it back" {
+    assert run([Step { press: .Down }, Step { press: .Timer }, Step { press: .Up }]) == Phase.Idle
+}
+
+test "a short move before the timer is a drag, not a scroll" {
+    assert run([Step { press: .Down }, Step { press: .Move, dx: 30.0, dy: 3.0 }]) == Phase.Waiting
+    assert run([Step { press: .Down }, Step { press: .Move, dx: 2.0, dy: 6.0 }]) == Phase.Waiting
+}
+
+test "more than 8 px mainly vertical is a scroll: no fade, even after the timer" {
+    assert run([Step { press: .Down }, Step { press: .Move, dx: 2.0, dy: 20.0 }]) == Phase.Scrolling
+    assert run([Step { press: .Down }, Step { press: .Move, dx: 2.0, dy: 20.0 }, Step { press: .Timer }]) == Phase.Scrolling
+}
+
+test "a timer with no press is ignored" {
+    assert run([Step { press: .Timer }]) == Phase.Idle
+}

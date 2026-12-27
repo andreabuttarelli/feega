@@ -1,0 +1,187 @@
+namespace page_titles
+
+pub struct DesignTitle {
+    pub text: str
+    pub size: Option<f64> = .None
+    pub weight: Option<f64> = .None
+}
+
+pub struct DesignFacts {
+    pub titles: Vec<DesignTitle>
+}
+
+pub struct ReportViewport {
+    pub w: f64
+    pub h: f64
+}
+
+pub struct CheckReport {
+    pub viewport: ReportViewport
+    pub design: Option<DesignFacts> = .None
+}
+
+pub struct Heard {
+    pub route: str
+    pub report: CheckReport
+}
+
+pub struct PageTitle {
+    pub route: str
+    pub text: str
+    pub size: Option<f64>
+    pub weight: Option<f64>
+}
+
+pub struct TitleGroup {
+    pub size: f64
+    pub weight: f64
+    pub titles: Vec<PageTitle>
+}
+
+const TAB_NAME_MAX: u64 = 24
+const HOME: str = "/"
+
+priv fn measured(title: PageTitle) -> bool {
+    title.size.is_some() && title.weight.is_some()
+}
+
+priv fn js_num(x: f64) -> str {
+    if x.is_nan() { return "NaN" }
+    if x == 0.0 { return "0" }
+    if x.abs() < 1.0e15 && x == x.trunc() { return "${x.to_i64()}" }
+    let s = ""
+    std.text.push_f64_shortest_compact(mut s, x)
+    s
+}
+
+priv fn js_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFF { n += 2 } else { n += 1 }
+    }
+    n
+}
+
+priv fn opt_f64(o: Option<f64>) -> Option<f64> {
+    match o {
+        .Some(v) => .Some(v)
+        .None => .None
+    }
+}
+
+pub fn titles_of(heard: Map<str, Heard>) -> Vec<PageTitle> {
+    let widest: Map<str, Heard> = Map.new()
+    for one in heard.values() {
+        let keep = true
+        if widest.get_view(one.route) is .Some(kept) {
+            keep = one.report.viewport.w > kept.report.viewport.w
+        }
+        if keep {
+            widest.insert(one.route.clone(), one.clone())
+        }
+    }
+    let out: Vec<PageTitle> = []
+    for entry in widest.values() {
+        if entry.report.design is .Some(design) {
+            if design.titles.len() > 0 {
+                let first = design.titles[0]
+                out.push(PageTitle {
+                    route: entry.route.clone()
+                    text: first.text.clone()
+                    size: opt_f64(first.size)
+                    weight: opt_f64(first.weight)
+                })
+            }
+        }
+    }
+    out
+}
+
+pub fn groups_of(titles: Vec<PageTitle>) -> Vec<TitleGroup> {
+    let groups: Map<str, TitleGroup> = Map.new()
+    for title in titles {
+        if !measured(title) {
+            continue
+        }
+        let size = title.size ?? 0.0
+        let weight = title.weight ?? 0.0
+        let key = "${js_num(size)}/${js_num(weight)}"
+        let group = groups.lookup_str(key) ?? TitleGroup { size: size, weight: weight, titles: [] }
+        group.titles.push(title.clone())
+        groups.insert(key, group)
+    }
+    let out = groups.values()
+    out.sort_by { a, b => b.titles.len().cmp(a.titles.len()) }
+    out
+}
+
+pub fn mismatched_of(titles: Vec<PageTitle>) -> u64 {
+    let groups = groups_of(titles)
+    let total: u64 = 0
+    for group in groups {
+        total += group.titles.len()
+    }
+    if groups.len() == 0 { return 0 }
+    total - groups[0].titles.len()
+}
+
+pub fn mismatch_line(titles: Vec<PageTitle>) -> Option<str> {
+    let wrong = mismatched_of(titles)
+    let total: u64 = 0
+    for title in titles {
+        if measured(title) {
+            total += 1
+        }
+    }
+    if wrong == 0 {
+        return .None
+    }
+    .Some("${wrong} of ${total} page titles do not match")
+}
+
+pub fn tab_names_of(titles: Vec<PageTitle>) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for one in titles {
+        if one.route != HOME && js_len(one.text) <= TAB_NAME_MAX {
+            out.insert(one.route.clone(), one.text.clone())
+        }
+    }
+    out
+}
+
+priv fn title(route: str, size: Option<f64>) -> PageTitle {
+    let weight: Option<f64> = if size.is_some() { .Some(600.0) } else { .None }
+    PageTitle { route: route.clone(), text: route.clone(), size: size, weight: weight }
+}
+
+test "groups pages by rendered size and weight, the biggest group first" {
+    let groups = groups_of([
+        title("/a", .Some(20.0)),
+        title("/b", .Some(30.0)),
+        title("/c", .Some(20.0))
+    ])
+    assert groups.len() == 2
+    assert groups[0].size == 20.0
+    assert groups[0].titles.len() == 2
+    assert groups[1].size == 30.0
+    assert groups[1].titles.len() == 1
+}
+
+test "counts the pages outside the biggest group as not matching" {
+    let line = mismatch_line([
+        title("/a", .Some(20.0)),
+        title("/b", .Some(30.0)),
+        title("/c", .Some(16.0))
+    ])
+    assert line.is_some()
+    assert (line ?? "") == "2 of 3 page titles do not match"
+}
+
+test "says nothing when every measured title matches, and skips the unmeasured" {
+    let line = mismatch_line([
+        title("/a", .Some(20.0)),
+        title("/b", .Some(20.0)),
+        title("/c", .None)
+    ])
+    assert line.is_none()
+}

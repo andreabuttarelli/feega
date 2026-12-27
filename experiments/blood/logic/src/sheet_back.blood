@@ -1,0 +1,94 @@
+namespace sheet_back
+
+pub trait HistoryPort {
+    fn push(mut p: Self)
+    fn go(mut p: Self, steps: i64)
+}
+
+pub struct SheetBack<P> {
+    pub port: P
+    entries: i64
+    own_pops: i64
+}
+
+pub fn sheet_back<P: HistoryPort>(move port: P) -> SheetBack<P> {
+    SheetBack { port: port, entries: 0, own_pops: 0 }
+}
+
+pub fn SheetBack.sync<P: HistoryPort>(mut back: SheetBack<P>, depth: i64) {
+    if depth > back.entries {
+        while back.entries < depth {
+            back.port.push()
+            back.entries += 1
+        }
+        return
+    }
+    if depth < back.entries {
+        back.port.go(depth - back.entries)
+        back.own_pops += 1
+        back.entries = depth
+    }
+}
+
+pub fn SheetBack.popped<P: HistoryPort>(mut back: SheetBack<P>) -> bool {
+    if back.own_pops > 0 {
+        back.own_pops -= 1
+        return false
+    }
+    if back.entries == 0 {
+        return false
+    }
+    back.entries -= 1
+    true
+}
+
+struct Recorder {
+    pub calls: Vec<str>
+}
+
+impl HistoryPort for Recorder {
+    fn push(mut p: Recorder) {
+        p.calls.push("push")
+    }
+    fn go(mut p: Recorder, steps: i64) {
+        p.calls.push("go ${steps}")
+    }
+}
+
+test "adds one history entry for each sheet that opens" {
+    let back = sheet_back(Recorder { calls: [] })
+    back.sync(1)
+    back.sync(2)
+    assert back.port.calls.len() == 2
+    assert back.port.calls[0] == "push"
+    assert back.port.calls[1] == "push"
+}
+
+test "the back gesture asks to close one sheet" {
+    let back = sheet_back(Recorder { calls: [] })
+    back.sync(2)
+    assert back.popped()
+    assert back.popped()
+    assert !back.popped()
+}
+
+test "closing sheets from the screen removes their entries in one step" {
+    let back = sheet_back(Recorder { calls: [] })
+    back.sync(2)
+    back.port.calls.clear()
+    back.sync(0)
+    assert back.port.calls.len() == 1
+    assert back.port.calls[0] == "go -2"
+}
+
+test "the pop that closing from the screen causes is not a back gesture" {
+    let back = sheet_back(Recorder { calls: [] })
+    back.sync(1)
+    back.sync(0)
+    assert !back.popped()
+}
+
+test "a back gesture with no sheet open is left to the page" {
+    let back = sheet_back(Recorder { calls: [] })
+    assert !back.popped()
+}
