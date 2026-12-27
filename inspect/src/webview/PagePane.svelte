@@ -1,11 +1,11 @@
 <script lang="ts">
   import { plain } from './plain';
-  import { PANE_PARAM, Says, type PaneState, type PaneWord } from './page-pane';
+  import { PANE_PARAM, Says, type PaneAsk, type PaneState, type PaneWord } from './page-pane';
   import { paneSeen } from './page-pane.svelte';
   import type { Mode } from '../messages';
   import type { Tab } from './tab-bar';
 
-  let { id, title, state: now, onfocus, ontab, ontool }: { id: string; title: string; state: PaneState; onfocus: () => void; ontab: (tab: Tab) => void; ontool: (mode: Mode) => void } = $props();
+  let { id, title, state: now, onfocus, ontab, ontool, onask, ondraft }: { id: string; title: string; state: PaneState; onfocus: () => void; ontab: (tab: Tab) => void; ontool: (mode: Mode) => void; onask: (ask: PaneAsk) => void; ondraft: (text: string) => void } = $props();
 
   const src = (() => {
     const at = new URL(location.href);
@@ -28,6 +28,8 @@
     [Says.Focus]: () => onfocus(),
     [Says.Tab]: ({ tab }) => ontab(tab),
     [Says.Tool]: ({ mode }) => ontool(mode),
+    [Says.Ask]: onask,
+    [Says.Draft]: ({ text }) => ondraft(text),
     [Says.Seen]: ({ context, panel }) => (paneSeen.of[id] = { context, panel })
   };
 

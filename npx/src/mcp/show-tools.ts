@@ -76,7 +76,7 @@ export function showTools(show: Show, chat?: string): Record<string, Tool> {
       description: BAR_INSTRUCTIONS,
       input: {
         project: z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder'),
-        op: z.enum([...Object.values(BarOp), NOW] as [string, ...string[]]).describe('put: add an item, or replace the one with its id. move: before another item, or to the end. remove: take it out. now: read the bar'),
+        op: z.enum([NOW, ...Object.values(BarOp)]).describe('put: add an item, or replace the one with its id. move: before another item, or to the end. remove: take it out. now: read the bar'),
         item: BAR_ITEM.optional().describe('With put'),
         id: z.string().optional().describe('With move and remove: the item'),
         before: z.string().optional().describe('With put and move: the id of the item it goes before, at the end by default')

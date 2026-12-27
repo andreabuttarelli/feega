@@ -549,7 +549,7 @@ import { canvasSurface } from './canvas-surface';
   import GitCommit from './GitCommit.svelte';
   import CommentsList from './CommentsList.svelte';
   import AiPanel from './AiPanel.svelte';
-  import { aiDraft } from './ai-state.svelte';
+  import { aiDraft as draftHere } from './ai-state.svelte';
   import { siteChecks } from './site-checks.svelte';
   import { frameworkName } from '@feega/dev-run/run-plan';
   import { partialReport, projectReport, reportSummary, type ProjectReport } from './project-report';
@@ -583,7 +583,7 @@ import { canvasSurface } from './canvas-surface';
   import { BRIDGE_GRACE_MS, PREVIEW_STALL_MS, emptyText, loadedPage, loadingTextOf, Preview, previewOf, serverAfterLoad, stallCause } from './preview-load';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
-  import { ai, aiHeard, aiRun, aiSaid, RunMode } from './ai-state.svelte';
+  import { ai, aiHeard, aiRun as runHere, aiSaid, RunMode } from './ai-state.svelte';
   import { voiceTalk } from './voice-talk.svelte';
   import { backgroundHeard, backgroundPorts } from './background.svelte';
   import { BACKGROUND_KINDS, Destination } from './background-kinds';
@@ -5194,7 +5194,14 @@ import { canvasSurface } from './canvas-surface';
     return roster.defs.find((each) => each.slug === slug) ?? roster.defs.find((each) => each.slug === QUICK_ASK_SLUG) ?? roster.defs[0] ?? null;
   }
 
+  const aiRun = (...[text, pictures = [], context = null, store, mode = RunMode.Draft]: Parameters<typeof runHere>) => (paneId === null ? runHere(text, pictures, context, store, mode) : paneSays({ says: Says.Ask, text, pictures, context, mode }));
+  const aiDraft = (text: string, store: ChatState) => (paneId === null ? draftHere(text, store) : paneSays({ says: Says.Draft, text }));
+
   function toChat(deliver: (store: ChatState) => void, def: AgentDef | null = chatDef()) {
+    if (paneId !== null) {
+      deliver(ai);
+      return;
+    }
     if (!def) {
       return;
     }
@@ -8477,7 +8484,7 @@ import { canvasSurface } from './canvas-surface';
 <ChatShell side={fullLayout.chat} onside={(side) => (layout = withChat(fullLayout, side))} bind:room={viewRoom} views={{ layout: fullLayout, views: viewsNow, keeps: groupNow ? membersIn(groupNow) : [], lead: workTab, headed: groupNow !== null, holds: holdsCanvas, strip: viewStrip, head: paneHead, body: viewBody, onlayout: arrange, onfocus: (id) => (layout = shownTab(fullLayout, id)), onplace: placeWork, canplace: canPlace }} over={overViews} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={paneNow.state?.chatPx ?? resumedWidth} widthKey={paneId === null ? widthKey : null} bind:chatPx bind:left={shellLeft} panel={panelUp || seenIn(usedFrame).panel} {panelPx} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} {pill} {dialogs} />
 {#each framed as id (id)}
   {@const tab = tabOf(id)}
-  {#if tab}<PagePane {id} title={tab.title} state={{ ...paneState, used: usedFrame === id }} onfocus={() => usedFrame === id || (layout = shownTab(fullLayout, id))} ontab={paneMoved} ontool={(next) => next === mode || setMode(next)} />{/if}
+  {#if tab}<PagePane {id} title={tab.title} state={{ ...paneState, used: usedFrame === id }} onfocus={() => usedFrame === id || (layout = shownTab(fullLayout, id))} ontab={paneMoved} ontool={(next) => next === mode || setMode(next)} onask={({ text, pictures, context, mode }) => toChat((store) => aiRun(text, pictures, context, store, mode))} ondraft={(text) => toChat((store) => aiDraft(text, store))} />{/if}
 {/each}
 {:else}
 <AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>

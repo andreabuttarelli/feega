@@ -1,4 +1,5 @@
 import { AgentAsk, ToHost, ToView, type HostMessage, type Mode, type ViewMessage } from '../messages';
+import type { RunMode } from './ai-state.svelte';
 import type { Layout, Views } from './pane-layout';
 import { tabsOf } from './pane-layout';
 import type { Tab } from './tab-bar';
@@ -18,6 +19,8 @@ export enum Says {
   Tab = 'feega-pane-tab',
   Tool = 'feega-pane-tool',
   Seen = 'feega-pane-seen',
+  Ask = 'feega-pane-ask',
+  Draft = 'feega-pane-draft',
   State = 'feega-pane-state'
 }
 
@@ -25,7 +28,9 @@ export type PaneState = { tabs: Tab[]; layout: Layout; used: boolean; mode: Mode
 
 export type PaneSeen = { context: string | null; panel: boolean };
 
-export type PaneWord = { says: Says.Ready } | { says: Says.Focus } | { says: Says.Tab; tab: Tab } | { says: Says.Tool; mode: Mode } | ({ says: Says.Seen } & PaneSeen);
+export type PaneAsk = { text: string; pictures: { name: string; data: string }[]; context: string | null; mode: RunMode };
+
+export type PaneWord = { says: Says.Ready } | { says: Says.Focus } | { says: Says.Tab; tab: Tab } | { says: Says.Tool; mode: Mode } | ({ says: Says.Seen } & PaneSeen) | ({ says: Says.Ask } & PaneAsk) | { says: Says.Draft; text: string };
 
 const OF_THE_USED = new Set<string>([ToHost.Selected, ToHost.Context, ToHost.Where]);
 const OF_THE_MAIN = new Set<string>([ToHost.Prefs, ToHost.Seeing]);
