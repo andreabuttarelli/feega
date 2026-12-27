@@ -150,6 +150,18 @@ describe('a page opened while the dev server is still starting', () => {
     expect(reply.status).toBe(404);
   });
 
+  it('shows a 500 from the start after ten seconds, not after the whole first compile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    closers.push(() => vi.useRealTimers());
+    const url = await previewOf(await appAnswering(() => ({ status: 500, body: '<h1>boom</h1>' })));
+    await fetch(url, { headers: DOCUMENT });
+
+    vi.setSystemTime(Date.now() + 15_000);
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(500);
+  });
+
   it('keeps 502 for what is not a page', async () => {
     const url = await previewOf(await appAnswering(() => ({ status: 502, body: '' })));
 

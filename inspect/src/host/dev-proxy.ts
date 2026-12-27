@@ -49,9 +49,8 @@ const NOT_FOUND_STATUS = 404;
 const SERVER_ERROR = 500;
 const NOT_FOUND_PREVIEW_MARK = 'feega-not-found';
 const FIRST_ERROR_STATUS = 400;
-const FIRST_COMPILE_MS = 60_000;
-const FIRST_ROUTE_MS = 10_000;
-const HOLD_MS: Record<number, number> = { [NOT_FOUND_STATUS]: FIRST_ROUTE_MS, [SERVER_ERROR]: FIRST_COMPILE_MS };
+const FIRST_COMPILE_MS = 10_000;
+const HELD_STATUSES = new Set([NOT_FOUND_STATUS, SERVER_ERROR]);
 
 type Warmth = { born: number; answeredWell: boolean };
 
@@ -73,9 +72,9 @@ const stillCompiling = (options: ProxyOptions, status: number, path: string): bo
     return false;
   }
 
-  const holdMs = Math.min(HOLD_MS[status] ?? 0, options.firstCompileMs ?? FIRST_COMPILE_MS);
+  const holdMs = options.firstCompileMs ?? FIRST_COMPILE_MS;
 
-  return !warmth.answeredWell && Date.now() - warmth.born < holdMs;
+  return HELD_STATUSES.has(status) && !warmth.answeredWell && Date.now() - warmth.born < holdMs;
 };
 const STARTING_RELOAD_MS = 800;
 const STARTING_PAGE = `<!doctype html><meta charset="utf-8"><title>starting</title><style>html{background:#141414;color:#8b877f;font:14px system-ui;display:grid;place-items:center;height:100%}</style><body>compiling the first page...</body><script>setTimeout(function(){location.reload()},${STARTING_RELOAD_MS})</script>`;
