@@ -4,11 +4,12 @@ import { AGENT_PRESENT_MS, AGENT_RULES, Asker, UNKNOWN_QUESTION, answeredOf, isA
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, Intent, SID_HEADER, type Env } from './env';
-import { takeToken, type Bucket } from './bucket';
+import { reserveToken, takeToken, type Bucket } from './bucket';
 import { guestAdmittable } from './guest-rate';
 import { refusalOf } from './guards';
-import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_RESPONSE_BYTES, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
+import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_QUEUED_PER_VISITOR, MAX_QUEUED_REQUESTS, MAX_RESPONSE_BYTES, MAX_VISITORS, MEMBER_REQUESTS_PER_SECOND, MEMBER_REQUEST_BURST, MESSAGES_PER_SECOND, MESSAGE_BURST, QUEUE_TIMEOUT_MS, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
 import { forwardHeaders, isPageVisit, isUpgrade, offlineUrl, snapshotUrl } from './routing';
+import { WaitQueue } from './queue';
 import { Wanted, failure, pendingResponse, type Pending } from './streams';
 
 const HTTP_BAD_REQUEST = 400;
@@ -24,6 +25,7 @@ const HTTP_FOUND = 302;
 const VISITOR_ROLES: readonly string[] = ['editor', 'viewer'] satisfies VisitorRole[];
 const GUEST_ROLE: VisitorRole = 'viewer';
 const HTTP_UNAVAILABLE = 503;
+const HTTP_CLIENT_CLOSED = 499;
 const HTTP_GATEWAY_TIMEOUT = 504;
 const WS_OPEN_STATE = 1;
 const WS_SWITCHING = 101;
@@ -53,10 +55,12 @@ type Attachment = { host: true; replaced?: true } | { host: false; streamId: num
 const streamTag = (id: number) => `s:${id}`;
 const userTag = (id: string) => `u:${id}`;
 const safeCode = (code: number) => (VALID_CLOSE(code) ? code : CloseCode.Normal);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isOpen = (socket: WebSocket) => socket.readyState === WS_OPEN_STATE;
 
 export class Session extends DurableObject<Env> {
   private pending = new Map<number, Pending>();
+  private waiting = new WaitQueue(MAX_QUEUED_REQUESTS, MAX_QUEUED_PER_VISITOR);
   private asking = new Map<number, (answer: Answered | null) => void>();
   private agents = new Map<string, { name: string; until: number }>();
   private buckets = new Map<string, Bucket>();
@@ -247,8 +251,12 @@ export class Session extends DurableObject<Env> {
     if (await this.isKicked(visitor.userId)) {
       return failure(HTTP_FORBIDDEN, 'removed from this session');
     }
-    if (!isUpgrade(request) && this.tooManyRequests(visitor.userId)) {
-      return failure(HTTP_TOO_MANY, 'too many requests, slow down');
+    if (!isUpgrade(request)) {
+      const wait = this.requestWait(visitor.userId);
+      if (wait === null) {
+        return failure(HTTP_TOO_MANY, 'too many requests, slow down');
+      }
+      wait > 0 && (await pause(wait));
     }
     const refusal = refusalOf(request.method, new URL(request.url), visitor.role);
     if (refusal) {
@@ -270,7 +278,7 @@ export class Session extends DurableObject<Env> {
       return failure(HTTP_UNAVAILABLE, 'this session is full');
     }
     const headers = withVisitor(forwardHeaders(request.headers), visitor);
-    return isUpgrade(request) ? this.openSocket(request, visitor, headers) : this.proxy(request, headers);
+    return isUpgrade(request) ? this.openSocket(request, visitor, headers) : this.proxy(request, headers, visitor.userId);
   }
 
   private async openSocket(request: Request, visitor: VisitorInfo, headers: Record<string, string>): Promise<Response> {
@@ -288,23 +296,56 @@ export class Session extends DurableObject<Env> {
     return new Response(null, { status: WS_SWITCHING, webSocket: client, headers: reply });
   }
 
-  private proxy(request: Request, headers: Record<string, string>): Promise<Response> {
+  private proxy(request: Request, headers: Record<string, string>, userId: string): Promise<Response> {
     if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
       return Promise.resolve(failure(HTTP_PAYLOAD_TOO_LARGE, 'the request body is too large'));
     }
-    if (this.pending.size >= MAX_OPEN_REQUESTS) {
+    if (request.signal.aborted) {
+      return Promise.resolve(failure(HTTP_CLIENT_CLOSED, 'cancelled'));
+    }
+    if (this.waiting.refuses(userId)) {
       return Promise.resolve(failure(HTTP_UNAVAILABLE, 'too many requests are waiting for the host'));
     }
     const streamId = this.next++;
     const url = new URL(request.url);
     const { response, pending } = pendingResponse(request.method === 'GET' && (request.headers.get('accept') ?? '').includes('text/html') ? Wanted.Page : Wanted.Other);
-    this.pending.set(streamId, pending);
-    const forget = () => this.forgetStream(streamId);
-    const timer = setTimeout(() => (pending.timeout(), this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'timeout' }))), HEAD_TIMEOUT_MS);
-    request.signal.addEventListener('abort', () => (clearTimeout(timer), forget(), this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'cancelled' }))));
-    this.sendToHost(jsonFrame(streamId, FrameType.ReqHead, { method: request.method, path: url.pathname + url.search, headers } satisfies ReqHead));
-    void this.pumpBody(request, streamId, pending);
+    let timer = setTimeout(() => (this.waiting.remove(streamId), pending.timeout()), QUEUE_TIMEOUT_MS);
+    const dispatch = () => {
+      clearTimeout(timer);
+      this.pending.set(streamId, pending);
+      timer = setTimeout(() => (pending.timeout(), this.forgetStream(streamId), this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'timeout' }))), HEAD_TIMEOUT_MS);
+      this.sendToHost(jsonFrame(streamId, FrameType.ReqHead, { method: request.method, path: url.pathname + url.search, headers } satisfies ReqHead));
+      void this.pumpBody(request, streamId, pending);
+    };
+    request.signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      if (this.waiting.remove(streamId)) {
+        pending.fail('cancelled');
+        return;
+      }
+      this.forgetStream(streamId);
+      this.sendToHost(jsonFrame(streamId, FrameType.Error, { message: 'cancelled' }));
+    });
+    this.waiting.add({ streamId, userId, pending, dispatch });
+    this.dispatchWaiting();
     return response.finally(() => clearTimeout(timer));
+  }
+
+  private dispatchWaiting() {
+    while (this.pending.size < MAX_OPEN_REQUESTS) {
+      const next = this.waiting.take();
+      if (!next) {
+        return;
+      }
+      next.dispatch();
+    }
+  }
+
+  private failAll(message: string) {
+    this.pending.forEach((pending) => pending.fail(message));
+    this.pending.clear();
+    this.sent.clear();
+    this.waiting.drain().forEach((each) => each.pending.fail(message));
   }
 
   private async pumpBody(request: Request, streamId: number, pending: Pending) {
@@ -387,11 +428,20 @@ export class Session extends DurableObject<Env> {
     handlers[frame.type]?.();
   }
 
-  private tooManyRequests(userId: string): boolean {
-    const taken = takeToken(this.requestBuckets.get(userId), Date.now(), Number(this.env.REQUEST_BURST ?? REQUEST_BURST), Number(this.env.REQUESTS_PER_SECOND ?? REQUESTS_PER_SECOND));
-    this.requestBuckets.set(userId, taken.bucket);
+  private requestWait(userId: string): number | null {
+    const guest = isGuest(userId);
+    const burst = Number(this.env.REQUEST_BURST ?? (guest ? REQUEST_BURST : MEMBER_REQUEST_BURST));
+    const perSecond = Number(this.env.REQUESTS_PER_SECOND ?? (guest ? REQUESTS_PER_SECOND : MEMBER_REQUESTS_PER_SECOND));
+    if (guest) {
+      const taken = takeToken(this.requestBuckets.get(userId), Date.now(), burst, perSecond);
+      this.requestBuckets.set(userId, taken.bucket);
 
-    return !taken.allowed;
+      return taken.allowed ? 0 : null;
+    }
+    const reserved = reserveToken(this.requestBuckets.get(userId), Date.now(), burst, perSecond, burst);
+    this.requestBuckets.set(userId, reserved.bucket);
+
+    return reserved.waitMs;
   }
 
   private bodyFromHost(frame: Frame) {
@@ -409,8 +459,9 @@ export class Session extends DurableObject<Env> {
   }
 
   private forgetStream(streamId: number) {
-    this.pending.delete(streamId);
+    const held = this.pending.delete(streamId);
     this.sent.delete(streamId);
+    held && this.dispatchWaiting();
   }
 
   private streamFailed(frame: Frame) {
@@ -451,8 +502,7 @@ export class Session extends DurableObject<Env> {
     await this.ctx.storage.put(Key.Closed, true);
     await this.ctx.storage.deleteAlarm();
     this.dropAsks();
-    this.pending.forEach((pending) => pending.fail('the session is closed'));
-    this.pending.clear();
+    this.failAll('the session is closed');
     this.visitorSockets().forEach((socket) => socket.close(CloseCode.Closed, 'the session is closed'));
   }
 
@@ -483,8 +533,7 @@ export class Session extends DurableObject<Env> {
       return;
     }
     this.dropAsks();
-    this.pending.forEach((pending) => pending.fail('the host left'));
-    this.pending.clear();
+    this.failAll('the host left');
     this.visitorSockets().forEach((visitor) => visitor.close(CloseCode.HostGone, 'the host left'));
   }
 
@@ -504,7 +553,6 @@ export class Session extends DurableObject<Env> {
     this.ctx.getWebSockets(Tag.Host).forEach((socket) => socket.close(hostCode, deadline.why));
     this.visitorSockets().forEach((socket) => socket.close(deadline.why === Deadline.Expired ? CloseCode.Closed : CloseCode.GoingAway, deadline.why));
     this.dropAsks();
-    this.pending.forEach((pending) => pending.fail(deadline.why));
-    this.pending.clear();
+    this.failAll(deadline.why);
   }
 }

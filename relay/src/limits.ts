@@ -10,6 +10,11 @@ export const MESSAGE_BURST = 400;
 export const MESSAGES_PER_SECOND = 200;
 export const REQUEST_BURST = 1000;
 export const REQUESTS_PER_SECOND = 100;
+export const MEMBER_REQUEST_BURST = 4000;
+export const MEMBER_REQUESTS_PER_SECOND = 400;
+export const MAX_QUEUED_REQUESTS = 2000;
+export const MAX_QUEUED_PER_VISITOR = 1200;
+export const QUEUE_TIMEOUT_MS = 60_000;
 export const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 export const IDLE_MS = 30 * 60 * 1000;
 
