@@ -19,6 +19,7 @@ import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { Weight, memoryReader, weightOf } from './engine-memory';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
+import { nodeKeeper } from './own-node';
 import type { Call, HomeOrder } from './screen';
 import { screenHost } from './screen-host';
 import { systemService, type SystemHeard, type SystemOrder } from './system';
@@ -631,7 +632,7 @@ export async function loadLoginPath(
   data: string,
   env: NodeJS.ProcessEnv = process.env,
   read: (target: NodeJS.ProcessEnv) => Promise<void> = (target) => readLoginPath({ platform: process.platform, env: target, run: runShell })
-): Promise<void> {
+): Promise<{ fresh: Promise<void> }> {
   const file = join(data, LOGIN_PATH_FILE);
   const refresh = async () => {
     const fresh: NodeJS.ProcessEnv = { ...env };
@@ -646,16 +647,18 @@ export async function loadLoginPath(
   const cached = cachedPath(file);
   if (cached) {
     env.PATH = mergePaths(cached, env.PATH ?? '', delimiter);
-    void refresh().catch(() => undefined);
-    return;
+
+    return { fresh: refresh().catch(() => undefined) };
   }
 
   await refresh();
+
+  return { fresh: Promise.resolve() };
 }
 
 export async function serve(data: string) {
   process.env[LAYOUT_ENV] ??= LayoutChoice.Chat;
-  await loadLoginPath(data);
+  const { fresh } = await loadLoginPath(data);
 
   const store = settingsStore(data);
   const pids = pidFile(data);
@@ -665,6 +668,7 @@ export async function serve(data: string) {
   const host = process.execPath;
   process.execPath = join(dirname(host), 'bin', 'node');
   process.env.PATH = [process.env.PATH, dirname(process.execPath)].filter(Boolean).join(delimiter);
+  const node = nodeKeeper({ data, standIn: dirname(process.execPath), fresh, log });
   const send = (order: OrderOf | HomeOrder | SystemOrder) => void process.stdout.write(`${JSON.stringify(order)}\n`);
   const screen = screenHost({ data, host, store, desk: () => desk, send });
   const shell: CliShell = {
@@ -682,7 +686,7 @@ export async function serve(data: string) {
     home: screen.home,
     closed: (label) => system.closed(label),
     access: folderAccess,
-    start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
+    start: (dir, port, events) => node.settled.then(() => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell))
   });
   void screen.refresh();
 

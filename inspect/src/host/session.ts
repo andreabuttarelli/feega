@@ -135,6 +135,7 @@ import { COMPILING_FIRST_PAGE, phaseFeed } from './dev-phase';
 import { RestartWatch, Signal, Step } from './restart-watch';
 import { refusedReason, shownFor, watchServer } from './server-watch';
 import { problemOf } from './start-problem';
+import { siteNode } from './own-node';
 import { StopNext, stopNotice, type Exit } from './server-stop';
 import { commentsHost } from './comments';
 import { appendDesignRule } from './design-rule';
@@ -2489,6 +2490,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (ERROR.test(line)) {
       lastError = tailOf(lastError, line);
     }
+    if (nodeOfSite.heard(line)) {
+      void startServer(Attach.Never);
+    }
   }
 
   const projectShown = () => basename(app === null || madeHere ? project : join(project, app));
@@ -2772,6 +2776,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   let serverStarts = 0;
   const restarts = new RestartWatch();
+  const nodeOfSite = siteNode();
 
   function showStop(stop: DevStop | null) {
     stopShown = stop;
@@ -2854,7 +2859,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       install: install === Install.Yes ? InstallPolicy.Auto : installPolicyOf(process.env, platform.settings()[SettingKey.AutoInstall]),
       signal
     };
-    const started = await startDevNow(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
+    const started = (await nodeOfSite.ready((text) => current() && phases.show(text))) ?? (await startDevNow(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port));
     if (!current()) {
       if (!('refused' in started)) {
         started.stop();
@@ -2873,6 +2878,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       if ((await recovered(started)) === Recovered.Yes) {
         return startServer(attach, install, port);
       }
+      nodeOfSite.later(() => current() && void startServer(attach, install, port));
       showRefusal(started);
       if (started.apps?.length) {
         await offerApps();

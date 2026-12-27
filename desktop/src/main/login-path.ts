@@ -17,9 +17,9 @@ export const pathFromShellOutput = (output: string): string | null => {
   return PATH_LIST.test(last) ? last : null;
 };
 
-export const runShell: RunShell = (shell, args) =>
+export const runShell = (shell: string, args: string[], timeout = SHELL_TIMEOUT_MS): Promise<string> =>
   new Promise((resolve, reject) => {
-    execFile(shell, args, { timeout: SHELL_TIMEOUT_MS }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    execFile(shell, args, { timeout, killSignal: 'SIGKILL' }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
   });
 
 export async function readLoginPath({ platform, env, run, list = realPorts.list, exists = realPorts.exists }: LoginPathPorts): Promise<void> {
