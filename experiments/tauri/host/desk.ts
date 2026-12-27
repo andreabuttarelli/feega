@@ -17,6 +17,7 @@ import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
+import { Weight, memoryReader, weightOf } from './engine-memory';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
 import type { Call, HomeOrder } from './screen';
 import { screenHost } from './screen-host';
@@ -73,7 +74,8 @@ export type Ports = {
   store: ReturnType<typeof settingsStore>;
   platform: string;
   send: (order: OrderOf) => void;
-  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ give: (root: string) => void; stop: () => Promise<void> }>;
+  start: (dir: string | null, port: number, events: CliEvents) => Promise<{ pid?: number; give: (root: string) => void; stop: () => Promise<void> }>;
+  usedBy?: (pid: number) => number | null;
   closed?: (label: string) => void;
   log?: (event: string, data: unknown) => void;
   home?: HomePorts;
@@ -91,20 +93,28 @@ export type HomePorts = {
   flush: (label: string) => Promise<void>;
 };
 
-type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; told: boolean; summary: DeskSummary; turn: number; stop: () => Promise<void>; retry: () => Retry };
+type Project = { label: string; dir: string; root: string; give: (root: string) => void; status: TabStatus; url: string; loaded: boolean; windowed: boolean; told: boolean; summary: DeskSummary; pid?: number; easing: Easing; turn: number; stop: () => Promise<void>; retry: () => Retry };
+
+enum Easing {
+  No = 'no',
+  Stopping = 'stopping',
+  Restarted = 'restarted'
+}
 
 const IDLE: DeskSummary = { working: false, waiting: 0 };
 const STOPPED = 'The editor stopped.';
 const OWN_WINDOW = 'project-';
 const SYSTEM_TICK_MS = 5000;
+const WEIGH_MS = 5000;
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
+const USED_TOO_MUCH = 'The editor used too much memory, so Feega restarted it. Your files are saved.';
 const NO_APP = 'no web app (package.json) found in this folder';
 const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
 
-export function deskService({ store, platform, send, closed, start, home, log = () => undefined }: Ports) {
+export function deskService({ store, platform, send, closed, start, home, usedBy = () => null, log = () => undefined }: Ports) {
   let projects: Project[] = [];
   let spare: Project | null = null;
   let made = 0;
@@ -120,7 +130,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
   const byLabel = (label: string) => seated().find((project) => project.label === label);
   const gone = (project: Project, turn: number) => quitting || project.turn !== turn || !seated().includes(project);
 
-  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, told: false, summary: IDLE, turn: 0, stop: async () => undefined, retry: retries() });
+  const blank = (label: string, dir: string): Project => ({ label, dir, root: '', give: () => undefined, status: TabStatus.Asleep, url: '', loaded: false, windowed: false, told: false, summary: IDLE, easing: Easing.No, turn: 0, stop: async () => undefined, retry: retries() });
 
   const add = (dir: string) => {
     const project = blank(`${OWN_WINDOW}${++made}`, dir);
@@ -248,6 +258,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
         const ran = project.status === TabStatus.Ready;
         if (ran && project.retry() === Retry.Again) {
           project.status = TabStatus.Starting;
+          project.easing = project.easing === Easing.No ? Easing.No : Easing.Restarted;
           run(project, Number(new URL(project.url).port));
           return;
         }
@@ -264,6 +275,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
           await host.stop();
           return;
         }
+        project.pid = host.pid;
         project.stop = host.stop;
         project.give = host.give;
       })
@@ -344,6 +356,40 @@ export function deskService({ store, platform, send, closed, start, home, log = 
   const saveWork = async (project: Project) => {
     if (home && project.loaded && project.dir) {
       await home.flush(project.label);
+    }
+  };
+
+  const ease = async (project: Project, weight: Weight) => {
+    const { turn } = project;
+    project.easing = Easing.Stopping;
+    await saveWork(project);
+    if (gone(project, turn)) {
+      return;
+    }
+    if (weight === Weight.Heavy && project.summary.working) {
+      project.easing = Easing.No;
+      return;
+    }
+    log('host-too-heavy', { weight, working: project.summary.working });
+    await project.stop();
+  };
+
+  const weigh = () => {
+    for (const project of seated()) {
+      if (project.status !== TabStatus.Ready || project.easing === Easing.Stopping || !project.pid) {
+        continue;
+      }
+      const weight = weightOf(usedBy(project.pid));
+      if (weight === Weight.TooHeavy || (weight === Weight.Heavy && !project.summary.working)) {
+        void ease(project, weight);
+      }
+    }
+  };
+
+  const tellEased = (project: Project) => {
+    if (project.easing === Easing.Restarted) {
+      project.easing = Easing.No;
+      send({ do: Order.Push, label: project.label, event: 'notice', payload: USED_TOO_MUCH });
     }
   };
 
@@ -475,6 +521,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
       project.loaded = true;
       offerProduct(project);
       void welcome(project);
+      tellEased(project);
       if (wanted === label) {
         show(label);
         return;
@@ -493,6 +540,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
 
   return {
     open,
+    weigh,
     rest,
     spare: () => spare?.label ?? null,
     switchTo: (label: string) => ACTS[DeskAct.Switch]?.(label),
@@ -590,6 +638,7 @@ export async function serve(data: string) {
     store,
     platform: process.platform,
     log,
+    usedBy: memoryReader(),
     send,
     home: screen.home,
     closed: (label) => system.closed(label),
@@ -600,6 +649,7 @@ export async function serve(data: string) {
   const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), projects: desk.projects, current: desk.current, now: Date.now });
   send({ do: 'menu', cloud: store.get().preferences.cloud });
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
+  setInterval(desk.weigh, WEIGH_MS).unref();
 
   const lines = createInterface({ input: process.stdin });
   lines.on('line', (line) => {
