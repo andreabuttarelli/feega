@@ -1,0 +1,580 @@
+namespace flow_session
+
+@derive(Copy, Eq)
+pub enum StepKind {
+    Click
+    Submit
+    Navigate
+    Input
+    Open
+    Scroll
+    Tool
+    Api
+}
+
+@derive(Copy, Eq)
+pub struct StepBox {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+pub struct FlowFork {
+    pub flow: str
+    pub step: i64
+}
+
+pub struct Step {
+    pub url: str
+    pub kind: StepKind
+    pub label: str
+    pub src: Option<str> = .None
+    pub box: Option<StepBox> = .None
+    pub image: str
+    pub value: Option<str> = .None
+    pub nth: Option<f64> = .None
+    pub name: Option<str> = .None
+    pub scroll: Option<f64> = .None
+}
+
+pub struct Flow {
+    pub name: str
+    pub slug: str
+    pub start: str
+    pub viewport: flow_fold.Viewport
+    pub steps: Vec<Step>
+    pub from: Option<FlowFork> = .None
+}
+
+pub struct FinishedImage {
+    pub path: str
+    pub data: str
+}
+
+pub struct Finished {
+    pub flow: Flow
+    pub images: Vec<FinishedImage>
+}
+
+pub struct Action {
+    pub kind: StepKind
+    pub text: str
+    pub src: Option<str> = .None
+    pub rect: Option<flow_fold.StepRect> = .None
+    pub url: str = ""
+    pub value: Option<str> = .None
+    pub nth: Option<f64> = .None
+    pub scroll: Option<f64> = .None
+    pub view: Option<View> = .None
+}
+
+@derive(Eq)
+pub struct View {
+    pub scroll: f64
+    pub image: Option<str> = .None
+}
+
+pub struct Screen {
+    pub url: str
+    pub image: Option<str> = .None
+    pub scroll: Option<f64> = .None
+}
+
+pub struct Recording {
+    pub start: str
+    pub viewport: flow_fold.Viewport
+    pub screens: Vec<Screen> = []
+    pub actions: Vec<Action> = []
+    pub waiting: bool = true
+    pub view: Option<View> = .None
+    pub from: Option<FlowFork> = .None
+}
+
+const VIEW_CAPTURE: i64 = -1
+const EMPTY_SLUG: str = "flow"
+const LABEL_MAX: u64 = 40
+const ELLIPSIS: str = "…"
+const BOX_PRECISION: f64 = 10000.0
+
+pub fn begin(url: str, viewport: flow_fold.Viewport, from: Option<FlowFork> = .None) -> Recording {
+    Recording { start: url.clone(), viewport: viewport, screens: [], actions: [], waiting: true, view: .None, from: from.clone() }
+}
+
+pub fn on_step(rec: Recording, action: Action) -> Recording {
+    let changed = if rec.view is .Some(view) && view.image is .Some(img) && !img.is_empty() {
+        Action { view: .Some(view.clone()), ..action.clone() }
+    } else {
+        action.clone()
+    }
+    let actions = rec.actions.clone()
+    actions.push(changed)
+    Recording {
+        start: rec.start.clone(),
+        viewport: rec.viewport,
+        screens: rec.screens.clone(),
+        actions: actions,
+        waiting: true,
+        view: .None,
+        from: rec.from.clone()
+    }
+}
+
+priv fn moved_late(rec: Recording) -> bool {
+    if rec.screens.len() < 2 || rec.actions.len() == 0 {
+        return false
+    }
+    let n = rec.screens.len()
+    let same_url = rec.screens[n - 1].url == rec.screens[n - 2].url
+    same_url && rec.actions[rec.actions.len() - 1].kind == .Click
+}
+
+pub fn on_quiet(rec: Recording, url: str, viewport: Option<flow_fold.Viewport>, scroll: Option<f64>) -> (Recording, Option<i64>) {
+    let cur = rec.clone()
+    if viewport is .Some(area) && cur.screens.len() == 0 {
+        cur = Recording { viewport: area, ..cur }
+    }
+    let last: Option<Screen> = if cur.screens.len() > 0 {
+        .Some(cur.screens[cur.screens.len() - 1].clone())
+    } else {
+        .None
+    }
+    if !cur.waiting && last is .Some(one) && one.url == url {
+        if scroll is .None || one.scroll == scroll {
+            return (Recording { view: .None, ..cur }, .None)
+        }
+        let moved = View { scroll: scroll ?? 0.0, image: .None }
+        return (Recording { view: .Some(moved), ..cur }, .Some(VIEW_CAPTURE))
+    }
+    let redirected = !cur.waiting && last is .Some(_)
+    if redirected && moved_late(cur) {
+        let screens = cur.screens.clone()
+        screens.truncate(screens.len() - 1)
+        screens.push(Screen { url: url.clone(), image: .None, scroll: scroll })
+        let capture = screens.len().to_i64() - 1
+        return (Recording { screens: screens, waiting: false, ..cur }, .Some(capture))
+    }
+    let actions = cur.actions.clone()
+    if redirected {
+        if last is .Some(one) {
+            actions.push(Action {
+                kind: .Navigate,
+                text: url.clone(),
+                src: .None,
+                rect: .None,
+                url: one.url.clone()
+            })
+        }
+    }
+    let screens = cur.screens.clone()
+    screens.push(Screen { url: url.clone(), image: .None, scroll: scroll })
+    let capture = screens.len().to_i64() - 1
+    (Recording { actions: actions, screens: screens, waiting: false, ..cur }, .Some(capture))
+}
+
+pub fn on_image(rec: Recording, index: i64, data: str) -> Recording {
+    if index == VIEW_CAPTURE {
+        if rec.view is .Some(view) {
+            return Recording { view: .Some(View { image: .Some(data.clone()), ..view.clone() }), ..rec.clone() }
+        }
+        return rec.clone()
+    }
+    let screens: Vec<Screen> = []
+    let at: i64 = 0
+    for screen in rec.screens.clone() {
+        if at == index {
+            screens.push(Screen { image: .Some(data.clone()), ..screen.clone() })
+        } else {
+            screens.push(screen.clone())
+        }
+        at += 1
+    }
+    Recording { screens: screens, ..rec.clone() }
+}
+
+priv fn is_line_terminator(c: u32) -> bool {
+    c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029
+}
+
+priv fn is_digit(c: u32) -> bool {
+    c >= '0' && c <= '9'
+}
+
+priv fn diacritic_base(c: u32) -> u32 {
+    if c >= 0x00C0 && c <= 0x00C5 { return 'a' }
+    if c == 0x00C7 { return 'c' }
+    if c >= 0x00C8 && c <= 0x00CB { return 'e' }
+    if c >= 0x00CC && c <= 0x00CF { return 'i' }
+    if c == 0x00D1 { return 'n' }
+    if c >= 0x00D2 && c <= 0x00D6 { return 'o' }
+    if c >= 0x00D9 && c <= 0x00DC { return 'u' }
+    if c == 0x00DD { return 'y' }
+    if c >= 0x00E0 && c <= 0x00E5 { return 'a' }
+    if c == 0x00E7 { return 'c' }
+    if c >= 0x00E8 && c <= 0x00EB { return 'e' }
+    if c >= 0x00EC && c <= 0x00EF { return 'i' }
+    if c == 0x00F1 { return 'n' }
+    if c >= 0x00F2 && c <= 0x00F6 { return 'o' }
+    if c >= 0x00F9 && c <= 0x00FC { return 'u' }
+    if c == 0x00FD || c == 0x00FF { return 'y' }
+    if c >= 0x0100 && c <= 0x0105 { return 'a' }
+    if c >= 0x0106 && c <= 0x010D { return 'c' }
+    if c >= 0x010E && c <= 0x010F { return 'd' }
+    if c >= 0x0112 && c <= 0x011B { return 'e' }
+    if c >= 0x011C && c <= 0x0123 { return 'g' }
+    if c >= 0x0124 && c <= 0x0127 { return 'h' }
+    if c >= 0x0128 && c <= 0x0131 { return 'i' }
+    if c >= 0x0134 && c <= 0x0135 { return 'j' }
+    if c >= 0x0136 && c <= 0x0138 { return 'k' }
+    if c >= 0x0139 && c <= 0x013E { return 'l' }
+    if c >= 0x0143 && c <= 0x0148 { return 'n' }
+    if c >= 0x014C && c <= 0x0151 { return 'o' }
+    if c >= 0x0154 && c <= 0x0159 { return 'r' }
+    if c >= 0x015A && c <= 0x0161 { return 's' }
+    if c >= 0x0162 && c <= 0x0167 { return 't' }
+    if c >= 0x0168 && c <= 0x0173 { return 'u' }
+    if c >= 0x0174 && c <= 0x0175 { return 'w' }
+    if c >= 0x0176 && c <= 0x0178 { return 'y' }
+    if c >= 0x0179 && c <= 0x017E { return 'z' }
+    if c == 0x0152 || c == 0x0153 { return 'o' }
+    0
+}
+
+priv fn strip_accents(s: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < s.len() {
+        let decoded = std.text.decode_char(s, at)
+        at += decoded.len
+        if decoded.c >= 0x0300 && decoded.c <= 0x036F {
+            continue
+        }
+        let base = diacritic_base(decoded.c)
+        if base != 0 {
+            std.text.push_scalar(mut out, base)
+        } else {
+            std.text.push_scalar(mut out, decoded.c)
+        }
+    }
+    out
+}
+
+pub fn slug_of(name: str) -> str {
+    let plain = std.text.lower(strip_accents(name))
+    let out = ""
+    let at: u64 = 0
+    while at < plain.len() {
+        let decoded = std.text.decode_char(plain, at)
+        at += decoded.len
+        let keep = (decoded.c >= 'a' && decoded.c <= 'z') || is_digit(decoded.c)
+        if keep {
+            std.text.push_scalar(mut out, decoded.c)
+        } else if !out.is_empty() && !std.text.ends_with(out, "-") {
+            std.text.push(mut out, "-")
+        }
+    }
+    while std.text.ends_with(out, "-") {
+        out = out[0..out.len() - 1].clone()
+    }
+    if out.is_empty() { EMPTY_SLUG.clone() } else { out }
+}
+
+pub fn unique_slug(name: str, taken: Vec<str>) -> str {
+    let base = slug_of(name)
+    let slug = base.clone()
+    let n: u64 = 2
+    while true {
+        let hit = false
+        for one in taken {
+            if one == slug {
+                hit = true
+                break
+            }
+        }
+        if !hit {
+            break
+        }
+        slug = "${base}-${n}"
+        n += 1
+    }
+    slug
+}
+
+pub fn image_path(slug: str, index: u64) -> str {
+    let number = index + 1
+    let digits = ""
+    if number < 10 {
+        std.text.push(mut digits, "0")
+    }
+    std.text.push_u64(mut digits, number)
+    "${slug}/${digits}.webp"
+}
+
+priv fn js_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFF { n += 2 } else { n += 1 }
+    }
+    n
+}
+
+priv fn utf16_prefix(s: str, units: u64) -> str {
+    let out = ""
+    let used: u64 = 0
+    let at: u64 = 0
+    while at < s.len() && used < units {
+        let decoded = std.text.decode_char(s, at)
+        let size = if decoded.c > 0xFFFF { 2 } else { 1 }
+        if used + size > units {
+            break
+        }
+        std.text.push_scalar(mut out, decoded.c)
+        used += size
+        at += decoded.len
+    }
+    out
+}
+
+priv fn shorten(text: str, max: u64) -> str {
+    if js_len(text) > max {
+        return "${utf16_prefix(text, max - 1)}${ELLIPSIS}"
+    }
+    text.clone()
+}
+
+pub fn label_of(kind: StepKind, text: str, fallback: str = "element") -> str {
+    let clean = std.text.trim(text)
+    if kind == .Navigate {
+        let place = if clean.is_empty() { fallback } else { clean }
+        return "Go to ${place}"
+    }
+    let shown = if clean.is_empty() {
+        fallback.clone()
+    } else {
+        "'${shorten(clean, LABEL_MAX)}'"
+    }
+    let lead = match kind {
+        .Click => "Click"
+        .Submit => "Submit"
+        .Input => "Type in"
+        .Open => "Open"
+        .Navigate => "Go to"
+        .Scroll => "Scroll to"
+        .Tool => "Call"
+        .Api => "Request"
+    }
+    "${lead} ${shown}"
+}
+
+priv fn clamp01(value: f64) -> f64 {
+    std.f64.min(1.0, std.f64.max(0.0, value))
+}
+
+priv fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+priv fn rounded(value: f64) -> f64 {
+    js_round(value * BOX_PRECISION) / BOX_PRECISION
+}
+
+pub fn box_of(rect: Option<flow_fold.StepRect>, viewport: flow_fold.Viewport) -> Option<StepBox> {
+    if rect is .None || viewport.w <= 0.0 || viewport.h <= 0.0 {
+        return .None
+    }
+    let area = rect ?? flow_fold.StepRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let left = clamp01(area.x / viewport.w)
+    let top = clamp01(area.y / viewport.h)
+    let right = clamp01((area.x + area.w) / viewport.w)
+    let bottom = clamp01((area.y + area.h) / viewport.h)
+    if right <= left || bottom <= top {
+        return .None
+    }
+    .Some(StepBox { x: rounded(left), y: rounded(top), w: rounded(right - left), h: rounded(bottom - top) })
+}
+
+pub fn finish(rec: Recording, name: str, taken: Vec<str>) -> Option<Finished> {
+    let shown: Vec<Screen> = []
+    for screen in rec.screens.clone() {
+        if screen.image is .Some(_) {
+            shown.push(screen.clone())
+        }
+    }
+    let count = std.num.min(rec.actions.len().to_i64(), shown.len().to_i64() - 1)
+    if count < 1 {
+        return .None
+    }
+    let slug = unique_slug(name, taken);
+    let steps: Vec<Step> = []
+    let images: Vec<FinishedImage> = []
+
+    let at: i64 = 0
+    while at <= count {
+        let screen = shown[at.to_u64()].clone()
+        let path = image_path(slug, steps.len())
+        let base_url = screen.url.clone()
+
+        if at == count {
+            steps.push(Step {
+                url: base_url,
+                kind: .Navigate,
+                label: label_of(.Navigate, screen.url.clone()),
+                src: .None,
+                box: .None,
+                image: path.clone()
+            })
+            images.push(FinishedImage { path: path.clone(), data: screen.image ?? "" })
+            at += 1
+            continue
+        }
+
+        let action = rec.actions[at.to_u64()].clone()
+        let taken_scroll: Option<f64> = if action.view is .Some(view) {
+            .Some(view.scroll)
+        } else {
+            screen.scroll
+        }
+        let taken_image: Option<str> = if action.view is .Some(view) {
+            view.image.clone()
+        } else {
+            screen.image.clone()
+        }
+        let exact = action.rect is .Some(_) && action.scroll is .Some(wanted) && taken_scroll == .Some(wanted)
+        let planned: Option<flow_fold.Placement> = if action.rect is .Some(rect) {
+            .Some(flow_fold.placement(rect, action.scroll ?? 0.0, rec.viewport))
+        } else {
+            .None
+        }
+        let seen: Option<flow_fold.Placement> = if exact {
+            .Some(flow_fold.Placement {
+                scroll_to: if action.view is .Some(view) { .Some(view.scroll) } else { .None },
+                rect: action.rect ?? flow_fold.StepRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+            })
+        } else {
+            planned
+        }
+        let picture: Option<str> = if exact {
+            taken_image
+        } else if seen is .Some(placed) && placed.scroll_to.is_some() {
+            .None
+        } else {
+            screen.image.clone()
+        }
+
+        if seen is .Some(placed) && placed.scroll_to is .Some(to) {
+            steps.push(Step {
+                url: base_url.clone(),
+                kind: .Scroll,
+                label: label_of(.Scroll, action.text.clone()),
+                src: .None,
+                box: .None,
+                image: path.clone(),
+                scroll: .Some(to)
+            })
+            images.push(FinishedImage { path: path.clone(), data: screen.image ?? "" })
+        }
+
+        let own_path = if seen is .Some(placed) && placed.scroll_to.is_some() {
+            image_path(slug, steps.len())
+        } else {
+            path.clone()
+        }
+        let box: Option<StepBox> = if seen is .Some(placed) {
+            box_of(.Some(placed.rect), rec.viewport)
+        } else {
+            .None
+        }
+        let value: Option<str> = match action.value {
+            .Some(v) => .Some(v.clone())
+            .None => .None
+        }
+        let nth: Option<f64> = match action.nth {
+            .Some(v) => .Some(v)
+            .None => .None
+        }
+        let step_name: Option<str> = if !action.text.is_empty() { .Some(action.text.clone()) } else { .None }
+
+        steps.push(Step {
+            url: base_url,
+            kind: action.kind,
+            label: label_of(action.kind, action.text.clone()),
+            src: action.src.clone(),
+            box: box,
+            image: own_path.clone(),
+            value: value,
+            nth: nth,
+            name: step_name,
+            scroll: .None
+        })
+        if picture is .Some(data) {
+            images.push(FinishedImage { path: own_path, data: data })
+        }
+        at += 1
+    }
+
+    .Some(Finished {
+        flow: Flow {
+            name: name.clone(),
+            slug: slug,
+            start: rec.start.clone(),
+            viewport: rec.viewport,
+            steps: steps,
+            from: rec.from.clone()
+        },
+        images: images
+    })
+}
+
+const VIEWPORT: flow_fold.Viewport = flow_fold.Viewport { w: 1440.0, h: 900.0 }
+const RECT: flow_fold.StepRect = flow_fold.StepRect { x: 24.0, y: 400.0, w: 200.0, h: 56.0 }
+
+priv fn click() -> Action {
+    Action { kind: .Click, text: "Start", src: .None, rect: .Some(RECT), url: "/", scroll: .Some(3000.0) }
+}
+
+priv fn settled(rec: Recording, url: str, image: str) -> Recording {
+    let scroll: Option<f64> = if rec.actions.len() > 0 {
+        rec.actions[rec.actions.len() - 1].scroll
+    } else {
+        .Some(0.0)
+    }
+    let (next, capture) = on_quiet(rec, url, .None, scroll)
+    on_image(next, capture ?? 0, image)
+}
+
+test "a click below the fold keeps the picture of what was on screen" {
+    let rec = settled(begin("/", VIEWPORT, .None), "/", "top")
+    let (moved, capture) = on_quiet(rec, "/", .None, .Some(3000.0))
+    let rec = on_image(moved, capture ?? 0, "scrolled")
+    let rec = settled(on_step(rec, click()), "/done", "done")
+
+    let done = finish(rec, "f", [])
+    assert done.is_some()
+    if done is .Some(finished) {
+        let kinds: Vec<StepKind> = []
+        for step in finished.flow.steps.clone() {
+            kinds.push(step.kind)
+        }
+        assert kinds == [.Scroll, .Click, .Navigate]
+        assert finished.flow.steps[0].scroll == .Some(3000.0)
+        if finished.flow.steps[1].box is .Some(real_box) {
+            assert real_box.x == 0.0167
+            assert real_box.y == 0.4444
+            assert real_box.w == 0.1389
+            assert real_box.h == 0.0622
+        } else {
+            assert false
+        }
+        let shots: Vec<(str, str)> = []
+        for image in finished.images {
+            shots.push((image.path.clone(), image.data.clone()))
+        }
+        assert shots == [("f/01.webp", "top"), ("f/02.webp", "scrolled"), ("f/03.webp", "done")]
+    }
+}
+
+test "a scroll that did not move the page asks for no new picture" {
+    let rec = settled(begin("/", VIEWPORT, .None), "/", "top")
+    let (_, capture) = on_quiet(rec, "/", .None, .Some(0.0))
+    assert capture.is_none()
+}

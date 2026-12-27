@@ -1,0 +1,1226 @@
+namespace pane_layout
+
+@derive(Copy, Eq)
+pub enum ChatSide {
+    Left
+    Right
+}
+
+@derive(Copy, Eq)
+pub enum Drop {
+    Left
+    Right
+    Above
+    Below
+}
+
+pub const LAYOUT_VERSION: i64 = 2
+priv const PANES_VERSION: f64 = 1.0
+priv const MIN_SHARE: f64 = 0.15
+pub const MAX_COLUMNS: u64 = 4
+pub const MAX_STACK: u64 = 4
+
+@derive(Eq)
+pub struct Room {
+    pub w: f64
+    pub h: f64
+}
+
+pub const MIN_VIEW: Room = Room { w: 240.0, h: 160.0 }
+
+@derive(Eq)
+pub struct Pane {
+    pub tab: str
+    pub size: f64
+}
+
+@derive(Eq)
+pub struct Column {
+    pub size: f64
+    pub panes: Vec<Pane>
+}
+
+@derive(Eq)
+pub struct Views {
+    pub columns: Vec<Column>
+    pub focus: str
+}
+
+@derive(Eq)
+pub struct Group {
+    pub id: str
+    pub columns: Vec<Column>
+    pub focus: str
+}
+
+@derive(Eq)
+pub struct Layout {
+    pub v: i64
+    pub chat: ChatSide
+    pub shown: str
+    pub groups: Vec<Group>
+}
+
+@derive(Eq)
+pub struct PaneRect {
+    pub tab: str
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Eq)
+pub struct BarEntry {
+    pub id: str
+    pub group: Option<Group>
+    pub tabs: Vec<str>
+}
+
+@derive(Eq)
+pub struct Spot {
+    pub beside: str
+    pub drop: Drop
+}
+
+@derive(Copy, Eq)
+pub enum ResizeKind {
+    Paired { share: f64 }
+    Even
+    Sized { share: f64 }
+}
+
+pub fn tabs_of(views: Views) -> Vec<str> {
+    let out: Vec<str> = []
+    for column in views.columns {
+        for pane in column.panes {
+            out.push(pane.tab.clone())
+        }
+    }
+    out
+}
+
+pub fn lone_view(tab: str) -> Views {
+    Views {
+        focus: tab.clone(),
+        columns: [Column { size: 1.0, panes: [Pane { tab: tab.clone(), size: 1.0 }] }]
+    }
+}
+
+pub fn fresh_layout(shown: str, chat: ChatSide = .Left) -> Layout {
+    Layout { v: LAYOUT_VERSION, chat: chat, shown: shown.clone(), groups: [] }
+}
+
+priv fn views_of_group(group: Group) -> Views {
+    Views { columns: group.columns.clone(), focus: group.focus.clone() }
+}
+
+pub fn group_of(layout: Layout, tab: str) -> Option<Group> {
+    for group in layout.groups {
+        if tabs_of(views_of_group(group.clone())).contains(tab) {
+            return .Some(group.clone())
+        }
+    }
+    .None
+}
+
+pub fn open_group(layout: Layout) -> Option<Group> {
+    group_of(layout.clone(), layout.shown.clone())
+}
+
+pub fn open_views(layout: Layout) -> Views {
+    if open_group(layout.clone()) is .Some(group) {
+        return views_of_group(group)
+    }
+    lone_view(layout.shown.clone())
+}
+
+pub fn is_split(views: Views) -> bool {
+    tabs_of(views).len() > 1
+}
+
+pub fn with_chat(layout: Layout, chat: ChatSide) -> Layout {
+    Layout { chat: chat, ..layout.clone() }
+}
+
+pub fn shown_tab(layout: Layout, tab: str) -> Layout {
+    let group = group_of(layout, tab.clone())
+    if layout.shown == tab && (group.is_none() || (group ?? Group { id: "", columns: [], focus: "" }).focus == tab) {
+        return layout.clone()
+    }
+    let gid: Option<str> = match group.clone() {
+        .Some(one) => .Some(one.id.clone())
+        .None => .None
+    }
+    let groups: Vec<Group> = []
+    for one in layout.groups.clone() {
+        if gid is .Some(id) && one.id == id {
+            groups.push(Group { focus: tab.clone(), ..one.clone() })
+        } else {
+            groups.push(one.clone())
+        }
+    }
+    Layout { shown: tab.clone(), groups: groups, ..layout.clone() }
+}
+
+priv fn shared_panes(items: Vec<Pane>) -> Vec<Pane> {
+    let total = 0.0
+    for one in items {
+        total += one.size
+    }
+    let out: Vec<Pane> = []
+    for one in items {
+        out.push(Pane { size: one.size / total, ..one.clone() })
+    }
+    out
+}
+
+priv fn shared_columns(items: Vec<Column>) -> Vec<Column> {
+    let total = 0.0
+    for one in items {
+        total += one.size
+    }
+    let out: Vec<Column> = []
+    for one in items {
+        out.push(Column { size: one.size / total, ..one.clone() })
+    }
+    out
+}
+
+priv fn trimmed(views: Views, keeps: str -> bool) -> Views {
+    let columns: Vec<Column> = []
+    for column in views.columns.clone() {
+        let panes: Vec<Pane> = []
+        for pane in column.panes.clone() {
+            if keeps(pane.tab.clone()) {
+                panes.push(pane.clone())
+            }
+        }
+        if panes.is_empty() {
+            continue
+        }
+        let kept_panes = if panes.len() == column.panes.len() { panes } else { shared_panes(panes) }
+        columns.push(Column { size: column.size, panes: kept_panes })
+    }
+    let kept_columns = if columns.len() == views.columns.len() { columns } else { shared_columns(columns) }
+    let next = Views { columns: kept_columns, focus: views.focus.clone() }
+    let left = tabs_of(next.clone())
+    if left.contains(next.focus) || left.is_empty() {
+        return next
+    }
+    let visible_before = tabs_of(views)
+    let at = index_in(visible_before, next.focus)
+    let spot = if at >= 0 {
+        let chosen = std.num.min(at.to_u64(), left.len() - 1)
+        left[chosen].clone()
+    } else {
+        left[0].clone()
+    }
+    Views { focus: spot, ..next }
+}
+
+priv fn index_in(items: Vec<str>, wanted: str) -> i64 {
+    let at: u64 = 0
+    for one in items {
+        if one == wanted {
+            return at.to_i64()
+        }
+        at += 1
+    }
+    -1
+}
+
+priv fn trimmed_group(group: Group, keeps: str -> bool) -> Group {
+    let next = trimmed(views_of_group(group.clone()), keeps)
+    Group { id: group.id.clone(), columns: next.columns, focus: next.focus }
+}
+
+priv fn without_layout(layout: Layout, keeps: str -> bool) -> Layout {
+    let groups: Vec<Group> = []
+    for group in layout.groups.clone() {
+        let next = trimmed_group(group.clone(), keeps)
+        if tabs_of(views_of_group(next.clone())).len() > 1 {
+            groups.push(next)
+        }
+    }
+    Layout { groups: groups, ..layout.clone() }
+}
+
+priv fn fresh_id(layout: Layout) -> str {
+    let at: u64 = 1
+    while true {
+        let name = "group${at}"
+        let taken = false
+        for group in layout.groups {
+            if group.id == name {
+                taken = true
+                break
+            }
+        }
+        if !taken {
+            return name
+        }
+        at += 1
+    }
+    ""
+}
+
+priv fn halved_panes(items: Vec<Pane>, at: u64, fresh: Pane, after: bool) -> Vec<Pane> {
+    let out: Vec<Pane> = []
+    let i: u64 = 0
+    for one in items.clone() {
+        if i == at {
+            let size = one.size / 2.0
+            let original = Pane { size: size, tab: one.tab.clone() }
+            let added = Pane { size: size, tab: fresh.tab.clone() }
+            if after {
+                out.push(original.clone())
+                out.push(added.clone())
+            } else {
+                out.push(added.clone())
+                out.push(original.clone())
+            }
+        } else {
+            out.push(one.clone())
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn halved_columns(items: Vec<Column>, at: u64, fresh: Column, after: bool) -> Vec<Column> {
+    let out: Vec<Column> = []
+    let i: u64 = 0
+    for one in items.clone() {
+        if i == at {
+            let size = one.size / 2.0
+            let original = Column { size: size, panes: one.panes.clone() }
+            let added = Column { size: size, panes: fresh.panes.clone() }
+            if after {
+                out.push(original.clone())
+                out.push(added.clone())
+            } else {
+                out.push(added.clone())
+                out.push(original.clone())
+            }
+        } else {
+            out.push(one.clone())
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn stacks(drop: Drop) -> bool {
+    drop == .Above || drop == .Below
+}
+
+priv fn added(views: Views, tab: str, spot: Spot) -> Views {
+    let at: i64 = -1
+    let row: i64 = -1
+    let ci: u64 = 0
+    for column in views.columns.clone() {
+        let pi: u64 = 0
+        for pane in column.panes {
+            if pane.tab == spot.beside {
+                at = ci.to_i64()
+                row = pi.to_i64()
+                break
+            }
+            pi += 1
+        }
+        if at >= 0 {
+            break
+        }
+        ci += 1
+    }
+    if at < 0 {
+        return Views { columns: views.columns.clone(), focus: tab.clone() }
+    }
+    let pane = Pane { tab: tab.clone(), size: 1.0 }
+    let columns: Vec<Column> = []
+    if stacks(spot.drop) {
+        let c: u64 = 0
+        for column in views.columns.clone() {
+            if c == at.to_u64() {
+                let panes = halved_panes(column.panes.clone(), row.to_u64(), pane, spot.drop == .Below)
+                columns.push(Column { panes: panes, size: column.size })
+            } else {
+                columns.push(column.clone())
+            }
+            c += 1
+        }
+    } else {
+        let fresh = Column { size: 1.0, panes: [pane.clone()] }
+        columns = halved_columns(views.columns.clone(), at.to_u64(), fresh, spot.drop == .Right)
+    }
+    Views { columns: columns, focus: tab.clone() }
+}
+
+pub fn joined(layout: Layout, tab: str, beside: str, drop: Drop) -> Layout {
+    if tab == beside {
+        return layout.clone()
+    }
+    let home = group_of(layout.clone(), beside.clone())
+    let home_id: Option<str> = match home.clone() {
+        .Some(one) => .Some(one.id.clone())
+        .None => .None
+    }
+    let base_views = match home.clone() {
+        .Some(one) => views_of_group(one)
+        .None => lone_view(beside.clone())
+    }
+    let left = trimmed(base_views, { one => one != tab })
+    let made = added(left, tab.clone(), Spot { beside: beside.clone(), drop: drop })
+    let id = match home_id.clone() {
+        .Some(value) => value
+        .None => fresh_id(layout.clone())
+    }
+    let group = Group { id: id, columns: made.columns, focus: made.focus }
+    let remaining: Vec<Group> = []
+    for one in layout.groups.clone() {
+        if home_id is .Some(home_name) && one.id == home_name {
+            continue
+        }
+        remaining.push(one.clone())
+    }
+    let reduced = Layout { groups: remaining, ..layout.clone() }
+    let others = without_layout(reduced, { one => one != tab }).groups
+    let groups = others.clone()
+    groups.push(group)
+    Layout { shown: tab.clone(), groups: groups, ..layout.clone() }
+}
+
+pub fn separated(layout: Layout, tab: str) -> Layout {
+    if group_of(layout.clone(), tab.clone()) is .Some(_) {
+        let left = without_layout(layout, { one => one != tab })
+        return Layout { shown: tab.clone(), ..left }
+    }
+    layout.clone()
+}
+
+pub fn scattered(layout: Layout, id: str) -> Layout {
+    let groups: Vec<Group> = []
+    for group in layout.groups.clone() {
+        if group.id != id {
+            groups.push(group.clone())
+        }
+    }
+    Layout { groups: groups, ..layout.clone() }
+}
+
+pub fn closed_tab(layout: Layout, tab: str, next: str) -> Layout {
+    let group = group_of(layout, tab.clone())
+    let left = without_layout(layout.clone(), { one => one != tab })
+    if layout.shown != tab {
+        return left
+    }
+    if group is .Some(one) {
+        let focus = trimmed_group(one.clone(), { keep => keep != tab }).focus
+        return Layout { shown: focus, ..left }
+    }
+    Layout { shown: next.clone(), ..left }
+}
+
+priv fn paired_panes(items: Vec<Pane>, at: i64, share: f64) -> Vec<Pane> {
+    if at < 0 || items.len() < 2 || at.to_u64() >= items.len() - 1 {
+        return items.clone()
+    }
+    let idx = at.to_u64()
+    let both = items[idx].size + items[idx + 1].size
+    let first = std.f64.min(1.0 - MIN_SHARE, std.f64.max(MIN_SHARE, share)) * both
+    let out: Vec<Pane> = []
+    let i: u64 = 0
+    for one in items.clone() {
+        if i == idx {
+            out.push(Pane { size: first, tab: one.tab.clone() })
+        } else if i == idx + 1 {
+            out.push(Pane { size: both - first, tab: one.tab.clone() })
+        } else {
+            out.push(one.clone())
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn paired_columns(items: Vec<Column>, at: i64, share: f64) -> Vec<Column> {
+    if at < 0 || items.len() < 2 || at.to_u64() >= items.len() - 1 {
+        return items.clone()
+    }
+    let idx = at.to_u64()
+    let both = items[idx].size + items[idx + 1].size
+    let first = std.f64.min(1.0 - MIN_SHARE, std.f64.max(MIN_SHARE, share)) * both
+    let out: Vec<Column> = []
+    let i: u64 = 0
+    for one in items.clone() {
+        if i == idx {
+            out.push(Column { size: first, panes: one.panes.clone() })
+        } else if i == idx + 1 {
+            out.push(Column { size: both - first, panes: one.panes.clone() })
+        } else {
+            out.push(one.clone())
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn evenly_panes(items: Vec<Pane>) -> Vec<Pane> {
+    let out: Vec<Pane> = []
+    for one in items.clone() {
+        out.push(Pane { size: 1.0 / items.len().to_f64(), tab: one.tab.clone() })
+    }
+    out
+}
+
+priv fn evenly_columns(items: Vec<Column>) -> Vec<Column> {
+    let out: Vec<Column> = []
+    for one in items.clone() {
+        out.push(Column { size: 1.0 / items.len().to_f64(), panes: one.panes.clone() })
+    }
+    out
+}
+
+priv fn sized_panes(items: Vec<Pane>, at: i64, share: f64) -> Vec<Pane> {
+    if at < 0 || items.len() < 2 {
+        return items.clone()
+    }
+    let last = at == items.len().to_i64() - 1
+    let edge = if last { at - 1 } else { at }
+    let both = items[edge.to_u64()].size + items[(edge + 1).to_u64()].size
+    let ratio = if last { 1.0 - share / both } else { share / both }
+    paired_panes(items, edge, ratio)
+}
+
+priv fn sized_columns(items: Vec<Column>, at: i64, share: f64) -> Vec<Column> {
+    if at < 0 || items.len() < 2 {
+        return items.clone()
+    }
+    let last = at == items.len().to_i64() - 1
+    let edge = if last { at - 1 } else { at }
+    let both = items[edge.to_u64()].size + items[(edge + 1).to_u64()].size
+    let ratio = if last { 1.0 - share / both } else { share / both }
+    paired_columns(items, edge, ratio)
+}
+
+priv fn resized(layout: Layout, tab: str, stacked: bool, kind: ResizeKind) -> Layout {
+    let group = match group_of(layout.clone(), tab.clone()) {
+        .Some(one) => one
+        .None => return layout.clone()
+    }
+    let at: i64 = -1
+    let row: i64 = -1
+    let ci: u64 = 0
+    for column in group.columns.clone() {
+        let pi: u64 = 0
+        for pane in column.panes {
+            if pane.tab == tab {
+                at = ci.to_i64()
+                row = pi.to_i64()
+                break
+            }
+            pi += 1
+        }
+        if at >= 0 {
+            break
+        }
+        ci += 1
+    }
+    let columns: Vec<Column> = []
+    if stacked {
+        let c: u64 = 0
+        for column in group.columns.clone() {
+            if c == at.to_u64() {
+                let panes = match kind {
+                    .Paired { share } => paired_panes(column.panes.clone(), row, share)
+                    .Even => evenly_panes(column.panes.clone())
+                    .Sized { share } => sized_panes(column.panes.clone(), row, share)
+                }
+                columns.push(Column { panes: panes, size: column.size })
+            } else {
+                columns.push(column.clone())
+            }
+            c += 1
+        }
+    } else {
+        let grown = match kind {
+            .Paired { share } => paired_columns(group.columns.clone(), at, share)
+            .Even => evenly_columns(group.columns.clone())
+            .Sized { share } => sized_columns(group.columns.clone(), at, share)
+        }
+        for column in grown {
+            columns.push(column.clone())
+        }
+    }
+    let groups: Vec<Group> = []
+    for one in layout.groups.clone() {
+        if one.id == group.id {
+            groups.push(Group { columns: columns.clone(), ..one.clone() })
+        } else {
+            groups.push(one.clone())
+        }
+    }
+    Layout { groups: groups, ..layout.clone() }
+}
+
+pub fn pulled(layout: Layout, tab: str, stacked: bool, share: f64) -> Layout {
+    resized(layout, tab, stacked, .Paired { share: share })
+}
+
+pub fn evened(layout: Layout, tab: str, stacked: bool) -> Layout {
+    resized(layout, tab, stacked, .Even)
+}
+
+pub fn sized_to(layout: Layout, tab: str, share: f64) -> Layout {
+    let stacked = if group_of(layout.clone(), tab.clone()) is .Some(group) {
+        let found = false
+        let value = false
+        for column in group.columns {
+            if tabs_of(Views { columns: [column.clone()], focus: "" }).contains(tab) {
+                found = true
+                value = column.panes.len() > 1
+                break
+            }
+        }
+        found && value
+    } else {
+        false
+    }
+    resized(layout, tab, stacked, .Sized { share: share })
+}
+
+pub fn rects_of(views: Views) -> Vec<PaneRect> {
+    let out: Vec<PaneRect> = []
+    let x = 0.0
+    for column in views.columns {
+        let y = 0.0
+        for pane in column.panes {
+            out.push(PaneRect { tab: pane.tab.clone(), x: x, y: y, w: column.size, h: pane.size })
+            y += pane.size
+        }
+        x += column.size
+    }
+    out
+}
+
+pub fn has_room(layout: Layout, spot: Spot, room: Room, tab: Option<str> = .None) -> bool {
+    let base = match group_of(layout, spot.beside.clone()) {
+        .Some(one) => views_of_group(one)
+        .None => lone_view(spot.beside.clone())
+    }
+    let views = trimmed(base, { one => if tab is .Some(removed) { one != removed } else { true } })
+    if stacks(spot.drop) {
+        let count: u64 = 1
+        for column in views.columns {
+            let has = false
+            for pane in column.panes {
+                if pane.tab == spot.beside {
+                    has = true
+                    break
+                }
+            }
+            if has {
+                count = column.panes.len() + 1
+                break
+            }
+        }
+        count <= MAX_STACK && count.to_f64() * MIN_VIEW.h <= room.h
+    } else {
+        views.columns.len() < MAX_COLUMNS && (views.columns.len().to_f64() + 1.0) * MIN_VIEW.w <= room.w
+    }
+}
+
+pub fn fits(views: Views, room: Room) -> bool {
+    let widest: u64 = 0
+    for column in views.columns.clone() {
+        if column.panes.len() > widest {
+            widest = column.panes.len()
+        }
+    }
+    views.columns.len().to_f64() * MIN_VIEW.w <= room.w && widest.to_f64() * MIN_VIEW.h <= room.h
+}
+
+pub fn lead_of(views: Views, holds: str -> bool, current: str, asked: str) -> str {
+    let visible = tabs_of(views.clone())
+    let canvases: Vec<str> = []
+    for tab in visible.clone() {
+        if holds(tab.clone()) {
+            canvases.push(tab.clone())
+        }
+    }
+    if canvases.contains(asked) {
+        return asked.clone()
+    }
+    if canvases.contains(current) {
+        return current.clone()
+    }
+    if canvases.len() > 0 {
+        return canvases[0].clone()
+    }
+    if visible.contains(current) {
+        return current.clone()
+    }
+    if visible.contains(asked) {
+        return asked.clone()
+    }
+    views.focus.clone()
+}
+
+pub fn bar_of(tabs: Vec<str>, layout: Layout) -> Vec<BarEntry> {
+    let seen: Set<str> = Set.new()
+    let out: Vec<BarEntry> = []
+    for tab in tabs {
+        let group = group_of(layout, tab.clone())
+        let id = match group.clone() {
+            .Some(one) => one.id.clone()
+            .None => tab.clone()
+        }
+        if seen.contains(id) {
+            continue
+        }
+        seen.insert(id.clone())
+        let entry_tabs = match group.clone() {
+            .Some(one) => tabs_of(views_of_group(one))
+            .None => {
+                let single: Vec<str> = [tab.clone()]
+                single
+            }
+        }
+        out.push(BarEntry { id: id, group: group, tabs: entry_tabs })
+    }
+    out
+}
+
+pub fn settled(layout: Layout, tabs: Vec<str>, fallback: str) -> Layout {
+    let known: Set<str> = Set.new()
+    for tab in tabs.clone() {
+        known.insert(tab.clone())
+    }
+    let gone = false
+    for group in layout.groups.clone() {
+        if tabs_of(views_of_group(group.clone())).len() > 0 {
+            for tab in tabs_of(views_of_group(group)) {
+                if !known.contains(tab) {
+                    gone = true
+                }
+            }
+        }
+    }
+    let next = if gone {
+        without_layout(layout, { tab => known.contains(tab) })
+    } else {
+        layout.clone()
+    }
+    if known.contains(next.shown) {
+        return next
+    }
+    let shown = if known.contains(fallback) {
+        fallback.clone()
+    } else if tabs.len() > 0 {
+        tabs[0].clone()
+    } else {
+        fallback.clone()
+    }
+    Layout { shown: shown, ..next }
+}
+
+pub enum Raw {
+    Null
+    Bool(bool)
+    Num(f64)
+    Str(str)
+    List(Vec<Raw>)
+    Obj(Map<str, Raw>)
+}
+
+priv fn get_field(raw: Raw, key: str) -> Raw {
+    match raw {
+        .Obj(map) => map.lookup_str(key) ?? .Null
+        _ => .Null
+    }
+}
+
+priv fn list_of(value: Raw) -> Vec<Raw> {
+    if value is .List(items) {
+        let out: Vec<Raw> = []
+        for one in items {
+            if one is .List(_) || one is .Obj(_) {
+                out.push(one.clone())
+            }
+        }
+        return out
+    }
+    []
+}
+
+priv fn text_of(value: Raw) -> Option<str> {
+    if value is .Str(text) && !text.is_empty() {
+        return .Some(text.clone())
+    }
+    .None
+}
+
+priv fn size_of(value: Raw) -> f64 {
+    if value is .Num(number) && number > 0.0 && number.is_finite() {
+        return number
+    }
+    1.0
+}
+
+priv fn chat_of(value: Raw) -> ChatSide {
+    if value is .Str(text) && text == "right" {
+        return .Right
+    }
+    .Left
+}
+
+priv fn raw_same(a: Raw, b: Raw) -> bool {
+    match (a, b) {
+        (.Null, .Null) => true
+        (.Bool(x), .Bool(y)) => x == y
+        (.Num(x), .Num(y)) => x == y
+        (.Str(x), .Str(y)) => x == y
+        _ => false
+    }
+}
+
+priv fn views_of(raw: Raw, read_shown: bool, focus: Raw) -> Option<Views> {
+    let columns_raw = list_of(get_field(raw.clone(), "columns"))
+    let limit = std.num.min(columns_raw.len(), MAX_COLUMNS)
+    let columns: Vec<Column> = []
+    for ci in 0..limit {
+        let column = columns_raw[ci].clone()
+        let panes_raw = list_of(get_field(column.clone(), "panes"))
+        let cap = std.num.min(panes_raw.len(), MAX_STACK)
+        let panes: Vec<Pane> = []
+        for pi in 0..cap {
+            let pane = panes_raw[pi].clone()
+            let tab_raw = if read_shown {
+                get_field(pane.clone(), "shown")
+            } else {
+                get_field(pane.clone(), "tab")
+            }
+            if text_of(tab_raw) is .Some(tab) {
+                panes.push(Pane { tab: tab, size: size_of(get_field(pane, "size")) })
+            }
+        }
+        if !panes.is_empty() {
+            columns.push(Column { size: size_of(get_field(column, "size")), panes: shared_panes(panes) })
+        }
+    }
+    let views = Views { columns: shared_columns(columns), focus: "" }
+    let tabs = tabs_of(views.clone())
+    let unique: Set<str> = Set.new()
+    for tab in tabs.clone() {
+        unique.insert(tab.clone())
+    }
+    if tabs.len() <= 1 || unique.len() != tabs.len() {
+        return .None
+    }
+    let chosen = match focus {
+        .Str(wanted) => {
+            let found = false
+            let value = tabs[0].clone()
+            for tab in tabs.clone() {
+                if tab == wanted {
+                    found = true
+                    value = tab.clone()
+                    break
+                }
+            }
+            if found { value } else { tabs[0].clone() }
+        }
+        _ => tabs[0].clone()
+    }
+    .Some(Views { focus: chosen, ..views })
+}
+
+priv fn from_panes(raw: Raw) -> Option<Layout> {
+    let columns_raw = list_of(get_field(raw.clone(), "columns"))
+    let focused: Raw = Raw.Null
+    let found = false
+    let ci: u64 = 0
+    while ci < columns_raw.len() && !found {
+        let panes_raw = list_of(get_field(columns_raw[ci].clone(), "panes"))
+        let pi: u64 = 0
+        while pi < panes_raw.len() && !found {
+            let pane = panes_raw[pi].clone()
+            if raw_same(get_field(pane.clone(), "id"), get_field(raw, "focus")) {
+                focused = get_field(pane, "shown")
+                found = true
+            }
+            pi += 1
+        }
+        ci += 1
+    }
+    let views = match views_of(raw.clone(), true, focused) {
+        .Some(one) => one
+        .None => return .None
+    }
+    let base = fresh_layout(views.focus.clone(), chat_of(get_field(raw, "chat")))
+    let groups: Vec<Group> = []
+    groups.push(Group { id: "group1", columns: views.columns, focus: views.focus })
+    .Some(Layout { groups: groups, ..base })
+}
+
+pub fn layout_of(value: Raw) -> Option<Layout> {
+    let version = get_field(value.clone(), "v")
+    if version is .Num(number) && number == PANES_VERSION {
+        return from_panes(value)
+    }
+    if !(version is .Num(number) && number == LAYOUT_VERSION.to_f64()) {
+        return .None
+    }
+    let shown = match text_of(get_field(value.clone(), "shown")) {
+        .Some(one) => one
+        .None => return .None
+    }
+    let groups_raw = list_of(get_field(value.clone(), "groups"))
+    let sound: Vec<Group> = []
+    for at in 0..groups_raw.len() {
+        let one = groups_raw[at].clone()
+        let focus = get_field(one.clone(), "focus")
+        let views = match views_of(one, false, focus) {
+            .Some(found) => found
+            .None => continue
+        }
+        let taken: Vec<str> = []
+        for group in sound.clone() {
+            for tab in tabs_of(views_of_group(group)) {
+                taken.push(tab.clone())
+            }
+        }
+        let duplicate = false
+        for tab in tabs_of(views.clone()) {
+            if taken.contains(tab) {
+                duplicate = true
+                break
+            }
+        }
+        if duplicate {
+            continue
+        }
+        sound.push(Group { id: "group${at + 1}", columns: views.columns, focus: views.focus })
+    }
+    let base = fresh_layout(shown, chat_of(get_field(value, "chat")))
+    .Some(Layout { groups: sound, ..base })
+}
+
+pub fn from_split(tabs: Vec<str>, active: str, split: Option<str>) -> Option<Layout> {
+    let partner = match split {
+        .Some(one) => one
+        .None => return .None
+    }
+    if partner == active || !tabs.contains(partner) {
+        return .None
+    }
+    let layout = joined(fresh_layout(active.clone(), .Left), partner, active.clone(), .Right)
+    .Some(shown_tab(layout, active))
+}
+
+priv fn rnum(x: f64) -> Raw {
+    Raw.Num(x)
+}
+
+priv fn rstr(s: str) -> Raw {
+    Raw.Str(s.clone())
+}
+
+priv fn rlist(items: Vec<Raw>) -> Raw {
+    Raw.List(items.clone())
+}
+
+priv fn robj(pairs: Vec<(str, Raw)>) -> Raw {
+    let map: Map<str, Raw> = Map.new()
+    for i in 0..pairs.len() {
+        map.insert(pairs[i].0.clone(), pairs[i].1.clone())
+    }
+    Raw.Obj(map)
+}
+
+priv fn raw_of_layout(layout: Layout) -> Raw {
+    let groups_raw: Vec<Raw> = []
+    for group in layout.groups {
+        let columns_raw: Vec<Raw> = []
+        for column in group.columns {
+            let panes_raw: Vec<Raw> = []
+            for pane in column.panes {
+                panes_raw.push(robj([("tab", rstr(pane.tab)), ("size", rnum(pane.size))]))
+            }
+            columns_raw.push(robj([("size", rnum(column.size)), ("panes", rlist(panes_raw))]))
+        }
+        groups_raw.push(robj([
+            ("id", rstr(group.id)),
+            ("focus", rstr(group.focus)),
+            ("columns", rlist(columns_raw))
+        ]))
+    }
+    let chat = if layout.chat == .Right { "right" } else { "left" }
+    robj([
+        ("v", rnum(2.0)),
+        ("chat", rstr(chat)),
+        ("shown", rstr(layout.shown)),
+        ("groups", rlist(groups_raw))
+    ])
+}
+
+priv fn all_tabs() -> Vec<str> {
+    ["page", "map", "data", "doc"]
+}
+
+priv fn start() -> Layout {
+    fresh_layout("page", .Left)
+}
+
+priv fn beside() -> Layout {
+    joined(start(), "map", "page", .Right)
+}
+
+priv fn stacked() -> Layout {
+    joined(beside(), "data", "map", .Below)
+}
+
+priv fn shape(layout: Layout) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    for column in open_views(layout).columns {
+        let tabs: Vec<str> = []
+        for pane in column.panes {
+            tabs.push(pane.tab.clone())
+        }
+        out.push(tabs)
+    }
+    out
+}
+
+priv fn bar(layout: Layout) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in bar_of(all_tabs(), layout) {
+        let joined_tabs = ""
+        let at: u64 = 0
+        for tab in one.tabs {
+            if at > 0 {
+                std.text.push(mut joined_tabs, "+")
+            }
+            std.text.push(mut joined_tabs, tab)
+            at += 1
+        }
+        out.push(joined_tabs)
+    }
+    out
+}
+
+test "counts views shown together as one tab, where the first of them stood" {
+    assert bar(start()) == ["page", "map", "data", "doc"]
+    assert bar(stacked()) == ["page+map+data", "doc"]
+}
+
+test "shows a normal tab alone, and the whole group again when one of its views is asked for" {
+    let alone = shown_tab(stacked(), "doc")
+    assert shape(alone.clone()) == [["doc"]]
+    let back = shown_tab(alone, "data")
+    assert shape(back.clone()) == [["page"], ["map", "data"]]
+    assert open_views(back).focus == "data"
+}
+
+test "keeps several groups" {
+    let two = joined(shown_tab(beside(), "data"), "doc", "data", .Left)
+    assert bar(two.clone()) == ["page+map", "doc+data"]
+    assert shape(two) == [["doc"], ["data"]]
+}
+
+test "makes a group from two tabs, and adds a third to it" {
+    assert shape(beside()) == [["page"], ["map"]]
+    assert shape(stacked()) == [["page"], ["map", "data"]]
+}
+
+test "moves a view inside its group" {
+    assert shape(joined(stacked(), "data", "page", .Above)) == [["data", "page"], ["map"]]
+}
+
+test "takes a view out of the group it was in" {
+    let next = joined(shown_tab(stacked(), "doc"), "data", "doc", .Right)
+    assert bar(next) == ["page+map", "doc+data"]
+}
+
+test "leaves everything alone when a tab is dropped on itself" {
+    let lone = start()
+    assert joined(lone.clone(), "page", "page", .Below) == lone
+}
+
+test "gives a view its own tab, and turns a group of one back into a tab" {
+    let next = separated(beside(), "map")
+    assert next.groups == []
+    assert shape(next) == [["map"]]
+    assert bar(separated(stacked(), "data")) == ["page+map", "data", "doc"]
+}
+
+test "separates all, and stays on the view in use" {
+    let id = (group_of(stacked(), "map") ?? Group { id: "", columns: [], focus: "" }).id
+    let next = scattered(stacked(), id)
+    assert bar(next.clone()) == all_tabs()
+    assert shape(next) == [["data"]]
+}
+
+test "closes one view and keeps the others" {
+    assert shape(closed_tab(stacked(), "data", "doc")) == [["page"], ["map"]]
+    assert shape(closed_tab(beside(), "map", "doc")) == [["page"]]
+    assert shape(closed_tab(start(), "page", "doc")) == [["doc"]]
+}
+
+test "moves the edge between two views only, and evens them out" {
+    let wide = pulled(stacked(), "page", false, 0.7)
+    let sizes: Vec<f64> = []
+    for column in open_views(wide.clone()).columns {
+        sizes.push(column.size)
+    }
+    assert sizes.len() == 2
+    assert (sizes[0] - 0.7).abs() < 1.0e-9
+    assert (sizes[1] - 0.3).abs() < 1.0e-9
+    let even = open_views(evened(wide.clone(), "page", false))
+    assert (even.columns[0].size - 0.5).abs() < 1.0e-9
+    assert (even.columns[1].size - 0.5).abs() < 1.0e-9
+    let panes = open_views(pulled(wide.clone(), "map", true, 0.2)).columns[1].panes
+    assert (panes[0].size - 0.2).abs() < 1.0e-9
+    assert (panes[1].size - 0.8).abs() < 1.0e-9
+    assert open_views(pulled(wide, "page", false, 5.0)).columns[1].size > 0.1
+}
+
+test "gives each view its place in the area" {
+    let rects = rects_of(open_views(stacked()))
+    assert rects.len() == 3
+    assert rects[0].x == 0.0 && rects[0].y == 0.0 && rects[0].w == 0.5 && rects[0].h == 1.0
+    assert rects[1].x == 0.5 && rects[1].y == 0.0 && rects[1].w == 0.5 && rects[1].h == 0.5
+    assert rects[2].x == 0.5 && rects[2].y == 0.5 && rects[2].w == 0.5 && rects[2].h == 0.5
+}
+
+test "counts the views there would be, without the one that moves away" {
+    let room = Room { w: 500.0, h: 400.0 }
+    assert has_room(start(), Spot { beside: "page", drop: .Right }, room)
+    assert !has_room(beside(), Spot { beside: "page", drop: .Right }, room, .Some("doc"))
+    assert has_room(beside(), Spot { beside: "page", drop: .Left }, room, .Some("map"))
+    assert !has_room(stacked(), Spot { beside: "map", drop: .Below }, room, .Some("doc"))
+    assert !fits(open_views(stacked()), Room { w: 400.0, h: 800.0 })
+    assert fits(open_views(stacked()), Room { w: 900.0, h: 800.0 })
+}
+
+priv fn canvas_tab(id: str) -> bool {
+    id == "page" || id == "board"
+}
+
+test "stays on the page while another view is used, and moves only for another canvas" {
+    let two = joined(start(), "board", "page", .Right)
+    assert lead_of(open_views(beside()), canvas_tab, "page", "map") == "page"
+    assert lead_of(open_views(two), canvas_tab, "page", "board") == "board"
+    assert lead_of(open_views(fresh_layout("doc", .Left)), canvas_tab, "page", "doc") == "doc"
+}
+
+test "drops tabs that no longer exist" {
+    let next = settled(stacked(), ["page", "data", "fresh"], "page")
+    assert shape(next.clone()) == [["page"], ["data"]]
+    assert settled(next.clone(), ["page", "data", "fresh"], "page") == next
+    assert shape(settled(next, ["fresh"], "gone")) == [["fresh"]]
+}
+
+test "comes back as it was saved" {
+    let saved = with_chat(stacked(), .Right)
+    let raw = raw_of_layout(saved.clone())
+    assert layout_of(raw) == .Some(saved)
+}
+
+test "opens the panes of the older version as one group, and ignores what it cannot read" {
+    let c1 = robj([
+        ("id", rstr("c1")),
+        ("size", rnum(0.6)),
+        ("panes", rlist([robj([
+            ("id", rstr("v1")),
+            ("size", rnum(1.0)),
+            ("tabs", rlist([rstr("page"), rstr("doc")])),
+            ("shown", rstr("page"))
+        ])]))
+    ])
+    let c2 = robj([
+        ("id", rstr("c2")),
+        ("size", rnum(0.4)),
+        ("panes", rlist([robj([
+            ("id", rstr("v2")),
+            ("size", rnum(1.0)),
+            ("tabs", rlist([rstr("map")])),
+            ("shown", rstr("map"))
+        ])]))
+    ])
+    let old = robj([
+        ("v", rnum(1.0)),
+        ("chat", rstr("right")),
+        ("focus", rstr("v2")),
+        ("columns", rlist([c1, c2]))
+    ])
+    let next = layout_of(old)
+    assert next.is_some()
+    match next {
+        .Some(layout) => {
+            assert shape(layout.clone()) == [["page"], ["map"]]
+            assert layout.chat == .Right
+            assert layout.shown == "map"
+        }
+        .None => assert false
+    }
+    let from = from_split(all_tabs(), "page", .Some("map"))
+    assert from.is_some()
+    match from {
+        .Some(layout) => assert shape(layout) == [["page"], ["map"]]
+        .None => assert false
+    }
+    assert from_split(all_tabs(), "page", .Some("gone")).is_none()
+
+    let broken: Vec<Raw> = [
+        Raw.Null,
+        rnum(7.0),
+        robj([]),
+        robj([("v", rnum(1.0)), ("columns", rstr("x"))]),
+        robj([("v", rnum(1.0)), ("columns", rlist([robj([("panes", rlist([Raw.Null]))])]))]),
+        robj([("v", rnum(2.0))]),
+        robj([("v", rnum(2.0)), ("shown", rstr("a")), ("groups", rstr("x"))]),
+        robj([("v", rnum(99.0)), ("columns", rlist([]))])
+    ]
+    for one in broken {
+        let read = layout_of(one)
+        if read is .Some(layout) {
+            assert layout.groups.len() == 0
+        }
+    }
+}
+
+test "never puts one tab in two places" {
+    let g1 = robj([
+        ("id", rstr("g1")),
+        ("focus", rstr("a")),
+        ("columns", rlist([
+            robj([("size", rnum(1.0)), ("panes", rlist([robj([("tab", rstr("a")), ("size", rnum(1.0))])]))]),
+            robj([("size", rnum(1.0)), ("panes", rlist([robj([("tab", rstr("b")), ("size", rnum(1.0))])]))])
+        ]))
+    ])
+    let g2 = robj([
+        ("id", rstr("g2")),
+        ("focus", rstr("a")),
+        ("columns", rlist([
+            robj([("size", rnum(1.0)), ("panes", rlist([robj([("tab", rstr("a")), ("size", rnum(1.0))])]))]),
+            robj([("size", rnum(1.0)), ("panes", rlist([robj([("tab", rstr("c")), ("size", rnum(1.0))])]))])
+        ]))
+    ])
+    let twice = robj([
+        ("v", rnum(2.0)),
+        ("chat", rstr("left")),
+        ("shown", rstr("a")),
+        ("groups", rlist([g1, g2]))
+    ])
+    let read = layout_of(twice)
+    assert read.is_some()
+    match read {
+        .Some(layout) => {
+            assert layout.groups.len() == 1
+            assert tabs_of(views_of_group(layout.groups[0].clone())) == ["a", "b"]
+        }
+        .None => assert false
+    }
+}

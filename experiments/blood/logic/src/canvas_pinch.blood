@@ -1,0 +1,154 @@
+namespace canvas_pinch
+
+pub struct Touch {
+    pub pointer_id: i64
+    pub pointer_type: str
+    pub client_x: f64
+    pub client_y: f64
+}
+
+pub trait PinchPort {
+    fn read(p: Self) -> canvas_view.CanvasView
+    fn write(mut p: Self, view: canvas_view.CanvasView)
+}
+
+pub struct Pinching<P> {
+    pub port: P
+    priv down: Map<i64, canvas_view.Point>
+    priv from: Option<canvas_view.Fingers>
+    priv held: Option<canvas_view.CanvasView>
+}
+
+const TOUCH: str = "touch"
+const FINGERS: u64 = 2
+
+pub fn pinching<P: PinchPort>(move port: P) -> Pinching<P> {
+    Pinching { port: port, down: Map.new(), from: .None, held: .None }
+}
+
+priv fn pair<P: PinchPort>(pinch: Pinching<P>) -> Option<canvas_view.Fingers> {
+    let points = pinch.down.values()
+    if points.len() < 2 {
+        return .None
+    }
+    .Some(canvas_view.Fingers { a: points[0], b: points[1] })
+}
+
+priv fn Pinching.begin<P: PinchPort>(mut pinch: Pinching<P>) {
+    let fingers = pair(pinch)
+    pinch.from = fingers
+    pinch.held = if fingers is .Some(_) {
+        .Some(pinch.port.read())
+    } else {
+        .None
+    }
+}
+
+pub fn Pinching.active<P: PinchPort>(pinch: Pinching<P>) -> bool {
+    pinch.from is .Some(_)
+}
+
+pub fn Pinching.down<P: PinchPort>(mut pinch: Pinching<P>, e: Touch) {
+    if e.pointer_type != TOUCH {
+        return
+    }
+    pinch.down.insert(e.pointer_id, canvas_view.Point { x: e.client_x, y: e.client_y })
+    if pinch.down.len() == FINGERS {
+        pinch.begin()
+    }
+}
+
+pub fn Pinching.r#move<P: PinchPort>(mut pinch: Pinching<P>, e: Touch) {
+    if !pinch.down.contains(e.pointer_id) {
+        return
+    }
+    pinch.down.insert(e.pointer_id, canvas_view.Point { x: e.client_x, y: e.client_y })
+    let now = pair(pinch)
+    if pinch.from is .Some(from) && pinch.held is .Some(held) && now is .Some(to) {
+        pinch.port.write(canvas_view.pinch_view(held, from, to))
+    }
+}
+
+pub fn Pinching.up<P: PinchPort>(mut pinch: Pinching<P>, e: Touch) {
+    let _ = pinch.down.remove(e.pointer_id)
+    pinch.from = .None
+    pinch.held = .None
+    if pinch.down.len() == FINGERS {
+        pinch.begin()
+    }
+}
+
+struct State {
+    view: canvas_view.CanvasView
+}
+
+impl PinchPort for State {
+    fn read(p: State) -> canvas_view.CanvasView { p.view }
+    fn write(mut p: State, view: canvas_view.CanvasView) { p.view = view }
+}
+
+priv fn setup(start: canvas_view.CanvasView = canvas_view.CanvasView { scale: 1.0, x: 0.0, y: 0.0 }) -> Pinching<State> {
+    pinching(State { view: start })
+}
+
+priv fn touch(pointer_id: i64, x: f64, y: f64) -> Touch {
+    Touch { pointer_id: pointer_id, pointer_type: TOUCH, client_x: x, client_y: y }
+}
+
+priv fn mouse(pointer_id: i64, x: f64, y: f64) -> Touch {
+    Touch { pointer_id: pointer_id, pointer_type: "mouse", client_x: x, client_y: y }
+}
+
+test "does nothing with one finger" {
+    let gesture = setup()
+    gesture.down(touch(1, 100.0, 100.0))
+    gesture.r#move(touch(1, 140.0, 100.0))
+    assert gesture.port.view == canvas_view.CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    assert !gesture.active()
+}
+
+test "zooms and pans with two fingers" {
+    let gesture = setup()
+    gesture.down(touch(1, 100.0, 100.0))
+    gesture.down(touch(2, 200.0, 100.0))
+    gesture.r#move(touch(1, 50.0, 100.0))
+    gesture.r#move(touch(2, 250.0, 100.0))
+    assert gesture.active()
+    assert gesture.port.view.scale == 2.0
+}
+
+test "measures from the view when the second finger landed, not from the first move" {
+    let gesture = setup(canvas_view.CanvasView { scale: 0.5, x: 10.0, y: 10.0 })
+    gesture.down(touch(1, 100.0, 100.0))
+    gesture.down(touch(2, 200.0, 100.0))
+    gesture.r#move(touch(2, 300.0, 100.0))
+    assert gesture.port.view.scale == 1.0
+}
+
+test "ends when a finger lifts and lets the one left pan again" {
+    let gesture = setup()
+    gesture.down(touch(1, 100.0, 100.0))
+    gesture.down(touch(2, 200.0, 100.0))
+    gesture.up(touch(2, 200.0, 100.0))
+    assert !gesture.active()
+}
+
+test "ignores a mouse" {
+    let gesture = setup()
+    gesture.down(mouse(1, 0.0, 0.0))
+    gesture.down(mouse(2, 9.0, 9.0))
+    assert !gesture.active()
+}
+
+test "starts again from the new view for a second pinch" {
+    let gesture = setup()
+    gesture.down(touch(1, 100.0, 100.0))
+    gesture.down(touch(2, 200.0, 100.0))
+    gesture.r#move(touch(2, 300.0, 100.0))
+    gesture.up(touch(1, 100.0, 100.0))
+    gesture.up(touch(2, 300.0, 100.0))
+    gesture.down(touch(3, 100.0, 100.0))
+    gesture.down(touch(4, 200.0, 100.0))
+    gesture.r#move(touch(4, 300.0, 100.0))
+    assert gesture.port.view.scale == 4.0
+}

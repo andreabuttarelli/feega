@@ -1,0 +1,927 @@
+namespace page_form
+
+@derive(Copy, Eq)
+pub enum FormKind {
+    Short
+    Long
+    Image
+    Video
+    Template
+}
+
+@derive(Copy, Eq)
+pub enum Patch {
+    Text
+    Format
+    None
+}
+
+@derive(Copy, Eq)
+pub enum Lock {
+    Open
+    Held
+    Code
+}
+
+@derive(Copy, Eq)
+pub enum Viewer {
+    Developer
+    Client
+}
+
+pub struct Access {
+    pub viewer: Viewer
+    pub held: Set<str>
+}
+
+@derive(Copy, Eq)
+pub enum Input {
+    Line
+    Area
+    Url
+    Image
+}
+
+@derive(Copy, Eq)
+pub enum FieldType {
+    Text
+    Paragraph
+    Price
+    Link
+    Image
+}
+
+@derive(Eq)
+pub struct OtherLanguage {
+    pub locale: str
+    pub value: str
+}
+
+pub struct TranslationInfo {
+    pub key: str
+    pub locale: str
+    pub file: str
+    pub value: str
+    pub locales: Vec<str>
+    pub template: bool
+    pub row: str
+    pub siblings: Vec<OtherLanguage>
+}
+
+pub struct FormatInfo {
+    pub description: str
+    pub kind: str = ""
+    pub locale: Option<str> = .None
+    pub currency: Option<str> = .None
+    pub value: str = ""
+}
+
+pub struct Probe {
+    pub at: str
+    pub editability: content_outline.Editability
+    pub hint: Option<str> = .None
+    pub tag: str = ""
+    pub text: Option<str> = .None
+    pub src: Option<str> = .None
+    pub alt: Option<str> = .None
+    pub choices: Option<Vec<str>> = .None
+    pub translation: Option<TranslationInfo> = .None
+    pub format: Option<FormatInfo> = .None
+}
+
+pub struct FieldView {
+    pub id: str
+    pub label: str
+    pub group: str
+    pub type_field: FieldType = .Text
+    pub input: Input
+    pub value: str
+    pub at: str
+    pub max: Option<f64> = .None
+    pub choices: Option<Vec<str>> = .None
+    pub problem: Option<str> = .None
+}
+
+pub struct FormSibling {
+    pub locale: str
+    pub text: str
+    pub route: str
+    pub value: str
+}
+
+pub struct FormItem {
+    pub key: str
+    pub at: str
+    pub tag: str
+    pub section: str
+    pub label: str
+    pub kind: FormKind
+    pub value: str
+    pub lock: Lock
+    pub locked: bool
+    pub patch: Patch
+    pub locale: Option<str> = .None
+    pub siblings: Option<Vec<OtherLanguage>> = .None
+    pub row: Option<str> = .None
+    pub field: Option<str> = .None
+    pub lock_note: Option<str> = .None
+    pub source: Option<str> = .None
+    pub alt: Option<str> = .None
+    pub choices: Option<Vec<str>> = .None
+}
+
+pub struct FormSection {
+    pub title: str
+    pub items: Vec<FormItem>
+}
+
+priv struct Look {
+    label: str
+    kind: FormKind
+}
+
+const UNTITLED: str = "Top of the page"
+
+priv fn developer_access() -> Access {
+    Access { viewer: .Developer, held: Set.new() }
+}
+
+priv fn look_of(tag: str) -> Look {
+    match tag {
+        "h1" => Look { label: "Title", kind: .Short }
+        "h2" | "h3" | "h4" | "h5" | "h6" => Look { label: "Heading", kind: .Short }
+        "p" => Look { label: "Paragraph", kind: .Long }
+        "blockquote" => Look { label: "Quote", kind: .Long }
+        "a" | "button" => Look { label: "Button or link", kind: .Short }
+        "img" => Look { label: "Image", kind: .Image }
+        "video" => Look { label: "Video", kind: .Video }
+        _ => Look { label: "Text", kind: .Short }
+    }
+}
+
+priv fn editable_field(e: content_outline.Editability) -> bool {
+    match e {
+        .Text | .Media | .CodeText | .CodeMedia | .Formatted => true
+        .None => false
+    }
+}
+
+priv fn closed_for(viewer: Viewer, lock: Lock) -> bool {
+    match viewer {
+        .Developer => lock == .Code
+        .Client => lock == .Code || lock == .Held
+    }
+}
+
+priv fn is_entity_word(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn entity_end(s: str, at: u64) -> u64 {
+    let n = s.len()
+    if at >= n || s.byte(at) != '&' {
+        return at
+    }
+    let p = at + 1
+    if p < n && s.byte(p) == '#' {
+        let q = p + 1
+        while q < n && s.byte(q) >= '0' && s.byte(q) <= '9' {
+            q += 1
+        }
+        if q > p + 1 && q < n && s.byte(q) == ';' {
+            return q + 1
+        }
+        return at
+    }
+    let q = p
+    while q < n && is_entity_word(s.byte(q)) {
+        q += 1
+    }
+    if q > p && q < n && s.byte(q) == ';' {
+        return q + 1
+    }
+    at
+}
+
+priv fn strip_entities(text: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < text.len() {
+        if text.byte(at) == '&' {
+            let end = entity_end(text, at)
+            if end > at {
+                at = end
+                continue
+            }
+        }
+        let decoded = std.text.decode_char(text, at)
+        std.text.push_scalar(mut out, decoded.c)
+        at += decoded.len
+    }
+    out
+}
+
+pub fn shown_of(seen: Option<content_outline.Seen>) -> bool {
+    if seen is .None {
+        return true
+    }
+    let one = seen ?? content_outline.Seen { display: "block", visibility: "visible", width: 1.0, height: 1.0, aria_hidden: false, text: "" }
+    if one.display == "none" {
+        return false
+    }
+    if one.visibility == "hidden" || one.visibility == "collapse" {
+        return false
+    }
+    if one.display != "contents" && (one.width == 0.0 || one.height == 0.0) {
+        return false
+    }
+    !one.aria_hidden
+}
+
+pub fn form_items(outline: Vec<content_outline.OutlineItem>, probes: Map<str, Probe>, access: Access = developer_access()) -> Vec<FormItem> {
+    let items: Vec<FormItem> = []
+    let section = UNTITLED.clone()
+    let seen: Set<str> = Set.new()
+
+    for each in outline {
+        let found = probes.get_view_str(content_outline.outline_key(each))
+        if !shown_of(each.seen.clone()) {
+            continue
+        }
+        let key = content_outline.outline_key(each)
+        if seen.contains(key) {
+            continue
+        }
+        seen.insert(key.clone())
+
+        if each.kind == .Heading {
+            if found is .Some(f) {
+                if f.text is .Some(text) {
+                    section = text.clone()
+                } else {
+                    section = each.label.clone()
+                }
+            } else {
+                section = each.label.clone()
+            }
+        }
+
+        if found is .None {
+            continue
+        }
+        let probe = match found {
+            .Some(f) => f
+            .None => continue
+        }
+        if !editable_field(probe.editability) {
+            continue
+        }
+        if probe.text is .Some(text) && std.text.trim(strip_entities(text)).is_empty() {
+            continue
+        }
+
+        let rendered = each.seen.clone()
+        let look = look_of(each.tag)
+        let is_media = look.kind == .Image || look.kind == .Video
+        if probe.text is .None && !is_media && rendered is .Some(one) && one.text.is_empty() {
+            continue
+        }
+
+        let template = probe.translation is .Some(tr) && tr.template
+        let kind = if template {
+            FormKind.Template
+        } else if probe.format is .Some(_) {
+            FormKind.Short
+        } else {
+            look.kind
+        }
+        let value = if template {
+            match probe.translation {
+                .Some(tr) => tr.value.clone()
+                .None => ""
+            }
+        } else if is_media {
+            match probe.src {
+                .Some(src) => src.clone()
+                .None => match rendered {
+                    .Some(one) => one.src ?? ""
+                    .None => ""
+                }
+            }
+        } else {
+            match probe.text {
+                .Some(text) => text.clone()
+                .None => match rendered {
+                    .Some(one) => one.text.clone()
+                    .None => ""
+                }
+            }
+        }
+        let literal = template || probe.editability == .Text || probe.editability == .Media
+        let lock = if !literal {
+            Lock.Code
+        } else if access.held.contains(probe.at) {
+            Lock.Held
+        } else {
+            Lock.Open
+        }
+        let locked = closed_for(access.viewer, lock)
+        let patch = if locked {
+            Patch.None
+        } else if probe.format is .Some(_) {
+            Patch.Format
+        } else {
+            Patch.Text
+        }
+        let label = match probe.format {
+            .Some(f) => f.description.clone()
+            .None => look.label.clone()
+        }
+
+        let locale: Option<str> = .None
+        let row: Option<str> = .None
+        let siblings: Option<Vec<OtherLanguage>> = .None
+        if probe.translation is .Some(tr) {
+            locale = .Some(tr.locale.clone())
+            row = .Some(tr.row.clone())
+            if tr.siblings.len() > 0 {
+                siblings = .Some(tr.siblings.clone())
+            }
+        }
+        let alt: Option<str> = match probe.alt {
+            .Some(text) => .Some(text.clone())
+            .None => .None
+        }
+        let choices: Option<Vec<str>> = match probe.choices {
+            .Some(list) => .Some(list.clone())
+            .None => .None
+        }
+
+        items.push(FormItem {
+            key: key,
+            at: probe.at.clone(),
+            tag: each.tag.clone(),
+            section: section.clone(),
+            label: label,
+            kind: kind,
+            value: value,
+            lock: lock,
+            locked: locked,
+            patch: patch,
+            locale: locale,
+            siblings: siblings,
+            row: row,
+            alt: alt,
+            choices: choices
+        })
+    }
+
+    items
+}
+
+pub fn sections_of(items: Vec<FormItem>) -> Vec<FormSection> {
+    let sections: Vec<FormSection> = []
+    for each in items {
+        if sections.len() > 0 && sections[sections.len() - 1].title == each.section {
+            sections[sections.len() - 1].items.push(each.clone())
+        } else {
+            sections.push(FormSection { title: each.section.clone(), items: [each.clone()] })
+        }
+    }
+    sections
+}
+
+priv fn input_kind(input: Input) -> FormKind {
+    match input {
+        .Line => FormKind.Short
+        .Url => FormKind.Short
+        .Area => FormKind.Long
+        .Image => FormKind.Image
+    }
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn file_of(at: str) -> str {
+    let n = at.len()
+    let p = n
+    while p > 0 && is_digit(at.byte(p - 1)) {
+        p -= 1
+    }
+    if p == n || p == 0 || at.byte(p - 1) != ':' {
+        return at.clone()
+    }
+    let colon2 = p - 1
+    let q = colon2
+    while q > 0 && is_digit(at.byte(q - 1)) {
+        q -= 1
+    }
+    if q == colon2 || q == 0 || at.byte(q - 1) != ':' {
+        return at.clone()
+    }
+    at[0..q - 1].clone()
+}
+
+pub fn field_items(fields: Vec<FieldView>, on_page: str -> bool) -> Vec<FormItem> {
+    let out: Vec<FormItem> = []
+    for f in fields {
+        if !on_page(file_of(f.at)) {
+            continue
+        }
+        let choices: Option<Vec<str>> = match f.choices {
+            .Some(list) => .Some(list.clone())
+            .None => .None
+        }
+        out.push(FormItem {
+            key: f.id.clone(),
+            at: f.at.clone(),
+            tag: "",
+            section: f.group.clone(),
+            label: f.label.clone(),
+            kind: input_kind(f.input),
+            value: f.value.clone(),
+            lock: .Open,
+            locked: false,
+            patch: if f.input == .Url { .None } else { .Text },
+            field: .Some(f.id.clone()),
+            choices: choices
+        })
+    }
+    out
+}
+
+pub const CLIENT_LOCK_NOTE: str = "Not editable"
+
+priv fn utf16_prefix(s: str, units: u64) -> str {
+    let out = ""
+    let used: u64 = 0
+    let at: u64 = 0
+    while at < s.len() && used < units {
+        let decoded = std.text.decode_char(s, at)
+        let size = if decoded.c > 0xFFFF { 2 } else { 1 }
+        if used + size > units {
+            break
+        }
+        std.text.push_scalar(mut out, decoded.c)
+        used += size
+        at += decoded.len
+    }
+    out
+}
+
+priv fn unlock_line(item: FormItem) -> str {
+    "- ${item.at} (${item.label}: \"${utf16_prefix(item.value, 60)}\")"
+}
+
+pub fn unlock_prompt(items: Vec<FormItem>) -> str {
+    let lines = ""
+    let at: u64 = 0
+    for item in items {
+        if at > 0 {
+            std.text.push(mut lines, "\n")
+        }
+        std.text.push(mut lines, unlock_line(item.clone()))
+        at += 1
+    }
+    "In Feega, the client should be able to edit these ${items.len()} fields, but their text comes from code (an expression, a prop, a loop or formatted markup), so the CMS cannot write it:\n\n${lines}\n\nMove each value into a place the CMS edits as plain content: a literal in the markup, a content or translation file, or a collection entry, keeping the page identical. Do not change the design. Tell me in two lines what you moved and where."
+}
+
+priv fn at(line: i64) -> content_outline.Source {
+    content_outline.Source { file: "index.html", line: line, col: 1 }
+}
+
+priv fn key(line: i64) -> str {
+    "index.html:${line}:1"
+}
+
+priv fn item(line: i64, tag: str, kind: content_outline.OutlineKind, label: str = "") -> content_outline.OutlineItem {
+    content_outline.OutlineItem {
+        source: at(line),
+        tag: tag.clone(),
+        label: if label.is_empty() { tag.clone() } else { label.clone() },
+        kind: kind,
+        depth: 0
+    }
+}
+
+priv fn probe(line: i64, tag: str) -> Probe {
+    Probe { at: key(line), editability: .Text, hint: .None, tag: tag.clone() }
+}
+
+priv fn outline_fixture() -> Vec<content_outline.OutlineItem> {
+    [
+        item(1, "h1", .Heading),
+        item(2, "p", .Text),
+        item(3, "img", .Media),
+        item(4, "a", .Action),
+        item(5, "p", .Text)
+    ]
+}
+
+priv fn probes_fixture() -> Map<str, Probe> {
+    let probes: Map<str, Probe> = Map.new()
+    probes.insert(key(1), Probe { text: .Some("Plan your launch"), ..probe(1, "h1") })
+    probes.insert(key(2), Probe { text: .Some("Short lead"), ..probe(2, "p") })
+    probes.insert(key(3), Probe { editability: .Media, src: .Some("/hero.svg"), alt: .Some("A board"), ..probe(3, "img") })
+    probes.insert(key(4), Probe { text: .Some("Start"), ..probe(4, "a") })
+    probes.insert(key(5), Probe { editability: .CodeText, hint: .Some("Set by the developer"), ..probe(5, "p") })
+    probes
+}
+
+test "turns each probed element into a field with a plain label and its kind" {
+    let items = form_items(outline_fixture(), probes_fixture())
+    assert items.len() == 5
+    assert items[0].label == "Title"
+    assert items[0].kind == .Short
+    assert items[0].value == "Plan your launch"
+    assert items[1].label == "Paragraph"
+    assert items[1].kind == .Long
+    assert items[1].value == "Short lead"
+    assert items[2].label == "Image"
+    assert items[2].kind == .Image
+    assert items[2].value == "/hero.svg"
+    assert items[3].label == "Button or link"
+    assert items[3].kind == .Short
+    assert items[3].value == "Start"
+    assert items[4].label == "Paragraph"
+    assert items[4].kind == .Long
+    assert items[4].value == ""
+}
+
+test "names a section with the full text of its heading" {
+    let probes = probes_fixture()
+    probes.insert(key(1), Probe { text: .Some("A heading that is far longer than a layer name"), ..probe(1, "h1") })
+    let items = form_items(outline_fixture(), probes)
+    assert items[1].section == "A heading that is far longer than a layer name"
+}
+
+test "patches the text of an editable item and nothing the developer controls" {
+    let items = form_items(outline_fixture(), probes_fixture())
+    assert items.len() == 5
+    assert items[0].patch == .Text
+    assert items[1].patch == .Text
+    assert items[2].patch == .Text
+    assert items[3].patch == .Text
+    assert items[4].patch == .None
+}
+
+test "marks what the developer controls as locked and keeps it" {
+    let items = form_items(outline_fixture(), probes_fixture())
+    assert items.len() == 5
+    assert !items[0].locked
+    assert !items[1].locked
+    assert !items[2].locked
+    assert !items[3].locked
+    assert items[4].locked
+}
+
+test "skips what is not probed yet or cannot be edited" {
+    let probes = probes_fixture()
+    probes.insert(key(2), Probe { editability: .None, ..probe(2, "p") })
+    probes.remove(key(4))
+    let items = form_items(outline_fixture(), probes)
+    let got: Vec<str> = []
+    for one in items {
+        got.push(one.at.clone())
+    }
+    assert got == [key(1), key(3), key(5)]
+}
+
+test "skips text that is only a space or an entity" {
+    let probes = probes_fixture()
+    probes.insert(key(2), Probe { text: .Some("&nbsp;"), ..probe(2, "p") })
+    let items = form_items(outline_fixture(), probes)
+    let found = false
+    for one in items {
+        if one.at == key(2) {
+            found = true
+        }
+    }
+    assert !found
+}
+
+test "keeps the alternative text and the project pictures of an image" {
+    let probes = probes_fixture()
+    probes.insert(key(3), Probe { choices: .Some(["/a.svg"]), ..(probes.lookup_str(key(3)) ?? probe(3, "img")) })
+    let items = form_items(outline_fixture(), probes)
+    let found = false
+    for one in items {
+        if one.kind == .Image {
+            assert one.alt == .Some("A board")
+            assert one.choices == .Some(["/a.svg"])
+            found = true
+        }
+    }
+    assert found
+}
+
+test "groups items under the heading that opens them, in page order" {
+    let sections = sections_of([
+        FormItem { key: "a", at: "a", tag: "p", section: "Plan your launch", label: "x", kind: .Short, value: "", lock: .Open, locked: false, patch: .Text },
+        FormItem { key: "b", at: "b", tag: "p", section: "Plan your launch", label: "x", kind: .Short, value: "", lock: .Open, locked: false, patch: .Text },
+        FormItem { key: "c", at: "c", tag: "p", section: "Pricing", label: "x", kind: .Short, value: "", lock: .Open, locked: false, patch: .Text }
+    ])
+    assert sections.len() == 2
+    assert sections[0].title == "Plan your launch"
+    assert sections[0].items.len() == 2
+    assert sections[1].title == "Pricing"
+    assert sections[1].items.len() == 1
+}
+
+test "lists an element once when a loop renders it several times" {
+    let outline: Vec<content_outline.OutlineItem> = [
+        item(1, "a", .Action),
+        item(1, "a", .Action),
+        item(1, "a", .Action)
+    ]
+    let probes: Map<str, Probe> = Map.new()
+    probes.insert(key(1), Probe { text: .Some("Pricing"), ..probe(1, "a") })
+    let items = form_items(outline, probes)
+    assert items.len() == 1
+    assert items[0].key == key(1)
+}
+
+priv fn field_of(id: str, input: Input, group: str, at_line: str, choices: Option<Vec<str>> = .None) -> FieldView {
+    FieldView { id: id.clone(), label: id.clone(), group: group.clone(), type_field: .Text, input: input, value: "v-${id}", at: at_line.clone(), choices: choices.clone() }
+}
+
+priv fn index_page(file: str) -> bool {
+    file == "index.html"
+}
+
+priv fn about_page(file: str) -> bool {
+    file == "about.html"
+}
+
+priv fn all_pages(_: str) -> bool {
+    true
+}
+
+test "shows the declared fields of one page, grouped by what the agency named them" {
+    let fields: Vec<FieldView> = [
+        field_of("hero.title", .Line, "Hero", "index.html:12:7"),
+        field_of("hero.lead", .Area, "Hero", "index.html:13:7"),
+        field_of("hero.img", .Image, "Hero", "index.html:14:7", .Some(["/a.svg"])),
+        field_of("about.title", .Line, "About", "about.html:3:3")
+    ]
+    let items = field_items(fields, index_page)
+    assert items.len() == 3
+    assert items[0].field == .Some("hero.title")
+    assert items[0].kind == .Short
+    assert items[0].section == "Hero"
+    assert items[0].value == "v-hero.title"
+    assert items[1].field == .Some("hero.lead")
+    assert items[1].kind == .Long
+    assert items[1].section == "Hero"
+    assert items[1].value == "v-hero.lead"
+    assert items[2].field == .Some("hero.img")
+    assert items[2].kind == .Image
+    assert items[2].section == "Hero"
+    assert items[2].value == "v-hero.img"
+    assert items[2].choices == .Some(["/a.svg"])
+}
+
+test "never locks a declared field" {
+    let fields: Vec<FieldView> = [field_of("about.title", .Line, "About", "about.html:3:3")]
+    let items = field_items(fields, about_page)
+    assert items.len() == 1
+    assert !items[0].locked
+}
+
+test "patches text fields and never a link, whose text is not what is typed" {
+    let fields: Vec<FieldView> = [
+        FieldView { type_field: .Text, input: .Line, at: "index.html:1:1", id: "a", label: "A", group: "G", value: "" },
+        FieldView { type_field: .Link, input: .Url, at: "index.html:2:1", id: "b", label: "B", group: "G", value: "" }
+    ]
+    let items = field_items(fields, all_pages)
+    assert items.len() == 2
+    assert items[0].patch == .Text
+    assert items[1].patch == .None
+}
+
+priv fn translation_fixture() -> TranslationInfo {
+    TranslationInfo {
+        key: "Hero.title",
+        locale: "it",
+        file: "messages/it.json",
+        value: "Pianifica il lancio",
+        locales: ["en", "it"],
+        template: false,
+        row: "|Hero.title",
+        siblings: [OtherLanguage { locale: "en", value: "Plan your launch" }]
+    }
+}
+
+priv fn format_fixture() -> FormatInfo {
+    FormatInfo { description: "price · EUR · it", kind: "currency", locale: .None, currency: .Some("EUR"), value: "1299" }
+}
+
+priv fn outline_two() -> Vec<content_outline.OutlineItem> {
+    [
+        item(1, "h1", .Heading),
+        item(2, "p", .Text),
+        item(3, "p", .Text)
+    ]
+}
+
+priv fn probe_map(line: i64, tag: str, probe: Probe) -> Map<str, Probe> {
+    let probes: Map<str, Probe> = Map.new()
+    probes.insert(key(line), probe.clone())
+    probes
+}
+
+test "shows the active language of a translated text and the other languages under it" {
+    let probes = probe_map(1, "h1", Probe { text: .Some("Pianifica il lancio"), translation: .Some(translation_fixture()), ..probe(1, "h1") })
+    let items = form_items(outline_two(), probes)
+    assert items.len() == 1
+    let shown = items[0]
+    assert shown.locale == .Some("it")
+    assert shown.row == .Some("|Hero.title")
+    assert shown.value == "Pianifica il lancio"
+    assert !shown.locked
+    assert shown.siblings == .Some([OtherLanguage { locale: "en", value: "Plan your launch" }])
+}
+
+test "opens a text with placeholders as a template the user can edit" {
+    let probes = probe_map(1, "h1", Probe {
+        editability: .CodeText,
+        hint: .Some("placeholders"),
+        translation: .Some(TranslationInfo { template: true, value: "Ciao {name}", ..translation_fixture() }),
+        ..probe(1, "h1")
+    })
+    let items = form_items(outline_two(), probes)
+    assert items.len() == 1
+    let shown = items[0]
+    assert shown.kind == .Template
+    assert shown.value == "Ciao {name}"
+    assert !shown.locked
+    assert shown.patch == .Text
+}
+
+test "shows a formatted value by what it is and edits the literal under it" {
+    let probes = probe_map(2, "p", Probe { text: .Some("1299"), format: .Some(format_fixture()), ..probe(2, "p") })
+    let items = form_items(outline_two(), probes)
+    assert items.len() == 1
+    let shown = items[0]
+    assert shown.label == "price · EUR · it"
+    assert shown.kind == .Short
+    assert shown.value == "1299"
+    assert !shown.locked
+    assert shown.patch == .Format
+}
+
+test "keeps a text with no language and no format as before" {
+    let probes = probe_map(3, "p", Probe { text: .Some("Plain"), ..probe(3, "p") })
+    let items = form_items(outline_two(), probes)
+    assert items.len() == 1
+    let shown = items[0]
+    assert shown.locale.is_none()
+    assert shown.siblings.is_none()
+    assert shown.patch == .Text
+}
+
+priv fn seen_of(display: str, visibility: str, width: f64, height: f64, aria_hidden: bool, text: str) -> content_outline.Seen {
+    content_outline.Seen { display: display.clone(), visibility: visibility.clone(), width: width, height: height, aria_hidden: aria_hidden, text: text.clone() }
+}
+
+priv fn seen_with(text: str, src: Option<str>) -> content_outline.Seen {
+    content_outline.Seen { display: "block", visibility: "visible", width: 120.0, height: 20.0, aria_hidden: false, text: text.clone(), src: src.clone() }
+}
+
+priv fn seen_item(seen: Option<content_outline.Seen>) -> Vec<content_outline.OutlineItem> {
+    let one = item(1, "p", .Text)
+    one.seen = seen.clone()
+    [one]
+}
+
+test "lists a field that is on the page" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    let items = form_items(seen_item(.Some(seen_of("block", "visible", 120.0, 20.0, false, "Back to top"))), probes)
+    assert items.len() == 1
+}
+
+test "lists a field whose live data is unknown" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    let items = form_items(seen_item(.None), probes)
+    assert items.len() == 1
+}
+
+test "does not list a field with display none" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    assert form_items(seen_item(.Some(seen_of("none", "visible", 120.0, 20.0, false, "Back to top"))), probes).len() == 0
+}
+
+test "does not list a field with visibility hidden" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    assert form_items(seen_item(.Some(seen_of("block", "hidden", 120.0, 20.0, false, "Back to top"))), probes).len() == 0
+}
+
+test "does not list a field with no width" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    assert form_items(seen_item(.Some(seen_of("block", "visible", 0.0, 20.0, false, "Back to top"))), probes).len() == 0
+}
+
+test "does not list a field with no height" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    assert form_items(seen_item(.Some(seen_of("block", "visible", 120.0, 0.0, false, "Back to top"))), probes).len() == 0
+}
+
+test "does not list a field with aria-hidden" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    assert form_items(seen_item(.Some(seen_of("block", "visible", 120.0, 20.0, true, "Back to top"))), probes).len() == 0
+}
+
+test "lists a field that has no box of its own but shows its children" {
+    let probes = probe_map(1, "p", Probe { text: .Some("Back to top"), ..probe(1, "p") })
+    let items = form_items(seen_item(.Some(seen_of("contents", "visible", 0.0, 0.0, false, "Back to top"))), probes)
+    assert items.len() == 1
+}
+
+test "keeps a visible locked field" {
+    let probes = probe_map(1, "p", Probe { editability: .CodeText, hint: .Some("Set by the developer"), ..probe(1, "p") })
+    let items = form_items(seen_item(.Some(seen_of("block", "visible", 120.0, 20.0, false, "Back to top"))), probes)
+    assert items.len() == 1
+    assert items[0].locked
+}
+
+priv fn locked_probe(line: i64, tag: str, editability: content_outline.Editability) -> Map<str, Probe> {
+    probe_map(line, tag, Probe { editability: editability, hint: .Some("Set by the developer"), ..probe(line, tag) })
+}
+
+test "shows the text the page renders, read only" {
+    let list = seen_item(.Some(seen_with("click any element of your running app", .None)))
+    let items = form_items(list, locked_probe(1, "p", .CodeText))
+    assert items.len() == 1
+    let field = items[0]
+    assert field.value == "click any element of your running app"
+    assert field.locked
+    assert field.patch == .None
+}
+
+test "shows the picture the page renders" {
+    let one = item(1, "img", .Media)
+    one.seen = .Some(seen_with("", .Some("/hero.svg")))
+    let items = form_items([one], locked_probe(1, "img", .CodeMedia))
+    assert items.len() == 1
+    assert items[0].value == "/hero.svg"
+}
+
+test "does not list a locked element that renders no text" {
+    let one = item(1, "a", .Action)
+    one.seen = .Some(seen_with("", .None))
+    let items = form_items([one], locked_probe(1, "a", .CodeText))
+    assert items.len() == 0
+}
+
+priv fn locks_fixture() -> Vec<content_outline.OutlineItem> {
+    [
+        item(1, "h1", .Heading),
+        item(2, "p", .Text)
+    ]
+}
+
+priv fn locks_probes() -> Map<str, Probe> {
+    let probes: Map<str, Probe> = Map.new()
+    probes.insert(key(1), Probe { text: .Some("Plan your launch"), ..probe(1, "h1") })
+    probes.insert(key(2), Probe { editability: .CodeText, hint: .Some("Set by the developer"), ..probe(2, "p") })
+    probes
+}
+
+priv fn lock_row(items: Vec<FormItem>, at: u64) -> (Lock, bool) {
+    (items[at].lock, items[at].locked)
+}
+
+priv fn access_for(viewer: Viewer, held: Vec<str>) -> Access {
+    let set: Set<str> = Set.new()
+    for one in held {
+        set.insert(one.clone())
+    }
+    Access { viewer: viewer, held: set }
+}
+
+test "every literal field is open by default, also for the client" {
+    let items = form_items(locks_fixture(), locks_probes(), access_for(.Client, []))
+    let row = lock_row(items, 0)
+    assert row.0 == .Open
+    assert !row.1
+}
+
+test "a field the developer locked stays editable for the developer and closed for the client" {
+    let dev = form_items(locks_fixture(), locks_probes(), access_for(.Developer, [key(1)]))
+    let dev_row = lock_row(dev, 0)
+    assert dev_row.0 == .Held
+    assert !dev_row.1
+    let client = form_items(locks_fixture(), locks_probes(), access_for(.Client, [key(1)]))
+    let client_row = lock_row(client, 0)
+    assert client_row.0 == .Held
+    assert client_row.1
+}
+
+test "a field that comes from code is closed until an agent moves it into content" {
+    let items = form_items(locks_fixture(), locks_probes(), access_for(.Developer, []))
+    let row = lock_row(items, 1)
+    assert row.0 == .Code
+    assert row.1
+}

@@ -1,0 +1,215 @@
+namespace page_menu
+
+pub struct Entry {
+    pub key: str
+    pub label: str
+    pub title: Option<str> = .None
+}
+
+pub struct MenuPage {
+    pub entry: Entry
+    pub name: str
+    pub group: Option<str>
+}
+
+pub enum MenuRow {
+    Page { id: str, page: MenuPage }
+    Group { id: str, group: str, own: Option<MenuPage>, pages: Vec<MenuPage> }
+}
+
+const ROOT: str = "/"
+const DEEPER: str = " / "
+
+priv fn parts_of(path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in std.text.split(path, ROOT) {
+        if !part.is_empty() {
+            out.push(part.clone())
+        }
+    }
+    out
+}
+
+priv fn page_words(route: str) -> str {
+    std.text.lower(page_title.page_title(route, []))
+}
+
+priv fn words_of(parts: Vec<str>) -> str {
+    let named: Vec<str> = []
+    if parts.len() == 0 {
+        named.push(ROOT.clone())
+    } else {
+        for part in parts {
+            named.push("/${part}")
+        }
+    }
+    let out = ""
+    let at: u64 = 0
+    for part in named {
+        if at > 0 {
+            std.text.push(mut out, DEEPER)
+        }
+        std.text.push(mut out, page_words(part))
+        at += 1
+    }
+    out
+}
+
+priv fn page_of(entry: Entry, parts: Vec<str>, group: Option<str>) -> MenuPage {
+    let name = if entry.title is .Some(title) { title.clone() } else { words_of(parts) }
+    MenuPage { entry: entry.clone(), name: name, group: group.clone() }
+}
+
+priv fn first_part(key: str) -> str {
+    let parts = parts_of(key)
+    if parts.len() > 0 { parts[0].clone() } else { "" }
+}
+
+pub fn page_menu(entries: Vec<Entry>) -> Vec<MenuRow> {
+    let segs: Vec<str> = []
+    let buckets: Vec<Vec<Entry>> = []
+    for entry in entries {
+        let seg = first_part(entry.key)
+        let found = false
+        for i in 0..segs.len() {
+            if segs[i] == seg {
+                buckets[i].push(entry.clone())
+                found = true
+                break
+            }
+        }
+        if !found {
+            segs.push(seg.clone())
+            buckets.push([entry.clone()])
+        }
+    }
+
+    let ordered: Vec<u64> = []
+    for i in 0..segs.len() {
+        if segs[i].is_empty() {
+            ordered.push(i)
+        }
+    }
+    for i in 0..segs.len() {
+        if !segs[i].is_empty() {
+            ordered.push(i)
+        }
+    }
+
+    let rows: Vec<MenuRow> = []
+    for at in ordered {
+        let segment = segs[at]
+        let members = buckets[at].clone()
+        let id = "${ROOT}${segment}"
+        if members.len() == 1 {
+            let one = members[0]
+            rows.push(MenuRow.Page { id: id, page: page_of(one.clone(), parts_of(one.key), .None) })
+            continue
+        }
+        let group = words_of([segment.clone()])
+        let index: Option<u64> = .None
+        for i in 0..members.len() {
+            if members[i].key == id {
+                index = .Some(i)
+                break
+            }
+        }
+        let pages: Vec<MenuPage> = []
+        for i in 0..members.len() {
+            if index is .Some(skip) && i == skip {
+                continue
+            }
+            let rest = parts_of(members[i].key)
+            let tail: Vec<str> = []
+            let k: u64 = 1
+            while k < rest.len() {
+                tail.push(rest[k].clone())
+                k += 1
+            }
+            pages.push(page_of(members[i].clone(), tail, .Some(group.clone())))
+        }
+        let own: Option<MenuPage> = if index is .Some(found) {
+            .Some(page_of(members[found].clone(), [segment.clone()], .None))
+        } else {
+            .None
+        }
+        rows.push(MenuRow.Group { id: id, group: group, own: own, pages: pages })
+    }
+    rows
+}
+
+pub fn page_matches(rows: Vec<MenuRow>, query: str) -> Vec<MenuPage> {
+    let needle = std.text.lower(std.text.trim(query))
+    let all: Vec<MenuPage> = []
+    for row in rows {
+        match row {
+            .Page { page, .. } => all.push(page.clone())
+            .Group { own, pages, .. } => {
+                if own is .Some(one) {
+                    all.push(one.clone())
+                }
+                for page in pages {
+                    all.push(page.clone())
+                }
+            }
+        }
+    }
+    let out: Vec<MenuPage> = []
+    for one in all {
+        let hay = "${one.name} ${one.entry.label} ${one.entry.key}"
+        if std.text.lower(hay).contains(needle) {
+            out.push(one.clone())
+        }
+    }
+    out
+}
+
+priv fn entry(key: str, title: Option<str> = .None) -> Entry {
+    Entry { key: key.clone(), label: key.clone(), title: title.clone() }
+}
+
+test "groups siblings by first segment, names them and keeps home first" {
+    let rows = page_menu([
+        entry("/best/cms-for-sveltekit", .None),
+        entry("/download", .Some("Download Feega")),
+        entry("/best/cms-for-nuxt", .None),
+        entry("/download/thanks", .None),
+        entry("/", .None),
+        entry("/legal/terms", .None)
+    ])
+
+    let labels: Vec<str> = []
+    for row in rows {
+        match row {
+            .Page { page, .. } => labels.push(page.name.clone())
+            .Group { group, .. } => labels.push(group.clone())
+        }
+    }
+    assert labels == ["home", "best", "download", "legal / terms"]
+
+    if rows[1] is .Group { own, pages, .. } {
+        assert own.is_none()
+        assert pages.len() == 2
+        assert pages[0].name == "cms for sveltekit"
+        assert pages[1].name == "cms for nuxt"
+    } else {
+        assert false
+    }
+
+    if rows[2] is .Group { own, pages, .. } {
+        if own is .Some(one) {
+            assert one.name == "Download Feega"
+        } else {
+            assert false
+        }
+        assert pages.len() == 1
+        assert pages[0].name == "thanks"
+    } else {
+        assert false
+    }
+
+    let found = page_matches(rows, "sveltekit")
+    assert found.len() == 1
+    assert found[0].name == "cms for sveltekit"
+    assert found[0].group is .Some("best")
+}

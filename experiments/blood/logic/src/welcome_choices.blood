@@ -1,0 +1,45 @@
+namespace welcome_choices
+
+@derive(Copy, Eq)
+pub enum Goal {
+    Interface
+    Paths
+    Boards
+    Data
+    View
+}
+
+@derive(Copy, Eq)
+pub enum Pick {
+    Surprise
+    Goal(Goal)
+}
+
+pub const SURPRISE: str = "surprise"
+
+pub fn choice_at(key: str, goals: Vec<Goal>) -> Option<Pick> {
+    let at: i64 = if key.len() == 1 && key.byte(0) >= '1' && key.byte(0) <= '9' {
+        let digit: u8 = key.byte(0) - '0'
+        digit.to_i64()
+    } else {
+        0
+    }
+    if at == 1 {
+        return .Some(.Surprise)
+    }
+    let index = at - 2
+    if index >= 0 && index.to_u64() < goals.len() {
+        return .Some(.Goal(goals[index.to_u64()]))
+    }
+    .None
+}
+
+test "the first choices are picked with the numbers they show" {
+    let goals: Vec<Goal> = [Goal.Interface, Goal.Boards]
+    assert choice_at("1", goals.clone()) == .Some(.Surprise)
+    assert choice_at("2", goals.clone()) == .Some(.Goal(.Interface))
+    assert choice_at("3", goals.clone()) == .Some(.Goal(.Boards))
+    assert choice_at("4", goals.clone()).is_none()
+    assert choice_at("a", goals.clone()).is_none()
+    assert choice_at("Enter", goals).is_none()
+}

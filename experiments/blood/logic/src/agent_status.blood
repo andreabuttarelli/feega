@@ -1,0 +1,108 @@
+namespace agent_status
+
+@derive(Copy, Eq)
+pub enum AgentStatus {
+    Idle
+    Working
+    Done
+    NeedsReply
+}
+
+pub struct ChatRow {
+    pub id: str
+    pub slug: Option<str> = .None
+    pub parent: Option<str> = .None
+    pub title: str = ""
+    pub updated_at: f64 = 1.0
+    pub running: bool = false
+    pub waiting: bool = false
+    pub cwd: Option<str> = .None
+}
+
+pub fn status_of(slug: str, chats: Vec<ChatRow>, unread: Map<str, f64>, needs_reply: Option<str>) -> AgentStatus {
+    let asked = needs_reply is .Some(waiting_for) && waiting_for == slug
+    if asked {
+        return .NeedsReply
+    }
+    for chat in chats {
+        if chat.slug is .Some(one) && one == slug && chat.waiting {
+            return .NeedsReply
+        }
+    }
+    for chat in chats {
+        if chat.slug is .Some(one) && one == slug && chat.running {
+            return .Working
+        }
+    }
+    let count = unread.lookup_str(slug) ?? 0.0
+    if count > 0.0 { .Done } else { .Idle }
+}
+
+pub fn finished(before: Map<str, bool>, chats: Vec<ChatRow>) -> Vec<str> {
+    let out: Vec<str> = []
+    for chat in chats {
+        if chat.slug is .Some(slug) && !slug.is_empty() {
+            let was = before.lookup_str(chat.id) ?? false
+            if was && !chat.running {
+                out.push(slug.clone())
+            }
+        }
+    }
+    out
+}
+
+pub fn running_of(chats: Vec<ChatRow>) -> Map<str, bool> {
+    let out: Map<str, bool> = Map.new()
+    for chat in chats {
+        out.insert(chat.id.clone(), chat.running)
+    }
+    out
+}
+
+pub fn last_title(slug: str, chats: Vec<ChatRow>) -> str {
+    let best: Option<str> = .None
+    let top: f64 = 0.0
+    let found = false
+    for chat in chats {
+        if chat.slug is .Some(one) && one == slug {
+            if !found || chat.updated_at > top {
+                found = true
+                top = chat.updated_at
+                best = .Some(chat.title.clone())
+            }
+        }
+    }
+    best ?? ""
+}
+
+pub fn tally(unread: Map<str, f64>, finished_slugs: Vec<str>, reading: Vec<str>) -> Map<str, f64> {
+    let next = unread.clone()
+    for slug in finished_slugs {
+        let seen = false
+        for one in reading {
+            if one == slug {
+                seen = true
+                break
+            }
+        }
+        if seen {
+            continue
+        }
+        let current = next.lookup_str(slug) ?? 0.0
+        next.insert(slug.clone(), current + 1.0)
+    }
+    next
+}
+
+pub fn saved_unread(saved: Option<Map<str, f64>>) -> Map<str, f64> {
+    let out: Map<str, f64> = Map.new()
+    if saved is .Some(counts) {
+        for key in counts.keys_view() {
+            let count = counts.get_str(key) ?? 0.0
+            if count.is_finite() && count == count.trunc() && count > 0.0 {
+                out.insert(key.clone(), count)
+            }
+        }
+    }
+    out
+}

@@ -1,0 +1,68 @@
+namespace flow_fold
+
+@derive(Copy, Eq)
+pub struct StepRect {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Copy, Eq)
+pub struct Viewport {
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Copy, Eq)
+pub struct Size {
+    pub w: f64
+    pub h: f64
+}
+
+pub const RECORDED_CARD: Size = Size { w: 960.0, h: 600.0 }
+pub const PHONE_MAX_WIDTH: f64 = 600.0
+priv const SCROLL_MARGIN_SHARE: f64 = 0.25
+
+@derive(Copy, Eq)
+pub struct Placement {
+    pub scroll_to: Option<f64>
+    pub rect: StepRect
+}
+
+priv fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+pub fn fold_of(viewport: Viewport) -> f64 {
+    if viewport.w <= PHONE_MAX_WIDTH {
+        viewport.h
+    } else {
+        std.f64.min(viewport.h, (viewport.w * RECORDED_CARD.h) / RECORDED_CARD.w)
+    }
+}
+
+pub fn scroll_needed(rect: StepRect, scroll: f64, viewport: Viewport) -> Option<f64> {
+    let fold = fold_of(viewport)
+    if rect.y >= 0.0 && rect.y + rect.h <= fold {
+        return .None
+    }
+    let target = std.f64.max(0.0, js_round(scroll + rect.y - fold * SCROLL_MARGIN_SHARE))
+    if target == js_round(scroll) { .None } else { .Some(target) }
+}
+
+pub fn placement(rect: StepRect, scroll: f64, viewport: Viewport) -> Placement {
+    let top = rect.y + scroll
+    let moved = StepRect { x: rect.x, y: top, w: rect.w, h: rect.h }
+    let wanted = scroll_needed(moved, 0.0, viewport)
+    let scroll_to: Option<f64> = if wanted is .Some(target) && scroll > 0.0 {
+        .Some(std.f64.min(target, js_round(scroll)))
+    } else {
+        wanted
+    }
+    if scroll_to is .Some(by) {
+        Placement { scroll_to: .Some(by), rect: StepRect { x: rect.x, y: top - by, w: rect.w, h: rect.h } }
+    } else {
+        Placement { scroll_to: .None, rect: moved }
+    }
+}

@@ -1,0 +1,144 @@
+namespace error_line
+
+@derive(Copy, Eq)
+pub enum LineTone {
+    Info
+    Failure
+}
+
+const INTERRUPTED_LINE: str = "This answer was interrupted"
+
+pub fn tone_of(text: str) -> LineTone {
+    if text == INTERRUPTED_LINE { .Info } else { .Failure }
+}
+
+const SHORT_MAX: u64 = 140
+
+pub struct ErrorView {
+    pub short: str
+    pub details: Option<str>
+}
+
+priv fn is_line_terminator(c: u32) -> bool {
+    c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029
+}
+
+priv fn is_js_space(c: u32) -> bool {
+    c == 0x09 || c == 0x0A || c == 0x0B || c == 0x0C || c == 0x0D || c == 0x20 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF
+}
+
+priv fn js_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFF { n += 2 } else { n += 1 }
+    }
+    n
+}
+
+priv fn utf16_prefix(s: str, units: u64) -> str {
+    let out = ""
+    let used: u64 = 0
+    let at: u64 = 0
+    while at < s.len() && used < units {
+        let decoded = std.text.decode_char(s, at)
+        let size = if decoded.c > 0xFFFF { 2 } else { 1 }
+        if used + size > units {
+            break
+        }
+        std.text.push_scalar(mut out, decoded.c)
+        used += size
+        at += decoded.len
+    }
+    out
+}
+
+priv fn joined_rest(lines: Vec<str>) -> str {
+    let out = ""
+    let at: u64 = 1
+    while at < lines.len() {
+        if at > 1 {
+            std.text.push(mut out, "\n")
+        }
+        std.text.push(mut out, lines[at])
+        at += 1
+    }
+    std.text.trim(out)
+}
+
+priv fn sentence_of(head: str) -> Option<(str, str)> {
+    let at: u64 = 1
+    while at < head.len() {
+        let decoded = std.text.decode_char(head, at)
+        if is_line_terminator(decoded.c) {
+            return .None
+        }
+        if decoded.c == '.' || decoded.c == '!' || decoded.c == '?' {
+            let after = at + 1
+            if after == head.len() {
+                return .Some((head[0..after].clone(), ""))
+            }
+            let next = std.text.decode_char(head, after)
+            if is_js_space(next.c) {
+                let k = after
+                while k < head.len() {
+                    let space = std.text.decode_char(head, k)
+                    if !is_js_space(space.c) {
+                        break
+                    }
+                    k += space.len
+                }
+                return .Some((head[0..after].clone(), head[k..].clone()))
+            }
+        }
+        at += decoded.len
+    }
+    .None
+}
+
+pub fn error_view(text: str) -> ErrorView {
+    let trimmed = std.text.trim(text)
+    let lines = std.text.split(trimmed, "\n")
+    let head = if lines.len() > 0 { lines[0].clone() } else { "" }
+    let rest = joined_rest(lines)
+    let matched = sentence_of(head)
+    let first = if matched is .Some(pair) { pair.0.clone() } else { head.clone() }
+    let more = ""
+    if matched is .Some(pair) && !pair.1.is_empty() {
+        std.text.push(mut more, pair.1)
+    }
+    if !rest.is_empty() {
+        if !more.is_empty() {
+            std.text.push(mut more, "\n")
+        }
+        std.text.push(mut more, rest)
+    }
+    if js_len(first) > SHORT_MAX {
+        let cut = utf16_prefix(first, SHORT_MAX)
+        return ErrorView { short: "${cut}…", details: .Some(trimmed.clone()) }
+    }
+    ErrorView { short: first, details: if more.is_empty() { .None } else { .Some(more) } }
+}
+
+test "keeps a short cause whole" {
+    let view = error_view("The agent is not installed.")
+    assert view.short == "The agent is not installed."
+    assert view.details.is_none()
+}
+
+test "splits the first sentence from the rest" {
+    let view = error_view("Could not start. spawn claude ENOENT at /usr/bin")
+    assert view.short == "Could not start."
+    assert view.details == .Some("spawn claude ENOENT at /usr/bin")
+}
+
+test "splits at the first line break" {
+    let view = error_view("Request failed\nstack line 1\nstack line 2")
+    assert view.short == "Request failed"
+    assert view.details == .Some("stack line 1\nstack line 2")
+}
+
+test "cuts a very long first sentence" {
+    let view = error_view(std.text.repeat("x", 400))
+    assert js_len(view.short) <= 141
+    assert view.details == .Some(std.text.repeat("x", 400))
+}
