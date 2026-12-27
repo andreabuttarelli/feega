@@ -374,6 +374,189 @@ function needsInterleave(shapeCount, maxShapeBand, runsInfo) {
   return !!(runsInfo && shapeCount > 0 && runsInfo.count > 0 && maxShapeBand > runsInfo.minBand)
 }
 
+function shapesCrossRuns(frame, runsInfo, wantOverlay) {
+  if (!runsInfo || runsInfo.count <= 0) {
+    return false
+  }
+
+  const runs = []
+  let minRunBand = 256
+  for (const r of frame.runs || []) {
+    if (!!r.overlay !== wantOverlay || !hasRunBox(r)) {
+      continue
+    }
+    const band = runBand(r)
+    if (band < minRunBand) {
+      minRunBand = band
+    }
+    runs.push(r)
+  }
+  if (!runs.length) {
+    return false
+  }
+
+  const [field, pointerFocus] = suppressionTargets(frame)
+  const fbClipCount = validCount(frame.clips, frame.clipCount, STRIDE.clip)
+  const hits = (band, x0, y0, x1, y1, margin) => {
+    if (band <= minRunBand) {
+      return false
+    }
+    x0 -= margin
+    y0 -= margin
+    x1 += margin
+    y1 += margin
+    for (const r of runs) {
+      if (runBand(r) >= band) {
+        continue
+      }
+      if (x0 < r.x + r.w && x1 > r.x && y0 < r.y + r.h && y1 > r.y) {
+        return true
+      }
+    }
+    return false
+  }
+  const clipped = (x0, y0, x1, y1, clip) => {
+    if (!clip) {
+      return [x0, y0, x1, y1]
+    }
+    const [cx, cy, cw, ch] = clip
+    if (cx === 0 && cy === 0 && cw === 0 && ch === 0) {
+      return [x0, y0, x1, y1]
+    }
+    if (!(cw > 0 && ch > 0) || !Number.isFinite(cx + cy + cw + ch)) {
+      return null
+    }
+    const nx0 = Math.max(x0, cx)
+    const ny0 = Math.max(y0, cy)
+    const nx1 = Math.min(x1, cx + cw)
+    const ny1 = Math.min(y1, cy + ch)
+    return nx0 < nx1 && ny0 < ny1 ? [nx0, ny0, nx1, ny1] : null
+  }
+
+  const quads = validCount(frame.quads, frame.count, STRIDE.quad)
+  if (quads) {
+    const data = new DataView(frame.quads.buffer, frame.quads.byteOffset, quads * STRIDE.quad)
+    for (let i = 0; i < quads; i++) {
+      const off = i * STRIDE.quad
+      const flags = readQuadFlags(data, off, fbClipCount, field, pointerFocus)
+      if (flags < 0 || ((flags & QUAD_OVERLAY) !== 0) !== wantOverlay) {
+        continue
+      }
+      const band = flagBand(flags)
+      if (band <= minRunBand) {
+        continue
+      }
+      const x = data.getFloat32(off + QUAD.rect, true)
+      const y = data.getFloat32(off + QUAD.rect + 4, true)
+      const w = data.getFloat32(off + QUAD.rect + 8, true)
+      const h = data.getFloat32(off + QUAD.rect + 12, true)
+      if (!(w > 0 && h > 0) || !Number.isFinite(x + y + w + h)) {
+        continue
+      }
+      const clip = (flags & QUAD_CLIP_INDEX)
+        ? readClipSlot(frame.clips, fbClipCount, flags >>> 16).rect
+        : [data.getFloat32(off + QUAD.clip, true), data.getFloat32(off + QUAD.clip + 4, true), data.getFloat32(off + QUAD.clip + 8, true), data.getFloat32(off + QUAD.clip + 12, true)]
+      const box = clipped(x, y, x + w, y + h, clip)
+      if (!box) {
+        continue
+      }
+      let margin = 2
+      if (data.getUint32(off + QUAD.kind, true) === QUAD_KIND.rect) {
+        const blur = finiteNonNeg(decodeHalf(data.getUint16(off + QUAD.shadow, true)))
+        const sa = finiteNonNeg(decodeHalf(data.getUint16(off + QUAD.shadow + 6, true)))
+        const dy = decodeHalf(data.getUint16(off + QUAD.shadow + 2, true))
+        if (blur > 0.01 && sa > 0.001) {
+          margin += blur * 2 + (Number.isFinite(dy) ? Math.abs(dy) : 0)
+        }
+      }
+      if (hits(band, box[0], box[1], box[2], box[3], margin)) {
+        return true
+      }
+    }
+  }
+
+  const strokes = validCount(frame.strokes, frame.strokeCount, STRIDE.stroke)
+  if (strokes) {
+    const data = new DataView(frame.strokes.buffer, frame.strokes.byteOffset, strokes * STRIDE.stroke)
+    for (let i = 0; i < strokes; i++) {
+      const off = i * STRIDE.stroke
+      const flags = readStrokeCaps(data, off, fbClipCount)
+      if (flags < 0 || ((flags & QUAD_OVERLAY) !== 0) !== wantOverlay) {
+        continue
+      }
+      const band = flagBand(flags)
+      if (band <= minRunBand) {
+        continue
+      }
+      const kind = data.getUint32(off + STROKE.meta + 12, true)
+      const x0 = data.getFloat32(off + STROKE.ctrl, true)
+      const y0 = data.getFloat32(off + STROKE.ctrl + 4, true)
+      const cx = data.getFloat32(off + STROKE.ctrl + 8, true)
+      const cy = data.getFloat32(off + STROKE.ctrl + 12, true)
+      const x1 = data.getFloat32(off + STROKE.endW, true)
+      const y1 = data.getFloat32(off + STROKE.endW + 4, true)
+      const hw = data.getFloat32(off + STROKE.endW + 8, true)
+      if (!(hw > 0) || !Number.isFinite(x0 + y0 + x1 + y1 + cx + cy + hw)) {
+        continue
+      }
+      const clipIx = data.getUint32(off + STROKE.meta, true)
+      const clip = clipIx === NO_CLIP ? null : readClipSlot(frame.clips, fbClipCount, clipIx).rect
+      if (kind === STROKE_KIND.arc) {
+        if (!(x1 >= 0)) {
+          continue
+        }
+        const r = x1 + hw
+        const box = clipped(x0 - r, y0 - r, x0 + r, y0 + r, clip)
+        if (box && hits(band, box[0], box[1], box[2], box[3], 2)) {
+          return true
+        }
+      } else {
+        const bx0 = Math.min(x0, cx, x1) - hw
+        const by0 = Math.min(y0, cy, y1) - hw
+        const bx1 = Math.max(x0, cx, x1) + hw
+        const by1 = Math.max(y0, cy, y1) + hw
+        const box = clipped(bx0, by0, bx1, by1, clip)
+        if (box && hits(band, box[0], box[1], box[2], box[3], 2)) {
+          return true
+        }
+      }
+    }
+  }
+
+  const tris = validCount(frame.tris, frame.triCount, STRIDE.tri)
+  if (tris) {
+    const data = new DataView(frame.tris.buffer, frame.tris.byteOffset, tris * STRIDE.tri)
+    for (let i = 0; i < tris; i++) {
+      const off = i * STRIDE.tri
+      const flags = readTriFlags(data, off, fbClipCount)
+      if (flags < 0 || ((flags & QUAD_OVERLAY) !== 0) !== wantOverlay) {
+        continue
+      }
+      const band = flagBand(flags)
+      if (band <= minRunBand) {
+        continue
+      }
+      const x0 = data.getFloat32(off, true)
+      const y0 = data.getFloat32(off + 4, true)
+      const x1 = data.getFloat32(off + 8, true)
+      const y1 = data.getFloat32(off + 12, true)
+      const x2 = data.getFloat32(off + 16, true)
+      const y2 = data.getFloat32(off + 20, true)
+      if (!Number.isFinite(x0 + y0 + x1 + y1 + x2 + y2)) {
+        continue
+      }
+      const clipIx = data.getUint32(off + TRI_META, true)
+      const clip = clipIx === NO_CLIP ? null : readClipSlot(frame.clips, fbClipCount, clipIx).rect
+      const box = clipped(Math.min(x0, x1, x2), Math.min(y0, y1, y2), Math.max(x0, x1, x2), Math.max(y0, y1, y2), clip)
+      if (box && hits(band, box[0], box[1], box[2], box[3], 2)) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
 function crossesLayer(baseRuns, shapeCount) {
   return !!(baseRuns && shapeCount > 0 && baseRuns.count > 0)
 }
@@ -1033,10 +1216,10 @@ export async function renderer(back, fail, overlay = null) {
           passApi.submitLayers(compositeBands(canvas, view, inkCtx, layer, runsInfo, runBuckets, canvas === back ? gpu : overlayGpu), [])
         }
         const baseRuns = baseInk ? scanRuns(frame.runs, false) : null
-        const baseInterleave = needsInterleave(baseShapes, baseBandMax, baseRuns)
+        const baseInterleave = shapesCrossRuns(frame, baseRuns, false)
         if (overlayGpu) {
           const ovRuns = overlayInk ? scanRuns(frame.runs, true) : null
-          const ovInterleave = needsInterleave(ovShapes, ovBandMax, ovRuns)
+          const ovInterleave = shapesCrossRuns(frame, ovRuns, true)
           const doBase = showShapes && showLabels && baseInterleave
           const doOv = showShapes && showLabels && ovInterleave
           if (!doBase && !doOv) {
@@ -1080,7 +1263,7 @@ export async function renderer(back, fail, overlay = null) {
         }
         const baseView = gpu.getCurrentTexture().createView({ format: target })
         const ovRuns = baseInk ? scanRuns(frame.runs, true) : null
-        const ovInterleave = needsInterleave(ovShapes, ovBandMax, ovRuns)
+        const ovInterleave = shapesCrossRuns(frame, ovRuns, true)
         const crossLayer = crossesLayer(baseRuns, ovShapes)
         if (showShapes && showLabels && baseInk && (baseInterleave || ovInterleave || crossLayer)) {
           const baseRunBuckets = bucketRunsByBand(frame.runs, false, baseRuns)

@@ -44,15 +44,16 @@ function handle(what) {
   }
   pick(slot, me); if (b === 'text') layers()
 }
+let stage = { l: 0, t: 0, w: innerWidth, h: innerHeight }
 function pump() { pending = false; const t = ask(), i = t.indexOf('|'); live = t.slice(0, i) === 'true'; box.classList.toggle('live', live); const j = t.indexOf('|', i + 1); if (j > 0) { const seq = t.slice(i + 1, j); if (seq !== last) { last = seq; handle(t.slice(j + 1)) } } }
 globalThis.placeSurfaces = list => {
   const seen = new Set()
   for (const s of list) {
-    if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) ${x - l - z / 2}px ${y - t - z / 2}px/${z}px ${z}px;border-radius:24px`; continue }
+    if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; stage = { l, t, w, h }; dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) ${x - l - z / 2}px ${y - t - z / 2}px/${z}px ${z}px;border-radius:24px`; continue }
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
       const w = document.createElement('div'), f = document.createElement('iframe'); w.className = 'page'; f.title = 'Live page'; f.src = url(route); f.tabIndex = -1
-      f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150) }
+      f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f) }
       w.append(f); box.append(w); all.set(s.slotId, e = { w, f })
     }
     const [x, y, pw, ph] = s.rect, [cx, cy, cw, ch] = s.clip, l = Math.max(x, cx), t = Math.max(y, cy), r = Math.min(x + pw, cx + cw), b = Math.min(y + ph, cy + ch), z = pw / W[s.slotId]
@@ -66,5 +67,112 @@ globalThis.placeSurfaces = list => {
   for (const [k, e] of all) if (!seen.has(k)) e.w.style.visibility = 'hidden'
   if (!pending) { pending = true; queueMicrotask(pump) }
 }
-// Browsers send trackpad pinch as ctrl+wheel; the canvas zooms instead of the page.
-addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); e.stopImmediatePropagation(); say(['zoom', Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY * 0.01))), e.clientX, e.clientY].join('\t')) }, { passive: false, capture: true })
+function overDock(x, y) {
+  const cs = globalThis.lastF?.controls || []
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
+  for (const c of cs) {
+    if (c.role !== 7 || !c.rect) continue
+    const [cx, cy, cw, ch] = c.rect
+    if (cx < stage.l || cx + cw > stage.l + stage.w || cy < stage.t || cy + ch > stage.t + stage.h || cy < stage.t + stage.h - 100) continue
+    l = Math.min(l, cx); t = Math.min(t, cy); r = Math.max(r, cx + cw); b = Math.max(b, cy + ch)
+  }
+  return l < r && x >= l - 6 && x <= r + 6 && y >= t - 6 && y <= b + 6
+}
+const zoomable = (x, y) => x >= stage.l && x <= stage.l + stage.w && y >= stage.t && y <= stage.t + stage.h && !overDock(x, y)
+const wheelFactor = e => Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY * 0.01)))
+function zoomAt(by, x, y) { if (zoomable(x, y)) { say(['zoom', by, x, y].join('\t')) } }
+function panBy(dx, dy) { if (dx || dy) { say(['pan', dx, dy].join('\t')) } }
+function onWheel(e) {
+  if (!e.ctrlKey && !e.metaKey) return
+  e.preventDefault(); e.stopImmediatePropagation()
+  zoomAt(wheelFactor(e), e.clientX, e.clientY)
+}
+let gestureLast = 1
+function gestureStart(e) { e.preventDefault(); e.stopImmediatePropagation(); gestureLast = 1 }
+function gestureChange(e, x, y) {
+  e.preventDefault(); e.stopImmediatePropagation()
+  const scale = e.scale ?? 1, by = gestureLast > 0 ? scale / gestureLast : 1
+  gestureLast = scale
+  if ((navigator.maxTouchPoints || 0) === 0 && by > 0) { zoomAt(by, x, y) }
+}
+function gestureEnd(e) { e.preventDefault(); e.stopImmediatePropagation() }
+const editable = t => !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true)
+function keyZoom(e) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return null
+  const code = e.code || ''
+  if (code === 'Equal' || code === 'NumpadAdd' || e.key === '+' || e.key === '=') return 1.25
+  if (code === 'Minus' || code === 'NumpadSubtract' || e.key === '-' || e.key === '_') return 0.8
+  if (code === 'Digit0' || code === 'Numpad0' || e.key === '0') return 'fit'
+  return null
+}
+function onKey(e) {
+  const action = keyZoom(e)
+  if (!action) return
+  e.preventDefault(); e.stopImmediatePropagation()
+  if (editable(e.target)) return
+  if (action === 'fit') { say('fit'); return }
+  const x = stage.l + stage.w / 2, y = stage.t + stage.h / 2
+  say(['zoom', action, x, y].join('\t'))
+}
+function topOf(f, x, y) {
+  const r = f.getBoundingClientRect(), win = f.contentWindow
+  return [r.left + x * (r.width / ((win && win.innerWidth) || 1)), r.top + y * (r.height / ((win && win.innerHeight) || 1))]
+}
+function pinchOn(doc, map) {
+  const down = new Map()
+  const pair = () => { const [a, b] = [...down.values()]; return b ? [a, b] : null }
+  const span = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)
+  const mid = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  let prev = null
+  const down$ = e => {
+    if (e.pointerType !== 'touch') return
+    down.set(e.pointerId, map(e))
+    if (down.size === 2) prev = pair()
+  }
+  const move$ = e => {
+    if (!down.has(e.pointerId)) return
+    down.set(e.pointerId, map(e))
+    if (down.size !== 2 || !prev) return
+    const now = pair(), s0 = span(prev), s1 = span(now)
+    if (s0 <= 0) { prev = now; return }
+    const m0 = mid(prev), m1 = mid(now)
+    if (!zoomable(m1.x, m1.y)) { prev = now; return }
+    panBy(m1.x - m0.x, m1.y - m0.y)
+    if (s1 > 0 && s1 !== s0) { zoomAt(s1 / s0, m1.x, m1.y) }
+    prev = now
+    if (down.size === 2) { e.preventDefault() }
+  }
+  const up$ = e => { if (down.delete(e.pointerId)) { prev = down.size === 2 ? pair() : null } }
+  doc.addEventListener('pointerdown', e => { down$(e); if (e.pointerType === 'touch' && down.size === 2) { e.preventDefault() } }, { capture: true })
+  doc.addEventListener('pointermove', move$, { capture: true })
+  doc.addEventListener('pointerup', up$, { capture: true })
+  doc.addEventListener('pointercancel', up$, { capture: true })
+}
+const wired = new WeakSet()
+function wireFrame(f) {
+  const doc = f.contentDocument, win = f.contentWindow
+  if (!doc || !win || wired.has(doc)) return
+  wired.add(doc)
+  if (doc.documentElement) { doc.documentElement.style.touchAction = 'none' }
+  if (doc.body) { doc.body.style.touchAction = 'none' }
+  doc.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey) return
+    e.preventDefault(); e.stopImmediatePropagation()
+    const [x, y] = topOf(f, e.clientX, e.clientY)
+    zoomAt(wheelFactor(e), x, y)
+  }, { capture: true, passive: false })
+  doc.addEventListener('gesturestart', gestureStart, { capture: true, passive: false })
+  doc.addEventListener('gesturechange', e => {
+    const [x, y] = topOf(f, e.clientX ?? 0, e.clientY ?? 0)
+    gestureChange(e, x, y)
+  }, { capture: true, passive: false })
+  doc.addEventListener('gestureend', gestureEnd, { capture: true, passive: false })
+  doc.addEventListener('keydown', onKey, { capture: true })
+  pinchOn(doc, e => { const [x, y] = topOf(f, e.clientX, e.clientY); return { x, y } })
+}
+addEventListener('wheel', onWheel, { passive: false, capture: true })
+addEventListener('gesturestart', gestureStart, { capture: true, passive: false })
+addEventListener('gesturechange', e => gestureChange(e, e.clientX ?? 0, e.clientY ?? 0), { capture: true, passive: false })
+addEventListener('gestureend', gestureEnd, { capture: true, passive: false })
+addEventListener('keydown', onKey, { capture: true })
+pinchOn(document, e => ({ x: e.clientX, y: e.clientY }))
