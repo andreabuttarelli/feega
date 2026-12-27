@@ -22,6 +22,45 @@ const ST_BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 
     key: str = "", group: u64 = 0, label: str = "", kind: u64 = 0
     raw: str = "", shown: str = "", choices: str = "", labels: str = ""
 }
+@derive(Eq, std.Json) pub struct SettingsDef { slug: str = "", name: str = "", role: str = "", provider: str = "", instructions: str = "" }
+@derive(Eq, std.Json) pub struct SettingsProvider { id: str = "", label: str = "", installed: bool = false, install: str = "" }
+@derive(Eq, std.Json) pub struct SettingsMemPending { id: str = "", scope: str = "", line: str = "", taint: str = "" }
+@derive(Eq, std.Json) pub struct SettingsMemRecent { id: str = "", by: str = "", at: str = "", status: str = "", line: str = "" }
+@derive(Eq, std.Json) pub struct SettingsTool { kind: str = "", name: str = "", where: str = "", how: str = "" }
+@derive(Eq, std.Json) pub struct SettingsApp { slug: str = "", name: str = "", desc: str = "", category: str = "", recommended: bool = false, connected: bool = false }
+@derive(Eq, std.Json) pub struct SettingsPlugin {
+    id: str = "", name: str = "", version: str = "", kind: str = "", enabled: bool = false, removable: bool = false
+    labels: str = "", badges: str = "", summary: str = "", credit: str = "", description: str = "", words: str = ""
+}
+@derive(Eq, std.Json) pub struct SettingsRoutineProblem { id: str = "", problem: str = "" }
+@derive(Eq, std.Json) pub struct SettingsRoutineRun { at: str = "", when: str = "", what: str = "" }
+@derive(Eq, std.Json) pub struct SettingsRoutine {
+    id: str = "", name: str = "", enabled: bool = false, trigger: str = "", agent: str = "", scope: str = ""
+    next: str = "", runs_today: u64 = 0, cap: u64 = 0, hook_url: str = "", hook_secret: str = ""
+    needs_host: bool = false, running: bool = false, history: Vec<SettingsRoutineRun> = [], expanded: bool = false
+}
+@derive(Eq, std.Json) pub struct SettingsSnapshot { id: str = "", at: str = "", reason: str = "", files: u64 = 0, place: str = "" }
+
+@derive(Eq, std.Json) priv struct SettingsAskOne { kind: str }
+@derive(Eq, std.Json) priv struct SettingsAskKindId { kind: str, id: str }
+@derive(Eq, std.Json) priv struct SettingsAskSlug { kind: str, slug: str }
+@derive(Eq, std.Json) priv struct SettingsAskMemSave { kind: str, slug: str, scope: str, text: str, base: str }
+@derive(Eq, std.Json) priv struct SettingsAskMemDecide { kind: str, slug: str, id: str, approve: bool }
+@derive(Eq, std.Json) priv struct SettingsAskSetBool { kind: str, key: str, value: bool }
+@derive(Eq, std.Json) priv struct SettingsAskSetVal { kind: str, key: str, value: str }
+@derive(Eq, std.Json) priv struct SettingsAgentBody { slug: str, name: str, role: str, provider: str, instructions: str }
+@derive(Eq, std.Json) priv struct SettingsAskAgentSave { kind: str, agent: SettingsAgentBody }
+@derive(Eq, std.Json) priv struct SettingsFilter { search: str, category: str }
+@derive(Eq, std.Json) priv struct SettingsAskAppsList { kind: str, filter: SettingsFilter }
+@derive(Eq, std.Json) priv struct SettingsAskApp { kind: str, toolkit: str }
+@derive(Eq, std.Json) priv struct SettingsAskAppOff { kind: str, toolkit: str, filter: SettingsFilter }
+@derive(Eq, std.Json) priv struct SettingsAskPluginOn { kind: str, id: str, enabled: bool }
+@derive(Eq, std.Json) priv struct SettingsAskSource { kind: str, source: str }
+@derive(Eq, std.Json) priv struct SettingsAskRoutineOn { kind: str, id: str, enabled: bool }
+@derive(Eq, std.Json) priv struct SettingsAskExternal { kind: str, url: str }
+@derive(Eq, std.Json) priv struct SettingsAskCopy { kind: str, text: str }
+@derive(Eq, std.Json) priv struct SettingsAskAgentOpen { kind: str, slug: str, provider: str }
+@derive(Eq, std.Json) priv struct SettingsAskEmail { kind: str, email: Option<str> }
 
 @derive(Eq) pub enum StartMsg {
     Idle, Open, CloseStart, ToggleMenu, Home, NewProject, OpenProject, OpenFolder, Projects, FirstRun, MenuClose
@@ -31,6 +70,12 @@ const ST_BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 
     ProfileRole(str), ProfileSetting(str), ProfileTeam(str), ProfileFound(str), ProfileDone, ProfileSkip, ProfileBack, ProfileStart(u64)
     Goal(str), Wish(str), WelcomeNext, WelcomeBack, WelcomeNotNow, WelcomeOrigin(u64), WelcomeGo
     Support(u64), NoticeClose(u64), NoticeEmail(str), NoticeSend, SignIn, SignOut
+    SettingsClose, SettingsPanel(u64), SettingsMemTab(u64), SettingsMemLine(u64, str), SettingsMemSave, SettingsMemDecide(str, bool)
+    SettingsAppsSearch(str), SettingsAppsCategory(str), SettingsAppsToggle(str, bool)
+    SettingsPlugQuery(str), SettingsPlugOpen(str), SettingsPlugEnable(str, bool), SettingsPlugRemove(str), SettingsPlugSource(str), SettingsPlugInstall, SettingsPlugBack
+    SettingsRoutineToggle(str, bool), SettingsRoutineRun(str), SettingsRoutineHistory(str), SettingsCopy(str)
+    SettingsAgentPick(str), SettingsAgentName(str), SettingsAgentRole(str), SettingsAgentInstructions(str), SettingsAgentProvider(str), SettingsAgentProviderOpen, SettingsChatDetail(str), SettingsAgentDelete, SettingsChatDetailFrom(u64)
+    SettingsBackupList, SettingsBackupRestore(str), SettingsBackupDismiss, SettingsSignIn, SettingsLink(str)
 }
 
 @derive(Eq, std.Json) pub struct Start {
@@ -112,7 +157,83 @@ const ST_BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 
     settings_framework: str = ""
     settings_styling: str = ""
     settings: Vec<SetRow> = []
+    settings_panel: u64 = 0
+    settings_over: bool = false
+    settings_linked: bool = false
+    settings_defs: Vec<SettingsDef> = []
+    settings_providers: Vec<SettingsProvider> = []
+    settings_mem_slug: str = ""
+    settings_mem_name: str = ""
+    settings_mem_tab: u64 = 0
+    settings_mem_agent_file: str = ""
+    settings_mem_agent_version: str = ""
+    settings_mem_agent_text: str = ""
+    settings_mem_shared_file: str = ""
+    settings_mem_shared_version: str = ""
+    settings_mem_shared_text: str = ""
+    settings_mem_heard: bool = false
+    settings_mem_notice: str = ""
+    settings_mem_lines: Vec<str> = []
+    settings_mem_pending: Vec<SettingsMemPending> = []
+    settings_mem_recent: Vec<SettingsMemRecent> = []
+    settings_tools_agent: str = ""
+    settings_tools_heard: bool = false
+    settings_tools_skills_line: str = ""
+    settings_tools_mcp_line: str = ""
+    settings_tools_mcp_note: str = ""
+    settings_tools: Vec<SettingsTool> = []
+    settings_apps_heard: bool = false
+    settings_apps_step: str = ""
+    settings_apps_team: str = ""
+    settings_apps_can: bool = false
+    settings_apps_error: str = ""
+    settings_apps_search: str = ""
+    settings_apps_category: str = "all"
+    settings_apps: Vec<SettingsApp> = []
+    settings_plugins_heard: bool = false
+    settings_plugins_can_install: bool = false
+    settings_plugins_problems: Vec<str> = []
+    settings_plugins: Vec<SettingsPlugin> = []
+    settings_plug_query: str = ""
+    settings_plug_open: str = ""
+    settings_plug_source: str = ""
+    settings_routines_heard: bool = false
+    settings_routines_note: str = ""
+    settings_routines_problems: Vec<SettingsRoutineProblem> = []
+    settings_routines: Vec<SettingsRoutine> = []
+    settings_agent_slug: str = ""
+    settings_agent_name: str = ""
+    settings_agent_role: str = ""
+    settings_agent_provider: str = ""
+    settings_agent_instructions: str = ""
+    settings_agent_prov_open: bool = false
+    settings_backups_heard: bool = false
+    settings_backups_unsafe: bool = false
+    settings_backups: Vec<SettingsSnapshot> = []
 }
+
+const SETTINGS_PANEL_MEMORY: u64 = 1
+const SETTINGS_PANEL_APPS: u64 = 2
+const SETTINGS_PANEL_PLUGINS: u64 = 3
+const SETTINGS_PANEL_ROUTINES: u64 = 4
+const SETTINGS_PANEL_AGENT: u64 = 5
+const SETTINGS_PANEL_BACKUPS: u64 = 6
+const SETTINGS_SLOT_MEMORY: u32 = 20u32
+const SETTINGS_SLOT_APPS: u32 = 21u32
+const SETTINGS_SLOT_PLUGINS: u32 = 22u32
+const SETTINGS_SLOT_AGENT: u32 = 23u32
+const SETTINGS_SLOT_BACKUPS: u32 = 24u32
+const SETTINGS_SLOT_ROUTINES: u32 = 25u32
+const SETTINGS_MEM_W: f32 = 440.0
+const SETTINGS_MEM_H: f32 = 228.0
+const SETTINGS_APPS_W: f32 = 720.0
+const SETTINGS_APPS_H: f32 = 192.0
+const SETTINGS_PLUG_W: f32 = 880.0
+const SETTINGS_PLUG_H: f32 = 656.0
+const SETTINGS_AG_W: f32 = 520.0
+const SETTINGS_AG_H: f32 = 640.0
+const SETTINGS_BK_W: f32 = 520.0
+const SETTINGS_BK_H: f32 = 300.0
 
 const ST_SHORTCUT_NAMES: [str; 8] = ["Switch project", "Hide the side rail", "Settings", "Undo", "Redo", "Close the tab", "Reopen the tab", "Hide the right bar"]
 const ST_SHORTCUT_KEYS: [str; 8] = ["⇧⌘O", "⌘.", "⌘,", "⌘Z", "⇧⌘Z", "⌘W", "⇧⌘T", "⌘\\"]
@@ -176,9 +297,217 @@ fn st_fit(t: str, max: f32) -> str {
     "${best}…"
 }
 
+fn settings_fit_two(t: str, size: f32) -> str {
+    let max = 290.0
+    if st_w(t, size) <= max { return t.clone() }
+    let limit = max - 10.0
+    let best = ""
+    let i = 0u64
+    while i < t.len() {
+        let end = i + 1u64
+        while end < t.len() && (t.byte(end) & 0xC0u8) == 0x80u8 { end += 1u64 }
+        let part = t[0..end].clone()
+        if st_w(part, size) > limit { break }
+        best = part
+        i = end
+    }
+    "${best}…"
+}
+
 fn st_part(t: str, ix: u64, sep: str) -> str {
     let parts = st_split(t, sep)
     if ix < parts.len() { parts[ix].clone() } else { "" }
+}
+
+fn settings_unesc(t: str) -> str {
+    t.replace("\\n", "\n")
+}
+
+fn settings_lines_of(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in std.text.split(text, "\n") { out.push(part.clone()) }
+    if out.len() == 0u64 { out.push("".clone()) }
+    out
+}
+
+fn settings_join_lines(lines: Vec<str>) -> str {
+    let last = lines.len()
+    while last > 0u64 && lines[last - 1u64].trim().len() == 0u64 { last -= 1u64 }
+    let out = ""
+    for i in 0..last {
+        if i > 0u64 { out = "${out}\n" }
+        out = "${out}${lines[i].clone()}"
+    }
+    out
+}
+
+fn settings_primary(a: Start) -> SettingsDef {
+    for d in a.settings_defs { if d.slug == "designer" { return d.clone() } }
+    if a.settings_defs.len() > 0u64 { return a.settings_defs[0u64].clone() }
+    SettingsDef { slug: "designer".clone(), name: "Feego".clone(), role: "CTO".clone(), provider: "claude".clone(), instructions: "" }
+}
+
+fn settings_def_of(a: Start, slug: str) -> SettingsDef {
+    for d in a.settings_defs { if d.slug == slug { return d.clone() } }
+    SettingsDef {}
+}
+
+fn settings_set_raw(a: Start, key: str, fallback: str) -> str {
+    for r in a.settings { if r.key == key { return r.raw.clone() } }
+    fallback.clone()
+}
+
+fn settings_lines_load(mut a: Start) {
+    let text = if a.settings_mem_tab == 1u64 { a.settings_mem_shared_text.clone() } else { a.settings_mem_agent_text.clone() }
+    a.settings_mem_lines = settings_lines_of(text)
+}
+
+fn settings_mem_reset(mut a: Start, slug: str, name: str) {
+    a.settings_mem_slug = slug.clone()
+    a.settings_mem_name = name.clone()
+    a.settings_mem_tab = 0u64
+    a.settings_mem_heard = false
+    a.settings_mem_notice = ""
+    a.settings_mem_pending = []
+    a.settings_mem_recent = []
+    a.settings_mem_agent_text = ""
+    a.settings_mem_shared_text = ""
+    a.settings_mem_lines = ["".clone()]
+}
+
+fn settings_open_editor(mut a: Start) {
+    a.open = true
+    a.view = 0u64
+    a.settings_over = true
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    a.projects_open = false
+}
+
+fn settings_prep_memory(mut a: Start, slug: str, name: str) {
+    let d = if slug.len() > 0u64 { SettingsDef { slug: slug.clone(), name: name.clone(), role: "", provider: "", instructions: "" } } else { settings_primary(a) }
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    a.settings_panel = SETTINGS_PANEL_MEMORY
+    settings_mem_reset(mut a, d.slug.clone(), d.name.clone())
+}
+
+fn settings_open_memory(mut a: Start) -> str {
+    settings_prep_memory(mut a, "", "")
+    let d = settings_primary(a)
+    std.json.encode(SettingsAskSlug { kind: "memory-ask", slug: d.slug.clone() })
+}
+
+fn settings_prep_agent(mut a: Start, slug: str) {
+    let d = if slug.len() > 0u64 { settings_def_of(a, slug) } else { SettingsDef {} }
+    if d.slug.len() == 0u64 { d = settings_primary(a) }
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    a.settings_panel = SETTINGS_PANEL_AGENT
+    a.settings_agent_slug = d.slug.clone()
+    a.settings_agent_name = d.name.clone()
+    a.settings_agent_role = d.role.clone()
+    a.settings_agent_provider = d.provider.clone()
+    a.settings_agent_instructions = d.instructions.clone()
+    a.settings_agent_prov_open = false
+    a.settings_tools_agent = d.provider.clone()
+    a.settings_tools_heard = false
+    a.settings_tools = []
+    a.settings_tools_skills_line = "loading tools"
+    a.settings_tools_mcp_line = "loading tools"
+    a.settings_tools_mcp_note = ""
+    settings_mem_reset(mut a, d.slug.clone(), d.name.clone())
+}
+
+fn settings_open_agent(mut a: Start, slug: str) -> str {
+    settings_prep_agent(mut a, slug)
+    std.json.encode(SettingsAskAgentOpen { kind: "settings-agent-open", slug: a.settings_agent_slug.clone(), provider: a.settings_agent_provider.clone() })
+}
+
+fn settings_prep_apps(mut a: Start) {
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    a.settings_panel = SETTINGS_PANEL_APPS
+    a.settings_apps_heard = false
+    a.settings_apps = []
+    a.settings_apps_step = ""
+    a.settings_apps_error = ""
+    a.settings_apps_search = ""
+    a.settings_apps_category = "all"
+}
+
+fn settings_prep_plugins(mut a: Start) {
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    a.settings_panel = SETTINGS_PANEL_PLUGINS
+    a.settings_plug_query = ""
+    a.settings_plug_open = ""
+    a.settings_plug_source = ""
+}
+
+fn settings_prep_routines(mut a: Start) {
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    a.settings_panel = SETTINGS_PANEL_ROUTINES
+    a.settings_routines_heard = false
+    a.settings_routines = []
+    a.settings_routines_problems = []
+    a.settings_routines_note = ""
+}
+
+fn settings_prep_backups(mut a: Start) {
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    a.settings_panel = SETTINGS_PANEL_BACKUPS
+    a.settings_backups_heard = false
+    a.settings_backups = []
+}
+
+fn settings_close_panel(mut a: Start) {
+    a.settings_panel = 0u64
+    a.settings_plug_open = ""
+    a.settings_plug_source = ""
+    a.settings_agent_prov_open = false
+    if a.settings_over { a.close() }
+}
+
+fn settings_close_menu(mut a: Start) {
+    if a.settings_panel > 0u64 {
+        settings_close_panel(mut a)
+        return
+    }
+    a.menu = false
+    a.menu_page = 0u64
+    a.menu_edit = 0u64
+    a.menu_draft = ""
+    if a.settings_over { a.close() }
+}
+
+fn settings_issue_url(a: Start) -> str {
+    let body = "**What happened**%0A%0A%0A**Expected**%0A%0A%0A---%0AFeega ${a.settings_version.clone()} · framework: ${a.settings_framework.clone()} · styling: ${a.settings_styling.clone()}"
+    "https://github.com/andreabuttarelli/feega/issues/new?title=Feega%3A%20&body=${body}&labels=inspect"
+}
+
+fn settings_apps_ask(a: Start) -> str {
+    std.json.encode(SettingsAskAppsList { kind: "apps-list", filter: SettingsFilter { search: a.settings_apps_search.clone(), category: a.settings_apps_category.clone() } })
+}
+
+fn settings_agent_save(a: Start) -> str {
+    std.json.encode(SettingsAskAgentSave { kind: "agent-def-save", agent: SettingsAgentBody { slug: a.settings_agent_slug.clone(), name: a.settings_agent_name.clone(), role: a.settings_agent_role.clone(), provider: a.settings_agent_provider.clone(), instructions: a.settings_agent_instructions.clone() } })
 }
 
 fn Start.close(mut a: Start) {
@@ -187,6 +516,10 @@ fn Start.close(mut a: Start) {
     a.menu = false
     a.projects_open = false
     a.line = ""
+    a.settings_over = false
+    a.settings_panel = 0u64
+    a.settings_plug_open = ""
+    a.settings_agent_prov_open = false
 }
 
 fn Start.hear(mut a: Start, rows: Vec<str>) {
@@ -212,7 +545,7 @@ fn Start.hear(mut a: Start, rows: Vec<str>) {
                 a.projects_open = false
             }
         }
-        else if tag == "menu-close" { a.menu = false; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = "" }
+        else if tag == "menu-close" { settings_close_menu(mut a) }
         else if tag == "first" { a.open = true; a.view = 2; a.menu = false; a.first_step = 0; a.first_want = 0; a.line = "" }
         else if tag == "show-profile" {
             a.open = true; a.view = 2; a.menu = false; a.first_step = 4; a.line = ""
@@ -257,6 +590,136 @@ fn Start.hear(mut a: Start, rows: Vec<str>) {
         else if tag == "github" { a.github_link = st_f(f, 1); a.github_login = st_f(f, 2); a.github_url = st_f(f, 3) }
         else if tag == "star" { a.star_allowed = st_yes(st_f(f, 1)) }
         else if tag == "carry" { a.carry_consent = st_f(f, 1); a.carry_notice = st_f(f, 2) }
+        else if tag == "open-editor-menu" {
+            a.open = true; a.settings_over = true; a.menu = true; a.menu_page = 0u64; a.menu_edit = 0u64; a.menu_draft = ""; a.settings_panel = 0u64; a.projects_open = false
+        }
+        else if tag == "settings-open" {
+            let kind = st_f(f, 1)
+            settings_open_editor(mut a)
+            if kind == "memory" { settings_prep_memory(mut a, st_f(f, 2), st_f(f, 3)) }
+            else if kind == "agent" { settings_prep_agent(mut a, st_f(f, 2)) }
+            else if kind == "apps" { settings_prep_apps(mut a) }
+            else if kind == "plugins" { settings_prep_plugins(mut a) }
+            else if kind == "routines" { settings_prep_routines(mut a) }
+            else if kind == "backups" { settings_prep_backups(mut a) }
+        }
+        else if tag == "settings-link" { a.settings_linked = st_yes(st_f(f, 1)) }
+        else if tag == "settings-close" { settings_close_menu(mut a) }
+        else if tag == "sdefs" { a.settings_defs = [] }
+        else if tag == "sdef" {
+            a.settings_defs.push(SettingsDef { slug: st_f(f, 1), name: st_f(f, 2), role: st_f(f, 3), provider: st_f(f, 4), instructions: settings_unesc(st_f(f, 5)) })
+        }
+        else if tag == "sproviders" { a.settings_providers = [] }
+        else if tag == "sprovider" {
+            a.settings_providers.push(SettingsProvider { id: st_f(f, 1), label: st_f(f, 2), installed: st_yes(st_f(f, 3)), install: st_f(f, 4) })
+        }
+        else if tag == "smem" {
+            let slug = st_f(f, 1)
+            if slug == a.settings_mem_slug {
+                a.settings_mem_heard = true
+                a.settings_mem_agent_file = st_f(f, 2)
+                a.settings_mem_agent_version = st_f(f, 3)
+                a.settings_mem_shared_file = st_f(f, 4)
+                a.settings_mem_shared_version = st_f(f, 5)
+                a.settings_mem_notice = st_f(f, 6)
+                a.settings_mem_pending = []
+                a.settings_mem_recent = []
+                a.settings_mem_agent_text = ""
+                a.settings_mem_shared_text = ""
+                settings_lines_load(mut a)
+            }
+        }
+        else if tag == "smem-agent" {
+            let slug = st_f(f, 1)
+            if slug == a.settings_mem_slug {
+                a.settings_mem_agent_text = settings_unesc(st_f(f, 2))
+                if a.settings_mem_tab == 0u64 { settings_lines_load(mut a) }
+            }
+        }
+        else if tag == "smem-shared" {
+            let slug = st_f(f, 1)
+            if slug == a.settings_mem_slug {
+                a.settings_mem_shared_text = settings_unesc(st_f(f, 2))
+                if a.settings_mem_tab == 1u64 { settings_lines_load(mut a) }
+            }
+        }
+        else if tag == "smem-pending" {
+            if st_f(f, 1) == a.settings_mem_slug {
+                a.settings_mem_pending.push(SettingsMemPending { id: st_f(f, 2), scope: st_f(f, 3), line: st_f(f, 4), taint: st_f(f, 5) })
+            }
+        }
+        else if tag == "smem-recent" {
+            if st_f(f, 1) == a.settings_mem_slug {
+                a.settings_mem_recent.push(SettingsMemRecent { id: st_f(f, 2), by: st_f(f, 3), at: st_f(f, 4), status: st_f(f, 5), line: st_f(f, 6) })
+            }
+        }
+        else if tag == "stools" {
+            a.settings_tools = []
+            a.settings_tools_heard = true
+            a.settings_tools_agent = st_f(f, 1)
+            a.settings_tools_skills_line = st_f(f, 2)
+            a.settings_tools_mcp_line = st_f(f, 3)
+            a.settings_tools_mcp_note = st_f(f, 4)
+        }
+        else if tag == "stool" {
+            a.settings_tools.push(SettingsTool { kind: st_f(f, 1), name: st_f(f, 2), where: st_f(f, 3), how: st_f(f, 4) })
+        }
+        else if tag == "sapps-meta" {
+            a.settings_apps_heard = true
+            a.settings_apps = []
+            a.settings_apps_step = st_f(f, 1)
+            a.settings_apps_team = st_f(f, 2)
+            a.settings_apps_can = st_yes(st_f(f, 3))
+            a.settings_apps_error = st_f(f, 4)
+        }
+        else if tag == "sapp" {
+            a.settings_apps.push(SettingsApp { slug: st_f(f, 1), name: st_f(f, 2), desc: st_f(f, 3), category: st_f(f, 4), recommended: st_yes(st_f(f, 5)), connected: st_yes(st_f(f, 6)) })
+        }
+        else if tag == "splugins" {
+            a.settings_plugins_heard = true
+            a.settings_plugins = []
+            a.settings_plugins_problems = []
+            a.settings_plugins_can_install = st_yes(st_f(f, 1))
+        }
+        else if tag == "sproblem" { a.settings_plugins_problems.push(st_f(f, 1)) }
+        else if tag == "splugin" {
+            a.settings_plugins.push(SettingsPlugin {
+                id: st_f(f, 1), name: st_f(f, 2), version: st_f(f, 3), kind: st_f(f, 4), enabled: st_yes(st_f(f, 5)), removable: st_yes(st_f(f, 6))
+                labels: st_f(f, 7), badges: st_f(f, 8), summary: st_f(f, 9), credit: st_f(f, 10), description: st_f(f, 11), words: st_f(f, 12)
+            })
+        }
+        else if tag == "sroutines" {
+            a.settings_routines_heard = true
+            a.settings_routines = []
+            a.settings_routines_problems = []
+            a.settings_routines_note = st_f(f, 2)
+        }
+        else if tag == "sroutine-problem" {
+            a.settings_routines_problems.push(SettingsRoutineProblem { id: st_f(f, 1), problem: st_f(f, 2) })
+        }
+        else if tag == "sroutine" {
+            a.settings_routines.push(SettingsRoutine {
+                id: st_f(f, 1), name: st_f(f, 2), enabled: st_yes(st_f(f, 3)), trigger: st_f(f, 4), agent: st_f(f, 5), scope: st_f(f, 6)
+                next: st_f(f, 7), runs_today: st_n(st_f(f, 8)), cap: st_n(st_f(f, 9)), hook_url: st_f(f, 10), hook_secret: st_f(f, 11)
+                needs_host: st_yes(st_f(f, 12)), running: st_yes(st_f(f, 13))
+            })
+        }
+        else if tag == "srun" {
+            let rid = st_f(f, 1)
+            for i in 0..a.settings_routines.len() {
+                if a.settings_routines[i].id == rid {
+                    a.settings_routines[i].history.push(SettingsRoutineRun { at: st_f(f, 4), when: st_f(f, 2), what: st_f(f, 3) })
+                }
+            }
+        }
+        else if tag == "sbackups" {
+            a.settings_backups_heard = true
+            a.settings_backups = []
+            a.settings_backups_unsafe = st_yes(st_f(f, 1))
+        }
+        else if tag == "ssnapshot" {
+            a.settings_backups.push(SettingsSnapshot { id: st_f(f, 1), at: st_f(f, 2), reason: st_f(f, 3), files: st_n(st_f(f, 4)), place: st_f(f, 5) })
+        }
     }
 }
 
@@ -264,7 +727,7 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
     let out = ""
     match move m {
         .Idle => {}
-        .Open => { a.open = true; a.view = 0; a.menu = false; a.projects_open = false }
+        .Open => { a.open = true; a.view = 0; a.menu = false; a.projects_open = false; a.settings_over = false; a.settings_panel = 0u64 }
         .CloseStart => { a.close() }
         .ToggleMenu => { a.menu = !a.menu; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = ""; a.projects_open = false }
         .Home => { a.view = 0; a.menu = false; a.projects_open = false; a.line = "" }
@@ -273,22 +736,53 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
         .OpenFolder => { a.projects_open = false; a.line = "opening a folder needs the desktop host: not connected" }
         .Projects => { a.projects_open = !a.projects_open; a.line = "" }
         .FirstRun => { a.view = 2; a.menu = false; a.first_step = 0; a.first_want = 0; a.line = "" }
-        .MenuClose => { a.menu = false; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = "" }
+        .MenuClose => { settings_close_menu(mut a) }
         .MenuAct(i) => {
-            if i >= 100u64 && i < 104u64 { let url = ST_HELP_URLS[i - 100u64].clone(); out = "{\"kind\":\"external\",\"url\":\"${url}\"}"; a.menu = false }
-            else if i == 104u64 { a.line = "plugins are not connected here"; a.menu = false }
+            if i >= 100u64 && i < 104u64 {
+                let url = ST_HELP_URLS[i - 100u64].clone()
+                if i == 103u64 { url = settings_issue_url(a) }
+                out = std.json.encode(SettingsAskExternal { kind: "external", url })
+                a.menu = false
+            }
+            else if i == 104u64 {
+                a.menu = false
+                a.menu_page = 0u64
+                a.settings_panel = SETTINGS_PANEL_PLUGINS
+                a.settings_plug_query = ""
+                a.settings_plug_open = ""
+            }
             else if i == 200u64 { a.line = "cloud projects need sign in: not connected"; a.projects_open = false }
             else if i == 201u64 { a.line = "cloning a repository needs the desktop host: not connected"; a.projects_open = false }
             else if i == 0 { a.menu_page = 1; a.menu_edit = 0 }
-            else if i == 1 { out = "{\"kind\":\"external\",\"url\":\"https://oh.feega.app/app/settings/billing\"}"; a.menu = false }
-            else if i == 2 { a.line = "connecting an agent is in the chat area: not connected here"; a.menu = false }
+            else if i == 1 { out = std.json.encode(SettingsAskExternal { kind: "external", url: "https://oh.feega.app/app/settings/billing" }); a.menu = false }
+            else if i == 2 { out = settings_open_agent(mut a, "") }
             else if i == 3 { a.menu_page = 7 }
             else if i == 4 { a.menu_page = 6 }
-            else if i == 5 { a.line = "agent memory is not connected here"; a.menu = false }
-            else if i == 6 { a.line = "connectors are not connected here"; a.menu = false }
-            else if i == 7 { a.line = "routines are not connected here"; a.menu = false }
-            else if i == 8 { out = "{\"kind\":\"external\",\"url\":\"https://feega.app/changelog\"}"; a.menu = false }
-            else if i == 9 { out = "{\"kind\":\"external\",\"url\":\"https://docs.feega.app/integrations/inspect/\"}"; a.menu = false }
+            else if i == 5 { out = settings_open_memory(mut a) }
+            else if i == 6 {
+                a.menu = false
+                a.menu_page = 0u64
+                a.settings_panel = SETTINGS_PANEL_APPS
+                a.settings_apps_heard = false
+                a.settings_apps = []
+                a.settings_apps_step = ""
+                a.settings_apps_error = ""
+                a.settings_apps_search = ""
+                a.settings_apps_category = "all"
+                out = settings_apps_ask(a)
+            }
+            else if i == 7 {
+                a.menu = false
+                a.menu_page = 0u64
+                a.settings_panel = SETTINGS_PANEL_ROUTINES
+                a.settings_routines_heard = false
+                a.settings_routines = []
+                a.settings_routines_problems = []
+                a.settings_routines_note = ""
+                out = std.json.encode(SettingsAskOne { kind: "routines-list" })
+            }
+            else if i == 8 { out = std.json.encode(SettingsAskExternal { kind: "external", url: "https://feega.app/changelog" }); a.menu = false }
+            else if i == 9 { out = std.json.encode(SettingsAskExternal { kind: "external", url: "https://docs.feega.app/integrations/inspect/" }); a.menu = false }
             else if i == 10 { a.menu_page = 4 }
             else if i == 11 { a.menu_page = 5 }
         }
@@ -304,8 +798,9 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
             if !a.settings_heard { a.line = "settings are not connected"; a.menu = false }
             else if i < a.settings.len() {
                 let row = a.settings[i]
-                if row.kind == 0 { let next = if row.raw == "1" { "false" } else { "true" }; out = "{\"kind\":\"setting\",\"key\":\"${row.key}\",\"value\":${next}}" }
-                else if row.kind == 1 { a.menu_row = i; a.menu_choice = 0; a.menu_page = 3 }
+                if row.kind == 0 {
+                    out = std.json.encode(SettingsAskSetBool { kind: "setting", key: row.key.clone(), value: row.raw != "1" })
+                } else if row.kind == 1 { a.menu_row = i; a.menu_choice = 0; a.menu_page = 3 }
                 else { a.menu_row = i; a.menu_edit = 1; a.menu_draft = row.raw.clone() }
             }
         }
@@ -313,7 +808,7 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
         .MenuSubmit => {
             if a.menu_row < a.settings.len() {
                 let row = a.settings[a.menu_row]
-                out = "{\"kind\":\"setting\",\"key\":\"${row.key}\",\"value\":\"${a.menu_draft}\"}"
+                out = std.json.encode(SettingsAskSetVal { kind: "setting", key: row.key.clone(), value: a.menu_draft.clone() })
                 a.menu_edit = 0
             }
         }
@@ -321,7 +816,7 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
             if a.menu_row < a.settings.len() {
                 let row = a.settings[a.menu_row]
                 let value = st_part(row.choices, ix, "|")
-                out = "{\"kind\":\"setting\",\"key\":\"${row.key}\",\"value\":\"${value}\"}"
+                out = std.json.encode(SettingsAskSetVal { kind: "setting", key: row.key.clone(), value })
                 a.menu_page = 2
             }
         }
@@ -391,15 +886,120 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
         .Support(i) => {
             if i < 5u64 { let item = ST_SUPPORT_IDS[i].clone(); out = "{\"kind\":\"support\",\"item\":\"${item}\"}" }
         }
-        .NoticeClose(k) => { if k == 0 { a.notice_update_closed = true } else if k == 1 { a.notice_news_closed = true } else { a.notice_email_closed = true } }
+        .NoticeClose(k) => {
+            if k == 0 { a.notice_update_closed = true }
+            else if k == 1 { a.notice_news_closed = true }
+            else { a.notice_email_closed = true; out = std.json.encode(SettingsAskEmail { kind: "email-answer", email: .None }) }
+        }
         .NoticeEmail(t) => { a.email_draft = move t }
         .NoticeSend => {
             let e = a.email_draft.trim().clone()
-            if e.len() > 0 { out = "{\"kind\":\"email-answer\",\"email\":\"${e}\"}"; a.email_sent = true }
-            else { out = "{\"kind\":\"email-answer\",\"email\":null}" }
+            if e.len() > 0 { out = std.json.encode(SettingsAskEmail { kind: "email-answer", email: .Some(e) }); a.email_sent = true }
+            else { out = std.json.encode(SettingsAskEmail { kind: "email-answer", email: .None }) }
         }
         .SignIn => { a.line = "sign in is not connected in this build"; a.menu = false }
         .SignOut => { out = "{\"kind\":\"sign-out\"}"; a.menu = false }
+        .SettingsClose => { settings_close_menu(mut a) }
+        .SettingsPanel(i) => {
+            if i == 0u64 { settings_close_panel(mut a) }
+            else if i == SETTINGS_PANEL_MEMORY { out = settings_open_memory(mut a) }
+            else if i == SETTINGS_PANEL_APPS {
+                a.menu = false; a.menu_page = 0u64; a.menu_edit = 0u64; a.menu_draft = ""
+                a.settings_panel = SETTINGS_PANEL_APPS
+                a.settings_apps_heard = false; a.settings_apps = []; a.settings_apps_step = ""; a.settings_apps_error = ""
+                a.settings_apps_search = ""; a.settings_apps_category = "all"
+                out = settings_apps_ask(a)
+            }
+            else if i == SETTINGS_PANEL_PLUGINS {
+                a.menu = false; a.menu_page = 0u64; a.menu_edit = 0u64; a.menu_draft = ""
+                a.settings_panel = SETTINGS_PANEL_PLUGINS; a.settings_plug_query = ""; a.settings_plug_open = ""
+            }
+            else if i == SETTINGS_PANEL_ROUTINES {
+                a.menu = false; a.menu_page = 0u64; a.menu_edit = 0u64; a.menu_draft = ""
+                a.settings_panel = SETTINGS_PANEL_ROUTINES
+                a.settings_routines_heard = false; a.settings_routines = []; a.settings_routines_problems = []; a.settings_routines_note = ""
+                out = std.json.encode(SettingsAskOne { kind: "routines-list" })
+            }
+            else if i == SETTINGS_PANEL_AGENT { out = settings_open_agent(mut a, "") }
+            else if i == SETTINGS_PANEL_BACKUPS {
+                a.menu = false; a.menu_page = 0u64; a.menu_edit = 0u64; a.menu_draft = ""
+                a.settings_panel = SETTINGS_PANEL_BACKUPS; a.settings_backups_heard = false; a.settings_backups = []
+                out = std.json.encode(SettingsAskOne { kind: "settings-list" })
+            }
+        }
+        .SettingsMemTab(k) => { a.settings_mem_tab = k; settings_lines_load(mut a) }
+        .SettingsMemLine(i, t) => {
+            if i < a.settings_mem_lines.len() {
+                a.settings_mem_lines[i] = move t
+                if i + 1u64 == a.settings_mem_lines.len() && a.settings_mem_lines[i].trim().len() > 0u64 {
+                    a.settings_mem_lines.push("".clone())
+                }
+            }
+        }
+        .SettingsMemSave => {
+            let text = settings_join_lines(a.settings_mem_lines)
+            let scope = if a.settings_mem_tab == 1u64 { "shared".clone() } else { "agent".clone() }
+            let base = if a.settings_mem_tab == 1u64 { a.settings_mem_shared_version.clone() } else { a.settings_mem_agent_version.clone() }
+            let current = if a.settings_mem_tab == 1u64 { a.settings_mem_shared_text.clone() } else { a.settings_mem_agent_text.clone() }
+            if a.settings_mem_heard && text != current {
+                out = std.json.encode(SettingsAskMemSave { kind: "memory-save", slug: a.settings_mem_slug.clone(), scope, text, base })
+            }
+        }
+        .SettingsMemDecide(id, approve) => {
+            if a.settings_mem_slug.len() > 0u64 {
+                out = std.json.encode(SettingsAskMemDecide { kind: "memory-decide", slug: a.settings_mem_slug.clone(), id, approve })
+            }
+        }
+        .SettingsAppsSearch(t) => { a.settings_apps_search = move t; out = settings_apps_ask(a) }
+        .SettingsAppsCategory(c) => { a.settings_apps_category = move c; out = settings_apps_ask(a) }
+        .SettingsAppsToggle(slug, connected) => {
+            if a.settings_apps_can {
+                if connected {
+                    out = std.json.encode(SettingsAskAppOff { kind: "apps-disconnect", toolkit: slug, filter: SettingsFilter { search: a.settings_apps_search.clone(), category: a.settings_apps_category.clone() } })
+                } else {
+                    out = std.json.encode(SettingsAskApp { kind: "apps-connect", toolkit: slug })
+                }
+            }
+        }
+        .SettingsPlugQuery(t) => { a.settings_plug_query = move t }
+        .SettingsPlugOpen(id) => { a.settings_plug_open = move id }
+        .SettingsPlugBack => { a.settings_plug_open = "" }
+        .SettingsPlugEnable(id, enabled) => { out = std.json.encode(SettingsAskPluginOn { kind: "plugin-enable", id, enabled }) }
+        .SettingsPlugRemove(id) => { a.settings_plug_open = ""; out = std.json.encode(SettingsAskKindId { kind: "plugin-remove", id }) }
+        .SettingsPlugSource(t) => { a.settings_plug_source = move t }
+        .SettingsPlugInstall => {
+            let s = a.settings_plug_source.trim().clone()
+            if s.len() > 0u64 { out = std.json.encode(SettingsAskSource { kind: "plugin-install", source: s }); a.settings_plug_source = "" }
+        }
+        .SettingsRoutineToggle(id, enabled) => { out = std.json.encode(SettingsAskRoutineOn { kind: "routine-enable", id, enabled }) }
+        .SettingsRoutineRun(id) => { out = std.json.encode(SettingsAskKindId { kind: "routine-run", id }) }
+        .SettingsRoutineHistory(id) => {
+            for i in 0..a.settings_routines.len() {
+                if a.settings_routines[i].id == id { a.settings_routines[i].expanded = !a.settings_routines[i].expanded }
+            }
+        }
+        .SettingsCopy(t) => { out = std.json.encode(SettingsAskCopy { kind: "settings-copy", text: move t }) }
+        .SettingsAgentPick(slug) => { out = settings_open_agent(mut a, slug) }
+        .SettingsAgentName(t) => { a.settings_agent_name = move t; out = settings_agent_save(a) }
+        .SettingsAgentRole(t) => { a.settings_agent_role = move t; out = settings_agent_save(a) }
+        .SettingsAgentInstructions(t) => { a.settings_agent_instructions = move t; out = settings_agent_save(a) }
+        .SettingsAgentProvider(p) => { a.settings_agent_provider = move p; a.settings_agent_prov_open = false; out = settings_agent_save(a) }
+        .SettingsAgentProviderOpen => { a.settings_agent_prov_open = !a.settings_agent_prov_open }
+        .SettingsChatDetail(v) => { out = std.json.encode(SettingsAskSetVal { kind: "setting", key: "feegaInspect.chatDetail", value: move v }) }
+        .SettingsChatDetailFrom(ix) => {
+            let values: [str; 3] = ["conversation", "steps", "full"]
+            if ix < 3u64 { out = std.json.encode(SettingsAskSetVal { kind: "setting", key: "feegaInspect.chatDetail", value: values[ix].clone() }) }
+        }
+        .SettingsAgentDelete => {
+            let slug = a.settings_agent_slug.clone()
+            settings_close_panel(mut a)
+            if slug.len() > 0u64 { out = std.json.encode(SettingsAskSlug { kind: "agent-def-remove", slug }) }
+        }
+        .SettingsBackupList => { out = std.json.encode(SettingsAskOne { kind: "settings-list" }) }
+        .SettingsBackupRestore(id) => { out = std.json.encode(SettingsAskKindId { kind: "settings-restore", id }) }
+        .SettingsBackupDismiss => { out = std.json.encode(SettingsAskOne { kind: "settings-notice-dismiss" }) }
+        .SettingsSignIn => { out = std.json.encode(SettingsAskOne { kind: "sign-in" }) }
+        .SettingsLink(url) => { out = std.json.encode(SettingsAskExternal { kind: "external", url: move url }) }
     }
     out
 }
@@ -586,7 +1186,8 @@ fn st_menu_row(mut v: ui.View<Msg>, key: str, icon: u64, label: str, value: str,
     kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
         st_menu_icon(mut v, "i", icon, TEXT_2)
         let shown = if st_w(value, 13.0) > 112.0 { st_fit(value, 112.0) } else { value.clone() }
-        let used_v = if value.len() > 0 { st_w(shown, 13.0) + 10.0 } else { 0.0 }
+        let vw = st_w(shown, 13.0)
+        let used_v = if value.len() > 0 { if vw > 50.0 { vw * 1.07 } else { vw } + 10.0 } else { 0.0 }
         let used_c = if chevron { 26.0 } else { 0.0 }
         let avail = 230.0 - 26.0 - used_v - used_c
         kit.text(mut v, "n", st_fit(label, std.f32.max(0.0, avail)), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
@@ -598,7 +1199,8 @@ fn st_menu_row(mut v: ui.View<Msg>, key: str, icon: u64, label: str, value: str,
 fn st_menu_plain(mut v: ui.View<Msg>, key: str, label: str, value: str, chevron: bool, move msg: Msg) {
     kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
         let shown = if st_w(value, 13.0) > 112.0 { st_fit(value, 112.0) } else { value.clone() }
-        let used_v = if value.len() > 0 { st_w(shown, 13.0) + 10.0 } else { 0.0 }
+        let vw = st_w(shown, 13.0)
+        let used_v = if value.len() > 0 { if vw > 50.0 { vw * 1.07 } else { vw } + 10.0 } else { 0.0 }
         let used_c = if chevron { 26.0 } else { 0.0 }
         let avail = 230.0 - used_v - used_c
         kit.text(mut v, "n", st_fit(label, std.f32.max(0.0, avail)), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
@@ -619,6 +1221,14 @@ fn st_menu_head(mut v: ui.View<Msg>, title: str) {
 fn st_menu_settings(s: State, mut v: ui.View<Msg>) {
     let a = s.start
     st_menu_head(mut v, "settings")
+    if !a.settings_heard {
+        kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+            kit.row(mut v, "off", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 12.0, pr: 10.0 }) { mut v =>
+                kit.text(mut v, "t", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+            }
+        }
+        return
+    }
     kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
         kit.row(mut v, "ver", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: ROW_PAD, pr: ROW_PAD }) { mut v =>
             kit.text(mut v, "n", "version", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
@@ -694,7 +1304,7 @@ fn st_menu_feedback(mut v: ui.View<Msg>) {
 fn st_menu_plugins(mut v: ui.View<Msg>) {
     st_menu_head(mut v, "plugins")
     kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
-        st_menu_plain(mut v, "browse", "browse plugins", "not connected", false, st_m(StartMsg.MenuAct(104u64)))
+        st_menu_plain(mut v, "browse", "browse plugins", "", false, st_m(StartMsg.MenuAct(104u64)))
     }
 }
 
@@ -750,6 +1360,656 @@ fn st_menu(s: State, mut v: ui.View<Msg>) {
         }
     }
     v.on_click(st_m(StartMsg.MenuClose))
+}
+
+fn settings_backdrop(mut v: ui.View<Msg>, key: str) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.45) }, false, st_m(StartMsg.SettingsClose)) { _v => () }
+}
+
+fn settings_toggle(mut v: ui.View<Msg>, key: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(30.0), h: .Px(18.0), radius: 9.0, bg: if on { ACCENT_BLUE } else { kit.rgb(0x3A3A3A) }, pt: 2.0, pb: 2.0, pl: if on { 14.0 } else { 2.0 }, pr: if on { 2.0 } else { 14.0 } }, true, move msg) { mut v =>
+        kit.col(mut v, "k", kit.Style { w: .Px(14.0), h: .Px(14.0), radius: 7.0, bg: if on { kit.rgb(0xE8E8E8) } else { kit.rgb(0x8B877F) } }) { _v => }
+    }
+}
+
+fn settings_tab(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(24.0), radius: 6.0, bg: if on { PANEL } else { kit.NONE }, border: if on { kit.rgba(0xFFFFFF, 0.14) } else { kit.NONE }, border_w: if on { 1.0 } else { 0.0 }, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+fn settings_memory_ui(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.text(mut v, "cap", "Memory", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+    kit.row(mut v, "tabs", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 8.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0 }) { mut v =>
+        settings_tab(mut v, "tab0", if a.settings_mem_name.len() > 0 { a.settings_mem_name.clone() } else { "Agent".clone() }, a.settings_mem_tab == 0u64, st_m(StartMsg.SettingsMemTab(0)))
+        settings_tab(mut v, "tab1", "Project", a.settings_mem_tab == 1u64, st_m(StartMsg.SettingsMemTab(1)))
+    }
+    if a.settings_mem_notice.len() > 0 {
+        kit.text(mut v, "notice", a.settings_mem_notice, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2, bg: INPUT, radius: 8.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 })
+    }
+    if !a.settings_linked {
+        kit.text(mut v, "offline", "engine not connected", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, bg: INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 })
+        return
+    }
+    if a.settings_mem_heard {
+        for i in 0..a.settings_mem_lines.len() {
+            let is_last = i + 1u64 == a.settings_mem_lines.len()
+            let tall = if a.settings_mem_lines.len() == 1u64 { 96.0 } else if is_last { 30.0 } else { 26.0 }
+            let placeholder = if is_last && a.settings_mem_lines[i].len() == 0u64 { "One note per line, starting with a dash".clone() } else if a.settings_mem_tab == 1u64 { "Project memory".clone() } else { "${a.settings_mem_name.clone()} memory".clone() }
+            kit.field(mut v, "ml${i}", placeholder, a.settings_mem_lines[i].clone(), kit.Style { w: .Fill, h: .Px(tall), min_h: tall, size: 12.5, fg: TEXT_1, bg: INPUT, radius: 8.0, pl: 8.0, pr: 8.0, pt: if tall > 60.0 { 8.0 } else { 4.0 }, pb: if tall > 60.0 { 8.0 } else { 4.0 }, line: 17.0 }, { move t => st_m(StartMsg.SettingsMemLine(i, move t)) })
+            v.on_key(.Enter, ui.Mods {}, st_m(StartMsg.SettingsMemSave))
+        }
+    } else {
+        kit.row(mut v, "loading", kit.Style { w: .Fill, h: .Px(96.0), bg: INPUT, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, align: .Start, justify: .Start }) { mut v =>
+            kit.text(mut v, "t", "loading memory", kit.Style { size: 12.5, fg: TEXT_3 })
+        }
+    }
+    let file = if a.settings_mem_tab == 1u64 { a.settings_mem_shared_file.clone() } else { a.settings_mem_agent_file.clone() }
+    if file.len() > 0u64 { kit.text(mut v, "file", file, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 }) }
+    if a.settings_mem_pending.len() > 0u64 {
+        kit.text(mut v, "pendcap", "Waiting for you", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, pt: 4.0 })
+        for i in 0..a.settings_mem_pending.len() {
+            let row = a.settings_mem_pending[i].clone()
+            kit.col(mut v, "pend${i}", kit.Style { w: .Fill, bg: INPUT, radius: 8.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "line", row.line, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_1 })
+                kit.text(mut v, "meta", row.taint, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, pt: 4.0, align: .Center, justify: .End }) { mut v =>
+                    kit.button(mut v, "allow", "Allow", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 6.0, size: 12.0, bg: ACCENT_BLUE, fg: kit.rgb(0xFFFFFF) }, st_m(StartMsg.SettingsMemDecide(row.id.clone(), true)))
+                    kit.button(mut v, "deny", "Deny", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 6.0, size: 12.0, bg: kit.NONE, border: kit.rgba(0xFFFFFF, 0.14), border_w: 1.0, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.SettingsMemDecide(row.id.clone(), false)))
+                }
+            }
+        }
+    }
+    if a.settings_mem_recent.len() > 0u64 {
+        kit.text(mut v, "recentcap", "Recent changes", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, pt: 4.0 })
+        for i in 0..a.settings_mem_recent.len() {
+            let row = a.settings_mem_recent[i].clone()
+            let who = if row.by == "user" { "you".clone() } else { "agent".clone() }
+            let status = if row.status == "applied" { "".clone() } else { ", ${row.status.clone()}".clone() }
+            kit.col(mut v, "rec${i}", kit.Style { w: .Fill, bg: INPUT, radius: 8.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "line", row.line, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_1 })
+                kit.text(mut v, "meta", "${who}, ${row.at.clone()}${status}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            }
+        }
+    }
+}
+
+fn settings_mem_panel_height(a: Start) -> f32 {
+    let h = SETTINGS_MEM_H
+    if a.settings_mem_notice.len() > 0u64 { h += 23.0 }
+    if a.settings_mem_pending.len() > 0u64 { h += 29.0 + a.settings_mem_pending.len().to_f32() * 82.0 }
+    if a.settings_mem_recent.len() > 0u64 { h += 29.0 + a.settings_mem_recent.len().to_f32() * 52.0 }
+    h
+}
+
+fn settings_memory_panel(s: State, mut v: ui.View<Msg>) {
+    let vp = v.vp()
+    let h = settings_mem_panel_height(s.start)
+    let x = (vp.w - SETTINGS_MEM_W) / 2.0 - 52.0
+    let y = (vp.h - h) / 2.0 - 8.0
+    settings_backdrop(mut v, "settings_mem_scrim")
+    panel_box(mut v, "settings_mem_box", SETTINGS_SLOT_MEMORY, x, y, SETTINGS_MEM_W, h) { mut v =>
+        kit.col(mut v, "settings_mem_inner", kit.Style { w: .Fill, h: .Fill, bg: PANEL, border: kit.rgba(0xFFFFFF, 0.08), border_w: 1.0, radius: 12.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 8.0, clip: true }) { mut v =>
+            settings_memory_ui(s, mut v)
+        }
+    }
+}
+
+fn settings_app_cat(s: State, mut v: ui.View<Msg>, id: str, label: str) {
+    let on = s.start.settings_apps_category == id
+    let msg = st_m(StartMsg.SettingsAppsCategory(id.clone()))
+    kit.button(mut v, "cat${id}", label, kit.Style { h: .Px(26.0), radius: 13.0, pl: 12.0, pr: 12.0, size: 11.0, bg: if on { ACCENT_BLUE } else { kit.NONE }, fg: if on { kit.rgb(0xFFFFFF) } else { TEXT_2 }, border: if on { kit.NONE } else { kit.rgba(0xFFFFFF, 0.12) }, border_w: if on { 0.0 } else { 1.0 }, hover_bg: if on { ACCENT_BLUE } else { HOVER_BG } }, msg)
+}
+
+fn settings_app_row(s: State, mut v: ui.View<Msg>, ix: u64, app: SettingsApp) {
+    let can = s.start.settings_apps_can
+    let initial = if app.name.len() > 0u64 { std.text.ascii_upper_str(app.name[0..app.name.floor_char_boundary(1u64)].clone()) } else { "?".clone() }
+    kit.row(mut v, "app${ix}", kit.Style { w: .Fill, h: .Px(52.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 12.0, align: .Center, hover_bg: INPUT }) { mut v =>
+        kit.col(mut v, "ic", kit.Style { w: .Px(32.0), h: .Px(32.0), bg: INPUT, radius: 8.0, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "i", initial, kit.Style { size: 11.0, weight: .Semibold, fg: TEXT_2 })
+        }
+        kit.col(mut v, "tx", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "n", app.name, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+            kit.text(mut v, "d", app.desc, kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+        }
+        kit.button(mut v, "act", if app.connected { "Connected" } else { "Connect" }, kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 8.0, size: 12.0, fg: if app.connected { TEXT_2 } else { TEXT_1 }, bg: kit.NONE, border: kit.rgba(0xFFFFFF, 0.12), border_w: 1.0, opacity: if can { 1.0 } else { 0.5 }, hover_bg: if can { HOVER_BG } else { kit.NONE } }, st_m(StartMsg.SettingsAppsToggle(app.slug.clone(), app.connected)))
+    }
+}
+
+fn settings_app_grid(s: State, mut v: ui.View<Msg>, key: str, which: u64) {
+    let list: Vec<SettingsApp> = []
+    for app in s.start.settings_apps {
+        if which == 0u64 || (which == 1u64 && app.recommended) || (which == 2u64 && !app.recommended) { list.push(app.clone()) }
+    }
+    if list.len() == 0u64 { return }
+    kit.grid(mut v, key, kit.Style { w: .Fill, gap: 8.0 }, 2u64, list.len()) { mut v, ix =>
+        settings_app_row(s, mut v, ix, list[ix].clone())
+    }
+}
+
+fn settings_apps_height(a: Start) -> f32 {
+    if !a.settings_apps_heard || a.settings_apps_step != "ready" { return SETTINGS_APPS_H }
+    let rows = (a.settings_apps.len() + 1u64) / 2u64
+    std.f32.clamp(188.0 + rows.to_f32() * 60.0, 220.0, 640.0)
+}
+
+fn settings_apps_panel(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    let vp = v.vp()
+    let h = settings_apps_height(a)
+    let x = (vp.w - SETTINGS_APPS_W) / 2.0 - 52.0
+    let y = (vp.h - h) / 2.0 - 8.0
+    let connected = 0u64
+    for app in a.settings_apps { if app.connected { connected += 1u64 } }
+    settings_backdrop(mut v, "settings_apps_scrim")
+    panel_box(mut v, "settings_apps_box", SETTINGS_SLOT_APPS, x, y, SETTINGS_APPS_W, h) { mut v =>
+        kit.col(mut v, "settings_apps_inner", kit.Style { w: .Fill, h: .Fill, bg: PANEL, border: kit.rgba(0xFFFFFF, 0.08), border_w: 1.0, radius: 12.0, clip: true, gap: 0.0 }) { mut v =>
+            kit.row(mut v, "hd", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 16.0, pb: 16.0, gap: 16.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Connect apps", kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: TEXT_1 })
+                if a.settings_apps_heard && a.settings_apps_step == "ready" {
+                    kit.text(mut v, "c", "${connected} connected", kit.Style { size: 11.0, fg: TEXT_2 })
+                }
+                kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+                    st_ic(mut v, "i", .X, 16.0, TEXT_2)
+                }
+            }
+            if !a.settings_linked {
+                kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0 }) { mut v =>
+                    kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                }
+            } else if !a.settings_apps_heard {
+                kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0 }) { mut v =>
+                    kit.text(mut v, "wait", "Checking your Feega account", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                }
+            } else if a.settings_apps_step != "ready" {
+                kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0, gap: 16.0 }) { mut v =>
+                    kit.text(mut v, "lead", "Sign in to Feega to connect apps.", kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: TEXT_1 })
+                    kit.text(mut v, "muted", "The rest of the app works without an account.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                    kit.button(mut v, "sign", "Sign in", kit.Style { w: .Hug, h: .Px(30.0), pl: 16.0, pr: 16.0, radius: 8.0, size: 12.0, weight: .Medium, bg: ACCENT_BLUE, fg: kit.rgb(0xFFFFFF) }, st_m(StartMsg.SettingsSignIn))
+                }
+            } else {
+                kit.col(mut v, "tools", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pb: 12.0, gap: 12.0 }) { mut v =>
+                    kit.row(mut v, "search", kit.Style { w: .Fill, h: .Px(32.0), bg: INPUT, radius: 8.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                        st_glyph(mut v, "i", 3u64, TEXT_2)
+                        kit.field(mut v, "in", "Search apps", a.settings_apps_search.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 12.5, fg: TEXT_1 }, { move t => st_m(StartMsg.SettingsAppsSearch(move t)) })
+                    }
+                    kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        settings_app_cat(s, mut v, "all", "All")
+                        settings_app_cat(s, mut v, "productivity", "Productivity")
+                        settings_app_cat(s, mut v, "communication", "Communication")
+                        settings_app_cat(s, mut v, "design", "Design & media")
+                        settings_app_cat(s, mut v, "analytics", "Analytics")
+                        settings_app_cat(s, mut v, "more", "More")
+                    }
+                }
+                kit.col(mut v, "body", kit.Style { w: .Fill, pl: 24.0, pr: 24.0, pt: 2.0, pb: 24.0, gap: 16.0 }) { mut v =>
+                    if a.settings_apps_error.len() > 0u64 {
+                        kit.text(mut v, "err", a.settings_apps_error, kit.Style { w: .Fill, size: 11.0, fg: TEXT_2, bg: INPUT, radius: 6.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 })
+                    }
+                    let filtered = a.settings_apps_search.len() > 0u64 || a.settings_apps_category != "all"
+                    if filtered {
+                        if a.settings_apps.len() == 0u64 && a.settings_apps_error.len() == 0u64 {
+                            kit.text(mut v, "none", "No apps found.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                        }
+                        settings_app_grid(s, mut v, "g0", 0u64)
+                    } else {
+                        if a.settings_apps.len() == 0u64 && a.settings_apps_error.len() == 0u64 {
+                            kit.text(mut v, "none", "No apps found.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                        }
+                        let rec = 0u64
+                        for app in a.settings_apps { if app.recommended { rec += 1u64 } }
+                        if rec > 0u64 {
+                            kit.text(mut v, "rec", "Recommended", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_2 })
+                            settings_app_grid(s, mut v, "g1", 1u64)
+                        }
+                        if a.settings_apps.len() > rec {
+                            kit.text(mut v, "rest", "All apps", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_2 })
+                            settings_app_grid(s, mut v, "g2", 2u64)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn settings_plugin_glyph(mut v: ui.View<Msg>, key: str, id: str, name: str, size: f32) {
+    let palette: [u32; 4] = [0xFF7A3D, 0x1F5EFF, 0xFFB020, 0x30D158]
+    let bg = kit.rgb(palette[id.len() % 4u64])
+    let initial = if name.len() > 0u64 { std.text.ascii_upper_str(name[0..name.floor_char_boundary(1u64)].clone()) } else { "?".clone() }
+    kit.col(mut v, key, kit.Style { w: .Px(size), h: .Px(size), bg, radius: 5.0, align: .Center, justify: .Center }) { mut v =>
+        kit.text(mut v, "i", initial, kit.Style { size: size * 0.5, weight: .Bold, fg: kit.rgb(0xFFFFFF) })
+    }
+}
+
+fn settings_badge(mut v: ui.View<Msg>, key: str, label: str) {
+    if label.len() == 0u64 { return }
+    kit.text(mut v, key, label, kit.Style { size: 11.0, fg: TEXT_2, bg: PANEL, radius: 9.0, pl: 6.0, pr: 6.0 })
+}
+
+fn settings_plugin_match(p: SettingsPlugin, q: str) -> bool {
+    let needle = std.text.ascii_lower_str(q.trim())
+    if needle.len() == 0u64 { return true }
+    std.text.ascii_lower_str("${p.name.clone()} ${p.summary.clone()}").contains(needle)
+}
+
+fn settings_plugin_badges(mut v: ui.View<Msg>, key: str, text: str) {
+    let parts = st_split(text, "|")
+    kit.row(mut v, key, kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+        for i in 0..parts.len() { settings_badge(mut v, "b${i}", parts[i].clone()) }
+    }
+}
+
+fn settings_plugin_card(s: State, mut v: ui.View<Msg>, ix: u64, p: SettingsPlugin) {
+    kit.col(mut v, "pc${ix}", kit.Style { w: .Fill, h: .Px(168.0), bg: INPUT, radius: 12.0, gap: 0.0, clip: true }) { mut v =>
+        kit.tap(mut v, "open", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 12.0, pb: 8.0, gap: 8.0 }, false, st_m(StartMsg.SettingsPlugOpen(p.id.clone()))) { mut v =>
+            kit.row(mut v, "hd", kit.Style { w: .Fill, h: .Px(32.0), gap: 8.0, align: .Center }) { mut v =>
+                settings_plugin_glyph(mut v, "g", p.id.clone(), p.name.clone(), 20.0)
+                kit.text(mut v, "n", p.name, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+            }
+            settings_plugin_badges(mut v, "lb", p.labels.clone())
+            if p.summary.len() > 0u64 { kit.text(mut v, "s", settings_fit_two(p.summary, 11.0), kit.Style { w: .Fill, size: 11.0, line: 15.0, min_h: 30.0, fg: TEXT_2 }) }
+            if p.credit.len() > 0u64 { kit.text(mut v, "cr", p.credit, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 }) }
+        }
+        kit.row(mut v, "ft", kit.Style { w: .Fill, h: .Px(40.0), pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+            settings_toggle(mut v, "sw", p.enabled, st_m(StartMsg.SettingsPlugEnable(p.id.clone(), !p.enabled)))
+            kit.text(mut v, "st", if p.enabled { "Enabled" } else { "Off" }, kit.Style { size: 11.0, fg: TEXT_2 })
+            kit.grow(mut v, "g")
+            if p.removable {
+                kit.button(mut v, "rm", "Remove", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, radius: 6.0, size: 11.0, bg: PANEL, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.SettingsPlugRemove(p.id.clone())))
+            }
+        }
+    }
+}
+
+fn settings_plugin_dialog(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    let vp = v.vp()
+    let x = (vp.w - SETTINGS_PLUG_W) / 2.0 - 52.0
+    let y = (vp.h - SETTINGS_PLUG_H) / 2.0 - 8.0
+    settings_backdrop(mut v, "settings_plug_scrim")
+    panel_box(mut v, "settings_plug_box", SETTINGS_SLOT_PLUGINS, x, y, SETTINGS_PLUG_W, SETTINGS_PLUG_H) { mut v =>
+        kit.col(mut v, "settings_plug_inner", kit.Style { w: .Fill, h: .Fill, bg: PANEL, border: kit.rgba(0xFFFFFF, 0.08), border_w: 1.0, radius: 12.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 24.0, clip: true }) { mut v =>
+            if a.settings_plug_open.len() > 0u64 {
+                let found = false
+                let plugin = SettingsPlugin {}
+                let at = a.settings_plugins.find_index { x => x.id == a.settings_plug_open }
+                if at is .Some(x) { plugin = a.settings_plugins[x].clone(); found = true }
+                if found {
+                    kit.row(mut v, "hd", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.tap(mut v, "back", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsPlugBack)) { mut v =>
+                            st_glyph(mut v, "i", 20u64, TEXT_2)
+                        }
+                        kit.text(mut v, "t", plugin.name.clone(), kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+                        kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+                            st_ic(mut v, "i", .X, 15.0, TEXT_2)
+                        }
+                    }
+                    kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, gap: 10.0 }) { mut v =>
+                        kit.row(mut v, "meta", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                            settings_plugin_glyph(mut v, "g", plugin.id.clone(), plugin.name.clone(), 24.0)
+                            let labels = st_split(plugin.labels.clone(), "|")
+                            for i in 0..labels.len() { settings_badge(mut v, "lb${i}", labels[i].clone()) }
+                            kit.text(mut v, "ver", "v${plugin.version.clone()}", kit.Style { size: 11.0, fg: TEXT_3 })
+                            let badges = st_split(plugin.badges.clone(), "|")
+                            for i in 0..badges.len() { settings_badge(mut v, "bd${i}", badges[i].clone()) }
+                        }
+                        let desc = if plugin.description.len() > 0u64 { plugin.description.clone() } else { plugin.summary.clone() }
+                        if desc.len() > 0u64 { kit.text(mut v, "desc", desc, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 }) }
+                        if plugin.credit.len() > 0u64 { kit.text(mut v, "cred", plugin.credit, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 }) }
+                        kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                            settings_toggle(mut v, "sw", plugin.enabled, st_m(StartMsg.SettingsPlugEnable(plugin.id.clone(), !plugin.enabled)))
+                            kit.text(mut v, "st", if plugin.enabled { "Enabled" } else { "Off" }, kit.Style { size: 11.0, fg: TEXT_2 })
+                            if plugin.removable {
+                                kit.button(mut v, "rm", "Remove", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, radius: 6.0, size: 11.0, bg: PANEL, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.SettingsPlugRemove(plugin.id.clone())))
+                            }
+                            kit.button(mut v, "docs", "Docs", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, radius: 6.0, size: 11.0, bg: PANEL, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.SettingsLink("https://docs.feega.app/integrations/plugins/".clone())))
+                        }
+                        kit.text(mut v, "ph", "Permissions", kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: TEXT_3, pt: 6.0 })
+                        let words = st_split(plugin.words.clone(), "|")
+                        let shown_words = 0u64
+                        for i in 0..words.len() {
+                            if words[i].len() > 0u64 {
+                                kit.text(mut v, "wd${i}", "• ${words[i].clone()}", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2, pl: 8.0 })
+                                shown_words += 1u64
+                            }
+                        }
+                        if shown_words == 0u64 { kit.text(mut v, "none", "None.", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 }) }
+                    }
+                } else {
+                    kit.row(mut v, "hd", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "t", "Plugins", kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+                        kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+                            st_ic(mut v, "i", .X, 15.0, TEXT_2)
+                        }
+                    }
+                    kit.text(mut v, "gone", "that plugin is gone", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                }
+            } else {
+                kit.row(mut v, "hd", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", "Plugins", kit.Style { size: 15.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.field(mut v, "q", "Search plugins", a.settings_plug_query.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => st_m(StartMsg.SettingsPlugQuery(move t)) })
+                    kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+                        st_ic(mut v, "i", .X, 15.0, TEXT_2)
+                    }
+                }
+                kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
+                    if !a.settings_linked {
+                        kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                    } else if !a.settings_plugins_heard {
+                        kit.text(mut v, "wait", "loading plugins", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                    } else {
+                        let shown: Vec<SettingsPlugin> = []
+                        for p in a.settings_plugins { if settings_plugin_match(p, a.settings_plug_query.clone()) { shown.push(p.clone()) } }
+                        if shown.len() > 0u64 {
+                            kit.grid(mut v, "grid", kit.Style { w: .Fill, gap: 12.0 }, 4u64, shown.len()) { mut v, ix =>
+                                settings_plugin_card(s, mut v, ix, shown[ix].clone())
+                            }
+                        } else {
+                            kit.text(mut v, "nomatch", "No plugin matches.", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                        }
+                        for i in 0..a.settings_plugins_problems.len() {
+                            kit.text(mut v, "pr${i}", a.settings_plugins_problems[i].clone(), kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2 })
+                        }
+                        if a.settings_plugins_can_install {
+                            kit.row(mut v, "inst", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                                kit.field(mut v, "src", "github:owner/repo@tag or npm name", a.settings_plug_source.clone(), kit.Style { w: .Fill, h: .Px(28.0), size: 11.0, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => st_m(StartMsg.SettingsPlugSource(move t)) })
+                                v.on_key(.Enter, ui.Mods {}, st_m(StartMsg.SettingsPlugInstall))
+                                kit.button(mut v, "go", "Install", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, radius: 6.0, size: 11.0, bg: PANEL, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.SettingsPlugInstall))
+                            }
+                        } else {
+                            kit.text(mut v, "hint", "Install from a terminal: npx feega plugin add github:owner/repo", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn settings_routine_act(mut v: ui.View<Msg>, key: str, label: str, play: bool, bg: kit.Color, fg: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Hug, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 6.0, gap: 4.0, align: .Center, justify: .Center, bg, fg, hover_bg: if bg == kit.NONE { kit.rgba(0xFFFFFF, 0.12) } else { HOVER_BG } }, true, move msg) { mut v =>
+        if play { st_ic(mut v, "i", .Play, 12.0, fg) }
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, weight: .Medium, fg })
+    }
+}
+
+fn settings_routine_row(s: State, mut v: ui.View<Msg>, ix: u64, r: SettingsRoutine) {
+    kit.col(mut v, "rline${ix}", kit.Style { w: .Fill, h: .Px(1.0), bg: LINE }) { _v => }
+    kit.col(mut v, "rr${ix}", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 4.0 }) { mut v =>
+        kit.row(mut v, "top", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.col(mut v, "titles", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "n", r.name, kit.Style { w: .Fill, size: 12.5, weight: .Semibold, fg: TEXT_1 })
+                kit.text(mut v, "m", "${r.trigger.clone()} · ${r.agent.clone()} · ${r.scope.clone()}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            }
+            settings_routine_act(mut v, "run", "Run now", true, kit.rgba(0xFFFFFF, 0.06), TEXT_2, st_m(StartMsg.SettingsRoutineRun(r.id.clone())))
+            settings_routine_act(mut v, "on", if r.enabled { "On" } else { "Off" }, false, if r.enabled { PANEL } else { kit.rgba(0xFFFFFF, 0.06) }, if r.enabled { TEXT_1 } else { TEXT_2 }, st_m(StartMsg.SettingsRoutineToggle(r.id.clone(), !r.enabled)))
+        }
+        kit.row(mut v, "facts", kit.Style { w: .Fill, gap: 12.0, pt: 2.0 }) { mut v =>
+            kit.text(mut v, "next", r.next, kit.Style { size: 11.0, fg: TEXT_3 })
+            kit.text(mut v, "cap", "${r.runs_today} of ${r.cap} runs today", kit.Style { size: 11.0, fg: TEXT_3 })
+        }
+        if r.hook_url.len() > 0u64 {
+            kit.row(mut v, "hook", kit.Style { w: .Fill, gap: 6.0, pt: 4.0, align: .Center }) { mut v =>
+                kit.text(mut v, "url", r.hook_url, kit.Style { w: .Fill, size: 11.0, mono: true, fg: TEXT_2 })
+                settings_routine_act(mut v, "copyurl", "URL", false, kit.rgba(0xFFFFFF, 0.06), TEXT_2, st_m(StartMsg.SettingsCopy(r.hook_url.clone())))
+                settings_routine_act(mut v, "copysec", "Secret", false, kit.rgba(0xFFFFFF, 0.06), TEXT_2, st_m(StartMsg.SettingsCopy(r.hook_secret.clone())))
+            }
+        } else if r.enabled && r.needs_host {
+            kit.text(mut v, "needs", "No host is receiving events for this routine. Run this on a computer that stays on:", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3, pt: 4.0 })
+            kit.row(mut v, "cmd", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "code", "npx feega host", kit.Style { size: 11.0, mono: true, fg: TEXT_2 })
+                settings_routine_act(mut v, "copycmd", "Command", false, kit.rgba(0xFFFFFF, 0.06), TEXT_2, st_m(StartMsg.SettingsCopy("npx feega host".clone())))
+            }
+        }
+        kit.tap(mut v, "hist", kit.Style { w: .Hug, h: .Px(24.0), gap: 4.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsRoutineHistory(r.id.clone()))) { mut v =>
+            kit.text(mut v, "h", "History (${r.history.len()})", kit.Style { size: 11.0, fg: TEXT_3 })
+        }
+        if r.expanded {
+            if r.history.len() == 0u64 {
+                kit.text(mut v, "empty", "No runs yet.", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, pl: 12.0 })
+            } else {
+                let count = std.num.min(r.history.len(), 5u64)
+                for j in 0..count {
+                    let run = r.history[j].clone()
+                    kit.row(mut v, "run${j}", kit.Style { w: .Fill, gap: 8.0, pt: 3.0, pl: 12.0 }) { mut v =>
+                        kit.text(mut v, "w", run.when, kit.Style { w: .Px(28.0), size: 11.0, fg: TEXT_3 })
+                        kit.text(mut v, "t", run.what, kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn settings_routines_panel(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    let vp = v.vp()
+    panel_box(mut v, "settings_routines_box", SETTINGS_SLOT_ROUTINES, -52.0, -8.0, vp.w, vp.h) { mut v =>
+    kit.col(mut v, "settings_routines_layer", kit.Style { w: .Fill, h: .Fill, bg: BG, pt: 12.0, pb: 20.0, pl: 28.0, pr: 20.0, gap: 2.0 }) { mut v =>
+        kit.tap(mut v, "backsw", kit.Style { w: .Hug, h: .Px(24.0), align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+            kit.text(mut v, "t", "Back to Swipes", kit.Style { size: 12.0, fg: TEXT_3 })
+        }
+        kit.tap(mut v, "closer", kit.Style { w: .Hug, h: .Px(24.0), align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+            kit.text(mut v, "t", "Close", kit.Style { size: 12.0, fg: TEXT_3 })
+        }
+        kit.col(mut v, "panel", kit.Style { w: .Fill, h: .Fill, pt: 20.0, pb: 18.0, pl: 20.0, pr: 20.0, gap: 0.0 }) { mut v =>
+            kit.row(mut v, "hdr", kit.Style { w: .Fill, pb: 12.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Routines", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                kit.text(mut v, "c", "${a.settings_routines.len()}", kit.Style { size: 11.0, fg: TEXT_3 })
+            }
+            if a.settings_routines_note.len() > 0u64 {
+                kit.text(mut v, "note", a.settings_routines_note, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, pb: 6.0 })
+            }
+            for i in 0..a.settings_routines_problems.len() {
+                let pr = a.settings_routines_problems[i].clone()
+                kit.text(mut v, "prob${i}", "${pr.id.clone()}.json is ignored. ${pr.problem.clone()}", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: kit.rgb(0xE8A33D), border: kit.rgb(0xE8A33D), border_w: 1.0, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0, mb: 10.0 })
+            }
+            if !a.settings_linked {
+                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            } else if !a.settings_routines_heard {
+                kit.text(mut v, "wait", "loading routines", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            } else if a.settings_routines.len() == 0u64 {
+                kit.text(mut v, "empty", "No routines yet. Add one as a JSON file in .feega/routines.", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            } else {
+                kit.scroll(mut v, "list", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+                    for i in 0..a.settings_routines.len() {
+                        settings_routine_row(s, mut v, i, a.settings_routines[i].clone())
+                    }
+                })
+            }
+        }
+    }
+    }
+}
+
+fn settings_provider_label(s: State, id: str) -> str {
+    for p in s.start.settings_providers { if p.id == id && p.label.len() > 0u64 { return p.label.clone() } }
+    if id.len() > 0u64 { id.clone() } else { "not chosen".clone() }
+}
+
+fn settings_agent_field(s: State, mut v: ui.View<Msg>, key: str, label: str, value: str, hint: str, field_id: u64) {
+    kit.text(mut v, "lbl${key}", label, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+    match field_id {
+        0u64 => {
+            kit.field(mut v, "f${key}", hint, value, kit.Style { w: .Fill, h: .Px(28.0), size: 12.5, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => st_m(StartMsg.SettingsAgentName(move t)) })
+        }
+        1u64 => {
+            kit.field(mut v, "f${key}", hint, value, kit.Style { w: .Fill, h: .Px(28.0), size: 12.5, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0 }, { move t => st_m(StartMsg.SettingsAgentRole(move t)) })
+        }
+        _ => {
+            kit.field(mut v, "f${key}", hint, value, kit.Style { w: .Fill, h: .Px(96.0), size: 12.5, line: 18.0, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0, pt: 8.0, pb: 8.0 }, { move t => st_m(StartMsg.SettingsAgentInstructions(move t)) })
+        }
+    }
+}
+
+fn settings_agent_panel(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    let vp = v.vp()
+    let detail = settings_set_raw(a, "feegaInspect.chatDetail", "conversation")
+    let x = (vp.w - SETTINGS_AG_W) / 2.0 - 52.0
+    let y = (vp.h - SETTINGS_AG_H) / 2.0 - 8.0
+    settings_backdrop(mut v, "settings_ag_scrim")
+    panel_box(mut v, "settings_ag_box", SETTINGS_SLOT_AGENT, x, y, SETTINGS_AG_W, SETTINGS_AG_H) { mut v =>
+        kit.col(mut v, "settings_ag_inner", kit.Style { w: .Fill, h: .Fill, bg: PANEL, border: kit.rgba(0xFFFFFF, 0.08), border_w: 1.0, radius: 12.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 16.0, clip: true }) { mut v =>
+            kit.row(mut v, "hd", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", if a.settings_agent_name.len() > 0u64 { "Settings · ${a.settings_agent_name.clone()}" } else { "Agent settings".clone() }, kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: TEXT_1 })
+                kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+                    st_ic(mut v, "i", .X, 15.0, TEXT_2)
+                }
+            }
+            if !a.settings_linked {
+                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                return
+            }
+            kit.scroll(mut v, "settings_ag_body", kit.Style { w: .Fill, h: .Fill, gap: 16.0 }) { mut v =>
+                kit.col(mut v, "name", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    settings_agent_field(s, mut v, "name", "Name", a.settings_agent_name.clone(), "Name", 0u64)
+                }
+                kit.col(mut v, "role", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    settings_agent_field(s, mut v, "role", "Role", a.settings_agent_role.clone(), "Role", 1u64)
+                }
+                kit.col(mut v, "prov", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "lbl", "Runs on", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                    kit.tap(mut v, "sel", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center }, true, st_m(StartMsg.SettingsAgentProviderOpen)) { mut v =>
+                        kit.text(mut v, "v", settings_provider_label(s, a.settings_agent_provider.clone()), kit.Style { w: .Fill, size: 12.5, fg: TEXT_1 })
+                        st_ic(mut v, "i", .ChevronDown, 14.0, TEXT_2)
+                    }
+                    if a.settings_agent_prov_open {
+                        kit.col(mut v, "opts", kit.Style { w: .Fill, bg: INPUT, radius: 6.0, pt: 4.0, pb: 4.0, gap: 0.0 }) { mut v =>
+                            for i in 0..a.settings_providers.len() {
+                                let p = a.settings_providers[i].clone()
+                                if !p.installed && p.id != a.settings_agent_provider { continue }
+                                let on = p.id == a.settings_agent_provider
+                                kit.tap(mut v, "po${i}", kit.Style { w: .Fill, h: .Px(26.0), pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsAgentProvider(p.id.clone()))) { mut v =>
+                                    kit.text(mut v, "l", p.label.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                                    if on { st_glyph(mut v, "k", 21u64, TEXT_1) }
+                                }
+                            }
+                        }
+                    }
+                }
+                kit.col(mut v, "instr", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    settings_agent_field(s, mut v, "instr", "Instructions", a.settings_agent_instructions.clone(), "Instructions", 2u64)
+                }
+                kit.col(mut v, "detail", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "lbl", "Chat detail", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                    kit.row(mut v, "levels", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 6.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0 }) { mut v =>
+                        settings_tab(mut v, "d0", "Conversation", detail == "conversation", st_m(StartMsg.SettingsChatDetailFrom(0)))
+                        settings_tab(mut v, "d1", "Steps", detail == "steps", st_m(StartMsg.SettingsChatDetailFrom(1)))
+                        settings_tab(mut v, "d2", "Full", detail == "full", st_m(StartMsg.SettingsChatDetailFrom(2)))
+                    }
+                }
+                kit.col(mut v, "tools", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    if a.settings_tools_heard && a.settings_tools_agent == a.settings_agent_provider {
+                        let skills = 0u64
+                        let mcp = 0u64
+                        for t in a.settings_tools { if t.kind == "skill" { skills += 1u64 } else { mcp += 1u64 } }
+                        kit.row(mut v, "sk", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "l", a.settings_tools_skills_line.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                            if skills > 0u64 { st_ic(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+                        }
+                        kit.row(mut v, "mc", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "l", a.settings_tools_mcp_line.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                            if a.settings_tools_mcp_note.len() > 0u64 { kit.text(mut v, "n", a.settings_tools_mcp_note.clone(), kit.Style { size: 11.0, fg: TEXT_3 }) }
+                            if mcp > 0u64 { st_ic(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+                        }
+                        if a.settings_tools.len() > 0u64 {
+                            kit.col(mut v, "tl", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                                for i in 0..a.settings_tools.len() {
+                                    let t = a.settings_tools[i].clone()
+                                    kit.col(mut v, "t${i}", kit.Style { w: .Fill, bg: INPUT, radius: 8.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 2.0 }) { mut v =>
+                                        kit.text(mut v, "n", t.name.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                                        kit.text(mut v, "m", "${t.where.clone()} · ${t.how.clone()}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        kit.row(mut v, "sk", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 8.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "l", "loading tools", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                        }
+                    }
+                }
+                settings_memory_ui(s, mut v)
+                kit.tap(mut v, "del", kit.Style { w: .Hug, h: .Px(24.0), align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsAgentDelete)) { mut v =>
+                    kit.text(mut v, "t", "Delete agent", kit.Style { size: 12.0, fg: TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
+fn settings_backups_panel(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    let vp = v.vp()
+    let x = (vp.w - SETTINGS_BK_W) / 2.0 - 52.0
+    let y = (vp.h - SETTINGS_BK_H) / 2.0 - 8.0
+    settings_backdrop(mut v, "settings_bk_scrim")
+    panel_box(mut v, "settings_bk_box", SETTINGS_SLOT_BACKUPS, x, y, SETTINGS_BK_W, SETTINGS_BK_H) { mut v =>
+        kit.col(mut v, "settings_bk_inner", kit.Style { w: .Fill, h: .Fill, bg: PANEL, border: kit.rgba(0xFFFFFF, 0.08), border_w: 1.0, radius: 12.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0, clip: true }) { mut v =>
+            kit.row(mut v, "hd", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", "Feega settings", kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: TEXT_1 })
+                kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsClose)) { mut v =>
+                    st_ic(mut v, "i", .X, 15.0, TEXT_2)
+                }
+            }
+            if !a.settings_linked {
+                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+            } else if !a.settings_backups_heard {
+                kit.text(mut v, "wait", "loading backups", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+            } else {
+                if a.settings_backups_unsafe {
+                    kit.col(mut v, "unsafe", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                        kit.text(mut v, "t", "Commit your Feega settings so they're safe.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                        kit.tap(mut v, "dismiss", kit.Style { w: .Hug, h: .Px(24.0), align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsBackupDismiss)) { mut v =>
+                            kit.text(mut v, "d", "Dismiss", kit.Style { size: 12.0, fg: TEXT_1 })
+                        }
+                    }
+                }
+                if a.settings_backups.len() == 0u64 {
+                    kit.text(mut v, "none", "No backups yet.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+                } else {
+                    for i in 0..a.settings_backups.len() {
+                        let snap = a.settings_backups[i].clone()
+                        let place = if snap.place == "project" { "Project".clone() } else { "Backup folder".clone() }
+                        kit.row(mut v, "sn${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "t", "${snap.at.clone()} · ${snap.reason.clone()} · ${snap.files} files · ${place}", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                            kit.tap(mut v, "go", kit.Style { w: .Hug, h: .Px(24.0), align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.SettingsBackupRestore(snap.id.clone()))) { mut v =>
+                                kit.text(mut v, "r", "Restore", kit.Style { size: 12.0, fg: TEXT_1 })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn settings_editor(s: State, mut v: ui.View<Msg>) {
+    kit.row(mut v, "settings_editor", kit.Style { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+        if s.chat {
+            v.stack("settings_left", ui.Box { w: ui.Sizing.Fixed { pt: s.width() }, h: .Fill }) { mut v =>
+                talk_pane(s, mut v)
+                if s.mode == EDIT { inspector_pane(s, mut v) }
+                sheet_pane(s, mut v)
+            }
+        }
+        right_pane(s, mut v)
+    }
+}
+
+fn settings_panel(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("settings_panel_layer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        if s.start.settings_panel == SETTINGS_PANEL_MEMORY { settings_memory_panel(s, mut v) }
+        else if s.start.settings_panel == SETTINGS_PANEL_APPS { settings_apps_panel(s, mut v) }
+        else if s.start.settings_panel == SETTINGS_PANEL_PLUGINS { settings_plugin_dialog(s, mut v) }
+        else if s.start.settings_panel == SETTINGS_PANEL_ROUTINES { settings_routines_panel(s, mut v) }
+        else if s.start.settings_panel == SETTINGS_PANEL_AGENT { settings_agent_panel(s, mut v) }
+        else if s.start.settings_panel == SETTINGS_PANEL_BACKUPS { settings_backups_panel(s, mut v) }
+    }
 }
 
 fn st_btn(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, fg: kit.Color, move msg: Msg) {
@@ -1090,7 +2350,13 @@ pub fn start_menu(s: State, mut v: ui.View<Msg>) {
 
 pub fn start_pane(s: State, mut v: ui.View<Msg>) {
     v.stack("st_root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
-        if s.start.view == 1u64 {
+        if s.start.settings_over {
+            if s.start.settings_panel == SETTINGS_PANEL_ROUTINES {
+                settings_panel(s, mut v)
+            } else {
+                settings_editor(s, mut v)
+            }
+        } else if s.start.view == 1u64 {
             st_new_project(s, mut v)
         } else if s.start.view == 2u64 {
             kit.col(mut v, "st_first_bg", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 26.0, clip: true }) { mut v =>
@@ -1102,6 +2368,7 @@ pub fn start_pane(s: State, mut v: ui.View<Msg>) {
         } else {
             st_home(s, mut v)
         }
-        if s.start.menu { st_menu(s, mut v) }
+        if s.start.menu && s.start.settings_panel == 0u64 { st_menu(s, mut v) }
+        if s.start.settings_panel > 0u64 && !(s.start.settings_over && s.start.settings_panel == SETTINGS_PANEL_ROUTINES) { settings_panel(s, mut v) }
     }
 }
