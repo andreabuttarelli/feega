@@ -189,3 +189,7 @@ mod tests {
         assert_eq!(store_of(one), store_of(one));
     }
 }
+
+#[cfg(test)]
+#[path = "../host/node.rs"]
+mod node_stand_in;
