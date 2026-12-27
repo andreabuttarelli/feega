@@ -106,7 +106,7 @@ type Turn = { run: Run; chain: string[] };
 
 type Peer = { from: PeerFrom; kind: PeerKind; turn: Turn };
 
-type Input = { text: string; context: string | null; images: Picture[]; files?: Attached[]; peer?: Peer; by?: Sender; brief?: string; fromQueue?: true };
+type Input = { text: string; context: string | null; images: Picture[]; files?: Attached[]; peer?: Peer; by?: Sender; brief?: string; heard?: () => void; fromQueue?: true };
 
 const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPrefix.Message, [PeerKind.Reply]: PeerPrefix.Reply };
 
@@ -829,14 +829,14 @@ export function aiChat(deps: AiChatDeps) {
     void warm(chat);
   }
 
-  async function send(text: string, context: string | null, images: Picture[] = [], id?: string, by?: Sender, files: Attached[] = [], brief?: string): Promise<Outcome> {
+  async function send(text: string, context: string | null, images: Picture[] = [], id?: string, by?: Sender, files: Attached[] = [], brief?: string, heard?: () => void): Promise<Outcome> {
     const chat = target(id);
     if (!chat) {
       failed(NOT_STARTED);
       return { error: NOT_STARTED };
     }
 
-    const input = { text, context, images, files, by, brief };
+    const input = { text, context, images, files, by, brief, heard };
 
     return chat.busy || chat.draining ? midTurn(chat, input) : sendIn(chat, withQueue(chat, input));
   }
@@ -1166,7 +1166,7 @@ export function aiChat(deps: AiChatDeps) {
     });
   }
 
-  async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, fromQueue }: Input, tried: string[] = []): Promise<Outcome> {
+  async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, heard, fromQueue }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
     const capped = tried.length === 0 ? (deps.spend?.admit(whoOf(record)) ?? null) : null;
     if (capped !== null) {
@@ -1199,6 +1199,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     state(chat);
     persist();
+    heard?.();
     await deps.images.trim(referenced());
     const session = chat.live;
     if (!session) {
