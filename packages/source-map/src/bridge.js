@@ -38,6 +38,7 @@ import { FORCED_REBUILD_MS, forceState, forcedNow, keepForced, settleForced, sta
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
+const HEIGHT_POLL_MS = 500;
 const COOKIE_SECONDS = 31536000;
 const held = new WeakMap();
 
@@ -494,8 +495,10 @@ function watchHeight(win, pageHeight, toParent) {
     }
     report();
   };
+  const timer = win.setInterval(report, HEIGHT_POLL_MS);
   const stop = () => {
     observer?.disconnect();
+    win.clearInterval(timer);
   };
   win.addEventListener('load', onLoad, { once: true });
   win.addEventListener('pagehide', stop, { once: true });

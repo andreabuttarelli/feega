@@ -49,10 +49,10 @@ function heightPage(initialHeight: number) {
 }
 
 describe('bridge page height reporting', () => {
-  it('uses ResizeObserver and load without interval polling and disconnects on unload', () => {
+  it('reports a resize at once, checks once in a while, and stops on unload', () => {
     const page = heightPage(1200);
 
-    expect(page.intervals()).toBe(0);
+    expect(page.intervals()).toBe(1);
     expect(page.observed.has(page.win.document.documentElement)).toBe(true);
     expect(page.observed.has(page.win.document.body)).toBe(true);
 
