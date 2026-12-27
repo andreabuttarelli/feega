@@ -88,12 +88,10 @@ export default defineConfig(async () => ({
   plugins: [landingHost(), sveltekit(), changelogEntries()],
   resolve: {
     alias: [
-      { find: /^@feega\/live-edit\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'live-edit/src')}/$1.ts` },
-      { find: /^@feega\/properties-panel\/(.+\.svelte)$/, replacement: `${resolve(PACKAGES_DIR, 'properties-panel/src')}/$1` },
-      { find: /^@feega\/properties-panel\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'properties-panel/src')}/$1.ts` },
-      { find: /^@feega\/site-text\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'site-text/src')}/$1.ts` }
+      { find: /^@feega\/([^/]+)\/(.+\.(?:svelte|css))$/, replacement: `${PACKAGES_DIR}/$1/src/$2` },
+      { find: /^@feega\/([^/]+)\/(.+)$/, replacement: `${PACKAGES_DIR}/$1/src/$2.ts` }
     ],
-    dedupe: ['svelte', '@lucide/svelte', 'bits-ui', 'highlight.js', 'simple-icons']
+    dedupe: ['svelte', '@lucide/svelte', 'bits-ui', 'highlight.js', 'simple-icons', 'uqr']
   },
   server: { fs: { allow: [CHANGELOG_DIR, PACKAGES_DIR, INSPECT_WEBVIEW_DIR, DESKTOP_FONTS_DIR] } },
   test: { exclude: ['e2e/**', 'node_modules/**'], css: { include: [/packages\/library\/.+\.css/] } }
