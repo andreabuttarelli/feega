@@ -1,0 +1,1468 @@
+namespace flows
+
+@derive(Eq)
+pub struct NavInfo {
+    pub id: str
+    pub count: u64
+    pub expanded: bool
+}
+
+@derive(Eq)
+pub struct FlowEdge {
+    pub from: str
+    pub to: str
+    pub link: Option<flow_anchors.LinkSite> = .None
+    pub links: Option<Vec<flow_anchors.LinkSite>> = .None
+    pub nav: Option<NavInfo> = .None
+    pub tree: bool = false
+    pub box: Option<canvas_layout.Rect> = .None
+    pub count: Option<u64> = .None
+}
+
+@derive(Eq)
+pub struct ArrowLink {
+    pub label: str
+    pub source: Option<canvas_layout.Rect>
+}
+
+@derive(Eq)
+pub struct Arrow {
+    pub key: str
+    pub from: canvas_layout.Point
+    pub to: canvas_layout.Point
+    pub d: str
+    pub heading: canvas_layout.Point
+    pub dot: canvas_layout.Point
+    pub source: Option<canvas_layout.Rect>
+    pub target: str
+    pub nav: Option<NavInfo>
+    pub tree: bool
+    pub count: Option<u64>
+    pub links: Vec<ArrowLink>
+    pub cross: bool
+    pub anchored: bool
+}
+
+@derive(Eq)
+pub struct NavLabel {
+    pub x: f64
+    pub y: f64
+    pub text: str
+    pub key: Option<str> = .None
+}
+
+pub const ARROW_HEAD: f64 = 12.0
+const HEAD_HALF_WIDTH_RATIO: f64 = 0.4
+const MIN_REACH: f64 = 80.0
+const MIN_NAV_PAGES: u64 = 2
+pub const SPINE_GAP: f64 = 100.0
+pub const SPINE_RADIUS: f64 = 40.0
+pub const TREE_START: f64 = 60.0
+const CHAIN_REACH_MIN: f64 = 80.0
+pub const ROW_ENTRY_RISE: f64 = 60.0
+pub const ENTRY_INSET: f64 = 40.0
+pub const DOT_GAP: f64 = 8.0
+const HOME_ROUTE: str = "/"
+const SCROLL_MARK_LENGTH: f64 = 44.0
+const SCROLL_MARK_WING: f64 = 9.0
+const RAIL_GAP: f64 = 60.0
+const RAIL_LANE: f64 = 14.0
+const RAIL_LANES: f64 = 5.0
+const GUTTER_STEP: f64 = 80.0
+const CARD_SIZE: sizes.Size = .Desktop
+
+@derive(Copy, Eq)
+struct Side {
+    point: canvas_layout.Point
+    out: canvas_layout.Point
+}
+
+struct Site {
+    from: str
+    to: str
+    link: Option<flow_anchors.LinkSite>
+}
+
+struct Sides {
+    from: Side
+    to: Side
+}
+
+struct Run {
+    from: Side
+    to: Side
+    source: Option<canvas_layout.Rect>
+}
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+priv fn before_gt(key: str) -> str {
+    let at = key.find(">") ?? key.len()
+    key[0..at].clone()
+}
+
+priv fn page_of_route(route: str) -> pages.PageRoute {
+    pages.PageRoute { route: route.clone(), dynamic: false }
+}
+
+priv fn target_of(pages_list: [pages.PageRoute], path: str) -> Option<str> {
+    for page in pages_list {
+        if page.route == path {
+            return .Some(page.route.clone())
+        }
+    }
+    for page in pages_list {
+        if page.dynamic && pages.match_route(page.route.clone(), path.clone()) is .Some(_) {
+            return .Some(page.route.clone())
+        }
+    }
+    .None
+}
+
+priv fn has_marker(route: str, marker: str) -> bool {
+    let from: u64 = 0
+    while from < route.len() {
+        let found: Option<u64> = try { .Some(route.find_from(marker.clone(), from)?) } catch { std.NotFound {} => .None }
+        match found {
+            .Some(at) => {
+                if at == 0 || route.byte(at - 1) == '/' {
+                    return true
+                }
+                from = at + 1
+            }
+            .None => return false
+        }
+    }
+    false
+}
+
+priv fn last_segment(route: str) -> str {
+    let start: u64 = 0
+    for i in 0..route.len() {
+        if route.byte(i) == '/' {
+            start = i + 1
+        }
+    }
+    route[start..].clone()
+}
+
+pub fn is_internal_route(route: str) -> bool {
+    if last_segment(route.clone()) == "feega-not-found" {
+        return true
+    }
+    has_marker(route.clone(), "__feega-") || has_marker(route, "__feega/")
+}
+
+pub fn is_error_page(route: str) -> bool {
+    let last = last_segment(route)
+    last == "404" || last == "500" || last == "_error" || last == "not-found" || last == "feega-not-found"
+}
+
+priv fn site_link(from: str, to: str, reference: Option<pages.PageLink>) -> Site {
+    match reference {
+        .Some(ref) => Site {
+            from: from.clone(),
+            to: to.clone(),
+            link: .Some(flow_anchors.LinkSite { file: ref.file.clone(), line: ref.line, col: ref.col, kind: ref.kind, path: ref.to.clone() }),
+        }
+        .None => Site { from: from.clone(), to: to.clone(), link: .None }
+    }
+}
+
+priv fn key_of(site: Site) -> str {
+    "${site.from}>${site.to}"
+}
+
+priv fn nav_id_of(link: flow_anchors.LinkSite, to: str) -> str {
+    "${link.file}:${link.line}>${to}"
+}
+
+priv fn sites_of(pages_list: [pages.PageRoute]) -> Vec<Site> {
+    let sites: Vec<Site> = []
+    for page in pages_list {
+        let paths: Vec<str> = []
+        let refs: Vec<Option<pages.PageLink>> = []
+        match page.refs.clone() {
+            .Some(list) => {
+                for ref in list {
+                    paths.push(ref.to.clone())
+                    refs.push(.Some(ref.clone()))
+                }
+            }
+            .None => {
+                let links = match page.links.clone() {
+                    .Some(l) => l
+                    .None => []
+                }
+                for link in links {
+                    paths.push(link.clone())
+                    refs.push(.None)
+                }
+            }
+        }
+        for i in 0..paths.len() {
+            let to = target_of(pages_list, paths[i].clone())
+            match to {
+                .Some(target) => {
+                    if target != page.route {
+                        sites.push(site_link(page.route.clone(), target, refs[i].clone()))
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+    sites
+}
+
+priv fn clone_site(site: Site) -> Site {
+    Site { from: site.from.clone(), to: site.to.clone(), link: site.link.clone() }
+}
+
+priv fn own_links(sites: [Site], shared: Set<str>) -> Map<str, FlowEdge> {
+    let edges: Map<str, FlowEdge> = Map.new()
+    let counts: Map<str, u64> = Map.new()
+    let placed: Map<str, Vec<flow_anchors.LinkSite>> = Map.new()
+    for site in sites {
+        if site.link is .Some(link) && shared.contains(nav_id_of(link.clone(), site.to.clone())) {
+            continue
+        }
+        let key = key_of(clone_site(site))
+        let current = counts.lookup(key.clone()) ?? 0
+        counts.insert(key.clone(), current + 1)
+        if site.link is .Some(link) {
+            let list: Vec<flow_anchors.LinkSite> = match placed.lookup(key.clone()) {
+                .Some(v) => v.clone(),
+                .None => []
+            }
+            list.push(link.clone())
+            placed.insert(key.clone(), list)
+        }
+        let kept = edges.lookup(key.clone())
+        let replace = match kept {
+            .None => true
+            .Some(e) => {
+                let kept_attr = e.link is .Some(k) && k.kind == .Attribute
+                let site_attr = site.link is .Some(k) && k.kind == .Attribute
+                !kept_attr && site_attr
+            }
+        }
+        if replace {
+            edges.insert(key, FlowEdge { from: site.from.clone(), to: site.to.clone(), link: site.link.clone() })
+        }
+    }
+    for key in counts.keys_view() {
+        let count = counts.lookup(key.clone()) ?? 0
+        if count > 1 {
+            if edges.lookup(key.clone()) is .Some(base) {
+                let next = base.clone()
+                next.count = .Some(count)
+                if placed.lookup(key.clone()) is .Some(list) {
+                    next.links = .Some(list.clone())
+                }
+                edges.insert(key.clone(), next)
+            }
+        }
+    }
+    edges
+}
+
+priv fn shared_links(sites: [Site]) -> Map<str, Vec<Site>> {
+    let groups: Map<str, Vec<Site>> = Map.new()
+    for site in sites {
+        if site.link is .Some(link) {
+            let id = nav_id_of(link.clone(), site.to.clone())
+            let list: Vec<Site> = match groups.lookup(id.clone()) {
+                .Some(v) => v.clone(),
+                .None => []
+            }
+            list.push(clone_site(site))
+            groups.insert(id, list)
+        }
+    }
+    let out: Map<str, Vec<Site>> = Map.new()
+    for id in groups.keys_view() {
+        if groups.lookup(id.clone()) is .Some(group) {
+            let froms: Vec<str> = []
+            for site in group {
+                if !froms.contains(site.from.clone()) {
+                    froms.push(site.from.clone())
+                }
+            }
+            if froms.len().to_f64() >= MIN_NAV_PAGES.to_f64() {
+                out.insert(id.clone(), group.clone())
+            }
+        }
+    }
+    out
+}
+
+pub fn edges_of(pages_list: [pages.PageRoute], expanded: Option<Set<str>> = .None) -> Vec<FlowEdge> {
+    let expanded_set = match expanded {
+        .Some(s) => s
+        .None => Set.new<str>()
+    }
+    let sites = sites_of(pages_list)
+    let shared = shared_links(sites)
+    let shared_keys: Set<str> = Set.new<str>()
+    for key in shared.keys_view() {
+        shared_keys.insert(key.clone())
+    }
+    let edges = own_links(sites, shared_keys)
+    for id in shared.keys_view() {
+        let group = match shared.lookup(id.clone()) {
+            .Some(g) => g.clone(),
+            .None => continue
+        }
+        let open = expanded_set.contains(id.clone())
+        let first: Option<Site> = .None
+        for site in group {
+            if site.from == HOME_ROUTE {
+                first = .Some(clone_site(site))
+                break
+            }
+        }
+        if first is .None && group.len() > 0 {
+            first = .Some(clone_site(group[0]))
+        }
+        let chosen: Vec<Site> = if open {
+            let all: Vec<Site> = []
+            for site in group {
+                all.push(clone_site(site))
+            }
+            all
+        } else {
+            match first {
+                .Some(s) => [s]
+                .None => []
+            }
+        }
+        let count = group.len()
+        for site in chosen {
+            let key = key_of(clone_site(site))
+            if edges.lookup(key.clone()) is .None {
+                edges.insert(key, FlowEdge {
+                    from: site.from.clone(),
+                    to: site.to.clone(),
+                    link: site.link.clone(),
+                    nav: .Some(NavInfo { id: id.clone(), count, expanded: open }),
+                })
+            }
+        }
+    }
+    let out: Vec<FlowEdge> = []
+    for key in edges.keys_view() {
+        if edges.lookup(key.clone()) is .Some(edge) {
+            out.push(edge.clone())
+        }
+    }
+    out
+}
+
+priv fn mid(f: canvas_layout.CanvasFrame) -> canvas_layout.Point {
+    canvas_layout.Point { x: f.x + f.width / 2.0, y: f.y + f.height / 2.0 }
+}
+
+priv fn right_side(f: canvas_layout.CanvasFrame) -> Side {
+    Side { point: canvas_layout.Point { x: f.x + f.width, y: mid(f).y }, out: canvas_layout.Point { x: 1.0, y: 0.0 } }
+}
+
+priv fn left_side(f: canvas_layout.CanvasFrame) -> Side {
+    Side { point: canvas_layout.Point { x: f.x, y: mid(f).y }, out: canvas_layout.Point { x: -1.0, y: 0.0 } }
+}
+
+priv fn bottom_side(f: canvas_layout.CanvasFrame) -> Side {
+    Side { point: canvas_layout.Point { x: mid(f).x, y: f.y + f.height }, out: canvas_layout.Point { x: 0.0, y: 1.0 } }
+}
+
+priv fn top_side(f: canvas_layout.CanvasFrame) -> Side {
+    Side { point: canvas_layout.Point { x: mid(f).x, y: f.y }, out: canvas_layout.Point { x: 0.0, y: -1.0 } }
+}
+
+priv fn sides_of(a: canvas_layout.CanvasFrame, b: canvas_layout.CanvasFrame) -> Sides {
+    if b.x >= a.x + a.width {
+        return Sides { from: right_side(a), to: left_side(b) }
+    }
+    if b.x + b.width <= a.x {
+        return Sides { from: left_side(a), to: right_side(b) }
+    }
+    if b.y >= a.y {
+        Sides { from: bottom_side(a), to: top_side(b) }
+    } else {
+        Sides { from: top_side(a), to: bottom_side(b) }
+    }
+}
+
+priv fn along(p: canvas_layout.Point, direction: canvas_layout.Point, by: f64) -> canvas_layout.Point {
+    canvas_layout.Point { x: p.x + direction.x * by, y: p.y + direction.y * by }
+}
+
+pub fn head_of(tip: canvas_layout.Point, travel: canvas_layout.Point, size: f64) -> str {
+    let base = along(tip, travel, -size)
+    let side = canvas_layout.Point { x: -travel.y, y: travel.x }
+    let a = along(base, side, size * HEAD_HALF_WIDTH_RATIO)
+    let b = along(base, side, -size * HEAD_HALF_WIDTH_RATIO)
+    "M ${num_text(tip.x)} ${num_text(tip.y)} L ${num_text(a.x)} ${num_text(a.y)} L ${num_text(b.x)} ${num_text(b.y)} Z"
+}
+
+pub fn scroll_mark_path(from: canvas_layout.Point, scale: f64) -> str {
+    let length = SCROLL_MARK_LENGTH / scale
+    let wing = SCROLL_MARK_WING / scale
+    let tip = canvas_layout.Point { x: from.x, y: from.y + length }
+    "M ${num_text(from.x)} ${num_text(from.y)} V ${num_text(tip.y)} M ${num_text(tip.x - wing)} ${num_text(tip.y - wing)} L ${num_text(tip.x)} ${num_text(tip.y)} L ${num_text(tip.x + wing)} ${num_text(tip.y - wing)}"
+}
+
+pub fn head_path(arrow: Arrow, scale: f64) -> str {
+    head_of(arrow.to, arrow.heading, ARROW_HEAD / scale)
+}
+
+priv fn anchors_of(anchors: Map<str, Vec<flow_anchors.SnapAnchor>>, from: str) -> Vec<flow_anchors.SnapAnchor> {
+    match anchors.lookup(from) {
+        .Some(list) => list.clone(),
+        .None => []
+    }
+}
+
+priv fn source_rect(link: Option<flow_anchors.LinkSite>, from: str, card: canvas_layout.CanvasFrame, anchors: Map<str, Vec<flow_anchors.SnapAnchor>>) -> Option<canvas_layout.Rect> {
+    let found: Option<flow_anchors.SnapAnchor> = match link {
+        .Some(l) => flow_anchors.anchor_of(l, anchors_of(anchors, from)),
+        .None => .None
+    }
+    match found {
+        .Some(f) => {
+            if f.y + f.h / 2.0 > card.height {
+                return .None
+            }
+            .Some(canvas_layout.Rect { x: card.x + f.x, y: card.y + f.y, w: f.w, h: f.h })
+        }
+        .None => .None
+    }
+}
+
+priv fn basename(file: str) -> str {
+    let start: u64 = 0
+    for i in 0..file.len() {
+        if file.byte(i) == '/' {
+            start = i + 1
+        }
+    }
+    file[start..].clone()
+}
+
+priv fn link_label(link: flow_anchors.LinkSite, tag: Option<str>, text: Option<str>) -> str {
+    if text is .Some(t) && !t.is_empty() {
+        return t.clone()
+    }
+    let base = basename(link.file.clone())
+    if tag is .Some(tt) && !tt.is_empty() {
+        return "${tt} ${base}:${link.line}"
+    }
+    "${base}:${link.line}"
+}
+
+priv fn links_of(edge: FlowEdge, card: canvas_layout.CanvasFrame, anchors: Map<str, Vec<flow_anchors.SnapAnchor>>) -> Vec<ArrowLink> {
+    let sites: Vec<flow_anchors.LinkSite> = match edge.links {
+        .Some(list) => list.clone(),
+        .None => match edge.link {
+            .Some(link) => [link.clone()]
+            .None => []
+        }
+    }
+    let out: Vec<ArrowLink> = []
+    for link in sites {
+        let found: Option<flow_anchors.SnapAnchor> = if link.kind == .Attribute {
+            flow_anchors.anchor_of(link.clone(), anchors_of(anchors.clone(), edge.from.clone()))
+        } else {
+            .None
+        }
+        let (tag, text): (Option<str>, Option<str>) = match found.clone() {
+            .Some(a) => (.Some(a.tag.clone()), a.text.clone())
+            .None => (.None, .None)
+        }
+        out.push(ArrowLink {
+            label: link_label(link.clone(), tag, text),
+            source: source_rect(.Some(link.clone()), edge.from.clone(), card, anchors.clone()),
+        })
+    }
+    out
+}
+
+pub fn sources_of(arrow: Arrow) -> Vec<canvas_layout.Rect> {
+    let boxes: Vec<canvas_layout.Rect> = []
+    for link in arrow.links {
+        if link.source is .Some(box) {
+            boxes.push(box)
+        }
+    }
+    if boxes.len() > 0 {
+        return boxes
+    }
+    match arrow.source {
+        .Some(box) => [box]
+        .None => []
+    }
+}
+
+priv fn from_element(rect: canvas_layout.Rect, side: Side) -> Side {
+    let out = if side.out.x == 0.0 {
+        canvas_layout.Point { x: 1.0, y: 0.0 }
+    } else {
+        side.out
+    }
+    let x = if out.x > 0.0 { rect.x + rect.w } else { rect.x } + out.x * DOT_GAP
+    Side { point: canvas_layout.Point { x, y: rect.y + rect.h / 2.0 }, out }
+}
+
+priv fn card_id(f: canvas_layout.CanvasFrame) -> str {
+    if f.variant is .Some(_) {
+        f.key.clone()
+    } else {
+        f.route.clone()
+    }
+}
+
+priv fn box_on_card(box: Option<canvas_layout.Rect>, card: canvas_layout.CanvasFrame) -> Option<canvas_layout.Rect> {
+    match box {
+        .Some(b) => {
+            if b.y + b.h / 2.0 > card.height {
+                return .None
+            }
+            .Some(canvas_layout.Rect { x: card.x + b.x, y: card.y + b.y, w: b.w, h: b.h })
+        }
+        .None => .None
+    }
+}
+
+pub fn spine_path(start: canvas_layout.Point, end: canvas_layout.Point, spine_x: f64, radius: f64) -> str {
+    let r = std.f64.min(radius, std.f64.min((end.y - start.y) / 2.0, start.x - spine_x))
+    "M ${num_text(start.x)} ${num_text(start.y)} H ${num_text(spine_x + r)} Q ${num_text(spine_x)} ${num_text(start.y)} ${num_text(spine_x)} ${num_text(start.y + r)} V ${num_text(end.y - r)} Q ${num_text(spine_x)} ${num_text(end.y)} ${num_text(spine_x + r)} ${num_text(end.y)} H ${num_text(end.x)}"
+}
+
+pub fn rail_path(start: canvas_layout.Point, end: canvas_layout.Point, rail_x: f64, radius: f64) -> str {
+    let down = if end.y >= start.y { 1.0 } else { -1.0 }
+    let r = std.f64.min(std.f64.min(radius, std.f64.abs(end.y - start.y) / 2.0), std.f64.min(rail_x - start.x, rail_x - end.x))
+    "M ${num_text(start.x)} ${num_text(start.y)} H ${num_text(rail_x - r)} Q ${num_text(rail_x)} ${num_text(start.y)} ${num_text(rail_x)} ${num_text(start.y + down * r)} V ${num_text(end.y - down * r)} Q ${num_text(rail_x)} ${num_text(end.y)} ${num_text(rail_x - r)} ${num_text(end.y)} H ${num_text(end.x)}"
+}
+
+priv fn chain_arrow(edge: FlowEdge, a: canvas_layout.CanvasFrame, b: canvas_layout.CanvasFrame) -> Arrow {
+    let source = box_on_card(edge.box, a)
+    let start = match source {
+        .Some(box) => canvas_layout.Point { x: box.x + box.w + DOT_GAP, y: box.y + box.h / 2.0 }
+        .None => canvas_layout.Point { x: a.x + a.width, y: a.y + a.height / 2.0 }
+    }
+    let end = canvas_layout.Point { x: b.x, y: b.y + b.height / 2.0 }
+    let reach = std.f64.max(CHAIN_REACH_MIN, (end.x - start.x) / 2.0)
+    Arrow {
+        key: "${edge.from}>${edge.to}",
+        from: start,
+        to: end,
+        d: "M ${num_text(start.x)} ${num_text(start.y)} C ${num_text(start.x + reach)} ${num_text(start.y)} ${num_text(end.x - reach)} ${num_text(end.y)} ${num_text(end.x)} ${num_text(end.y)}",
+        heading: canvas_layout.Point { x: 1.0, y: 0.0 },
+        dot: start,
+        source,
+        target: edge.to.clone(),
+        nav: .None,
+        tree: true,
+        count: .None,
+        links: [],
+        cross: false,
+        anchored: false,
+    }
+}
+
+priv fn row_entry_arrow(edge: FlowEdge, source: canvas_layout.Rect, a: canvas_layout.CanvasFrame, b: canvas_layout.CanvasFrame) -> Arrow {
+    let start = canvas_layout.Point { x: source.x + source.w + DOT_GAP, y: source.y + source.h / 2.0 }
+    let end = canvas_layout.Point { x: b.x + b.width - ENTRY_INSET, y: b.y }
+    let spine = a.x + a.width + SPINE_GAP
+    let rise = b.y - ROW_ENTRY_RISE
+    let r = SPINE_RADIUS
+    let d = "M ${num_text(start.x)} ${num_text(start.y)} H ${num_text(spine - r)} Q ${num_text(spine)} ${num_text(start.y)} ${num_text(spine)} ${num_text(start.y + r)} V ${num_text(rise - r)} Q ${num_text(spine)} ${num_text(rise)} ${num_text(spine - r)} ${num_text(rise)} H ${num_text(end.x + r)} Q ${num_text(end.x)} ${num_text(rise)} ${num_text(end.x)} ${num_text(rise + r)} V ${num_text(end.y)}"
+    Arrow {
+        key: "${edge.from}>${edge.to}",
+        from: start,
+        to: end,
+        d,
+        heading: canvas_layout.Point { x: 0.0, y: 1.0 },
+        dot: start,
+        source: .Some(source),
+        target: edge.to.clone(),
+        nav: .None,
+        tree: true,
+        count: .None,
+        links: [],
+        cross: false,
+        anchored: false,
+    }
+}
+
+priv fn rail_arrow(edge: FlowEdge, a: canvas_layout.CanvasFrame, b: canvas_layout.CanvasFrame, anchors: Map<str, Vec<flow_anchors.SnapAnchor>>, lane: u64) -> Arrow {
+    let source = source_rect(edge.link.clone(), edge.from.clone(), a, anchors.clone())
+    let out = canvas_layout.Point { x: 1.0, y: 0.0 }
+    let start = match source {
+        .Some(box) => from_element(box, Side { point: canvas_layout.Point { x: 0.0, y: 0.0 }, out }).point
+        .None => canvas_layout.Point { x: a.x + a.width, y: a.y + a.height / 2.0 }
+    }
+    let end = canvas_layout.Point { x: b.x + b.width, y: b.y + b.height / 2.0 }
+    let rail_x = std.f64.max(a.x + a.width, b.x + b.width) + RAIL_GAP + (lane % RAIL_LANES.to_u64()).to_f64() * RAIL_LANE
+    Arrow {
+        key: "${edge.from}>${edge.to}",
+        from: start,
+        to: end,
+        d: rail_path(start, end, rail_x, SPINE_RADIUS),
+        heading: canvas_layout.Point { x: -1.0, y: 0.0 },
+        dot: start,
+        source,
+        target: edge.to.clone(),
+        nav: edge.nav.clone(),
+        tree: false,
+        count: edge.count,
+        links: links_of(edge.clone(), a, anchors),
+        cross: false,
+        anchored: false,
+    }
+}
+
+priv fn tree_arrow(edge: FlowEdge, a: canvas_layout.CanvasFrame, b: canvas_layout.CanvasFrame) -> Arrow {
+    if a.variant is .Some(_) {
+        return chain_arrow(edge, a, b)
+    }
+    let source = box_on_card(edge.box, a)
+    if source is .Some(box) {
+        return row_entry_arrow(edge, box, a, b)
+    }
+    let start = canvas_layout.Point { x: a.x, y: a.y + a.height - TREE_START }
+    let end = canvas_layout.Point { x: b.x, y: b.y + b.height / 2.0 }
+    Arrow {
+        key: "${edge.from}>${edge.to}",
+        from: start,
+        to: end,
+        d: spine_path(start, end, std.f64.min(a.x, b.x) - SPINE_GAP, SPINE_RADIUS),
+        heading: canvas_layout.Point { x: 1.0, y: 0.0 },
+        dot: start,
+        source: .None,
+        target: edge.to.clone(),
+        nav: .None,
+        tree: true,
+        count: .None,
+        links: [],
+        cross: false,
+        anchored: false,
+    }
+}
+
+pub fn count_labels_of(arrows: [Arrow]) -> Vec<NavLabel> {
+    let out: Vec<NavLabel> = []
+    for arrow in arrows {
+        if arrow.nav is .None && (arrow.count ?? 1) > 1 {
+            out.push(NavLabel { key: .Some(arrow.key.clone()), x: arrow.dot.x, y: arrow.dot.y, text: "×${arrow.count ?? 1}" })
+        }
+    }
+    out
+}
+
+pub fn nav_labels_of(arrows: [Arrow]) -> Vec<NavLabel> {
+    let groups: Map<str, Vec<Arrow>> = Map.new()
+    for arrow in arrows {
+        if arrow.nav is .Some(_) {
+            let page = before_gt(arrow.key.clone())
+            let list: Vec<Arrow> = match groups.lookup(page.clone()) {
+                .Some(v) => v.clone(),
+                .None => []
+            }
+            list.push(arrow.clone())
+            groups.insert(page, list)
+        }
+    }
+    let out: Vec<NavLabel> = []
+    for page in groups.keys_view() {
+        if groups.lookup(page.clone()) is .Some(group) {
+            let min_x = std.f64.INFINITY
+            let min_y = std.f64.INFINITY
+            let max_count: u64 = 0
+            for arrow in group {
+                if arrow.dot.x < min_x {
+                    min_x = arrow.dot.x
+                }
+                if arrow.dot.y < min_y {
+                    min_y = arrow.dot.y
+                }
+                if arrow.nav is .Some(info) && info.count > max_count {
+                    max_count = info.count
+                }
+            }
+            out.push(NavLabel { x: min_x, y: min_y, text: "nav ×${max_count}" })
+        }
+    }
+    out
+}
+
+priv fn cross_arrow(edge: FlowEdge, run: Run, cards: [canvas_layout.Rect], links: Vec<ArrowLink>) -> Arrow {
+    let start = run.from.point
+    let end = run.to.point
+    let exit_x = start.x + run.from.out.x * GUTTER_STEP
+    let entry_x = end.x + run.to.out.x * GUTTER_STEP
+    let between: Vec<canvas_layout.Rect> = []
+    for card in cards {
+        if card.x < std.f64.max(exit_x, entry_x) && card.x + card.w > std.f64.min(exit_x, entry_x) {
+            between.push(card)
+        }
+    }
+    let travel_y = flow_route.clear_row(between, start.y, flow_route.ROUTE_MARGIN)
+    let points: Vec<canvas_layout.Point> = [
+        start,
+        canvas_layout.Point { x: exit_x, y: start.y },
+        canvas_layout.Point { x: exit_x, y: travel_y },
+        canvas_layout.Point { x: entry_x, y: travel_y },
+        canvas_layout.Point { x: entry_x, y: end.y },
+        end,
+    ]
+    Arrow {
+        key: "${edge.from}>${edge.to}",
+        from: start,
+        to: end,
+        d: flow_route.rounded_path(points, SPINE_RADIUS),
+        heading: canvas_layout.Point { x: -run.to.out.x, y: 0.0 },
+        dot: start,
+        source: run.source,
+        target: edge.to.clone(),
+        nav: edge.nav.clone(),
+        tree: false,
+        count: edge.count,
+        links: links.clone(),
+        cross: false,
+        anchored: false,
+    }
+}
+
+pub fn arrows_of(edges: [FlowEdge], frames: [canvas_layout.CanvasFrame], anchors: Option<Map<str, Vec<flow_anchors.SnapAnchor>>> = .None, entry_top: Option<Set<str>> = .None) -> Vec<Arrow> {
+    let anchor_map: Map<str, Vec<flow_anchors.SnapAnchor>> = match anchors {
+        .Some(m) => m,
+        .None => Map.new()
+    }
+    let top_set: Set<str> = match entry_top {
+        .Some(s) => s,
+        .None => Set.new<str>()
+    }
+    let cards: Map<str, canvas_layout.CanvasFrame> = Map.new()
+    for frame in frames {
+        if frame.variant is .Some(_) || frame.size == CARD_SIZE {
+            cards.insert(card_id(frame.clone()), frame.clone())
+        }
+    }
+    let arrows: Vec<Arrow> = []
+    let lane: u64 = 0
+    for edge in edges {
+        let a = match cards.lookup(edge.from.clone()) {
+            .Some(f) => f.clone()
+            .None => continue
+        }
+        let b = match cards.lookup(edge.to.clone()) {
+            .Some(f) => f.clone()
+            .None => continue
+        }
+        if edge.tree {
+            arrows.push(tree_arrow(edge.clone(), a, b))
+            continue
+        }
+        let sides = sides_of(a.clone(), b.clone())
+        if sides.from.out.x == 0.0 {
+            arrows.push(rail_arrow(edge.clone(), a, b, anchor_map.clone(), lane))
+            lane += 1
+            continue
+        }
+        let to_side = sides.to
+        if top_set.contains(edge.to.clone()) && to_side.out.x != 0.0 {
+            to_side.point = canvas_layout.Point { x: to_side.point.x, y: b.y + ENTRY_INSET }
+        }
+        let source = source_rect(edge.link.clone(), edge.from.clone(), a.clone(), anchor_map.clone())
+        let from = match source {
+            .Some(box) => from_element(box, sides.from)
+            .None => sides.from
+        }
+        let obstacles: Vec<canvas_layout.Rect> = []
+        for frame in frames {
+            if frame.route != a.route && frame.route != b.route {
+                obstacles.push(canvas_layout.Rect { x: frame.x, y: frame.y - flow_route.OBSTACLE_HEAD, w: frame.width, h: frame.height + flow_route.OBSTACLE_HEAD })
+            }
+        }
+        arrows.push(cross_arrow(edge.clone(), Run { from, to: to_side, source }, obstacles, links_of(edge.clone(), a, anchor_map.clone())))
+    }
+    let out: Vec<Arrow> = []
+    for arrow in arrows {
+        if external_pages.cross_origin(before_gt(arrow.key.clone()), arrow.target.clone()) {
+            let next = arrow.clone()
+            next.cross = true
+            out.push(next)
+        } else {
+            out.push(arrow.clone())
+        }
+    }
+    out
+}
+
+priv fn edge_plain(from: str, to: str) -> FlowEdge {
+    FlowEdge { from: from.clone(), to: to.clone() }
+}
+
+priv fn edge_with_link(from: str, to: str, link: flow_anchors.LinkSite) -> FlowEdge {
+    FlowEdge { from: from.clone(), to: to.clone(), link: .Some(link.clone()) }
+}
+
+priv fn edge_box(from: str, to: str, box: canvas_layout.Rect) -> FlowEdge {
+    FlowEdge { from: from.clone(), to: to.clone(), box: .Some(box), tree: true }
+}
+
+priv fn site_of(to: str, file: str, line: u64, kind: flow_anchors.LinkKind) -> flow_anchors.LinkSite {
+    flow_anchors.LinkSite { file: file.clone(), line, col: 1, kind, path: to.clone() }
+}
+
+priv fn site_at(to: str, file: str, line: u64, kind: flow_anchors.LinkKind) -> flow_anchors.LinkSite {
+    flow_anchors.LinkSite { file: file.clone(), line, col: 99, kind, path: to.clone() }
+}
+
+priv fn frame(route: str, x: f64, y: f64, size: sizes.Size) -> canvas_layout.CanvasFrame {
+    canvas_layout.CanvasFrame {
+        key: "${route}::${sizes.key_of(size)}",
+        route: route.clone(),
+        size,
+        dynamic: false,
+        target: .Some(route.clone()),
+        x,
+        y,
+        width: 1280.0,
+        height: 800.0,
+        pageHeight: 800.0,
+    }
+}
+
+priv fn desktop_frame(route: str, x: f64, y: f64) -> canvas_layout.CanvasFrame {
+    frame(route, x, y, .Desktop)
+}
+
+priv fn under_frame(key: str, y: f64, height: f64) -> canvas_layout.CanvasFrame {
+    let f = canvas_layout.CanvasFrame {
+        key: key.clone(),
+        route: "/",
+        size: .Desktop,
+        dynamic: false,
+        target: .Some("/"),
+        x: 0.0,
+        y,
+        width: 1280.0,
+        height,
+        pageHeight: height,
+        variant: .Some(canvas_layout.TreeNode { key: key.clone(), route: "/", kind: .State, label: key.clone(), parent: "/" }),
+    }
+    f
+}
+
+priv fn tree_node(key: str) -> canvas_layout.TreeNode {
+    canvas_layout.TreeNode { key: key.clone(), route: "/", kind: .State, label: key.clone(), parent: "/" }
+}
+
+priv fn variant_frame(key: str, x: f64, y: f64) -> canvas_layout.CanvasFrame {
+    let base = desktop_frame("/", x, y)
+    let f = base.clone()
+    f.key = key.clone()
+    f.height = 600.0
+    f.pageHeight = 600.0
+    f.variant = .Some(tree_node(key))
+    f
+}
+
+priv fn page_with_refs(route: str, refs: Vec<pages.PageLink>) -> pages.PageRoute {
+    let links: Vec<str> = []
+    for ref in refs {
+        links.push(ref.to.clone())
+    }
+    pages.PageRoute { route: route.clone(), dynamic: false, links: .Some(links), refs: .Some(refs.clone()) }
+}
+
+priv fn pref(to: str, file: str, line: u64, kind: flow_anchors.LinkKind) -> pages.PageLink {
+    pages.PageLink { to: to.clone(), file: file.clone(), line, col: 1, kind }
+}
+
+priv fn page_plain(route: str) -> pages.PageRoute {
+    page_of_route(route)
+}
+
+priv fn page_links(route: str, links: Vec<str>) -> pages.PageRoute {
+    pages.PageRoute { route: route.clone(), dynamic: false, links: .Some(links.clone()) }
+}
+
+priv fn page_dynamic(route: str) -> pages.PageRoute {
+    pages.PageRoute { route: route.clone(), dynamic: true }
+}
+
+priv fn page_dynamic_links(route: str, links: Vec<str>) -> pages.PageRoute {
+    pages.PageRoute { route: route.clone(), dynamic: true, links: .Some(links.clone()) }
+}
+
+priv fn str_list(items: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in items {
+        out.push(item.clone())
+    }
+    out
+}
+
+priv fn arrow_partial(key: str, dot: canvas_layout.Point, nav: Option<NavInfo>) -> Arrow {
+    Arrow {
+        key: key.clone(),
+        from: canvas_layout.Point { x: 0.0, y: 0.0 },
+        to: canvas_layout.Point { x: 0.0, y: 0.0 },
+        d: "",
+        heading: canvas_layout.Point { x: 1.0, y: 0.0 },
+        dot,
+        source: .None,
+        target: "",
+        nav: nav.clone(),
+        tree: false,
+        count: .None,
+        links: [],
+        cross: false,
+        anchored: false,
+    }
+}
+
+priv fn anchors_on(route: str, list: Vec<flow_anchors.SnapAnchor>) -> Map<str, Vec<flow_anchors.SnapAnchor>> {
+    let out: Map<str, Vec<flow_anchors.SnapAnchor>> = Map.new()
+    out.insert(route.clone(), list.clone())
+    out
+}
+
+priv fn anchor_of(src: str, tag: str, x: f64, y: f64, w: f64, h: f64) -> flow_anchors.SnapAnchor {
+    flow_anchors.SnapAnchor { src: src.clone(), tag: tag.clone(), x, y, w, h }
+}
+
+priv fn edge_text_of(arrow: Arrow) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in arrow.links {
+        out.push(l.label.clone())
+    }
+    out
+}
+
+priv fn edge_sources_of(arrow: Arrow) -> Vec<Option<canvas_layout.Rect>> {
+    let out: Vec<Option<canvas_layout.Rect>> = []
+    for l in arrow.links {
+        out.push(l.source)
+    }
+    out
+}
+
+priv fn span_of_path(text: str) -> f64 {
+    let tokens = text.replace("Z", "").split(" ")
+    let nums: Vec<f64> = []
+    for token in tokens {
+        if token.is_empty() || token == "M" || token == "L" {
+            continue
+        }
+        let parsed: Option<f64> = try { .Some(std.num.parse_f64(token.clone())?) } catch { std.Malformed {} => .None }
+        if parsed is .Some(v) {
+            nums.push(v)
+        }
+    }
+    let xs: Vec<f64> = []
+    let i: u64 = 0
+    while i < nums.len() {
+        xs.push(nums[i])
+        i += 2
+    }
+    let min = xs[0]
+    let max = xs[0]
+    for x in xs {
+        if x < min {
+            min = x
+        }
+        if x > max {
+            max = x
+        }
+    }
+    max - min
+}
+
+priv fn parse_num(s: str) -> f64 {
+    let parsed: Option<f64> = try { .Some(std.num.parse_f64(s)?) } catch { std.Malformed {} => .None }
+    parsed ?? 0.0
+}
+
+priv fn horizontals_of(d: str) -> Vec<(f64, f64, f64)> {
+    let tokens = d.split(" ")
+    let out: Vec<(f64, f64, f64)> = []
+    let x = 0.0
+    let y = 0.0
+    let i: u64 = 0
+    while i < tokens.len() {
+        let cmd = tokens[i].clone()
+        i += 1
+        if cmd == "M" || cmd == "L" {
+            if i + 1 < tokens.len() {
+                x = parse_num(tokens[i].clone())
+                y = parse_num(tokens[i + 1].clone())
+            }
+            i += 2
+        } else if cmd == "H" {
+            if i < tokens.len() {
+                let nx = parse_num(tokens[i].clone())
+                out.push((y, x, nx))
+                x = nx
+            }
+            i += 1
+        } else if cmd == "V" {
+            if i < tokens.len() {
+                y = parse_num(tokens[i].clone())
+            }
+            i += 1
+        } else if cmd == "Q" {
+            if i + 3 < tokens.len() {
+                x = parse_num(tokens[i + 2].clone())
+                y = parse_num(tokens[i + 3].clone())
+            }
+            i += 4
+        } else {
+            i += 1
+        }
+    }
+    out
+}
+
+test "edgesOf draws one edge per link to another page" {
+    let list = [page_links("/", str_list(["/pricing", "/about"])), page_plain("/pricing"), page_plain("/about")]
+    let edges = edges_of(list, .None)
+    assert edges.len() == 2
+    assert edges[0].from == "/" && edges[0].to == "/pricing"
+    assert edges[1].from == "/" && edges[1].to == "/about"
+}
+
+test "edgesOf drops unknown and self links, counts repeats" {
+    let list = [page_links("/", str_list(["/", "/nowhere", "/a", "/a"])), page_plain("/a")]
+    let edges = edges_of(list, .None)
+    assert edges.len() == 1
+    assert edges[0].from == "/" && edges[0].to == "/a" && edges[0].count == .Some(2)
+}
+
+test "edgesOf points a link into a dynamic page at its pattern" {
+    let list = [page_links("/blog", str_list(["/blog/hello"])), page_dynamic("/blog/[slug]")]
+    let edges = edges_of(list, .None)
+    assert edges.len() == 1 && edges[0].from == "/blog" && edges[0].to == "/blog/[slug]"
+}
+
+test "edgesOf prefers the page declared exactly over a pattern" {
+    let list = [page_links("/", str_list(["/blog/new"])), page_plain("/blog/new"), page_dynamic("/blog/[slug]")]
+    let edges = edges_of(list, .None)
+    assert edges.len() == 1 && edges[0].to == "/blog/new"
+}
+
+test "edgesOf has no edges when no page links anywhere" {
+    assert edges_of([page_plain("/"), page_plain("/a")], .None).len() == 0
+}
+
+test "edgesOf keeps the file and line of the link an edge comes from" {
+    let pages_list = [page_with_refs("/", [pref("/a", "src/routes/+page.svelte", 3, .Attribute)]), page_plain("/a")]
+    let edges = edges_of(pages_list, .None)
+    assert edges.len() == 1
+    if edges[0].link is .Some(link) {
+        assert link.file == "src/routes/+page.svelte" && link.line == 3 && link.col == 1 && link.kind == .Attribute && link.path == "/a"
+    } else {
+        assert false
+    }
+}
+
+test "edgesOf prefers a link element over a navigation call to the same page" {
+    let pages_list = [page_with_refs("/", [pref("/a", "p.svelte", 9, .Call), pref("/a", "p.svelte", 2, .Attribute)]), page_plain("/a")]
+    let edges = edges_of(pages_list, .None)
+    if edges[0].link is .Some(link) {
+        assert link.line == 2
+    } else {
+        assert false
+    }
+}
+
+test "edgesOf folds a link several pages share into one nav edge from the first page" {
+    let nav = pref("/c", "src/routes/+layout.svelte", 4, .Attribute)
+    let pages_list = [page_with_refs("/", [nav.clone()]), page_with_refs("/a", [nav.clone()]), page_with_refs("/b", [nav.clone()]), page_plain("/c")]
+    let edges = edges_of(pages_list, .None)
+    assert edges.len() == 1
+    let e = edges[0]
+    assert e.from == "/" && e.to == "/c"
+    if e.link is .Some(link) {
+        assert link.file == "src/routes/+layout.svelte" && link.line == 4 && link.col == 1 && link.kind == .Attribute && link.path == "/c"
+    } else {
+        assert false
+    }
+    assert e.nav == .Some(NavInfo { id: "src/routes/+layout.svelte:4>/c", count: 3, expanded: false })
+}
+
+test "edgesOf draws the nav link from every page once it is expanded" {
+    let nav = pref("/c", "src/routes/+layout.svelte", 4, .Attribute)
+    let pages_list = [page_with_refs("/", [nav.clone()]), page_with_refs("/a", [nav]), page_plain("/c")]
+    let expanded: Set<str> = Set.new<str>()
+    expanded.insert("src/routes/+layout.svelte:4>/c")
+    let edges = edges_of(pages_list, .Some(expanded))
+    assert edges.len() == 2
+    assert edges[0].from == "/" && edges[0].to == "/c" && edges[0].nav.is_some()
+    if edges[0].nav is .Some(n) {
+        assert n.expanded
+    }
+    assert edges[1].from == "/a" && edges[1].to == "/c" && edges[1].nav.is_some()
+    if edges[1].nav is .Some(n) {
+        assert n.expanded
+    }
+}
+
+test "edgesOf keeps a link on one page alone" {
+    let pages_list = [page_with_refs("/", [pref("/c", "a.svelte", 1, .Attribute)]), page_with_refs("/a", [pref("/c", "b.svelte", 1, .Attribute)]), page_plain("/c")]
+    let edges = edges_of(pages_list, .None)
+    assert edges.len() == 2
+    assert edges[0].nav is .None && edges[1].nav is .None
+}
+
+test "edgesOf lets a link of its own win over the same edge from a nav" {
+    let nav = pref("/c", "layout.svelte", 1, .Attribute)
+    let pages_list = [page_with_refs("/", [nav.clone(), pref("/c", "home.svelte", 7, .Attribute)]), page_with_refs("/a", [nav]), page_plain("/c")]
+    let edges = edges_of(pages_list, .None)
+    let home: Vec<FlowEdge> = []
+    for e in edges {
+        if e.from == "/" {
+            home.push(e.clone())
+        }
+    }
+    assert home.len() == 1
+    assert home[0].from == "/" && home[0].to == "/c"
+    if home[0].link is .Some(link) {
+        assert link.file == "home.svelte" && link.line == 7 && link.col == 1 && link.kind == .Attribute && link.path == "/c"
+    } else {
+        assert false
+    }
+}
+
+test "arrowsOf runs from the right side of the source to the left side of a page to its right" {
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .None, .None)
+    let arrow = arrows[0]
+    assert arrow.from == canvas_layout.Point { x: 1280.0, y: 400.0 }
+    assert arrow.to == canvas_layout.Point { x: 2000.0, y: 400.0 }
+    assert arrow.d.starts_with("M 1280 400")
+}
+
+test "arrowsOf runs on a rail beside the cards when the page is below in the same column" {
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 0.0, 1600.0)], .None, .None)
+    let arrow = arrows[0]
+    assert arrow.from == canvas_layout.Point { x: 1280.0, y: 400.0 }
+    assert arrow.to == canvas_layout.Point { x: 1280.0, y: 2000.0 }
+    assert arrow.d.contains("V 1960")
+}
+
+test "arrowsOf keeps each of several same-column arrows on its own rail" {
+    let frames = [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 0.0, 1600.0), desktop_frame("/b", 0.0, 3200.0)]
+    let arrows = arrows_of([edge_plain("/", "/a"), edge_plain("/", "/b")], frames, .None, .None)
+    assert arrows[0].d != arrows[1].d
+}
+
+test "arrowsOf uses the desktop card of each page" {
+    let frames = [frame("/", 0.0, 0.0, .Phone), desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)]
+    assert arrows_of([edge_plain("/", "/a")], frames, .None, .None).len() == 1
+}
+
+test "arrowsOf skips an edge whose page has no card" {
+    assert arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0)], .None, .None).len() == 0
+}
+
+test "arrowsOf keeps the arrow head the same size on screen at any zoom" {
+    let arrow = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .None, .None)[0]
+    let half = span_of_path(head_path(arrow.clone(), 0.25))
+    let full = span_of_path(head_path(arrow, 1.0))
+    assert std.f64.abs(half - full * 4.0) < 0.00001
+    assert std.f64.abs(full - ARROW_HEAD) < 0.00001
+}
+
+priv fn element_edge() -> FlowEdge {
+    edge_with_link("/", "/a", site_at("/a", "p.svelte", 2, .Attribute))
+}
+
+priv fn element_anchors(y: f64, x: f64) -> Map<str, Vec<flow_anchors.SnapAnchor>> {
+    anchors_on("/", [anchor_of("p.svelte:2:1", "a", x, y, 80.0, 20.0)])
+}
+
+test "arrowsOf starts just outside the right edge of the element for a page to the right" {
+    let arrows = arrows_of([element_edge()], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .Some(element_anchors(300.0, 100.0)), .None)
+    let arrow = arrows[0]
+    assert arrow.from == canvas_layout.Point { x: 180.0 + DOT_GAP, y: 310.0 }
+    assert arrow.dot == canvas_layout.Point { x: 180.0 + DOT_GAP, y: 310.0 }
+    assert arrow.source == .Some(canvas_layout.Rect { x: 100.0, y: 300.0, w: 80.0, h: 20.0 })
+    assert arrow.d.starts_with("M 188 310")
+}
+
+test "arrowsOf starts just outside the left edge of the element for a page to the left" {
+    let arrows = arrows_of([element_edge()], [desktop_frame("/", 3000.0, 0.0), desktop_frame("/a", 0.0, 0.0)], .Some(element_anchors(300.0, 100.0)), .None)
+    assert arrows[0].from == canvas_layout.Point { x: 3100.0 - DOT_GAP, y: 310.0 }
+}
+
+test "arrowsOf places the element on the card it was found in" {
+    let arrows = arrows_of([element_edge()], [desktop_frame("/", 500.0, 1000.0), desktop_frame("/a", 3000.0, 1000.0)], .Some(element_anchors(300.0, 100.0)), .None)
+    assert arrows[0].source == .Some(canvas_layout.Rect { x: 600.0, y: 1300.0, w: 80.0, h: 20.0 })
+}
+
+test "arrowsOf falls back to the side of the card when the element is below the part of the page shown" {
+    let arrows = arrows_of([element_edge()], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .Some(element_anchors(900.0, 100.0)), .None)
+    let arrow = arrows[0]
+    assert arrow.from == canvas_layout.Point { x: 1280.0, y: 400.0 }
+    assert arrow.source is .None
+    assert arrow.dot == canvas_layout.Point { x: 1280.0, y: 400.0 }
+}
+
+test "arrowsOf falls back when the edge has no link or the page no boxes" {
+    let plain = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .Some(element_anchors(300.0, 100.0)), .None)
+    let empty = arrows_of([element_edge()], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .None, .None)
+    assert plain[0].source is .None
+    assert empty[0].source is .None
+}
+
+test "arrowsOf names the page it points to and the nav it stands for" {
+    let nav = NavInfo { id: "n", count: 3, expanded: false }
+    let edge = FlowEdge { from: "/", to: "/a", link: element_edge().link, nav: .Some(nav.clone()) }
+    let arrows = arrows_of([edge], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .None, .None)
+    assert arrows[0].target == "/a"
+    assert arrows[0].nav == .Some(nav)
+}
+
+test "isInternalRoute marks Feega's own probes" {
+    let internal = ["/feega-not-found", "/blog/feega-not-found", "/__feega-not-found"]
+    for route in internal {
+        assert is_internal_route(route.clone())
+    }
+}
+
+test "isInternalRoute keeps real pages in the picker" {
+    let real = ["/", "/pricing", "/404", "/not-found"]
+    for route in real {
+        assert !is_internal_route(route.clone())
+    }
+}
+
+test "isErrorPage marks error pages" {
+    let errors = ["/404", "/500", "/_error", "/not-found", "/feega-not-found", "/blog/feega-not-found", "/docs/404"]
+    for route in errors {
+        assert is_error_page(route.clone())
+    }
+}
+
+test "isErrorPage keeps normal pages commentable" {
+    let normal = ["/", "/pricing", "/error-handling", "/blog/[slug]", "/404-tips"]
+    for route in normal {
+        assert !is_error_page(route.clone())
+    }
+}
+
+test "spinePath goes left to the spine, down it and back right with rounded corners" {
+    let start = canvas_layout.Point { x: 0.0, y: 100.0 }
+    let end = canvas_layout.Point { x: 0.0, y: 500.0 }
+    assert spine_path(start, end, -100.0, 20.0) == "M 0 100 H -80 Q -100 100 -100 120 V 480 Q -100 500 -80 500 H 0"
+}
+
+test "spinePath shrinks the corners when the cards are close" {
+    let start = canvas_layout.Point { x: 0.0, y: 100.0 }
+    let end = canvas_layout.Point { x: 0.0, y: 110.0 }
+    assert spine_path(start, end, -100.0, 20.0) == "M 0 100 H -95 Q -100 100 -100 105 V 105 Q -100 110 -95 110 H 0"
+}
+
+test "arrowsOf down a state tree leaves the bottom left edge of the page down a spine into the card under it" {
+    let edge = FlowEdge { from: "/", to: "/::state:loading", tree: true }
+    let arrows = arrows_of([edge], [desktop_frame("/", 0.0, 0.0), under_frame("/::state:loading", 1100.0, 600.0)], .None, .None)
+    let arrow = arrows[0]
+    assert arrow.from == canvas_layout.Point { x: 0.0, y: 800.0 - TREE_START }
+    assert arrow.to == canvas_layout.Point { x: 0.0, y: 1400.0 }
+    assert arrow.target == "/::state:loading"
+    assert arrow.d == spine_path(arrow.from, arrow.to, -SPINE_GAP, SPINE_RADIUS)
+}
+
+test "arrowsOf leaves the right of the trigger, drops down a spine right of the page and enters the row from the top" {
+    let box = canvas_layout.Rect { x: 100.0, y: 300.0, w: 80.0, h: 20.0 }
+    let edge = FlowEdge { from: "/", to: "/::branch:b1", tree: true, box: .Some(box) }
+    let arrows = arrows_of([edge], [desktop_frame("/", 500.0, 0.0), under_frame("/::branch:b1", 1100.0, 600.0)], .None, .None)
+    let arrow = arrows[0]
+    let spine_x = 500.0 + 1280.0 + SPINE_GAP
+    assert arrow.from == canvas_layout.Point { x: 680.0 + DOT_GAP, y: 310.0 }
+    assert arrow.source == .Some(canvas_layout.Rect { x: 600.0, y: 300.0, w: 80.0, h: 20.0 })
+    assert arrow.to == canvas_layout.Point { x: 1280.0 - ENTRY_INSET, y: 1100.0 }
+    assert arrow.d.contains("H ${num_text(spine_x - SPINE_RADIUS)}")
+    assert arrow.d.contains("V ${num_text(1100.0 - ROW_ENTRY_RISE - SPINE_RADIUS)}")
+    assert arrow.d.ends_with("V 1100")
+}
+
+test "arrowsOf enters near the top of the card so the arrow stays above the tree" {
+    let entry: Set<str> = Set.new<str>()
+    entry.insert("/a")
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .None, .Some(entry))
+    assert arrows[0].to == canvas_layout.Point { x: 2000.0, y: ENTRY_INSET }
+}
+
+test "arrowsOf keeps the middle of the card for a page without a tree" {
+    let entry: Set<str> = Set.new<str>()
+    entry.insert("/b")
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .None, .Some(entry))
+    assert arrows[0].to == canvas_layout.Point { x: 2000.0, y: 400.0 }
+}
+
+priv fn nav_arrow(key: str, x: f64, y: f64, count: u64) -> Arrow {
+    arrow_partial(key.clone(), canvas_layout.Point { x, y }, .Some(NavInfo { id: key.clone(), count, expanded: false }))
+}
+
+test "navLabelsOf gives one label per page above the leftmost dot of its nav links" {
+    let labels = nav_labels_of([nav_arrow("/>/a", 300.0, 40.0, 6), nav_arrow("/>/b", 200.0, 42.0, 6), nav_arrow("/>/c", 260.0, 41.0, 6)])
+    assert labels.len() == 1
+    assert labels[0].x == 200.0 && labels[0].y == 40.0 && labels[0].text == "nav ×6"
+}
+
+test "navLabelsOf keeps pages apart" {
+    let labels = nav_labels_of([nav_arrow("/>/a", 300.0, 40.0, 6), nav_arrow("/x>/a", 300.0, 900.0, 3)])
+    assert labels.len() == 2
+    assert labels[0].text == "nav ×6" && labels[1].text == "nav ×3"
+}
+
+test "navLabelsOf skips arrows that are not nav links" {
+    let labels = nav_labels_of([arrow_partial("/>/a", canvas_layout.Point { x: 0.0, y: 0.0 }, .None)])
+    assert labels.len() == 0
+}
+
+test "only tree arrows are marked as tree arrows" {
+    let arrows = arrows_of([edge_plain("/", "/a"), FlowEdge { from: "/", to: "/::state:loading", tree: true }], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0), under_frame("/::state:loading", 1100.0, 600.0)], .None, .None)
+    assert arrows.len() == 2
+    assert !arrows[0].tree && arrows[1].tree
+}
+
+test "arrowsOf along a branch chain leaves the element clicked and enters the next card from the left with no spine" {
+    let box = canvas_layout.Rect { x: 100.0, y: 300.0, w: 80.0, h: 20.0 }
+    let edge = FlowEdge { from: "/::branch:a", to: "/::branch:b", tree: true, box: .Some(box) }
+    let arrows = arrows_of([edge], [desktop_frame("/", 0.0, 0.0), variant_frame("/::branch:a", 0.0, 1100.0), variant_frame("/::branch:b", 2000.0, 1100.0)], .None, .None)
+    let arrow = arrows[0]
+    assert arrow.from == canvas_layout.Point { x: 180.0 + DOT_GAP, y: 1100.0 + 310.0 }
+    assert arrow.to == canvas_layout.Point { x: 2000.0, y: 1100.0 + 300.0 }
+    assert arrow.d.starts_with("M 188 1410 C")
+    assert !arrow.d.contains(" V ")
+}
+
+test "countLabelsOf labels an arrow that stands for several links, at its start" {
+    let frames = [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)]
+    let edges = [FlowEdge { from: "/", to: "/a", count: .Some(3) }, edge_plain("/", "/b")]
+    let arrows = arrows_of(edges, frames, .None, .None)
+    let labels = count_labels_of(arrows)
+    assert labels.len() == 1
+    assert labels[0].key == .Some("/>/a") && labels[0].x == arrows[0].dot.x && labels[0].y == arrows[0].dot.y && labels[0].text == "×3"
+}
+
+test "edgesOf keeps every link of a pair" {
+    let pages_list = [page_with_refs("/", [pref("/a", "p.svelte", 2, .Attribute), pref("/a", "p.svelte", 9, .Call)]), page_plain("/a")]
+    let edges = edges_of(pages_list, .None)
+    assert edges.len() == 1
+    assert edges[0].count == .Some(2)
+    let lines: Vec<u64> = []
+    if edges[0].links is .Some(list) {
+        for l in list {
+            lines.push(l.line)
+        }
+    }
+    assert lines == [2, 9]
+}
+
+test "arrowsOf names each link by the text of its element, or by its place in the file" {
+    let anchors = anchors_on("/", [
+        flow_anchors.SnapAnchor { src: "p.svelte:2:1", tag: "a", x: 100.0, y: 300.0, w: 80.0, h: 20.0, text: .Some("Pricing") },
+        anchor_of("p.svelte:5:1", "a", 400.0, 320.0, 60.0, 20.0),
+    ])
+    let site = site_at("/a", "p.svelte", 2, .Attribute)
+    let edge = FlowEdge { from: "/", to: "/a", count: .Some(3), link: .Some(site.clone()), links: .Some([site, site_at("/a", "p.svelte", 5, .Attribute), site_at("/a", "p.svelte", 9, .Call)]) }
+    let arrows = arrows_of([edge], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .Some(anchors), .None)
+    let labels = edge_text_of(arrows[0].clone())
+    assert labels == ["Pricing", "a p.svelte:5", "p.svelte:9"]
+}
+
+test "arrowsOf gives each link the box of its element" {
+    let anchors = anchors_on("/", [
+        flow_anchors.SnapAnchor { src: "p.svelte:2:1", tag: "a", x: 100.0, y: 300.0, w: 80.0, h: 20.0, text: .Some("Pricing") },
+        anchor_of("p.svelte:5:1", "a", 400.0, 320.0, 60.0, 20.0),
+    ])
+    let site = site_at("/a", "p.svelte", 2, .Attribute)
+    let edge = FlowEdge { from: "/", to: "/a", count: .Some(3), link: .Some(site.clone()), links: .Some([site, site_at("/a", "p.svelte", 5, .Attribute), site_at("/a", "p.svelte", 9, .Call)]) }
+    let arrows = arrows_of([edge], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .Some(anchors), .None)
+    let sources = edge_sources_of(arrows[0].clone())
+    assert sources.len() == 3
+    assert sources[0] == .Some(canvas_layout.Rect { x: 100.0, y: 300.0, w: 80.0, h: 20.0 })
+    assert sources[1] == .Some(canvas_layout.Rect { x: 400.0, y: 320.0, w: 60.0, h: 20.0 })
+    assert sources[2] is .None
+}
+
+test "arrowsOf has the one link of an edge without a list" {
+    let site = site_at("/a", "p.svelte", 2, .Attribute)
+    let edge = edge_with_link("/", "/a", site)
+    let anchors = anchors_on("/", [anchor_of("p.svelte:2:1", "a", 100.0, 300.0, 80.0, 20.0)])
+    let arrows = arrows_of([edge], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .Some(anchors), .None)
+    assert arrows[0].links.len() == 1
+}
+
+test "arrowsOf has no links for a plain edge" {
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 2000.0, 0.0)], .None, .None)
+    assert arrows[0].links.len() == 0
+}
+
+test "sourcesOf collects the boxes of every element behind an arrow" {
+    let box = canvas_layout.Rect { x: 1.0, y: 2.0, w: 3.0, h: 4.0 }
+    let arrow = arrow_partial("/>/a", canvas_layout.Point { x: 0.0, y: 0.0 }, .None)
+    arrow.source = .Some(box)
+    arrow.links = [ArrowLink { label: "a", source: .Some(box) }, ArrowLink { label: "b", source: .None }]
+    let sources = sources_of(arrow.clone())
+    assert sources.len() == 1 && sources[0] == box
+    let plain = arrow.clone()
+    plain.links = []
+    let plain_sources = sources_of(plain)
+    assert plain_sources.len() == 1 && plain_sources[0] == box
+}
+
+test "arrowsOf across columns routes through the gutter with rounded corners, not a curve" {
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 1920.0, 1000.0)], .None, .None)
+    assert !arrows[0].d.contains("C")
+    assert arrows[0].d.contains("Q")
+    assert arrows[0].d.ends_with("H 1920")
+}
+
+test "arrowsOf goes straight when both pages sit at the same height" {
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 0.0, 0.0), desktop_frame("/a", 1920.0, 0.0)], .None, .None)
+    assert arrows[0].d == "M 1280 400 H 1920"
+}
+
+test "arrowsOf joins one arrow per pair even when pages fan into one target" {
+    let frames = [desktop_frame("/", 0.0, 0.0), desktop_frame("/b", 0.0, 1000.0), desktop_frame("/c", 0.0, 2000.0), desktop_frame("/t", 1920.0, 1000.0)]
+    let arrows = arrows_of([edge_plain("/", "/t"), edge_plain("/b", "/t"), edge_plain("/c", "/t")], frames, .None, .None)
+    assert arrows.len() == 3
+    for arrow in arrows {
+        assert arrow.d.ends_with("H 1920")
+    }
+    assert arrows[1].to == arrows[0].to && arrows[2].to == arrows[0].to
+}
+
+test "arrowsOf keeps the line out of the cards of a column in between" {
+    let frames = [desktop_frame("/", 0.0, 0.0), desktop_frame("/m", 1920.0, 0.0), desktop_frame("/t", 3840.0, 0.0)]
+    let arrows = arrows_of([edge_plain("/", "/t")], frames, .None, .None)
+    let through: Vec<(f64, f64, f64)> = []
+    for h in horizontals_of(arrows[0].d.clone()) {
+        if std.f64.min(h.1, h.2) < 1920.0 + 1280.0 && std.f64.max(h.1, h.2) > 1920.0 {
+            through.push(h)
+        }
+    }
+    assert through.len() > 0
+    for h in through {
+        assert h.0 < 0.0 || h.0 > 800.0
+    }
+}
+
+test "arrowsOf comes back over the top of a page to its left and enters on its right side" {
+    let arrows = arrows_of([edge_plain("/", "/a")], [desktop_frame("/", 1920.0, 0.0), desktop_frame("/a", 0.0, 1000.0)], .None, .None)
+    let arrow = arrows[0]
+    assert arrow.to == canvas_layout.Point { x: 1280.0, y: 1400.0 }
+    assert !arrow.d.contains("C")
+}

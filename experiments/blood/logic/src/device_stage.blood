@@ -1,0 +1,39 @@
+namespace device_stage
+
+@derive(Copy, Eq)
+pub enum Immersion { Off, On }
+
+pub struct DeviceStage {
+    pub width: f64
+    pub scale: f64
+    pub left: f64
+    pub fit: sizes.Fit
+}
+
+pub fn stage_of(device: sizes.Size, custom: Option<f64>, stage: sizes.Stage, immersion: Immersion) -> DeviceStage {
+    let fixed: Option<f64> = if immersion == .On {
+        .None
+    } else if device == .Custom {
+        custom
+    } else {
+        sizes.width_of(device)
+    }
+    let width = fixed ?? stage.w
+    let scale = match fixed {
+        .Some(f) => {
+            if stage.w > 0.0 {
+                std.f64.min(1.0, stage.w / f)
+            } else {
+                1.0
+            }
+        }
+        .None => 1.0
+    }
+    let left = std.f64.max(0.0, (stage.w - width * scale) / 2.0)
+    DeviceStage {
+        width,
+        scale,
+        left,
+        fit: sizes.Fit { width: std.f64.round(width), height: std.f64.round(stage.h), scale },
+    }
+}

@@ -1,0 +1,864 @@
+namespace board_view
+
+@derive(Copy, Eq)
+pub enum ItemKind { Text, Image, Link, Doc, Frame, View, Component }
+
+@derive(Eq)
+pub struct Item {
+    pub id: str
+    pub kind: ItemKind
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub source: str
+    pub content: str
+    pub name: Option<str> = .None
+}
+
+@derive(Copy, Eq)
+pub enum ViewStepKind { Click, Submit, Input, Open, Hover }
+
+@derive(Copy, Eq)
+pub enum StepKind { Click, Submit, Navigate, Input, Open, Scroll, Tool, Api }
+
+@derive(Copy, Eq)
+pub enum Held { Submit, Destructive }
+
+@derive(Copy, Eq)
+pub enum Outcome { Done, Held, Failed }
+
+@derive(Copy, Eq)
+pub enum Phase { Replaying, Ready, Held, Failed, Outdated }
+
+@derive(Copy, Eq)
+pub enum ServerState { Detecting, Installing, Starting, Running, Reloading, Restarting, Stopped }
+
+@derive(Eq)
+pub struct InnerScroll {
+    pub selector: str
+    pub top: f64
+    pub left: f64
+}
+
+@derive(Eq)
+pub struct Scroll {
+    pub top: f64
+    pub inner: Vec<InnerScroll>
+    pub to: Option<str>
+}
+
+@derive(Eq)
+pub struct ViewStep {
+    pub kind: ViewStepKind
+    pub label: str
+    pub src: Option<str>
+    pub name: Option<str> = .None
+    pub nth: Option<f64> = .None
+    pub value: Option<str> = .None
+    pub selector: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct ViewState {
+    pub route: str
+    pub device: Option<str>
+    pub scroll: Scroll
+    pub steps: Vec<ViewStep>
+}
+
+@derive(Eq)
+pub struct Run {
+    pub phase: Phase
+    pub index: i64
+    pub label: str
+    pub held: Option<Held>
+}
+
+pub enum ReplayResult {
+    Done
+    Held { index: u64, held: Held }
+    Failed { index: u64 }
+}
+
+@derive(Copy, Eq)
+pub struct DeviceBox {
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Eq)
+pub struct Holding {
+    pub run: Option<Run>
+    pub pictured: bool
+    pub down: bool
+}
+
+pub struct StepEvent {
+    pub kind: StepKind
+    pub text: str
+    pub src: Option<str>
+    pub value: Option<str> = .None
+    pub nth: Option<f64> = .None
+}
+
+@derive(Eq)
+pub struct FlowStep {
+    pub kind: StepKind
+    pub label: str
+    pub src: Option<str>
+    pub name: Option<str> = .None
+    pub nth: Option<f64> = .None
+    pub value: Option<str> = .None
+    pub scroll: Option<f64> = .None
+}
+
+pub struct FlowInput {
+    pub start: str
+    pub steps: Vec<FlowStep>
+}
+
+pub const REPLAYING: Run = Run { phase: .Replaying, index: -1, label: "", held: .None }
+pub const OUTDATED: Run = Run { phase: .Outdated, index: -1, label: "", held: .None }
+const READY: Run = Run { phase: .Ready, index: -1, label: "", held: .None }
+const DEFAULT_W: f64 = 390.0
+const DEFAULT_H: f64 = 844.0
+const PLUGIN_NOTE: str = "Update the Feega plugin to replay steps."
+const INDENT: u64 = 2
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+priv fn object_get(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    match value {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if keys[i] == key {
+                    return .Some(values[i].clone())
+                }
+            }
+            .None
+        }
+        _ => .None
+    }
+}
+
+priv fn text_of(value: std.json.Value) -> Option<str> {
+    match value {
+        .Str { value: s } => .Some(s.clone())
+        _ => .None
+    }
+}
+
+priv fn number_of(value: std.json.Value) -> Option<f64> {
+    match value {
+        .Number { value: n } => {
+            let parsed: Option<f64> = try { .Some(std.num.parse_f64(n.text.clone())?) } catch { std.Malformed {} => .None }
+            parsed
+        }
+        _ => .None
+    }
+}
+
+priv fn bool_of(value: std.json.Value) -> bool {
+    match value {
+        .Bool { value } => value
+        _ => false
+    }
+}
+
+priv fn view_kind_key(kind: ViewStepKind) -> str {
+    match kind {
+        .Click => "click"
+        .Submit => "submit"
+        .Input => "input"
+        .Open => "open"
+        .Hover => "hover"
+    }
+}
+
+priv fn view_kind_of(text: str) -> Option<ViewStepKind> {
+    if text == "click" {
+        return .Some(.Click)
+    }
+    if text == "submit" {
+        return .Some(.Submit)
+    }
+    if text == "input" {
+        return .Some(.Input)
+    }
+    if text == "open" {
+        return .Some(.Open)
+    }
+    if text == "hover" {
+        return .Some(.Hover)
+    }
+    .None
+}
+
+priv fn offset_of(value: Option<std.json.Value>) -> f64 {
+    match value {
+        .Some(v) => match number_of(v) {
+            .Some(n) => {
+                if std.f64.is_finite(n) && n > 0.0 {
+                    std.f64.round(n)
+                } else {
+                    0.0
+                }
+            }
+            .None => 0.0
+        }
+        .None => 0.0
+    }
+}
+
+priv fn inner_of(raw: Option<std.json.Value>) -> Vec<InnerScroll> {
+    let out: Vec<InnerScroll> = []
+    let value = match raw {
+        .Some(v) => v
+        .None => return out
+    }
+    let items = match value {
+        .List { items } => items
+        _ => return out
+    }
+    for i in 0..items.len() {
+        let one = items[i].clone()
+        match object_get(one.clone(), "selector") {
+            .Some(sel) => match text_of(sel) {
+                .Some(selector) => {
+                    if !selector.is_empty() {
+                        out.push(InnerScroll {
+                            selector,
+                            top: offset_of(object_get(one.clone(), "top")),
+                            left: offset_of(object_get(one.clone(), "left")),
+                        })
+                    }
+                }
+                .None => {}
+            }
+            .None => {}
+        }
+    }
+    out
+}
+
+priv fn step_from_raw(raw: std.json.Value) -> Option<ViewStep> {
+    if !matches_value(raw.clone()) {
+        return .None
+    }
+    let kind_raw = match object_get(raw.clone(), "kind") {
+        .Some(v) => v
+        .None => return .None
+    }
+    let kind_text = match text_of(kind_raw) {
+        .Some(s) => s
+        .None => return .None
+    }
+    let kind = match view_kind_of(kind_text) {
+        .Some(k) => k
+        .None => return .None
+    }
+    let label = match object_get(raw.clone(), "label") {
+        .Some(v) => match text_of(v) {
+            .Some(s) => s
+            .None => return .None
+        }
+        .None => return .None
+    }
+    let src: Option<str> = match object_get(raw.clone(), "src") {
+        .Some(v) => text_of(v)
+        .None => .None
+    }
+    let name: Option<str> = match object_get(raw.clone(), "name") {
+        .Some(v) => text_of(v)
+        .None => .None
+    }
+    let value: Option<str> = match object_get(raw.clone(), "value") {
+        .Some(v) => text_of(v)
+        .None => .None
+    }
+    let selector: Option<str> = match object_get(raw.clone(), "selector") {
+        .Some(v) => text_of(v)
+        .None => .None
+    }
+    let nth: Option<f64> = match object_get(raw.clone(), "nth") {
+        .Some(v) => match number_of(v) {
+            .Some(n) => {
+                if std.f64.is_finite(n) {
+                    .Some(n)
+                } else {
+                    .None
+                }
+            }
+            .None => .None
+        }
+        .None => .None
+    }
+    .Some(ViewStep { kind, label, src, name, nth, value, selector })
+}
+
+priv fn matches_value(raw: std.json.Value) -> bool {
+    match raw {
+        .Object { .. } => true
+        _ => false
+    }
+}
+
+pub fn parse_view(content: str) -> Option<ViewState> {
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(content)?) } catch { std.json.Bad {} => .None }
+    let raw = match parsed {
+        .Some(v) => v
+        .None => return .None
+    }
+    if !matches_value(raw.clone()) {
+        return .None
+    }
+    let route = match object_get(raw.clone(), "route") {
+        .Some(v) => match text_of(v) {
+            .Some(s) => s
+            .None => return .None
+        }
+        .None => return .None
+    }
+    if !route.starts_with("/") || route.starts_with("//") {
+        return .None
+    }
+    let device: Option<str> = match object_get(raw.clone(), "device") {
+        .Some(v) => text_of(v)
+        .None => .None
+    }
+    let scroll_raw = object_get(raw.clone(), "scroll")
+    let top = match scroll_raw {
+        .Some(s) => offset_of(object_get(s.clone(), "top"))
+        .None => 0.0
+    }
+    let inner = match scroll_raw {
+        .Some(s) => inner_of(object_get(s.clone(), "inner"))
+        .None => []
+    }
+    let to: Option<str> = match scroll_raw {
+        .Some(s) => match object_get(s, "to") {
+            .Some(v) => match text_of(v) {
+                .Some(t) => {
+                    if !t.is_empty() {
+                        .Some(t)
+                    } else {
+                        .None
+                    }
+                }
+                .None => .None
+            }
+            .None => .None
+        }
+        .None => .None
+    }
+    let steps: Vec<ViewStep> = []
+    match object_get(raw.clone(), "steps") {
+        .Some(v) => match v {
+            .List { items } => {
+                for i in 0..items.len() {
+                    match step_from_raw(items[i].clone()) {
+                        .Some(step) => {
+                            steps.push(step)
+                        }
+                        .None => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        .None => {}
+    }
+    .Some(ViewState { route, device, scroll: Scroll { top, inner, to }, steps })
+}
+
+pub fn blank_view(route: str, device: Option<str>) -> ViewState {
+    ViewState { route: route.clone(), device: device.clone(), scroll: Scroll { top: 0.0, inner: [], to: .None }, steps: [] }
+}
+
+priv fn str_value(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
+priv fn num_value(x: f64) -> std.json.Value {
+    std.json.Value.Number { value: std.json.Number { text: num_text(x) } }
+}
+
+priv fn list_value(items: Vec<std.json.Value>) -> std.json.Value {
+    let buf = std.buf.new<std.json.Value>()
+    for item in items {
+        buf.push(item.clone())
+    }
+    std.json.Value.List { items: buf }
+}
+
+priv fn state_value(state: ViewState) -> std.json.Value {
+    let root = std.json.object()
+    root.push("route", str_value(state.route.clone()))
+    match state.device.clone() {
+        .Some(d) => root.push("device", str_value(d))
+        .None => root.push("device", std.json.Value.Null)
+    }
+    let scroll = std.json.object()
+    scroll.push("top", num_value(state.scroll.top))
+    let inner: Vec<std.json.Value> = []
+    for one in state.scroll.inner.clone() {
+        let obj = std.json.object()
+        obj.push("selector", str_value(one.selector.clone()))
+        obj.push("top", num_value(one.top))
+        obj.push("left", num_value(one.left))
+        inner.push(obj.finish())
+    }
+    scroll.push("inner", list_value(inner))
+    if state.scroll.to.clone() is .Some(t) && !t.is_empty() {
+        scroll.push("to", str_value(t))
+    }
+    root.push("scroll", scroll.finish())
+    let steps: Vec<std.json.Value> = []
+    for step in state.steps.clone() {
+        let obj = std.json.object()
+        obj.push("kind", str_value(view_kind_key(step.kind)))
+        obj.push("label", str_value(step.label.clone()))
+        match step.src {
+            .Some(s) => obj.push("src", str_value(s))
+            .None => obj.push("src", std.json.Value.Null)
+        }
+        if step.name is .Some(n) {
+            obj.push("name", str_value(n.clone()))
+        }
+        if step.nth is .Some(n) {
+            obj.push("nth", num_value(n))
+        }
+        if step.value is .Some(v) {
+            obj.push("value", str_value(v.clone()))
+        }
+        if step.selector is .Some(s) {
+            obj.push("selector", str_value(s.clone()))
+        }
+        steps.push(obj.finish())
+    }
+    root.push("steps", list_value(steps))
+    root.finish()
+}
+
+pub fn serialize_view(state: ViewState) -> str {
+    let compact = std.json.Value.encode(state_value(state))
+    let pretty: Option<str> = try { .Some(std.json.format_pretty(compact)?) } catch { std.json.Bad {} => .None }
+    let body = pretty ?? compact
+    "${body}\n"
+}
+
+pub fn view_of(item: Item) -> Option<ViewState> {
+    if item.kind == .View {
+        return parse_view(item.content)
+    }
+    .None
+}
+
+pub fn view_url_of(base: Option<str>, item: Item) -> Option<str> {
+    let state = match view_of(item) {
+        .Some(s) => s
+        .None => return .None
+    }
+    match base {
+        .Some(b) => {
+            if b.is_empty() {
+                .None
+            } else {
+                .Some(app_address.page_url_of(state.route.clone(), b))
+            }
+        }
+        .None => .None
+    }
+}
+
+priv fn utf16_title(segment: str) -> str {
+    let units = std.utf16.utf8_to_utf16(segment)
+    if units.len() == 0 {
+        return ""
+    }
+    let kept: Vec<u16> = []
+    for i in 0..units.len() {
+        let v = units[i]
+        if i == 0 && v >= 97 && v <= 122 {
+            kept.push(v - 32)
+        } else {
+            kept.push(v)
+        }
+    }
+    std.utf16.utf16_to_utf8_strict(kept) ?? segment.clone()
+}
+
+pub fn title_of(route: str) -> str {
+    let last = "Home"
+    for part in route.split("/") {
+        if !part.is_empty() {
+            last = part.clone()
+        }
+    }
+    utf16_title(last)
+}
+
+priv fn label_target(label: str) -> Option<str> {
+    let open = label.find("'") ?? label.len()
+    if open >= label.len() {
+        return .None
+    }
+    let rest = label[open + 1..].clone()
+    let close = rest.find("'") ?? rest.len()
+    if close >= rest.len() || close == 0 {
+        return .None
+    }
+    .Some(rest[0..close].clone())
+}
+
+pub fn view_name(item: Item) -> str {
+    let state = match view_of(item) {
+        .Some(s) => s
+        .None => return "App view"
+    }
+    let detail = if state.steps.len() > 0 {
+        let step = state.steps[state.steps.len() - 1].clone()
+        match label_target(step.label.clone()) {
+            .Some(found) => found
+            .None => step.label.clone()
+        }
+    } else if state.scroll.top > 0.0 {
+        "Scrolled".clone()
+    } else {
+        match state.device {
+            .Some(d) => d
+            .None => "Desktop".clone()
+        }
+    }
+    "${title_of(state.route)} · ${detail}"
+}
+
+pub fn box_of_device(size: sizes.Size, custom: Option<f64> = .None) -> DeviceBox {
+    let width = sizes.width_of(size) ?? custom ?? DEFAULT_W
+    let height = sizes.height_of(size) ?? DEFAULT_H
+    DeviceBox { w: width, h: height }
+}
+
+pub fn view_content(state: ViewState) -> str {
+    serialize_view(state)
+}
+
+pub fn fresh_view(route: str, device: Option<str>) -> str {
+    serialize_view(blank_view(route, device))
+}
+
+pub fn run_of(result: ReplayResult, state: ViewState) -> Run {
+    match result {
+        .Done => READY
+        .Held { index, held } => {
+            let label = if index < state.steps.len() {
+                state.steps[index].label.clone()
+            } else {
+                "scroll position".clone()
+            }
+            Run { phase: .Held, index: index.to_i64(), label, held: .Some(held) }
+        }
+        .Failed { index } => {
+            let label = if index < state.steps.len() {
+                state.steps[index].label.clone()
+            } else {
+                "scroll position".clone()
+            }
+            Run { phase: .Failed, index: index.to_i64(), label, held: .None }
+        }
+    }
+}
+
+pub fn unreachable(state: ViewState) -> Run {
+    if state.steps.len() > 0 {
+        OUTDATED
+    } else {
+        READY
+    }
+}
+
+pub fn holds_picture(holding: Holding) -> bool {
+    match holding.run.clone() {
+        .Some(run) => {
+            if run.phase == .Replaying {
+                return true
+            }
+            let stopped = run.phase == .Held || run.phase == .Failed || run.phase == .Outdated
+            (holding.down || stopped) && holding.pictured
+        }
+        .None => holding.down && holding.pictured
+    }
+}
+
+priv fn held_why(held: Held) -> str {
+    match held {
+        .Submit => "submits a form"
+        .Destructive => "changes or deletes data"
+    }
+}
+
+pub fn note_of(run: Run) -> str {
+    if run.phase == .Held && run.held is .Some(held) {
+        return "Stopped before step ${run.index + 1}: ${run.label}. It ${held_why(held)}."
+    }
+    if run.phase == .Outdated {
+        return PLUGIN_NOTE.clone()
+    }
+    if run.phase == .Failed {
+        return "Step ${run.index + 1} could not run: ${run.label}. The app changed."
+    }
+    ""
+}
+
+priv fn shorten(text: str, max: u64) -> str {
+    let units = std.utf16.utf8_to_utf16(text)
+    if units.len() <= max {
+        return text.clone()
+    }
+    let kept: Vec<u16> = []
+    for i in 0..(max - 1) {
+        kept.push(units[i])
+    }
+    "${std.utf16.utf16_to_utf8_strict(kept) ?? ""}…"
+}
+
+pub fn label_of(kind: StepKind, text: str, fallback: str = "element") -> str {
+    let clean = text.trim()
+    if kind == .Navigate {
+        let name = if !clean.is_empty() { clean } else { fallback }
+        return "Go to ${name}"
+    }
+    let shown = if !clean.is_empty() { "'${shorten(clean, 40)}'" } else { fallback }
+    match kind {
+        .Click => "Click ${shown}"
+        .Submit => "Submit ${shown}"
+        .Input => "Type in ${shown}"
+        .Open => "Open ${shown}"
+        .Navigate => "Go to ${shown}"
+        .Scroll => "Scroll to ${shown}"
+        .Tool => "Call ${shown}"
+        .Api => "Request ${shown}"
+    }
+}
+
+priv fn flow_to_view(kind: StepKind) -> ViewStepKind {
+    match kind {
+        .Submit => .Submit
+        .Input => .Input
+        .Open => .Open
+        _ => .Click
+    }
+}
+
+pub fn step_of(event: StepEvent) -> ViewStep {
+    let kind = flow_to_view(event.kind)
+    let label = label_of(event.kind, event.text.clone())
+    let name: Option<str> = if !event.text.is_empty() {
+        .Some(event.text.clone())
+    } else {
+        .None
+    }
+    ViewStep { kind, label, src: event.src.clone(), name, nth: event.nth, value: event.value.clone(), selector: .None }
+}
+
+priv fn replayable(kind: StepKind) -> bool {
+    kind == .Click || kind == .Submit || kind == .Input || kind == .Open
+}
+
+pub fn view_from_flow(flow: FlowInput, index: u64, device: Option<str>) -> ViewState {
+    let before: Vec<FlowStep> = []
+    let limit = std.num.min(index, flow.steps.len())
+    for i in 0..limit {
+        before.push(flow.steps[i].clone())
+    }
+    let scrolled: f64 = 0.0
+    for i in 0..before.len() {
+        let step = before[before.len() - 1 - i].clone()
+        if step.kind == .Scroll {
+            if step.scroll is .Some(value) {
+                scrolled = value
+                break
+            }
+        }
+    }
+    let steps: Vec<ViewStep> = []
+    for step in before {
+        if !replayable(step.kind) {
+            continue
+        }
+        let name: Option<str> = match step.name.clone() {
+            .Some(n) => {
+                if !n.is_empty() {
+                    .Some(n)
+                } else {
+                    .None
+                }
+            }
+            .None => .None
+        }
+        steps.push(ViewStep {
+            kind: flow_to_view(step.kind),
+            label: step.label.clone(),
+            src: step.src.clone(),
+            name,
+            nth: step.nth,
+            value: step.value.clone(),
+            selector: .None,
+        })
+    }
+    ViewState {
+        route: flow.start.clone(),
+        device: device.clone(),
+        scroll: Scroll { top: scrolled, inner: [], to: .None },
+        steps,
+    }
+}
+
+pub fn app_note(state: ServerState) -> Option<str> {
+    match state {
+        .Stopped => .Some("The app isn't running.")
+        .Restarting => .Some("The app is restarting.")
+        _ => .None
+    }
+}
+
+pub fn app_is_down(state: ServerState) -> bool {
+    app_note(state) is .Some(_)
+}
+
+priv fn item_with_content(content: str) -> Item {
+    Item { id: "v", kind: .View, x: 0.0, y: 0.0, w: 390.0, h: 844.0, source: "v.json", content: content.clone(), name: .None }
+}
+
+priv fn save_state() -> ViewState {
+    ViewState {
+        route: "/",
+        device: .None,
+        scroll: Scroll { top: 0.0, inner: [], to: .None },
+        steps: [ViewStep { kind: .Submit, label: "Submit 'Save'", src: .None, name: .None, nth: .None, value: .None, selector: .None }],
+    }
+}
+
+test "every kind a view keeps is a kind the flow replay already knows" {
+    let flow: Vec<StepKind> = [StepKind.Click, StepKind.Submit, StepKind.Input, StepKind.Open, StepKind.Navigate, StepKind.Scroll, StepKind.Tool, StepKind.Api]
+    let views = [ViewStepKind.Click, ViewStepKind.Submit, ViewStepKind.Input, ViewStepKind.Open]
+    for view in views {
+        match view {
+            .Click => assert flow.contains(StepKind.Click)
+            .Submit => assert flow.contains(StepKind.Submit)
+            .Input => assert flow.contains(StepKind.Input)
+            .Open => assert flow.contains(StepKind.Open)
+            .Hover => assert false
+        }
+    }
+}
+
+test "turns what the recorder saw into a step with the label a flow would give it" {
+    let step = step_of(StepEvent { kind: .Click, text: "Monthly", src: .Some("a.tsx:1:1"), nth: .Some(1.0) })
+    assert step.kind == .Click
+    assert step.label == "Click 'Monthly'"
+    assert step.src == .Some("a.tsx:1:1")
+    assert step.name == .Some("Monthly")
+    assert step.nth == .Some(1.0)
+}
+
+test "captures a flow up to a step: the steps before it, and the scroll it reached" {
+    let flow = FlowInput {
+        start: "/pricing",
+        steps: [
+            FlowStep { kind: .Open, label: "Open 'Menu'", src: .None, name: .Some("Menu") },
+            FlowStep { kind: .Scroll, label: "Scroll", src: .None, scroll: .Some(700.0) },
+            FlowStep { kind: .Click, label: "Click 'FAQ'", src: .None, name: .Some("FAQ") },
+            FlowStep { kind: .Navigate, label: "Go to /x", src: .None },
+        ],
+    }
+    let state = view_from_flow(flow, 3, .Some("phone"))
+    assert state.route == "/pricing"
+    assert state.scroll.top == 700.0
+    assert state.steps.len() == 2
+    assert state.steps[0].label == "Open 'Menu'"
+    assert state.steps[1].label == "Click 'FAQ'"
+}
+
+test "says which step it stopped before, and why" {
+    let run = run_of(ReplayResult.Held { index: 0, held: .Submit }, save_state())
+    assert run.phase == .Held
+    assert note_of(run) == "Stopped before step 1: Submit 'Save'. It submits a form."
+}
+
+test "says which step the app no longer has" {
+    let run = run_of(ReplayResult.Failed { index: 0 }, save_state())
+    assert note_of(run) == "Step 1 could not run: Submit 'Save'. The app changed."
+}
+
+test "asks for a plugin update when the page never answers" {
+    assert note_of(OUTDATED) == "Update the Feega plugin to replay steps."
+}
+
+test "asks for the update only when the view has steps to replay" {
+    assert unreachable(save_state()) == OUTDATED
+    assert unreachable(ViewState { steps: [], ..save_state() }).phase == .Ready
+}
+
+test "names a view after its last step, its scroll or its device" {
+    let base = blank_view("/pricing", .Some("phone"))
+    let plain = view_name(item_with_content(view_content(base.clone())))
+    assert plain == "Pricing · phone"
+    let scrolled = view_content(ViewState { scroll: Scroll { top: 900.0, inner: [], to: .None }, ..base.clone() })
+    assert view_name(item_with_content(scrolled)) == "Pricing · Scrolled"
+    let with_step = view_content(ViewState { steps: save_state().steps, ..base })
+    assert view_name(item_with_content(with_step)) == "Pricing · Save"
+}
+
+test "says nothing when the state is reached" {
+    assert note_of(run_of(ReplayResult.Done, save_state())) == ""
+}
+
+test "a device gives the size of the view" {
+    assert box_of_device(.Phone).w == 390.0
+    assert box_of_device(.Custom, .Some(500.0)).w == 500.0
+}
+
+test "holdsPicture keeps the last picture of every view while the app is not running" {
+    assert holds_picture(Holding { run: .None, pictured: true, down: true })
+    assert !holds_picture(Holding { run: .None, pictured: false, down: true })
+}
+
+test "holdsPicture shows the live view when the app runs and nothing stopped it" {
+    assert !holds_picture(Holding { run: .None, pictured: true, down: false })
+    let ready = Run { phase: .Ready, index: 0, label: "", held: .None }
+    assert !holds_picture(Holding { run: .Some(ready), pictured: true, down: false })
+}
+
+test "holdsPicture keeps the picture of a view that stopped or waits for a plugin update" {
+    let phases = [Phase.Held, Phase.Failed, Phase.Outdated]
+    for phase in phases {
+        let run = Run { phase, index: 0, label: "", held: .None }
+        assert holds_picture(Holding { run: .Some(run), pictured: true, down: false })
+    }
+    let run = Run { phase: .Held, index: 0, label: "", held: .None }
+    assert !holds_picture(Holding { run: .Some(run), pictured: false, down: false })
+}
+
+test "holdsPicture always holds a view while it replays" {
+    assert holds_picture(Holding { run: .Some(REPLAYING), pictured: false, down: false })
+}
+
+test "appNote says once, in a line, that the app is not running" {
+    assert app_note(.Stopped) == .Some("The app isn't running.")
+    assert app_note(.Restarting) == .Some("The app is restarting.")
+}
+
+test "appNote is silent while the app runs, loads or reloads" {
+    let states = [ServerState.Running, ServerState.Reloading, ServerState.Starting, ServerState.Detecting, ServerState.Installing]
+    for state in states {
+        assert app_note(state) is .None
+        assert !app_is_down(state)
+    }
+}

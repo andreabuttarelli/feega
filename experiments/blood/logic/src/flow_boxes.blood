@@ -1,0 +1,582 @@
+namespace flow_boxes
+
+@derive(Copy, Eq)
+pub enum Handle { North, South, East, West, NorthEast, NorthWest, SouthEast, SouthWest }
+
+@derive(Copy, Eq)
+pub enum GestureKind { Move, Resize }
+
+@derive(Copy, Eq)
+pub struct Wh {
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Copy, Eq)
+pub struct FrameBox {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+pub struct FlowLayout {
+    pub v: f64
+    pub boxes: Map<str, FrameBox>
+    pub devices: Map<str, Vec<str>>
+    pub hidden: Vec<str>
+    pub copies: Vec<str>
+    pub full: Vec<str>
+}
+
+pub const MIN_SIDE: f64 = 320.0
+pub const NEIGHBOUR_GAP: f64 = 360.0
+const COPY_MARK: str = "::copy-"
+const DEVICE_MARK: str = "::device-"
+const MAX_PUSHES: u64 = 400
+const SCAN_LIMIT: u64 = 200
+
+pub fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+pub fn device_sizes() -> Vec<sizes.Size> {
+    [.Desktop, .Xl, .Tablet, .Phone]
+}
+
+pub fn handle_key(handle: Handle) -> str {
+    match handle {
+        .North => "n"
+        .South => "s"
+        .East => "e"
+        .West => "w"
+        .NorthEast => "ne"
+        .NorthWest => "nw"
+        .SouthEast => "se"
+        .SouthWest => "sw"
+    }
+}
+
+pub fn preset_of(size: sizes.Size) -> Wh {
+    match size {
+        .Desktop => Wh { w: sizes.width_of(size) ?? 0.0, h: sizes.height_of(size) ?? 0.0 }
+        _ => Wh { w: sizes.width_of(size) ?? 0.0, h: sizes.height_of(size) ?? 0.0 }
+    }
+}
+
+pub fn size_of_box(box: Wh) -> Option<sizes.Size> {
+    for size in device_sizes() {
+        let p = preset_of(size)
+        if p.w == box.w && p.h == box.h {
+            return .Some(size)
+        }
+    }
+    .None
+}
+
+pub fn frame_key(route: str, size: sizes.Size) -> str {
+    "${route}::${sizes.key_of(size)}"
+}
+
+pub fn box_of_frame(frame: canvas_layout.CanvasFrame) -> FrameBox {
+    FrameBox { x: frame.x, y: frame.y, w: frame.width, h: frame.height }
+}
+
+pub fn is_page(frame: canvas_layout.CanvasFrame) -> bool {
+    frame.variant is .None
+}
+
+priv fn mark_of(key: str) -> Option<str> {
+    if key.contains(COPY_MARK) {
+        return .Some(COPY_MARK)
+    }
+    if key.contains(DEVICE_MARK) {
+        return .Some(DEVICE_MARK)
+    }
+    .None
+}
+
+pub fn is_copy(key: str) -> bool {
+    mark_of(key) is .Some(_)
+}
+
+pub fn variant_key(route: str, id: str) -> str {
+    "${route}${COPY_MARK}${id}"
+}
+
+priv fn after_mark(key: str, mark: str) -> str {
+    let at = key.find(mark) ?? key.len()
+    key[at + mark.len()..].clone()
+}
+
+pub fn variant_id_of(key: str) -> Option<str> {
+    if key.contains(COPY_MARK) {
+        return .Some(after_mark(key, COPY_MARK))
+    }
+    .None
+}
+
+pub fn device_key(route: str, copies: [str]) -> str {
+    let prefix = "${route}${DEVICE_MARK}"
+    let best: f64 = 0.0
+    let poisoned = false
+    for key in copies {
+        if key.starts_with(prefix) {
+            let suffix = after_mark(key, DEVICE_MARK)
+            let value = if suffix.is_empty() {
+                0.0
+            } else {
+                std.num.parse_f64(suffix) ?? std.f64.NAN
+            }
+            if std.f64.is_nan(value) {
+                poisoned = true
+            } else if value > best {
+                best = value
+            }
+        }
+    }
+    if poisoned {
+        return "${route}${DEVICE_MARK}NaN"
+    }
+    "${route}${DEVICE_MARK}${num_text(best + 1.0)}"
+}
+
+priv fn with_box(frame: canvas_layout.CanvasFrame, box: FrameBox) -> canvas_layout.CanvasFrame {
+    let next = frame.clone()
+    next.x = box.x
+    next.y = box.y
+    next.width = box.w
+    next.height = box.h
+    next.pageHeight = box.h
+    next
+}
+
+priv fn overlaps_column(a: canvas_layout.CanvasFrame, b: canvas_layout.CanvasFrame) -> bool {
+    a.x < b.x + b.width && b.x < a.x + a.width
+}
+
+priv fn expanded(frames: [canvas_layout.CanvasFrame], full: [str], heights: Map<str, f64>) -> Vec<canvas_layout.CanvasFrame> {
+    let result: Vec<canvas_layout.CanvasFrame> = []
+    for frame in frames {
+        result.push(frame.clone())
+    }
+    let keys: Vec<str> = []
+    for key in full {
+        keys.push(key.clone())
+    }
+    keys.sort_by { a, b => finite_order(top_of(frames, a), top_of(frames, b)) }
+    for key in keys {
+        let frame_idx: Option<u64> = .None
+        for i in 0..result.len() {
+            if result[i].key == key {
+                frame_idx = .Some(i)
+                break
+            }
+        }
+        if frame_idx is .None {
+            continue
+        }
+        let idx = match frame_idx {
+            .Some(i) => i
+            .None => continue
+        }
+        let target = match heights.lookup(key.clone()) {
+            .Some(t) => t
+            .None => continue
+        }
+        let frame = result[idx].clone()
+        if target <= frame.height {
+            continue
+        }
+        let delta = target - frame.height
+        let floor = frame.y + frame.height
+        let next: Vec<canvas_layout.CanvasFrame> = []
+        for one in result {
+            if one.key == key {
+                let changed = one.clone()
+                changed.height = target
+                changed.pageHeight = target
+                next.push(changed)
+            } else if one.y >= floor && overlaps_column(one, frame) {
+                let changed = one.clone()
+                changed.y = one.y + delta
+                next.push(changed)
+            } else {
+                next.push(one.clone())
+            }
+        }
+        result = next
+    }
+    result
+}
+
+priv fn top_of(frames: [canvas_layout.CanvasFrame], key: str) -> f64 {
+    for one in frames {
+        if one.key == key {
+            return one.y
+        }
+    }
+    0.0
+}
+
+priv fn finite_order(a: f64, b: f64) -> Ordering {
+    if a < b {
+        .Less
+    } else if a > b {
+        .Greater
+    } else {
+        .Equal
+    }
+}
+
+priv fn apart(a: canvas_layout.CanvasFrame, b: canvas_layout.CanvasFrame, gap: f64) -> bool {
+    a.x >= b.x + b.width + gap || b.x >= a.x + a.width + gap || a.y >= b.y + b.height + gap || b.y >= a.y + a.height + gap
+}
+
+pub fn cleared(frames: [canvas_layout.CanvasFrame], grown: [str], gap: f64 = NEIGHBOUR_GAP) -> Vec<canvas_layout.CanvasFrame> {
+    let result: Vec<canvas_layout.CanvasFrame> = []
+    for frame in frames {
+        result.push(frame.clone())
+    }
+    let queue: Vec<u64> = []
+    for i in 0..result.len() {
+        if contains_str(grown, result[i].key) {
+            queue.push(i)
+        }
+    }
+    let head: u64 = 0
+    let pushes: u64 = 0
+    while head < queue.len() && pushes < MAX_PUSHES {
+        let anchor_idx = queue[head]
+        head += 1
+        pushes += 1
+        let anchor = result[anchor_idx].clone()
+        for other_idx in 0..result.len() {
+            if other_idx == anchor_idx {
+                continue
+            }
+            let other = result[other_idx].clone()
+            if apart(anchor, other, gap) {
+                continue
+            }
+            let below = other.y + other.height / 2.0 - (anchor.y + anchor.height / 2.0)
+            let beside = other.x + other.width / 2.0 - (anchor.x + anchor.width / 2.0)
+            if std.f64.abs(below) * anchor.width >= std.f64.abs(beside) * anchor.height {
+                result[other_idx].y = if below >= 0.0 { anchor.y + anchor.height + gap } else { anchor.y - other.height - gap }
+            } else {
+                result[other_idx].x = if beside >= 0.0 { anchor.x + anchor.width + gap } else { anchor.x - other.width - gap }
+            }
+            queue.push(other_idx)
+        }
+    }
+    result
+}
+
+pub fn rest_height(key: str, boxes: Map<str, FrameBox>, frames: [canvas_layout.CanvasFrame]) -> f64 {
+    if boxes.lookup(key) is .Some(b) {
+        return b.h
+    }
+    for frame in frames {
+        if frame.key == key {
+            return frame.height
+        }
+    }
+    MIN_SIDE
+}
+
+pub fn placed_frames(frames: [canvas_layout.CanvasFrame], boxes: Map<str, FrameBox>, hidden: [str], copies: Option<[str]> = .None, full: Option<[str]> = .None, heights: Option<Map<str, f64>> = .None, gap: f64 = NEIGHBOUR_GAP) -> Vec<canvas_layout.CanvasFrame> {
+    let copy_list: [str] = match copies {
+        .Some(x) => x
+        .None => []
+    }
+    let full_list: [str] = match full {
+        .Some(x) => x
+        .None => []
+    }
+    let gone: Set<str> = Set.new<str>()
+    for key in hidden {
+        gone.insert(key.clone())
+    }
+    let own: Vec<canvas_layout.CanvasFrame> = []
+    for frame in frames {
+        if !is_page(frame.clone()) || !gone.contains(frame.key.clone()) {
+            if is_page(frame.clone()) && boxes.lookup(frame.key.clone()) is .Some(box) {
+                own.push(with_box(frame.clone(), box))
+            } else {
+                own.push(frame.clone())
+            }
+        }
+    }
+    let made: Vec<canvas_layout.CanvasFrame> = []
+    for key in copy_list {
+        let mark = mark_of(key.clone()) ?? COPY_MARK
+        let at = key.find(mark) ?? key.len()
+        let route = key[0..at].clone()
+        let base: Option<canvas_layout.CanvasFrame> = .None
+        for frame in frames {
+            if is_page(frame.clone()) && frame.key == frame_key(route, .Desktop) {
+                base = .Some(frame.clone())
+                break
+            }
+        }
+        if base is .Some(b) && boxes.lookup(key.clone()) is .Some(box) {
+            let mut_base = b.clone()
+            mut_base.key = key.clone()
+            made.push(with_box(mut_base, box))
+        }
+    }
+    let all: Vec<canvas_layout.CanvasFrame> = []
+    for frame in own {
+        all.push(frame.clone())
+    }
+    for frame in made {
+        all.push(frame.clone())
+    }
+    let auto: Map<str, canvas_layout.CanvasFrame> = Map.new()
+    for frame in frames {
+        auto.insert(frame.key.clone(), frame.clone())
+    }
+    let grown: Vec<str> = []
+    for key in full_list {
+        grown.push(key.clone())
+    }
+    for key in boxes.keys_view() {
+        if auto.lookup(key.clone()) is .Some(f) {
+            let box = match boxes.lookup(key.clone()) {
+                .Some(b) => b
+                .None => continue
+            }
+            if f.width * f.height < box.w * box.h {
+                grown.push(key.clone())
+            }
+        }
+    }
+    let map = match heights {
+        .Some(h) => h
+        .None => Map.new<str, f64>()
+    }
+    cleared(expanded(all, full_list, map), grown, gap)
+}
+
+pub fn resized_box(box: FrameBox, handle: Handle, dx: f64, dy: f64) -> FrameBox {
+    let x = box.x
+    let y = box.y
+    let w = box.w
+    let h = box.h
+    let key = handle_key(handle)
+    if key.contains("e") {
+        w = std.f64.max(MIN_SIDE, box.w + dx)
+    }
+    if key.contains("w") {
+        w = std.f64.max(MIN_SIDE, box.w - dx)
+        x = box.x + box.w - w
+    }
+    if key.contains("s") {
+        h = std.f64.max(MIN_SIDE, box.h + dy)
+    }
+    if key.contains("n") {
+        h = std.f64.max(MIN_SIDE, box.h - dy)
+        y = box.y + box.h - h
+    }
+    FrameBox { x, y, w, h }
+}
+
+pub fn moved_box(box: FrameBox, dx: f64, dy: f64) -> FrameBox {
+    FrameBox { x: box.x + dx, y: box.y + dy, w: box.w, h: box.h }
+}
+
+priv fn meets(a: FrameBox, b: FrameBox) -> bool {
+    a.x < b.x + b.w + NEIGHBOUR_GAP && b.x < a.x + a.w + NEIGHBOUR_GAP && a.y < b.y + b.h + NEIGHBOUR_GAP && b.y < a.y + a.h + NEIGHBOUR_GAP
+}
+
+priv fn intersects_tight(a: FrameBox, b: FrameBox) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+pub fn free_box(source: FrameBox, dims: Wh, others: [FrameBox]) -> FrameBox {
+    let right = FrameBox { x: source.x + source.w + NEIGHBOUR_GAP, y: source.y, w: dims.w, h: dims.h }
+    let spots: Vec<(f64, f64)> = [(right.x, right.y), (source.x, source.y + source.h + NEIGHBOUR_GAP), (source.x - dims.w - NEIGHBOUR_GAP, source.y)]
+    for spot in spots {
+        let box = FrameBox { x: spot.0, y: spot.1, w: dims.w, h: dims.h }
+        let blocked = false
+        for other in others {
+            if meets(box, other) {
+                blocked = true
+            }
+        }
+        if !blocked {
+            return box
+        }
+    }
+    let box = FrameBox { x: right.x, y: right.y, w: dims.w, h: dims.h }
+    for _ in 0..SCAN_LIMIT {
+        let blocker: Option<FrameBox> = .None
+        for other in others {
+            if meets(box, other) {
+                blocker = .Some(other)
+                break
+            }
+        }
+        if blocker is .None {
+            return box
+        }
+        let found = match blocker {
+            .Some(b) => b
+            .None => break
+        }
+        box.x = found.x + found.w + NEIGHBOUR_GAP
+    }
+    box
+}
+
+pub fn layout_of(boxes: Map<str, FrameBox>, devices: Map<str, Vec<str>>, hidden: [str], copies: [str], full: Option<[str]> = .None) -> FlowLayout {
+    let full_list: [str] = match full {
+        .Some(x) => x
+        .None => []
+    }
+    let hidden_out: Vec<str> = []
+    for x in hidden {
+        hidden_out.push(x.clone())
+    }
+    let copies_out: Vec<str> = []
+    for x in copies {
+        copies_out.push(x.clone())
+    }
+    let full_out: Vec<str> = []
+    for x in full_list {
+        full_out.push(x.clone())
+    }
+    FlowLayout { v: 1.0, boxes: boxes.clone(), devices: devices.clone(), hidden: hidden_out, copies: copies_out, full: full_out }
+}
+
+priv fn contains_str(xs: [str], wanted: str) -> bool {
+    for x in xs {
+        if x == wanted {
+            return true
+        }
+    }
+    false
+}
+
+priv fn frame(key: str, x: f64) -> canvas_layout.CanvasFrame {
+    canvas_layout.CanvasFrame {
+        key: key.clone(),
+        route: "/",
+        size: .Desktop,
+        dynamic: false,
+        target: .Some("/"),
+        x,
+        y: 0.0,
+        width: 1440.0,
+        height: 900.0,
+        pageHeight: 900.0,
+    }
+}
+
+priv fn boxes_one(key: str, box: FrameBox) -> Map<str, FrameBox> {
+    let out: Map<str, FrameBox> = Map.new()
+    out.insert(key.clone(), box)
+    out
+}
+
+priv fn empty_frames() -> Vec<canvas_layout.CanvasFrame> {
+    []
+}
+
+test "placedFrames moves only frames with a saved box and keeps the auto place of the rest" {
+    let boxes = boxes_one("a", FrameBox { x: 100.0, y: 50.0, w: 500.0, h: 400.0 })
+    let out = placed_frames([frame("a", 5.0), frame("b", 7.0)], boxes, [])
+    assert out.len() == 2
+    assert out[0].x == 100.0 && out[0].y == 50.0 && out[0].width == 500.0 && out[0].height == 400.0
+    assert out[1].x == 7.0 && out[1].y == 0.0 && out[1].width == 1440.0 && out[1].height == 900.0
+}
+
+test "placedFrames drops hidden frames" {
+    let out = placed_frames([frame("a", 0.0), frame("b", 0.0)], Map.new(), ["a"])
+    assert out.len() == 1
+    assert out[0].key == "b"
+}
+
+test "a corner changes both sides and the opposite corner stays" {
+    let box = FrameBox { x: 100.0, y: 100.0, w: 800.0, h: 600.0 }
+    let nw = resized_box(box, .NorthWest, -50.0, -40.0)
+    assert nw.x == 50.0 && nw.y == 60.0 && nw.w == 850.0 && nw.h == 640.0
+}
+
+test "a side changes one dimension" {
+    let box = FrameBox { x: 100.0, y: 100.0, w: 800.0, h: 600.0 }
+    let east = resized_box(box, .East, 30.0, 99.0)
+    assert east.x == 100.0 && east.y == 100.0 && east.w == 830.0 && east.h == 600.0
+}
+
+test "never goes under the minimum and the anchored edge stays put" {
+    let box = FrameBox { x: 100.0, y: 100.0, w: 800.0, h: 600.0 }
+    let west = resized_box(box, .West, 900.0, 0.0)
+    assert west.x == 100.0 + 800.0 - MIN_SIDE
+    assert west.y == 100.0 && west.w == MIN_SIDE && west.h == 600.0
+}
+
+test "sizeOfBox knows the preset boxes" {
+    assert size_of_box(Wh { w: 768.0, h: 1024.0 }) == .Some(sizes.Size.Tablet)
+    assert size_of_box(Wh { w: 700.0, h: 1024.0 }) is .None
+}
+
+test "takes the spot beside the source when it is free" {
+    let source = FrameBox { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 }
+    let spot = free_box(source, preset_of(.Tablet), [source])
+    assert spot.x == 1800.0 && spot.y == 0.0 && spot.w == 768.0 && spot.h == 1024.0
+}
+
+test "never lands on a neighbour" {
+    let source = FrameBox { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 }
+    let blog = FrameBox { x: 1500.0, y: 0.0, w: 1440.0, h: 900.0 }
+    let below = FrameBox { x: 0.0, y: 1000.0, w: 1440.0, h: 900.0 }
+    let box = free_box(source, preset_of(.Phone), [source, blog, below])
+    assert !intersects_tight(box, blog) && !intersects_tight(box, below) && !intersects_tight(box, source)
+    assert box.w == 390.0 && box.h == 844.0
+}
+
+test "a copy is a frame of the same page with its own box" {
+    let boxes = boxes_one("/::copy-1", FrameBox { x: 9.0, y: 9.0, w: 400.0, h: 400.0 })
+    let out = placed_frames([frame("/::desktop", 0.0)], boxes, [], .Some(["/::copy-1"]))
+    assert out.len() == 2
+    assert out[0].key == "/::desktop" && out[0].route == "/" && out[0].x == 0.0 && out[0].width == 1440.0
+    assert out[1].key == "/::copy-1" && out[1].route == "/" && out[1].x == 9.0 && out[1].width == 400.0
+}
+
+test "every added device is its own frame, even at the same size" {
+    let first = device_key("/", [])
+    let second = device_key("/", [first.clone()])
+    let boxes: Map<str, FrameBox> = Map.new()
+    boxes.insert(first.clone(), FrameBox { x: 1600.0, y: 0.0, w: 390.0, h: 844.0 })
+    boxes.insert(second.clone(), FrameBox { x: 2100.0, y: 0.0, w: 390.0, h: 844.0 })
+    let out = placed_frames([frame("/::desktop", 0.0)], boxes, [], .Some([first.clone(), second.clone()]))
+    assert out.len() == 3
+    assert out[0].key == "/::desktop" && out[0].route == "/" && out[0].width == 1440.0
+    assert out[1].key == first && out[1].route == "/" && out[1].width == 390.0
+    assert out[2].key == second && out[2].route == "/" && out[2].width == 390.0
+    assert first != second
+}
+
+test "deviceKey numbers device frames per page" {
+    assert device_key("/about", ["/::device-4", "/about::device-2"]) == "/about::device-3"
+    assert device_key("/", []) == "/::device-1"
+}
+
+test "a variant copy carries the id of its page variant" {
+    let key = variant_key("/about", "variant-a")
+    assert variant_id_of(key) == .Some("variant-a")
+    assert variant_id_of("/about::device-1") is .None
+    assert variant_id_of("/about::desktop") is .None
+}
+
+test "cleared moves only the frames a grown one would cover" {
+    let mut_a = frame("a", 0.0)
+    mut_a.width = 2000.0
+    let out = cleared([mut_a, frame("b", 2100.0), frame("c", 9000.0)], ["a"])
+    assert out[1].x >= 2360.0
+    assert out[2].x == 9000.0
+}

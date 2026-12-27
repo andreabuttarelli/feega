@@ -1,0 +1,118 @@
+namespace flow_route
+
+pub const ROUTE_MARGIN: f64 = 40.0
+pub const OBSTACLE_HEAD: f64 = 100.0
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+priv fn same(a: canvas_layout.Point, b: canvas_layout.Point) -> bool {
+    a.x == b.x && a.y == b.y
+}
+
+priv fn straight(a: canvas_layout.Point, b: canvas_layout.Point, c: canvas_layout.Point) -> bool {
+    (b.x - a.x) * (c.y - b.y) == (b.y - a.y) * (c.x - b.x)
+}
+
+priv fn simplify(points: [canvas_layout.Point]) -> Vec<canvas_layout.Point> {
+    let kept: Vec<canvas_layout.Point> = []
+    for point in points {
+        if kept.len() > 0 && same(kept[kept.len() - 1], point) {
+            continue
+        }
+        while kept.len() >= 2 && straight(kept[kept.len() - 2], kept[kept.len() - 1], point) {
+            let removed = try { kept.pop()? } catch { std.NotFound {} => kept[0] }
+        }
+        kept.push(point)
+    }
+    kept
+}
+
+priv fn length(a: canvas_layout.Point, b: canvas_layout.Point) -> f64 {
+    std.f64.hypot(b.x - a.x, b.y - a.y)
+}
+
+priv fn toward(from: canvas_layout.Point, to: canvas_layout.Point, by: f64) -> canvas_layout.Point {
+    let span = length(from, to)
+    canvas_layout.Point {
+        x: from.x + ((to.x - from.x) * by) / span,
+        y: from.y + ((to.y - from.y) * by) / span,
+    }
+}
+
+priv fn line_to(from: canvas_layout.Point, to: canvas_layout.Point) -> str {
+    if from.y == to.y {
+        return "H ${num_text(to.x)}"
+    }
+    if from.x == to.x {
+        return "V ${num_text(to.y)}"
+    }
+    "L ${num_text(to.x)} ${num_text(to.y)}"
+}
+
+pub fn rounded_path(points: [canvas_layout.Point], radius: f64) -> str {
+    let path = simplify(points)
+    let parts: Vec<str> = ["M ${num_text(path[0].x)} ${num_text(path[0].y)}"]
+    let end = if path.len() > 2 { path.len() - 1 } else { 1 }
+    for i in 1..end {
+        let before = path[i - 1]
+        let corner = path[i]
+        let after = path[i + 1]
+        let r = std.f64.min(radius, std.f64.min(length(before, corner) / 2.0, length(corner, after) / 2.0))
+        let enter = toward(corner, before, r)
+        let leave = toward(corner, after, r)
+        parts.push("${line_to(before, enter)} Q ${num_text(corner.x)} ${num_text(corner.y)} ${num_text(leave.x)} ${num_text(leave.y)}")
+    }
+    parts.push(line_to(path[path.len() - 2], path[path.len() - 1]))
+    std.text.join(parts, " ")
+}
+
+priv fn inside(y: f64, card: canvas_layout.Rect, margin: f64) -> bool {
+    y > card.y - margin && y < card.y + card.h + margin
+}
+
+pub fn clear_row(cards: [canvas_layout.Rect], wanted: f64, margin: f64) -> f64 {
+    let any_inside = false
+    for card in cards {
+        if inside(wanted, card, margin) {
+            any_inside = true
+        }
+    }
+    let is_free = !any_inside
+    if is_free {
+        return wanted
+    }
+    let edges: Vec<f64> = []
+    for card in cards {
+        let low = card.y - margin
+        let high = card.y + card.h + margin
+        let low_free = true
+        let high_free = true
+        for other in cards {
+            if inside(low, other, margin) {
+                low_free = false
+            }
+            if inside(high, other, margin) {
+                high_free = false
+            }
+        }
+        if low_free {
+            edges.push(low)
+        }
+        if high_free {
+            edges.push(high)
+        }
+    }
+    let fallback = if edges.len() > 0 { edges[0] } else { wanted }
+    let best = fallback
+    for y in edges {
+        if std.f64.abs(y - wanted) < std.f64.abs(best - wanted) {
+            best = y
+        }
+    }
+    best
+}

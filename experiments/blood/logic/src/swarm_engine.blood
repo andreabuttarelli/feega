@@ -1,0 +1,561 @@
+namespace swarm_engine
+
+@derive(Copy, Eq)
+pub struct Pace {
+    pub move_min_ms: f64
+    pub move_max_ms: f64
+    pub cross_card_ms: f64
+    pub click_pause_ms: f64
+    pub hover_ms: f64
+    pub scroll_ms: f64
+    pub type_lead_ms: f64
+    pub type_char_ms: f64
+    pub type_max_ms: f64
+    pub gap_ms: f64
+}
+
+pub const PACE: Pace = Pace {
+    move_min_ms: 600.0,
+    move_max_ms: 1200.0,
+    cross_card_ms: 1150.0,
+    click_pause_ms: 700.0,
+    hover_ms: 900.0,
+    scroll_ms: 1200.0,
+    type_lead_ms: 300.0,
+    type_char_ms: 80.0,
+    type_max_ms: 1800.0,
+    gap_ms: 350.0,
+}
+
+pub const ENTRY: swarm_scenario.Spot = swarm_scenario.Spot { x: 0.5, y: -0.1 }
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Copy, Eq)
+pub enum Phase { Waiting, Moving, Acting, Done }
+
+@derive(Eq)
+pub struct Ref {
+    pub route: str
+    pub size: sizes.Size
+    pub target: swarm_scenario.Target
+}
+
+@derive(Eq)
+pub struct Segment {
+    pub persona: str
+    pub index: u64
+    pub step: swarm_scenario.Step
+    pub move_start: f64
+    pub move_end: f64
+    pub act_end: f64
+}
+
+@derive(Eq)
+pub struct Timeline {
+    pub scenario: swarm_scenario.Scenario
+    pub segments: Vec<Segment>
+    pub end: f64
+}
+
+@derive(Eq)
+pub struct Noted {
+    pub after_step: u64
+    pub route: str
+    pub at: swarm_scenario.Spot
+    pub note: str
+    pub severity: swarm_scenario.Severity
+    pub id: str
+    pub persona: swarm_scenario.Persona
+    pub size: sizes.Size
+}
+
+@derive(Eq)
+pub struct Crossing {
+    pub from: str
+    pub to: str
+    pub persona: str
+}
+
+@derive(Eq)
+pub struct PersonaState {
+    pub persona: swarm_scenario.Persona
+    pub phase: Phase
+    pub index: u64
+    pub progress: f64
+    pub from: Option<Ref>
+    pub to: Ref
+    pub findings: Vec<Noted>
+    pub crossed: Vec<Crossing>
+}
+
+@derive(Eq)
+pub struct Due {
+    pub persona: str
+    pub index: u64
+    pub step: swarm_scenario.Step
+}
+
+@derive(Eq)
+pub struct PersonaRow {
+    pub persona: swarm_scenario.Persona
+    pub success: bool
+    pub steps: u64
+    pub summary: str
+}
+
+@derive(Eq)
+pub struct Summary {
+    pub personas: Vec<PersonaRow>
+    pub findings: Vec<Noted>
+}
+
+const ARC_RATIO: f64 = 0.08
+const JITTER_SPAN_MS: u64 = 500
+const PI: f64 = 3.141592653589793
+
+priv fn hash_of(text: str) -> u64 {
+    let sum: u64 = 7
+    for c in text.chars() {
+        let code: u32 = c
+        let unit = if code > 0xFFFF {
+            0xD800 + ((code - 0x10000) >> 10)
+        } else {
+            code
+        }
+        sum = (sum * 31 + unit.to_u64()) & 0xFFFF_FFFF
+    }
+    sum
+}
+
+priv fn ease(p: f64) -> f64 {
+    if p < 0.5 {
+        4.0 * p * p * p
+    } else {
+        let inv = -2.0 * p + 2.0
+        1.0 - inv * inv * inv / 2.0
+    }
+}
+
+priv fn size_of_screen(screen: swarm_scenario.Screen) -> sizes.Size {
+    match screen {
+        .Desktop => .Desktop
+        .Phone => .Phone
+    }
+}
+
+pub fn ref_of(persona: swarm_scenario.Persona, step: swarm_scenario.Step) -> Ref {
+    Ref { route: step.route.clone(), size: size_of_screen(persona.screen), target: step.target.clone() }
+}
+
+priv fn utf16_len(text: str) -> u64 {
+    std.utf16.utf8_to_utf16(text).len()
+}
+
+priv fn move_ms(persona: swarm_scenario.Persona, run: swarm_scenario.Run, index: u64) -> f64 {
+    let crosses = index == 0 || run.steps[index - 1].route != run.steps[index].route
+    if crosses {
+        return PACE.cross_card_ms
+    }
+    let jitter = (hash_of("${persona.id}:${index}") % JITTER_SPAN_MS).to_f64()
+    std.f64.min(PACE.move_max_ms, PACE.move_min_ms + jitter)
+}
+
+priv fn act_ms(step: swarm_scenario.Step) -> f64 {
+    if step.act == .Type {
+        let value = step.value ?? ""
+        let typed = std.f64.min(utf16_len(value).to_f64() * PACE.type_char_ms, PACE.type_max_ms)
+        return PACE.type_lead_ms + typed + PACE.click_pause_ms / 2.0
+    }
+    match step.act {
+        .Click => PACE.click_pause_ms
+        .Hover => PACE.hover_ms
+        .Scroll => PACE.scroll_ms
+        .Type => PACE.type_lead_ms
+    }
+}
+
+priv fn find_persona(scenario_list: swarm_scenario.Scenario, id: str) -> Option<swarm_scenario.Persona> {
+    for p in scenario_list.personas {
+        if p.id == id {
+            return .Some(p.clone())
+        }
+    }
+    .None
+}
+
+pub fn compile(scenario_list: swarm_scenario.Scenario) -> Timeline {
+    let segments: Vec<Segment> = []
+    for run in scenario_list.runs.clone() {
+        let persona = match find_persona(scenario_list.clone(), run.persona.clone()) {
+            .Some(p) => p
+            .None => continue
+        }
+        let clock: f64 = run.start_ms
+        for index in 0..run.steps.len() {
+            let step = run.steps[index].clone()
+            let move_end = clock + move_ms(persona.clone(), run.clone(), index)
+            let act_end = move_end + act_ms(step.clone())
+            segments.push(Segment {
+                persona: persona.id.clone(),
+                index,
+                step,
+                move_start: clock,
+                move_end,
+                act_end,
+            })
+            clock = act_end + PACE.gap_ms
+        }
+    }
+    let end: f64 = 0.0
+    for segment in segments {
+        if segment.act_end > end {
+            end = segment.act_end
+        }
+    }
+    Timeline { scenario: scenario_list.clone(), segments, end }
+}
+
+priv fn noted_of(persona: swarm_scenario.Persona, run: swarm_scenario.Run) -> Vec<Noted> {
+    let out: Vec<Noted> = []
+    for i in 0..run.findings.len() {
+        let finding = run.findings[i].clone()
+        out.push(Noted {
+            after_step: finding.afterStep,
+            route: finding.route.clone(),
+            at: finding.at,
+            note: finding.note.clone(),
+            severity: finding.severity,
+            id: "${persona.id}:${i}",
+            persona: persona.clone(),
+            size: size_of_screen(persona.screen),
+        })
+    }
+    out
+}
+
+priv fn state_of(timeline: Timeline, run: swarm_scenario.Run, t: f64) -> PersonaState {
+    let persona = match find_persona(timeline.scenario.clone(), run.persona.clone()) {
+        .Some(p) => p
+        .None => timeline.scenario.personas[0].clone()
+    }
+    let own: Vec<Segment> = []
+    for segment in timeline.segments.clone() {
+        if segment.persona == persona.id {
+            own.push(segment.clone())
+        }
+    }
+    if own.len() == 0 {
+        let to = Ref { route: "".clone(), size: .Desktop, target: swarm_scenario.Target { text: .None, at: ENTRY } }
+        return PersonaState { persona, phase: .Waiting, index: 0, progress: 0.0, from: .None, to, findings: [], crossed: [] }
+    }
+    let started: Vec<Segment> = []
+    for segment in own.clone() {
+        if segment.move_start <= t {
+            started.push(segment.clone())
+        }
+    }
+    let current = if started.len() > 0 {
+        started[started.len() - 1].clone()
+    } else {
+        own[0].clone()
+    }
+    let finished = own[own.len() - 1].act_end <= t
+    let to = ref_of(persona.clone(), current.step.clone())
+    let from: Option<Ref> = if current.index == 0 {
+        .None
+    } else {
+        .Some(ref_of(persona.clone(), own[current.index - 1].step.clone()))
+    }
+    let findings: Vec<Noted> = []
+    for noted in noted_of(persona.clone(), run.clone()) {
+        if noted.after_step < own.len() && own[noted.after_step].act_end <= t {
+            findings.push(noted.clone())
+        }
+    }
+    let crossed: Vec<Crossing> = []
+    for segment in own.clone() {
+        if segment.step.to is .Some(to_route) && segment.move_end <= t {
+            crossed.push(Crossing { from: segment.step.route.clone(), to: to_route.clone(), persona: persona.id.clone() })
+        }
+    }
+    let phase: Phase = .Waiting
+    let progress: f64 = 0.0
+    if started.len() == 0 {
+        phase = .Waiting
+        progress = 0.0
+    } else if finished {
+        phase = .Done
+        progress = 1.0
+    } else if t < current.move_end {
+        phase = .Moving
+        progress = ease((t - current.move_start) / (current.move_end - current.move_start))
+    } else {
+        phase = .Acting
+        progress = 1.0
+    }
+    PersonaState { persona, phase, index: current.index, progress, from, to, findings, crossed }
+}
+
+pub fn state_at(timeline: Timeline, t: f64) -> Vec<PersonaState> {
+    let out: Vec<PersonaState> = []
+    for run in timeline.scenario.runs.clone() {
+        out.push(state_of(timeline.clone(), run, t))
+    }
+    out
+}
+
+pub fn due_at(timeline: Timeline, from: f64, to: f64) -> Vec<Due> {
+    let out: Vec<Due> = []
+    for segment in timeline.segments {
+        if segment.move_end > from && segment.move_end <= to {
+            out.push(Due { persona: segment.persona.clone(), index: segment.index, step: segment.step.clone() })
+        }
+    }
+    out
+}
+
+pub fn cursor_at(state: PersonaState, resolve: Ref -> Point) -> Option<Point> {
+    if state.phase == .Waiting {
+        return .None
+    }
+    let end = resolve(state.to.clone())
+    if state.progress >= 1.0 {
+        return .Some(end)
+    }
+    let start_ref = match state.from.clone() {
+        .Some(r) => r
+        .None => Ref { route: state.to.route.clone(), size: state.to.size, target: swarm_scenario.Target { text: .None, at: ENTRY } }
+    }
+    let start = resolve(start_ref)
+    let dx = end.x - start.x
+    let dy = end.y - start.y
+    let sign = if hash_of("${state.persona.id}:${state.index}") % 2 == 0 { 1.0 } else { -1.0 }
+    let bend = sign * ARC_RATIO * std.f64.sin(PI * state.progress)
+    .Some(Point {
+        x: start.x + dx * state.progress - dy * bend,
+        y: start.y + dy * state.progress + dx * bend,
+    })
+}
+
+pub fn summary_of(scenario_list: swarm_scenario.Scenario) -> Summary {
+    let personas: Vec<PersonaRow> = []
+    let findings: Vec<Noted> = []
+    for run in scenario_list.runs {
+        let persona = match find_persona(scenario_list.clone(), run.persona.clone()) {
+            .Some(p) => p
+            .None => continue
+        }
+        personas.push(PersonaRow {
+            persona: persona.clone(),
+            success: run.outcome.success,
+            steps: run.steps.len(),
+            summary: run.outcome.summary.clone(),
+        })
+        for noted in noted_of(persona, run) {
+            findings.push(noted.clone())
+        }
+    }
+    Summary { personas, findings }
+}
+
+priv fn scenario_for_test() -> swarm_scenario.Scenario {
+    let json = "{\"personas\":[{\"id\":\"marta\",\"name\":\"Marta\",\"goal\":\"wants the price\",\"screen\":\"phone\",\"color\":\"#ff6a1a\"},{\"id\":\"luca\",\"name\":\"Luca\",\"goal\":\"first visit\",\"screen\":\"desktop\",\"color\":\"#2f6bff\"}],\"runs\":[{\"persona\":\"marta\",\"startMs\":0,\"steps\":[{\"act\":\"click\",\"route\":\"/\",\"target\":{\"text\":\"Go\",\"at\":{\"x\":0.5,\"y\":0.2}},\"to\":\"/pricing\"},{\"act\":\"click\",\"route\":\"/pricing\",\"target\":{\"text\":\"Go\",\"at\":{\"x\":0.5,\"y\":0.2}},\"to\":\"/signup\"},{\"act\":\"type\",\"route\":\"/signup\",\"target\":{\"text\":\"Email\",\"at\":{\"x\":0.5,\"y\":0.5}},\"value\":\"marta@example.com\"}],\"findings\":[{\"afterStep\":1,\"route\":\"/pricing\",\"at\":{\"x\":0.3,\"y\":0.3},\"note\":\"Price below the fold\",\"severity\":\"friction\"}],\"outcome\":{\"success\":false,\"summary\":\"Gave up at signup\"}},{\"persona\":\"luca\",\"startMs\":3000,\"steps\":[{\"act\":\"click\",\"route\":\"/\",\"target\":{\"text\":\"Go\",\"at\":{\"x\":0.5,\"y\":0.2}},\"to\":\"/about\"}],\"findings\":[],\"outcome\":{\"success\":true,\"summary\":\"Read about\"}}]}"
+    match swarm_scenario.parse_scenario(json) {
+        .Some(s) => s
+        .None => {
+            assert false
+            swarm_scenario.Scenario { personas: [], runs: [] }
+        }
+    }
+}
+
+priv fn timeline_for_test() -> Timeline {
+    compile(scenario_for_test())
+}
+
+priv fn at_state(timeline: Timeline, id: str, t: f64) -> PersonaState {
+    for state in state_at(timeline.clone(), t) {
+        if state.persona.id == id {
+            return state.clone()
+        }
+    }
+    assert false
+    state_at(timeline, 0.0)[0].clone()
+}
+
+priv fn segments_of(timeline: Timeline, persona: str) -> Vec<Segment> {
+    let out: Vec<Segment> = []
+    for segment in timeline.segments {
+        if segment.persona == persona {
+            out.push(segment.clone())
+        }
+    }
+    out
+}
+
+test "compile keeps every move inside the human pace" {
+    let timeline = timeline_for_test()
+    for segment in timeline.segments {
+        let movement = segment.move_end - segment.move_start
+        assert movement >= PACE.move_min_ms
+        assert movement <= PACE.move_max_ms
+    }
+}
+
+test "compile pauses after every click before the next move" {
+    let timeline = timeline_for_test()
+    let marta = segments_of(timeline, "marta")
+    let first = marta[0].clone()
+    let second = marta[1].clone()
+    assert first.act_end - first.move_end >= PACE.click_pause_ms
+    assert second.move_start > first.act_end
+}
+
+test "compile starts every persona at its own offset" {
+    let timeline = timeline_for_test()
+    assert segments_of(timeline.clone(), "marta")[0].move_start == 0.0
+    assert segments_of(timeline, "luca")[0].move_start == 3000.0
+}
+
+test "compile is the same every time it is compiled" {
+    let timeline = timeline_for_test()
+    let again = compile(scenario_for_test())
+    assert again == timeline
+}
+
+test "compile ends when the last persona is done" {
+    let timeline = timeline_for_test()
+    let peak = 0.0
+    for segment in timeline.segments {
+        if segment.act_end > peak {
+            peak = segment.act_end
+        }
+    }
+    assert timeline.end == peak
+}
+
+test "stateAt keeps a persona hidden until its offset" {
+    let timeline = timeline_for_test()
+    assert at_state(timeline, "luca", 1000.0).phase == .Waiting
+}
+
+test "stateAt moves, then acts, then moves on to the next step" {
+    let timeline = timeline_for_test()
+    let marta = segments_of(timeline.clone(), "marta")
+    let first = marta[0].clone()
+    let second = marta[1].clone()
+    let moving = at_state(timeline.clone(), "marta", first.move_start + 100.0)
+    assert moving.phase == .Moving && moving.index == 0
+    let acting = at_state(timeline.clone(), "marta", first.move_end + 100.0)
+    assert acting.phase == .Acting && acting.index == 0
+    let next = at_state(timeline, "marta", second.move_start + 100.0)
+    assert next.phase == .Moving && next.index == 1
+}
+
+test "stateAt is done after the last step" {
+    let timeline = timeline_for_test()
+    let t = timeline.end + 1.0
+    assert at_state(timeline, "marta", t).phase == .Done
+}
+
+test "stateAt shows a finding only once its step is finished" {
+    let timeline = timeline_for_test()
+    let marta = segments_of(timeline.clone(), "marta")
+    let second = marta[1].clone()
+    assert at_state(timeline.clone(), "marta", second.act_end - 1.0).findings.len() == 0
+    assert at_state(timeline, "marta", second.act_end + 1.0).findings.len() == 1
+}
+
+test "stateAt records a crossing once the click lands, not before" {
+    let timeline = timeline_for_test()
+    let first = timeline.segments[0].clone()
+    assert at_state(timeline.clone(), "marta", first.move_end - 1.0).crossed.len() == 0
+    let landed = at_state(timeline, "marta", first.move_end + 1.0).crossed
+    assert landed.len() == 1
+    assert landed[0] == Crossing { from: "/", to: "/pricing", persona: "marta" }
+}
+
+test "stateAt eases a move: slow start, slow end, never past the target" {
+    let timeline = timeline_for_test()
+    let first = timeline.segments[0].clone()
+    let span = first.move_end - first.move_start
+    let quarter = at_state(timeline.clone(), "marta", first.move_start + span / 4.0).progress
+    let half = at_state(timeline.clone(), "marta", first.move_start + span / 2.0).progress
+    assert quarter < 0.25
+    assert std.f64.abs(half - 0.5) < 0.00001
+    assert at_state(timeline, "marta", first.move_end).progress == 1.0
+}
+
+test "dueAt hands out each landing exactly once across consecutive windows" {
+    let timeline = timeline_for_test()
+    let windows: Vec<f64> = [0.0, 2000.0, 4000.0, 8000.0, timeline.end + 1.0]
+    let count: u64 = 0
+    for i in 1..windows.len() {
+        for d in due_at(timeline.clone(), windows[i - 1], windows[i]) {
+            count += 1
+        }
+    }
+    assert count == timeline.segments.len()
+}
+
+test "dueAt names the step that lands" {
+    let timeline = timeline_for_test()
+    let first = timeline.segments[0].clone()
+    let due = due_at(timeline, first.move_end - 1.0, first.move_end)
+    assert due.len() == 1
+    assert due[0] == Due { persona: "marta", index: 0, step: first.step }
+}
+
+priv fn place(ref: Ref) -> Point {
+    if ref.route == "/" {
+        Point { x: 0.0, y: 100.0 }
+    } else {
+        Point { x: 1000.0, y: 100.0 }
+    }
+}
+
+test "cursorAt hides a persona that has not started" {
+    let timeline = timeline_for_test()
+    let state = at_state(timeline, "luca", 0.0)
+    assert cursor_at(state, { r => place(r) }).is_none()
+}
+
+test "cursorAt rests on the target while acting" {
+    let timeline = timeline_for_test()
+    let first = timeline.segments[0].clone()
+    let state = at_state(timeline, "marta", first.move_end + 50.0)
+    assert cursor_at(state, { r => place(r) }) == .Some(Point { x: 0.0, y: 100.0 })
+}
+
+test "cursorAt travels from the last target to the next without leaving a fixed arc" {
+    let timeline = timeline_for_test()
+    let marta = segments_of(timeline.clone(), "marta")
+    let second = marta[1].clone()
+    let state = at_state(timeline, "marta", (second.move_start + second.move_end) / 2.0)
+    let at = match cursor_at(state, { r => place(r) }) {
+        .Some(p) => p
+        .None => {
+            assert false
+            Point { x: 0.0, y: 0.0 }
+        }
+    }
+    assert at.x > 300.0
+    assert at.x < 700.0
+    assert std.f64.abs(at.y - 100.0) <= 1000.0 * 0.1
+}
+
+test "summaryOf reports success per persona and every finding with its author" {
+    let summary = summary_of(scenario_for_test())
+    assert summary.personas.len() == 2
+    assert summary.personas[0].persona.id == "marta" && !summary.personas[0].success && summary.personas[0].steps == 3
+    assert summary.personas[1].persona.id == "luca" && summary.personas[1].success && summary.personas[1].steps == 1
+    assert summary.findings.len() == 1
+    assert summary.findings[0].persona.id == "marta"
+    assert summary.findings[0].note == "Price below the fold"
+    assert summary.findings[0].route == "/pricing"
+}

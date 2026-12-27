@@ -1,15 +1,27 @@
 Work ONLY in experiments/blood/logic (you may READ ../../../inspect/src). No external network, no installs, no git commit or push. No code comments.
 
-Goal: port these pure TypeScript modules of the Feega UI to Blood, same behaviour. 11 modules, 1262 lines. Modules already in src/ are done: import and reuse them. Port dependencies first.
+Goal: port these pure TypeScript modules of the Feega UI to Blood, same behaviour. 23 modules, 2529 lines. Modules already in src/ are done: import and reuse them. Port dependencies first. Constants or enums imported from outside inspect/src/webview: copy only what you need into the module that uses it, no shared file.
 
+- ../../../inspect/src/webview/app-address.ts
+- ../../../inspect/src/webview/board-component.ts
+- ../../../inspect/src/webview/board-frame.ts
+- ../../../inspect/src/webview/board-view.ts
+- ../../../inspect/src/webview/canvas-card.ts
 - ../../../inspect/src/webview/canvas-layout.ts
+- ../../../inspect/src/webview/component-props.ts
 - ../../../inspect/src/webview/device-stage.ts
+- ../../../inspect/src/webview/edge-presets.ts
+- ../../../inspect/src/webview/external-pages.ts
+- ../../../inspect/src/webview/flow-anchors.ts
 - ../../../inspect/src/webview/flow-boxes.ts
 - ../../../inspect/src/webview/flow-layout.ts
+- ../../../inspect/src/webview/flow-route.ts
+- ../../../inspect/src/webview/flows.ts
 - ../../../inspect/src/webview/page-height.ts
 - ../../../inspect/src/webview/page-mode.ts
 - ../../../inspect/src/webview/page-view.ts
 - ../../../inspect/src/webview/page-wheel.ts
+- ../../../inspect/src/webview/pages.ts
 - ../../../inspect/src/webview/sizes.ts
 - ../../../inspect/src/webview/swarm-engine.ts
 - ../../../inspect/src/webview/swarm-scenario.ts

@@ -1,0 +1,888 @@
+namespace flow_layout
+
+pub const FLOW_COLUMN_GAP: f64 = 720.0
+pub const CHAIN_GAP: f64 = 400.0
+pub const FLOW_ROW_HEAD: f64 = 180.0
+pub const BAND_GAP: f64 = 640.0
+const STACK_MAX: u64 = 6
+const SCREEN_RATIO: f64 = 16.0 / 9.0
+const HOME: str = "/"
+
+pub fn extra_devices() -> Vec<sizes.Size> {
+    [.Xl, .Tablet, .Phone]
+}
+
+pub struct Layout {
+    pub frames: Vec<canvas_layout.CanvasFrame>
+    pub rows: Vec<canvas_layout.CanvasRow>
+    pub bounds: canvas_layout.Bounds
+}
+
+priv struct Slot {
+    node: canvas_layout.TreeNode
+    column: i64
+    row: i64
+}
+
+priv struct PlacedColumn {
+    frames: Vec<canvas_layout.CanvasFrame>
+    rows: Vec<canvas_layout.CanvasRow>
+    width: f64
+    height: f64
+}
+
+priv struct Offset {
+    x: f64
+    y: f64
+}
+
+priv struct Shape {
+    offsets: Vec<Offset>
+    width: f64
+    height: f64
+}
+
+priv fn num_text(x: f64) -> str {
+    let out = ""
+    let value = if x == 0.0 { 0.0 } else { x }
+    std.text.push_f64_shortest_compact(mut out, value)
+    out
+}
+
+priv fn cmp_str(a: str, b: str) -> Ordering {
+    let limit = std.num.min(a.len(), b.len())
+    for i in 0..limit {
+        let x = a.byte(i)
+        let y = b.byte(i)
+        if x < y {
+            return .Less
+        }
+        if x > y {
+            return .Greater
+        }
+    }
+    if a.len() < b.len() {
+        return .Less
+    }
+    if a.len() > b.len() {
+        return .Greater
+    }
+    .Equal
+}
+
+priv fn top_of(route: str) -> str {
+    let parts = route.split("/")
+    if parts.len() > 1 {
+        parts[1].clone()
+    } else {
+        ""
+    }
+}
+
+priv fn chunks(routes: [str]) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    let i: u64 = 0
+    while i < routes.len() {
+        let end = std.num.min(i + STACK_MAX, routes.len())
+        let piece: Vec<str> = []
+        for j in i..end {
+            piece.push(routes[j].clone())
+        }
+        out.push(piece)
+        i = end
+    }
+    out
+}
+
+pub fn columns_of_pages(routes: [str]) -> Vec<Vec<str>> {
+    let sorted: Vec<str> = []
+    for route in routes {
+        sorted.push(route.clone())
+    }
+    sorted.sort_by { a, b => cmp_str(a, b) }
+    let groups: Map<str, Vec<str>> = Map.new()
+    for route in sorted {
+        if route == HOME {
+            continue
+        }
+        let key = top_of(route.clone())
+        let current: Vec<str> = match groups.lookup(key.clone()) {
+            .Some(v) => {
+                let copy: Vec<str> = []
+                for x in v {
+                    copy.push(x.clone())
+                }
+                copy
+            }
+            .None => []
+        }
+        current.push(route.clone())
+        groups.insert(key, current)
+    }
+    let loose: Vec<str> = []
+    let families: Vec<Vec<str>> = []
+    groups.for_each { _k, v =>
+        if v.len() == 1 {
+            loose.push(v[0].clone())
+        } else {
+            let copy: Vec<str> = []
+            for x in v {
+                copy.push(x.clone())
+            }
+            families.push(copy)
+        }
+    }
+    let out: Vec<Vec<str>> = []
+    let has_home = false
+    for route in routes {
+        if route == HOME {
+            has_home = true
+        }
+    }
+    if has_home {
+        out.push([HOME.clone()])
+    }
+    for piece in chunks(loose) {
+        out.push(piece.clone())
+    }
+    for family in families {
+        for piece in chunks(family) {
+            out.push(piece.clone())
+        }
+    }
+    out
+}
+
+pub fn shown_devices(devices: Map<str, Vec<sizes.Size>>, route: str) -> Vec<sizes.Size> {
+    let listed: Vec<sizes.Size> = match devices.lookup(route) {
+        .Some(v) => {
+            let copy: Vec<sizes.Size> = []
+            for x in v {
+                copy.push(x.clone())
+            }
+            copy
+        }
+        .None => []
+    }
+    let out: Vec<sizes.Size> = [.Desktop]
+    for size in extra_devices() {
+        if listed.contains(size) {
+            out.push(size)
+        }
+    }
+    out
+}
+
+pub fn toggle_device(devices: Map<str, Vec<sizes.Size>>, route: str, size: sizes.Size) -> Map<str, Vec<sizes.Size>> {
+    let out: Map<str, Vec<sizes.Size>> = Map.new()
+    devices.for_each({ k, v => out.insert(k.clone(), v.clone()) })
+    if !extra_devices().contains(size) {
+        return out
+    }
+    let now = shown_devices(devices, route.clone())
+    let next: Vec<sizes.Size> = []
+    if now.contains(size) {
+        for one in now {
+            if one != size {
+                next.push(one)
+            }
+        }
+    } else {
+        for one in now {
+            next.push(one)
+        }
+        next.push(size)
+    }
+    out.insert(route.clone(), next)
+    out
+}
+
+priv fn lead_rank(frames: [canvas_layout.CanvasFrame], idx: u64, lead: sizes.Size) -> u64 {
+    if frames[idx].size == lead {
+        1
+    } else {
+        0
+    }
+}
+
+pub fn lead_first(frames: Vec<canvas_layout.CanvasFrame>, lead: sizes.Size) -> Vec<canvas_layout.CanvasFrame> {
+    if lead == .Desktop {
+        return frames.clone()
+    }
+    let rows: Map<str, Vec<u64>> = Map.new()
+    for i in 0..frames.len() {
+        if frames[i].variant is .None {
+            let key = "${frames[i].route}|${num_text(frames[i].y)}"
+            let current: Vec<u64> = match rows.lookup(key.clone()) {
+                .Some(v) => v.clone(),
+                .None => []
+            }
+            current.push(i)
+            rows.insert(key, current)
+        }
+    }
+    let moved: Map<u64, f64> = Map.new()
+    rows.for_each { _key, row =>
+        let ordered = row.clone()
+        ordered.sort_by { a, b =>
+            let diff = lead_rank(frames, b.clone(), lead).to_i64() - lead_rank(frames, a.clone(), lead).to_i64()
+            if diff != 0 {
+                if diff < 0 {
+                    return .Less
+                }
+                return .Greater
+            }
+            if frames[a.clone()].x < frames[b.clone()].x {
+                return .Less
+            }
+            if frames[a.clone()].x > frames[b.clone()].x {
+                return .Greater
+            }
+            .Equal
+        }
+        let left = frames[row[0].clone()].x
+        let start = left
+        for idx in ordered {
+            if frames[idx].x < start && moved.lookup(idx) is .None {
+            }
+        }
+        let x = left
+        for idx in ordered {
+            moved.insert(idx, x)
+            x += frames[idx].width + canvas_layout.COLUMN_GAP
+        }
+    }
+    let out: Vec<canvas_layout.CanvasFrame> = []
+    for i in 0..frames.len() {
+        let copy = frames[i].clone()
+        if moved.lookup(i) is .Some(x) {
+            copy.x = x
+        }
+        out.push(copy)
+    }
+    out
+}
+
+priv fn child_height(node: canvas_layout.TreeNode, heights: Map<str, f64>) -> f64 {
+    let base: f64 = match heights.lookup(node.key.clone()) {
+        .Some(h) => h
+        .None => match node.height {
+            .Some(h) => h
+            .None => canvas_layout.COMPACT_HEIGHT
+        }
+    }
+    let cap = canvas_layout.HEIGHT_CAP_FACTOR * (sizes.height_of(.Desktop) ?? 0.0)
+    std.f64.min(base, cap)
+}
+
+priv fn slots_of(route: str, nodes: [canvas_layout.TreeNode]) -> Vec<Slot> {
+    let slots: Vec<Slot> = []
+    let column: Map<str, i64> = Map.new()
+    column.insert(route.clone(), -1)
+    let taken: Set<str> = Set.new<str>()
+    let row: i64 = -1
+    for node in nodes {
+        let depth = match column.lookup(node.parent.clone()) {
+            .Some(d) => d
+            .None => continue
+        }
+        column.insert(node.key.clone(), depth + 1)
+        if depth < 0 || taken.contains(node.parent.clone()) {
+            row += 1
+        }
+        taken.insert(node.parent.clone())
+        slots.push(Slot { node: node.clone(), column: depth + 1, row })
+    }
+    slots
+}
+
+priv fn place_column(column: [str], by_route: Map<str, canvas_layout.CanvasPage>, devices: Map<str, Vec<sizes.Size>>, heights: Map<str, f64>, tree: Map<str, Vec<canvas_layout.TreeNode>>) -> PlacedColumn {
+    let groups: Vec<canvas_layout.Group> = []
+    for route in column {
+        let page = match by_route.lookup(route.clone()) {
+            .Some(p) => p.clone()
+            .None => continue
+        }
+        groups.push(canvas_layout.group_of(page, shown_devices(devices, route.clone()), heights.clone()))
+    }
+    let width: f64 = -std.f64.INFINITY
+    for group in groups {
+        let nodes: Vec<canvas_layout.TreeNode> = match tree.lookup(group.page.route.clone()) {
+            .Some(v) => v.clone()
+            .None => []
+        }
+        let slots = slots_of(group.page.route.clone(), nodes)
+        let deepest: i64 = -1
+        for slot in slots {
+            if slot.column > deepest {
+                deepest = slot.column
+            }
+        }
+        let sizes: Vec<sizes.Size> = []
+        for frame in group.frames {
+            sizes.push(frame.size)
+        }
+        let plain = canvas_layout.group_width(sizes)
+        let desk_width = if group.frames.len() > 0 { group.frames[0].width } else { 0.0 }
+        let chain = (deepest + 1).to_f64() * desk_width + deepest.to_f64() * CHAIN_GAP
+        let group_width = std.f64.max(plain, chain)
+        if group_width > width {
+            width = group_width
+        }
+    }
+    let frames: Vec<canvas_layout.CanvasFrame> = []
+    let rows: Vec<canvas_layout.CanvasRow> = []
+    let y: f64 = 0.0
+    for group in groups {
+        let tallest: f64 = -std.f64.INFINITY
+        for frame in group.frames {
+            if frame.height > tallest {
+                tallest = frame.height
+            }
+        }
+        let mut_height = FLOW_ROW_HEAD + tallest
+        let height: f64 = mut_height
+        let desktop = group.frames[0].clone()
+        let nodes: Vec<canvas_layout.TreeNode> = match tree.lookup(group.page.route.clone()) {
+            .Some(v) => v.clone()
+            .None => []
+        }
+        let slots = slots_of(group.page.route.clone(), nodes)
+        let row_heights: Vec<f64> = []
+        for slot in slots {
+            let r = slot.row.to_u64()
+            let tall = child_height(slot.node.clone(), heights.clone())
+            while row_heights.len() <= r {
+                row_heights.push(0.0)
+            }
+            if tall > row_heights[r] {
+                row_heights[r] = tall
+            }
+        }
+        let row_tops: Vec<Option<f64>> = []
+        for _ in 0..row_heights.len() {
+            row_tops.push(.None)
+        }
+        for slot in slots {
+            let tall = child_height(slot.node.clone(), heights.clone())
+            let r = slot.row.to_u64()
+            let top = match row_tops[r].clone() {
+                .Some(t) => t
+                .None => {
+                    let set = y + height + canvas_layout.ROW_GAP
+                    row_tops[r] = .Some(set)
+                    height += canvas_layout.ROW_GAP + row_heights[r]
+                    set
+                }
+            }
+            frames.push(canvas_layout.CanvasFrame {
+                key: slot.node.key.clone(),
+                route: group.page.route.clone(),
+                size: .Desktop,
+                dynamic: group.page.dynamic,
+                target: group.target.clone(),
+                x: slot.column.to_f64() * (desktop.width + CHAIN_GAP),
+                y: top,
+                width: desktop.width,
+                height: tall,
+                pageHeight: tall,
+                variant: .Some(slot.node),
+            })
+        }
+        let left: f64 = 0.0
+        for frame in group.frames {
+            frames.push(canvas_layout.CanvasFrame {
+                key: frame.key,
+                route: group.page.route.clone(),
+                size: frame.size,
+                dynamic: group.page.dynamic,
+                target: group.target.clone(),
+                x: left,
+                y: y + FLOW_ROW_HEAD,
+                width: frame.width,
+                height: frame.height,
+                pageHeight: frame.pageHeight,
+            })
+            left += frame.width + canvas_layout.COLUMN_GAP
+        }
+        rows.push(canvas_layout.CanvasRow {
+            route: group.page.route.clone(),
+            dynamic: group.page.dynamic,
+            example: group.example.clone(),
+            x: 0.0,
+            y,
+            height,
+        })
+        y += height + canvas_layout.ROW_GAP
+    }
+    PlacedColumn { frames, rows, width, height: y - canvas_layout.ROW_GAP }
+}
+
+priv fn shape_of(placed: [PlacedColumn], per_band: u64) -> Shape {
+    let offsets: Vec<Offset> = []
+    let width: f64 = 0.0
+    let y: f64 = 0.0
+    let start: u64 = 0
+    while start < placed.len() {
+        let end = std.num.min(start + per_band, placed.len())
+        let x: f64 = 0.0
+        let band_height: f64 = -std.f64.INFINITY
+        for i in start..end {
+            offsets.push(Offset { x, y })
+            x += placed[i].width + FLOW_COLUMN_GAP
+            if placed[i].height > band_height {
+                band_height = placed[i].height
+            }
+        }
+        if x - FLOW_COLUMN_GAP > width {
+            width = x - FLOW_COLUMN_GAP
+        }
+        y += band_height + BAND_GAP
+        start = end
+    }
+    Shape { offsets, width, height: y - BAND_GAP }
+}
+
+priv fn miss(shape: Shape) -> f64 {
+    std.f64.abs(std.f64.ln(shape.width / shape.height / SCREEN_RATIO))
+}
+
+priv fn best_shape(placed: [PlacedColumn]) -> Shape {
+    let shapes: Vec<Shape> = []
+    for i in 0..placed.len() {
+        shapes.push(shape_of(placed, i + 1))
+    }
+    let best = shapes[0].clone()
+    for shape in shapes {
+        if miss(shape.clone()) < miss(best.clone()) {
+            best = shape.clone()
+        }
+    }
+    best
+}
+
+pub fn layout_flows(pages: [canvas_layout.CanvasPage], columns: Vec<Vec<str>>, devices: Map<str, Vec<sizes.Size>>, heights: Map<str, f64>, tree: Option<Map<str, Vec<canvas_layout.TreeNode>>> = .None) -> Layout {
+    let tree_map: Map<str, Vec<canvas_layout.TreeNode>> = match tree {
+        .Some(t) => t
+        .None => Map.new()
+    }
+    let by_route: Map<str, canvas_layout.CanvasPage> = Map.new()
+    for page in pages {
+        by_route.insert(page.route.clone(), page.clone())
+    }
+    let placed: Vec<PlacedColumn> = []
+    for column in columns {
+        placed.push(place_column(column, by_route.clone(), devices.clone(), heights.clone(), tree_map.clone()))
+    }
+    let frames: Vec<canvas_layout.CanvasFrame> = []
+    let rows: Vec<canvas_layout.CanvasRow> = []
+    if placed.len() > 0 {
+        let shape = best_shape(placed)
+        for index in 0..placed.len() {
+            let x = shape.offsets[index].x
+            let y = shape.offsets[index].y
+            for frame in placed[index].frames {
+                let next = frame.clone()
+                next.x = frame.x + x
+                next.y = frame.y + y
+                frames.push(next)
+            }
+            for row in placed[index].rows {
+                let next = row.clone()
+                next.x = row.x + x
+                next.y = row.y + y
+                rows.push(next)
+            }
+        }
+    }
+    let bounds = if frames.len() == 0 {
+        canvas_layout.Bounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+    } else {
+        let width: f64 = -std.f64.INFINITY
+        let height: f64 = -std.f64.INFINITY
+        for frame in frames {
+            if frame.x + frame.width > width {
+                width = frame.x + frame.width
+            }
+            if frame.y + frame.height > height {
+                height = frame.y + frame.height
+            }
+        }
+        canvas_layout.Bounds { x: 0.0, y: 0.0, width, height }
+    }
+    Layout { frames, rows, bounds }
+}
+
+priv fn page_of(route: str) -> canvas_layout.CanvasPage {
+    canvas_layout.CanvasPage { route: route.clone(), dynamic: false }
+}
+
+priv fn pages_of(routes: [str]) -> Vec<canvas_layout.CanvasPage> {
+    let out: Vec<canvas_layout.CanvasPage> = []
+    for route in routes {
+        out.push(page_of(route.clone()))
+    }
+    out
+}
+
+priv fn devices_one(route: str, list: [sizes.Size]) -> Map<str, Vec<sizes.Size>> {
+    let out: Map<str, Vec<sizes.Size>> = Map.new()
+    let copied: Vec<sizes.Size> = []
+    for s in list {
+        copied.push(s)
+    }
+    out.insert(route.clone(), copied)
+    out
+}
+
+priv fn tree_of(route: str, nodes: Vec<canvas_layout.TreeNode>) -> Map<str, Vec<canvas_layout.TreeNode>> {
+    let out: Map<str, Vec<canvas_layout.TreeNode>> = Map.new()
+    out.insert(route.clone(), nodes.clone())
+    out
+}
+
+priv fn state_node(route: str, key: str, height: Option<f64>) -> canvas_layout.TreeNode {
+    canvas_layout.TreeNode { key: key.clone(), route: route.clone(), kind: .State, label: key.clone(), parent: route.clone(), height }
+}
+
+priv fn branch_node(route: str, key: str, parent: str, height: f64) -> canvas_layout.TreeNode {
+    canvas_layout.TreeNode { key: key.clone(), route: route.clone(), kind: .Branch, label: key.clone(), parent: parent.clone(), height: .Some(height) }
+}
+
+priv fn frame_of_key(frames: [canvas_layout.CanvasFrame], key: str) -> canvas_layout.CanvasFrame {
+    for frame in frames {
+        if frame.key == key {
+            return frame.clone()
+        }
+    }
+    frames[0].clone()
+}
+
+priv fn routes_n(count: u64) -> Vec<str> {
+    let routes: Vec<str> = []
+    for i in 0..count {
+        let r = "/g${i}/${i}"
+        routes.push(r.clone())
+    }
+    routes
+}
+
+priv fn edge_list() -> Vec<Vec<str>> {
+    [["/"], ["/a", "/b"]]
+}
+
+test "columnsOfPages puts home alone first" {
+    let columns = columns_of_pages(["/a", "/", "/b"])
+    assert columns.len() == 2
+    assert columns[0].len() == 1 && columns[0][0] == "/"
+    assert columns[1].len() == 2 && columns[1][0] == "/a" && columns[1][1] == "/b"
+}
+
+test "columnsOfPages groups pages by first segment, parent first" {
+    let columns = columns_of_pages(["/", "/blog/b", "/blog", "/alternatives/x", "/blog/a", "/alternatives"])
+    assert columns.len() == 3
+    assert columns[0].len() == 1 && columns[0][0] == "/"
+    assert columns[1].len() == 2 && columns[1][0] == "/alternatives" && columns[1][1] == "/alternatives/x"
+    assert columns[2].len() == 3 && columns[2][0] == "/blog" && columns[2][1] == "/blog/a" && columns[2][2] == "/blog/b"
+}
+
+test "columnsOfPages shares columns between top-level pages without children" {
+    let columns = columns_of_pages(["/", "/cookies", "/agencies", "/terms"])
+    assert columns.len() == 2
+    assert columns[1].len() == 3
+    assert columns[1][0] == "/agencies" && columns[1][1] == "/cookies" && columns[1][2] == "/terms"
+}
+
+test "columnsOfPages splits a long group into several columns" {
+    let routes: Vec<str> = ["/"]
+    for i in 0..8 {
+        routes.push("/blog/p${i}")
+    }
+    let columns = columns_of_pages(routes)
+    assert columns.len() == 3
+    assert columns[0].len() == 1
+    assert columns[1].len() == 6
+    assert columns[2].len() == 2
+}
+
+test "columnsOfPages has no columns without pages" {
+    assert columns_of_pages([]).len() == 0
+}
+
+test "shownDevices shows desktop alone until a device is asked for" {
+    let empty: Map<str, Vec<sizes.Size>> = Map.new()
+    let first = shown_devices(empty, "/a")
+    assert first.len() == 1 && first[0] == .Desktop
+    let list = devices_one("/a", [.Phone, .Xl, .Tablet])
+    let shown = shown_devices(list, "/a")
+    assert shown.len() == 4
+    assert shown[0] == .Desktop && shown[1] == .Xl && shown[2] == .Tablet && shown[3] == .Phone
+}
+
+test "toggleDevice adds a device after desktop and drops it again" {
+    let phone = toggle_device(Map.new(), "/a", .Phone)
+    let with_phone = shown_devices(phone.clone(), "/a")
+    assert with_phone.len() == 2 && with_phone[0] == .Desktop && with_phone[1] == .Phone
+    let without = shown_devices(toggle_device(phone, "/a", .Phone), "/a")
+    assert without.len() == 1 && without[0] == .Desktop
+}
+
+test "toggleDevice keeps tablet before phone whatever the click order" {
+    let both = toggle_device(toggle_device(Map.new(), "/a", .Phone), "/a", .Tablet)
+    let shown = shown_devices(both, "/a")
+    assert shown.len() == 3 && shown[0] == .Desktop && shown[1] == .Tablet && shown[2] == .Phone
+}
+
+test "toggleDevice never drops the desktop card" {
+    let shown = shown_devices(toggle_device(Map.new(), "/a", .Desktop), "/a")
+    assert shown.len() == 1 && shown[0] == .Desktop
+}
+
+priv fn all_column_routes(count: u64) -> Vec<str> {
+    let out: Vec<str> = ["/"]
+    for i in 0..count {
+        let r = "/g${i}/${i}"
+        out.push("/g${i}")
+        out.push(r)
+    }
+    out
+}
+
+test "layoutFlows wraps many columns into rows to stay wide" {
+    let routes = all_column_routes(12)
+    let columns = columns_of_pages(routes.clone())
+    let lays = layout_flows(pages_of(routes), columns, Map.new(), Map.new())
+    let ratio = lays.bounds.width / lays.bounds.height
+    assert ratio < 3.0
+    assert ratio > 1.0
+}
+
+test "layoutFlows places a column right of the one before it" {
+    let lays = layout_flows(pages_of(["/", "/a", "/b"]), edge_list(), Map.new(), Map.new())
+    let a = frame_of_key(lays.frames, "/a::desktop")
+    let b = frame_of_key(lays.frames, "/b::desktop")
+    let root = frame_of_key(lays.frames, "/::desktop")
+    assert root.x == 0.0
+    assert a.x == 1440.0 + FLOW_COLUMN_GAP
+    assert b.x == a.x
+}
+
+test "layoutFlows stacks pages of a column leaving room for names" {
+    let lays = layout_flows(pages_of(["/", "/a", "/b"]), edge_list(), Map.new(), Map.new())
+    let a = frame_of_key(lays.frames, "/a::desktop")
+    let b = frame_of_key(lays.frames, "/b::desktop")
+    assert a.y == FLOW_ROW_HEAD
+    assert b.y == FLOW_ROW_HEAD + a.height + canvas_layout.ROW_GAP + FLOW_ROW_HEAD
+}
+
+test "layoutFlows makes one desktop frame per page" {
+    let lays = layout_flows(pages_of(["/", "/a"]), [["/"], ["/a"]], Map.new(), Map.new())
+    assert lays.frames.len() == 2
+    assert lays.frames[0].size == .Desktop && lays.frames[1].size == .Desktop
+}
+
+test "layoutFlows widens the column of a page that shows more devices" {
+    let columns: Vec<Vec<str>> = [["/"], ["/a"]]
+    let lays = layout_flows(pages_of(["/", "/a"]), columns, devices_one("/", [.Desktop, .Phone]), Map.new())
+    let phone = frame_of_key(lays.frames, "/::phone")
+    assert phone.x == 1440.0 + canvas_layout.COLUMN_GAP
+    let next = frame_of_key(lays.frames, "/a::desktop")
+    assert next.size == .Desktop
+}
+
+test "layoutFlows gives each page a label row and the bounds of every frame" {
+    let columns: Vec<Vec<str>> = [["/"], ["/a"]]
+    let lays = layout_flows(pages_of(["/", "/a"]), columns, Map.new(), Map.new())
+    assert lays.rows.len() == 2
+    assert lays.rows[0].route == "/" && lays.rows[0].x == 0.0 && lays.rows[0].y == 0.0
+    assert lays.rows[1].route == "/a" && lays.rows[1].x == 1440.0 + FLOW_COLUMN_GAP && lays.rows[1].y == 0.0
+    let max_x: f64 = -std.f64.INFINITY
+    for f in lays.frames {
+        if f.x + f.width > max_x {
+            max_x = f.x + f.width
+        }
+    }
+    assert lays.bounds.width == max_x
+}
+
+test "layoutFlows with a state tree stacks cards under their page" {
+    let tree = tree_of("/", [state_node("/", "/::state:a", .Some(700.0)), state_node("/", "/::state:b", .Some(500.0))])
+    let columns: Vec<Vec<str>> = [["/"], ["/a"]]
+    let lays = layout_flows(pages_of(["/", "/a"]), columns, Map.new(), Map.new(), .Some(tree))
+    let page = frame_of_key(lays.frames, "/::desktop")
+    let a = frame_of_key(lays.frames, "/::state:a")
+    let b = frame_of_key(lays.frames, "/::state:b")
+    assert a.x == 0.0 && a.width == 1440.0 && a.height == 700.0
+    assert a.y == page.y + page.height + canvas_layout.ROW_GAP
+    assert b.y == a.y + a.height + canvas_layout.ROW_GAP
+}
+
+test "layoutFlows gives a card without a picture a compact height" {
+    let tree = tree_of("/", [state_node("/", "/::state:a", .None)])
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new(), .Some(tree))
+    assert frame_of_key(lays.frames, "/::state:a").height == canvas_layout.COMPACT_HEIGHT
+}
+
+test "layoutFlows marks each card of the tree with its node" {
+    let node = state_node("/", "/::state:a", .None)
+    let tree = tree_of("/", [node.clone()])
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new(), .Some(tree))
+    let card = frame_of_key(lays.frames, "/::state:a")
+    let variant = card.variant.clone()
+    assert variant.is_some()
+    if variant is .Some(n) {
+        assert n.key == "/::state:a"
+        assert n == node
+    }
+}
+
+test "layoutFlows pushes the next page below its tree" {
+    let tree = tree_of("/a", [state_node("/a", "/a::state:a", .Some(700.0))])
+    let columns: Vec<Vec<str>> = [["/"], ["/a", "/b"]]
+    let lays = layout_flows(pages_of(["/", "/a", "/b"]), columns, Map.new(), Map.new(), .Some(tree))
+    let last = frame_of_key(lays.frames, "/a::state:a")
+    assert frame_of_key(lays.frames, "/b::desktop").y == last.y + last.height + canvas_layout.ROW_GAP + FLOW_ROW_HEAD
+}
+
+test "layoutFlows keeps row height as before when nothing is under a page" {
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new())
+    assert lays.rows[0].height == FLOW_ROW_HEAD + 900.0
+}
+
+test "layoutFlows puts a branch chain on one row, right of the one that opened it" {
+    let tree = tree_of("/", [branch_node("/", "a", "/", 700.0), branch_node("/", "b", "a", 700.0), branch_node("/", "c", "b", 700.0)])
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new(), .Some(tree))
+    let a = frame_of_key(lays.frames, "a")
+    let b = frame_of_key(lays.frames, "b")
+    let c = frame_of_key(lays.frames, "c")
+    assert b.y == a.y && c.y == a.y
+    assert b.x == a.x + a.width + CHAIN_GAP
+    assert c.x == b.x + b.width + CHAIN_GAP
+}
+
+test "layoutFlows stacks sibling branches as separate rows under the page" {
+    let tree = tree_of("/", [branch_node("/", "a", "/", 700.0), branch_node("/", "b", "/", 500.0)])
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new(), .Some(tree))
+    let a = frame_of_key(lays.frames, "a")
+    let b = frame_of_key(lays.frames, "b")
+    assert b.x == a.x
+    assert b.y == a.y + a.height + canvas_layout.ROW_GAP
+}
+
+test "layoutFlows starts a second child of a card on its own row, same column" {
+    let tree = tree_of("/", [branch_node("/", "a", "/", 700.0), branch_node("/", "b", "a", 700.0), branch_node("/", "c", "a", 700.0)])
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new(), .Some(tree))
+    let b = frame_of_key(lays.frames, "b")
+    let c = frame_of_key(lays.frames, "c")
+    assert c.x == b.x
+    assert c.y > b.y
+}
+
+test "layoutFlows makes a row as tall as its tallest card" {
+    let tree = tree_of("/", [branch_node("/", "a", "/", 500.0), branch_node("/", "b", "a", 900.0), branch_node("/", "next", "/", 400.0)])
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new(), .Some(tree))
+    let a = frame_of_key(lays.frames, "a")
+    let next = frame_of_key(lays.frames, "next")
+    assert next.y == a.y + 900.0 + canvas_layout.ROW_GAP
+}
+
+test "layoutFlows widens bounds to the end of the longest row" {
+    let tree = tree_of("/", [branch_node("/", "a", "/", 700.0), branch_node("/", "b", "a", 700.0)])
+    let lays = layout_flows(pages_of(["/"]), [["/"]], Map.new(), Map.new(), .Some(tree))
+    let b = frame_of_key(lays.frames, "b")
+    assert lays.bounds.width == b.x + b.width
+}
+
+test "layoutFlows keeps the head above a page just tall enough for its label" {
+    assert FLOW_ROW_HEAD < canvas_layout.ROW_HEAD
+}
+
+priv fn row_frames(devices: Map<str, Vec<sizes.Size>>) -> Vec<canvas_layout.CanvasFrame> {
+    let columns: Vec<Vec<str>> = [["/", "/about"]]
+    let lays = layout_flows(pages_of(["/", "/about"]), columns, devices, Map.new())
+    let out: Vec<canvas_layout.CanvasFrame> = []
+    for frame in lays.frames {
+        if frame.variant is .None {
+            out.push(frame.clone())
+        }
+    }
+    out
+}
+
+priv fn order_of(frames: [canvas_layout.CanvasFrame], route: str) -> Vec<sizes.Size> {
+    let filtered: Vec<canvas_layout.CanvasFrame> = []
+    for frame in frames {
+        if frame.route == route {
+            filtered.push(frame.clone())
+        }
+    }
+    filtered.sort_by { a, b =>
+        if a.x < b.x {
+            return .Less
+        }
+        if a.x > b.x {
+            return .Greater
+        }
+        .Equal
+    }
+    let out: Vec<sizes.Size> = []
+    for frame in filtered {
+        out.push(frame.size)
+    }
+    out
+}
+
+test "leadFirst puts the phone frame at the left of each page, desktop after it" {
+    let devices: Map<str, Vec<sizes.Size>> = Map.new()
+    devices.insert("/", [.Phone])
+    devices.insert("/about", [.Phone])
+    let frames = lead_first(row_frames(devices), .Phone)
+    let home = order_of(frames.clone(), "/")
+    assert home.len() == 2 && home[0] == .Phone && home[1] == .Desktop
+    let about = order_of(frames, "/about")
+    assert about.len() == 2 && about[0] == .Phone && about[1] == .Desktop
+}
+
+test "leadFirst keeps the same left edge and room between frames" {
+    let devices = devices_one("/", [.Phone])
+    let before: Vec<canvas_layout.CanvasFrame> = []
+    for f in row_frames(devices.clone()) {
+        if f.route == "/" {
+            before.push(f.clone())
+        }
+    }
+    let minx: f64 = before[0].x
+    let mut_left = minx
+    for f in before {
+        if f.x < mut_left {
+            mut_left = f.x
+        }
+    }
+    let after_all = lead_first(row_frames(devices), .Phone)
+    let after: Vec<canvas_layout.CanvasFrame> = []
+    for f in after_all {
+        if f.route == "/" {
+            after.push(f.clone())
+        }
+    }
+    after.sort_by { a, b =>
+        if a.x < b.x {
+            return .Less
+        }
+        if a.x > b.x {
+            return .Greater
+        }
+        .Equal
+    }
+    assert after[0].x == mut_left
+    assert after[1].x == after[0].x + after[0].width + canvas_layout.COLUMN_GAP
+}
+
+test "leadFirst leaves a desktop-led layout as it is" {
+    let frames = row_frames(devices_one("/", [.Phone]))
+    let out = lead_first(frames.clone(), .Desktop)
+    assert out.len() == frames.len()
+    for i in 0..frames.len() {
+        assert out[i].x == frames[i].x && out[i].key == frames[i].key
+    }
+}
