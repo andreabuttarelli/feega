@@ -26,6 +26,14 @@ describe('checkReleaseEnv', () => {
     expect(() => checkReleaseEnv(RELEASE_BUNDLE, FULL)).not.toThrow();
   });
 
+  it('asks an Android build for the account values and not for the iPhone purchases key', () => {
+    const android = RELEASE_BUNDLE.map((word) => (word === 'ios' ? 'android' : word));
+    const { EXPO_PUBLIC_REVENUECAT_IOS_KEY: _iphoneOnly, ...account } = FULL;
+
+    expect(() => checkReleaseEnv(android, account)).not.toThrow();
+    expect(() => checkReleaseEnv(android, {})).toThrow(/EXPO_PUBLIC_SUPABASE_URL/);
+  });
+
   it('keeps the fallback for the dev server, a development bundle and the web export', () => {
     expect(() => checkReleaseEnv(['node', 'expo', 'start'], {})).not.toThrow();
     expect(() => checkReleaseEnv(['node', 'expo', 'export:embed', '--platform', 'ios', '--dev', 'true'], {})).not.toThrow();
