@@ -1,0 +1,247 @@
+namespace app
+
+fn webapp_settings_title(a: WebappArea) -> str {
+    if a.route == "/app/settings/github" { return "GitHub".clone() }
+    if a.route == "/app/settings/billing" { return "Billing".clone() }
+    "Profile".clone()
+}
+
+fn webapp_settings_tab(a: WebappArea, key: str, label: str, on: bool, path: str, mut v: ui.View<Msg>) {
+    kit.tap(mut v, key, kit.Style { h: .Px(34.0), radius: 17.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: if on { WA_INPUT } else { kit.NONE }, hover_bg: WA_INPUT }, true, .WebappArea(.Navigate(path.clone()))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.5, fg: if on { WA_TEXT } else { WA_TEXT2 } })
+    }
+}
+
+pub fn webapp_settings_view(a: WebappArea, mut v: ui.View<Msg>) {
+    let on_profile = !webapp_starts(a.route.clone(), "/app/settings/github") && !webapp_starts(a.route.clone(), "/app/settings/billing")
+    let on_github = webapp_starts(a.route.clone(), "/app/settings/github")
+    let on_billing = webapp_starts(a.route.clone(), "/app/settings/billing")
+    let lead = if on_github { "Connect GitHub once. Everything in Feega uses it.".clone() } else if on_billing { "Your plan and invoices.".clone() } else { "".clone() }
+    webapp_dash_head(webapp_settings_title(a), lead, mut v)
+    kit.row(mut v, "tabs", kit.Style { w: .Fill, gap: 4.0, mb: 24.0 }) { mut v =>
+        webapp_settings_tab(a, "t_profile", "profile", on_profile, "/app/settings/profile".clone(), mut v)
+        webapp_settings_tab(a, "t_github", "github", on_github, "/app/settings/github".clone(), mut v)
+        webapp_settings_tab(a, "t_billing", "billing", on_billing, "/app/settings/billing".clone(), mut v)
+        webapp_settings_tab(a, "t_adv", "advanced", false, "/app/hosts".clone(), mut v)
+    }
+    if on_github { webapp_github_body(a, mut v) }
+    else if on_billing { webapp_billing_body(a, mut v) }
+    else { webapp_profile_body(a, mut v) }
+}
+
+fn webapp_profile_row(mut v: ui.View<Msg>, key: str, label: str, hint: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.row(mut v, key, kit.Style { w: .Fill, gap: 16.0, align: .Center, pt: 4.0, pb: 4.0 }) { mut v =>
+        kit.col(mut v, "w", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: WA_TEXT })
+            if hint.len() > 0 { kit.text(mut v, "h", hint, kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: WA_TEXT3 }) }
+        }
+        body(mut v)
+    }
+}
+
+fn webapp_profile_initials(a: WebappArea) -> str {
+    let f = a.first_name.trim()
+    let l = a.last_name.trim()
+    let out = ""
+    if f.len() > 0 {
+        let c = f.floor_char_boundary(1u64)
+        if c > 0 { out = std.text.upper(f[0..c].clone()) }
+    }
+    if l.len() > 0 {
+        let c = l.floor_char_boundary(1u64)
+        if c > 0 { out = "${out}${std.text.upper(l[0..c].clone())}" }
+    }
+    if out.len() == 0 {
+        let em = if a.profile_email.len() > 0 { a.profile_email.clone() } else { a.email.clone() }
+        if em.len() > 0 {
+            let c = em.floor_char_boundary(1u64)
+            if c > 0 { out = std.text.upper(em[0..c].clone()) }
+        }
+    }
+    if out.len() == 0 { "?" } else { out }
+}
+
+fn webapp_profile_body(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.profile_state == "loading" || a.profile_state == "idle" {
+        kit.col(mut v, "loading", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "t", "Loading your profile…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+            kit.col(mut v, "s", kit.Style { w: .Fill, h: .Px(180.0), bg: WA_PANEL, border: WA_LINE, border_w: 1.0, radius: 14.0 }) { _v => () }
+        }
+        return
+    }
+    if a.profile_state == "error" {
+        kit.col(mut v, "errbox", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            webapp_notice(mut v, "e", if a.profile_error.len() > 0 { a.profile_error.clone() } else { "Could not load your profile.".clone() }, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.Reload))
+            if a.signed == 2u64 { webapp_btn(mut v, "login", "Sign in", 0, .WebappArea(.Navigate("/login".clone()))) }
+        }
+        return
+    }
+    kit.col(mut v, "stack", kit.Style { w: .Fill, gap: 14.0 }) { mut v =>
+        webapp_notice(mut v, "pnotice", a.profile_notice, a.profile_tone)
+        webapp_panel(mut v, "p_profile", "Profile", "", { mut v =>
+            kit.row(mut v, "photo", kit.Style { w: .Fill, gap: 16.0, align: .Center }) { mut v =>
+                kit.col(mut v, "av", kit.Style { w: .Px(64.0), h: .Px(64.0), radius: 12.0, bg: WA_INPUT, border: WA_LINE, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "i", webapp_profile_initials(a), kit.Style { size: 18.0, weight: .Bold, fg: WA_TEXT2 })
+                }
+                kit.col(mut v, "pw", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "l", "Profile photo", kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: WA_TEXT })
+                    kit.text(mut v, "h", "PNG, JPG or WebP. Shown in the sidebar, teams and shared sessions.", kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: WA_TEXT3 })
+                    kit.row(mut v, "b", kit.Style { w: .Fill, gap: 8.0, pt: 4.0 }) { mut v =>
+                        webapp_btn(mut v, "upload", if a.profile_busy == "avatar" { "Uploading…" } else { "Upload photo" }, 1, .WebappArea(.AvatarPick))
+                        if a.has_avatar { webapp_btn(mut v, "remove", "Remove", 2, .WebappArea(.AvatarRemove)) }
+                    }
+                }
+            }
+            webapp_rule(mut v, "r1")
+            kit.col(mut v, "name", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.text(mut v, "l", "Your name", kit.Style { w: .Fill, size: 14.0, weight: .Medium, fg: WA_TEXT })
+                kit.text(mut v, "h", "How you appear in the workspace.", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+                kit.row(mut v, "two", kit.Style { w: .Fill, gap: 12.0, pt: 4.0 }) { mut v =>
+                    kit.col(mut v, "f", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "lb", "First name", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                        webapp_field(mut v, "first", "First name", a.first_name, { move t => .WebappArea(.ProfileFirst(move t)) })
+                    }
+                    kit.col(mut v, "l", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "lb", "Last name", kit.Style { size: 12.5, fg: WA_TEXT2 })
+                        webapp_field(mut v, "last", "Last name", a.last_name, { move t => .WebappArea(.ProfileLast(move t)) })
+                    }
+                }
+                kit.row(mut v, "save", kit.Style { w: .Fill, align: .Center, gap: 12.0, pt: 6.0 }) { mut v =>
+                    kit.text(mut v, "em", if a.profile_email.len() > 0 { a.profile_email.clone() } else { a.email.clone() }, kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+                    webapp_btn(mut v, "b", if a.profile_busy == "name" { "Saving…" } else { "Save" }, 0, .WebappArea(.ProfileSave))
+                }
+            }
+        })
+        webapp_push_panel(a, mut v)
+        webapp_telegram_panel(a, mut v)
+        webapp_panel(mut v, "p_session", "Session", "", { mut v =>
+            webapp_profile_row(mut v, "row", "Sign out", "Sign out of feega on this device.", { mut v =>
+                webapp_btn(mut v, "out", "Sign out", 1, .WebappArea(.SignOut))
+            })
+        })
+        webapp_panel(mut v, "p_apps", "Connected apps", "Apps you let act on your Feega projects, such as Claude through the Feega connector. Revoke one and it loses access at once.", { mut v =>
+            if a.apps.len() == 0 {
+                kit.text(mut v, "empty", "No connected apps.", kit.Style { w: .Fill, size: 13.0, fg: WA_TEXT3 })
+            }
+            for i in 0..a.apps.len() {
+                let app = a.apps[i]
+                webapp_profile_row(mut v, "app${i}", app.name, "Connected ${app.since}", { mut v =>
+                    webapp_btn(mut v, "rev", "Revoke", 1, .WebappArea(.RevokeApp(app.client_id.clone())))
+                })
+            }
+        })
+        webapp_panel(mut v, "p_privacy", "Privacy", "", { mut v =>
+            webapp_profile_row(mut v, "cookies", "Cookie settings", "Choose which analytics and marketing cookies feega may use.", { mut v =>
+                webapp_btn(mut v, "open", "Cookie settings", 1, .WebappArea(.CookieOpen))
+            })
+            webapp_rule(mut v, "r")
+            webapp_profile_row(mut v, "export", "Download my data", "A JSON file with your profile, workspaces, projects, messages you wrote and the credit history of workspaces you own.", { mut v =>
+                webapp_btn(mut v, "dl", "Download my data", 1, .WebappArea(.ExportDownload))
+            })
+        })
+        webapp_panel(mut v, "p_delete", "Delete account", "Deletes your login, profile, API keys and chats you started. Workspaces where you are the only member are deleted with their files, and their plan is cancelled at period end. Workspaces shared with others keep their work. This cannot be undone.", { mut v =>
+            webapp_notice(mut v, "derr", a.delete_error, 2)
+            if a.delete_error == "For safety, sign in again (within the last 15 minutes) and retry." {
+                webapp_btn(mut v, "reauth", "Sign in again", 1, .WebappArea(.SignOut))
+            }
+            kit.text(mut v, "lbl", "Type DELETE or your email to confirm", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: WA_TEXT })
+            webapp_field(mut v, "confirm", "DELETE", a.delete_confirm, { move t => .WebappArea(.DeleteConfirm(move t)) })
+            kit.row(mut v, "b", kit.Style { w: .Fill }) { mut v =>
+                webapp_btn(mut v, "del", if a.delete_busy { "Deleting…" } else { "Delete account" }, 3, .WebappArea(.DeleteAccount))
+            }
+        })
+        kit.row(mut v, "legal", kit.Style { w: .Fill, gap: 6.0, align: .Center, pt: 4.0 }) { mut v =>
+            webapp_link(mut v, "terms", "Terms of Service", .WebappArea(.OpenUrl("https://www.feega.app/terms".clone())))
+            kit.text(mut v, "d1", "·", kit.Style { size: 12.0, fg: WA_TEXT3 })
+            webapp_link(mut v, "privacy", "Privacy Policy", .WebappArea(.OpenUrl("https://www.feega.app/privacy".clone())))
+            kit.text(mut v, "d2", "·", kit.Style { size: 12.0, fg: WA_TEXT3 })
+            webapp_link(mut v, "cookies", "Cookie Policy", .WebappArea(.OpenUrl("https://www.feega.app/cookies".clone())))
+            kit.text(mut v, "d3", "·", kit.Style { size: 12.0, fg: WA_TEXT3 })
+            webapp_link(mut v, "cset", "Cookie settings", .WebappArea(.CookieOpen))
+        }
+    }
+}
+
+fn webapp_push_panel(a: WebappArea, mut v: ui.View<Msg>) {
+    let desc = if a.push_state == "unsupported" { "This browser cannot receive push notifications.".clone() } else if a.push_state == "unconfigured" { "Push notifications are not available yet.".clone() } else if a.push_state == "denied" { "Notifications are blocked in your browser settings.".clone() } else if a.push_state == "on" { "You will be notified when a teammate shares a session or comments on yours.".clone() } else if a.push_state == "off" { "Get notified when a teammate shares a session or comments on yours.".clone() } else { "Checking notifications…".clone() }
+    webapp_panel(mut v, "p_notify", "Notifications", desc, { mut v =>
+        if a.push_state == "on" || a.push_state == "off" {
+            webapp_btn(mut v, "toggle", if a.push_busy { "Updating…" } else if a.push_state == "on" { "Turn off notifications" } else { "Turn on notifications" }, 1, .WebappArea(.PushToggle))
+        }
+    })
+}
+
+fn webapp_telegram_panel(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.telegram_state != "ready" || !a.telegram_configured { return }
+    webapp_panel(mut v, "p_tg", "Telegram", "Chat with your agents and apply proposals from Telegram.", { mut v =>
+        if a.telegram_connected {
+            webapp_btn(mut v, "disc", if a.telegram_busy { "Disconnecting…" } else { "Disconnect Telegram" }, 1, .WebappArea(.TelegramDisconnect))
+        } else if a.telegram_link.len() > 0 {
+            webapp_link(mut v, "open", "Open Telegram to finish connecting", .WebappArea(.OpenUrl(a.telegram_link.clone())))
+            kit.text(mut v, "h", "The link works once and expires in 10 minutes.", kit.Style { w: .Fill, size: 12.5, fg: WA_TEXT3 })
+        } else {
+            webapp_btn(mut v, "conn", if a.telegram_busy { "Connecting…" } else { "Connect Telegram" }, 1, .WebappArea(.TelegramConnect))
+        }
+    })
+}
+
+fn webapp_github_row(mut v: ui.View<Msg>, key: str, label: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.row(mut v, key, kit.Style { w: .Fill, gap: 16.0, align: .Center }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+        body(mut v)
+    }
+}
+
+fn webapp_github_body(a: WebappArea, mut v: ui.View<Msg>) {
+    if a.gh_state == "loading" || a.gh_state == "idle" {
+        kit.text(mut v, "loading", "Loading GitHub settings…", kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT2 })
+        return
+    }
+    if a.gh_error.len() > 0 {
+        kit.col(mut v, "errbox", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+            webapp_notice(mut v, "e", a.gh_error, 2)
+            webapp_btn(mut v, "retry", "Try again", 1, .WebappArea(.GithubLoad))
+            if a.signed == 2u64 { webapp_btn(mut v, "login", "Sign in", 0, .WebappArea(.Navigate("/login".clone()))) }
+        }
+        return
+    }
+    kit.col(mut v, "stack", kit.Style { w: .Fill, gap: 14.0 }) { mut v =>
+        if a.gh_disconnected && a.gh_state == "disconnected" {
+            webapp_notice(mut v, "ok", "GitHub disconnected.", 1)
+        }
+        if a.gh_state == "unavailable" {
+            webapp_notice(mut v, "un", "GitHub sign-in is not set up on this server.", 2)
+            return
+        }
+        let connected = a.gh_state == "connected"
+        webapp_panel(mut v, "g_account", "Team connection", "", { mut v =>
+            webapp_github_row(mut v, "row", if connected { "Connected as @${a.gh_login}".clone() } else { "Not connected".clone() }, { mut v =>
+                kit.row(mut v, "acts", kit.Style { w: .Hug, gap: 8.0 }) { mut v =>
+                    if connected {
+                        if a.gh_can_manage {
+                            webapp_btn(mut v, "refresh", "Refresh from GitHub", 1, .WebappArea(.OpenUrl(a.gh_connect.clone())))
+                            webapp_btn(mut v, "disc", if a.gh_busy { "Disconnecting…" } else { "Disconnect" }, 2, .WebappArea(.GithubDisconnect))
+                        }
+                    } else if a.gh_can_manage {
+                        webapp_btn(mut v, "conn", "Connect GitHub", 0, .WebappArea(.OpenUrl(a.gh_connect.clone())))
+                    } else {
+                        kit.text(mut v, "ask", "Ask an admin to connect GitHub for the team.", kit.Style { size: 13.0, fg: WA_TEXT3 })
+                    }
+                }
+            })
+        })
+        if connected {
+            let inst_label = if a.gh_installs > 0u64 { "Feega can use projects from ${a.gh_installs} GitHub accounts.".clone() } else { "Feega cannot see any of your GitHub projects yet.".clone() }
+            webapp_panel(mut v, "g_repos", "Your projects on GitHub", "", { mut v =>
+                kit.text(mut v, "lbl", inst_label, kit.Style { w: .Fill, size: 14.0, fg: WA_TEXT })
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    webapp_btn(mut v, "manage", if a.gh_installs > 0u64 { "Choose which projects Feega can use" } else { "Let Feega use your projects" }, 1, .WebappArea(.OpenUrl(a.gh_manage.clone())))
+                    if a.gh_installs > 0u64 && a.gh_add.len() > 0 {
+                        webapp_btn(mut v, "add", "Add an account or organization", 1, .WebappArea(.OpenUrl(a.gh_add.clone())))
+                    }
+                }
+            })
+        }
+    }
+}
