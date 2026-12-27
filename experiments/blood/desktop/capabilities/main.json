@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Blood window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
