@@ -2,11 +2,16 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { hearClicks } from './clicks-heard';
+import { hearFolderDrops } from './folder-drop';
 import { Channel, Link } from './types';
 import type { HomeBridge, Landing, Line } from '../../../inspect/src/webview/home/home-bridge';
 import type { DeskAct, DeskState, DeskSummary } from '../../../inspect/src/webview/project-menu';
 
 hearClicks(window, { clicked: (click) => ipcRenderer.send(Channel.ClickHeard, click) });
+
+const pathOf = (file: File): string => webUtils.getPathForFile(file);
+
+const opensFolder = hearFolderDrops(window, { pathOf, open: (paths) => ipcRenderer.send(Channel.FoldersDropped, paths) });
 
 const on = <T>(channel: Channel, handle: (value: T) => void): void => void ipcRenderer.on(channel, (_event, value) => handle(value as T));
 
@@ -52,7 +57,8 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   stretchesPages: true,
   usage: (percent) => ipcRenderer.send(Channel.Usage, percent),
   onLogoMenu: (handle) => on(Channel.LogoMenu, handle),
-  pathOf: (file: File): string => webUtils.getPathForFile(file),
+  pathOf,
+  opensFolder,
   show: (alert: Alert): Promise<void> => ipcRenderer.invoke(Channel.Alert, alert),
   clear: (chat: string) => void ipcRenderer.invoke(Channel.AlertClear, chat),
   report: (summary: ReportSummary) => void ipcRenderer.invoke(Channel.Report, summary),

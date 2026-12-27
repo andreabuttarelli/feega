@@ -77,6 +77,38 @@ beforeEach(() => {
 afterEach(() => rmSync(data, { recursive: true, force: true }));
 
 describe('the desk', () => {
+  it('opens every dropped folder, the last one in front, and keeps the open one', async () => {
+    const docs = join(data, 'docs');
+    mkdirSync(docs);
+    for (const dir of [shop, blog, docs]) {
+      writeFileSync(join(dir, 'package.json'), '{"scripts":{"dev":"vite"},"devDependencies":{"vite":"1"}}');
+    }
+    const desk = service({ home });
+    await opened(desk, shop);
+
+    desk.hear({ say: 'drop', dirs: [blog, docs] });
+    await settled();
+
+    expect(desk.projects().map((project) => project.dir)).toEqual([shop, blog, docs]);
+    expect(hosts.some((host) => host.stopped)).toBe(false);
+    await up(hosts.length - 1, 4200);
+    desk.hear({ say: 'loaded', label: desk.projects()[2].label });
+    expect(desk.current()).toBe(desk.projects()[2].label);
+  });
+
+  it('says why a folder dropped on the home screen did not open', async () => {
+    const desk = service({ home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4100);
+    desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
+
+    desk.hear({ say: 'drop', dirs: [shop] });
+    await settled();
+
+    expect(last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
+  });
+
   it('shows the empty state on a first launch and starts no editor', () => {
     service().hear({ say: 'start', dir: null });
 
