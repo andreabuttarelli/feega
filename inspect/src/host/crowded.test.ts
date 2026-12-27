@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { chosenApp } from './app-root';
 import { isCrowded } from './crowded';
 import { factsOf } from './dev-server';
-import { diskTree } from './disk-tree';
+import { diskTree, projectRootAt } from './disk-tree';
 import { scanProject } from './project-scan';
 
 afterEach(() => void vi.unstubAllEnvs());
@@ -27,4 +27,16 @@ it('never looks below a home folder, a personal folder or the disk root', async 
   expect(isCrowded('/')).toBe(true);
   expect(isCrowded(join(home, 'Documents/app'))).toBe(false);
   expect(await chosenApp(join(home, 'Documents/app'), join(home, 'Documents/app'), diskTree)).toBe(join(home, 'Documents/app'));
+});
+
+it('opens a folder as itself when it has no app, or boards of its own above one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pictures-'));
+  expect(await projectRootAt(dir)).toBe(dir);
+
+  mkdirSync(join(dir, 'web'));
+  writeFileSync(join(dir, 'web/package.json'), JSON.stringify({ scripts: { dev: 'vite' } }));
+  expect(await projectRootAt(dir)).toBe(join(dir, 'web'));
+
+  mkdirSync(join(dir, '.feega/boards/one'), { recursive: true });
+  expect(await projectRootAt(dir)).toBe(dir);
 });

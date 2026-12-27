@@ -2851,6 +2851,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     startedAt = Date.now();
     const owner = appSwitch(app, started.plan.appDir);
     if (owner !== null) {
+      await bringBoards(workspace, join(workspace, owner));
       await useApp(owner);
     }
     adopt(started, current);
@@ -3644,6 +3645,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     away: () => usage?.away(),
     back: () => usage?.back(),
     url: () => running?.url ?? null,
+    presence: () => presence,
     showApp,
     showRoute,
     settingsChanged: () => (void carry.settingsChanged(), postSettings()),

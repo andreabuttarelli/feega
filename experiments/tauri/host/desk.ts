@@ -2,9 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
-import { chosenApp } from '../../../inspect/src/host/app-root';
 import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
-import { diskTree } from '../../../desktop/src/main/app-tree';
+import { projectRootAt } from '../../../desktop/src/main/app-tree';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskState } from '../../../desktop/src/main/desk';
@@ -99,7 +98,7 @@ const OWN_WINDOW = 'project-';
 const SYSTEM_TICK_MS = 5000;
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
-const NO_APP = 'no web app (package.json) found in this folder';
+const GONE = 'this folder is not there anymore.';
 const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
@@ -176,8 +175,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
       return;
     }
     project.told = true;
-    const root = await chosenApp(project.dir, project.dir, diskTree);
-    const arrival = await home.arrive(project.dir, root ?? project.dir);
+    const arrival = await home.arrive(project.dir, await projectRootAt(project.dir));
     send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
   };
 
@@ -292,11 +290,11 @@ export function deskService({ store, platform, send, closed, start, home, log = 
   };
 
   const sit = async (dir: string): Promise<OpenAnswer> => {
-    const root = await chosenApp(dir, dir, diskTree);
-    const project = spare;
-    if (!root) {
-      return { ok: false, reason: NO_APP };
+    if (!existsSync(dir)) {
+      return { ok: false, reason: GONE };
     }
+    const root = await projectRootAt(dir);
+    const project = spare;
     if (!project || !home) {
       return open(dir);
     }

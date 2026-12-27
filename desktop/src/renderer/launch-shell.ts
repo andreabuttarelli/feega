@@ -23,7 +23,6 @@ export type LaunchPorts = {
 
 const FRIENDLY: [RegExp, string][] = [
   [/EADDRINUSE|address already in use/i, 'another program is using the port this project asks for. close it, then try again.'],
-  [/no web app/i, 'there is no web app in this folder. open the folder that has the package.json.'],
   [/ENOENT|command not found|not found/i, 'a tool this project needs is missing. install the project packages, then try again.']
 ];
 

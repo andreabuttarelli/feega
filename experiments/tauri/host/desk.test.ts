@@ -103,10 +103,10 @@ describe('the desk', () => {
     await up(0, 4100);
     desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
 
-    desk.hear({ say: 'drop', dirs: [shop] });
+    desk.hear({ say: 'drop', dirs: [`${shop}-moved`] });
     await settled();
 
-    expect(last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
+    expect(last(Order.Say)).toMatchObject({ why: expect.stringContaining('not there') });
   });
 
   it('shows the empty state on a first launch and starts no editor', () => {
@@ -333,12 +333,11 @@ describe('the home screen', () => {
     expect(arrivals()).toEqual([expect.objectContaining({ label })]);
   });
 
-  it('stays, and says why, when the folder has no web app', async () => {
+  it('opens a folder that has no web app as itself', async () => {
     const { desk } = await atHome();
 
-    expect(await desk.open(blog)).toMatchObject({ ok: false });
-    expect(hosts[0].given).toEqual([]);
-    expect(saved().recents ?? []).toEqual([]);
+    expect(await desk.open(blog)).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(hosts[0].given).toEqual([blog]));
   });
 
   it('falls back to the empty page when it cannot start', async () => {
