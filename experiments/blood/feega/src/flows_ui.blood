@@ -1,0 +1,518 @@
+namespace app
+
+pub fn fink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+pub fn ficon(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, ic, size, fink(c))
+}
+
+pub fn fshort(t: str, n: u64) -> str {
+    let s = t.trim()
+    if s.len() <= n { return s.clone() }
+    let cut = s.floor_char_boundary(n)
+    "${s[0..cut].clone()}…"
+}
+
+pub fn fcap(w: f32, fs: f32, share: f32) -> u64 {
+    let room = w * share
+    let per = fs * 0.56
+    if room <= per { return 4u64 }
+    (room / per).to_u64()
+}
+
+pub fn fplace(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+pub fn f_route_title(route: str) -> str {
+    let r = route.trim()
+    if r.len() == 0 || r == "/" { return "home" }
+    let last = ""
+    for part in std.text.split(r, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    if last.len() == 0 { return "home" }
+    let spaced = std.text.replace(std.text.replace(last, "-", " "), "_", " ")
+    std.text.lower(spaced)
+}
+
+pub fn home_w(title: str) -> f32 {
+    std.f32.max(92.0, 74.0 + title.len().to_f32() * 8.0)
+}
+
+pub fn fglyph(mut v: ui.View<Msg>, key: str, kind: u64, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.3, ink: fink(c) }
+        if kind == 0u64 {
+            cv.arc(ui.canvas.Pt { x: size * 0.43, y: size * 0.43 }, size * 0.28, 0.0, F_TAU, st)
+            cv.line(ui.canvas.Pt { x: size * 0.64, y: size * 0.64 }, ui.canvas.Pt { x: size * 0.88, y: size * 0.88 }, st)
+        } else if kind == 1u64 {
+            cv.arc(ui.canvas.Pt { x: size * 0.5, y: size * 0.5 }, size * 0.4, 0.0, F_TAU, st)
+            cv.line(ui.canvas.Pt { x: size * 0.35, y: size * 0.35 }, ui.canvas.Pt { x: size * 0.65, y: size * 0.65 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.65, y: size * 0.35 }, ui.canvas.Pt { x: size * 0.35, y: size * 0.65 }, st)
+        } else if kind == 2u64 {
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.12 }, ui.canvas.Pt { x: size * 0.92, y: size * 0.86 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.92, y: size * 0.86 }, ui.canvas.Pt { x: size * 0.08, y: size * 0.86 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.08, y: size * 0.86 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.12 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.38 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.58 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.68 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.74 }, st)
+        } else if kind == 3u64 {
+            cv.line(ui.canvas.Pt { x: size * 0.2, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.74 }, ui.canvas.Pt { x: size * 0.82, y: size * 0.28 }, st)
+        } else if kind == 4u64 {
+            cv.arc(ui.canvas.Pt { x: size * 0.5, y: size * 0.5 }, size * 0.38, 0.0, F_TAU, st)
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.46 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.68 }, st)
+            cv.line(ui.canvas.Pt { x: size * 0.5, y: size * 0.3 }, ui.canvas.Pt { x: size * 0.5, y: size * 0.34 }, st)
+        }
+    }
+}
+
+fn has_aud(a: FlowsArea, aud: u64) -> bool {
+    for f in a.flows {
+        if f.audience == aud { return true }
+    }
+    false
+}
+
+pub fn eff_audience(a: FlowsArea) -> u64 {
+    if a.audience_set { return a.audience }
+    if !has_aud(a, 0u64) && has_aud(a, 1u64) { return 1u64 }
+    0u64
+}
+
+pub fn flow_device(f: FlowRow) -> u64 {
+    if f.vw <= 600.0 { 1u64 } else { 0u64 }
+}
+
+pub fn eff_device(a: FlowsArea) -> u64 {
+    if a.device_set { return a.device }
+    let human = 0u64
+    let desk = 0u64
+    for f in a.flows {
+        if f.audience == 0u64 {
+            human += 1
+            if flow_device(f) == 0u64 { desk += 1 }
+        }
+    }
+    if human == 0u64 || desk > 0u64 { 0u64 } else { 1u64 }
+}
+
+pub fn flow_devices(a: FlowsArea) -> u64 {
+    let desk = false
+    let phone = false
+    for f in a.flows {
+        if f.audience != 0u64 { continue }
+        if flow_device(f) == 0u64 { desk = true } else { phone = true }
+    }
+    if desk && phone { 2u64 } else { 0u64 }
+}
+
+fn flow_matches(f: FlowRow, q: str) -> bool {
+    let needle = std.text.lower(q.trim())
+    if needle.len() == 0 { return true }
+    if std.text.lower(f.name).contains(needle) { return true }
+    for step in f.steps {
+        if std.text.lower(step.label).contains(needle) { return true }
+        if std.text.lower(step.url).contains(needle) { return true }
+    }
+    false
+}
+
+pub fn journey_indices(a: FlowsArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let aud = eff_audience(a)
+    let mode = eff_device(a)
+    for i in 0..a.flows.len() {
+        let f = a.flows[i]
+        if f.audience != aud { continue }
+        if aud == 0u64 && flow_device(f) != mode { continue }
+        if !flow_matches(f, a.jquery) { continue }
+        out.push(i)
+    }
+    out
+}
+
+pub fn broken_count(a: FlowsArea) -> u64 {
+    let n = 0u64
+    for f in a.flows {
+        if f.mark == 2u64 { n += 1 }
+    }
+    n
+}
+
+pub fn finding_count(a: FlowsArea) -> u64 {
+    let n = 0u64
+    for f in a.flows { n += f.findings }
+    n
+}
+
+pub fn missing_pictures(a: FlowsArea) -> u64 {
+    let n = 0u64
+    for f in a.flows {
+        let lacks = false
+        for st in f.steps {
+            if !st.headless && !st.has_image { lacks = true }
+        }
+        if lacks { n += 1 }
+    }
+    n
+}
+
+pub fn flow_head_h(a: FlowsArea, pw: f32) -> f32 {
+    if a.view != 0u64 { return HEAD_SINGLE }
+    if flow_devices(a) == 2u64 { return if broken_count(a) > 0u64 || finding_count(a) > 0u64 { 114.0 } else { HEAD_WRAP } }
+    if pw < HEAD_FIT_W { HEAD_WRAP } else { HEAD_SINGLE }
+}
+
+pub fn kind_code(k: str) -> u64 {
+    if k == "picture" { 1u64 } else if k == "missing" { 2u64 } else if k == "cannot" { 3u64 } else if k == "unknown" { 4u64 } else { 0u64 }
+}
+
+pub fn col_label(col: str) -> str {
+    if col == "normal" { "Normal" } else if col == "loading" { "Loading" } else if col == "empty" { "Empty" } else if col == "error" { "Error" } else if col == "signed-out" { "Signed out" } else { col.clone() }
+}
+
+pub fn col_at(ix: u64) -> str {
+    if ix == 0u64 { "normal" } else if ix == 1u64 { "loading" } else if ix == 2u64 { "empty" } else if ix == 3u64 { "error" } else { "signed-out" }
+}
+
+pub fn state_col_x(ix: u64) -> f32 {
+    158.0 + ix.to_f32() * 128.0
+}
+
+pub fn cell_kind_in(a: FlowsArea, route: str, col: str) -> u64 {
+    for c in a.cells {
+        if c.route == route && c.col == col { return kind_code(c.kind) }
+    }
+    0u64
+}
+
+pub fn cell_for(a: FlowsArea, route: str, col: str) -> Option<ScreenCell> {
+    for c in a.cells {
+        if c.route == route && c.col == col { return .Some(c.clone()) }
+    }
+    .None
+}
+
+pub fn screen_for(a: FlowsArea, route: str) -> Option<MapScreen> {
+    for s in a.screens {
+        if s.route == route { return .Some(s.clone()) }
+    }
+    .None
+}
+
+pub fn screen_marks(s: MapScreen, mark: str) -> bool {
+    if s.marks.len() == 0 { return false }
+    s.marks.contains(mark)
+}
+
+pub fn row_keeps(a: FlowsArea, scr: MapScreen) -> bool {
+    let q = std.text.lower(a.squery.trim())
+    if q.len() > 0 && !std.text.lower("${scr.title} ${scr.route}").contains(q) { return false }
+    if a.filter == 1u64 { return cell_kind_in(a, scr.route, "error") == 2u64 }
+    if a.filter == 2u64 {
+        for i in 0..5u64 {
+            if cell_kind_in(a, scr.route, col_at(i)) == 2u64 { return true }
+        }
+        return false
+    }
+    if a.filter == 3u64 {
+        for i in 0..5u64 {
+            if cell_kind_in(a, scr.route, col_at(i)) == 3u64 { return true }
+        }
+        return false
+    }
+    true
+}
+
+pub fn map_dim(a: FlowsArea, scr: MapScreen) -> bool {
+    if a.mark_filter == 1u64 { return !screen_marks(scr, "changed") }
+    if a.mark_filter == 2u64 { return !screen_marks(scr, "unseen") }
+    false
+}
+
+fn tabs_closed(s: State, mut v: ui.View<Msg>) {
+    let title = f_route_title(s.project.route)
+    let hw = home_w(title)
+    let x = hw + 8.0
+    fplace(mut v, "ftabbar", x, -32.0, 148.0, 33.0) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, bg: F_BACK, pl: 0.0, pr: 4.0, gap: 4.0, align: .Start }) { mut v =>
+            kit.tap(mut v, "ftab", kit.Style { w: .Px(112.0), h: .Px(28.0), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, align: .Center, hover_bg: F_CARD }, true, .FlowsArea(.Toggle)) { mut v =>
+                ficon(mut v, "i", .Workflow, 14.0, F_TEXT2)
+                kit.text(mut v, "t", "app flows", kit.Style { size: 13.0, fg: F_TEXT2 })
+            }
+            kit.tap(mut v, "plus", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: F_CARD }, true, .Nothing) { mut v =>
+                ficon(mut v, "i", .Plus, 16.0, F_TEXT2)
+            }
+        }
+    }
+}
+
+fn tabs_open(s: State, mut v: ui.View<Msg>) {
+    let title = f_route_title(s.project.route)
+    let hw = home_w(title)
+    let total = hw + 156.0
+    fplace(mut v, "ftabbar", 0.0, -32.0, total, 33.0) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, bg: F_BACK, pl: 4.0, pr: 4.0, gap: 4.0, align: .Start }) { mut v =>
+            kit.tap(mut v, "home", kit.Style { w: .Px(hw), h: .Px(28.0), radius: 16.0, pl: 12.0, pr: 8.0, gap: 7.0, align: .Center, hover_bg: F_CARD }, true, .FlowsArea(.Close)) { mut v =>
+                ficon(mut v, "i", .File, 14.0, F_TEXT2)
+                kit.text(mut v, "t", title, kit.Style { size: 13.0, fg: F_TEXT2 })
+                kit.row(mut v, "c", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                    ficon(mut v, "i", .ChevronDown, 12.0, F_TEXT3)
+                }
+            }
+            kit.tap(mut v, "ftab", kit.Style { w: .Px(112.0), h: .Px(28.0), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, align: .Center, bg: F_HOVER_F, hover_bg: F_HOVER_F }, true, .FlowsArea(.Idle)) { mut v =>
+                ficon(mut v, "i", .Workflow, 14.0, F_TEXT1)
+                kit.text(mut v, "t", "app flows", kit.Style { size: 13.0, fg: F_TEXT1 })
+            }
+            kit.tap(mut v, "plus", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: F_CARD }, true, .Nothing) { mut v =>
+                ficon(mut v, "i", .Plus, 16.0, F_TEXT2)
+            }
+        }
+    }
+}
+
+pub fn flows_tabs(s: State, mut v: ui.View<Msg>) {
+    if s.flows.open { tabs_open(s, mut v) } else { tabs_closed(s, mut v) }
+}
+
+fn htab(a: FlowsArea, idx: u64, label: str, x: f32, w: f32, mut v: ui.View<Msg>) {
+    let on = a.view == idx
+    fplace(mut v, "htab${idx}", x, 9.0, w, 27.0) { mut v =>
+        kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: if on { F_INPUT } else { kit.NONE }, hover_bg: F_INPUT, align: .Center, justify: .Center }, true, .FlowsArea(.View(idx))) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { F_TEXT1 } else { F_TEXT2 } })
+        }
+    }
+}
+
+fn audience_pill(a: FlowsArea, idx: u64, label: str, x: f32, mut v: ui.View<Msg>) {
+    let on = eff_audience(a) == idx
+    fplace(mut v, "aud${idx}", x, 9.0, 65.0, 27.0) { mut v =>
+        kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: if on { F_INPUT } else { kit.NONE }, hover_bg: F_INPUT, align: .Center, justify: .Center }, true, .FlowsArea(.Audience(idx))) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { F_TEXT1 } else { F_TEXT2 } })
+        }
+    }
+}
+
+fn device_pill(a: FlowsArea, idx: u64, label: str, x: f32, mut v: ui.View<Msg>) {
+    let on = eff_device(a) == idx
+    fplace(mut v, "dev${idx}", x, 9.0, 62.0, 27.0) { mut v =>
+        kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: if on { F_INPUT } else { kit.NONE }, hover_bg: F_INPUT, align: .Center, justify: .Center }, true, .FlowsArea(.Device(idx))) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { F_TEXT1 } else { F_TEXT2 } })
+        }
+    }
+}
+
+fn search_pill(hint: str, value: str, x: f32, y: f32, w: f32, h: f32, icon_on: bool, move_msg: |move str| -> Msg, mut v: ui.View<Msg>) {
+    fplace(mut v, "search", x, y, w, h) { mut v =>
+        kit.row(mut v, "s", kit.Style { w: .Fill, h: .Fill, bg: F_INPUT, radius: h / 2.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
+            if icon_on { fglyph(mut v, "ic", 0u64, 13.0, F_TEXT3) }
+            kit.field(mut v, "q", hint, value, kit.Style { w: .Fill, h: .Px(h), size: 12.0, fg: F_TEXT1, bg: kit.NONE, pl: 0.0, pr: 0.0, pt: 0.0, pb: 0.0 }, move_msg)
+        }
+    }
+}
+
+fn more_menu(a: FlowsArea, mx: f32, mut v: ui.View<Msg>) {
+    if !a.menu_more { return }
+    let missing = missing_pictures(a)
+    let rows = 1u64 + if missing > 0u64 { 1u64 } else { 0u64 }
+    let mh = 10.0 + rows.to_f32() * 30.0 + (rows - 1u64).to_f32()
+    let mleft = std.f32.max(12.0, mx + 28.0 - 292.0)
+    fplace(mut v, "fmore", mleft, 43.0, 292.0, mh) { mut v =>
+        kit.col(mut v, "m", kit.Style { w: .Fill, h: .Fill, bg: F_CARD, border: F_LINE, border_w: 1.0, radius: 12.0, pt: 5.0, pb: 5.0, pl: 5.0, pr: 5.0, gap: 1.0 }) { mut v =>
+            kit.tap(mut v, "f", kit.Style { w: .Fill, h: .Px(30.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, hover_bg: F_RAISED }, true, .FlowsArea(.Answer("no agent is connected"))) { mut v =>
+                kit.text(mut v, "t", "Find my flows", kit.Style { size: 12.0, fg: F_TEXT1 })
+            }
+            if missing > 0u64 {
+                kit.tap(mut v, "fill", kit.Style { w: .Fill, h: .Px(30.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, hover_bg: F_RAISED }, true, .FlowsArea(.Answer("taking missing pictures is not wired in this build"))) { mut v =>
+                    kit.text(mut v, "t", "Take missing pictures (${missing})", kit.Style { size: 12.0, fg: F_TEXT1 })
+                }
+            }
+        }
+    }
+}
+
+fn attention_row(a: FlowsArea, y: f32, mut v: ui.View<Msg>) {
+    let broken = broken_count(a)
+    let findings = finding_count(a)
+    if broken == 0u64 && findings == 0u64 { return }
+    fplace(mut v, "fattn", 12.0, y, 280.0, 27.0) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "h", "Needs attention", kit.Style { size: 12.0, weight: .Semibold, fg: F_TEXT1 })
+            if broken > 0u64 {
+                kit.row(mut v, "b", kit.Style { h: .Px(24.0), radius: 12.0, bg: F_INPUT, pl: 10.0, pr: 10.0, gap: 5.0, align: .Center }) { mut v =>
+                    fglyph(mut v, "i", 1u64, 12.0, F_DANGER)
+                    kit.text(mut v, "t", "${broken} broken ${if broken == 1u64 { "journey" } else { "journeys" }}", kit.Style { size: 12.0, fg: F_DANGER })
+                }
+            }
+            if findings > 0u64 {
+                kit.row(mut v, "f", kit.Style { h: .Px(24.0), radius: 12.0, bg: F_INPUT, pl: 10.0, pr: 10.0, gap: 5.0, align: .Center }) { mut v =>
+                    fglyph(mut v, "i", 2u64, 12.0, F_WARM)
+                    kit.text(mut v, "t", "${findings} agent ${if findings == 1u64 { "finding" } else { "findings" }}", kit.Style { size: 12.0, fg: F_WARM })
+                }
+            }
+        }
+    }
+}
+
+pub fn flows_head(s: State, pw: f32, head_h: f32, mut v: ui.View<Msg>) {
+    let a = s.flows
+    fplace(mut v, "fhead", 0.0, 0.0, pw, head_h) { mut v =>
+        v.stack("hs", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            htab(a, 0u64, "Journeys", 12.0, 79.0, mut v)
+            htab(a, 1u64, "Pages and states", 93.0, 125.0, mut v)
+            htab(a, 2u64, "Map", 220.0, 50.0, mut v)
+            if a.view == 0u64 {
+                let two = flow_devices(a) == 2u64
+                audience_pill(a, 0u64, "People", 287.0, mut v)
+                audience_pill(a, 1u64, "Agents", 354.0, mut v)
+                let rx = if two { 12.0 } else { 429.0 }
+                let ry = if two { 44.0 } else { 9.0 }
+                if two {
+                    device_pill(a, 0u64, "Desktop", 429.0, mut v)
+                    device_pill(a, 1u64, "Phone", 493.0, mut v)
+                }
+                fplace(mut v, "frecord", rx, ry, 104.0, 27.0) { mut v =>
+                    kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: F_INPUT, hover_bg: F_RAISED, align: .Center, justify: .Center }, true, .FlowsArea(.Answer("recording a flow is not wired in this build"))) { mut v =>
+                        kit.text(mut v, "t", "Record a flow", kit.Style { size: 12.0, fg: F_TEXT1 })
+                    }
+                }
+                let mx = rx + 114.0
+                fplace(mut v, "fmoreb", mx, if two { 43.0 } else { 8.0 }, 28.0, 28.0) { mut v =>
+                    kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: F_CARD, hover_bg: F_RAISED, align: .Center, justify: .Center }, true, .FlowsArea(.More)) { mut v =>
+                        ficon(mut v, "i", .Ellipsis, 18.0, F_TEXT1)
+                    }
+                }
+                let fit = pw >= HEAD_FIT_W && two == false
+                let sy = if fit { 9.0 } else { 44.0 }
+                if !a.menu_more {
+                    search_pill("Search pages and journeys", a.jquery, pw - 12.0 - 280.0, sy, 280.0, 27.0, true, { move t => .FlowsArea(.JQuery(move t)) }, mut v)
+                }
+                if two { attention_row(a, 79.0, mut v) } else if !fit { attention_row(a, 44.0, mut v) } else { attention_row(a, 9.0, mut v) }
+                more_menu(a, mx, mut v)
+            }
+        }
+    }
+}
+
+fn empty_journeys(body_h: f32, pw: f32, mut v: ui.View<Msg>) {
+    let w = 360.0
+    let x = (pw - w) / 2.0
+    let y = (body_h - 135.0) / 2.0
+    fplace(mut v, "empty", x, y, w, 135.0) { mut v =>
+        kit.col(mut v, "c", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", "No flows yet", kit.Style { size: 13.0, weight: .Semibold, fg: F_TEXT1, text: .Center })
+            kit.text(mut v, "l", "The steps a person takes in your app, such as sign up or checkout", kit.Style { w: .Px(360.0), size: 12.0, line: 18.0, fg: F_TEXT2, text: .Center })
+            kit.button(mut v, "find", "Find my flows", kit.Style { mt: 6.0, h: .Px(31.0), radius: 6.0, pl: 16.0, pr: 16.0, size: 12.0, weight: .Medium, bg: F_BLUE, hover_bg: kit.rgb(0x2E6BFF), fg: F_WHITE }, .FlowsArea(.Answer("no agent is connected")))
+            kit.row(mut v, "quiet", kit.Style { gap: 14.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "rec", kit.Style { h: .Px(16.0), align: .Center }, true, .FlowsArea(.Answer("recording a flow is not wired in this build"))) { mut v =>
+                    kit.text(mut v, "t", "Record one", kit.Style { size: 11.0, fg: F_TEXT2 })
+                }
+                kit.tap(mut v, "ag", kit.Style { h: .Px(16.0), align: .Center }, true, .FlowsArea(.Answer("no agent is connected"))) { mut v =>
+                    kit.text(mut v, "t", "Flows for AI agents", kit.Style { size: 11.0, fg: F_TEXT2 })
+                }
+            }
+        }
+    }
+}
+
+fn verdict_word(status: u64) -> str {
+    if status == 1u64 { "Passed" } else if status == 2u64 { "Broken" } else { "Not run" }
+}
+
+fn verdict_color(status: u64) -> kit.Color {
+    if status == 1u64 { F_TEXT2 } else if status == 2u64 { F_WARM } else { F_TEXT3 }
+}
+
+fn verdict_glyph(status: u64) -> u64 {
+    if status == 1u64 { 3u64 } else if status == 2u64 { 1u64 } else { 4u64 }
+}
+
+fn step_card(st: FlowStep, si: u64, card_w: f32, mut v: ui.View<Msg>) {
+    let card_h = card_w * 0.625
+    kit.col(mut v, "card${si}", kit.Style { w: .Px(card_w), gap: 6.0 }) { mut v =>
+        kit.col(mut v, "pv", kit.Style { w: .Fill, h: .Px(card_h), radius: 12.0, bg: F_DARK_CARD, border: if st.status == 2u64 { F_DANGER } else { F_LINE }, border_w: if st.status == 2u64 { 2.0 } else { 1.0 }, align: .Center, justify: .Center, pl: 10.0, pr: 10.0 }) { mut v =>
+            if st.headless {
+                let badge = if st.kind == "tool" { "MCP" } else { "API" }
+                kit.text(mut v, "hl", "${badge} · ${fshort(st.label, 22)}", kit.Style { size: 11.5, fg: F_TEXT2, text: .Center })
+            } else if !st.has_image {
+                kit.text(mut v, "np", "Needs picture", kit.Style { size: 11.5, fg: F_TEXT3, text: .Center })
+            } else {
+                kit.text(mut v, "u", fshort(st.url, 30), kit.Style { size: 11.5, fg: F_TEXT3, text: .Center })
+            }
+        }
+        kit.text(mut v, "cap", "${si + 1u64} ${fshort(st.label, 34)}", kit.Style { w: .Fill, size: 11.5, line: 16.0, fg: F_TEXT2 })
+        kit.row(mut v, "vd", kit.Style { w: .Fill, gap: 5.0, align: .Center }) { mut v =>
+            fglyph(mut v, "g", verdict_glyph(st.status), 11.0, verdict_color(st.status))
+            kit.text(mut v, "w", verdict_word(st.status), kit.Style { size: 11.0, fg: verdict_color(st.status) })
+        }
+        if st.status == 2u64 && st.reason.len() > 0 {
+            kit.text(mut v, "rs", fshort(st.reason, 44), kit.Style { w: .Fill, size: 10.5, line: 14.0, fg: F_TEXT3 })
+        }
+    }
+}
+
+fn flow_section(a: FlowsArea, f: FlowRow, pw: f32, mut v: ui.View<Msg>) {
+    let inner = pw - 88.0
+    let card_w = inner / 2.0
+    kit.col(mut v, "fsec${f.slug}", kit.Style { w: .Fill, bg: F_PANEL_SOFT, border: F_LINE, border_w: 1.0, radius: 20.0, pt: 14.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 10.0 }) { mut v =>
+        kit.row(mut v, "lbl", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "id", f.id, kit.Style { size: 10.5, weight: .Medium, mono: true, fg: F_STAGE, bg: F_TEXT1, radius: 6.0, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+            kit.text(mut v, "nm", fshort(f.name, 30), kit.Style { size: 18.0, weight: .Semibold, fg: F_TEXT1 })
+            if f.audience == 1u64 {
+                kit.text(mut v, "au", "Agent", kit.Style { size: 10.5, fg: F_TEXT3, bg: F_INPUT, radius: 6.0, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+            }
+            kit.grow(mut v, "g")
+            let mark_text = if f.mark == 1u64 { "Passed" } else if f.mark == 2u64 { "Broken" } else if f.mark == 3u64 { "Needs recheck" } else { "Not run" }
+            let mark_col = if f.mark == 1u64 { F_TEXT2 } else if f.mark == 2u64 { F_WARM } else if f.mark == 3u64 { F_WARM } else { F_TEXT3 }
+            kit.text(mut v, "mk", mark_text, kit.Style { size: 11.0, fg: mark_col })
+            let busy = a.replaying.len() > 0
+            let label = if a.replaying == f.slug { "Replaying…" } else { "Replay" }
+            kit.button(mut v, "rp", label, kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: F_INPUT, hover_bg: F_RAISED, fg: F_TEXT2, opacity: if busy && a.replaying != f.slug { 0.45 } else { 1.0 } }, .FlowsArea(.Replay(f.slug.clone())))
+        }
+        let rows = (f.steps.len() + 1u64) / 2u64
+        for r in 0..rows {
+            kit.row(mut v, "cr${r}", kit.Style { w: .Fill, gap: STEP_GRID_GAP, align: .Start }) { mut v =>
+                let ia = r * 2u64
+                let ib = ia + 1u64
+                if ia < f.steps.len() { step_card(f.steps[ia], ia, card_w, mut v) } else { kit.col(mut v, "pad", kit.Style { w: .Px(card_w), h: .Px(1.0) }) { _v => } }
+                if ib < f.steps.len() { step_card(f.steps[ib], ib, card_w, mut v) } else { kit.col(mut v, "pad", kit.Style { w: .Px(card_w), h: .Px(1.0) }) { _v => } }
+            }
+        }
+    }
+}
+
+fn journeys_list(a: FlowsArea, picks: Vec<u64>, pw: f32, body_h: f32, mut v: ui.View<Msg>) {
+    fplace(mut v, "jscroll", 0.0, 0.0, pw, body_h) { mut v =>
+        kit.scroll(mut v, "jlist", kit.Style { w: .Fill, h: .Fill, pl: 24.0, pr: 20.0, pt: 12.0, pb: 70.0, gap: 20.0 }) { mut v =>
+            for i in 0..picks.len() {
+                let idx = picks[i]
+                if idx < a.flows.len() { flow_section(a, a.flows[idx], pw, mut v) }
+            }
+        }
+    }
+}
+
+pub fn flows_journeys(s: State, pw: f32, ph: f32, head_h: f32, mut v: ui.View<Msg>) {
+    let a = s.flows
+    let body_h = ph - head_h
+    fplace(mut v, "jbody", 0.0, head_h, pw, body_h) { mut v =>
+        v.stack("js", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            let picks = journey_indices(a)
+            if picks.len() == 0 {
+                if a.jquery.trim().len() == 0 {
+                    empty_journeys(body_h, pw, mut v)
+                } else {
+                    fplace(mut v, "jnone", 16.0, 32.0, pw - 32.0, 40.0) { mut v =>
+                        kit.text(mut v, "t", "No journey matches \"${a.jquery}\"", kit.Style { w: .Fill, size: 12.0, fg: F_TEXT2, text: .Center })
+                    }
+                }
+            } else {
+                journeys_list(a, picks, pw, body_h, mut v)
+            }
+        }
+    }
+}

@@ -1,0 +1,495 @@
+namespace app
+
+fn map_dots(pw: f32, bh: f32, mut v: ui.View<Msg>) {
+    v.canvas_static("mapdots", ui.Size { w: pw, h: bh }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.2, ink: fink(F_DOT) }
+        let y = 0.0
+        while y < bh {
+            let x = 0.0
+            while x < pw {
+                cv.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + 1.2, y }, st)
+                x += 28.0
+            }
+            y += 28.0
+        }
+    }
+}
+
+fn map_entry_draw(a: FlowsArea, e: MapEntry, i: u64, mut v: ui.View<Msg>) {
+    let z = a.view_scale
+    let sx = a.view_x + e.x * z
+    let sy = a.view_y + e.y * z
+    let sw = e.w * z
+    let sh = e.h * z
+    fplace(mut v, "me${i}", sx, sy, sw, sh) { mut v =>
+        kit.col(mut v, "e", kit.Style { w: .Fill, h: .Fill, bg: F_CARD, radius: 26.0 * z, align: .Start, justify: .Center, pl: 18.0 * z, pr: 18.0 * z, gap: 2.0 * z }) { mut v =>
+            let fs = std.f32.max(4.0, 16.5 * z)
+            let ss = std.f32.max(4.0, 13.0 * z)
+            kit.text(mut v, "t", fshort(e.title, fcap(sw, fs, 0.9)), kit.Style { size: fs, weight: .Medium, fg: F_TEXT1 })
+            kit.text(mut v, "n", fshort(e.note, fcap(sw, ss, 0.9)), kit.Style { size: ss, fg: F_TEXT3 })
+        }
+    }
+}
+
+fn map_screen_draw(a: FlowsArea, scr: MapScreen, i: u64, mut v: ui.View<Msg>) {
+    let z = a.view_scale
+    let sx = a.view_x + scr.x * z
+    let sy = a.view_y + scr.y * z
+    let sw = scr.w * z
+    let sh = scr.h * z
+    if sw <= 0.0 || sh <= 0.0 { return }
+    let dim = map_dim(a, scr)
+    let opacity = if dim { 0.22 } else { 1.0 }
+    let head_h = 36.0 * z
+    fplace(mut v, "mh${i}", sx, sy, sw, head_h) { mut v =>
+        let fs = std.f32.min(13.0, 30.0 * z)
+        let fs2 = std.f32.max(4.0, fs)
+        kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, gap: 6.0, align: .Center, opacity }) { mut v =>
+            kit.text(mut v, "t", fshort(scr.title, fcap(sw, fs2, 0.62)), kit.Style { size: fs2, weight: .Medium, fg: F_TEXT1, bg: F_STAGE })
+            kit.text(mut v, "p", fshort(scr.route, fcap(sw, fs2, 0.3)), kit.Style { size: fs2, fg: F_MUTED, bg: F_STAGE })
+            if scr.chip.len() > 0 {
+                let cs = 11.0 * std.f32.max(0.5, z)
+                kit.text(mut v, "c", fshort(scr.chip, 16), kit.Style { size: cs, fg: if scr.chip_hot { F_AMBER } else { F_WARM }, border: if scr.chip_hot { F_AMBER } else { F_WARM }, border_w: 1.0, radius: 14.0, pl: 8.0, pr: 8.0, pt: 1.0, pb: 1.0, bg: F_STAGE })
+                if scr.chip_more.len() > 0 {
+                    kit.text(mut v, "cm", scr.chip_more, kit.Style { size: cs, fg: F_WARM, border: F_WARM, border_w: 1.0, radius: 14.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0, bg: F_STAGE })
+                }
+            }
+        }
+    }
+    let by = sy + head_h
+    let bh2 = sh - head_h
+    if bh2 > 0.0 {
+        fplace(mut v, "mb${i}", sx, by, sw, bh2) { mut v =>
+            kit.col(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: F_DARK_CARD, radius: 14.0 * z, opacity, align: .Center, justify: .Center }) { mut v =>
+                if scr.gated {
+                    kit.text(mut v, "g", "needs a sign in", kit.Style { size: 12.0, fg: F_TEXT3 })
+                }
+            }
+        }
+    }
+}
+
+fn map_col_draw(a: FlowsArea, c: MapColumn, i: u64, mut v: ui.View<Msg>) {
+    let z = a.view_scale
+    let sx = a.view_x + c.x * z
+    let sy = a.view_y + 94.0 * z
+    let fs = std.f32.max(4.0, 22.0 * z)
+    fplace(mut v, "mc${i}", sx, sy, 300.0 * z, fs * 1.5) { mut v =>
+        kit.text(mut v, "t", c.title, kit.Style { size: fs, weight: .Medium, fg: F_COLHEAD, bg: F_STAGE })
+    }
+}
+
+fn map_seg_draw(a: FlowsArea, seg: MapSeg, i: u64, mut v: ui.View<Msg>) {
+    let z = a.view_scale
+    let x1 = a.view_x + seg.x1 * z
+    let y1 = a.view_y + seg.y1 * z
+    let x2 = a.view_x + seg.x2 * z
+    let y2 = a.view_y + seg.y2 * z
+    let thick = std.f32.max(1.0, 2.0 * z)
+    if std.f32.abs(x2 - x1) >= std.f32.abs(y2 - y1) {
+        let left = std.f32.min(x1, x2)
+        let w = std.f32.abs(x2 - x1)
+        fplace(mut v, "sg${i}", left, y1 - thick / 2.0, w, thick) { mut v =>
+            kit.col(mut v, "s", kit.Style { w: .Fill, h: .Fill, bg: F_SEG }) { _v => }
+        }
+    } else {
+        let top = std.f32.min(y1, y2)
+        let h = std.f32.abs(y2 - y1)
+        fplace(mut v, "sg${i}", x1 - thick / 2.0, top, thick, h) { mut v =>
+            kit.col(mut v, "s", kit.Style { w: .Fill, h: .Fill, bg: F_SEG }) { _v => }
+        }
+    }
+}
+
+fn map_dock(a: FlowsArea, pw: f32, bh: f32, mut v: ui.View<Msg>) {
+    let y = bh - 72.0 - 36.0
+    fplace(mut v, "mdockwrap", 0.0, y, pw, 36.0) { mut v =>
+        kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            kit.row(mut v, "d", kit.Style { w: .Hug, h: .Px(36.0), bg: F_CARD, radius: 18.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                if a.map_changed > 0u64 {
+                    let on = a.mark_filter == 1u64
+                    kit.tap(mut v, "ch", kit.Style { h: .Px(28.0), min_w: 46.0, radius: 14.0, pl: 16.0, pr: 16.0, gap: 8.0, align: .Center, justify: .Center, border: if on { F_BLUE } else { kit.NONE }, border_w: if on { 1.5 } else { 0.0 } }, true, .FlowsArea(.MarkFilter(1u64))) { mut v =>
+                        kit.text(mut v, "t", "changed", kit.Style { size: 13.0, fg: F_TEXT1 })
+                        kit.text(mut v, "n", "${a.map_changed}", kit.Style { size: 13.0, fg: F_WHITE, bg: F_BLUE, radius: 10.0, pl: 8.0, pr: 8.0, pt: 1.0, pb: 1.0 })
+                    }
+                }
+                if a.map_unseen > 0u64 {
+                    let on = a.mark_filter == 2u64
+                    kit.tap(mut v, "un", kit.Style { h: .Px(28.0), min_w: 46.0, radius: 14.0, pl: 16.0, pr: 16.0, gap: 8.0, align: .Center, justify: .Center, border: if on { F_BLUE } else { kit.NONE }, border_w: if on { 1.5 } else { 0.0 } }, true, .FlowsArea(.MarkFilter(2u64))) { mut v =>
+                        kit.text(mut v, "t", "never opened", kit.Style { size: 13.0, fg: F_TEXT1 })
+                        kit.text(mut v, "n", "${a.map_unseen}", kit.Style { size: 13.0, fg: F_WHITE, bg: F_WARM, radius: 10.0, pl: 8.0, pr: 8.0, pt: 1.0, pb: 1.0 })
+                    }
+                }
+                kit.button(mut v, "fit", "fit", kit.Style { min_w: 46.0, h: .Px(28.0), radius: 14.0, size: 13.0, fg: F_TEXT1, hover_bg: F_HOVER_F }, .FlowsArea(.Fit))
+                kit.button(mut v, "out", "−", kit.Style { min_w: 46.0, h: .Px(28.0), radius: 14.0, size: 13.0, fg: F_TEXT1, hover_bg: F_HOVER_F }, .FlowsArea(.Zoom(0.8)))
+                kit.text(mut v, "z", "${(a.view_scale * 100.0).round().to_i64()}%", kit.Style { w: .Px(64.0), size: 12.0, fg: F_MUTED, text: .Center })
+                kit.button(mut v, "in", "+", kit.Style { min_w: 46.0, h: .Px(28.0), radius: 14.0, size: 13.0, fg: F_TEXT1, hover_bg: F_HOVER_F }, .FlowsArea(.Zoom(1.25)))
+            }
+        }
+    }
+}
+
+fn map_flows_box(a: FlowsArea, bh: f32, mut v: ui.View<Msg>) {
+    let picked_slug = a.map_picked.clone()
+    let picked_idx: Option<u64> = if picked_slug.len() > 0 { a.flows.find_index { f => f.slug == picked_slug } } else { .None }
+    let action_rows = 0u64
+    if a.map_flows_open {
+        if picked_idx is .Some(pi) {
+            if pi < a.flows.len() {
+                let n = a.flows[pi].steps.len()
+                action_rows = 1u64 + if n > 4u64 { 4u64 } else { n }
+                if n > 4u64 { action_rows += 1u64 }
+            }
+        }
+    }
+    let box_w = if a.map_flows_open { 240.0 } else { if a.flows.len() > 0 { 88.0 } else { 69.0 } }
+    let open_rows = if a.map_flows_open { a.flows.len() + 1u64 } else { 0u64 }
+    let box_h = 12.0 + 27.0 + if a.map_flows_open { 4.0 + open_rows.to_f32() * 27.0 + 4.0 + action_rows.to_f32() * 22.0 + 4.0 } else { 0.0 }
+    let y = bh - 16.0 - box_h
+    fplace(mut v, "mflows", 16.0, y, box_w, box_h) { mut v =>
+        kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, bg: F_FLOATS, radius: 16.0, pt: 6.0, pb: 6.0, pl: 6.0, pr: 6.0, gap: 4.0 }) { mut v =>
+            kit.tap(mut v, "head", kit.Style { w: .Hug, h: .Px(27.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, justify: .Center, hover_bg: F_HOVER_F }, true, .FlowsArea(.MapFlows)) { mut v =>
+                let label = if a.flows.len() > 0 { "flows ${a.flows.len()}" } else { "flows" }
+                kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: kit.rgb(0xF2EEE6) })
+            }
+            if a.map_flows_open {
+                for i in 0..a.flows.len() {
+                    let f = a.flows[i]
+                    let on = f.slug == a.map_picked
+                    kit.tap(mut v, "fr${i}", kit.Style { w: .Fill, h: .Px(27.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, bg: if on { F_INPUT } else { kit.NONE }, hover_bg: F_HOVER_F }, true, .FlowsArea(.MapPick(f.slug.clone()))) { mut v =>
+                        kit.text(mut v, "t", fshort(f.name, 26), kit.Style { size: 13.0, fg: kit.rgb(0xF2EEE6) })
+                    }
+                }
+                kit.tap(mut v, "rec", kit.Style { w: .Fill, h: .Px(27.0), radius: 14.0, pl: 12.0, pr: 12.0, align: .Center, hover_bg: F_HOVER_F }, true, .FlowsArea(.Answer("recording a flow is not wired in this build"))) { mut v =>
+                    kit.text(mut v, "t", "record a flow", kit.Style { size: 13.0, fg: F_WARM })
+                }
+                if picked_idx is .Some(pi) {
+                    if pi < a.flows.len() {
+                        let f = a.flows[pi]
+                        kit.tap(mut v, "rp", kit.Style { w: .Fill, h: .Px(22.0), radius: 11.0, pl: 12.0, pr: 12.0, align: .Center, hover_bg: F_HOVER_F }, true, .FlowsArea(.Replay(f.slug.clone()))) { mut v =>
+                            kit.text(mut v, "t", if a.replaying == f.slug { "replaying…" } else { "replay" }, kit.Style { size: 12.0, weight: .Medium, fg: F_TEXT1 })
+                        }
+                        let cap = if f.steps.len() > 4u64 { 4u64 } else { f.steps.len() }
+                        for si in 0..cap {
+                            let st = f.steps[si]
+                            kit.row(mut v, "st${si}", kit.Style { w: .Fill, h: .Px(22.0), gap: 4.0, align: .Center }) { mut v =>
+                                kit.text(mut v, "u", "${si + 1u64} ${fshort(st.url, 14)}", kit.Style { w: .Fill, size: 11.5, fg: kit.rgb(0xCFCBC2) })
+                                kit.tap(mut v, "rt", kit.Style { h: .Px(18.0), radius: 9.0, pl: 6.0, pr: 6.0, align: .Center, hover_bg: F_RAISED }, true, .FlowsArea(.Retake(f.slug.clone(), si))) { mut v => kit.text(mut v, "t", "retake", kit.Style { size: 10.5, fg: F_TEXT3 }) }
+                                kit.tap(mut v, "br", kit.Style { h: .Px(18.0), radius: 9.0, pl: 6.0, pr: 6.0, align: .Center, hover_bg: F_RAISED }, true, .FlowsArea(.Branch(f.slug.clone(), si))) { mut v => kit.text(mut v, "t", "branch", kit.Style { size: 10.5, fg: F_TEXT3 }) }
+                            }
+                        }
+                        if f.steps.len() > 4u64 {
+                            kit.text(mut v, "more", "${f.steps.len() - 4u64} more steps", kit.Style { w: .Fill, size: 11.0, fg: F_TEXT3, pl: 12.0 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn flows_map(s: State, pw: f32, ph: f32, head_h: f32, mut v: ui.View<Msg>) {
+    let a = s.flows
+    let bh = ph - head_h
+    fplace(mut v, "mapbody", 0.0, head_h, pw, bh) { mut v =>
+        let clip = v.style(ui.Style { bg: .Some(fink(F_STAGE)), clip_children: true })
+        v.stack("mapstack", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
+            if !a.map_loaded {
+                fplace(mut v, "wait", 0.0, 24.0, pw, 30.0) { mut v =>
+                    kit.text(mut v, "t", "Reading the project", kit.Style { w: .Fill, size: 13.0, fg: F_TEXT2, pl: 40.0 })
+                }
+            } else if a.map_note.len() > 0 {
+                fplace(mut v, "note", 0.0, 40.0, pw, 30.0) { mut v =>
+                    kit.text(mut v, "t", a.map_note, kit.Style { w: .Fill, size: 13.0, fg: F_TEXT2, pl: 40.0 })
+                }
+            } else {
+                map_dots(pw, bh, mut v)
+                let z = std.f32.min(a.view_scale, 1.0)
+                let h1x = a.view_x + 40.0 * z
+                let h1y = a.view_y + 28.0 * z
+                fplace(mut v, "maphead", h1x, h1y, 320.0 * z, 22.0 * z) { mut v =>
+                    kit.text(mut v, "p", a.map_project, kit.Style { size: std.f32.max(4.0, 13.0 * z), weight: .Medium, fg: F_TEXT1, bg: F_STAGE })
+                }
+                fplace(mut v, "mapsub", a.view_x + 42.0 * z, a.view_y + 48.0 * z, 420.0 * z, 18.0 * z) { mut v =>
+                    let one = a.map_ways == 1u64
+                    kit.text(mut v, "s", "${a.map_ways} ${if one { "way" } else { "ways" }} in, ${a.map_screens} screens, ${a.map_states} states found in the code", kit.Style { size: std.f32.max(4.0, 12.0 * z), fg: kit.rgb(0xA09B92), bg: F_STAGE })
+                }
+                for si in 0..a.segs.len() { map_seg_draw(a, a.segs[si], si, mut v) }
+                for ci in 0..a.columns.len() { map_col_draw(a, a.columns[ci], ci, mut v) }
+                for ei in 0..a.entries.len() { map_entry_draw(a, a.entries[ei], ei, mut v) }
+                for i in 0..a.screens.len() { map_screen_draw(a, a.screens[i], i, mut v) }
+            }
+            map_dock(a, pw, bh, mut v)
+            map_flows_box(a, bh, mut v)
+        }
+        v.on_input({ move e => match e.kind {
+            .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.FlowsArea(.ZoomAt { factor: std.f32.clamp(std.f32.exp(0.0 - dy * 0.01), 0.5, 2.0), x: e.x, y: e.y })) } else { .Send(.FlowsArea(.Pan { dx: 0.0 - dx, dy: 0.0 - dy })) }
+            .Down { .. } => .Send(.FlowsArea(.Grab { x: e.x, y: e.y }))
+            .Move => .Send(.FlowsArea(.Drag { x: e.x, y: e.y }))
+            .Up { .. } => .Send(.FlowsArea(.Drop))
+            .Cancel => .Send(.FlowsArea(.Drop))
+            _ => .Pass
+        } })
+    }
+}
+
+fn state_chip(a: FlowsArea, id: u64, label: str, mut v: ui.View<Msg>) {
+    let on = a.filter == id
+    kit.tap(mut v, "chip${id}", kit.Style { h: .Px(22.0), radius: 11.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: if on { F_TEXT1 } else { F_FILL }, hover_bg: if on { F_TEXT1 } else { F_LINE } }, true, .FlowsArea(.Filter(id))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { F_PANEL } else { F_TEXT1 } })
+    }
+}
+
+fn state_cell_draw(a: FlowsArea, scr: MapScreen, col: str, x: f32, y: f32, rk: u64, mut v: ui.View<Msg>) {
+    let cell = cell_for(a, scr.route, col)
+    let kind = if cell is .Some(c) { kind_code(c.kind) } else { 0u64 }
+    let why = if cell is .Some(c) { c.why.clone() } else { "" }
+    let bg = if kind == 1u64 || kind == 2u64 { F_FILL } else if kind == 0u64 { F_FAINT } else { kit.NONE }
+    let border = if kind == 2u64 { F_AMBER } else if kind == 3u64 || kind == 4u64 { F_RING } else { kit.NONE }
+    let bw: f32 = if kind == 2u64 || kind == 3u64 || kind == 4u64 { 1.0 } else { 0.0 }
+    fplace(mut v, "cell${rk}${col}", x, y, 120.0, 80.0) { mut v =>
+        kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 10.0, bg, border, border_w: bw, align: .Center, justify: .Center, pl: 6.0, pr: 6.0 }, true, .FlowsArea(.Detail(scr.route.clone(), col.clone()))) { mut v =>
+            if kind == 1u64 {
+                kit.text(mut v, "t", "no picture", kit.Style { size: 12.0, fg: F_SOFT, text: .Center })
+            } else if kind == 2u64 {
+                kit.text(mut v, "t", "missing", kit.Style { size: 13.0, fg: F_TEXT1, text: .Center })
+            } else if kind == 3u64 {
+                kit.col(mut v, "c", kit.Style { w: .Fill, gap: 2.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "cannot be drawn", kit.Style { size: 13.0, fg: F_SOFT, text: .Center })
+                    if why.len() > 0 { kit.text(mut v, "w", fshort(why, 22), kit.Style { size: 11.0, fg: F_TEXT3, text: .Center }) }
+                }
+            } else if kind == 4u64 {
+                kit.text(mut v, "t", "unknown", kit.Style { size: 13.0, fg: F_SOFT, text: .Center })
+            }
+        }
+    }
+}
+
+fn state_picks(a: FlowsArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.screens.len() {
+        if row_keeps(a, a.screens[i]) { out.push(i) }
+    }
+    out
+}
+
+fn flows_states(s: State, pw: f32, ph: f32, head_h: f32, mut v: ui.View<Msg>) {
+    let a = s.flows
+    let bh = ph - head_h
+    fplace(mut v, "sbody", 0.0, head_h, pw, bh) { mut v =>
+        let clip = v.style(ui.Style { bg: .Some(fink(F_PANEL)), clip_children: true })
+        v.stack("sstack", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
+            let detail_on = a.detail_route.len() > 0
+            if !detail_on {
+                fplace(mut v, "ssearch", 16.0, 12.0, 180.0, 29.0) { mut v =>
+                    kit.field(mut v, "q", "Search pages", a.squery, kit.Style { w: .Fill, h: .Px(29.0), radius: 14.0, bg: F_FILL, size: 13.0, fg: F_TEXT1, pl: 12.0, pr: 12.0, pt: 0.0, pb: 0.0 }, { move t => .FlowsArea(.SQuery(move t)) })
+                }
+            }
+            let attn = detail_on == false && (a.map_no_error > 0u64 || a.map_missing > 0u64 || a.map_cannot > 0u64)
+            if attn {
+                fplace(mut v, "sattn", 204.0, 12.0, pw - 220.0, 29.0) { mut v =>
+                    kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "h", "Needs attention", kit.Style { size: 13.0, weight: .Semibold, fg: F_TEXT1 })
+                        if a.map_no_error > 0u64 {
+                            let one = a.map_no_error == 1u64
+                            state_chip(a, 1u64, "${a.map_no_error} ${if one { "page has" } else { "pages have" }} no error state", mut v)
+                        }
+                        if a.map_missing > 0u64 {
+                            let one = a.map_missing == 1u64
+                            state_chip(a, 2u64, "${a.map_missing} ${if one { "missing state" } else { "missing states" }}", mut v)
+                        }
+                        if a.map_cannot > 0u64 {
+                            state_chip(a, 3u64, "${a.map_cannot} cannot be drawn", mut v)
+                        }
+                    }
+                }
+            }
+            if !a.map_loaded {
+                fplace(mut v, "swait", 0.0, 56.0, pw, 30.0) { mut v =>
+                    kit.text(mut v, "t", "Reading the pages…", kit.Style { w: .Fill, size: 13.0, fg: F_SOFT, pl: 16.0 })
+                }
+            } else if a.map_note.len() > 0 {
+                fplace(mut v, "snote", 0.0, 56.0, pw, 30.0) { mut v =>
+                    kit.text(mut v, "t", a.map_note, kit.Style { w: .Fill, size: 13.0, fg: F_SOFT, pl: 16.0 })
+                }
+            } else {
+                fplace(mut v, "shead", 0.0, 53.0, 790.0, 25.0) { mut v =>
+                    v.stack("h", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                        fplace(mut v, "c0", 16.0, 0.0, 134.0, 18.0) { mut v => kit.text(mut v, "t", "Page", kit.Style { size: 13.0, weight: .Semibold, fg: F_SOFT }) }
+                        for i in 0..5u64 {
+                            fplace(mut v, "c${i + 1u64}", state_col_x(i), 0.0, 120.0, 18.0) { mut v =>
+                                kit.text(mut v, "t", col_label(col_at(i)), kit.Style { size: 13.0, weight: .Semibold, fg: F_SOFT })
+                            }
+                        }
+                    }
+                }
+                let picks = state_picks(a)
+                for ri in 0..picks.len() {
+                    let idx = picks[ri]
+                    let scr = a.screens[idx]
+                    let ry = 78.0 + ri.to_f32() * 88.0
+                    fplace(mut v, "name${ri}", 0.0, ry, 150.0, 80.0) { mut v =>
+                        kit.col(mut v, "n", kit.Style { w: .Fill, h: .Fill, pl: 16.0, gap: 2.0, justify: .Center }) { mut v =>
+                            kit.text(mut v, "t", fshort(scr.title, 20), kit.Style { size: 13.0, weight: .Semibold, fg: F_TEXT1 })
+                            kit.text(mut v, "r", fshort(scr.route, 22), kit.Style { size: 12.0, fg: F_SOFT })
+                        }
+                    }
+                    for ci in 0..5u64 {
+                        state_cell_draw(a, scr, col_at(ci), state_col_x(ci), ry, ri, mut v)
+                    }
+                }
+                let ly = 78.0 + picks.len().to_f32() * 88.0 + 8.0
+                fplace(mut v, "lostcell", 16.0, ly, 180.0, 120.0) { mut v =>
+                    kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, bg: F_FILL, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", "no picture", kit.Style { size: 12.0, fg: F_SOFT })
+                    }
+                }
+                fplace(mut v, "losttxt", 208.0, ly, pw - 224.0, 120.0) { mut v =>
+                    kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, gap: 3.0, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", "Not found", kit.Style { size: 13.0, weight: .Semibold, fg: F_TEXT1 })
+                        let def = if a.map_not_found.len() > 0 { a.map_not_found.clone() } else { "the default of your framework, one for the whole app".clone() }
+                        kit.text(mut v, "d", def, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: F_SOFT })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn detail_tab(a: FlowsArea, route: str, ix: u64, x: f32, y: f32, mut v: ui.View<Msg>) {
+    let col = col_at(ix)
+    let on = a.detail_col == col
+    fplace(mut v, "dtab${ix}", x, y, 76.0, 26.0) { mut v =>
+        kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 13.0, bg: if on { F_TEXT1 } else { F_FILL }, hover_bg: if on { F_TEXT1 } else { F_LINE }, align: .Center, justify: .Center }, true, .FlowsArea(.Detail(route.clone(), col.clone()))) { mut v =>
+            kit.text(mut v, "t", col_label(col), kit.Style { size: 11.0, fg: if on { F_PANEL } else { F_TEXT1 } })
+        }
+    }
+}
+
+fn flows_detail(s: State, pw: f32, ph: f32, head_h: f32, mut v: ui.View<Msg>) {
+    let a = s.flows
+    if a.detail_route.len() == 0 || a.view != 1u64 { return }
+    let bh = ph - head_h
+    let dw = std.f32.min(470.0, pw - 16.0)
+    let dx = pw - 8.0 - dw
+    let dy = head_h + 8.0
+    let dh = bh - 16.0
+    let route = a.detail_route.clone()
+    let col = a.detail_col.clone()
+    let screen = screen_for(a, route.clone())
+    let cell = cell_for(a, route.clone(), col.clone())
+    let kind = if cell is .Some(c) { kind_code(c.kind) } else { 0u64 }
+    let why = if cell is .Some(c) { c.why.clone() } else { "" }
+    let file = if cell is .Some(c) { c.file.clone() } else if screen is .Some(sc) { sc.file.clone() } else { "" }
+    let line = if cell is .Some(c) { c.line } else { 0u64 }
+    fplace(mut v, "fdetail", dx, dy, dw, dh) { mut v =>
+        kit.col(mut v, "d", kit.Style { w: .Fill, h: .Fill, bg: F_PANEL, border: F_FILL, border_w: 1.0, radius: 16.0, pt: 14.0, pb: 14.0, pl: 16.0, pr: 16.0, gap: 10.0 }) { mut v =>
+            kit.row(mut v, "h", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "back", kit.Style { h: .Px(26.0), radius: 13.0, pl: 10.0, pr: 10.0, align: .Center, hover_bg: F_HOVER_F }, true, .FlowsArea(.CloseDetail)) { mut v =>
+                    kit.text(mut v, "t", "Back", kit.Style { size: 12.0, fg: F_TEXT1 })
+                }
+                kit.text(mut v, "ttl", "${route} · ${col_label(col)}", kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: F_TEXT1 })
+                kit.tap(mut v, "x", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, align: .Center, justify: .Center, hover_bg: F_HOVER_F }, true, .FlowsArea(.CloseDetail)) { mut v =>
+                    ficon(mut v, "i", .X, 14.0, F_TEXT1)
+                }
+            }
+            kit.col(mut v, "large", kit.Style { w: .Fill, h: .Px(std.f32.min(274.0, dh * 0.45)), bg: F_FILL, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                if kind == 1u64 {
+                    kit.text(mut v, "t", "no picture", kit.Style { size: 12.0, fg: F_SOFT })
+                } else if kind == 2u64 {
+                    kit.text(mut v, "t", "missing", kit.Style { size: 14.0, fg: F_TEXT1 })
+                } else if kind == 3u64 {
+                    kit.col(mut v, "c", kit.Style { gap: 4.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "t", "cannot be drawn", kit.Style { size: 14.0, fg: F_SOFT })
+                        if why.len() > 0 { kit.text(mut v, "w", why, kit.Style { size: 12.0, fg: F_TEXT3 }) }
+                    }
+                } else if kind == 4u64 {
+                    kit.text(mut v, "t", "unknown", kit.Style { size: 14.0, fg: F_SOFT })
+                } else if kind == 0u64 {
+                    kit.text(mut v, "t", "not needed", kit.Style { size: 14.0, fg: F_SOFT })
+                }
+            }
+            kit.row(mut v, "tabs", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                for ti in 0..5u64 {
+                    let on = col_at(ti) == col
+                    kit.tap(mut v, "dt${ti}", kit.Style { h: .Px(26.0), radius: 13.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: if on { F_TEXT1 } else { F_FILL }, hover_bg: if on { F_TEXT1 } else { F_LINE } }, true, .FlowsArea(.Detail(route.clone(), col_at(ti)))) { mut v =>
+                        kit.text(mut v, "t", col_label(col_at(ti)), kit.Style { size: 11.0, fg: if on { F_PANEL } else { F_TEXT1 } })
+                    }
+                }
+            }
+            let dl = if kind == 3u64 { "Cannot be drawn" } else if kind == 2u64 { "Missing" } else if kind == 4u64 { "Unknown" } else if kind == 0u64 { "Not needed" } else { "How it is drawn" }
+            let dd = if kind == 1u64 {
+                if col == "normal" { "The page as your app draws it.".clone() } else { "The page is asked for this state in the preview.".clone() }
+            } else if kind == 3u64 {
+                if why.len() > 0 { why.clone() } else { "Feega cannot switch this state in the preview.".clone() }
+            } else if kind == 2u64 {
+                "The page needs it and nothing in its code shows it.".clone()
+            } else if kind == 4u64 {
+                "Feega could not tell from the code.".clone()
+            } else if col == "signed-out" {
+                "The page is public.".clone()
+            } else {
+                "The page loads nothing that could be in this state.".clone()
+            }
+            kit.col(mut v, "dl", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.row(mut v, "r1", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+                    kit.text(mut v, "k", dl, kit.Style { w: .Px(110.0), size: 12.0, fg: F_SOFT })
+                    kit.text(mut v, "v", dd, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: F_TEXT1 })
+                }
+                kit.row(mut v, "r2", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+                    kit.text(mut v, "k", "Source", kit.Style { w: .Px(110.0), size: 12.0, fg: F_SOFT })
+                    let src = if line > 0u64 { "${file}:${line}" } else { file.clone() }
+                    kit.text(mut v, "v", src, kit.Style { w: .Fill, size: 12.0, mono: true, fg: F_TEXT1 })
+                }
+            }
+            kit.grow(mut v, "sp")
+            kit.row(mut v, "ft", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                let ask = if kind == 2u64 { "Ask Feego to add it" } else { "Ask Feego to change it" }
+                kit.button(mut v, "ask", ask, kit.Style { h: .Px(30.0), radius: 15.0, pl: 14.0, pr: 14.0, size: 12.0, weight: .Medium, bg: F_WARM, hover_bg: kit.rgb(0xFF6A26), fg: F_WHITE }, .FlowsArea(.Answer("no agent is connected")))
+                kit.button(mut v, "open", "Open on canvas", kit.Style { h: .Px(30.0), radius: 15.0, pl: 14.0, pr: 14.0, size: 12.0, bg: F_INPUT, hover_bg: F_RAISED, fg: F_TEXT1 }, .FlowsArea(.OpenMap(route.clone())))
+            }
+        }
+    }
+}
+
+fn flows_notice(a: FlowsArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
+    if a.notice.len() == 0 { return }
+    fplace(mut v, "fnotice", 16.0, ph - 118.0, pw - 32.0, 44.0) { mut v =>
+        kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            kit.tap(mut v, "t", kit.Style { w: .Hug, h: .Px(36.0), radius: 18.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: F_CARD, border: F_LINE, border_w: 1.0, hover_bg: F_RAISED }, true, .FlowsArea(.Dismiss)) { mut v =>
+                kit.text(mut v, "m", a.notice, kit.Style { size: 12.0, fg: F_TEXT1 })
+            }
+        }
+    }
+}
+
+pub fn flows_pane(s: State, mut v: ui.View<Msg>) {
+    flows_tabs(s, mut v)
+    if !s.flows.open { return }
+    let vp = v.vp()
+    let chat_w = if s.chat { s.width() } else { 0.0 }
+    let gap = if s.chat { 8.0 } else { 0.0 }
+    let pw = vp.w - 52.0 - 8.0 - chat_w - gap
+    let ph = vp.h - 52.0
+    let head_h = flow_head_h(s.flows, pw)
+    kit.col(mut v, "flows-panel", kit.Style { w: .Fill, h: .Fill, bg: F_STAGE, radius: 22.0, clip: true }) { mut v =>
+        v.stack("flows-root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            flows_head(s, pw, head_h, mut v)
+            if !s.project.connected {
+                fplace(mut v, "foff", 0.0, head_h, pw, ph - head_h) { mut v =>
+                    kit.col(mut v, "c", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", "engine not connected", kit.Style { size: 13.0, fg: F_TEXT3 })
+                    }
+                }
+            } else if s.flows.view == 0u64 {
+                flows_journeys(s, pw, ph, head_h, mut v)
+            } else if s.flows.view == 1u64 {
+                flows_states(s, pw, ph, head_h, mut v)
+            } else {
+                flows_map(s, pw, ph, head_h, mut v)
+            }
+            flows_detail(s, pw, ph, head_h, mut v)
+            flows_notice(s.flows, pw, ph, mut v)
+        }
+    }
+}
