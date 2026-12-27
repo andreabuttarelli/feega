@@ -89,6 +89,8 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "talk" { s.talk.hear(rows) }
     if head[0] == "tree" { s.tree.hear(rows) }
     if head[0] == "start" { s.start.hear(rows) }
+    if head[0] == "pan" && head.len() >= 3 { s.pan_x += number(head[1]); s.pan_y += number(head[2]) }
+    if head[0] == "fit" { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
     if head[0] == "layers" {
         s.layers = []
         for i in 1..rows.len() {
