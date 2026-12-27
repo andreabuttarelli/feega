@@ -42,13 +42,20 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
-        run: ./gradlew :app:assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a,x86_64
+        run: ./gradlew :app:assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true
       - run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk out/feega-android.apk && ls -lh out
       - uses: actions/upload-artifact@v4
         with:
           name: feega-android-apk
           path: mobile/out/feega-android.apk
           if-no-files-found: error
+      - name: Build the same app for the emulator
+        working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+        run: ./gradlew :app:assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=x86_64 -Pexpo.useLegacyPackaging=true
+      - run: cp android/app/build/outputs/apk/release/app-release.apk out/feega-emulator.apk
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -63,7 +70,7 @@ jobs:
           profile: pixel_7
           disable-animations: true
           working-directory: mobile
-          script: bash scripts/android-smoke.sh out/feega-android.apk out/shots
+          script: bash scripts/android-smoke.sh out/feega-emulator.apk out/shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
