@@ -21,7 +21,8 @@
 
 <style>
   .start {
-    --room: min(306px, 42vh, 34cqw);
+    --room: min(306px, 42vh, (100cqw - 104px) / 1.75);
+    container-type: inline-size;
 
     position: absolute;
     inset: 0 0 96px;
