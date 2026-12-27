@@ -203,15 +203,13 @@ function applyPlayGeometry(one, surf) {
   if (!surf.visible || r <= l || b <= t) { one.w.style.visibility = 'hidden'; return }
   if (play.full) { applyPlayFull(); return }
   const w = r - l, h = b - t
-  const device = W[0] || 1440
-  const z = pw / device
   one.w.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;overflow:hidden;background:#fff;pointer-events:auto;transform:translate(${l}px,${t}px)`
   one.f.style.position = 'absolute'
   one.f.style.left = '0'
   one.f.style.top = '0'
-  one.f.style.width = `${device}px`
-  one.f.style.height = `${h / z}px`
-  one.f.style.transform = `translate(${x - l}px,${y - t}px) scale(${z})`
+  one.f.style.width = `${w}px`
+  one.f.style.height = `${h}px`
+  one.f.style.transform = 'none'
   one.f.style.transformOrigin = '0 0'
   one.f.style.display = 'block'
   one.f.style.border = '0'
