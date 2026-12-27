@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum PageAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct PageArea {
+    open: bool = false
+}
+
+fn PageArea.hear(mut a: PageArea, rows: Vec<str>) {
+}
+
+fn PageArea.update(mut a: PageArea, move m: PageAreaMsg) -> str {
+    ""
+}
+
+pub fn page_pane(s: State, mut v: ui.View<Msg>) {
+}

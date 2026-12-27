@@ -35,6 +35,7 @@ const LAYERS: u64 = 3
     Page(u64), Layer(str), Fold(str), AddDevice(u64), DropPick
     Zoom { by: f32, x: f32, y: f32 }, Pan { dx: f32, dy: f32 }, Grab { x: f32, y: f32 }, Drag { x: f32, y: f32 }, Drop
     Inspector(InspectorMsg), Talk(TalkMsg), Tree(TreeMsg), Start(StartMsg),
+    PageArea(PageAreaMsg), SheetArea(SheetAreaMsg), AddArea(AddAreaMsg), ShareArea(ShareAreaMsg), ViewsArea(ViewsAreaMsg), FlowsArea(FlowsAreaMsg), DocArea(DocAreaMsg), RailArea(RailAreaMsg), GitArea(GitAreaMsg), HistoryArea(HistoryAreaMsg), ChecksArea(ChecksAreaMsg),
     Probe { slot: u64, x: f32, y: f32 }, Fit, Set { prop: str, value: str }, Remove, Grow
 }
 
@@ -64,6 +65,17 @@ const LAYERS: u64 = 3
     talk: Talk = Talk {}
     tree: Tree = Tree {}
     start: Start = Start {}
+    page_area: PageArea = PageArea {}
+    sheet: SheetArea = SheetArea {}
+    add: AddArea = AddArea {}
+    share: ShareArea = ShareArea {}
+    views: ViewsArea = ViewsArea {}
+    flows: FlowsArea = FlowsArea {}
+    doc: DocArea = DocArea {}
+    rail: RailArea = RailArea {}
+    git: GitArea = GitArea {}
+    history: HistoryArea = HistoryArea {}
+    checks: ChecksArea = ChecksArea {}
 }
 
 const NAMES: [str; 4] = ["Desktop", "Phone", "Tablet", "Desktop XL"]
@@ -89,6 +101,17 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "talk" { s.talk.hear(rows) }
     if head[0] == "tree" { s.tree.hear(rows) }
     if head[0] == "start" { s.start.hear(rows) }
+    if head[0] == "page" { s.page_area.hear(rows) }
+    if head[0] == "sheet" { s.sheet.hear(rows) }
+    if head[0] == "add" { s.add.hear(rows) }
+    if head[0] == "share" { s.share.hear(rows) }
+    if head[0] == "views" { s.views.hear(rows) }
+    if head[0] == "flows" { s.flows.hear(rows) }
+    if head[0] == "doc" { s.doc.hear(rows) }
+    if head[0] == "rail" { s.rail.hear(rows) }
+    if head[0] == "git" { s.git.hear(rows) }
+    if head[0] == "history" { s.history.hear(rows) }
+    if head[0] == "checks" { s.checks.hear(rows) }
     if head[0] == "pan" && head.len() >= 3 { s.pan_x += number(head[1]); s.pan_y += number(head[2]) }
     if head[0] == "fit" { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
     if head[0] == "layers" {
@@ -121,6 +144,17 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .Talk(m) => { s.send(s.talk.update(move m)) }
         .Tree(m) => { s.send(s.tree.update(move m)) }
         .Start(m) => { s.send(s.start.update(move m)) }
+        .PageArea(m) => { s.send(s.page_area.update(move m)) }
+        .SheetArea(m) => { s.send(s.sheet.update(move m)) }
+        .AddArea(m) => { s.send(s.add.update(move m)) }
+        .ShareArea(m) => { s.send(s.share.update(move m)) }
+        .ViewsArea(m) => { s.send(s.views.update(move m)) }
+        .FlowsArea(m) => { s.send(s.flows.update(move m)) }
+        .DocArea(m) => { s.send(s.doc.update(move m)) }
+        .RailArea(m) => { s.send(s.rail.update(move m)) }
+        .GitArea(m) => { s.send(s.git.update(move m)) }
+        .HistoryArea(m) => { s.send(s.history.update(move m)) }
+        .ChecksArea(m) => { s.send(s.checks.update(move m)) }
         .Mode(m) => {
             // The chat gets narrower beside the element sheet; the devices stay where they are on screen.
             let before = s.width()
@@ -474,6 +508,14 @@ fn dock(s: State, mut v: ui.View<Msg>) {
 }
 
 pub fn draw(s: State, mut v: ui.View<Msg>) {
+    v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+    app_body(s, mut v)
+    app_panels(s, mut v)
+    }
+    v.key(.Escape, ui.Mods {}, .DropPick)
+}
+
+fn app_body(s: State, mut v: ui.View<Msg>) {
     kit.row(mut v, "app", kit.Style { w: .Fill, h: .Fill, bg: BACK }) { mut v =>
         left_rail_of(s.project, mut v)
         kit.row(mut v, "body", kit.Style { w: .Fill, h: .Fill, pt: 8.0, pb: 8.0, pr: 8.0, gap: 8.0 }) { mut v =>
@@ -485,5 +527,4 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
             }
         }
     }
-    v.key(.Escape, ui.Mods {}, .DropPick)
 }

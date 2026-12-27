@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum HistoryAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct HistoryArea {
+    open: bool = false
+}
+
+fn HistoryArea.hear(mut a: HistoryArea, rows: Vec<str>) {
+}
+
+fn HistoryArea.update(mut a: HistoryArea, move m: HistoryAreaMsg) -> str {
+    ""
+}
+
+pub fn history_pane(s: State, mut v: ui.View<Msg>) {
+}

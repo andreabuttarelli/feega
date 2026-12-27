@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum ShareAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct ShareArea {
+    open: bool = false
+}
+
+fn ShareArea.hear(mut a: ShareArea, rows: Vec<str>) {
+}
+
+fn ShareArea.update(mut a: ShareArea, move m: ShareAreaMsg) -> str {
+    ""
+}
+
+pub fn share_pane(s: State, mut v: ui.View<Msg>) {
+}

@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum AddAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct AddArea {
+    open: bool = false
+}
+
+fn AddArea.hear(mut a: AddArea, rows: Vec<str>) {
+}
+
+fn AddArea.update(mut a: AddArea, move m: AddAreaMsg) -> str {
+    ""
+}
+
+pub fn add_pane(s: State, mut v: ui.View<Msg>) {
+}

@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum SheetAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct SheetArea {
+    open: bool = false
+}
+
+fn SheetArea.hear(mut a: SheetArea, rows: Vec<str>) {
+}
+
+fn SheetArea.update(mut a: SheetArea, move m: SheetAreaMsg) -> str {
+    ""
+}
+
+pub fn sheet_pane(s: State, mut v: ui.View<Msg>) {
+}

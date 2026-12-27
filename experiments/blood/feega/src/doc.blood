@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum DocAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct DocArea {
+    open: bool = false
+}
+
+fn DocArea.hear(mut a: DocArea, rows: Vec<str>) {
+}
+
+fn DocArea.update(mut a: DocArea, move m: DocAreaMsg) -> str {
+    ""
+}
+
+pub fn doc_pane(s: State, mut v: ui.View<Msg>) {
+}

@@ -1,9 +1,7 @@
-Work ONLY in experiments/blood (you may READ ../../inspect/src). No external network, no installs, no git commit or push. No code comments. Headless Playwright allowed; start no server you do not stop.
+Work ONLY in experiments/blood (you may READ ../../inspect/src). No external network, no installs, no git commit or push. No code comments. Never start a server you do not stop yourself. Headless Playwright is allowed.
 
-The layers panel in feega/src/tree.blood was built to replace the chat. That is wrong. In the real app (http://127.0.0.1:4791, viewport 1024x720, click the layers icon in the bottom dock) the chat stays, and layers is a rounded panel floating over the top left of the stage, with a title, a fold chevron and the tree. ref/real-engine.png is the right shell; ref/tree/real-layers.png is the OLD shell, delete it.
+Two goals.
+1. Any panel Blood draws over the stage must be visible above the live page and take its own clicks. The live page is an HTML layer above the canvas (feega/web/embeds.js). Solve it once, for every panel in feega/src/panels.blood (for example Blood reports the panel rectangles and the page layer is clipped around them). Say in the report what a panel has to do, if anything. Keep wheel zoom and pan over the page working in Chromium and WebKit.
+2. Layers: the panel in feega/src/tree.blood was built as a column. In the real app (http://127.0.0.1:4791, 1024x720, layers icon in the bottom dock) it is a rounded panel floating over the top left of the stage, with title, fold chevron and tree; the chat stays. Match it, delete ref/tree/real-layers.png (old layout). Keep the pages, components and library code reachable as the real app does; if you cannot find how, say so.
 
-Goal: in layers mode show that floating panel, as close to the real one as you can, over the stage; the chat stays. Keep the pages, components and library code, reachable as in the real app (find where this shell puts them); if you cannot find it, say so.
-
-You own feega/src/tree.blood, feega/web/area-tree.js and, only for mounting floating panels, feega/src/right.blood. Mount inspector_pane the same way for edit mode (still a stub: main.blood no longer mounts either). The live page is an HTML layer above the canvas (feega/web/embeds.js), so the panel must not be hidden behind it: check your picture, and report the lines needed in embeds.js if it is.
-
-Build: sh feega/build.sh. Write tasks/REPORT-42b.md, max 15 lines.
+Do not change the real app's settings or layout. You own feega/src/tree.blood, feega/web/area-tree.js, and for goal 1 embeds.js and panels.blood. Build: sh feega/build.sh. Write tasks/REPORT-42b.md, max 20 lines.

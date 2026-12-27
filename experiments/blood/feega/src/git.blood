@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum GitAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct GitArea {
+    open: bool = false
+}
+
+fn GitArea.hear(mut a: GitArea, rows: Vec<str>) {
+}
+
+fn GitArea.update(mut a: GitArea, move m: GitAreaMsg) -> str {
+    ""
+}
+
+pub fn git_pane(s: State, mut v: ui.View<Msg>) {
+}

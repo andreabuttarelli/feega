@@ -14,5 +14,4 @@ fn Inspector.update(mut a: Inspector, move m: InspectorMsg) -> str {
 }
 
 pub fn inspector_pane(s: State, mut v: ui.View<Msg>) {
-    left_chat(s, mut v)
 }

@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum ViewsAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct ViewsArea {
+    open: bool = false
+}
+
+fn ViewsArea.hear(mut a: ViewsArea, rows: Vec<str>) {
+}
+
+fn ViewsArea.update(mut a: ViewsArea, move m: ViewsAreaMsg) -> str {
+    ""
+}
+
+pub fn views_pane(s: State, mut v: ui.View<Msg>) {
+}

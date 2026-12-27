@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum FlowsAreaMsg { Idle }
+
+@derive(Eq, std.Json) pub struct FlowsArea {
+    open: bool = false
+}
+
+fn FlowsArea.hear(mut a: FlowsArea, rows: Vec<str>) {
+}
+
+fn FlowsArea.update(mut a: FlowsArea, move m: FlowsAreaMsg) -> str {
+    ""
+}
+
+pub fn flows_pane(s: State, mut v: ui.View<Msg>) {
+}
