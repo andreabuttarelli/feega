@@ -102,6 +102,8 @@ function linkOf(): Link {
 
 export const link = linkOf();
 
+export const hurryLink = () => (link as Partial<SocketLink>).hurry?.();
+
 export const voice = paneVoice(paneId === null ? Copy.Main : Copy.Pane, link.send);
 
 const announce = activityAnnouncer({ post: (signal) => window.parent !== window && window.parent.postMessage({ feega: signal }, '*'), now: Date.now });

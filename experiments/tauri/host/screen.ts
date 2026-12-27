@@ -178,14 +178,14 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
     return METHODS[method](label, ...(args as never[]));
   };
 
-  const flush = (label: string) =>
+  const flush = (label: string, limitMs = FLUSH_TIMEOUT_MS) =>
     new Promise<void>((done) => {
       const saved = () => {
         flushes.delete(label);
         clearTimeout(timer);
         done();
       };
-      const timer = setTimeout(saved, FLUSH_TIMEOUT_MS);
+      const timer = setTimeout(saved, limitMs);
       flushes.set(label, saved);
       push(label, 'flush', null);
     });

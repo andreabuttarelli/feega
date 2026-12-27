@@ -117,8 +117,8 @@ pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: Str
 }
 
 #[tauri::command]
-pub fn desk_summary<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, working: bool, waiting: u32) {
-    desk.tell(json!({ "say": "summary", "label": webview.label(), "working": working, "waiting": waiting }));
+pub fn desk_summary<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, working: bool, waiting: u32, editing: bool) {
+    desk.tell(json!({ "say": "summary", "label": webview.label(), "working": working, "waiting": waiting, "editing": editing }));
 }
 
 #[tauri::command]

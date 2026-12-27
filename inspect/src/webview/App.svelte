@@ -50,7 +50,7 @@
   import { keepAnchor, rowsAbove, Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, selectionFrom, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
   import { GitState, DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, VisitorKind, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
-  import { desktopShell, fromHost, hostKind, inCloud, inVscode, onLinkState, onWrite, request, toHost, paneId, voice } from './host';
+  import { desktopShell, fromHost, hostKind, hurryLink, inCloud, inVscode, onLinkState, onWrite, request, toHost, paneId, voice } from './host';
   import { setPendingErrorSink } from './pending';
   import SessionEnded from './SessionEnded.svelte';
   import CutOff from './CutOff.svelte';
@@ -161,7 +161,7 @@
   import LogoMenu from './LogoMenu.svelte';
   import { teamMenuOf } from './team-view';
   import { LogoPlace } from './logo-menu';
-  import { bridge as deskBridge, desk as deskNow, frameClasses, startDesk } from './desk-state.svelte';
+  import { bridge as deskBridge, desk as deskNow, frameClasses, report as reportDesk, startDesk } from './desk-state.svelte';
   import { DeskAct, ProjectKind, ProjectStatus, type MenuProject } from './project-menu';
   import ActionPill from './ActionPill.svelte';
   import { RowKind, languageName, type MenuGroup, type MenuRow } from './menu-rows';
@@ -829,6 +829,21 @@ import { canvasSurface } from './canvas-surface';
 
   const TEXT_END_MS = 400;
   const finishText = () => ((pageFrame() ?? liveFrame)?.blur(), setTimeout(() => (editing = false), TEXT_END_MS));
+
+  $effect(() => reportDesk({ editing }));
+
+  const EDIT_STORED_LOOK_MS = 20;
+
+  async function settleWork() {
+    hurryLink();
+    if (!editing) {
+      return;
+    }
+    bridge.endText();
+    while (editing || textPending !== null) {
+      await new Promise((done) => setTimeout(done, EDIT_STORED_LOOK_MS));
+    }
+  }
 
   function askFromSheet(text: string) {
     void askAgentAboutSelection(text);
@@ -2395,7 +2410,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => desktopShell?.usage?.(usedPercent));
   let logoSummon = $state(0);
   desktopShell?.onLogoMenu?.(() => (logoSummon += 1));
-  desktopShell?.onNotice?.((text) => showToast(text));
+  desktopShell?.onNotice?.((text) => showToast(text, { label: 'ok', run: () => undefined }));
   const railProjects = $derived<MenuProject[]>(deskNow.state?.projects ?? [{ key: projectName, kind: ProjectKind.Open, name: projectName, status: ProjectStatus.Ready, working: false, waiting: 0, current: true, at: 0, icon: null }]);
 
   function railShortcut(event: KeyboardEvent) {
@@ -2530,7 +2545,7 @@ import { canvasSurface } from './canvas-surface';
   const stageNow = () => stageKeyFor(stageSize(document));
 
   const workTabsText = $derived(JSON.stringify(workTabs));
-  const workKept = keepWork({ ready: () => home.place === HomePlace.Project, now: workNowOf, send: (kept) => toHost({ kind: ToHost.WorkSave, work: kept }), stage: stageNow, bridge: desktopShell?.home });
+  const workKept = keepWork({ ready: () => home.place === HomePlace.Project, now: workNowOf, send: (kept) => toHost({ kind: ToHost.WorkSave, work: kept }), stage: stageNow, settle: settleWork, bridge: desktopShell?.home });
 
   $effect(() => {
     void [workTabsText, workTab, closedTabs.length, fullLayout, topBar.items, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];

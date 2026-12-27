@@ -75,6 +75,7 @@ export const BRANCHED = 'feega:branched';
 export const TEXT_DONE = 'feega:text:done';
 export const TEXT_CANCEL = 'feega:text:cancel';
 export const TEXT_RESTORE = 'feega:text:restore';
+export const TEXT_END = 'feega:text:end';
 export const TEXT_SLASH = 'feega:text:slash';
 export const TEXT_REMOVE = 'feega:text:remove';
 export const TRACK = 'feega:track';
@@ -413,6 +414,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
     [TEXT_RESTORE]: (request) => restoreText(unsaved, request.source),
+    [TEXT_END]: () => doc.activeElement?.dispatchEvent(new win.FocusEvent('blur')),
     [PAGE_STATE]: (request) => applyPageState(win, request.state),
     [SET_COOKIE]: (request) => {
       writeCookie(doc, request.name, request.value);

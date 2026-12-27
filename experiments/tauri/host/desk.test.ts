@@ -216,6 +216,17 @@ describe('the desk', () => {
     expect(hosts).toHaveLength(5);
   });
 
+  it('offers another open project when the one in front fails, even one still asleep', async () => {
+    const store = settingsStore(data);
+    store.remember([shop, blog], shop);
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    hosts[0].events.onExit('boom', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ retry: 'project-1', back: 'project-2' });
+  });
+
   it('opens a link that arrives while the first editor is still starting', async () => {
     const desk = service();
     desk.hear({ say: 'start', dir: shop });
@@ -284,6 +295,31 @@ describe('the desk', () => {
       await weighed(desk, SOFT_LIMIT_BYTES);
 
       expect(hosts).toHaveLength(2);
+    });
+
+    it('waits for the text being typed on the page, but not past the hard limit', async () => {
+      const desk = await heavy({ working: false });
+      desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: true });
+      await weighed(desk, HARD_LIMIT_BYTES - 1);
+      expect(steps).toEqual([]);
+      expect(hosts).toHaveLength(1);
+
+      await weighed(desk, HARD_LIMIT_BYTES);
+      expect(steps).toEqual(['saved']);
+      expect(hosts).toHaveLength(2);
+    });
+
+    it('saves what was typed while it was away before the page loads again', async () => {
+      const desk = await heavy({ working: false });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+      used = LIGHT;
+      orders = [];
+      hosts[1].events.onUrl('http://127.0.0.1:4101/');
+      expect(steps).toHaveLength(2);
+      expect(last(Order.Navigate)).toBeUndefined();
+
+      await settled();
+      expect(last(Order.Navigate)).toMatchObject({ label: 'project-1' });
     });
 
     it('leaves the other projects running', async () => {
@@ -393,17 +429,18 @@ describe('the home screen', () => {
     expect(saved()).toMatchObject({ openDirs: [shop], activeDir: shop });
   });
 
-  it('tells a project opened in its own window that it arrived, once', async () => {
-    const desk = service({ home });
+  it('gives every load of a project its newest work', async () => {
+    let draft = 'old';
+    const desk = service({ home: { ...home, arrive: async (dir) => ({ dir, name: 'shop', work: { draft }, first: null, stage: null }) } });
     await opened(desk, shop);
     const { label } = last(Order.Navigate) as { label: string };
     const arrivals = () => orders.filter((order) => order.do === Order.Push && order.event === 'arrival');
-    desk.hear({ say: 'loaded', label });
     await vi.waitFor(() => expect(arrivals()).toHaveLength(1), { timeout: 5000 });
+    draft = 'new';
     desk.hear({ say: 'loaded', label });
-    await settled();
 
-    expect(arrivals()).toEqual([expect.objectContaining({ label })]);
+    await vi.waitFor(() => expect(arrivals()).toHaveLength(2), { timeout: 5000 });
+    expect(arrivals().at(-1)).toMatchObject({ label, payload: { work: { draft: 'new' } } });
   });
 
   it('opens a folder that has no web app as itself', async () => {

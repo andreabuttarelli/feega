@@ -29,12 +29,12 @@
       state: () => invoke('desk_state'),
       onState: (handle) => void listen('desk:state', handle),
       act: (act, key = '') => void invoke('desk_act', { act, key }),
-      summary: ({ working, waiting }) => void invoke('desk_summary', { working, waiting }),
+      summary: ({ working, waiting, editing = false }) => void invoke('desk_summary', { working, waiting, editing }),
       takeAsks: () => call('takeAsks'),
       onAsk: on('ask')
     }
   }));
-  const ARRIVAL = 'feega-arrival';
+  const ARRIVED = 'feega-arrived';
   const project = label.startsWith('project-');
   const ignore = () => undefined;
   let productAsked = false;
@@ -53,7 +53,7 @@
   let heldArrival = null;
   let land = null;
   on('arrival')((arrival) => {
-    sessionStorage.setItem(ARRIVAL, JSON.stringify(arrival));
+    sessionStorage.setItem(ARRIVED, 'yes');
     heldArrival = land ? null : arrival;
     land?.(arrival);
   });
@@ -69,10 +69,7 @@
     heldNotice = null;
   };
   shell.home = {
-    landing: () => {
-      const arrival = JSON.parse(sessionStorage.getItem(ARRIVAL) ?? 'null');
-      return { coming: project || arrival !== null, arrival };
-    },
+    landing: () => ({ coming: project || sessionStorage.getItem(ARRIVED) !== null, arrival: null }),
     onArrival: (handle) => {
       land = handle;
       heldArrival && handle(heldArrival);

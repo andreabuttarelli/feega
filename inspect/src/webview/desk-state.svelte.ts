@@ -20,9 +20,11 @@ export const startDesk = () => {
   bridge.onState((state) => (desk.state = state));
 };
 
+let summary: DeskSummary = { working: false, waiting: 0, editing: false };
 let lastSummary = '';
 
-export const report = (summary: DeskSummary) => {
+export const report = (part: Partial<DeskSummary>) => {
+  summary = { ...summary, ...part };
   const text = JSON.stringify(summary);
   if (!bridge || text === lastSummary) {
     return;
