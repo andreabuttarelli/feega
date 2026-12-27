@@ -57,13 +57,13 @@
 <svelte:window onpointerdown={(event) => menu && !(event.target as HTMLElement).closest('[data-testid=home-forget]') && (menu = null)} />
 
 <div class="home" role="group" aria-label="Projects" data-testid="home-list" onmousedown={(event) => event.preventDefault()} out:leave|global>
-  <button type="button" class="act new" data-testid="home-new" onclick={() => talk.ports.newProduct()}><Sparkles size={18} /><span>new product</span><span class="hint">tell me the idea</span></button>
-  <button type="button" class="act" data-testid="home-open" onclick={talk.ports.pickFolder}><Folder size={18} /><span>open a folder</span><span class="hint">on this computer</span></button>
-  <div class="bring"><span class="label">bring in a design</span><BringInRow onpick={(source) => talk.ports.importDesign(source, '')} /></div>
+  {#if talk.can.product}<button type="button" class="act new" data-testid="home-new" onclick={() => talk.ports.newProduct()}><Sparkles size={18} /><span>new product</span><span class="hint">tell me the idea</span></button>{/if}
+  {#if talk.can.folders}<button type="button" class="act" data-testid="home-open" onclick={talk.ports.pickFolder}><Folder size={18} /><span>open a folder</span><span class="hint">on this computer</span></button>{/if}
+  {#if talk.can.product}<div class="bring"><span class="label">bring in a design</span><BringInRow onpick={(source) => talk.ports.importDesign(source, '')} /></div>
   <div class="rows">
     <button type="button" class="row" data-testid="home-clone" onclick={() => talk.ports.clone('')}><GitBranch size={18} /><span class="name">clone a repository</span></button>
     <button type="button" class="row" data-testid="home-template" onclick={talk.ports.template}><LayoutTemplate size={18} /><span class="name">start from a template</span></button>
-  </div>
+  </div>{/if}
   {#if recents.length || view?.email}
     <span class="label recent">recent</span>
     <div class="rows">

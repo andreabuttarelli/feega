@@ -19,10 +19,21 @@ export enum Call {
   Forget = 'forget',
   SignIn = 'signIn',
   Cloud = 'cloud',
-  Settings = 'settings'
+  Settings = 'settings',
+  ChooseAgent = 'chooseAgent'
 }
 
-export const SUPPORTED: readonly Call[] = [Call.State, Call.Open, Call.Forget, Call.SignIn, Call.Cloud, Call.Settings];
+export enum Engine {
+  Device = 'device',
+  Cloud = 'cloud'
+}
+
+const CHOICE = [
+  { id: Engine.Device, label: 'Use your device' },
+  { id: Engine.Cloud, label: 'Start in Cloud' }
+];
+
+export const SUPPORTED: readonly Call[] = [Call.State, Call.Open, Call.Forget, Call.SignIn, Call.Cloud, Call.Settings, Call.ChooseAgent];
 
 export type HomePorts = {
   view: () => HomeView;
@@ -30,19 +41,20 @@ export type HomePorts = {
   signIn: () => void;
   openCloud: () => void;
   openSettings: () => void;
+  chooseEngine: (id: string) => void;
 };
 
 export type HomeRequest = { id: number; call: string; args: unknown[] };
 
-export const homeViewOf = (rows: ProjectRow[], account: AccountReach): HomeView => ({
-  recents: rows.map((row, index) => ({ dir: row.id, name: row.name, at: rows.length - index, exists: true })),
+export const homeViewOf = (rows: ProjectRow[], account: AccountReach, engine: Engine | null): HomeView => ({
+  recents: rows.map((row) => ({ dir: row.id, name: row.name, at: row.at, exists: true })),
   open: [],
   cloud: rows.filter((row) => row.where === Home.Cloud).map((row) => ({ id: row.id, name: row.name, cloneUrl: null })),
   email: account.reach === Reach.Ok ? account.account.email : null,
   signingIn: false,
   documents: '',
-  agent: null,
-  agents: [],
+  agent: engine,
+  agents: engine === null ? CHOICE : [],
   moreAgents: []
 });
 
@@ -58,6 +70,8 @@ export async function answerHome({ call, args }: HomeRequest, ports: HomePorts):
       return ports.openCloud();
     case Call.Settings:
       return ports.openSettings();
+    case Call.ChooseAgent:
+      return ports.chooseEngine(String(args[0]));
     default:
       return undefined;
   }
@@ -92,6 +106,7 @@ forget:function(dir){ask('forget',[dir])},
 signIn:function(){ask('signIn',[])},
 cloud:function(){ask('cloud',[])},
 settings:function(){ask('settings',[])},
+chooseAgent:function(id){ask('chooseAgent',[id])},
 onProduct:function(){},onFlush:function(){},flushed:function(){},keepStage:function(){},threadNow:function(){},
 switchTo:function(){},ask:function(){return Promise.resolve({kind:'none'})}
 };

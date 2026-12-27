@@ -19,6 +19,7 @@
   let { kind, url }: { kind: AskedBring; url: string } = $props();
 
   const bridge = desktopShell!.home!;
+  const product = bridge.product!;
   let view = $state<HomeView | null>(null);
   let address = $state(untrack(() => url));
   let name = $state('');
@@ -43,7 +44,7 @@
     running = control;
     problem = '';
     line = '';
-    const made = await hostPorts(bridge.product).bringer.bring(asked(), (next) => (line = next), control.signal);
+    const made = await hostPorts(product).bringer.bring(asked(), (next) => (line = next), control.signal);
     running = null;
     if (made.ok || control.signal.aborted) {
       closeBring();
@@ -62,7 +63,7 @@
   }
 
   async function pickParent() {
-    parent = (await bridge.product.pickParent()) ?? parent;
+    parent = (await product.pickParent()) ?? parent;
   }
 
   onMount(() => {

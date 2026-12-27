@@ -56,11 +56,11 @@ export function leaveStart(): void {
 }
 
 export async function findFolder(text: string): Promise<void> {
-  start.folder = (await bridge?.product.freeFolder(start.parent, text)) ?? '';
+  start.folder = (await bridge?.product?.freeFolder(start.parent, text)) ?? '';
 }
 
 export async function pickPlace(): Promise<void> {
-  start.parent = (await bridge?.product.pickParent()) ?? start.parent;
+  start.parent = (await bridge?.product?.pickParent()) ?? start.parent;
 }
 
 export function useAddress(): void {
@@ -73,7 +73,7 @@ export function useAddress(): void {
 }
 
 export async function pickRepository(): Promise<void> {
-  const dir = await bridge?.product.pickParent();
+  const dir = await bridge?.product?.pickParent();
   if (dir) {
     Object.assign(start, { problem: '', where: Where.Repository, repository: { name: dir.match(PICKED_NAME)?.[0] ?? dir, dir } });
   }
@@ -99,13 +99,14 @@ function reset(): void {
 export async function begin(sent: FirstMessage | null, landed: () => boolean): Promise<void> {
   const first = sent && { ...sent, images: [...start.held.images, ...sent.images], files: [...start.held.files, ...sent.files] };
   const ask = askOf(first);
-  if (!ask || start.running || !bridge) {
+  const product = bridge?.product;
+  if (!ask || start.running || !product) {
     return;
   }
   const control = new AbortController();
   typed.typed = first?.text ?? '';
   Object.assign(start, { running: control, problem: '', line: ask.kind === BringKind.Clone ? CLONING : STARTING, held: first ? { images: first.images, files: first.files } : start.held, turn: start.turn + 1 });
-  const made = await hostPorts(bridge.product).bringer.bring(ask, (line) => PROGRESS.test(line) && !control.signal.aborted && (start.line = line), control.signal);
+  const made = await hostPorts(product).bringer.bring(ask, (line) => PROGRESS.test(line) && !control.signal.aborted && (start.line = line), control.signal);
   if (!made.ok) {
     Object.assign(start, { running: null, problem: control.signal.aborted ? '' : made.reason });
     return;

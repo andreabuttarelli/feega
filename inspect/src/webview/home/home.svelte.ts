@@ -8,6 +8,7 @@ import { DeskAct } from '../project-menu';
 import { BringKind } from './bring';
 import { openBring } from './bring.svelte';
 import { ACTIONS, candidatesOf } from './home-actions';
+import { capabilitiesOf, engineChoice, possible } from './capabilities';
 import { agentBrief, parseAgentReply } from './agent-reply';
 import type { Arrival, DesignSource, HomeAgent, HomeView, Landing, Line, OpenAnswer } from './home-bridge';
 import { matchIntent, type Step } from './intent';
@@ -34,6 +35,8 @@ enum Retry {
 
 export const CREDITS: HomeAgent = { id: 'feega', label: 'Feega credits' };
 
+const WHERE_TO_WORK = 'where should I work?';
+const NOT_HERE = 'that one needs the Feega app on a computer.';
 const UNANSWERED = 'I could not answer that right now. say "open" and a project name, tell me an idea, or paste a link.';
 const FRAMES = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
@@ -84,7 +87,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
 
   let making: ProductTalk | null = null;
 
-  const maker = (): ProductTalk | null => (making ??= bridge ? productTalk({ bridge: bridge.product, documents: () => home.view?.documents ?? '', say, signIn: bridge.signIn, told: () => bridge.threadNow(lines()) }) : null);
+  const maker = (): ProductTalk | null => (making ??= bridge?.product ? productTalk({ bridge: bridge.product, documents: () => home.view?.documents ?? '', say, signIn: bridge.signIn, told: () => bridge.threadNow(lines()) }) : null);
 
   const answered = (answer: OpenAnswer | null) => {
     home.problem = answer && !answer.ok ? answer.reason : '';
@@ -92,7 +95,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
 
   const ports = {
     open: (dir: string, follow = '') => void bridge?.open(dir, lines(), follow).then(answered),
-    pickFolder: () => void bridge?.pickFolder(lines()).then(answered),
+    pickFolder: () => void bridge?.pickFolder?.(lines()).then(answered),
     switchTo: (key: string, follow: string) => bridge?.switchTo(key, follow),
     newProduct: openStart,
     importDesign: (source: DesignSource, link: string) => maker()?.bring(source, link),
@@ -100,13 +103,17 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     template: () => openBring(BringKind.Template),
     settings: () => bridge?.settings(),
     signIn: () => bridge?.signIn(),
-    checkUpdates: () => bridge?.checkUpdates(),
+    checkUpdates: () => bridge?.checkUpdates?.(),
     cloud: () => bridge?.cloud(),
     forget: (dir: string) => bridge?.forget(dir)
   };
 
   const run = (step: Step) => {
     home.asking = Asking.Nothing;
+    if (!possible(step.action, capabilitiesOf(bridge))) {
+      say(NOT_HERE);
+      return;
+    }
     say(ACTIONS[step.action].line(step));
     ACTIONS[step.action].run(ports, step);
   };
@@ -124,7 +131,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     }
     if (outcome.kind === 'signed-out' && retry === Retry.Allowed) {
       say(`${outcome.label} is installed but not signed in. opening its sign in.`);
-      if (await bridge.signInAgent()) {
+      if (await bridge.signInAgent?.()) {
         say('signed in.');
         return ask(text, Retry.Spent);
       }
@@ -142,7 +149,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
   const offerAgents = (text: string | null) => {
     waiting = text;
     home.asking = Asking.Agent;
-    say(home.view?.agents.length === 0 ? 'no coding agent found on this computer. who should I think with?' : 'who should I think with?');
+    say(engineChoice(bridge, home.view?.agent ?? null) ? WHERE_TO_WORK : home.view?.agents.length === 0 ? 'no coding agent found on this computer. who should I think with?' : 'who should I think with?');
   };
 
   const converse = (text: string) => {
@@ -214,7 +221,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     home.place === Place.Project && void FRAMES().then(() => bridge.arrived());
   };
 
-  return { listen, maker, converse, choose, run, offerAgents, ports, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
+  return { listen, maker, converse, choose, run, offerAgents, ports, can: capabilitiesOf(bridge), install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
 }
 
 export type HomeTalk = ReturnType<typeof homeTalk>;
