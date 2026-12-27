@@ -12,12 +12,15 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { iconOfOwnTab, ownTabs } from './own-tabs.svelte';
   import { iconOfName } from './view-icons';
+  import BarItems from './BarItems.svelte';
   import TabActions from './TabActions.svelte';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
   import { holdOpen } from './open-panels';
-  import { view } from './view-actions.svelte';
+  import { isNow, view } from './view-actions.svelte';
+  import { topBar } from './top-bar.svelte';
+  import type { BarDo } from '../agents/top-bar';
   import { boardAt, boardMenu } from './board-tab';
   import { pageMatches, pageMenu, type MenuPage, type MenuRow } from './page-menu';
   import { Piece } from './shell-plan';
@@ -55,6 +58,7 @@
     onsplit: (id: string, drop: Drop) => void;
     onjoin: (id: string) => void;
     onfold?: (id: string) => void;
+    onbar?: (does: BarDo) => void;
     onwide: () => void;
     onadd: () => void;
     onback?: () => void;
@@ -65,7 +69,7 @@
     canforward?: boolean;
   };
 
-  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, focused = true, cansplit, onsplit, onjoin, onfold, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
+  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, focused = true, cansplit, onsplit, onjoin, onfold, onbar, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
 
   const MIDDLE = 1;
   const SPLIT_CODE = 'Backslash';
@@ -387,6 +391,7 @@
       </div>
     {/if}
   </div>
+  {#if topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
   <TabActions {pieces} {share} {publish} />
   {@render update?.()}
   {#if pieces.includes(Piece.Widen)}<button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
@@ -440,7 +445,8 @@
 </div>
 
 <style>
-  .bar:has(.menu) {
+  .bar:has(.menu),
+  .bar:has(:global(.fmenu)) {
     z-index: 90;
   }
 

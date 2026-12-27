@@ -1,4 +1,5 @@
 import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reached, type Seeing, type SeenLayout, type ShowRequest, type ShowStep, type StepResult } from '../agents/show-steps';
+import type { BarItem } from '../agents/top-bar';
 import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
 import { nameOf } from './artifact-view';
@@ -13,6 +14,7 @@ import { viewKey } from './own-views';
 import { ChatSide, Drop, fits, folded, hasRoom, isSplit, narrowed, paneOf, placed, sideSpot, sizedTo, withChat, type Layout, type Room, type Spot } from './pane-layout';
 import { playNav } from './play-nav.svelte';
 import type { Entry, Tab } from './tab-bar';
+import { changeBar, topBar } from './top-bar.svelte';
 import { decide, MoveSetting, Say, tabRoom, TabRoom, type Moment } from './view-manners';
 
 export type ViewDriver = {
@@ -36,7 +38,7 @@ export type ViewDriver = {
   facts: () => { page: string | null; device: string | null; theme: string | null; language: string | null; selection: string | null };
 };
 
-type Before = { active: string; layout: Layout; device: string | null; theme: string | null; language: string | null; camera: (() => void) | null };
+type Before = { active: string; layout: Layout; bar: BarItem[]; device: string | null; theme: string | null; language: string | null; camera: (() => void) | null };
 
 export const view = $state<{ offer: { text: string; request: ShowRequest } | null; back: string | null; fresh: string[]; setting: MoveSetting; live: boolean }>({ offer: null, back: null, fresh: [], setting: MoveSetting.Asked, live: false });
 
@@ -152,6 +154,7 @@ export function seeing(): Seeing | null {
     tabs: driver.tabs().map((tab) => ({ id: tab.id, kind: tab.kind, title: tab.title, mine: mine.includes(tab.id) })),
     active: driver.active(),
     layout: layoutSeen(driver),
+    bar: topBar.items,
     ...driver.facts(),
     busy
   };
@@ -333,6 +336,11 @@ async function run(step: ShowStep): Promise<StepResult> {
     [ShowAction.Chat]: () => moveChat(step, driver!),
     [ShowAction.Place]: () => placeView(step, driver!),
     [ShowAction.Fold]: () => foldViews(step, driver!),
+    [ShowAction.Bar]: () => {
+      const problem = changeBar(step.bar);
+
+      return problem ? no(action, problem) : done(action);
+    },
     [ShowAction.Close]: () => (step.target && mine.includes(step.target) ? (driver!.close(step.target), done(action)) : no(action, 'only a tab Feego opened can be closed')),
     [ShowAction.Now]: () => done(action)
   };
@@ -340,23 +348,51 @@ async function run(step: ShowStep): Promise<StepResult> {
   return actions[action]();
 }
 
+const onlyBar = (request: ShowRequest) => request.steps.every((step) => step.action === ShowAction.Bar);
+
 async function apply(request: ShowRequest): Promise<StepResult[]> {
   if (!driver) {
     return [];
   }
   const now = driver.facts();
-  before = { active: driver.active(), layout: driver.layout(), device: now.device, theme: now.theme, language: now.language, camera: null };
+  before = { active: driver.active(), layout: driver.layout(), bar: topBar.items, device: now.device, theme: now.theme, language: now.language, camera: null };
   const stamp = request.askedAgoMs === null ? 0 : Date.now() - request.askedAgoMs;
   Math.abs(stamp - turnAt) > SAME_TURN_MS && ((turnAt = stamp), (openedThisTurn = 0));
   const results: StepResult[] = [];
   for (const step of request.steps) {
     results.push(await run(step));
   }
-  view.back = 'back to where I was';
+  const barMoved = topBar.items !== before.bar;
+  barMoved && (topBar.before = before.bar);
+  view.back = !onlyBar(request) ? 'back to where I was' : barMoved ? 'undo the change to the top bar' : null;
   clearTimeout(backTimer);
   backTimer = setTimeout(() => (view.back = null), BACK_MS);
 
   return results;
+}
+
+export async function showSteps(steps: ShowStep[]): Promise<string | null> {
+  const kept = { mine, fresh: view.fresh };
+  openedThisTurn = 0;
+  const results = await apply({ id: '', steps, why: '', source: ShowSource.Feego, askedAgoMs: null });
+  mine = kept.mine;
+  view.fresh = kept.fresh;
+
+  return results.find((one) => one.outcome === Outcome.NotPossible)?.note ?? null;
+}
+
+const NOW: Partial<Record<ShowAction, (now: Seeing) => string | null>> = {
+  [ShowAction.Chat]: (now) => now.layout.chat,
+  [ShowAction.Device]: (now) => now.device,
+  [ShowAction.Theme]: (now) => now.theme,
+  [ShowAction.Language]: (now) => now.language
+};
+
+export function isNow(steps: ShowStep[]): boolean | null {
+  const read = steps.length === 1 ? NOW[steps[0].action] : undefined;
+  const now = read && seeing();
+
+  return now ? read(now)?.toLowerCase() === (steps[0].value ?? steps[0].language)?.toLowerCase() : null;
 }
 
 export function goBack() {
@@ -366,6 +402,7 @@ export function goBack() {
   const back = before;
   before = null;
   view.back = null;
+  topBar.items !== back.bar && ((topBar.items = back.bar), (topBar.before = null));
   driver.arrange(back.layout);
   driver.tabs().some((tab) => tab.id === back.active) && driver.activate(back.active);
   const now = driver.facts();
@@ -407,7 +444,7 @@ async function heard(request: ShowRequest) {
     return;
   }
   const say = decide({ source: request.source, setting: view.setting, moment: moment(request.askedAgoMs) });
-  if (say === Say.Move) {
+  if (say === Say.Move || onlyBar(request)) {
     const results = await apply(request);
     tell();
     toHost({ kind: ToHost.ShowResult, id: request.id, results });

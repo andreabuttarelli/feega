@@ -191,11 +191,13 @@
   import { ColumnWidth, SideTab, Skin, dockedWidth, inChatLayout, saveChatWidth, skinOf } from './chat-layout';
   import { ControlsKind, controlsKindOf, pointerOf, savedWidth } from './controls-bar';
   import ChatShell from './ChatShell.svelte';
+  import { BarCommand, type BarDo } from '../agents/top-bar';
+  import { restoreBar, topBar } from './top-bar.svelte';
   import { ChatSide, Drop as ViewDrop, closedTab, fits, focusedOn, focusedPane, folded, hasRoom, isSplit, layoutOf as savedLayout, leadOf, narrowed, oneView, paneOf, panesOf, placed, settled, shownTab, withChat, type Layout as ViewLayout, type Pane, type Room, type Spot as ViewSpot } from './pane-layout';
   import ViewLine from './ViewLine.svelte';
   import { backHeard, checkpointsHeard, titleHeard, undoneHeard } from './checkpoints.svelte';
   import DocumentTab from './DocumentTab.svelte';
-  import { mountShow } from './view-actions.svelte';
+  import { mountShow, showSteps } from './view-actions.svelte';
   import { ProblemAction as StartAction, type StartProblem } from '../host/start-problem';
   import { Piece, SHELL, Zone } from './shell-plan';
   import { firstStoreOf, takeFirst } from './first-chat.svelte';
@@ -1916,6 +1918,7 @@ import { canvasSurface } from './canvas-surface';
       closedTabs = saved.closed;
       workTab = saved.active;
       layout = savedLayout(saved.layout) ?? layout;
+      restoreBar(saved.bar);
       const here = saved.tabs.find((tab) => tab.id === saved.active);
       if (here?.kind === SideTab.Boards) {
         sideTab = here.kind;
@@ -1927,7 +1930,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    const snapshot = JSON.stringify({ tabs: workTabs, active: workTab, closed: closedTabs, layout: fullLayout });
+    const snapshot = JSON.stringify({ tabs: workTabs, active: workTab, closed: closedTabs, layout: fullLayout, bar: topBar.items });
     if (hasHome || !tabsLoaded) {
       return;
     }
@@ -2235,6 +2238,7 @@ import { canvasSurface } from './canvas-surface';
     workTab = here.id;
     keptTitles = Object.fromEntries(workTabs.flatMap((tab) => (tab.kind === SideTab.Page && tab.arg ? [[tab.arg, tab.title]] : [])));
     layout = work.layout ?? layout;
+    restoreBar(work.bar);
     workBack = here;
     if (here.kind === SideTab.Page) {
       pageFocus = here.arg ?? pageFocus;
@@ -2290,7 +2294,7 @@ import { canvasSurface } from './canvas-surface';
 
   const chatScroller = () => document.querySelector<HTMLElement>('[data-testid=chat-column] [data-chat-scroller]');
 
-  const workNowOf = (): WorkMemory => ({ v: WORK_VERSION, tabs: { tabs: $state.snapshot(workTabs), active: workTab, closed: $state.snapshot(closedTabs) }, layout: fullLayout, wide, chatWidth, chat: leadStore.chat, scroll: chatScroller()?.scrollTop ?? null, draft: leadStore.typed, locale: shownLocale, cameras: camerasSaved() });
+  const workNowOf = (): WorkMemory => ({ v: WORK_VERSION, tabs: { tabs: $state.snapshot(workTabs), active: workTab, closed: $state.snapshot(closedTabs) }, layout: fullLayout, bar: topBar.items, wide, chatWidth, chat: leadStore.chat, scroll: chatScroller()?.scrollTop ?? null, draft: leadStore.typed, locale: shownLocale, cameras: camerasSaved() });
 
   const stageKeyFor = (stage: { w: number; h: number }) => stageKey(shownRoute, camerasSaved()[template.of(shownRoute)], stage);
   const stageNow = () => stageKeyFor(stageSize(document));
@@ -2299,7 +2303,7 @@ import { canvasSurface } from './canvas-surface';
   const workKept = keepWork({ ready: () => home.place === HomePlace.Project, now: workNowOf, send: (kept) => toHost({ kind: ToHost.WorkSave, work: kept }), stage: stageNow, bridge: desktopShell?.home });
 
   $effect(() => {
-    void [workTabsText, workTab, closedTabs.length, fullLayout, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];
+    void [workTabsText, workTab, closedTabs.length, fullLayout, topBar.items, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];
     untrack(workKept.changed);
   });
 
@@ -2545,6 +2549,22 @@ import { canvasSurface } from './canvas-surface';
   function draftForAgent(prompt: string) {
     toChat((store) => aiDraft(prompt, store));
   }
+  const BAR_COMMANDS: Record<BarCommand, () => void> = {
+    [BarCommand.Undo]: () => toHost({ kind: ToHost.Undo }),
+    [BarCommand.Redo]: () => toHost({ kind: ToHost.Redo }),
+    [BarCommand.Comments]: () => openComments(),
+    [BarCommand.FullScreen]: () => toggleWide(),
+    [BarCommand.Reload]: () => reloadPage()
+  };
+
+  async function runBar({ steps, ask, link, command }: BarDo) {
+    ask && draftForAgent(ask);
+    link && external.link(link);
+    command && BAR_COMMANDS[command]();
+    const missing = steps ? await showSteps(steps) : null;
+    missing && (problem = { text: `This button cannot do it now: ${missing}`, fades: true });
+  }
+
   function sendFromHome(prompt: string) {
     toChat((store) => {
       if (agentRoute(sendBlock({ agent: store.agent, detected: ai.agents.filter((one) => one.installed).length, state: store.state })) === AgentRoute.Connect) {
@@ -8182,7 +8202,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet viewStrip(pane: Pane, last: boolean)}
-  {#if home.place === HomePlace.Project}<WorkTabs pieces={last ? SHELL.zones[Zone.Tabs] : []} focused={pane.id === focusedPane(viewsNow).id} onadd={() => showAdd(true)} pageActions={pane.shown === workTab ? slugActions : []} share={shareBlock} publish={publishBlock} update={deskNow.state?.updateReady && wide && last ? updatePill : undefined} tabs={workTabs.filter((tab) => pane.tabs.includes(tab.id))} active={pane.shown} {wide} entries={tabEntries} lists={tabLists} focus={focus && pane.tabs.includes(workTab) ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (canPlace(from, pane.id, ViewDrop.Middle) && placeWork(from, pane.id, ViewDrop.Middle), (workTabs = tabMoved(workTabs, from, onto)))} onopen={openWork} onlist={listWork} cansplit={(tab, drop) => canPlace(tab.id, pane.id, drop)} onsplit={(id, drop) => placeWork(id, pane.id, drop)} onjoin={(id) => canPlace(id, pane.id, ViewDrop.Middle) && placeWork(id, pane.id, ViewDrop.Middle)} onfold={isSplit(viewsNow) ? (id) => arrange(folded(fullLayout, id)) : undefined} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={reloadPage} canback={canBack} canforward={canForward} />{/if}
+  {#if home.place === HomePlace.Project}<WorkTabs pieces={last ? SHELL.zones[Zone.Tabs] : []} focused={pane.id === focusedPane(viewsNow).id} onadd={() => showAdd(true)} pageActions={pane.shown === workTab ? slugActions : []} share={shareBlock} publish={publishBlock} update={deskNow.state?.updateReady && wide && last ? updatePill : undefined} tabs={workTabs.filter((tab) => pane.tabs.includes(tab.id))} active={pane.shown} {wide} entries={tabEntries} lists={tabLists} focus={focus && pane.tabs.includes(workTab) ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (canPlace(from, pane.id, ViewDrop.Middle) && placeWork(from, pane.id, ViewDrop.Middle), (workTabs = tabMoved(workTabs, from, onto)))} onopen={openWork} onlist={listWork} cansplit={(tab, drop) => canPlace(tab.id, pane.id, drop)} onsplit={(id, drop) => placeWork(id, pane.id, drop)} onjoin={(id) => canPlace(id, pane.id, ViewDrop.Middle) && placeWork(id, pane.id, ViewDrop.Middle)} onfold={isSplit(viewsNow) ? (id) => arrange(folded(fullLayout, id)) : undefined} onbar={runBar} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={reloadPage} canback={canBack} canforward={canForward} />{/if}
 {/snippet}
 
 {#snippet sideRail()}

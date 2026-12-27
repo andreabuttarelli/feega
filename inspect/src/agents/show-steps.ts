@@ -14,6 +14,7 @@ export enum ShowAction {
   Chat = 'chat',
   Place = 'place',
   Fold = 'fold',
+  Bar = 'bar',
   Close = 'close',
   Now = 'now'
 }
@@ -55,6 +56,7 @@ export type ShowStep = {
   where?: Drop;
   beside?: string;
   share?: number;
+  bar?: unknown;
 };
 
 export enum Seen {
@@ -84,6 +86,7 @@ export type Seeing = {
   tabs: { id: string; kind: string; title: string; mine: boolean }[];
   active: string;
   layout: SeenLayout;
+  bar: { id: string }[];
   page: string | null;
   device: string | null;
   theme: string | null;

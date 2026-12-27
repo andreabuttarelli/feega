@@ -23,6 +23,10 @@
     -webkit-app-region: no-drag;
   }
 
+  :global([data-testid='bar-items']) ~ .actions {
+    flex: none;
+  }
+
   .actions :global(.review-trigger),
   .actions :global(.publish-trigger) {
     height: var(--sh-h32);

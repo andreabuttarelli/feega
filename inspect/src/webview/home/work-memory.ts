@@ -9,6 +9,7 @@ export type WorkMemory = {
   v: typeof WORK_VERSION;
   tabs: Saved | null;
   layout: Layout | null;
+  bar: unknown;
   wide: boolean;
   chatWidth: number | null;
   chat: string | null;
@@ -18,7 +19,7 @@ export type WorkMemory = {
   cameras: Record<string, Camera>;
 };
 
-export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, layout: null, wide: false, chatWidth: null, chat: null, scroll: null, draft: '', locale: null, cameras: {} };
+export const EMPTY_WORK: WorkMemory = { v: WORK_VERSION, tabs: null, layout: null, bar: [], wide: false, chatWidth: null, chat: null, scroll: null, draft: '', locale: null, cameras: {} };
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -49,6 +50,7 @@ export function workOf(raw: unknown): WorkMemory | null {
     v: WORK_VERSION,
     tabs,
     layout: layoutOf(saved.layout) ?? (tabs && fromSplit(tabs.tabs.map((tab) => tab.id), tabs.active, text(saved.split))),
+    bar: saved.bar ?? [],
     wide: saved.wide === true,
     chatWidth: finite(saved.chatWidth),
     chat: text(saved.chat),

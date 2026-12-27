@@ -14,7 +14,7 @@ export enum Pick {
   Typed = 'typed'
 }
 
-export type Saved = { tabs: Tab[]; active: string; closed: Tab[]; layout?: unknown };
+export type Saved = { tabs: Tab[]; active: string; closed: Tab[]; layout?: unknown; bar?: unknown };
 
 const CLOSED_KEPT = 20;
 
