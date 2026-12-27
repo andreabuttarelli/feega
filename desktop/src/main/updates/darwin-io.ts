@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { createWriteStream, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { createWriteStream, mkdirSync, readdirSync } from 'node:fs';
 import { get as httpGet } from 'node:http';
 import { get as httpsGet } from 'node:https';
 import { dirname, join } from 'node:path';
@@ -16,6 +16,8 @@ const run = (command: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
     execFile(command, args, (error, stdout, stderr) => (error ? reject(new Error(`${command} failed: ${stderr || error.message}`)) : resolve(`${stdout}${stderr}`)));
   });
+
+export const removeTree = (path: string): Promise<string> => run('rm', ['-rf', path]);
 
 const request = (url: string, redirects = 0): Promise<import('node:http').IncomingMessage> =>
   new Promise((resolve, reject) => {
@@ -86,7 +88,7 @@ const relaunch = (path: string, pid: number) => {
 const perform = async (step: Step): Promise<void> => {
   if (step.kind === StepKind.Move) {
     mkdirSync(dirname(step.to), { recursive: true });
-    rmSync(step.to, { recursive: true, force: true });
+    await removeTree(step.to);
     await run('mv', [step.from, step.to]);
     return;
   }
@@ -95,7 +97,7 @@ const perform = async (step: Step): Promise<void> => {
     return;
   }
   if (step.kind === StepKind.Remove) {
-    rmSync(step.path, { recursive: true, force: true });
+    await removeTree(step.path);
     return;
   }
   relaunch(step.path, step.pid);

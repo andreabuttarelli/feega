@@ -2746,3 +2746,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A chat stops after a restart and says nothing
 **Signal:** the engine dies during an answer and the chat shows only the question (2026-12-27). **Cause:** only the runs of the background supervisor were surveyed; an agent that ends with the editor left no trace. **Move:** a busy chat is saved with `working`, and `reattach` marks each one that no live or finished run claims. A new way to stop a turn goes through `idle(chat)`, which saves, or the next start calls it interrupted. To reproduce it, kill the engine and the supervisor: with the engine alone the answer goes on by design.
+
+## The Mac app updates once and never again
+**Signal:** "The update failed. Try again later." on a Mac that already updated once, and `ENOTDIR` on `app.asar` (2026-12-27). **Cause:** Electron's `fs` shows an `.asar` file as a folder, so `rmSync` cannot delete an app, and the update keeps the previous one in `updates/old`. Plain Node does not do this, so ordinary tests stay green. **Move:** delete an app with `removeTree` in `darwin-io.ts`, and test the updater with Electron's own binary. The fault is in the installed app: those Macs need the `.dmg` or the install command once.
