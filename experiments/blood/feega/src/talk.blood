@@ -1365,7 +1365,7 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
 }
 
 pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
-    let w = if s.chat { if s.mode == EDIT || s.mode == LAYERS { 320.0 } else { PAGE_W } } else { 0.0 }
+    let w = if s.chat { PAGE_W } else { 0.0 }
     kit.col(mut v, "chat", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: PANEL_R, clip: true }) { mut v =>
         t_header(s.project, w, mut v)
         kit.col(mut v, "ai", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>

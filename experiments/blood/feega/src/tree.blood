@@ -7,6 +7,17 @@ const TREE_DANGER: kit.Color = kit.rgb(0xE5484D)
 const ROW_PX: f32 = 24.0
 const LAYER_ROW_PX: f32 = 26.0
 const COMP_ROW_PX: f32 = 26.0
+const PANEL_W: f32 = 232.0
+const PANEL_X: f32 = 12.0
+const PANEL_Y: f32 = 12.0
+const PANEL_RESERVE: f32 = 152.0
+const PANEL_HEAD_PX: f32 = 30.0
+const PANEL_PAD_T: f32 = 4.0
+const PANEL_PAD_B: f32 = 14.0
+const PANEL_PAD_X: f32 = 6.0
+const HANDLE_PX: f32 = 30.0
+const LAYER_SLOT: u32 = 0u32
+const HANDLE_SLOT: u32 = 1u32
 
 @derive(Eq, std.Json) pub struct PageNode {
     id: str,
@@ -48,6 +59,7 @@ const COMP_ROW_PX: f32 = 26.0
     lib: Vec<LibItem> = [],
     lib_loaded: bool = false,
     view: u64 = 0,
+    strip_open: bool = true,
     lib_kind: str = "section",
     lib_tier: str = "all",
     lib_query: str = "",
@@ -60,6 +72,7 @@ const COMP_ROW_PX: f32 = 26.0
 @derive(Eq) pub enum TreeMsg {
     Idle,
     Tab(u64),
+    Strip,
     Menu(u64),
     Folder(str),
     CompFolder(str),
@@ -174,6 +187,7 @@ fn Tree.update(mut a: Tree, move m: TreeMsg) -> str {
             a.view = 0
             if t == 1u64 { out = std.json.encode(AskKind { kind: "components" }) }
         }
+        .Strip => { a.strip_open = !a.strip_open }
         .Menu(m) => { if a.menu == m { a.menu = 0 } else { a.menu = m } }
         .Folder(id) => { tree_toggle(mut a.folders, id) }
         .CompFolder(id) => { tree_toggle(mut a.closed, id) }
@@ -314,13 +328,37 @@ priv fn tree_pages_list(s: State, t: Tree, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn tree_layers_glyph(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 24.0
+        let st = ui.canvas.StrokeStyle { width: size * 2.0 / 24.0, ink: tree_ink(c) }
+        cv.line(ui.canvas.Pt { x: 12.0 * k, y: 2.5 * k }, ui.canvas.Pt { x: 2.5 * k, y: 7.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.5 * k, y: 7.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 11.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 12.0 * k, y: 11.5 * k }, ui.canvas.Pt { x: 21.5 * k, y: 7.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 21.5 * k, y: 7.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 2.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.5 * k, y: 12.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 16.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 12.0 * k, y: 16.5 * k }, ui.canvas.Pt { x: 21.5 * k, y: 12.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.5 * k, y: 17.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 21.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 12.0 * k, y: 21.5 * k }, ui.canvas.Pt { x: 21.5 * k, y: 17.0 * k }, st)
+    }
+}
+
+priv fn tree_chevron_left(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 24.0
+        let st = ui.canvas.StrokeStyle { width: size * 2.0 / 24.0, ink: tree_ink(c) }
+        cv.line(ui.canvas.Pt { x: 15.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 9.0 * k, y: 12.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 9.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 15.0 * k, y: 18.0 * k }, st)
+    }
+}
+
 priv fn tree_layers_list(s: State, mut v: ui.View<Msg>) {
     if !s.project.connected {
-        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 2.0 })
         return
     }
     if s.layers.len() == 0 {
-        kit.text(mut v, "none", "No layers yet.", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        kit.text(mut v, "none", "No layers yet.", kit.Style { size: 12.0, fg: TEXT_3, pl: 8.0, pt: 2.0 })
         return
     }
     kit.scroll(mut v, "llist", kit.Style { w: .Fill, h: .Fill }) { mut v =>
@@ -333,15 +371,15 @@ priv fn tree_layers_list(s: State, mut v: ui.View<Msg>) {
             kit.row(mut v, "lr${i}", kit.Style { w: .Fill, h: .Px(LAYER_ROW_PX), pl: indent, pr: 8.0, gap: 4.0, align: .Center, bg, hover_bg: hov }) { mut v =>
                 if s.layers[i].kids {
                     let open = tree_layer_open(s, s.layers[i].id, s.layers[i].depth)
-                    kit.tap(mut v, "tw", kit.Style { w: .Px(14.0), h: .Px(22.0), align: .Center, justify: .Center }, true, .Fold(s.layers[i].id.clone())) { mut v =>
-                        tree_icon(mut v, "i", if open { .ChevronDown } else { .ChevronRight }, 12.0, if on { TEXT_1 } else { TEXT_3 })
+                    kit.tap(mut v, "tw", kit.Style { w: .Px(14.0), h: .Px(14.0), align: .Center, justify: .Center }, true, .Fold(s.layers[i].id.clone())) { mut v =>
+                        tree_icon(mut v, "i", if open { .ChevronDown } else { .ChevronRight }, 12.0, TEXT_3)
                     }
                 } else {
-                    kit.col(mut v, "tw", kit.Style { w: .Px(14.0), h: .Px(22.0) }) { _v => }
+                    kit.col(mut v, "tw", kit.Style { w: .Px(14.0), h: .Px(14.0) }) { _v => }
                 }
+                tree_icon(mut v, "fi", .Square, 16.0, TEXT_3)
                 kit.tap(mut v, "nm", kit.Style { w: .Fill, h: .Px(22.0), gap: 6.0, align: .Center }, true, .Layer(s.layers[i].id.clone())) { mut v =>
-                    tree_icon(mut v, "i", .Square, 13.0, if on { WHITE } else { TEXT_3 })
-                    kit.text(mut v, "t", s.layers[i].label, kit.Style { w: .Fill, size: 12.0, fg: if on { WHITE } else { TEXT_2 } })
+                    kit.text(mut v, "t", s.layers[i].label, kit.Style { w: .Fill, size: 12.0, fg: if on { TEXT_1 } else { TEXT_2 } })
                 }
             }
         }
@@ -590,24 +628,53 @@ priv fn tree_menus(s: State, t: Tree, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn tree_layer_rows(s: State) -> u64 {
+    if !s.project.connected || s.layers.len() == 0 { return 1u64 }
+    let n = 0u64
+    for i in 0..s.layers.len() {
+        if !tree_hidden_layer(s, i) { n += 1u64 }
+    }
+    if n == 0u64 { 1u64 } else { n }
+}
+
+priv fn tree_panel_height(s: State, avail: f32) -> f32 {
+    let base = PANEL_HEAD_PX + PANEL_PAD_T + PANEL_PAD_B
+    let need = base + tree_layer_rows(s).to_f32() * LAYER_ROW_PX
+    let room = std.f32.max(base + LAYER_ROW_PX, avail - PANEL_RESERVE)
+    std.f32.min(room, need)
+}
+
+priv fn tree_handle(s: State, mut v: ui.View<Msg>) {
+    panel_box(mut v, "treehandle", HANDLE_SLOT, PANEL_X, PANEL_Y, HANDLE_PX, HANDLE_PX) { mut v =>
+        let shadow = v.style(ui.Style { bg: .Some(tree_ink(PANEL)), radius: 15.0, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.4 })
+        v.stack("hb", ui.Box { w: .Fill, h: .Fill, style: shadow }) { mut v =>
+            kit.tap(mut v, "b", kit.Style { w: .Fill, h: .Fill, radius: 15.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .Tree(.Strip)) { mut v =>
+                tree_layers_glyph(mut v, "i", 18.0, TEXT_2)
+            }
+        }
+    }
+}
+
 pub fn tree_pane(s: State, mut v: ui.View<Msg>) {
-    let w = s.width()
     let t = s.tree
-    kit.col(mut v, "treepanel", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: 22.0, clip: true }) { mut v =>
-        v.stack("treestack", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            v.col("treeflow", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-                if t.view == 1u64 {
-                    tree_library(s, t, mut v)
-                } else {
-                    tree_head(s, t, mut v)
-                    if t.tab == 1u64 {
-                        tree_components(s, t, mut v)
-                    } else {
-                        tree_pages_layers(s, t, mut v)
-                    }
+    if !t.strip_open {
+        tree_handle(s, mut v)
+        return
+    }
+    let h = tree_panel_height(s, v.height())
+    panel_box(mut v, "treepanel", LAYER_SLOT, PANEL_X, PANEL_Y, PANEL_W, h) { mut v =>
+        let panel = v.style(ui.Style { bg: .Some(tree_ink(PANEL)), radius: 22.0, clip_children: true, shadow_blur: 40.0, shadow_dy: 12.0, shadow_alpha: 0.45 })
+        v.col("p", ui.Box { w: .Fill, h: .Fill, style: panel }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(PANEL_HEAD_PX), pl: 16.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                tree_layers_glyph(mut v, "ic", 16.0, TEXT_2)
+                kit.text(mut v, "title", "layers", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+                kit.tap(mut v, "fold", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 16.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .Tree(.Strip)) { mut v =>
+                    tree_chevron_left(mut v, "i", 16.0, TEXT_2)
                 }
             }
-            tree_menus(s, t, mut v)
+            kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: PANEL_PAD_X, pr: PANEL_PAD_X, pt: PANEL_PAD_T, pb: PANEL_PAD_B, clip: true }) { mut v =>
+                tree_layers_list(s, mut v)
+            }
         }
     }
 }
