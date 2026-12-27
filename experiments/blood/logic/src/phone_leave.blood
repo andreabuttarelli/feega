@@ -1,0 +1,66 @@
+namespace phone_leave
+
+@derive(Eq)
+pub struct LeaveMessage {
+    pub type_field: str
+}
+
+pub const LEAVE_MESSAGE: LeaveMessage = LeaveMessage { type_field: "feega:leave-project" }
+pub const PROJECTS_URL: str = "https://oh.feega.app/app"
+
+pub trait Leaving {
+    fn has_native(l: Self) -> bool
+    fn has_embedder(l: Self) -> bool
+    fn post_native(mut l: Self, text: str)
+    fn post_embedder(mut l: Self, message: LeaveMessage, origin: str)
+    fn assign(mut l: Self, url: str)
+}
+
+pub fn leave_project<L: Leaving>(mut leaving: L) {
+    if leaving.has_native() {
+        leaving.post_native("{\"type\":\"feega:leave-project\"}")
+    } else if leaving.has_embedder() {
+        leaving.post_embedder(LEAVE_MESSAGE, "*")
+    } else {
+        leaving.assign(PROJECTS_URL)
+    }
+}
+
+@derive(Eq)
+pub enum Said {
+    Native { text: str }
+    SiteFrame { message: LeaveMessage, origin: str }
+    Site { url: str }
+}
+
+pub struct Env {
+    pub native: bool
+    pub embedder: bool
+    pub said: Vec<Said>
+}
+
+impl Leaving for Env {
+    fn has_native(l: Env) -> bool { l.native }
+    fn has_embedder(l: Env) -> bool { l.embedder }
+    fn post_native(mut l: Env, text: str) { l.said.push(Said.Native { text: text.clone() }) }
+    fn post_embedder(mut l: Env, message: LeaveMessage, origin: str) { l.said.push(Said.SiteFrame { message: message.clone(), origin: origin.clone() }) }
+    fn assign(mut l: Env, url: str) { l.said.push(Said.Site { url: url.clone() }) }
+}
+
+test "in the phone app it tells the app" {
+    let env = Env { native: true, embedder: false, said: [] }
+    leave_project(mut env)
+    assert env.said == [Said.Native { text: "{\"type\":\"feega:leave-project\"}" }]
+}
+
+test "inside the site it tells the page around it" {
+    let env = Env { native: false, embedder: true, said: [] }
+    leave_project(mut env)
+    assert env.said == [Said.SiteFrame { message: LEAVE_MESSAGE, origin: "*" }]
+}
+
+test "alone in a browser it goes to the projects on the site" {
+    let env = Env { native: false, embedder: false, said: [] }
+    leave_project(mut env)
+    assert env.said == [Said.Site { url: PROJECTS_URL }]
+}

@@ -1,0 +1,709 @@
+namespace canvas_view
+
+@derive(Copy, Eq)
+pub struct CanvasView {
+    pub scale: f64
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Copy, Eq)
+pub struct Viewport {
+    pub w: f64
+    pub h: f64
+}
+
+pub const CANVAS_MIN_ZOOM: f64 = 0.02
+pub const CANVAS_MAX_ZOOM: f64 = 4.0
+priv const FIT_MAX_ZOOM: f64 = 1.0
+priv const FIT_PADDING: f64 = 80.0
+priv const STEP_RATIO: f64 = 1.25
+priv const WHEEL_SPEED: f64 = 0.01
+priv const REAL_SIZE: f64 = 1.0
+priv const NARROW_PX: f64 = 640.0
+priv const NARROW_SHARE: f64 = 0.05
+priv const NARROW_EDGE: f64 = 14.0
+priv const KEPT_ALWAYS: u64 = 2
+
+pub const WORKABLE_ZOOM: f64 = 0.25
+
+priv fn clamp_scale(scale: f64) -> f64 {
+    std.num.min(std.num.max(scale, CANVAS_MIN_ZOOM), CANVAS_MAX_ZOOM)
+}
+
+pub fn set_scale(view: CanvasView, scale: f64, at: Point) -> CanvasView {
+    let next = clamp_scale(scale)
+    let ratio = next / view.scale
+    CanvasView { scale: next, x: at.x - (at.x - view.x) * ratio, y: at.y - (at.y - view.y) * ratio }
+}
+
+pub fn zoom_around(view: CanvasView, factor: f64, at: Point) -> CanvasView {
+    set_scale(view, view.scale * factor, at)
+}
+
+pub fn centre_of(viewport: Viewport) -> Point {
+    Point { x: viewport.w / 2.0, y: viewport.h / 2.0 }
+}
+
+pub fn step_view(view: CanvasView, direction: i64, viewport: Viewport) -> CanvasView {
+    let factor = if direction == 1 { STEP_RATIO } else { 1.0 / STEP_RATIO }
+    zoom_around(view, factor, centre_of(viewport))
+}
+
+pub fn actual_view(view: CanvasView, viewport: Viewport) -> CanvasView {
+    set_scale(view, REAL_SIZE, centre_of(viewport))
+}
+
+@derive(Copy, Eq)
+pub struct Fingers {
+    pub a: Point
+    pub b: Point
+}
+
+priv fn middle_of(fingers: Fingers) -> Point {
+    Point { x: (fingers.a.x + fingers.b.x) / 2.0, y: (fingers.a.y + fingers.b.y) / 2.0 }
+}
+
+priv fn span_of(fingers: Fingers) -> f64 {
+    std.f64.hypot(fingers.a.x - fingers.b.x, fingers.a.y - fingers.b.y)
+}
+
+pub fn pinch_view(view: CanvasView, from: Fingers, to: Fingers) -> CanvasView {
+    let before = span_of(from)
+    if before == 0.0 {
+        return view
+    }
+    let scale = clamp_scale(view.scale * (span_of(to) / before))
+    let held = middle_of(from)
+    let now = middle_of(to)
+    CanvasView { scale, x: now.x - ((held.x - view.x) / view.scale) * scale, y: now.y - ((held.y - view.y) / view.scale) * scale }
+}
+
+@derive(Copy, Eq)
+pub struct CanvasBox {
+    pub left: f64
+    pub top: f64
+    pub w: f64
+    pub h: f64
+}
+
+priv fn slid(was: f64, now: f64, was_size: f64, now_size: f64) -> bool {
+    (was - now) * (was + was_size - now - now_size) > 0.0
+}
+
+pub fn held_still(view: CanvasView, was: CanvasBox, now: CanvasBox) -> CanvasView {
+    if slid(was.left, now.left, was.w, now.w) || slid(was.top, now.top, was.h, now.h) {
+        view
+    } else {
+        pan_by(view, was.left - now.left, was.top - now.top)
+    }
+}
+
+pub fn pan_by(view: CanvasView, dx: f64, dy: f64) -> CanvasView {
+    CanvasView { scale: view.scale, x: view.x + dx, y: view.y + dy }
+}
+
+@derive(Copy, Eq)
+pub struct Insets {
+    pub top: f64
+    pub right: f64
+    pub bottom: f64
+    pub left: f64
+}
+
+@derive(Copy, Eq)
+pub struct Bounds {
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+priv fn padded(viewport: Viewport) -> Insets {
+    let side = if viewport.w < NARROW_PX { viewport.w * NARROW_SHARE + NARROW_EDGE } else { FIT_PADDING }
+    Insets { top: FIT_PADDING, right: side, bottom: FIT_PADDING, left: side }
+}
+
+priv fn measured(viewport: Viewport) -> bool {
+    viewport.w > 0.0 && viewport.h > 0.0
+}
+
+pub fn fit_view(bounds: Bounds, viewport: Viewport, insets: Option<Insets> = .None) -> CanvasView {
+    if bounds.width == 0.0 || bounds.height == 0.0 || !measured(viewport) {
+        return CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    }
+    let pad = match insets {
+        .Some(given) => given
+        .None => padded(viewport)
+    }
+    let room_w = std.num.max(viewport.w - pad.left - pad.right, 1.0)
+    let room_h = std.num.max(viewport.h - pad.top - pad.bottom, 1.0)
+    let scale = std.num.min(FIT_MAX_ZOOM, std.num.max(CANVAS_MIN_ZOOM, std.num.min(room_w / bounds.width, room_h / bounds.height)))
+    CanvasView {
+        scale
+        x: pad.left + (room_w - bounds.width * scale) / 2.0 - bounds.x * scale
+        y: pad.top + (room_h - bounds.height * scale) / 2.0 - bounds.y * scale
+    }
+}
+
+pub fn is_whole(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets) -> bool {
+    let left = view.x + box.x * view.scale
+    let top = view.y + box.y * view.scale
+    left >= insets.left && top >= insets.top && left + box.width * view.scale <= viewport.w - insets.right && top + box.height * view.scale <= viewport.h - insets.bottom
+}
+
+pub fn reveal_view(view: CanvasView, viewport: Viewport, box: Bounds, insets: Option<Insets> = .None, floor: f64 = 0.0) -> CanvasView {
+    let pad = match insets {
+        .Some(given) => given
+        .None => padded(viewport)
+    }
+    if !measured(viewport) || (is_whole(view, viewport, box, pad) && view.scale >= floor) {
+        return view
+    }
+    fit_view(box, viewport, .Some(pad))
+}
+
+pub fn shows_any(view: CanvasView, viewport: Viewport, boxes: Vec<Bounds>) -> bool {
+    if boxes.len() == 0 {
+        return true
+    }
+    for box in boxes {
+        let left = view.x + box.x * view.scale
+        let top = view.y + box.y * view.scale
+        if left < viewport.w && top < viewport.h && left + box.width * view.scale > 0.0 && top + box.height * view.scale > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
+pub struct GroupFrame {
+    pub route: str
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+priv fn cmp_f64(a: f64, b: f64) -> Ordering {
+    if a < b {
+        .Less
+    } else if a > b {
+        .Greater
+    } else {
+        .Equal
+    }
+}
+
+pub fn group_bounds(frames: Vec<GroupFrame>, route: str, reach: f64) -> Option<Bounds> {
+    let all: Vec<GroupFrame> = []
+    for frame in frames {
+        if frame.route == route {
+            all.push(GroupFrame { route: frame.route.clone(), x: frame.x, y: frame.y, width: frame.width, height: frame.height })
+        }
+    }
+    if all.len() == 0 {
+        return .None
+    }
+    for i in 1..all.len() {
+        let current = all[i].clone()
+        let mut_spot = i
+        while mut_spot > 0 && all[mut_spot - 1].y > current.y {
+            all[mut_spot] = all[mut_spot - 1].clone()
+            mut_spot -= 1
+        }
+        all[mut_spot] = current
+    }
+    let top0 = all[0].y
+    let own: Vec<GroupFrame> = []
+    for i in 0..all.len() {
+        let frame = all[i]
+        if i < KEPT_ALWAYS || frame.y + frame.height - top0 <= reach {
+            own.push(frame.clone())
+        }
+    }
+    let left = own[0].x
+    let top = own[0].y
+    let right = own[0].x + own[0].width
+    let bottom = own[0].y + own[0].height
+    let mut_left = left
+    let mut_top = top
+    let mut_right = right
+    let mut_bottom = bottom
+    for frame in own {
+        if frame.x < mut_left { mut_left = frame.x }
+        if frame.y < mut_top { mut_top = frame.y }
+        if frame.x + frame.width > mut_right { mut_right = frame.x + frame.width }
+        if frame.y + frame.height > mut_bottom { mut_bottom = frame.y + frame.height }
+    }
+    .Some(Bounds { x: mut_left, y: mut_top, width: mut_right - mut_left, height: mut_bottom - mut_top })
+}
+
+pub fn ease_out(t: f64) -> f64 {
+    1.0 - std.f64.pow(1.0 - t, 3.0)
+}
+
+pub fn ease_in_out(t: f64) -> f64 {
+    if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        1.0 - std.f64.pow(-2.0 * t + 2.0, 3.0) / 2.0
+    }
+}
+
+pub fn glide_view(from: CanvasView, to: CanvasView, t: f64, curve: f64 -> f64) -> CanvasView {
+    let k = curve(std.num.min(std.num.max(t, 0.0), 1.0))
+    CanvasView {
+        scale: from.scale + (to.scale - from.scale) * k
+        x: from.x + (to.x - from.x) * k
+        y: from.y + (to.y - from.y) * k
+    }
+}
+
+@derive(Copy, Eq)
+pub struct Wheel {
+    pub delta_x: f64
+    pub delta_y: f64
+    pub ctrl_key: bool
+    pub meta_key: bool
+}
+
+@derive(Copy, Eq)
+pub enum WheelKind {
+    Zoom
+    Pan
+}
+
+@derive(Copy, Eq)
+pub struct WheelAction {
+    pub kind: WheelKind
+    pub factor: f64 = 0.0
+    pub dx: f64 = 0.0
+    pub dy: f64 = 0.0
+}
+
+pub fn wheel_delta_of(factor: f64) -> f64 {
+    -factor.ln() / WHEEL_SPEED
+}
+
+pub fn wheel_of(e: Wheel) -> WheelAction {
+    if e.ctrl_key || e.meta_key {
+        WheelAction { kind: .Zoom, factor: std.f64.exp(-e.delta_y * WHEEL_SPEED) }
+    } else {
+        WheelAction { kind: .Pan, dx: -e.delta_x, dy: -e.delta_y }
+    }
+}
+
+priv fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+pub fn percent_of(scale: f64) -> str {
+    let out = ""
+    let rounded = js_round(scale * 100.0)
+    if rounded == rounded.trunc() && rounded >= 0.0 {
+        out.push_u64(rounded.to_u64())
+    } else {
+        out.push_f64_shortest(rounded)
+    }
+    out.push("%")
+    out
+}
+
+pub enum ZoomControls {
+    Shown
+    Hidden
+}
+
+@derive(Copy, Eq)
+pub enum CanvasKey {
+    In
+    Out
+    Fit
+    Actual
+    Close
+}
+
+pub struct Press {
+    pub key: str = ""
+    pub code: str = ""
+    pub shift_key: bool = false
+    pub meta_key: bool = false
+    pub ctrl_key: bool = false
+}
+
+pub fn canvas_key_of(e: Press) -> Option<CanvasKey> {
+    if e.shift_key {
+        if e.code == "Equal" { return .Some(.In) }
+        if e.code == "Digit0" { return .Some(.Actual) }
+        if e.code == "Digit1" { return .Some(.Fit) }
+        return .None
+    }
+    if e.code == "Equal" || e.code == "NumpadAdd" { return .Some(.In) }
+    if e.code == "Minus" || e.code == "NumpadSubtract" { return .Some(.Out) }
+    if e.code == "Digit0" || e.code == "Numpad0" { return .Some(.Fit) }
+    if e.code == "Escape" { return .Some(.Close) }
+    .None
+}
+
+pub struct Target {
+    pub tag_name: str = ""
+    pub is_content_editable: bool = false
+}
+
+pub fn is_typing(target: Option<Target>) -> bool {
+    match target {
+        .None => false
+        .Some(one) => one.tag_name == "INPUT" || one.tag_name == "TEXTAREA" || one.is_content_editable
+    }
+}
+
+@derive(Copy, Eq)
+pub struct ViewState {
+    pub view: CanvasView
+    pub viewport: Viewport
+}
+
+pub fn view_changed(before: ViewState, after: ViewState) -> bool {
+    before.view.x != after.view.x || before.view.y != after.view.y || before.view.scale != after.view.scale || before.viewport.w != after.viewport.w || before.viewport.h != after.viewport.h
+}
+
+priv fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() < 0.005
+}
+
+test "keeps the world point under the cursor fixed" {
+    let view = CanvasView { scale: 0.5, x: 20.0, y: -10.0 }
+    let at = Point { x: 100.0, y: 60.0 }
+    let next = zoom_around(view, 2.0, at)
+    assert next.scale == 1.0
+    assert close((at.x - next.x) / next.scale, (at.x - view.x) / view.scale)
+    assert close((at.y - next.y) / next.scale, (at.y - view.y) / view.scale)
+}
+
+test "stops at the bounds without drifting" {
+    assert zoom_around(CanvasView { scale: CANVAS_MAX_ZOOM, x: 5.0, y: 5.0 }, 2.0, Point { x: 50.0, y: 50.0 }) == CanvasView { scale: CANVAS_MAX_ZOOM, x: 5.0, y: 5.0 }
+    assert zoom_around(CanvasView { scale: CANVAS_MIN_ZOOM, x: 5.0, y: 5.0 }, 0.5, Point { x: 50.0, y: 50.0 }) == CanvasView { scale: CANVAS_MIN_ZOOM, x: 5.0, y: 5.0 }
+}
+
+test "zooms by a fixed ratio around the viewport centre" {
+    let viewport = Viewport { w: 800.0, h: 600.0 }
+    let next = step_view(CanvasView { scale: 1.0, x: 0.0, y: 0.0 }, 1, viewport)
+    assert next.scale > 1.0
+    assert close((400.0 - next.x) / next.scale, 400.0)
+    assert close(step_view(next, -1, viewport).scale, 1.0)
+}
+
+test "moves the world by the drag" {
+    assert pan_by(CanvasView { scale: 2.0, x: 10.0, y: 10.0 }, -4.0, 6.0) == CanvasView { scale: 2.0, x: 6.0, y: 16.0 }
+}
+
+test "shows all the bounds, centred, with padding" {
+    let viewport = Viewport { w: 1000.0, h: 500.0 }
+    let view = fit_view(Bounds { x: 0.0, y: 0.0, width: 2000.0, height: 500.0 }, viewport)
+    assert view.scale < 0.5
+    assert close(view.x + 1000.0 * view.scale, 500.0)
+    assert close(view.y + 250.0 * view.scale, 250.0)
+}
+
+test "never zooms in past real size" {
+    let viewport = Viewport { w: 1000.0, h: 500.0 }
+    assert fit_view(Bounds { x: 0.0, y: 0.0, width: 10.0, height: 10.0 }, viewport).scale == 1.0
+}
+
+test "never zooms out past the minimum" {
+    let viewport = Viewport { w: 1000.0, h: 500.0 }
+    assert fit_view(Bounds { x: 0.0, y: 0.0, width: 10_000_000.0, height: 10_000_000.0 }, viewport).scale == CANVAS_MIN_ZOOM
+}
+
+test "rests at the origin when there is nothing to show" {
+    let viewport = Viewport { w: 1000.0, h: 500.0 }
+    assert fit_view(Bounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }, viewport) == CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+}
+
+test "fits the page alone, nearly edge to edge, in a narrow pane" {
+    let page = Bounds { x: 0.0, y: 0.0, width: 1440.0 * 0.9, height: 900.0 }
+    let wide = 1440.0 * fit_view(page, Viewport { w: 425.0, h: 776.0 }).scale
+    assert wide > 380.0
+    assert wide < 400.0
+}
+
+test "keeps every corner of the bounds clear of the bars" {
+    let viewport = Viewport { w: 1000.0, h: 600.0 }
+    let insets = Insets { top: 120.0, right: 40.0, bottom: 100.0, left: 40.0 }
+    let bounds = Bounds { x: 0.0, y: 0.0, width: 4000.0, height: 3000.0 }
+    let view = fit_view(bounds, viewport, .Some(insets))
+    let top = view.y
+    let bottom = view.y + bounds.height * view.scale
+    assert top >= insets.top - 0.001
+    assert bottom <= viewport.h - insets.bottom + 0.001
+    assert view.x >= insets.left - 0.001
+    assert view.x + bounds.width * view.scale <= viewport.w - insets.right + 0.001
+}
+
+test "fits at any width, even a narrow one" {
+    let insets = Insets { top: 120.0, right: 40.0, bottom: 100.0, left: 40.0 }
+    let bounds = Bounds { x: 0.0, y: 0.0, width: 4000.0, height: 3000.0 }
+    let view = fit_view(bounds, Viewport { w: 200.0, h: 600.0 }, .Some(insets))
+    assert view.scale > 0.0
+    assert view.x.is_finite()
+}
+
+test "does not move a view that has not been measured yet" {
+    let bounds = Bounds { x: 0.0, y: 0.0, width: 4000.0, height: 3000.0 }
+    assert fit_view(bounds, Viewport { w: 0.0, h: 0.0 }) == CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+}
+
+test "is true when an item is on screen" {
+    let viewport = Viewport { w: 1000.0, h: 600.0 }
+    let boxes: Vec<Bounds> = [Bounds { x: 0.0, y: 0.0, width: 400.0, height: 300.0 }]
+    assert shows_any(CanvasView { scale: 1.0, x: 100.0, y: 100.0 }, viewport, boxes)
+}
+
+test "is false when the view looks at empty space" {
+    let viewport = Viewport { w: 1000.0, h: 600.0 }
+    let boxes: Vec<Bounds> = [Bounds { x: 0.0, y: 0.0, width: 400.0, height: 300.0 }]
+    assert !shows_any(CanvasView { scale: 1.0, x: -9000.0, y: 0.0 }, viewport, boxes)
+    assert !shows_any(CanvasView { scale: 0.02, x: 5000.0, y: 5000.0 }, viewport, boxes)
+}
+
+test "is true for an empty board, which has nothing to show" {
+    let viewport = Viewport { w: 1000.0, h: 600.0 }
+    assert shows_any(CanvasView { scale: 1.0, x: -9000.0, y: 0.0 }, viewport, Vec.new<Bounds>())
+}
+
+test "cmd wheel is a zoom" {
+    assert wheel_of(Wheel { delta_x: 0.0, delta_y: -10.0, ctrl_key: false, meta_key: true }).kind == .Zoom
+}
+
+test "ctrl wheel is a zoom" {
+    assert wheel_of(Wheel { delta_x: 0.0, delta_y: 10.0, ctrl_key: true, meta_key: false }).kind == .Zoom
+}
+
+test "plain wheel is a pan" {
+    assert wheel_of(Wheel { delta_x: 3.0, delta_y: 8.0, ctrl_key: false, meta_key: false }).kind == .Pan
+}
+
+test "zooms in on up, out on down" {
+    let up = wheel_of(Wheel { delta_x: 0.0, delta_y: -10.0, ctrl_key: true, meta_key: false })
+    let down = wheel_of(Wheel { delta_x: 0.0, delta_y: 10.0, ctrl_key: true, meta_key: false })
+    assert up.kind == .Zoom && up.factor > 1.0
+    assert down.kind == .Zoom && down.factor < 1.0
+}
+
+test "pans against the scroll, like a trackpad" {
+    let action = wheel_of(Wheel { delta_x: 3.0, delta_y: 8.0, ctrl_key: false, meta_key: false })
+    assert action.kind == .Pan && action.dx == -3.0 && action.dy == -8.0
+}
+
+test "rounds the scale" {
+    assert percent_of(0.3333) == "33%"
+}
+
+test "shifted plus is In" {
+    assert canvas_key_of(Press { key: "+", code: "Equal", shift_key: true }) == Option.Some(CanvasKey.In)
+}
+
+test "equals is In" {
+    assert canvas_key_of(Press { key: "=", code: "Equal" }) == Option.Some(CanvasKey.In)
+}
+
+test "cmd equals is In" {
+    assert canvas_key_of(Press { key: "=", code: "Equal", meta_key: true }) == Option.Some(CanvasKey.In)
+}
+
+test "minus is Out" {
+    assert canvas_key_of(Press { key: "-", code: "Minus" }) == Option.Some(CanvasKey.Out)
+}
+
+test "ctrl minus is Out" {
+    assert canvas_key_of(Press { key: "-", code: "Minus", ctrl_key: true }) == Option.Some(CanvasKey.Out)
+}
+
+test "zero is Fit" {
+    assert canvas_key_of(Press { key: "0", code: "Digit0" }) == Option.Some(CanvasKey.Fit)
+}
+
+test "shifted one is Fit" {
+    assert canvas_key_of(Press { key: "!", code: "Digit1", shift_key: true }) == Option.Some(CanvasKey.Fit)
+}
+
+test "shifted zero is Actual" {
+    assert canvas_key_of(Press { key: ")", code: "Digit0", shift_key: true }) == Option.Some(CanvasKey.Actual)
+}
+
+test "escape is Close" {
+    assert canvas_key_of(Press { key: "Escape", code: "Escape" }) == Option.Some(CanvasKey.Close)
+}
+
+test "a is null" {
+    assert canvas_key_of(Press { key: "a", code: "KeyA" }) == .None
+}
+
+priv fn at(route: str, x: f64, y: f64) -> GroupFrame {
+    GroupFrame { route: route.clone(), x, y, width: 100.0, height: 200.0 }
+}
+
+test "wraps the page and every card of its tree" {
+    let frames: Vec<GroupFrame> = [at("/", 0.0, 0.0), at("/", 0.0, 300.0), at("/", 0.0, 700.0), at("/a", 500.0, 0.0)]
+    assert group_bounds(frames, "/", 5000.0) == Option.Some(Bounds { x: 0.0, y: 0.0, width: 100.0, height: 900.0 })
+}
+
+test "stops at the cards that fit within reach, so a tall tree stays readable" {
+    let frames: Vec<GroupFrame> = [at("/", 0.0, 0.0), at("/", 0.0, 300.0), at("/", 0.0, 700.0), at("/", 0.0, 1100.0)]
+    assert group_bounds(frames, "/", 1000.0) == Option.Some(Bounds { x: 0.0, y: 0.0, width: 100.0, height: 900.0 })
+}
+
+test "always keeps the page and the first card under it" {
+    let frames: Vec<GroupFrame> = [at("/", 0.0, 0.0), at("/", 0.0, 5000.0)]
+    assert group_bounds(frames, "/", 100.0) == Option.Some(Bounds { x: 0.0, y: 0.0, width: 100.0, height: 5200.0 })
+}
+
+test "is empty for a route with no frame" {
+    let frames: Vec<GroupFrame> = [at("/", 0.0, 0.0)]
+    assert group_bounds(frames, "/x", 1000.0) == .None
+}
+
+test "starts at the first view and ends at the second" {
+    let from = CanvasView { scale: 0.2, x: 0.0, y: 0.0 }
+    let to = CanvasView { scale: 0.6, x: -400.0, y: -200.0 }
+    assert glide_view(from, to, 0.0, ease_out) == from
+    assert glide_view(from, to, 1.0, ease_out) == to
+}
+
+test "eases out, so it is past halfway at half the time" {
+    let from = CanvasView { scale: 0.2, x: 0.0, y: 0.0 }
+    let to = CanvasView { scale: 0.6, x: -400.0, y: -200.0 }
+    assert glide_view(from, to, 0.5, ease_out).scale > 0.4
+}
+
+test "is true in a text input, a textarea and an editable element" {
+    assert is_typing(.Some(Target { tag_name: "INPUT" }))
+    assert is_typing(.Some(Target { tag_name: "TEXTAREA" }))
+    assert is_typing(.Some(Target { tag_name: "DIV", is_content_editable: true }))
+}
+
+test "is false anywhere else" {
+    assert !is_typing(.Some(Target { tag_name: "DIV" }))
+    assert !is_typing(.None)
+}
+
+test "starts and ends in the same place whatever the curve" {
+    let from = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let to = CanvasView { scale: 0.4, x: 500.0, y: 300.0 }
+    assert glide_view(from, to, 0.0, ease_in_out) == from
+    assert glide_view(from, to, 1.0, ease_in_out) == to
+}
+
+test "eases in and out: slow at the start, fast in the middle" {
+    let from = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let to = CanvasView { scale: 1.0, x: 1000.0, y: 0.0 }
+    assert glide_view(from, to, 0.1, ease_in_out).x < glide_view(from, to, 0.1, ease_out).x
+}
+
+test "is false when the canvas only reports the same view again" {
+    let at = CanvasView { scale: 0.5, x: 10.0, y: 20.0 }
+    let screen = Viewport { w: 1200.0, h: 800.0 }
+    assert !view_changed(ViewState { view: at, viewport: screen }, ViewState { view: at, viewport: screen })
+}
+
+test "is true when the view pans, zooms or the screen resizes" {
+    let at = CanvasView { scale: 0.5, x: 10.0, y: 20.0 }
+    let screen = Viewport { w: 1200.0, h: 800.0 }
+    assert view_changed(ViewState { view: at, viewport: screen }, ViewState { view: CanvasView { scale: 0.5, x: 11.0, y: 20.0 }, viewport: screen })
+    assert view_changed(ViewState { view: at, viewport: screen }, ViewState { view: CanvasView { scale: 0.6, x: 10.0, y: 20.0 }, viewport: screen })
+    assert view_changed(ViewState { view: at, viewport: screen }, ViewState { view: at, viewport: Viewport { w: 1000.0, h: 800.0 } })
+}
+
+priv fn reveal_screen() -> Viewport { Viewport { w: 1440.0, h: 864.0 } }
+priv fn reveal_insets() -> Insets { Insets { top: 120.0, right: 48.0, bottom: 100.0, left: 48.0 } }
+priv fn poster() -> Bounds { Bounds { x: 0.0, y: 0.0, width: 1080.0, height: 1350.0 } }
+
+test "shows a big item whole inside the free area" {
+    let screen = reveal_screen()
+    let insets = reveal_insets()
+    let poster = poster()
+    let next = reveal_view(CanvasView { scale: 1.0, x: 300.0, y: 600.0 }, screen, poster, .Some(insets))
+    assert next.scale < 1.0
+    assert next.x >= insets.left
+    assert next.y >= insets.top
+    assert next.x + poster.width * next.scale <= screen.w - insets.right
+    assert next.y + poster.height * next.scale <= screen.h - insets.bottom
+}
+
+test "never zooms in beyond 100%" {
+    let next = reveal_view(CanvasView { scale: 0.1, x: 5000.0, y: 5000.0 }, reveal_screen(), Bounds { x: 0.0, y: 0.0, width: 100.0, height: 80.0 }, .Some(reveal_insets()))
+    assert next.scale == 1.0
+}
+
+test "leaves the camera alone when the item is already whole" {
+    let view = CanvasView { scale: 0.5, x: 200.0, y: 150.0 }
+    assert reveal_view(view, reveal_screen(), Bounds { x: 0.0, y: 0.0, width: 400.0, height: 300.0 }, .Some(reveal_insets())) == view
+}
+
+test "fits an item that is whole but drawn too small to work on" {
+    let view = CanvasView { scale: 0.05, x: 600.0, y: 400.0 }
+    let next = reveal_view(view, reveal_screen(), poster(), .Some(reveal_insets()), WORKABLE_ZOOM)
+    assert next.scale > 0.3
+}
+
+test "keeps a whole item drawn at a workable size" {
+    let view = CanvasView { scale: 0.3, x: 200.0, y: 150.0 }
+    assert reveal_view(view, reveal_screen(), Bounds { x: 0.0, y: 0.0, width: 400.0, height: 300.0 }, .Some(reveal_insets()), WORKABLE_ZOOM) == view
+}
+
+test "zooms by how much the fingers moved apart, around their middle" {
+    let view = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let from = Fingers { a: Point { x: 100.0, y: 100.0 }, b: Point { x: 200.0, y: 100.0 } }
+    let to = Fingers { a: Point { x: 50.0, y: 100.0 }, b: Point { x: 250.0, y: 100.0 } }
+    let next = pinch_view(view, from, to)
+    assert next.scale == 2.0
+    assert (150.0 - next.x) / next.scale == 150.0 && (100.0 - next.y) / next.scale == 100.0
+}
+
+test "pans when both fingers move together" {
+    let view = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let from = Fingers { a: Point { x: 100.0, y: 100.0 }, b: Point { x: 200.0, y: 100.0 } }
+    let to = Fingers { a: Point { x: 130.0, y: 90.0 }, b: Point { x: 230.0, y: 90.0 } }
+    assert pinch_view(view, from, to) == CanvasView { scale: 1.0, x: 30.0, y: -10.0 }
+}
+
+test "keeps the world point under the middle of the fingers while both move" {
+    let start = CanvasView { scale: 0.5, x: 40.0, y: 20.0 }
+    let from = Fingers { a: Point { x: 100.0, y: 200.0 }, b: Point { x: 200.0, y: 200.0 } }
+    let to = Fingers { a: Point { x: 120.0, y: 260.0 }, b: Point { x: 320.0, y: 260.0 } }
+    let world_x = (150.0 - start.x) / start.scale
+    let world_y = (200.0 - start.y) / start.scale
+    let next = pinch_view(start, from, to)
+    assert next.x + world_x * next.scale == 220.0 && next.y + world_y * next.scale == 260.0
+}
+
+test "stays within the zoom limits" {
+    let view = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let from = Fingers { a: Point { x: 100.0, y: 100.0 }, b: Point { x: 101.0, y: 100.0 } }
+    let to = Fingers { a: Point { x: 0.0, y: 100.0 }, b: Point { x: 1000.0, y: 100.0 } }
+    assert pinch_view(view, from, to).scale == CANVAS_MAX_ZOOM
+}
+
+test "leaves the view alone when the fingers start on one point" {
+    let view = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let from = Fingers { a: Point { x: 5.0, y: 5.0 }, b: Point { x: 5.0, y: 5.0 } }
+    let to = Fingers { a: Point { x: 0.0, y: 0.0 }, b: Point { x: 90.0, y: 90.0 } }
+    assert pinch_view(view, from, to) == view
+}
+
+test "keeps the page still on the screen when one edge moves" {
+    let was = CanvasBox { left: 500.0, top: 40.0, w: 800.0, h: 800.0 }
+    assert held_still(CanvasView { scale: 1.0, x: 100.0, y: 0.0 }, was, CanvasBox { left: 600.0, top: 40.0, w: 700.0, h: 800.0 }) == CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+}
+
+test "carries the page along when the whole frame moves" {
+    let was = CanvasBox { left: 500.0, top: 40.0, w: 800.0, h: 800.0 }
+    assert held_still(CanvasView { scale: 1.0, x: 100.0, y: 0.0 }, was, CanvasBox { left: 50.0, top: 40.0, w: 808.0, h: 800.0 }) == CanvasView { scale: 1.0, x: 100.0, y: 0.0 }
+}

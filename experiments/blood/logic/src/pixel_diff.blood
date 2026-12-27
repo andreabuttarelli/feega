@@ -1,0 +1,563 @@
+namespace pixel_diff
+
+pub struct Raster {
+    pub width: u64
+    pub height: u64
+    pub data: Vec<u8>
+    pub offset: u64 = 0
+}
+
+pub struct PixelDiff {
+    pub overlay: Raster
+    pub changed: u64
+    pub share: f64
+}
+
+priv const TOLERANCE: i64 = 8
+priv const CHANNELS: u64 = 4
+priv const FADED_ALPHA: u32 = 89
+priv const MARK_WORD: u32 = 0xff40_00ff
+priv const COLOR_MASK: u32 = 0x00ff_ffff
+priv const FADED_BITS: u32 = 0x5900_0000
+priv const MARK_BYTES: [u8; 4] = [255, 0, 64, 255]
+
+priv fn word_at(raster: Raster, pixel: u64) -> u32 {
+    let base = raster.offset + pixel * CHANNELS
+    raster.data[base].to_u32()
+        | (raster.data[base + 1].to_u32() << 8)
+        | (raster.data[base + 2].to_u32() << 16)
+        | (raster.data[base + 3].to_u32() << 24)
+}
+
+priv fn put_word(mut out: Vec<u8>, pixel: u64, word: u32) {
+    let base = pixel * CHANNELS
+    out[base] = (word & 0xff).to_u8()
+    out[base + 1] = ((word >> 8) & 0xff).to_u8()
+    out[base + 2] = ((word >> 16) & 0xff).to_u8()
+    out[base + 3] = ((word >> 24) & 0xff).to_u8()
+}
+
+priv fn near(was: Raster, b: u64, now: Raster, a: u64) -> bool {
+    for channel in 0..CHANNELS {
+        let left = was.data[was.offset + b + channel].to_i64()
+        let right = now.data[now.offset + a + channel].to_i64()
+        if (left - right).abs() > TOLERANCE {
+            return false
+        }
+    }
+    true
+}
+
+pub fn diff_pixels(before: Raster, after: Raster) -> PixelDiff {
+    let width = std.num.max(before.width, after.width)
+    let height = std.num.max(before.height, after.height)
+    let shared_width = std.num.min(before.width, after.width)
+    let shared_height = std.num.min(before.height, after.height)
+    let out: Vec<u8> = Vec.filled(width * height * CHANNELS, 0u8)
+    let changed = (height - shared_height) * width + shared_height * (width - shared_width)
+
+    for y in 0..shared_height {
+        let row = y * width
+        for x in 0..shared_width {
+            let from_before = y * before.width + x
+            let from_after = y * after.width + x
+            let pixel = word_at(after, from_after)
+            if word_at(before, from_before) == pixel || near(before, from_before * CHANNELS, after, from_after * CHANNELS) {
+                put_word(mut out, row + x, (pixel & COLOR_MASK) | FADED_BITS)
+            } else {
+                changed += 1
+                put_word(mut out, row + x, MARK_WORD)
+            }
+        }
+        for x in shared_width..width {
+            put_word(mut out, row + x, MARK_WORD)
+        }
+    }
+    for pixel in (shared_height * width)..(width * height) {
+        put_word(mut out, pixel, MARK_WORD)
+    }
+
+    let total = width * height
+    let share = if total == 0 { 0.0 } else { changed.to_f64() / total.to_f64() }
+    PixelDiff { overlay: Raster { width, height, data: out }, changed, share }
+}
+
+priv struct Size {
+    width: u64
+    height: u64
+}
+
+priv struct Pair {
+    name: str
+    before: Raster
+    after: Raster
+}
+
+priv struct Rng {
+    state: u32
+}
+
+priv fn Rng.next(mut r: Rng) -> f64 {
+    r.state = r.state.wrapping_mul(1664525).wrapping_add(1013904223)
+    r.state.to_f64() / 4294967296.0
+}
+
+priv const DESKTOP: Size = Size { width: 1440, height: 900 }
+priv const TALL: Size = Size { width: 1440, height: 8000 }
+priv const BAND_HEIGHT: u64 = 120
+priv const LINE_HEIGHT: u64 = 18
+priv const LINE_GAP: u64 = 10
+priv const GLYPH_WIDTH: u64 = 7
+priv const MARGIN: u64 = 64
+priv const SHIFT: u64 = 40
+priv const OPAQUE: u8 = 255
+
+priv fn blank(size: Size) -> Raster {
+    Raster { width: size.width, height: size.height, data: Vec.filled(size.width * size.height * CHANNELS, 0u8) }
+}
+
+priv fn fill(mut picture: Raster, x0: u64, y0: u64, w: u64, h: u64, rgba: [u8; 4]) {
+    let y_end = std.num.min(y0 + h, picture.height)
+    let x_end = std.num.min(x0 + w, picture.width)
+    for y in y0..y_end {
+        for x in x0..x_end {
+            let at = (y * picture.width + x) * CHANNELS
+            picture.data[at] = rgba[0]
+            picture.data[at + 1] = rgba[1]
+            picture.data[at + 2] = rgba[2]
+            picture.data[at + 3] = rgba[3]
+        }
+    }
+}
+
+priv fn page_seed(size: Size, seed: u32) -> Raster {
+    let picture = blank(size)
+    let next = Rng { state: seed }
+    let y = 0
+    while y < size.height {
+        let tint = 200 + (next.next() * 55.0).floor().to_u64()
+        let blue = 255 - (y % 40)
+        let band: [u8; 4] = [tint.to_u8(), tint.to_u8(), blue.to_u8(), OPAQUE]
+        fill(mut picture, 0, y, size.width, BAND_HEIGHT, band)
+        let line = y + 8
+        while line + LINE_HEIGHT < y + BAND_HEIGHT {
+            let x = MARGIN
+            while x < size.width - MARGIN {
+                let word = (2 + (next.next() * 8.0).floor().to_u64()) * GLYPH_WIDTH
+                fill(mut picture, x, line, word, LINE_HEIGHT - 6, [30, 30, 40, OPAQUE])
+                x += word + GLYPH_WIDTH * 2
+            }
+            line += LINE_HEIGHT + LINE_GAP
+        }
+        y += BAND_HEIGHT
+    }
+    picture
+}
+
+priv fn page(size: Size) -> Raster {
+    page_seed(size, 1)
+}
+
+priv fn copy(picture: Raster) -> Raster {
+    Raster { width: picture.width, height: picture.height, data: picture.data.clone(), offset: picture.offset }
+}
+
+priv fn noise(size: Size, seed: u32) -> Raster {
+    let picture = blank(size)
+    let next = Rng { state: seed }
+    for at in 0..picture.data.len() {
+        picture.data[at] = (next.next() * 256.0).floor().to_u8()
+    }
+    picture
+}
+
+priv fn shifted(picture: Raster) -> Raster {
+    let out = copy(picture)
+    let from = picture.height / 3
+    let rows = picture.height / 3
+    let stride = picture.width * CHANNELS
+    out.data.copy_within((from + SHIFT) * stride, from * stride, rows * stride)
+    out
+}
+
+priv fn faded(picture: Raster, alpha: u8) -> Raster {
+    let out = copy(picture)
+    let at = 3
+    while at < out.data.len() {
+        out.data[at] = alpha
+        at += CHANNELS
+    }
+    out
+}
+
+priv fn nudged(picture: Raster, amount: u64) -> Raster {
+    let out = copy(picture)
+    let at = 0
+    while at < out.data.len() {
+        let raw = out.data[at].to_u64() + amount
+        out.data[at] = (if raw > 255 { 255 } else { raw }).to_u8()
+        at += CHANNELS
+    }
+    out
+}
+
+priv fn text_changed(picture: Raster) -> Raster {
+    let out = copy(picture)
+    fill(mut out, MARGIN, BAND_HEIGHT * 2 + 8, 300, LINE_HEIGHT - 6, [200, 30, 30, OPAQUE])
+    out
+}
+
+priv fn pair_of(name: str) -> Pair {
+    if name == "identical" {
+        let desktop = page(DESKTOP)
+        return Pair { name: name.clone(), before: copy(desktop), after: copy(desktop) }
+    }
+    if name == "small text change" {
+        let desktop = page(DESKTOP)
+        return Pair { name: name.clone(), before: copy(desktop), after: text_changed(desktop) }
+    }
+    if name == "shifted section" {
+        let desktop = page(DESKTOP)
+        return Pair { name: name.clone(), before: copy(desktop), after: shifted(desktop) }
+    }
+    if name == "different heights" {
+        return Pair { name: name.clone(), before: page(DESKTOP), after: page(Size { width: DESKTOP.width, height: 1300 }) }
+    }
+    if name == "different widths and heights" {
+        return Pair { name: name.clone(), before: page(Size { width: 1280, height: 800 }), after: page(DESKTOP) }
+    }
+    if name == "transparent pixels" {
+        let desktop = page(DESKTOP)
+        return Pair { name: name.clone(), before: faded(desktop, 128), after: faded(desktop, 0) }
+    }
+    if name == "transparent against opaque" {
+        let desktop = page(DESKTOP)
+        return Pair { name: name.clone(), before: faded(desktop, 0), after: copy(desktop) }
+    }
+    if name == "difference of exactly the tolerance" {
+        let desktop = page(DESKTOP)
+        return Pair { name: name.clone(), before: copy(desktop), after: nudged(desktop, 8) }
+    }
+    if name == "difference over the tolerance" {
+        let desktop = page(DESKTOP)
+        return Pair { name: name.clone(), before: copy(desktop), after: nudged(desktop, 9) }
+    }
+    if name == "fully different" {
+        return Pair { name: name.clone(), before: noise(DESKTOP, 3), after: noise(DESKTOP, 4) }
+    }
+    if name == "empty against page" {
+        return Pair { name: name.clone(), before: blank(Size { width: 0, height: 0 }), after: page(DESKTOP) }
+    }
+    let tall = page_seed(TALL, 7)
+    Pair { name: name.clone(), before: copy(tall), after: text_changed(tall) }
+}
+
+priv fn golden_changed(name: str) -> u64 {
+    if name == "identical" { return 0 }
+    if name == "small text change" { return 3600 }
+    if name == "shifted section" { return 307424 }
+    if name == "different heights" { return 576000 }
+    if name == "different widths and heights" { return 980460 }
+    if name == "transparent pixels" { return 1296000 }
+    if name == "transparent against opaque" { return 1296000 }
+    if name == "difference of exactly the tolerance" { return 0 }
+    if name == "difference over the tolerance" { return 1045236 }
+    if name == "fully different" { return 1295973 }
+    if name == "empty against page" { return 1296000 }
+    3600
+}
+
+priv fn golden_digest(name: str) -> str {
+    if name == "identical" { return "7503474832648ee1" }
+    if name == "small text change" { return "e49e48d811b5d625" }
+    if name == "shifted section" { return "41de25e09ab041cc" }
+    if name == "different heights" { return "1d31f466489fe58d" }
+    if name == "different widths and heights" { return "78d4d2bc69181fff" }
+    if name == "transparent pixels" { return "700a775f88ce69ba" }
+    if name == "transparent against opaque" { return "700a775f88ce69ba" }
+    if name == "difference of exactly the tolerance" { return "d30e613f3b2cefcb" }
+    if name == "difference over the tolerance" { return "df80821fafed57ae" }
+    if name == "fully different" { return "5db6c58bb61963a4" }
+    if name == "empty against page" { return "700a775f88ce69ba" }
+    "eb13740dc275a87c"
+}
+
+priv fn digest(data: Vec<u8>) -> str {
+    let hash = std.crypto.sha256(data)
+    let hex = std.text.to_hex(std.slice.to_vec(hash))
+    hex[0..16].clone()
+}
+
+priv fn pixel_at(picture: Raster, x: u64, y: u64) -> Option<[u8; 4]> {
+    if x >= picture.width || y >= picture.height {
+        return .None
+    }
+    let at = picture.offset + (y * picture.width + x) * CHANNELS
+    .Some([picture.data[at], picture.data[at + 1], picture.data[at + 2], picture.data[at + 3]])
+}
+
+priv fn differs(a: Option<[u8; 4]>, b: Option<[u8; 4]>) -> bool {
+    if a is .None || b is .None {
+        return true
+    }
+    let left = a.unwrap_or([0, 0, 0, 0])
+    let right = b.unwrap_or([0, 0, 0, 0])
+    for channel in 0..CHANNELS {
+        let diff = left[channel].to_i64() - right[channel].to_i64()
+        if diff.abs() > TOLERANCE {
+            return true
+        }
+    }
+    false
+}
+
+priv fn reference(before: Raster, after: Raster) -> PixelDiff {
+    let width = std.num.max(before.width, after.width)
+    let height = std.num.max(before.height, after.height)
+    let data: Vec<u8> = Vec.filled(width * height * CHANNELS, 0u8)
+    let changed: u64 = 0
+    for y in 0..height {
+        for x in 0..width {
+            let was = pixel_at(before, x, y)
+            let now = pixel_at(after, x, y)
+            let at = (y * width + x) * CHANNELS
+            if differs(was, now) {
+                changed += 1
+                data[at] = MARK_BYTES[0]
+                data[at + 1] = MARK_BYTES[1]
+                data[at + 2] = MARK_BYTES[2]
+                data[at + 3] = MARK_BYTES[3]
+            } else {
+                let pixel = now.unwrap_or([0, 0, 0, 0])
+                data[at] = pixel[0]
+                data[at + 1] = pixel[1]
+                data[at + 2] = pixel[2]
+                data[at + 3] = FADED_ALPHA.to_u8()
+            }
+        }
+    }
+    let total = width * height
+    let share = if total == 0 { 0.0 } else { changed.to_f64() / total.to_f64() }
+    PixelDiff { overlay: Raster { width, height, data }, changed, share }
+}
+
+test "identical: same result as the first version" {
+    let pair = pair_of("identical")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "identical: matches the recorded output" {
+    let pair = pair_of("identical")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("identical")
+    assert digest(now.overlay.data) == golden_digest("identical")
+}
+
+test "small text change: same result as the first version" {
+    let pair = pair_of("small text change")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "small text change: matches the recorded output" {
+    let pair = pair_of("small text change")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("small text change")
+    assert digest(now.overlay.data) == golden_digest("small text change")
+}
+
+test "shifted section: same result as the first version" {
+    let pair = pair_of("shifted section")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "shifted section: matches the recorded output" {
+    let pair = pair_of("shifted section")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("shifted section")
+    assert digest(now.overlay.data) == golden_digest("shifted section")
+}
+
+test "different heights: same result as the first version" {
+    let pair = pair_of("different heights")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "different heights: matches the recorded output" {
+    let pair = pair_of("different heights")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("different heights")
+    assert digest(now.overlay.data) == golden_digest("different heights")
+}
+
+test "different widths and heights: same result as the first version" {
+    let pair = pair_of("different widths and heights")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "different widths and heights: matches the recorded output" {
+    let pair = pair_of("different widths and heights")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("different widths and heights")
+    assert digest(now.overlay.data) == golden_digest("different widths and heights")
+}
+
+test "transparent pixels: same result as the first version" {
+    let pair = pair_of("transparent pixels")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "transparent pixels: matches the recorded output" {
+    let pair = pair_of("transparent pixels")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("transparent pixels")
+    assert digest(now.overlay.data) == golden_digest("transparent pixels")
+}
+
+test "transparent against opaque: same result as the first version" {
+    let pair = pair_of("transparent against opaque")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "transparent against opaque: matches the recorded output" {
+    let pair = pair_of("transparent against opaque")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("transparent against opaque")
+    assert digest(now.overlay.data) == golden_digest("transparent against opaque")
+}
+
+test "difference of exactly the tolerance: same result as the first version" {
+    let pair = pair_of("difference of exactly the tolerance")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "difference of exactly the tolerance: matches the recorded output" {
+    let pair = pair_of("difference of exactly the tolerance")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("difference of exactly the tolerance")
+    assert digest(now.overlay.data) == golden_digest("difference of exactly the tolerance")
+}
+
+test "difference over the tolerance: same result as the first version" {
+    let pair = pair_of("difference over the tolerance")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "difference over the tolerance: matches the recorded output" {
+    let pair = pair_of("difference over the tolerance")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("difference over the tolerance")
+    assert digest(now.overlay.data) == golden_digest("difference over the tolerance")
+}
+
+test "fully different: same result as the first version" {
+    let pair = pair_of("fully different")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "fully different: matches the recorded output" {
+    let pair = pair_of("fully different")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("fully different")
+    assert digest(now.overlay.data) == golden_digest("fully different")
+}
+
+test "empty against page: same result as the first version" {
+    let pair = pair_of("empty against page")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "empty against page: matches the recorded output" {
+    let pair = pair_of("empty against page")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("empty against page")
+    assert digest(now.overlay.data) == golden_digest("empty against page")
+}
+
+test "tall page 1440x8000: same result as the first version" {
+    let pair = pair_of("tall page 1440x8000")
+    let old = reference(pair.before, pair.after)
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == old.changed
+    assert now.share == old.share
+    assert now.overlay.width == old.overlay.width && now.overlay.height == old.overlay.height
+    assert now.overlay.data == old.overlay.data
+}
+
+test "tall page 1440x8000: matches the recorded output" {
+    let pair = pair_of("tall page 1440x8000")
+    let now = diff_pixels(pair.before, pair.after)
+    assert now.changed == golden_changed("tall page 1440x8000")
+    assert digest(now.overlay.data) == golden_digest("tall page 1440x8000")
+}
+
+priv fn shifted_bytes(picture: Raster) -> Raster {
+    let data: Vec<u8> = Vec.filled(picture.data.len() + 1, 0u8)
+    for at in 0..picture.data.len() {
+        data[at + 1] = picture.data[at]
+    }
+    Raster { width: picture.width, height: picture.height, data, offset: 1 }
+}
+
+test "reads pictures whose bytes do not start on a pixel boundary" {
+    let pair = pair_of("small text change")
+    let before = shifted_bytes(pair.before)
+    let after = shifted_bytes(pair.after)
+    let now = diff_pixels(before, after)
+    assert now.changed == golden_changed("small text change")
+    assert digest(now.overlay.data) == golden_digest("small text change")
+}

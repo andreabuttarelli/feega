@@ -1,0 +1,93 @@
+namespace tab_scroll
+
+pub enum Edge {
+    Start
+    End
+}
+
+@derive(Eq)
+pub struct Extent {
+    pub scroll_left: f64
+    pub client_width: f64
+    pub scroll_width: f64
+}
+
+@derive(Eq)
+pub struct Span {
+    pub left: f64
+    pub right: f64
+}
+
+@derive(Eq)
+pub struct Edges {
+    pub start: bool
+    pub end: bool
+}
+
+priv const ROUNDING_PX: f64 = 1.0
+priv const DRAG_PX: f64 = 5.0
+
+pub fn edges_of(extent: Extent) -> Edges {
+    Edges {
+        start: extent.scroll_left > ROUNDING_PX
+        end: extent.scroll_left + extent.client_width < extent.scroll_width - ROUNDING_PX
+    }
+}
+
+pub fn step_to(tabs: Vec<Span>, scroll_left: f64, client_width: f64, edge: Edge) -> f64 {
+    match edge {
+        .End => {
+            for tab in tabs {
+                if tab.right > scroll_left + client_width + ROUNDING_PX {
+                    return tab.right - client_width
+                }
+            }
+            scroll_left
+        }
+        .Start => {
+            let found = scroll_left
+            let searching = true
+            for i in 0..tabs.len() {
+                if searching && tabs[tabs.len() - 1 - i].left < scroll_left - ROUNDING_PX {
+                    found = tabs[tabs.len() - 1 - i].left
+                    searching = false
+                }
+            }
+            found
+        }
+    }
+}
+
+pub fn dragged(from: f64, to: f64) -> bool {
+    (to - from).abs() > DRAG_PX
+}
+
+@derive(Eq)
+pub struct Strip {
+    pub left: f64
+    pub right: f64
+    pub scroll_left: f64
+}
+
+pub fn reveal_tab(mut strip: Strip, tab: Span) {
+    let view = Span { left: strip.left, right: strip.right }
+    strip.scroll_left += std.num.min(0.0, tab.left - view.left) + std.num.max(0.0, tab.right - view.right)
+}
+
+test "scrolls the strip to a tab past its end" {
+    let strip = Strip { left: 100.0, right: 300.0, scroll_left: 0.0 }
+    reveal_tab(mut strip, Span { left: 280.0, right: 360.0 })
+    assert strip.scroll_left == 60.0
+}
+
+test "scrolls the strip back to a tab before its start" {
+    let strip = Strip { left: 100.0, right: 300.0, scroll_left: 90.0 }
+    reveal_tab(mut strip, Span { left: 70.0, right: 150.0 })
+    assert strip.scroll_left == 60.0
+}
+
+test "leaves a visible tab where it is" {
+    let strip = Strip { left: 100.0, right: 300.0, scroll_left: 40.0 }
+    reveal_tab(mut strip, Span { left: 120.0, right: 200.0 })
+    assert strip.scroll_left == 40.0
+}

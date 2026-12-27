@@ -1,0 +1,209 @@
+namespace design_colour
+
+priv const MAX_HOPS: u64 = 16
+
+priv struct Reference {
+    pub name: str
+    pub fallback: Option<str>
+}
+
+pub fn resolve_colour(value: str, table: Map<str, str>) -> Option<str> {
+    let current = trim_js(value)
+    let hop = 0
+    while hop < MAX_HOPS {
+        let reference = parse_reference(current)
+        if reference is .None {
+            return .Some(current)
+        }
+        let ref = reference.unwrap_or(Reference { name: "", fallback: .None })
+        let chosen = match table.lookup(ref.name) {
+            .Some(found) => found
+            .None => match ref.fallback {
+                .Some(back) => back
+                .None => ""
+            }
+        }
+        current = trim_js(chosen)
+        if current.is_empty() {
+            return .None
+        }
+        hop += 1
+    }
+    .None
+}
+
+priv fn is_js_space(c: u32) -> bool {
+    if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u{0b}' || c == '\u{0c}' {
+        return true
+    }
+    if c == 0x00a0 || c == 0x1680 || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff {
+        return true
+    }
+    c >= 0x2000 && c <= 0x200a
+}
+
+priv fn is_line_terminator(c: u32) -> bool {
+    c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029
+}
+
+priv fn trim_js(s: str) -> str {
+    let first = first_nonspace(s)
+    if first == s.len() {
+        return ""
+    }
+    let end = last_end_nonspace(s)
+    s[first..end].clone()
+}
+
+priv fn first_nonspace(s: str) -> u64 {
+    let at = 0
+    while at < s.len() {
+        let decoded = std.text.decode_char(s, at)
+        if !is_js_space(decoded.c) {
+            return at
+        }
+        at += decoded.len
+    }
+    at
+}
+
+priv fn last_end_nonspace(s: str) -> u64 {
+    let at = 0
+    let last = 0
+    while at < s.len() {
+        let decoded = std.text.decode_char(s, at)
+        if !is_js_space(decoded.c) {
+            last = at + decoded.len
+        }
+        at += decoded.len
+    }
+    last
+}
+
+priv fn skip_space(s: str, from: u64) -> u64 {
+    let at = from
+    while at < s.len() {
+        let decoded = std.text.decode_char(s, at)
+        if !is_js_space(decoded.c) {
+            return at
+        }
+        at += decoded.len
+    }
+    at
+}
+
+priv fn lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' {
+        b + 32
+    } else {
+        b
+    }
+}
+
+priv fn is_name_byte(b: u8) -> bool {
+    b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-'
+}
+
+priv fn fallback_valid(rest: str) -> bool {
+    if rest.len() == 0 {
+        return false
+    }
+    let first = first_nonspace(rest)
+    if first == rest.len() {
+        let last_start = last_char_start(rest)
+        let decoded = std.text.decode_char(rest, last_start)
+        return !is_line_terminator(decoded.c)
+    }
+    let at = first
+    while at < rest.len() {
+        let decoded = std.text.decode_char(rest, at)
+        if is_line_terminator(decoded.c) {
+            return false
+        }
+        at += decoded.len
+    }
+    true
+}
+
+priv fn last_char_start(s: str) -> u64 {
+    let at = 0
+    let start = 0
+    while at < s.len() {
+        start = at
+        let decoded = std.text.decode_char(s, at)
+        at += decoded.len
+    }
+    start
+}
+
+priv fn parse_reference(s: str) -> Option<Reference> {
+    if s.len() < 5 {
+        return .None
+    }
+    if lower(s.byte(0)) != 'v' || lower(s.byte(1)) != 'a' || lower(s.byte(2)) != 'r' || s.byte(3) != '(' {
+        return .None
+    }
+    if s.byte(s.len() - 1) != ')' {
+        return .None
+    }
+    let at = skip_space(s, 4)
+    if at + 2 > s.len() || s.byte(at) != '-' || s.byte(at + 1) != '-' {
+        return .None
+    }
+    let name_start = at
+    at += 2
+    let name_len = at
+    while at < s.len() && is_name_byte(s.byte(at)) {
+        at += 1
+    }
+    if at == name_len {
+        return .None
+    }
+    let name = s[name_start..at].clone()
+    at = skip_space(s, at)
+    if at == s.len() - 1 {
+        return .Some(Reference { name, fallback: .None })
+    }
+    if at >= s.len() - 1 || s.byte(at) != ',' {
+        return .None
+    }
+    let rest = s[(at + 1)..(s.len() - 1)].clone()
+    if !fallback_valid(rest) {
+        return .None
+    }
+    .Some(Reference { name, fallback: .Some(rest) })
+}
+
+priv fn table_fixture() -> Map<str, str> {
+    let table: Map<str, str> = Map.new()
+    table.insert("--muted-foreground", "oklch(0.552 0.016 285.938)")
+    table.insert("--text-muted", "var(--muted-foreground)")
+    table.insert("--alias", "var(--text-muted)")
+    table.insert("--loop-a", "var(--loop-b)")
+    table.insert("--loop-b", "var(--loop-a)")
+    table
+}
+
+test "returns a plain colour as it is" {
+    assert design_colour.resolve_colour("#ff6a1a", table_fixture()) == .Some("#ff6a1a")
+}
+
+test "paints oklch as it is" {
+    assert design_colour.resolve_colour("oklch(0.552 0.016 285.938)", table_fixture()) == .Some("oklch(0.552 0.016 285.938)")
+}
+
+test "follows a chain of references to the final colour" {
+    assert design_colour.resolve_colour("var(--alias)", table_fixture()) == .Some("oklch(0.552 0.016 285.938)")
+}
+
+test "uses the fallback of a missing reference" {
+    assert design_colour.resolve_colour("var(--nope, #fff)", table_fixture()) == .Some("#fff")
+}
+
+test "gives up on a missing reference" {
+    assert design_colour.resolve_colour("var(--nope)", table_fixture()) == .None
+}
+
+test "gives up on a reference loop" {
+    assert design_colour.resolve_colour("var(--loop-a)", table_fixture()) == .None
+}
