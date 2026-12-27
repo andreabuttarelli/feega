@@ -38,6 +38,7 @@ import { fromBoardItem } from './item-edit';
 import { boardsOf, pagesFacts, rootPageOf } from './figma-facts';
 
 const BOARD_SETTLE_MS = 1200;
+const HOME_PROBE_GRACE_MS = 300;
 import { WRITING_OPS } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
@@ -87,7 +88,7 @@ import { AppPresence } from '../app-presence';
 import { appArrival } from './app-arrival';
 import { folderServer } from './folder-server';
 import { bringBoards, isPlainFolder } from './plain-folder';
-import { startRouteOf, statusOf } from './start-route';
+import { startRouteOf, statusOf, type StartRoute } from './start-route';
 import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, servesFiles, startDev, type Refused, type Running } from './dev-server';
 import { treesHost } from './parallel/trees-host';
 import { gitRefs } from './git-refs/git-refs';
@@ -2514,18 +2515,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const prefs = platform.stored<Prefs>(Stored.Prefs) ?? null;
     await externalsNow.sync(prefs?.flowsView?.externals ?? []);
     const origin = shown.url;
-    const start = await startRouteOf(route ?? '/', routesNow, (path) => statusOf(origin, path));
+    const asked = route ?? '/';
+    const probing = startRouteOf(asked, routesNow, (path) => statusOf(origin, path));
+    const early = await Promise.race([probing, new Promise<null>((resolve) => setTimeout(() => resolve(null), HOME_PROBE_GRACE_MS))]);
     if (running !== shown) {
       return;
     }
 
-    route = start.route;
-    await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: projectShown(), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    const showAt = async (start: StartRoute) => {
+      route = start.route;
+      await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: projectShown(), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+    };
+    await showAt(early ?? { route: asked, moved: false });
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
     const at = root;
     void routesNow().then((routes) => (root === at ? runtime.run(routes) : undefined)).catch(() => undefined);
+    early === null && void probing.then((late) => (running === shown && route === asked && late.moved ? showAt(late) : undefined));
   }
 
   function rebind(history: History) {

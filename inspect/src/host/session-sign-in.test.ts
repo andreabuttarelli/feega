@@ -63,7 +63,9 @@ async function setup(preset: Record<string, unknown> = {}, secrets = new Map<str
     onboarding: memoryOnboardingStore(),
     support: memorySupportStore()
   } as unknown as Platform;
-  const session = inspectSession(platform, mkdtempSync(join(tmpdir(), 'feega-signin-')));
+  const root = mkdtempSync(join(tmpdir(), 'feega-signin-'));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }));
+  const session = inspectSession(platform, root);
   await session.start();
   const signIns = () => views.filter((m): m is Extract<ViewMessage, { kind: ToView.BrowserSignIn }> => m.kind === ToView.BrowserSignIn).map((m) => m.sign as SignInView);
 

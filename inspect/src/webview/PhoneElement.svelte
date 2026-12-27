@@ -15,7 +15,7 @@
   import Space from '@lucide/svelte/icons/space';
   import TypeIcon from '@lucide/svelte/icons/type';
   import X from '@lucide/svelte/icons/x';
-  import { tick, untrack, type Component, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Component, type Snippet } from 'svelte';
   import { StructureOp } from '@feega/live-edit/structure';
   import type { FontChoice, Palette, Pick } from '../messages';
   import FontPicker from './FontPicker.svelte';
@@ -66,6 +66,12 @@
   };
 
   let lowered = $state(false);
+  let framed = $state(false);
+
+  onMount(() => {
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => (framed = true)));
+    return () => cancelAnimationFrame(frame);
+  });
   let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift, asking = null, onfont, onstructure, place = Place.Sheet, scope = null, scales = null, focusTick = 0, above, bar }: Props = $props();
 
   const column = $derived(place === Place.Column);
@@ -338,7 +344,7 @@
       {/if}
 
       {#if column && bar}
-        <div class="panel" data-testid="controls-panel" use:trackBeside>{@render bar()}</div>
+        <div class="panel" data-testid="controls-panel" use:trackBeside>{#if framed}{@render bar()}{/if}</div>
       {:else if open === null}
         <div class="tiles" style:grid-template-columns={`repeat(${column ? COLUMN_TILES : Math.ceil(tiles.length / 2)}, minmax(0, 1fr))`} data-testid="phone-tiles">
           {#each tilesShown as tile (tile)}

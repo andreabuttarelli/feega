@@ -299,7 +299,7 @@
     grid-column: 2;
     grid-row: 1 / -1;
     width: 14px;
-    margin-left: -9px;
+    margin-left: -3px;
     border-radius: 7px;
     cursor: col-resize;
     touch-action: none;
@@ -318,9 +318,9 @@
     grid-row: 2;
     min-width: 0;
     min-height: 0;
-    margin: 0 12px 12px;
+    margin: 0 var(--sh-gap) var(--sh-gap);
     overflow: hidden;
-    border-radius: 22px;
+    border-radius: var(--sh-r-pane);
     background: var(--cl-stage);
   }
 

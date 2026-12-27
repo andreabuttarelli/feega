@@ -14,6 +14,8 @@ export const WATCHED = (path: string): boolean => SOURCE.test(path) && !IGNORED_
 
 export const DATA_WATCHED = (path: string): boolean => DATA.test(path) && !IGNORED_DIR.test(path.replace(/^\.feega\//, ''));
 
+export const IGNORED = (path: string): boolean => IGNORED_DIR.test(path);
+
 export const relativeOf = (root: string, path: string): string => relative(root, path).split(sep).join('/');
 
 export const fsWatch: Watch = (root, changed) => {

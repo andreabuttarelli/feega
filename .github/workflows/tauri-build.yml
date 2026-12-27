@@ -7,6 +7,17 @@ on:
         description: Version to stamp (empty keeps desktop/package.json)
         type: string
         default: ''
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      runner:
+        type: string
+        default: macos-latest
+      release:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [arm64, x64]
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +49,7 @@ jobs:
         working-directory: desktop
         env:
           VERSION: ${{ inputs.version }}
-        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
       - name: Build the editor bundled in the app
         working-directory: npx
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
@@ -58,8 +69,10 @@ jobs:
         env:
           CERT: ${{ secrets.MAC_CSC_LINK }}
           CERT_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          RELEASE: ${{ inputs.release }}
         run: |
           if [ -z "$CERT" ]; then
+            [ "$RELEASE" != "true" ] || { echo "::error::A release needs the Developer ID certificate"; exit 1; }
             echo "::warning::No certificate: the build is ad hoc signed"
             exit 0
           fi
@@ -83,7 +96,13 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          RELEASE: ${{ inputs.release }}
         run: |
+          if [ "$RELEASE" = "true" ]; then
+            for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD UPDATER_PUBKEY; do
+              [ -n "${!name}" ] || { echo "::error::A release needs $name"; exit 1; }
+            done
+          fi
           [ -n "$APPLE_TEAM_ID" ] || unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
           extra=""
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
@@ -102,6 +121,7 @@ jobs:
           if-no-files-found: error
 
   build-windows:
+    if: ${{ !inputs.release }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -119,7 +139,7 @@ jobs:
         working-directory: desktop
         env:
           VERSION: ${{ inputs.version }}
-        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
       - name: Build the editor bundled in the app
         working-directory: npx
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
@@ -153,6 +173,7 @@ jobs:
           if-no-files-found: error
 
   build-linux:
+    if: ${{ !inputs.release }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -172,7 +193,7 @@ jobs:
         working-directory: desktop
         env:
           VERSION: ${{ inputs.version }}
-        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
       - name: Build the editor bundled in the app
         working-directory: npx
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
@@ -208,6 +229,7 @@ jobs:
           if-no-files-found: error
 
   manifests:
+    if: ${{ !inputs.release }}
     needs: [build, build-windows, build-linux]
     runs-on: ubuntu-24.04
     steps:
@@ -222,7 +244,7 @@ jobs:
         working-directory: desktop
         env:
           VERSION: ${{ inputs.version }}
-        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
       - name: Manifests, not published anywhere
         run: |
           curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-latest/latest-mac.json"

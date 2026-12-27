@@ -1,5 +1,6 @@
 <script lang="ts">
   import Deferred from './real/Deferred.svelte';
+  import WindowLights from './real/WindowLights.svelte';
 
   const WINDOW_WIDTH = 1100;
   const WINDOW_HEIGHT = 660;
@@ -20,10 +21,7 @@
 
   <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight} style:--scale={fitScale}>
     <div class="window">
-      <div class="titlebar" aria-hidden="true">
-        <i class="r"></i><i class="y"></i><i class="g"></i>
-        <span class="win-title">feega / data views</span>
-      </div>
+      <WindowLights />
 
       <div class="content">
         <Deferred load={() => import('./real/ViewsApp.svelte')} />
@@ -85,42 +83,14 @@
     position: absolute;
     inset: 28px auto auto 28px;
     display: grid;
-    grid-template-rows: 26px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     width: 1100px;
     height: 660px;
     overflow: hidden;
     transform: scale(var(--scale));
     transform-origin: top left;
     border-radius: 10px 0 0 0;
-    background: var(--ui-panel);
-  }
-
-  .titlebar {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 11px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: var(--ui-menu);
-  }
-
-  .titlebar i {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-  }
-
-  .r { background: #ff5f57; }
-
-  .y { background: #febc2e; }
-
-  .g { background: #28c840; }
-
-  .win-title {
-    margin-left: 8px;
-    font-size: 9.5px;
-    color: rgba(255, 255, 255, 0.42);
+    background: var(--sh-bg, #080808);
   }
 
   @media (max-width: 719px) {

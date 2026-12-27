@@ -27,7 +27,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    padding-left: 6px;
+    padding-left: var(--avatar-over, 6px);
   }
 
   .avatar {
@@ -36,7 +36,7 @@
     place-items: center;
     width: var(--topbar-control-h);
     height: var(--topbar-control-h);
-    margin-left: -6px;
+    margin-left: calc(-1 * var(--avatar-over, 6px));
     padding: 0;
     border: 0;
     box-shadow: 0 0 0 2px var(--ui-panel);
@@ -44,7 +44,7 @@
     background: var(--peer, var(--ui-input));
     color: #fff;
     font: inherit;
-    font-size: 10px;
+    font-size: var(--avatar-text, 10px);
     font-weight: 600;
     cursor: default;
   }
