@@ -2,7 +2,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { BarOp, type BarDo, type BarItem, type BarRow } from '../agents/top-bar';
-  import { BarOpen as Open, spilled } from './bar-fit';
+  import { BarOpen as Open, spilled, underItem } from './bar-fit';
   import MenuRows from './MenuRows.svelte';
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { holdOpen } from './open-panels';
@@ -12,7 +12,6 @@
   let { onrun, onnow }: { onrun: (does: BarDo) => void; onnow: (does: BarDo) => boolean | null } = $props();
 
   const MENU_EDGE = 12;
-  const MENU_GAP = 8;
 
   let row = $state<HTMLElement | null>(null);
   let menuEl = $state<HTMLElement | null>(null);
@@ -60,9 +59,8 @@
       close();
       return;
     }
-    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     page = null;
-    open = { what, id, x: box.left, y: box.bottom + MENU_GAP };
+    open = { what, id, ...underItem(event.currentTarget as HTMLElement) };
   }
 
   const press = (event: MouseEvent, item: BarItem) => (item.menu ? toggle(event, Open.Menu, item.id) : (close(), onrun(item)));
@@ -70,7 +68,7 @@
   function edit(event: MouseEvent, id: string) {
     event.preventDefault();
     page = null;
-    open = { what: Open.Edit, id, x: event.clientX, y: event.clientY };
+    open = { what: Open.Edit, id, ...underItem(event.currentTarget as HTMLElement) };
   }
 
   function menuRow(one: Exclude<BarRow, { separator: true }>, at: number): MenuRow {

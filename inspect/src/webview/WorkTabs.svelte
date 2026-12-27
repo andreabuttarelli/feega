@@ -12,9 +12,12 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { iconOfOwnTab, ownTabs } from './own-tabs.svelte';
   import { iconOfName } from './view-icons';
+  import { fittedTabs, underItem } from './bar-fit';
   import BarItems from './BarItems.svelte';
   import GroupIcon from './GroupIcon.svelte';
+  import { RowKind } from './menu-rows';
   import TabActions from './TabActions.svelte';
+  import TabRest from './TabRest.svelte';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
   import { TABS } from './chat-registry.svelte';
@@ -77,6 +80,57 @@
     { drop: Drop.Right, id: 'ctx-split', label: 'split right' },
     { drop: Drop.Below, id: 'ctx-split-below', label: 'split below' }
   ];
+
+  const BAR_GAP = 4;
+  const BAR_REST = 36;
+  const fullWidths = new Map<string, number>();
+  const widthKey = (tab: BarTab) => `${tab.id}|${tab.title}`;
+
+  let bar = $state<HTMLElement | null>(null);
+  let small = $state.raw<string[]>([]);
+  let rest = $state.raw<string[]>([]);
+
+  function takenBy(one: HTMLElement): number {
+    if (one.matches('[data-testid=bar-items]')) {
+      return BAR_REST;
+    }
+    const grows = one.matches('[data-testid=tab-actions]');
+    const parts = grows ? ([...one.children] as HTMLElement[]) : [one];
+
+    return parts.reduce((sum, part) => sum + part.offsetWidth + BAR_GAP, grows ? BAR_GAP * 3 : 0);
+  }
+
+  function fitTabs() {
+    if (!bar || !strip || bar.clientWidth === 0) {
+      return;
+    }
+    for (const one of strip.querySelectorAll<HTMLElement>('[data-key]:not(.small)')) {
+      fullWidths.set(one.dataset.key!, Math.max(fullWidths.get(one.dataset.key!) ?? 0, one.offsetWidth));
+    }
+    const others = ([...bar.children] as HTMLElement[]).filter((one) => one !== strip && !one.matches('.fmenu, .rest'));
+    const alone = strip.querySelector<HTMLElement>('[data-testid=tab-focus]');
+    const room = bar.clientWidth - BAR_GAP * 3 - [...others, ...(alone ? [alone] : [])].reduce((sum, one) => sum + takenBy(one), 0);
+    const next = fittedTabs(ordered(tabs).map((tab) => ({ id: tab.id, width: fullWidths.get(widthKey(tab)) ?? 0 })), active, room);
+    next.small.join() !== small.join() && (small = next.small);
+    next.rest.join() !== rest.join() && (rest = next.rest);
+  }
+
+  $effect(() => {
+    void [tabs, active, focus, topBar.items, pieces];
+    fitTabs();
+  });
+
+  $effect(() => {
+    if (!bar) {
+      return;
+    }
+    const watch = new ResizeObserver(fitTabs);
+    watch.observe(bar);
+
+    return () => watch.disconnect();
+  });
+
+  const restRows = $derived(ordered(tabs).filter((tab) => rest.includes(tab.id)).map((tab) => ({ id: tab.id, label: tab.title, kind: RowKind.Action as const, icon: tab.views ? undefined : iconOf(tab), run: () => onselect(tab) })));
 
   const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present)));
 
@@ -260,7 +314,7 @@
   function contextOf(event: MouseEvent, id: string) {
     event.preventDefault();
     close();
-    context = { id, x: event.clientX, y: event.clientY };
+    context = { id, ...underItem(event.currentTarget as HTMLElement) };
   }
 </script>
 
@@ -275,14 +329,16 @@
   <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openKeys.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
 {/snippet}
 
-<div class="bar" role="presentation" data-testid="tab-bar" ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
+<div class="bar" role="presentation" data-testid="tab-bar" bind:this={bar} ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
-    {#each ordered(tabs) as tab (tab.id)}
+    {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
       {@const slug = tab.views ? null : lists(tab)}
       <div
         class="tab"
         class:on={shownNow(tab)}
         class:pinned={tab.pinned}
+        class:small={small.includes(tab.id)}
+        data-key={widthKey(tab)}
         role="tab"
         tabindex="0"
         aria-selected={shownNow(tab)}
@@ -322,6 +378,7 @@
       </div>
     {/if}
   </div>
+  {#if restRows.length > 0}<TabRest groups={[restRows]} />{/if}
   <div class="plus">
     <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>
     {#if menu}
@@ -514,6 +571,27 @@
     flex: none;
     min-width: 0;
     padding: 0 10px;
+  }
+
+  .tab.on {
+    flex-shrink: 1;
+  }
+
+  .tab.small {
+    width: 40px;
+    min-width: 0;
+    padding: 0 10px;
+  }
+
+  .tab.small .name,
+  .tab.small .arrow {
+    display: none;
+  }
+
+  .tab.small .fresh {
+    position: absolute;
+    top: 2px;
+    right: 4px;
   }
 
   .tab:hover {
