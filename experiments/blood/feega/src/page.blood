@@ -1,17 +1,168 @@
 namespace app
 
-@derive(Eq) pub enum PageAreaMsg { Idle }
+const PLAY_BAR: kit.Color = kit.rgb(0x0E0E0E)
+const PLAY_LINE: kit.Color = kit.rgb(0x2B2B2B)
+const PLAY_FG: kit.Color = kit.rgb(0x7C7C7C)
+const PLAY_DIM: kit.Color = kit.rgb(0x3D3D3D)
+const PLAY_TEXT: kit.Color = kit.rgb(0xCCCCCC)
+
+@derive(Eq) pub enum PageAreaMsg { Idle, Undo, Redo, Play, Back, Forward, Reload, Full, Browser }
+
+@derive(Eq, std.Json) priv struct PageAsk { kind: str }
+@derive(Eq, std.Json) priv struct PageHost { kind: str, op: str }
 
 @derive(Eq, std.Json) pub struct PageArea {
-    open: bool = false
+    can_undo: bool = false,
+    can_redo: bool = false,
+    hover: bool = false,
+    hover_slot: u64 = 0,
+    hover_x: f32 = 0.0,
+    hover_y: f32 = 0.0,
+    hover_w: f32 = 0.0,
+    hover_h: f32 = 0.0,
+    playing: bool = false,
+    can_back: bool = false,
+    can_forward: bool = false,
 }
 
+priv fn page_num(t: str) -> f32 { let x = kit.parse(t); if x.is_nan() { 0.0 } else { x.to_f32() } }
+
 fn PageArea.hear(mut a: PageArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "hover" {
+            if f.len() >= 6 && f[1] != "-1" {
+                a.hover = true
+                a.hover_slot = page_num(f[1]).to_u64()
+                a.hover_x = page_num(f[2])
+                a.hover_y = page_num(f[3])
+                a.hover_w = page_num(f[4])
+                a.hover_h = page_num(f[5])
+            } else {
+                a.hover = false
+            }
+        } else if f[0] == "history" && f.len() >= 3 {
+            a.can_undo = f[1] == "1"
+            a.can_redo = f[2] == "1"
+        } else if f[0] == "playhist" && f.len() >= 3 {
+            a.can_back = f[1] == "1"
+            a.can_forward = f[2] == "1"
+        } else if f[0] == "stop" {
+            a.playing = false
+            a.hover = false
+        }
+    }
 }
 
 fn PageArea.update(mut a: PageArea, move m: PageAreaMsg) -> str {
-    ""
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Undo => { if a.can_undo { out = std.json.encode(PageAsk { kind: "undo" }) } }
+        .Redo => { if a.can_redo { out = std.json.encode(PageAsk { kind: "redo" }) } }
+        .Play => {
+            a.playing = !a.playing
+            a.hover = false
+            if a.playing { a.can_back = false; a.can_forward = false }
+        }
+        .Back => { if a.playing && a.can_back { out = std.json.encode(PageHost { kind: "__page", op: "back" }) } }
+        .Forward => { if a.playing && a.can_forward { out = std.json.encode(PageHost { kind: "__page", op: "forward" }) } }
+        .Reload => { if a.playing { out = std.json.encode(PageHost { kind: "__page", op: "reload" }) } }
+        .Full => { if a.playing { out = std.json.encode(PageHost { kind: "__page", op: "full" }) } }
+        .Browser => { if a.playing { out = std.json.encode(PageHost { kind: "__page", op: "browser" }) } }
+    }
+    out
+}
+
+priv fn page_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+priv fn page_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, page_ink(c))
+}
+
+priv fn page_arrow(mut v: ui.View<Msg>, key: str, left: bool, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: 15.0, h: 15.0 }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.5, ink: page_ink(c) }
+        if left {
+            cv.line(ui.canvas.Pt { x: 9.0, y: 3.0 }, ui.canvas.Pt { x: 4.5, y: 7.5 }, st)
+            cv.line(ui.canvas.Pt { x: 4.5, y: 7.5 }, ui.canvas.Pt { x: 9.0, y: 12.0 }, st)
+            cv.line(ui.canvas.Pt { x: 4.8, y: 7.5 }, ui.canvas.Pt { x: 12.0, y: 7.5 }, st)
+        } else {
+            cv.line(ui.canvas.Pt { x: 6.0, y: 3.0 }, ui.canvas.Pt { x: 10.5, y: 7.5 }, st)
+            cv.line(ui.canvas.Pt { x: 10.5, y: 7.5 }, ui.canvas.Pt { x: 6.0, y: 12.0 }, st)
+            cv.line(ui.canvas.Pt { x: 3.0, y: 7.5 }, ui.canvas.Pt { x: 10.2, y: 7.5 }, st)
+        }
+    }
+}
+
+priv fn page_full_icon(mut v: ui.View<Msg>, key: str, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: 14.0, h: 14.0 }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.4, ink: page_ink(c) }
+        cv.line(ui.canvas.Pt { x: 2.0, y: 5.5 }, ui.canvas.Pt { x: 2.0, y: 2.0 }, st)
+        cv.line(ui.canvas.Pt { x: 2.0, y: 2.0 }, ui.canvas.Pt { x: 5.5, y: 2.0 }, st)
+        cv.line(ui.canvas.Pt { x: 8.5, y: 2.0 }, ui.canvas.Pt { x: 12.0, y: 2.0 }, st)
+        cv.line(ui.canvas.Pt { x: 12.0, y: 2.0 }, ui.canvas.Pt { x: 12.0, y: 5.5 }, st)
+        cv.line(ui.canvas.Pt { x: 12.0, y: 8.5 }, ui.canvas.Pt { x: 12.0, y: 12.0 }, st)
+        cv.line(ui.canvas.Pt { x: 12.0, y: 12.0 }, ui.canvas.Pt { x: 8.5, y: 12.0 }, st)
+        cv.line(ui.canvas.Pt { x: 5.5, y: 12.0 }, ui.canvas.Pt { x: 2.0, y: 12.0 }, st)
+        cv.line(ui.canvas.Pt { x: 2.0, y: 12.0 }, ui.canvas.Pt { x: 2.0, y: 8.5 }, st)
+    }
+}
+
+priv fn page_btn(mut v: ui.View<Msg>, key: str, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        page_icon(mut v, "i", .RefreshCw, 14.0, c)
+    }
+}
+
+priv fn page_arrow_btn(mut v: ui.View<Msg>, key: str, left: bool, on: bool, move msg: Msg) {
+    let c = if on { PLAY_FG } else { PLAY_DIM }
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: if on { HOVER_BG } else { kit.NONE } }, true, move msg) { mut v =>
+        page_arrow(mut v, "i", left, c)
+    }
+}
+
+priv fn page_text_btn(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg, body: |mut ui.View<Msg>| -> ()) {
+    kit.tap(mut v, key, kit.Style { w: .Hug, h: .Px(32.0), radius: 16.0, pl: 12.0, pr: 12.0, gap: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        body(mut v)
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: PLAY_TEXT })
+    }
+}
+
+priv fn page_bar(a: PageArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "playbar", kit.Style { w: .Fill, h: .Px(41.0), bg: PLAY_BAR }) { mut v =>
+        kit.row(mut v, "row", kit.Style { w: .Fill, h: .Px(40.0), align: .Center, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+            page_arrow_btn(mut v, "back", true, a.can_back, if a.can_back { .PageArea(.Back) } else { .Nothing })
+            page_arrow_btn(mut v, "fwd", false, a.can_forward, if a.can_forward { .PageArea(.Forward) } else { .Nothing })
+            page_btn(mut v, "reload", PLAY_FG, .PageArea(.Reload))
+            kit.grow(mut v, "g")
+            kit.tap(mut v, "dev", kit.Style { w: .Px(24.0), h: .Px(28.0), align: .Center, justify: .Center }, true, .Nothing) { mut v =>
+                kit.row(mut v, "pill", kit.Style { w: .Px(24.0), h: .Px(14.0), radius: 4.0, bg: INPUT, align: .Center, justify: .Center }) { mut v =>
+                    page_icon(mut v, "i", .Monitor, 11.0, PLAY_FG)
+                }
+            }
+            kit.tap(mut v, "browser", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .PageArea(.Browser)) { mut v =>
+                page_icon(mut v, "i", .ExternalLink, 14.0, PLAY_FG)
+            }
+            page_text_btn(mut v, "full", "Full screen", .PageArea(.Full)) { mut v => page_full_icon(mut v, "i", PLAY_TEXT) }
+            page_text_btn(mut v, "stop", "Stop", .PageArea(.Play)) { mut v => page_icon(mut v, "i", .X, 14.0, PLAY_TEXT) }
+        }
+        kit.col(mut v, "line", kit.Style { w: .Fill, h: .Px(1.0), bg: PLAY_LINE }) { _v => }
+    }
 }
 
 pub fn page_pane(s: State, mut v: ui.View<Msg>) {
+    if !s.page_area.playing { return }
+    let clip = v.style(ui.Style { bg: .Some(page_ink(STAGE)), clip_children: true, radius: 22.0 })
+    v.stack("playview", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
+        v.col("playflow", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            page_bar(s.page_area, mut v)
+            v.stack("playbody", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.surface("play", 250u32, ui.Sizing.Fill, ui.Sizing.Fill)
+            }
+        }
+    }
 }

@@ -1,32 +1,40 @@
-// Page host: puts one live page in each device and carries text between the pages and the Blood app.
 const W = { 0: 1440, 1: 393, 2: 820, 3: 1920 }
+const PLAY_SLOT = 250
 const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
 const dots = document.createElement('div'); box.append(dots)
 const all = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
-const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s).replace(/[\t\n]+/g, ' ').trim()
+const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const B = () => globalThis.blood
 const engine = () => globalThis.feegaEngine ?? { linked: false, url: '', route: '/' }
+const inspections = new Map()
+let inspectSeq = 0
+let hoverWant = null, hoverRaf = 0, hoverBusy = false, hoverSlot = -1, hoverShown = false
+const play = { active: false, entry: null, paths: [], index: 0, current: '', full: false, last: null, close: null }
 function pageSrc() {
   const e = engine()
   if (!e.linked || !e.url) return ''
   try { return new URL(route || e.route || '/', e.url).href } catch { return '' }
 }
-// WebKit sends wheel into a cross-origin frame whatever its pointer-events, so a layer covers it and hands events to the canvas.
-function shield() {
+function shield(slot) {
   const d = document.createElement('div')
+  d.className = 'shield'
+  d.dataset.slot = String(slot)
   d.style.cssText = 'position:absolute;inset:0;pointer-events:auto;touch-action:none'
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel']) {
     d.addEventListener(type, e => { e.preventDefault(); document.getElementById('surface').dispatchEvent(new e.constructor(type, e)) }, { passive: false })
   }
+  d.addEventListener('pointermove', e => aimHover(slot, e))
+  d.addEventListener('pointerleave', clearHover)
   return d
 }
 function sync() {
   const e = engine()
   if (e.route && e.route !== lastApp) { lastApp = e.route; route = e.route }
   const src = pageSrc()
-  for (const [, one] of all) {
+  for (const [k, one] of all) {
+    if (k === PLAY_SLOT) continue
     one.note.style.display = src ? 'none' : 'flex'
     one.f.style.display = src ? 'block' : 'none'
     if (src) { if (one.f.getAttribute('src') !== src) one.f.src = src } else if (one.f.hasAttribute('src')) one.f.removeAttribute('src')
@@ -35,6 +43,7 @@ function sync() {
 addEventListener('feega-engine', sync)
 function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) } }
 function say(t) { const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake() }
+function sayPage(rows) { say(['page', ...rows].join('\n')) }
 function ask() { return buffer(65536, p => { const n = B().e.host_ask(B().handle, p, 65536) >>> 0; return dec.decode(new Uint8Array(B().e.memory.buffer, p, n)) }) }
 const doc = s => all.get(s)?.f.contentDocument
 const idOf = el => (el.dataset.bid ||= 'b' + ++ids)
@@ -53,13 +62,258 @@ function layers() {
   const out = ['layers'], walk = (el, n) => { if (/^(SCRIPT|STYLE)$/.test(el.tagName) || el.id === 'svelte-announcer') return; const kids = [...el.children]; if (!(el.tagName === 'DIV' && el.style.display === 'contents')) out.push([idOf(el), n, clean(name(el)), kids.length ? 1 : 0].join('\t')); kids.forEach(k => walk(k, n + (el.style.display === 'contents' ? 0 : 1))) }
   ;[...d.body.children].forEach(k => walk(k, 0)); say(out.join('\n'))
 }
-// The same edit goes to the matching element of every device.
 function twins(id) { const [slot, el] = find(id); if (!el) return []; const path = []; for (let p = el; p.parentElement; p = p.parentElement) path.unshift([...p.parentElement.children].indexOf(p)); return [...all.keys()].map(s => path.reduce((n, i) => n?.children[i], doc(s)?.documentElement)).filter(Boolean) }
+function slotOf(source) {
+  for (const [slot, one] of all) { if (one.f && one.f.contentWindow === source) return slot }
+  return null
+}
+function inspectAt(slot, x, y, done) {
+  const one = all.get(slot)
+  const win = one?.f?.contentWindow
+  if (!win || !one.f.getAttribute('src')) { done(null); return }
+  const id = ++inspectSeq
+  const timer = setTimeout(() => { if (inspections.delete(id)) done(null) }, 1500)
+  inspections.set(id, { slot, done, timer })
+  win.postMessage({ type: 'feega:inspect', id, x, y }, '*')
+}
+function pickRow(slot, result) {
+  const rect = result.rect ?? { x: 0, y: 0, width: 0, height: 0 }
+  const styles = result.styles ?? {}
+  const tag = (result.html ?? '').match(/^<([a-zA-Z][\w-]*)/)?.[1] ?? ''
+  const src = result.source ?? { file: '', line: 0, col: 0 }
+  const id = `${src.file}:${src.line}:${src.col}`
+  const self = clean(result.name || tag || 'element')
+  const chain = Array.isArray(result.ancestors) ? result.ancestors.map(a => clean(a?.name)).filter(n => n && n !== 'html' && n !== 'body') : []
+  const parts = [...chain, self]
+  const crumbs = ((result.ancestors?.length ?? 0) + 1 > 3 && parts.length > 0 ? `… › ${parts.slice(-3).join(' › ')}` : parts.join(' › '))
+  const side = key => clean(styles[key] ?? '0px')
+  const [pt, pr, pb, pl] = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'].map(side)
+  const pad = pt === pr && pr === pb && pb === pl ? pt : (pt === pb && pr === pl ? `${pt} ${pr}` : `${pt} ${pr} ${pb} ${pl}`)
+  const text = clean(result.rendered ?? result.text ?? '')
+  const press = /^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/i.test(tag) ? 1 : 0
+  return ['pick', slot, id, self, rect.x, rect.y, rect.width, rect.height, text, crumbs, pad, clean(styles['font-size'] ?? ''), clean(styles['border-radius'] ?? ''), press].map(clean).join('\t')
+}
+function emitPick(slot, result) { if (result) say(pickRow(slot, result)) }
+function atStyle(slot, x, y) {
+  inspectAt(slot, x, y, result => emitPick(slot, result))
+}
+function aimHover(slot, event) {
+  if (play.active || event.pointerType === 'touch' || event.buttons !== 0) return
+  const one = all.get(slot)
+  if (!one) return
+  const rect = one.f.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return
+  const styleW = one.f.offsetWidth || W[slot] || W[0]
+  const x = (event.clientX - rect.left) * styleW / rect.width
+  const y = (event.clientY - rect.top) * styleW / rect.width
+  if (x < 0 || y < 0 || x > styleW || y > styleW * (rect.height / rect.width)) { clearHover(); return }
+  hoverWant = { slot, x, y }
+  if (!hoverRaf && !hoverBusy) hoverRaf = requestAnimationFrame(flushHover)
+}
+function clearHover() {
+  hoverWant = null
+  hoverSlot = -1
+  if (hoverShown) { hoverShown = false; sayPage(['hover']) }
+}
+function flushHover() {
+  hoverRaf = 0
+  if (hoverBusy || !hoverWant || play.active) return
+  const job = hoverWant
+  hoverWant = null
+  hoverBusy = true
+  hoverSlot = job.slot
+  inspectAt(job.slot, job.x, job.y, result => {
+    hoverBusy = false
+    if (play.active) { clearHover(); return }
+    if (hoverSlot !== job.slot) { if (hoverWant) hoverRaf = requestAnimationFrame(flushHover); return }
+    if (!result || !result.source || String(result.source.file).startsWith('(')) {
+      if (hoverShown) { hoverShown = false; sayPage(['hover']) }
+    } else {
+      const r = result.rect ?? { x: 0, y: 0, width: 0, height: 0 }
+      hoverShown = true
+      sayPage([['hover', job.slot, r.x, r.y, r.width, r.height].join('\t')])
+    }
+    if (hoverWant) hoverRaf = requestAnimationFrame(flushHover)
+  })
+}
+function playUrl(path) {
+  try { return new URL(path || '/', engine().url || location.origin).href } catch { return '' }
+}
+function playFrame() { return play.entry?.f ?? null }
+function emitHist() { sayPage([['playhist', play.index > 0 ? '1' : '0', play.index < play.paths.length - 1 ? '1' : '0'].join('\t')]) }
+function newPlayFrame() {
+  const f = document.createElement('iframe')
+  f.title = 'Live page'
+  f.tabIndex = -1
+  f.setAttribute('name', 'feega-play')
+  f.style.cssText = 'position:absolute;left:0;top:0;display:block;border:0;background:#fff;transform-origin:0 0;pointer-events:auto'
+  return f
+}
+function ensurePlay() {
+  if (play.entry) return play.entry
+  const w = document.createElement('div')
+  w.className = 'page play-page'
+  w.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;background:#fff;pointer-events:auto;visibility:hidden'
+  const f = newPlayFrame()
+  w.append(f)
+  box.append(w)
+  play.entry = { w, f, play: true }
+  all.set(PLAY_SLOT, play.entry)
+  return play.entry
+}
+function resetPlay() {
+  const e = ensurePlay()
+  const start = route || '/'
+  play.paths = [start]
+  play.index = 0
+  play.current = start
+  const url = pageSrc() || playUrl(start)
+  if (url) e.f.src = url
+  emitHist()
+}
+function trackPlay(path) {
+  const p = String(path || '/').replace(/^$/, '/')
+  if (play.paths.length === 0) { play.paths = [p]; play.index = 0; play.current = p; emitHist(); return }
+  if (play.current === p || play.paths[play.index] === p) { play.current = p; return }
+  play.paths = play.paths.slice(0, play.index + 1)
+  play.paths.push(p)
+  play.index = play.paths.length - 1
+  play.current = p
+  emitHist()
+}
+function applyPlayGeometry(one, surf) {
+  const [x, y, pw, ph] = surf.rect
+  const [cx, cy, cw, ch] = surf.clip
+  const l = Math.max(x, cx), t = Math.max(y, cy), r = Math.min(x + pw, cx + cw), b = Math.min(y + ph, cy + ch)
+  if (!surf.visible || r <= l || b <= t) { one.w.style.visibility = 'hidden'; return }
+  if (play.full) { applyPlayFull(); return }
+  const w = r - l, h = b - t
+  const device = W[0] || 1440
+  const z = pw / device
+  one.w.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;overflow:hidden;background:#fff;pointer-events:auto;transform:translate(${l}px,${t}px)`
+  one.f.style.position = 'absolute'
+  one.f.style.left = '0'
+  one.f.style.top = '0'
+  one.f.style.width = `${device}px`
+  one.f.style.height = `${h / z}px`
+  one.f.style.transform = `translate(${x - l}px,${y - t}px) scale(${z})`
+  one.f.style.transformOrigin = '0 0'
+  one.f.style.display = 'block'
+  one.f.style.border = '0'
+  one.f.style.background = '#fff'
+  one.f.style.pointerEvents = 'auto'
+}
+function applyPlayFull() {
+  const one = play.entry
+  if (!one) return
+  if (!play.full) {
+    if (play.close) { play.close.remove(); play.close = null }
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    if (play.last) applyPlayGeometry(one, play.last)
+    return
+  }
+  const device = W[0] || 1440
+  const scale = innerWidth / device
+  one.w.style.cssText = 'position:fixed;inset:0;z-index:120;overflow:hidden;background:#161616;pointer-events:auto'
+  one.f.style.position = 'absolute'
+  one.f.style.left = '0'
+  one.f.style.top = '0'
+  one.f.style.width = `${device}px`
+  one.f.style.height = `${innerHeight / scale}px`
+  one.f.style.transform = `translate(0px,0px) scale(${scale})`
+  one.f.style.transformOrigin = '0 0'
+  if (!play.close) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.setAttribute('aria-label', 'Exit full screen')
+    b.textContent = '×'
+    b.style.cssText = 'position:absolute;top:14px;right:14px;width:32px;height:32px;border:0;border-radius:16px;background:#1c1c1c;color:#f1efe9;font:18px system-ui;cursor:pointer;z-index:2;pointer-events:auto'
+    b.addEventListener('click', () => setPlayFull(false))
+    one.w.append(b)
+    play.close = b
+  }
+  one.w.requestFullscreen?.().catch(() => {})
+}
+function setPlayFull(on) {
+  play.full = on
+  applyPlayFull()
+}
+function playOp(op) {
+  if (op === 'browser') {
+    const one = ensurePlay()
+    if (one.f.src) globalThis.open?.(one.f.src, '_blank', 'noopener')
+    return
+  }
+  if (!play.active) return
+  if (op === 'back' && play.index > 0) {
+    play.index -= 1
+    play.current = play.paths[play.index]
+    loadPlay(play.current)
+    emitHist()
+    return
+  }
+  if (op === 'forward' && play.index < play.paths.length - 1) {
+    play.index += 1
+    play.current = play.paths[play.index]
+    loadPlay(play.current)
+    emitHist()
+    return
+  }
+  if (op === 'reload') {
+    const one = ensurePlay()
+    const url = playUrl(play.current || route || '/')
+    if (!url) return
+    const fresh = newPlayFrame()
+    one.f.replaceWith(fresh)
+    one.f = fresh
+    one.f.src = url
+    if (play.last) applyPlayGeometry(one, play.last)
+    return
+  }
+  if (op === 'full') setPlayFull(!play.full)
+}
+function loadPlay(path) {
+  const one = ensurePlay()
+  const url = playUrl(path)
+  if (url && one.f.src !== url) one.f.src = url
+  else if (url) { const fresh = newPlayFrame(); one.f.replaceWith(fresh); one.f = fresh; one.f.src = url }
+  if (play.last) applyPlayGeometry(one, play.last)
+}
+function updatePlay(surf) {
+  clearHover()
+  if (!play.active) {
+    play.active = true
+    play.full = false
+    ensurePlay()
+    resetPlay()
+  }
+  play.last = surf
+  dots.style.display = 'none'
+  const one = ensurePlay()
+  applyPlayGeometry(one, surf)
+  for (const [k, other] of all) { if (k !== PLAY_SLOT) other.w.style.visibility = 'hidden' }
+}
+function stopPlay() {
+  if (!play.active) return
+  play.active = false
+  play.full = false
+  if (play.close) { play.close.remove(); play.close = null }
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+  if (play.entry) play.entry.w.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;background:#fff;pointer-events:auto;visibility:hidden'
+  dots.style.display = ''
+  clearHover()
+  sayPage(['playhist\t0\t0'])
+}
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
   if (verb === 'page') { route = a; sync(); return }
-  if (verb === 'send') { globalThis.feegaSend?.(what.slice(5)); return }
-  if (verb === 'at') { const el = doc(+a)?.elementFromPoint(+b, +c); if (el) pick(+a, el); return }
+  if (verb === 'send') {
+    if (a && a.includes('"__page"')) {
+      try { const m = JSON.parse(a); if (m && m.kind === '__page') { playOp(m.op); return } } catch {}
+    }
+    globalThis.feegaSend?.(what.slice(5)); return
+  }
+  if (verb === 'at') { atStyle(+a, +b, +c); return }
   if (verb === 'select') { const [s, el] = find(a); if (el) pick(s, el); return }
   const els = twins(a), [slot, me] = find(a); if (!me) return
   if (verb === 'remove') { els.forEach(el => el.remove()); layers(); return }
@@ -73,6 +327,13 @@ function handle(what) {
 let stage = { l: 0, t: 0, w: innerWidth, h: innerHeight }
 function pump() { pending = false; const t = ask(), i = t.indexOf('|'); live = t.slice(0, i) === 'true'; box.classList.toggle('live', live); const j = t.indexOf('|', i + 1); if (j > 0) { const seq = t.slice(i + 1, j); if (seq !== last) { last = seq; handle(t.slice(j + 1)) } } }
 globalThis.placeSurfaces = list => {
+  const playing = list.find(s => s.slotId === PLAY_SLOT)
+  if (playing) {
+    updatePlay(playing)
+    if (!pending) { pending = true; queueMicrotask(pump) }
+    return
+  }
+  if (play.active) stopPlay()
   const seen = new Set()
   for (const s of list) {
     if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; stage = { l, t, w, h }; dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) ${x - l - z / 2}px ${y - t - z / 2}px/${z}px ${z}px;border-radius:24px`; continue }
@@ -84,17 +345,15 @@ globalThis.placeSurfaces = list => {
       note.textContent = 'engine not connected'
       note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'
       f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f) }
-      w.append(f, note, shield()); box.append(w); all.set(s.slotId, e = { w, f, note }); sync()
+      w.append(f, note, shield(s.slotId)); box.append(w); all.set(s.slotId, e = { w, f, note }); sync()
     }
     const [x, y, pw, ph] = s.rect, [cx, cy, cw, ch] = s.clip, l = Math.max(x, cx), t = Math.max(y, cy), r = Math.min(x + pw, cx + cw), b = Math.min(y + ph, cy + ch), z = pw / W[s.slotId]
     const show = s.visible && r > l && b > t; e.w.style.visibility = show ? '' : 'hidden'; if (!show) continue
-    // Moving with transforms keeps the page's own layout and raster.
     e.w.style.width = r - l + 'px'; e.w.style.height = b - t + 'px'; e.w.style.transform = `translate(${l}px,${t}px)`
     if (e.h !== ph / z) { e.f.style.width = W[s.slotId] + 'px'; e.f.style.height = ph / z + 'px'; e.h = ph / z }
     e.f.style.transform = `translate(${x - l}px,${y - t}px) scale(${z})`
   }
-  // A device outside the canvas keeps its page, hidden.
-  for (const [k, e] of all) if (!seen.has(k)) e.w.style.visibility = 'hidden'
+  for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) e.w.style.visibility = 'hidden' }
   if (!pending) { pending = true; queueMicrotask(pump) }
 }
 function overDock(x, y) {
@@ -141,6 +400,7 @@ function onKey(e) {
   e.preventDefault(); e.stopImmediatePropagation()
   if (editable(e.target)) return
   if (action === 'fit') { say('fit'); return }
+  if (play.active) return
   const x = stage.l + stage.w / 2, y = stage.t + stage.h / 2
   say(['zoom', action, x, y].join('\t'))
 }
@@ -200,6 +460,45 @@ function wireFrame(f) {
   doc.addEventListener('keydown', onKey, { capture: true })
   pinchOn(doc, e => { const [x, y] = topOf(f, e.clientX, e.clientY); return { x, y } })
 }
+addEventListener('message', event => {
+  const data = event.data
+  if (!data || typeof data !== 'object') return
+  if (data.type === 'feega:inspect:result') {
+    const job = inspections.get(data.id)
+    if (!job) return
+    inspections.delete(data.id)
+    clearTimeout(job.timer)
+    const result = data.result ?? null
+    job.done(result)
+    return
+  }
+  if (data.type === 'feega:source-map:ready') {
+    const slot = slotOf(event.source)
+    if (slot === null) return
+    if (slot === PLAY_SLOT) { trackPlay(data.path ?? '/'); return }
+    return
+  }
+  if (data.type === 'feega:location' && play.entry && event.source === play.entry.f.contentWindow) {
+    trackPlay(data.path ?? '/')
+    return
+  }
+  if (data.type === 'feega:key') {
+    if (data.key === 'Escape' && play.active) {
+      if (play.full) setPlayFull(false)
+      else sayPage(['stop'])
+      return
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: data.key, code: data.code, shiftKey: Boolean(data.shiftKey), metaKey: Boolean(data.metaKey), ctrlKey: Boolean(data.ctrlKey), bubbles: true, cancelable: true }))
+  }
+})
+addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !play.active) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  if (play.full) setPlayFull(false)
+  else sayPage(['stop'])
+}, { capture: true })
+document.addEventListener('fullscreenchange', () => { if (play.full && !document.fullscreenElement) setPlayFull(false) })
 addEventListener('wheel', onWheel, { passive: false, capture: true })
 addEventListener('gesturestart', gestureStart, { capture: true, passive: false })
 addEventListener('gesturechange', e => gestureChange(e, e.clientX ?? 0, e.clientY ?? 0), { capture: true, passive: false })
