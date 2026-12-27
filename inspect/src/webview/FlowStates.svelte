@@ -204,7 +204,7 @@
               <button type="button" class={`cell ${cell.kind}`} data-testid="states-cell" data-column={column.id} data-kind={cell.kind} aria-label={`${row.screen.route} ${column.label}: ${cell.kind.replace('-', ' ')}`} onclick={(e) => show(row.screen.route, column.id, e.currentTarget)}>
                 {#if cell.kind === Kind.Picture}
                   {@const url = pictureOf(cell.job?.key)}
-                  {#if url}<img src={url} alt="" loading="lazy" decoding="async" />{:else}<span class="wait">drawing…</span>{/if}
+                  {#if url}<img src={url} alt="" loading="lazy" decoding="async" />{:else if seen.includes(row.screen.route)}<span class="wait">drawing…</span>{/if}
                 {:else if cell.kind === Kind.Cannot}
                   <span>cannot be drawn<small>{REASONS[cell.why!]}</small></span>
                 {:else if cell.kind === Kind.Missing}
@@ -223,7 +223,7 @@
 
       <div class="lost" data-testid="states-not-found" use:inView={NOT_FOUND_ROUTE}>
         <div class="cell picture">
-          {#if pictureOf(notFound.key)}<img src={pictureOf(notFound.key)} alt="" loading="lazy" decoding="async" />{:else}<span class="wait">drawing…</span>{/if}
+          {#if pictureOf(notFound.key)}<img src={pictureOf(notFound.key)} alt="" loading="lazy" decoding="async" />{:else if seen.includes(NOT_FOUND_ROUTE)}<span class="wait">drawing…</span>{/if}
         </div>
         <span><b>Not found</b><small>{map.notFound ?? 'the default of your framework'}, one for the whole app</small></span>
       </div>
