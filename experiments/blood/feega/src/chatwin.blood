@@ -1,22 +1,542 @@
 namespace app
 
-@derive(Eq) pub enum ChatPlaceAreaMsg { Idle, Open, Close }
+const CHATWIN_DOCK_W: f32 = 360.0
+const CHATWIN_FLOAT_W: f32 = 360.0
+const CHATWIN_FLOAT_H: f32 = 480.0
+const CHATWIN_MIN_W: f32 = 280.0
+const CHATWIN_MIN_H: f32 = 240.0
+const CHATWIN_MARGIN: f32 = 16.0
+const CHATWIN_RAIL: f32 = 52.0
+const CHATWIN_SHRUNK_H: f32 = 64.0
+const CHATWIN_SHRUNK_BAR: f32 = 26.0
+const CHATWIN_STAGE_X: f32 = 60.0
+const CHATWIN_STAGE_Y: f32 = 44.0
+const CHATWIN_HEAD_H: f32 = 36.0
+const CHATWIN_BTN: f32 = 24.0
+const CHATWIN_BTN_TOP: f32 = 6.0
+const CHATWIN_BTN_RIGHT: f32 = 14.0
+const CHATWIN_LIFT: f32 = 6.0
+const CHATWIN_ROW_Y: f32 = 8.0
+
+@derive(Eq) pub enum ChatPlaceAreaMsg {
+    Idle,
+    Flip,
+    Float,
+    Dock,
+    Shrink,
+    HeadDown { x: f32, y: f32, from: str },
+    HeadMove { x: f32, y: f32 },
+    HeadUp,
+    HeadCancel,
+    ResizeStart { edge: str, x: f32, y: f32 },
+    ResizeMove { x: f32, y: f32 },
+    ResizeEnd,
+    ResizeCancel,
+}
 
 @derive(Eq, std.Json) pub struct ChatPlaceArea {
-    open: bool = false
+    side: str = "left",
+    floating: bool = false,
+    shrunk: bool = false,
+    fx: f32 = -1.0,
+    fy: f32 = -1.0,
+    fw: f32 = 360.0,
+    fh: f32 = 480.0,
+    vw: f32 = 1024.0,
+    vh: f32 = 720.0,
+    drag: str = "",
+    edge: str = "",
+    px: f32 = 0.0,
+    py: f32 = 0.0,
+    ox: f32 = 0.0,
+    oy: f32 = 0.0,
+    rx: f32 = 0.0,
+    ry: f32 = 0.0,
+    rw: f32 = 0.0,
+    rh: f32 = 0.0,
+}
+
+priv fn chatwin_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn chatwin_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0)
+}
+
+priv fn chatwin_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, chatwin_ink(c))
+}
+
+priv fn chatwin_minimize(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    let st = ui.canvas.StrokeStyle { width: size * 1.75 / 24.0, ink: chatwin_ink(c) }
+    let k = size / 24.0
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        cv.line(ui.canvas.Pt { x: 14.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 3.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 14.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 14.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 4.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 3.0 * k, y: 21.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 14.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 14.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 20.0 * k }, st)
+    }
+}
+
+priv fn chatwin_area(a: ChatPlaceArea) -> ui.Rect {
+    ui.Rect { x: CHATWIN_RAIL, y: 0.0, w: std.f32.max(a.vw - CHATWIN_RAIL, 1.0), h: std.f32.max(a.vh, 1.0) }
+}
+
+priv fn chatwin_fit(a: ChatPlaceArea, r: ui.Rect) -> ui.Rect {
+    let area = chatwin_area(a)
+    let w = std.f32.min(std.f32.max(r.w, CHATWIN_MIN_W), area.w)
+    let h = std.f32.min(std.f32.max(r.h, CHATWIN_MIN_H), area.h)
+    let x = std.f32.min(std.f32.max(r.x, area.x), area.x + area.w - w)
+    let y = std.f32.min(std.f32.max(r.y, area.y), area.y + area.h - h)
+    ui.Rect { x, y, w, h }
+}
+
+priv fn chatwin_default(a: ChatPlaceArea) -> ui.Rect {
+    let area = chatwin_area(a)
+    let w = std.f32.min(CHATWIN_FLOAT_W, area.w)
+    let h = std.f32.max(std.f32.min(CHATWIN_FLOAT_H, area.h - CHATWIN_MARGIN * 2.0), 1.0)
+    let x = if a.side == "right" { area.x + area.w - w - CHATWIN_MARGIN } else { area.x + CHATWIN_MARGIN }
+    let y = area.y + area.h - h - CHATWIN_MARGIN
+    chatwin_fit(a, ui.Rect { x, y, w, h })
+}
+
+priv fn chatwin_rect(a: ChatPlaceArea) -> ui.Rect {
+    if a.fx >= 0.0 {
+        return chatwin_fit(a, ui.Rect { x: a.fx, y: a.fy, w: a.fw, h: a.fh })
+    }
+    chatwin_default(a)
+}
+
+priv fn chatwin_moved(a: ChatPlaceArea) -> bool {
+    let dx = a.px - a.ox
+    let dy = a.py - a.oy
+    dx * dx + dy * dy >= CHATWIN_LIFT * CHATWIN_LIFT
+}
+
+priv fn chatwin_landing(a: ChatPlaceArea) -> str {
+    if a.drag == "head" || a.drag == "flip" {
+        if !chatwin_moved(a) { return "" }
+        if a.px > a.vw / 2.0 + 26.0 { return "right" }
+        return "left"
+    }
+    ""
+}
+
+priv fn chatwin_resize(a: ChatPlaceArea, dx: f32, dy: f32) -> ui.Rect {
+    let area = chatwin_area(a)
+    let right = a.rx + a.rw
+    let bottom = a.ry + a.rh
+    let west = a.edge.contains("w")
+    let east = a.edge.contains("e")
+    let north = a.edge.contains("n")
+    let south = a.edge.contains("s")
+    let x = if west { std.f32.clamp(a.rx + dx, area.x, right - CHATWIN_MIN_W) } else { a.rx }
+    let y = if north { std.f32.clamp(a.ry + dy, area.y, bottom - CHATWIN_MIN_H) } else { a.ry }
+    let far_x = if east { std.f32.clamp(right + dx, x + CHATWIN_MIN_W, area.x + area.w) } else { right }
+    let far_y = if south { std.f32.clamp(bottom + dy, y + CHATWIN_MIN_H, area.y + area.h) } else { bottom }
+    ui.Rect { x, y, w: far_x - x, h: far_y - y }
+}
+
+priv fn chatwin_saved(a: ChatPlaceArea) -> str {
+    "{\"kind\":\"chatwin\",\"side\":\"${a.side}\",\"floating\":${if a.floating { "1" } else { "0" }},\"shrunk\":${if a.shrunk { "1" } else { "0" }},\"x\":${kit.num(a.fx.to_f64())},\"y\":${kit.num(a.fy.to_f64())},\"w\":${kit.num(a.fw.to_f64())},\"h\":${kit.num(a.fh.to_f64())}}"
 }
 
 fn ChatPlaceArea.hear(mut a: ChatPlaceArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "view" && f.len() >= 3 {
+            a.vw = std.f32.max(chatwin_num(f[1]), 1.0)
+            a.vh = std.f32.max(chatwin_num(f[2]), 1.0)
+            if a.floating && a.fx >= 0.0 {
+                let r = chatwin_rect(a)
+                a.fx = r.x
+                a.fy = r.y
+                a.fw = r.w
+                a.fh = r.h
+            }
+        } else if f[0] == "state" && f.len() >= 8 {
+            a.side = if f[1] == "right" { "right" } else { "left" }
+            a.floating = f[2] == "1"
+            a.shrunk = f[3] == "1"
+            a.fx = chatwin_num(f[4])
+            a.fy = chatwin_num(f[5])
+            a.fw = chatwin_num(f[6])
+            a.fh = chatwin_num(f[7])
+            if a.fw <= 0.0 { a.fw = CHATWIN_FLOAT_W }
+            if a.fh <= 0.0 { a.fh = CHATWIN_FLOAT_H }
+        }
+    }
 }
 
 fn ChatPlaceArea.update(mut a: ChatPlaceArea, move m: ChatPlaceAreaMsg) -> str {
     match m {
         .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+        .Flip => {
+            a.side = if a.side == "right" { "left" } else { "right" }
+            return chatwin_saved(a)
+        }
+        .Float => {
+            if !a.floating {
+                a.floating = true
+                let r = chatwin_rect(a)
+                a.fx = r.x
+                a.fy = r.y
+                a.fw = r.w
+                a.fh = r.h
+            }
+            return chatwin_saved(a)
+        }
+        .Dock => {
+            a.floating = false
+            a.drag = ""
+            return chatwin_saved(a)
+        }
+        .Shrink => {
+            a.shrunk = !a.shrunk
+            return chatwin_saved(a)
+        }
+        .HeadDown { x, y, from } => {
+            let lift = from != "float"
+            a.drag = if from == "flip" { "flip" } else if lift { "head" } else { "move" }
+            a.px = x
+            a.py = y
+            a.ox = x
+            a.oy = y
+            let r = chatwin_rect(a)
+            a.rx = r.x
+            a.ry = r.y
+            a.rw = r.w
+            a.rh = r.h
+            if !lift {
+                a.fx = r.x
+                a.fy = r.y
+                a.fw = r.w
+                a.fh = r.h
+            }
+        }
+        .HeadMove { x, y } => {
+            a.px = x
+            a.py = y
+            if a.drag == "move" {
+                let area = chatwin_area(a)
+                a.fx = std.f32.clamp(a.rx + x - a.ox, area.x, area.x + area.w - a.rw)
+                a.fy = std.f32.clamp(a.ry + y - a.oy, area.y, area.y + area.h - a.rh)
+            }
+        }
+        .HeadUp => {
+            if a.drag == "move" {
+                a.drag = ""
+                return chatwin_saved(a)
+            }
+            if a.drag == "head" || a.drag == "flip" {
+                let moved = chatwin_moved(a)
+                let land = chatwin_landing(a)
+                if moved && land.len() > 0 { a.side = land.clone() }
+                if a.drag == "flip" && !moved {
+                    a.side = if a.side == "right" { "left" } else { "right" }
+                }
+                a.drag = ""
+                return chatwin_saved(a)
+            }
+        }
+        .HeadCancel => {
+            if a.drag == "move" {
+                a.fx = a.rx
+                a.fy = a.ry
+                a.fw = a.rw
+                a.fh = a.rh
+            }
+            a.drag = ""
+        }
+        .ResizeStart { edge, x, y } => {
+            if a.floating && !a.shrunk {
+                a.drag = "resize"
+                a.edge = edge
+                a.px = x
+                a.py = y
+                a.ox = x
+                a.oy = y
+                let r = chatwin_rect(a)
+                a.rx = r.x
+                a.ry = r.y
+                a.rw = r.w
+                a.rh = r.h
+            }
+        }
+        .ResizeMove { x, y } => {
+            if a.drag == "resize" {
+                let r = chatwin_resize(a, x - a.ox, y - a.oy)
+                a.fx = r.x
+                a.fy = r.y
+                a.fw = r.w
+                a.fh = r.h
+            }
+        }
+        .ResizeEnd => {
+            if a.drag == "resize" {
+                a.drag = ""
+                a.edge = ""
+                return chatwin_saved(a)
+            }
+        }
+        .ResizeCancel => {
+            if a.drag == "resize" {
+                a.fx = a.rx
+                a.fy = a.ry
+                a.fw = a.rw
+                a.fh = a.rh
+                a.drag = ""
+                a.edge = ""
+            }
+        }
     }
     ""
 }
 
+priv fn chatwin_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if w <= 0.0 || h <= 0.0 { return }
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn chatwin_btn(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, move msg: ChatPlaceAreaMsg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(CHATWIN_BTN), h: .Px(CHATWIN_BTN), radius: 8.0, bg: PANEL, hover_bg: kit.NONE, align: .Center, justify: .Center }, true, .ChatPlaceArea(move msg)) { mut v =>
+        chatwin_icon(mut v, "i", icon, 14.0, TEXT_2)
+    }
+}
+
+priv fn chatwin_act_btn(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, move msg: ChatPlaceAreaMsg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(CHATWIN_BTN), h: .Px(CHATWIN_BTN), radius: 8.0, bg: kit.NONE, hover_bg: kit.NONE, align: .Center, justify: .Center }, true, .ChatPlaceArea(move msg)) { mut v =>
+        chatwin_icon(mut v, "i", icon, 14.0, TEXT_2)
+    }
+}
+
+priv fn chatwin_head_hit(s: State, mut v: ui.View<Msg>, key: str, w: f32, h: f32, from: str) {
+    let a = s.chatwin
+    chatwin_place(mut v, key, 0.0, 0.0, w, h) { mut v =>
+        let hit = v.style(ui.Style {})
+        v.col("hit", ui.Box { w: .Fill, h: .Fill, style: hit }) { _v => }
+        v.on_input({ move e => match e.kind {
+            .Down { button, .. } => if button == .Left {
+                .Send(.ChatPlaceArea(.HeadDown { x: e.rect.x + e.x, y: e.rect.y + e.y, from: from.clone() }))
+            } else { .Pass }
+            .Move => if a.drag == "head" || a.drag == "move" {
+                .Send(.ChatPlaceArea(.HeadMove { x: e.rect.x + e.x, y: e.rect.y + e.y }))
+            } else { .Pass }
+            .Up { .. } => if a.drag == "head" || a.drag == "move" { .Send(.ChatPlaceArea(.HeadUp)) } else { .Pass }
+            .Cancel => if a.drag == "head" || a.drag == "move" { .Send(.ChatPlaceArea(.HeadCancel)) } else { .Pass }
+            _ => .Pass
+        } })
+    }
+}
+
+priv fn chatwin_grip(s: State, mut v: ui.View<Msg>, key: str, edge: str, x: f32, y: f32, w: f32, h: f32) {
+    let a = s.chatwin
+    chatwin_place(mut v, key, x, y, w, h) { mut v =>
+        let hit = v.style(ui.Style {})
+        v.col("hit", ui.Box { w: .Fill, h: .Fill, style: hit }) { _v => }
+        v.on_input({ move e => match e.kind {
+            .Down { button, .. } => if button == .Left {
+                .Send(.ChatPlaceArea(.ResizeStart { edge: edge.clone(), x: e.rect.x + e.x, y: e.rect.y + e.y }))
+            } else { .Pass }
+            .Move => if a.drag == "resize" {
+                .Send(.ChatPlaceArea(.ResizeMove { x: e.rect.x + e.x, y: e.rect.y + e.y }))
+            } else { .Pass }
+            .Up { .. } => if a.drag == "resize" { .Send(.ChatPlaceArea(.ResizeEnd)) } else { .Pass }
+            .Cancel => if a.drag == "resize" { .Send(.ChatPlaceArea(.ResizeCancel)) } else { .Pass }
+            _ => .Pass
+        } })
+    }
+}
+
+priv fn chatwin_grips(s: State, mut v: ui.View<Msg>, w: f32, h: f32) {
+    let e = 8.0
+    let c = 14.0
+    chatwin_grip(s, mut v, "gn", "n", 10.0, -4.0, w - 20.0, e)
+    chatwin_grip(s, mut v, "gs", "s", 10.0, h - 4.0, w - 20.0, e)
+    chatwin_grip(s, mut v, "ge", "e", w - 4.0, 10.0, e, h - 20.0)
+    chatwin_grip(s, mut v, "gw", "w", -4.0, 10.0, e, h - 20.0)
+    chatwin_grip(s, mut v, "gne", "ne", w - 9.0, -5.0, c, c)
+    chatwin_grip(s, mut v, "gnw", "nw", -5.0, -5.0, c, c)
+    chatwin_grip(s, mut v, "gse", "se", w - 9.0, h - 9.0, c, c)
+    chatwin_grip(s, mut v, "gsw", "sw", -5.0, h - 9.0, c, c)
+}
+
+priv fn chatwin_flip_btn(s: State, mut v: ui.View<Msg>, key: str, icon: app.icons.Icon) {
+    let a = s.chatwin
+    kit.row(mut v, key, kit.Style { w: .Px(CHATWIN_BTN), h: .Px(CHATWIN_BTN), radius: 8.0, bg: PANEL, hover_bg: kit.NONE, align: .Center, justify: .Center }) { mut v =>
+        chatwin_icon(mut v, "i", icon, 14.0, TEXT_2)
+    }
+    v.on_input({ move e => match e.kind {
+        .Down { button, .. } => if button == .Left {
+            .Send(.ChatPlaceArea(.HeadDown { x: e.rect.x + e.x, y: e.rect.y + e.y, from: "flip".clone() }))
+        } else { .Pass }
+        .Move => if a.drag == "flip" {
+            .Send(.ChatPlaceArea(.HeadMove { x: e.rect.x + e.x, y: e.rect.y + e.y }))
+        } else { .Pass }
+        .Up { .. } => if a.drag == "flip" { .Send(.ChatPlaceArea(.HeadUp)) } else { .Pass }
+        .Cancel => if a.drag == "flip" { .Send(.ChatPlaceArea(.HeadCancel)) } else { .Pass }
+        _ => .Pass
+    } })
+}
+
+priv fn chatwin_dock_ui(s: State, mut v: ui.View<Msg>) {
+    let a = s.chatwin
+    let w = s.width()
+    chatwin_head_hit(s, mut v, "headdrag", w, CHATWIN_HEAD_H, "dock")
+    chatwin_place(mut v, "flipw", w - CHATWIN_BTN_RIGHT - CHATWIN_BTN, CHATWIN_BTN_TOP, CHATWIN_BTN, CHATWIN_BTN) { mut v =>
+        let ic: app.icons.Icon = if a.side == "right" { .PanelLeft } else { .PanelRight }
+        chatwin_flip_btn(s, mut v, "flip", ic)
+    }
+}
+
+pub fn chatwin_dock(s: State, mut v: ui.View<Msg>) {
+    let w = s.width()
+    let a = s.chatwin
+    let lifting = (a.drag == "head" || a.drag == "flip") && chatwin_moved(a)
+    v.stack("chatdock", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: .Fill }) { mut v =>
+        kit.col(mut v, "fold", kit.Style { w: .Px(w), h: .Fill, opacity: if lifting { 0.6 } else { 1.0 } }) { mut v =>
+            talk_pane(s, mut v)
+        }
+        chatwin_dock_ui(s, mut v)
+        if s.mode == EDIT { inspector_pane(s, mut v) }
+        sheet_pane(s, mut v)
+    }
+}
+
+priv fn chatwin_content(s: State, mut v: ui.View<Msg>, rw: f32) {
+    let pad = std.f32.max((rw - CHATWIN_DOCK_W) / 2.0, 0.0)
+    kit.col(mut v, "slot", kit.Style { w: .Fill, h: .Fill, pl: pad, pr: pad }) { mut v =>
+        talk_pane(s, mut v)
+    }
+}
+
+priv fn chatwin_frame_style(mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(chatwin_ink(PANEL)),
+        radius: 22.0,
+        clip_children: true,
+        shadow_blur: 60.0,
+        shadow_dy: 18.0,
+        shadow_alpha: 0.5,
+    })
+}
+
+priv fn chatwin_float_open(s: State, r: ui.Rect, mut v: ui.View<Msg>) {
+    let a = s.chatwin
+    let frame = chatwin_frame_style(mut v)
+    let lift = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.stack("win", ui.Box { w: .Fill, h: .Fill, style: lift }) { mut v =>
+        v.stack("frame", ui.Box { w: .Fill, h: .Fill, style: frame }) { mut v =>
+            chatwin_content(s, mut v, r.w)
+        }
+        chatwin_head_hit(s, mut v, "headdrag", r.w, CHATWIN_HEAD_H, "float")
+        chatwin_place(mut v, "btns", r.w - CHATWIN_BTN_RIGHT - CHATWIN_BTN * 2.0 - 6.0, CHATWIN_BTN_TOP, CHATWIN_BTN * 2.0 + 6.0, CHATWIN_BTN) { mut v =>
+            kit.row(mut v, "row", kit.Style { w: .Fill, h: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                chatwin_btn(mut v, "sh", .Minus, .Shrink)
+                let ic: app.icons.Icon = if a.side == "right" { .PanelRight } else { .PanelLeft }
+                chatwin_btn(mut v, "bk", ic, .Dock)
+            }
+        }
+        chatwin_grips(s, mut v, r.w, r.h)
+    }
+}
+
+priv fn chatwin_float_shrunk(s: State, r: ui.Rect, mut v: ui.View<Msg>) {
+    let a = s.chatwin
+    let lift = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.stack("win", ui.Box { w: .Fill, h: .Fill, style: lift }) { mut v =>
+        chatwin_place(mut v, "acts", r.w - 8.0 - (CHATWIN_BTN * 2.0 + 2.0), 0.0, CHATWIN_BTN * 2.0 + 2.0, CHATWIN_BTN) { mut v =>
+            kit.row(mut v, "row", kit.Style { w: .Fill, h: .Fill, gap: 2.0, align: .Center }) { mut v =>
+                kit.tap(mut v, "open", kit.Style { w: .Px(CHATWIN_BTN), h: .Px(CHATWIN_BTN), radius: 8.0, bg: kit.NONE, hover_bg: kit.NONE, align: .Center, justify: .Center }, true, .ChatPlaceArea(.Shrink)) { mut v =>
+                    chatwin_icon(mut v, "i", .Maximize2, 14.0, TEXT_2)
+                }
+                let ic: app.icons.Icon = if a.side == "right" { .PanelRight } else { .PanelLeft }
+                chatwin_act_btn(mut v, "bk", ic, .Dock)
+            }
+        }
+        chatwin_place(mut v, "box", 0.0, CHATWIN_SHRUNK_BAR, r.w, CHATWIN_SHRUNK_H) { mut v =>
+            let frame = chatwin_frame_style(mut v)
+            v.stack("clip", ui.Box { w: .Fill, h: .Fill, style: frame }) { mut v =>
+                chatwin_place(mut v, "full", 0.0, -(r.h - CHATWIN_SHRUNK_H), r.w, r.h) { mut v =>
+                    chatwin_content(s, mut v, r.w)
+                }
+            }
+        }
+        chatwin_place(mut v, "openhit", 0.0, CHATWIN_SHRUNK_BAR, r.w, CHATWIN_SHRUNK_H) { mut v =>
+            let hit = v.style(ui.Style {})
+            v.col("hit", ui.Box { w: .Fill, h: .Fill, style: hit }) { _v => }
+            v.on_input({ move e => match e.kind {
+                .Down { button, .. } => if button == .Left { .Send(.ChatPlaceArea(.Shrink)) } else { .Pass }
+                _ => .Pass
+            } })
+        }
+    }
+}
+
 pub fn chatwin_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.chatwin
+    if !s.chat || !a.floating || s.start.open { return }
+    let r = chatwin_rect(a)
+    if a.shrunk {
+        let box_y = r.y + r.h - CHATWIN_SHRUNK_H
+        let top = box_y - CHATWIN_SHRUNK_BAR
+        panel_box(mut v, "chatwin-shrunk", 92, r.x - CHATWIN_STAGE_X, top - CHATWIN_STAGE_Y, r.w, CHATWIN_SHRUNK_H + CHATWIN_SHRUNK_BAR) { mut v =>
+            chatwin_float_shrunk(s, r, mut v)
+        }
+        return
+    }
+    panel_box(mut v, "chatwin-float", 92, r.x - CHATWIN_STAGE_X, r.y - CHATWIN_STAGE_Y, r.w, r.h) { mut v =>
+        chatwin_float_open(s, r, mut v)
+    }
+}
+
+priv fn chatwin_land_box(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32) {
+    chatwin_place(mut v, "chatwin-land", x, y, w, h) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(ui.Color.from_rgb(0x1F5EFF, 0.24)),
+            border: .Some(ui.Color.from_rgb(0x1F5EFF, 1.0)),
+            border_w: 1.5,
+            radius: 22.0,
+            blocks_input: false,
+        })
+        v.col("box", ui.Box { w: .Fill, h: .Fill, style: st }) { _v => }
+    }
+}
+
+pub fn chatwin_overlay(s: State, mut v: ui.View<Msg>) {
+    if s.start.open || !s.chat { return }
+    let a = s.chatwin
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("chatwin_over", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        let land = chatwin_landing(a)
+        if land.len() > 0 {
+            let w = s.width()
+            if land == "left" {
+                chatwin_land_box(mut v, CHATWIN_RAIL, CHATWIN_ROW_Y, w, a.vh - CHATWIN_ROW_Y * 2.0)
+            } else {
+                chatwin_land_box(mut v, a.vw - CHATWIN_ROW_Y - w, CHATWIN_ROW_Y, w, a.vh - CHATWIN_ROW_Y * 2.0)
+            }
+        }
+        let right_pane = !a.floating && a.side == "right"
+        let wide_x = if right_pane { a.vw - 404.0 } else { a.vw - 36.0 }
+        v.col("widewrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: std.f32.max(wide_x, 0.0), top: 8.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            let float = a.floating
+            let msg: ChatPlaceAreaMsg = if float { .Dock } else { .Float }
+            kit.tap(mut v, "chatwin_wide", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: BACK, hover_bg: CARD, align: .Center, justify: .Center }, true, .ChatPlaceArea(move msg)) { mut v =>
+                if float {
+                    chatwin_minimize(mut v, "i", 16.0, TEXT_2)
+                } else {
+                    chatwin_icon(mut v, "i", .Maximize2, 16.0, TEXT_2)
+                }
+            }
+        }
+    }
 }
