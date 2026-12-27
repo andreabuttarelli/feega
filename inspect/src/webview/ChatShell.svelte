@@ -243,6 +243,7 @@
       window.removeEventListener('keydown', onkey, true);
       justLanded = landing !== null;
       landing = null;
+      setTimeout(() => (justLanded = false));
       chosen && chosen !== side && onside(chosen);
     };
 
@@ -346,7 +347,7 @@
   {/if}
   <div class="chat-divider" role="separator" aria-orientation="vertical" aria-label="Resize chat" data-testid="chat-divider" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
   <ViewArea {...views} {stage} {over} />
-  {#if landing}<div class="landing" class:right={landing === ChatSide.Right} data-testid="chat-landing" data-side={landing}></div>{/if}
+  {#if landing}<div class="lift-shield"></div><div class="landing" class:right={landing === ChatSide.Right} data-testid="chat-landing" data-side={landing}></div>{/if}
   {@render dialogs()}
 </main>
 
@@ -379,7 +380,7 @@
   }
 
   .chat-right {
-    grid-template-columns: minmax(0, 1fr) min(var(--cl-chat), var(--cl-chat-max));
+    grid-template-columns: minmax(0, 1fr) calc(min(var(--cl-chat), var(--cl-chat-max)) + var(--sh-gap));
   }
 
   .chat-right > :global(.chat-column) {
@@ -415,8 +416,10 @@
     opacity: 0.6;
   }
 
-  .lifting > :global(.view-area) {
-    pointer-events: none;
+  .lift-shield {
+    position: fixed;
+    z-index: 69;
+    inset: 0;
   }
 
   .landing {

@@ -50,7 +50,7 @@
 
   $effect.pre(() => {
     const next = bodies;
-    untrack(() => (mounted = next));
+    untrack(() => next.join() !== mounted.join() && (mounted = next));
   });
 
   const edges = $derived.by((): Edge[] => {
@@ -175,6 +175,7 @@
       onkeydown={(event) => nudge(event, edge)}
     ></div>
   {/each}
+  {#if pulling}<div class="cover"></div>{/if}
   {@render over()}
   {#if tabDrag.id !== null && !narrow}
     {#each rects as one (one.pane.id)}
@@ -300,8 +301,9 @@
     cursor: row-resize;
   }
 
-  .pulling .chat-stage,
-  .pulling .view-body {
-    pointer-events: none;
+  .cover {
+    position: absolute;
+    z-index: 28;
+    inset: 0;
   }
 </style>
