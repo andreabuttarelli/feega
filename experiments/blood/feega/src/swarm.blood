@@ -1,0 +1,809 @@
+namespace app
+
+const SWARM_BG: kit.Color = kit.rgb(0x0E0E0E)
+const SWARM_BORDER: kit.Color = kit.rgb(0x2B2B2B)
+const SWARM_INPUT: kit.Color = kit.rgb(0x181818)
+const SWARM_HOVER: kit.Color = kit.rgb(0x2A2A2A)
+const SWARM_TEXT: kit.Color = kit.rgb(0xCCCCCC)
+const SWARM_TEXT2: kit.Color = kit.rgba(0xCCCCCC, 0.6)
+const SWARM_TEXT3: kit.Color = kit.rgba(0xCCCCCC, 0.4)
+const SWARM_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const SWARM_ORANGE: kit.Color = kit.rgb(0xFF5100)
+const SWARM_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const SWARM_SLOT: u32 = 95u32
+const SWARM_TOP: f32 = 56.0
+const SWARM_MARGIN: f32 = 12.0
+const SWARM_W: f32 = 360.0
+const SWARM_METER_COLORS: [kit.Color; 4] = [kit.rgb(0x3D7BFF), kit.rgb(0x1FA971), kit.rgb(0xEF476F), kit.rgb(0xE8B400)]
+const SWARM_AVATAR_COLORS: [kit.Color; 9] = [kit.rgb(0xF97316), kit.rgb(0x2563EB), kit.rgb(0x64748B), kit.rgb(0xFDBA74), kit.rgb(0x1E40AF), kit.rgb(0xCBD5E1), kit.rgb(0xC2410C), kit.rgb(0x93C5FD), kit.rgb(0x3F3F46)]
+const SWARM_AVATAR_DARK: [bool; 9] = [false, false, false, true, false, true, false, true, false]
+
+@derive(Eq, std.Json) pub struct SwMood { m0: f32 = 0.0, m1: f32 = 0.0, m2: f32 = 0.0, m3: f32 = 0.0 }
+
+@derive(Eq, std.Json) pub struct SwCursor {
+    name: str = "",
+    goal: str = "",
+    face: u64 = 0,
+    color: u64 = 0,
+    crumbs: str = "",
+    has_mood: bool = false,
+    m0: f32 = 0.0,
+    m1: f32 = 0.0,
+    m2: f32 = 0.0,
+    m3: f32 = 0.0,
+}
+
+@derive(Eq, std.Json) pub struct SwPerson {
+    id: str = "",
+    name: str = "",
+    goal: str = "",
+    face: u64 = 0,
+    color: u64 = 0,
+    success: bool = false,
+    abandoned: bool = false,
+    label: str = "",
+    said: str = "",
+    has_verdict: bool = false,
+    quote: str = "",
+    worst: str = "",
+    badges: Vec<str> = [],
+    timeline: Vec<SwMood> = [],
+}
+
+@derive(Eq, std.Json) pub struct SwFinding {
+    id: str = "",
+    kind: str = "",
+    persona: str = "",
+    look_name: str = "",
+    face: u64 = 0,
+    color: u64 = 0,
+    route: str = "",
+    note: str = "",
+    severity: str = "",
+    status: str = "",
+    device: str = "",
+    source: str = "",
+}
+
+@derive(Eq, std.Json) pub struct SwOpt { value: str = "", label: str = "" }
+
+@derive(Eq, std.Json) pub struct SwRun {
+    when: str = "",
+    names: str = "",
+    yes: u64 = 0,
+    total: u64 = 0,
+    report: Vec<str> = [],
+}
+
+@derive(Eq) pub enum SwarmAreaMsg {
+    Idle,
+    Open,
+    Close,
+    StartDemo,
+    Stop,
+    Replay,
+    CopyPrompt,
+    CopyReport,
+    CopyOff,
+    CopyRun(u64),
+    ToggleRun(u64),
+    Focus(str),
+    FixFinding(str),
+    Rereview(str),
+    FilterMenu(u64),
+    FilterPick(u64, str),
+    FilterClose,
+    Esc,
+}
+
+@derive(Eq, std.Json) priv struct SwOp { kind: str, op: str }
+@derive(Eq, std.Json) priv struct SwOpId { kind: str, op: str, id: str }
+@derive(Eq, std.Json) priv struct SwOpIndex { kind: str, op: str, index: u64 }
+
+@derive(Eq, std.Json) pub struct SwarmArea {
+    open: bool = false,
+    has_source: bool = false,
+    phase: str = "idle",
+    working: bool = false,
+    has_summary: bool = false,
+    can_replay: bool = false,
+    demo_label: str = "",
+    prompt: str = "",
+    passed: u64 = 0,
+    total: u64 = 0,
+    agg_count: u64 = 0,
+    agg_yes: u64 = 0,
+    agg_maybe: u64 = 0,
+    agg_no: u64 = 0,
+    need_fit: str = "",
+    nps: str = "",
+    objection: str = "",
+    cursors: Vec<SwCursor> = [],
+    people: Vec<SwPerson> = [],
+    findings: Vec<SwFinding> = [],
+    fpersonas: Vec<SwOpt> = [],
+    froutes: Vec<SwOpt> = [],
+    panel_findings: Vec<SwFinding> = [],
+    runs: Vec<SwRun> = [],
+    copied: bool = false,
+    expanded_run: i64 = -1,
+    filter_persona: str = "",
+    filter_route: str = "",
+    filter_open: u64 = 0,
+    ask: str = "",
+    ask_lines: Vec<str> = [],
+}
+
+priv fn sw_f(v: Vec<str>, i: u64) -> str { if i < v.len() { v[i].clone() } else { "" } }
+
+priv fn sw_n(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn sw_u(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn sw_b(t: str) -> bool { t == "1" }
+
+priv fn sw_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+priv fn sw_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, sw_ink(c))
+}
+
+priv fn sw_op(op: str) -> str { std.json.encode(SwOp { kind: "blood-swarm", op: op.clone() }) }
+priv fn sw_op_id(op: str, id: str) -> str { std.json.encode(SwOpId { kind: "blood-swarm", op: op.clone(), id: id.clone() }) }
+priv fn sw_op_index(op: str, index: u64) -> str { std.json.encode(SwOpIndex { kind: "blood-swarm", op: op.clone(), index }) }
+
+fn SwarmArea.hear(mut a: SwarmArea, rows: Vec<str>) {
+    let ask_flag = false
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let k = f[0].clone()
+        if k == "panel" {
+            a.open = sw_b(sw_f(f, 1))
+        } else if k == "info" {
+            a.phase = sw_f(f, 1)
+            a.has_source = sw_b(sw_f(f, 2))
+            a.can_replay = sw_b(sw_f(f, 3))
+            a.working = sw_b(sw_f(f, 4))
+            a.has_summary = sw_b(sw_f(f, 5))
+            a.demo_label = sw_f(f, 6)
+            a.prompt = sw_f(f, 7)
+            a.passed = sw_u(sw_f(f, 8))
+            a.total = sw_u(sw_f(f, 9))
+            a.agg_count = sw_u(sw_f(f, 10))
+            a.agg_yes = sw_u(sw_f(f, 11))
+            a.agg_maybe = sw_u(sw_f(f, 12))
+            a.agg_no = sw_u(sw_f(f, 13))
+            a.need_fit = sw_f(f, 14)
+            a.nps = sw_f(f, 15)
+            a.objection = sw_f(f, 16)
+        } else if k == "cursorsreset" {
+            a.cursors = []
+        } else if k == "cursor" {
+            a.cursors.push(SwCursor {
+                name: sw_f(f, 1),
+                goal: sw_f(f, 2),
+                face: sw_u(sw_f(f, 3)),
+                color: sw_u(sw_f(f, 4)),
+                crumbs: sw_f(f, 5),
+                has_mood: sw_b(sw_f(f, 6)),
+                m0: sw_n(sw_f(f, 7)),
+                m1: sw_n(sw_f(f, 8)),
+                m2: sw_n(sw_f(f, 9)),
+                m3: sw_n(sw_f(f, 10)),
+            })
+        } else if k == "peoplereset" {
+            a.people = []
+        } else if k == "person" {
+            a.people.push(SwPerson {
+                id: sw_f(f, 1),
+                name: sw_f(f, 2),
+                goal: sw_f(f, 3),
+                face: sw_u(sw_f(f, 4)),
+                color: sw_u(sw_f(f, 5)),
+                success: sw_b(sw_f(f, 6)),
+                abandoned: sw_b(sw_f(f, 7)),
+                label: sw_f(f, 8),
+                said: sw_f(f, 9),
+                has_verdict: sw_b(sw_f(f, 10)),
+                quote: sw_f(f, 11),
+                worst: sw_f(f, 12),
+            })
+        } else if k == "mood" && a.people.len() > 0 {
+            let idx = a.people.len() - 1
+            a.people[idx].timeline.push(SwMood { m0: sw_n(sw_f(f, 1)), m1: sw_n(sw_f(f, 2)), m2: sw_n(sw_f(f, 3)), m3: sw_n(sw_f(f, 4)) })
+        } else if k == "badge" && a.people.len() > 0 {
+            let idx = a.people.len() - 1
+            a.people[idx].badges.push(sw_f(f, 1))
+        } else if k == "findingsreset" {
+            a.findings = []
+            a.fpersonas = []
+            a.froutes = []
+        } else if k == "fpersona" {
+            a.fpersonas.push(SwOpt { value: sw_f(f, 1), label: sw_f(f, 2) })
+        } else if k == "froute" {
+            a.froutes.push(SwOpt { value: sw_f(f, 1), label: sw_f(f, 1) })
+        } else if k == "finding" {
+            a.findings.push(SwFinding {
+                id: sw_f(f, 1),
+                kind: sw_f(f, 2),
+                persona: sw_f(f, 3),
+                look_name: sw_f(f, 4),
+                face: sw_u(sw_f(f, 5)),
+                color: sw_u(sw_f(f, 6)),
+                route: sw_f(f, 7),
+                note: sw_f(f, 8),
+                severity: sw_f(f, 9),
+                status: sw_f(f, 10),
+                device: sw_f(f, 11),
+                source: sw_f(f, 12),
+            })
+        } else if k == "runsreset" {
+            a.runs = []
+        } else if k == "run" {
+            a.runs.push(SwRun { when: sw_f(f, 1), names: sw_f(f, 2), yes: sw_u(sw_f(f, 3)), total: sw_u(sw_f(f, 4)) })
+        } else if k == "runline" && a.runs.len() > 0 {
+            let idx = a.runs.len() - 1
+            a.runs[idx].report.push(sw_f(f, 1))
+        } else if k == "copyoff" {
+            a.copied = false
+        } else if k == "ask" {
+            a.ask_lines = []
+            ask_flag = true
+        } else if k == "askline" && ask_flag {
+            a.ask_lines.push(sw_f(f, 1))
+        }
+    }
+    if ask_flag {
+        a.ask = std.text.join(a.ask_lines, "\n")
+    }
+}
+
+fn SwarmArea.update(mut a: SwarmArea, move m: SwarmAreaMsg) -> str {
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Open => {
+            a.open = true
+            a.filter_open = 0
+            out = sw_op("open")
+        }
+        .Close => {
+            a.open = false
+            a.filter_open = 0
+            out = sw_op("close")
+        }
+        .StartDemo => { out = sw_op("start-demo") }
+        .Stop => { out = sw_op("stop") }
+        .Replay => { out = sw_op("replay") }
+        .CopyPrompt => { out = sw_op("copy-prompt") }
+        .CopyReport => {
+            a.copied = true
+            out = sw_op("copy-report")
+        }
+        .CopyOff => { a.copied = false }
+        .CopyRun(i) => { out = sw_op_index("copy-run", i) }
+        .ToggleRun(i) => {
+            if a.expanded_run == i.to_i64() {
+                a.expanded_run = -1
+            } else {
+                a.expanded_run = i.to_i64()
+            }
+        }
+        .Focus(id) => { out = sw_op_id("focus", id) }
+        .FixFinding(id) => { out = sw_op_id("fix-finding", id) }
+        .Rereview(id) => { out = sw_op_id("rereview", id) }
+        .FilterMenu(which) => {
+            if a.filter_open == which {
+                a.filter_open = 0
+            } else {
+                a.filter_open = which
+            }
+        }
+        .FilterPick(which, value) => {
+            if which == 1u64 {
+                a.filter_persona = move value
+            } else if which == 2u64 {
+                a.filter_route = move value
+            }
+            a.filter_open = 0
+        }
+        .FilterClose => { a.filter_open = 0 }
+        .Esc => {
+            if a.filter_open > 0u64 {
+                a.filter_open = 0
+            } else if a.open {
+                a.open = false
+                out = sw_op("close")
+            }
+        }
+    }
+    out
+}
+
+priv fn sw_found_shown(a: SwarmArea, i: u64) -> bool {
+    let f = a.findings[i]
+    let p_ok = a.filter_persona.len() == 0 || f.persona == a.filter_persona
+    let r_ok = a.filter_route.len() == 0 || f.route == a.filter_route
+    p_ok && r_ok
+}
+
+priv fn sw_shown_count(a: SwarmArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.findings.len() {
+        if sw_found_shown(a, i) { n += 1u64 }
+    }
+    n
+}
+
+priv fn sw_label_for(opts: Vec<SwOpt>, value: str) -> str {
+    for i in 0..opts.len() {
+        if opts[i].value == value { return opts[i].label.clone() }
+    }
+    value.clone()
+}
+
+priv fn sw_quiet(mut v: ui.View<Msg>, key: str, label: str, fill: bool, move msg: Msg) {
+    let w: kit.Size = if fill { .Fill } else { .Hug }
+    kit.button(mut v, key, label, kit.Style { w, h: .Px(28.0), size: 12.0, radius: 4.0, pl: 10.0, pr: 10.0, bg: SWARM_INPUT, hover_bg: SWARM_HOVER, fg: SWARM_TEXT }, move msg)
+}
+
+priv fn sw_small_btn(mut v: ui.View<Msg>, key: str, label: str, pl: f32, pr: f32, bg: kit.Color, hover: kit.Color, fg: kit.Color, weight: kit.Weight, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { h: .Px(24.0), size: 11.0, weight, radius: 4.0, pl, pr, bg, hover_bg: hover, fg }, move msg)
+}
+
+priv fn sw_local(x: f32, y: f32, deg: f32) -> (f32, f32) {
+    let r = deg * 0.017453292
+    let c = std.f32.cos(r)
+    let s = std.f32.sin(r)
+    (x * c - y * s, x * s + y * c)
+}
+
+priv fn sw_px(cx: f32, cy: f32, k: f32, roll: f32, x: f32, y: f32) -> ui.canvas.Pt {
+    let (rx, ry) = sw_local(x, y, roll)
+    ui.canvas.Pt { x: cx + rx * k, y: cy + ry * k }
+}
+
+priv fn sw_dot(mut cv: ui.canvas.Ctx, cx: f32, cy: f32, k: f32, roll: f32, x: f32, y: f32, r: f32, ink: ui.Color) {
+    let p = sw_px(cx, cy, k, roll, x, y)
+    let rad = r * k
+    cv.arc(p, rad * 0.5, 0.0, 6.283185, ui.canvas.StrokeStyle { width: rad, ink: ink })
+}
+
+priv fn sw_cap(mut cv: ui.canvas.Ctx, cx: f32, cy: f32, k: f32, roll: f32, x: f32, y: f32, w: f32, h: f32, tilt: f32, ink: ui.Color) {
+    let half = std.f32.max(0.0, (w - h) * 0.5)
+    let (lx0, ly0) = sw_local(-half, 0.0, tilt)
+    let (lx1, ly1) = sw_local(half, 0.0, tilt)
+    let p0 = sw_px(cx, cy, k, roll, x + lx0, y + ly0)
+    let p1 = sw_px(cx, cy, k, roll, x + lx1, y + ly1)
+    let st = ui.canvas.StrokeStyle { width: h * k, ink: ink }
+    cv.line(p0, p1, st)
+    let rad = h * k * 0.5
+    cv.arc(p0, rad * 0.5, 0.0, 6.283185, ui.canvas.StrokeStyle { width: rad, ink: ink })
+    cv.arc(p1, rad * 0.5, 0.0, 6.283185, ui.canvas.StrokeStyle { width: rad, ink: ink })
+}
+
+priv fn sw_arc(mut cv: ui.canvas.Ctx, cx: f32, cy: f32, k: f32, roll: f32, x: f32, y: f32, w: f32, h: f32, up: bool, weight: f32, ink: ui.Color) {
+    let bend: f32 = if up { 1.0 } else { -1.0 }
+    let ex = w * 0.5
+    let ey = bend * h * 0.5
+    let ctrl_y = -bend * 1.1 * h
+    let p0 = sw_px(cx, cy, k, roll, x - ex, y + ey)
+    let c1 = sw_px(cx, cy, k, roll, x, y + ctrl_y)
+    let p1 = sw_px(cx, cy, k, roll, x + ex, y + ey)
+    cv.quad_bezier(p0, c1, p1, ui.canvas.StrokeStyle { width: weight * k, ink: ink })
+}
+
+priv fn sw_avatar(mut v: ui.View<Msg>, key: str, face: u64, cix: u64, size: f32) {
+    let idx = if cix < 9u64 { cix } else { 0u64 }
+    let col = SWARM_AVATAR_COLORS[idx]
+    let ink = if SWARM_AVATAR_DARK[idx] { sw_ink(kit.rgb(0x111111)) } else { sw_ink(SWARM_WHITE) }
+    let k = size / 40.0
+    let cx = 20.0 * k
+    let cy = 20.0 * k
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        cv.arc(ui.canvas.Pt { x: cx, y: cy }, 10.0 * k, 0.0, 6.283185, ui.canvas.StrokeStyle { width: 20.0 * k, ink: sw_ink(col) })
+        if face == 0u64 {
+            sw_dot(mut cv, cx, cy, k, 5.0, -6.4, -3.4, 4.4, ink)
+            sw_dot(mut cv, cx, cy, k, 5.0, 6.4, -3.4, 4.4, ink)
+        } else if face == 1u64 {
+            sw_dot(mut cv, cx, cy, k, 4.0, -5.8, -2.2, 2.7, ink)
+            sw_dot(mut cv, cx, cy, k, 4.0, 5.8, -2.2, 2.7, ink)
+        } else if face == 2u64 {
+            sw_cap(mut cv, cx, cy, k, 5.0, -5.8, -3.0, 7.4, 3.3, 0.0, ink)
+            sw_dot(mut cv, cx, cy, k, 5.0, 5.8, -3.0, 4.0, ink)
+        } else if face == 3u64 {
+            sw_cap(mut cv, cx, cy, k, 5.0, -5.9, -2.6, 7.8, 3.3, 0.0, ink)
+            sw_cap(mut cv, cx, cy, k, 5.0, 5.9, -2.6, 7.8, 3.3, 0.0, ink)
+        } else if face == 4u64 {
+            sw_cap(mut cv, cx, cy, k, 5.0, -5.9, -2.8, 6.8, 3.2, -24.0, ink)
+            sw_cap(mut cv, cx, cy, k, 5.0, 5.9, -2.8, 6.8, 3.2, 24.0, ink)
+        } else if face == 5u64 {
+            sw_dot(mut cv, cx, cy, k, 9.0, -6.2, -3.2, 4.6, ink)
+            sw_dot(mut cv, cx, cy, k, 9.0, 6.2, -3.2, 2.6, ink)
+        } else if face == 6u64 {
+            sw_dot(mut cv, cx, cy, k, 4.0, -5.8, -4.8, 3.1, ink)
+            sw_dot(mut cv, cx, cy, k, 4.0, 5.8, -4.8, 3.1, ink)
+            sw_arc(mut cv, cx, cy, k, 4.0, 0.0, 4.2, 12.0, 3.4, false, 3.0, ink)
+        } else if face == 7u64 {
+            sw_dot(mut cv, cx, cy, k, 4.0, -5.8, -4.6, 2.9, ink)
+            sw_dot(mut cv, cx, cy, k, 4.0, 5.8, -4.6, 2.9, ink)
+            sw_cap(mut cv, cx, cy, k, 4.0, 0.2, 4.8, 10.6, 6.0, 0.0, ink)
+        } else if face == 8u64 {
+            sw_arc(mut cv, cx, cy, k, 5.0, -5.8, -2.6, 7.6, 3.6, true, 3.0, ink)
+            sw_arc(mut cv, cx, cy, k, 5.0, 5.8, -2.6, 7.6, 3.6, true, 3.0, ink)
+        } else if face == 9u64 {
+            sw_arc(mut cv, cx, cy, k, 5.0, -5.8, -4.8, 7.4, 3.4, true, 3.0, ink)
+            sw_arc(mut cv, cx, cy, k, 5.0, 5.8, -4.8, 7.4, 3.4, true, 3.0, ink)
+            sw_dot(mut cv, cx, cy, k, 5.0, 0.4, 5.0, 3.4, ink)
+        } else if face == 10u64 {
+            sw_dot(mut cv, cx, cy, k, 4.0, -5.8, -3.6, 3.0, ink)
+            sw_dot(mut cv, cx, cy, k, 4.0, 5.8, -3.6, 3.0, ink)
+            sw_arc(mut cv, cx, cy, k, 4.0, 0.0, 6.2, 11.0, 3.2, true, 3.0, ink)
+        } else if face == 11u64 {
+            sw_cap(mut cv, cx, cy, k, 4.0, 0.0, -2.6, 18.0, 8.4, 0.0, ink)
+        } else if face == 12u64 {
+            sw_cap(mut cv, cx, cy, k, 4.0, 0.0, -2.6, 17.0, 4.4, 0.0, ink)
+        } else {
+            sw_dot(mut cv, cx, cy, k, 5.0, -5.6, -5.2, 2.9, ink)
+            sw_dot(mut cv, cx, cy, k, 5.0, 5.6, -5.2, 2.9, ink)
+            sw_dot(mut cv, cx, cy, k, 5.0, 0.4, 4.6, 3.2, ink)
+        }
+    }
+}
+
+priv fn sw_avatar_btn(mut v: ui.View<Msg>, key: str, face: u64, cix: u64, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 11.0 }, true, move msg) { mut v =>
+        sw_avatar(mut v, "av", face, cix, 22.0)
+    }
+}
+
+priv fn sw_mood_value(m: SwMood, i: u64) -> f32 {
+    if i == 0u64 { return m.m0 }
+    if i == 1u64 { return m.m1 }
+    if i == 2u64 { return m.m2 }
+    m.m3
+}
+
+priv fn sw_sparks(mut v: ui.View<Msg>, key: str, timeline: Vec<SwMood>) {
+    if timeline.len() == 0 { return }
+    let n = timeline.len()
+    v.canvas_static(key, ui.Size { w: 132.0, h: 30.0 }) { mut cv =>
+        for mi in 0..4u64 {
+            let st = ui.canvas.StrokeStyle { width: 1.5, ink: sw_ink(SWARM_METER_COLORS[mi]) }
+            for i in 1..n {
+                let x0 = if n == 1u64 { 66.0 } else { (i - 1u64).to_f32() / (n - 1u64).to_f32() * 132.0 }
+                let x1 = if n == 1u64 { 66.0 } else { i.to_f32() / (n - 1u64).to_f32() * 132.0 }
+                let y0 = 30.0 - (sw_mood_value(timeline[i - 1], mi) / 100.0) * 30.0
+                let y1 = 30.0 - (sw_mood_value(timeline[i], mi) / 100.0) * 30.0
+                cv.line(ui.canvas.Pt { x: x0, y: y0 }, ui.canvas.Pt { x: x1, y: y1 }, st)
+            }
+        }
+    }
+}
+
+priv fn sw_meters(c: SwCursor, mut v: ui.View<Msg>) {
+    kit.row(mut v, "meters", kit.Style { w: .Hug, h: .Px(14.0), gap: 2.0, align: .End }) { mut v =>
+        let vals: [f32; 4] = [c.m0, c.m1, c.m2, c.m3]
+        for i in 0..4u64 {
+            let h = std.f32.max(2.0, (vals[i] / 100.0 * 14.0).round())
+            kit.col(mut v, "b${i}", kit.Style { w: .Px(3.0), h: .Px(h), radius: 1.0, bg: SWARM_METER_COLORS[i] }) { _v => }
+        }
+    }
+}
+
+priv fn sw_header(mut v: ui.View<Msg>) {
+    kit.row(mut v, "rhead", kit.Style { w: .Fill, h: .Px(44.0), pl: 12.0, pr: 12.0, align: .Center, justify: .Between }) { mut v =>
+        kit.text(mut v, "t", "Test results", kit.Style { size: 12.0, weight: .Semibold, fg: SWARM_TEXT })
+        kit.tap(mut v, "x", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: SWARM_HOVER }, true, .SwarmArea(.Close)) { mut v =>
+            sw_icon(mut v, "i", .X, 14.0, SWARM_TEXT2)
+        }
+    }
+}
+
+priv fn sw_bold(val: u64, label: str, mut v: ui.View<Msg>) {
+    kit.row(mut v, "agg${label}", kit.Style { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+        kit.text(mut v, "n", "${val}", kit.Style { size: 11.0, weight: .Bold, fg: SWARM_TEXT })
+        kit.text(mut v, "l", label, kit.Style { size: 11.0, fg: SWARM_TEXT })
+    }
+}
+
+priv fn sw_aggregate(a: SwarmArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "agg", kit.Style { w: .Fill, bg: SWARM_INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, mt: 0.0 }) { mut v =>
+        kit.row(mut v, "aggrow", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+            kit.col(mut v, "buy", kit.Style { gap: 0.0 }) { mut v =>
+                kit.row(mut v, "nums", kit.Style { gap: 3.0, align: .Center }) { mut v =>
+                    sw_bold(a.agg_yes, "yes", mut v)
+                    sw_bold(a.agg_maybe, "maybe", mut v)
+                    sw_bold(a.agg_no, "no", mut v)
+                }
+                kit.text(mut v, "lbl", "would buy", kit.Style { size: 11.0, fg: SWARM_TEXT2 })
+            }
+            kit.col(mut v, "fit", kit.Style { gap: 0.0 }) { mut v =>
+                kit.row(mut v, "n", kit.Style { gap: 0.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "v", a.need_fit, kit.Style { size: 11.0, weight: .Bold, fg: SWARM_TEXT })
+                    kit.text(mut v, "d", "/5", kit.Style { size: 11.0, fg: SWARM_TEXT })
+                }
+                kit.text(mut v, "lbl", "need fit", kit.Style { size: 11.0, fg: SWARM_TEXT2 })
+            }
+            kit.col(mut v, "nps", kit.Style { gap: 0.0 }) { mut v =>
+                kit.row(mut v, "n", kit.Style { gap: 0.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "v", a.nps, kit.Style { size: 11.0, weight: .Bold, fg: SWARM_TEXT })
+                    kit.text(mut v, "d", "/10", kit.Style { size: 11.0, fg: SWARM_TEXT })
+                }
+                kit.text(mut v, "lbl", "NPS", kit.Style { size: 11.0, fg: SWARM_TEXT2 })
+            }
+        }
+        if a.objection.len() > 0 {
+            kit.col(mut v, "obj", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                kit.text(mut v, "o", a.objection, kit.Style { w: .Fill, size: 11.0, weight: .Bold, fg: SWARM_TEXT })
+                kit.text(mut v, "lbl", "top objection", kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+            }
+        }
+    }
+}
+
+priv fn sw_people(a: SwarmArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "people", kit.Style { w: .Fill, gap: 8.0, mt: 8.0 }) { mut v =>
+        for i in 0..a.people.len() {
+            let p = a.people[i]
+            kit.col(mut v, "p${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                kit.row(mut v, "top", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                    sw_avatar_btn(mut v, "av", p.face, p.color, .SwarmArea(.Focus(p.id.clone())))
+                    kit.col(mut v, "who", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                        kit.text(mut v, "n", p.name, kit.Style { w: .Fill, size: 12.0, weight: .Bold, fg: SWARM_TEXT })
+                        kit.text(mut v, "g", p.goal, kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+                    }
+                    let bg = if p.success { kit.rgba(0x1F5EFF, 0.22) } else { kit.rgba(0xFF5100, 0.22) }
+                    let fg = if p.success { SWARM_BLUE } else { SWARM_ORANGE }
+                    kit.text(mut v, "verdict", p.label, kit.Style { size: 11.0, weight: .Semibold, fg, bg, radius: 9999.0, pt: 2.0, pb: 2.0, pl: 8.0, pr: 8.0 })
+                }
+                if p.said.len() > 0 {
+                    kit.text(mut v, "said", p.said, kit.Style { w: .Fill, ml: 32.0, size: 12.0, fg: SWARM_TEXT2 })
+                }
+                if p.timeline.len() > 0 {
+                    kit.col(mut v, "mood", kit.Style { w: .Fill, ml: 32.0, gap: 4.0 }) { mut v =>
+                        sw_sparks(mut v, "sparks", p.timeline.clone())
+                        if p.worst.len() > 0 {
+                            kit.text(mut v, "worst", "Mood dropped most at ${p.worst}", kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+                        }
+                    }
+                }
+                if p.has_verdict {
+                    kit.text(mut v, "quote", p.quote, kit.Style { w: .Fill, ml: 32.0, pl: 8.0, mt: 2.0, mb: 2.0, size: 12.0, fg: SWARM_TEXT })
+                    kit.row(mut v, "badges", kit.Style { w: .Fill, ml: 32.0, gap: 4.0, align: .Center }) { mut v =>
+                        for j in 0..p.badges.len() {
+                            kit.text(mut v, "b${j}", p.badges[j], kit.Style { size: 11.0, fg: SWARM_TEXT, bg: SWARM_INPUT, radius: 9999.0, pt: 1.0, pb: 1.0, pl: 8.0, pr: 8.0 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn sw_panel_finding(mut v: ui.View<Msg>, f: SwFinding, i: u64) {
+    kit.col(mut v, "pf${i}", kit.Style { w: .Fill, pt: 8.0 }) { mut v =>
+        kit.col(mut v, "ln", kit.Style { w: .Fill, h: .Px(1.0), bg: SWARM_BORDER }) { _v => }
+        kit.row(mut v, "row", kit.Style { w: .Fill, gap: 10.0, align: .Start, mt: 8.0 }) { mut v =>
+            sw_avatar(mut v, "av", f.face, f.color, 22.0)
+            kit.col(mut v, "what", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                kit.text(mut v, "n", f.note, kit.Style { w: .Fill, size: 12.0, fg: SWARM_TEXT })
+                let extra = if f.severity == "blocker" { " · blocker" } else { "" }
+                let meta = "${f.route}${extra}"
+                kit.text(mut v, "m", meta, kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+            }
+            sw_small_btn(mut v, "fix", "Fix with agent", 10.0, 10.0, SWARM_BLUE, SWARM_BLUE, SWARM_WHITE, .Semibold, .SwarmArea(.FixFinding(f.id.clone())))
+        }
+    }
+}
+
+priv fn swarm_panel(a: SwarmArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "panel", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, min_h: 32.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "h3", "UX test", kit.Style { size: 12.0, weight: .Semibold, fg: SWARM_TEXT3 })
+            kit.text(mut v, "score", "${a.passed} of ${a.total} got what they came for", kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+            sw_small_btn(mut v, "copy", if a.copied { "Copied" } else { "Copy report" }, 10.0, 10.0, SWARM_INPUT, SWARM_HOVER, SWARM_TEXT, .Regular, .SwarmArea(.CopyReport))
+            kit.tap(mut v, "close", kit.Style { w: .Px(24.0), h: .Px(24.0), align: .Center, justify: .Center }, true, .SwarmArea(.Stop)) { mut v =>
+                sw_icon(mut v, "i", .X, 14.0, SWARM_TEXT2)
+            }
+        }
+        if a.agg_count > 0u64 { sw_aggregate(a, mut v) }
+        if a.people.len() > 0u64 { sw_people(a, mut v) }
+        if a.panel_findings.len() > 0u64 {
+            kit.text(mut v, "wh", "Where they struggled", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: SWARM_TEXT3, mt: 16.0 })
+            for i in 0..a.panel_findings.len() { sw_panel_finding(mut v, a.panel_findings[i], i) }
+        }
+    }
+}
+
+priv fn swarm_empty(a: SwarmArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "empty", kit.Style { w: .Fill, gap: 4.0, align: .Stretch }) { mut v =>
+        kit.text(mut v, "p", "Ask your agent to test your app with a few personas", kit.Style { w: .Fill, size: 12.0, fg: SWARM_TEXT2, mb: 8.0 })
+        sw_quiet(mut v, "copy", "Copy prompt", true, .SwarmArea(.CopyPrompt))
+        if a.has_source {
+            sw_quiet(mut v, "demo", a.demo_label, true, .SwarmArea(.StartDemo))
+            if a.can_replay { sw_quiet(mut v, "replay", "Replay saved test", true, .SwarmArea(.Replay)) }
+        } else {
+            kit.text(mut v, "nocanvas", "Open Flows to see the test on the canvas.", kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+        }
+    }
+}
+
+priv fn swarm_live_list(a: SwarmArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "live", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        for i in 0..a.cursors.len() {
+            let c = a.cursors[i]
+            kit.col(mut v, "li${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                kit.row(mut v, "top", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                    kit.tap(mut v, "av", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 11.0 }, true, .SwarmArea(.Idle)) { mut v =>
+                        sw_avatar(mut v, "a", c.face, c.color, 22.0)
+                    }
+                    kit.col(mut v, "who", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                        kit.text(mut v, "n", c.name, kit.Style { w: .Fill, size: 12.0, weight: .Bold, fg: SWARM_TEXT })
+                        kit.text(mut v, "g", c.goal, kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+                    }
+                    if c.has_mood { sw_meters(c, mut v) }
+                }
+                if c.crumbs.len() > 0 {
+                    kit.text(mut v, "crumbs", c.crumbs, kit.Style { w: .Fill, ml: 32.0, size: 11.0, fg: SWARM_TEXT2 })
+                }
+            }
+        }
+    }
+}
+
+priv fn sw_filter(which: u64, label: str, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "f${which}", kit.Style { h: .Px(24.0), max_w: 110.0, radius: 4.0, pl: 6.0, pr: 6.0, gap: 3.0, align: .Center, bg: SWARM_INPUT, hover_bg: SWARM_HOVER }, true, .SwarmArea(.FilterMenu(which))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: SWARM_TEXT })
+        sw_icon(mut v, "c", .ChevronDown, 10.0, SWARM_TEXT2)
+    }
+}
+
+priv fn sw_option(which: u64, key: str, label: str, on: bool, value: str, mut v: ui.View<Msg>) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(24.0), radius: 4.0, pl: 8.0, pr: 8.0, gap: 4.0, align: .Center, bg: if on { SWARM_HOVER } else { SWARM_INPUT }, hover_bg: SWARM_HOVER }, true, .SwarmArea(.FilterPick(which, value.clone()))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT })
+    }
+}
+
+priv fn sw_filter_menu(a: SwarmArea, which: u64, all_label: str, opts: Vec<SwOpt>, current: str, mut v: ui.View<Msg>) {
+    kit.col(mut v, "fmenu${which}", kit.Style { w: .Fill, bg: SWARM_INPUT, radius: 4.0, pt: 4.0, pb: 4.0, gap: 0.0 }) { mut v =>
+        sw_option(which, "all", all_label, current.len() == 0, "", mut v)
+        for i in 0..opts.len() {
+            let o = opts[i]
+            sw_option(which, "o${i}", o.label, current == o.value, o.value.clone(), mut v)
+        }
+    }
+}
+
+priv fn swarm_findings(s: State, a: SwarmArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "findings", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.row(mut v, "fhead", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "h4", "Findings", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: SWARM_TEXT3 })
+            let plabel = if a.filter_persona.len() > 0 { sw_label_for(a.fpersonas.clone(), a.filter_persona) } else { "All personas" }
+            let rlabel = if a.filter_route.len() > 0 { a.filter_route.clone() } else { "All pages" }
+            sw_filter(1u64, plabel, mut v)
+            sw_filter(2u64, rlabel, mut v)
+        }
+        if a.filter_open == 1u64 { sw_filter_menu(a, 1u64, "All personas", a.fpersonas.clone(), a.filter_persona, mut v) }
+        if a.filter_open == 2u64 { sw_filter_menu(a, 2u64, "All pages", a.froutes.clone(), a.filter_route, mut v) }
+        for i in 0..a.findings.len() {
+            if !sw_found_shown(a, i) { continue }
+            let f = a.findings[i]
+            kit.col(mut v, "fi${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                kit.col(mut v, "ln", kit.Style { w: .Fill, h: .Px(1.0), bg: SWARM_BORDER }) { _v => }
+                kit.row(mut v, "row", kit.Style { w: .Fill, gap: 8.0, align: .Start, pt: 8.0, pb: 8.0 }) { mut v =>
+                    kit.tap(mut v, "av", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 11.0 }, true, .SwarmArea(.Idle)) { mut v =>
+                        sw_avatar(mut v, "a", f.face, f.color, 22.0)
+                    }
+                    kit.col(mut v, "what", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                        kit.text(mut v, "note", f.note, kit.Style { w: .Fill, size: 12.0, fg: SWARM_TEXT })
+                        let sev = if f.severity == "blocker" { " · blocker" } else { "" }
+                        let kind = if f.kind == "review" { " · review" } else { " · test" }
+                        let st = if f.status == "maybe-fixed" { " · maybe fixed" } else { "" }
+                        let meta = "${f.route}${sev}${kind}${st}"
+                        kit.text(mut v, "meta", meta, kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+                    }
+                    kit.row(mut v, "acts", kit.Style { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                        if f.status == "maybe-fixed" {
+                            sw_small_btn(mut v, "re", "Re-review", 8.0, 8.0, SWARM_INPUT, SWARM_HOVER, SWARM_TEXT, .Regular, .SwarmArea(.Rereview(f.id.clone())))
+                        }
+                        sw_small_btn(mut v, "fx", "Fix with agent", 8.0, 8.0, SWARM_INPUT, SWARM_HOVER, SWARM_TEXT, .Regular, .SwarmArea(.FixFinding(f.id.clone())))
+                    }
+                }
+            }
+        }
+        if sw_shown_count(a) == 0u64 {
+            kit.text(mut v, "none", "Nothing here.", kit.Style { w: .Fill, size: 11.0, fg: SWARM_TEXT2 })
+        }
+    }
+}
+
+priv fn swarm_runs(a: SwarmArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "runs", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        kit.text(mut v, "h4", "Past runs", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: SWARM_TEXT3, mt: 16.0 })
+        for i in 0..a.runs.len() {
+            let run = a.runs[i]
+            let open = a.expanded_run == i.to_i64()
+            kit.col(mut v, "run${i}", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                kit.col(mut v, "ln", kit.Style { w: .Fill, h: .Px(1.0), bg: SWARM_BORDER }) { _v => }
+                kit.tap(mut v, "s${i}", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 8.0, align: .Center }, true, .SwarmArea(.ToggleRun(i))) { mut v =>
+                    sw_icon(mut v, "c", if open { .ChevronDown } else { .ChevronRight }, 10.0, SWARM_TEXT2)
+                    kit.text(mut v, "w", run.when, kit.Style { size: 12.0, fg: SWARM_TEXT })
+                    kit.text(mut v, "n", run.names, kit.Style { size: 11.0, fg: SWARM_TEXT2 })
+                    kit.text(mut v, "b", "${run.yes} of ${run.total} would buy", kit.Style { size: 11.0, fg: SWARM_TEXT2 })
+                }
+                if open {
+                    kit.scroll(mut v, "rep${i}", kit.Style { w: .Fill, max_h: 240.0, bg: SWARM_INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 0.0, mb: 8.0 }) { mut v =>
+                        kit.col(mut v, "lines", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                            for j in 0..run.report.len() {
+                                kit.text(mut v, "l${j}", run.report[j], kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: SWARM_TEXT })
+                            }
+                        }
+                    }
+                    sw_quiet(mut v, "cr${i}", "Copy report", false, .SwarmArea(.CopyRun(i)))
+                }
+            }
+        }
+    }
+}
+
+priv fn swarm_body(s: State, a: SwarmArea, mut v: ui.View<Msg>) {
+    if a.has_source && a.working {
+        swarm_live_list(a, mut v)
+        sw_quiet(mut v, "stop", "Stop test", true, .SwarmArea(.Stop))
+    } else if a.has_source && a.has_summary {
+        swarm_panel(a, mut v)
+    } else {
+        swarm_empty(a, mut v)
+    }
+    if a.findings.len() > 0u64 && !a.working {
+        swarm_findings(s, a, mut v)
+    }
+    if a.runs.len() > 0u64 && !a.working {
+        swarm_runs(a, mut v)
+    }
+}
+
+pub fn swarm_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.swarm
+    if !a.open { return }
+    let w = v.width()
+    let h = v.height()
+    let pw = std.f32.min(SWARM_W, w - 24.0) + 2.0
+    let x = w - SWARM_MARGIN - pw
+    let ph = h - SWARM_TOP - SWARM_MARGIN
+    if ph <= 0.0 { return }
+    panel_box(mut v, "swarmpanel", SWARM_SLOT, x, SWARM_TOP, pw, ph) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(sw_ink(SWARM_BG)),
+            radius: 16.0,
+            border: .Some(sw_ink(SWARM_BORDER)),
+            border_w: 1.0,
+            clip_children: true,
+            overlay: true,
+            blocks_input: true,
+            shadow_blur: 60.0,
+            shadow_dy: 24.0,
+            shadow_alpha: 0.5
+        })
+        v.col("swarmcard", ui.Box { w: .Fill, h: .Fill, style: st }) { mut v =>
+            sw_header(mut v)
+            kit.col(mut v, "hline", kit.Style { w: .Fill, h: .Px(1.0), bg: SWARM_BORDER }) { _v => }
+            kit.scroll(mut v, "body", kit.Style { w: .Fill, h: .Fill }, { mut v =>
+                kit.col(mut v, "agents", kit.Style { w: .Fill, pt: 8.0, pb: 16.0, pl: 12.0, pr: 12.0, gap: 16.0 }) { mut v =>
+                    swarm_body(s, a, mut v)
+                }
+            })
+        }
+    }
+    v.key(.Escape, ui.Mods {}, .SwarmArea(.Esc))
+}

@@ -44,4 +44,5 @@ pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
 pub fn app_panels(s: State, mut v: ui.View<Msg>) {
     rail_pane(s, mut v)
     git_pane(s, mut v)
+    swarm_pane(s, mut v)
 }
