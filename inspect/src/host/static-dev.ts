@@ -29,7 +29,7 @@ const NOT_FOUND = 404;
 const FORBIDDEN = 403;
 const OK = 200;
 
-const MIME: Record<string, string> = {
+export const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -82,7 +82,7 @@ export async function staticFolderOf(root: string): Promise<string | null> {
 
 const inside = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
 
-async function fileOf(dir: string, urlPath: string, entry: string): Promise<string | null | 'forbidden'> {
+export async function fileOf(dir: string, urlPath: string, entry: string): Promise<string | null | 'forbidden'> {
   const relative = normalize(decodeURIComponent(urlPath.split('?')[0])).replace(/^[\\/]+/, '');
   if (relative.startsWith('..') || HIDDEN.test(relative)) {
     return 'forbidden';
