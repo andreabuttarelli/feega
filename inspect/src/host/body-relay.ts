@@ -12,6 +12,23 @@ function pageGone(to: ServerResponse): boolean {
   return handle?.aborted === true;
 }
 
+export function whenGone(to: ServerResponse, act: () => void) {
+  if (!readsAhead) {
+    to.on('close', () => to.writableEnded || act());
+    return;
+  }
+  const look = setInterval(() => {
+    if (to.writableEnded) {
+      clearInterval(look);
+      return;
+    }
+    if (to.destroyed || pageGone(to)) {
+      clearInterval(look);
+      act();
+    }
+  }, LOOK_EVERY_MS);
+}
+
 const roomIn = (to: ServerResponse) =>
   new Promise<void>((resolve) => {
     const settle = () => {
