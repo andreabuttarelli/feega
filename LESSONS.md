@@ -2752,3 +2752,7 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A login shell with a time limit runs past it
 **Signal:** `execFile('/bin/zsh', ['-ilc', ...], { timeout })` returns when the shell ends by itself, not at the limit, and the desktop app waits with it (2026-12-27). **Cause:** an interactive shell ignores `SIGTERM`, which is what `timeout` sends. **Move:** pass `killSignal: 'SIGKILL'`.
+
+### Mac release fails with "couldn't eject disk: Resource busy"
+
+**Signal:** `mac-tauri / build` ends in `bundle_dmg.sh` with `hdiutil: couldn't eject "disk4" - Resource busy`, after the app was signed and notarised. **Cause:** the runner still holds the mounted image; it is not the app. **Move:** `gh run rerun <id> --failed` keeps the other builds. `experiments/tauri/release/build.sh` now bundles a second time by itself; cargo output is kept, so the retry only bundles again.
