@@ -106,9 +106,8 @@ describe('the desk', () => {
     desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
 
     desk.hear({ say: 'drop', dirs: [shop] });
-    await settled();
 
-    expect(last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
+    await expect.poll(() => last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
   });
 
   it('shows the empty state on a first launch and starts no editor', () => {
