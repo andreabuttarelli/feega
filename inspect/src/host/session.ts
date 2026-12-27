@@ -85,7 +85,7 @@ import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
 import { startRouteOf, statusOf, type StartRoute } from './start-route';
-import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, startDev, type Refused, type Running } from './dev-server';
+import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, startDev, startDevNow, type Refused, type Running } from './dev-server';
 import { treesHost } from './parallel/trees-host';
 import { gitRefs } from './git-refs/git-refs';
 import { previews } from './parallel/previews';
@@ -2480,6 +2480,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: basename(app === null ? project : join(project, app)), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
     };
     await showAt(early ?? { route: asked, moved: false });
+    if (running !== shown) {
+      return;
+    }
+
     await post({ kind: ToView.Server, state: ServerState.Running, info: infoOf(shown) });
     await browserSession.attach();
     await postSettings();
@@ -2686,6 +2690,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     pageVariantsNow.stop();
     externalsFront.stop();
     running = started;
+    const [dir, path] = [root, app ?? ''];
+    void started.verdict?.then((refused) => refused && refuseLate(started, refused, dir, path));
     void browserSession.attach();
     started.onLogin?.((path) => void browserSession.loginSeen(path));
     projects.start();
@@ -2740,7 +2746,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       install: install === Install.Yes ? InstallPolicy.Auto : installPolicyOf(process.env, platform.settings()[SettingKey.AutoInstall]),
       signal
     };
-    const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
+    const started = await startDevNow(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
     if (!current()) {
       if (!('refused' in started)) {
         started.stop();
@@ -2759,10 +2765,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       if ((await recovered(started)) === Recovered.Yes) {
         return startServer(attach, install, port);
       }
-      phases.finish();
-      startFailed(started);
-      const refusal = refusedReason(friendlyReason(started), lastOutput);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
+      showRefusal(started);
       if (started.apps?.length) {
         await offerApps();
       }
@@ -2780,6 +2783,27 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     phases.show(COMPILING_FIRST_PAGE);
     await showApp();
     return started;
+  }
+
+  function showRefusal(refused: Refused) {
+    phases.finish();
+    startFailed(refused);
+    const refusal = refusedReason(friendlyReason(refused), lastOutput);
+    post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
+  }
+
+  function refuseLate(started: Running, refused: Refused, dir: string, path: string) {
+    if (running === started) {
+      started.stop();
+      running = null;
+      showRefusal(refused);
+      return;
+    }
+
+    if (parked.drop(dir, started)) {
+      served.delete(path);
+      started.stop();
+    }
   }
 
   const RECOVERIES: Record<Recovery, (refused: Refused) => Promise<Recovered>> = {

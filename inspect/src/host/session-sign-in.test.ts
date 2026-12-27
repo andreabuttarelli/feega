@@ -16,7 +16,7 @@ const dev = vi.hoisted(() => ({ jar: undefined as unknown as { header: (e: undef
 
 vi.mock('./dev-server', async (original) => ({
   ...(await original<typeof import('./dev-server')>()),
-  startDev: async () => {
+  startDevNow: async () => {
     const jar = new (await import('./chrome-session/jar')).CookieJar();
     dev.jar = jar;
 
