@@ -69,10 +69,9 @@ static void feegaListen(void) {
         BOOL pinch = event.type == NSEventTypeMagnify;
         if (pinch || (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl))) {
             double by = pinch ? 1 + event.magnification : exp(event.scrollingDeltaY * 0.01);
-            say([NSString stringWithFormat:@"page\nzoom\t%f\t%f\t%f", by, at.x, y]);
+            say([NSString stringWithFormat:@"zoom\t%f\t%f\t%f", by, at.x, y]);
             return nil;
         }
-        say([NSString stringWithFormat:@"page\npan\t%f\t%f", event.scrollingDeltaX, event.scrollingDeltaY]);
         return event;
     }];
 }
