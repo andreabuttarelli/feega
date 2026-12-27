@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum CrewAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct CrewArea {
+    open: bool = false
+}
+
+fn CrewArea.hear(mut a: CrewArea, rows: Vec<str>) {
+}
+
+fn CrewArea.update(mut a: CrewArea, move m: CrewAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn crew_pane(s: State, mut v: ui.View<Msg>) {
+}

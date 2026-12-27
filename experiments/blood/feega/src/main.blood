@@ -36,6 +36,7 @@ const LAYERS: u64 = 3
     Zoom { by: f32, x: f32, y: f32 }, Pan { dx: f32, dy: f32 }, Grab { x: f32, y: f32 }, Drag { x: f32, y: f32 }, Drop
     Inspector(InspectorMsg), Talk(TalkMsg), Tree(TreeMsg), Start(StartMsg),
     PageArea(PageAreaMsg), SheetArea(SheetAreaMsg), AddArea(AddAreaMsg), ShareArea(ShareAreaMsg), ViewsArea(ViewsAreaMsg), FlowsArea(FlowsAreaMsg), DocArea(DocAreaMsg), RailArea(RailAreaMsg), GitArea(GitAreaMsg), HistoryArea(HistoryAreaMsg), ChecksArea(ChecksAreaMsg),
+    CollabArea(CollabAreaMsg), CrewArea(CrewAreaMsg)
     PagesArea(PagesAreaMsg), TabsArea(TabsAreaMsg), ChatPlaceArea(ChatPlaceAreaMsg)
     PlusArea(PlusAreaMsg), BoardsArea(BoardsAreaMsg), CommentsArea(CommentsAreaMsg), ChangesArea(ChangesAreaMsg), SystemArea(SystemAreaMsg), DataArea(DataAreaMsg), ImportsArea(ImportsAreaMsg)
     Probe { slot: u64, x: f32, y: f32 }, Fit, Set { prop: str, value: str }, Remove, Grow
@@ -77,6 +78,8 @@ const LAYERS: u64 = 3
     rail: RailArea = RailArea {}
     git: GitArea = GitArea {}
     history: HistoryArea = HistoryArea {}
+    collab: CollabArea = CollabArea {}
+    crew: CrewArea = CrewArea {}
     pagelist: PagesArea = PagesArea {}
     tabs: TabsArea = TabsArea {}
     chatwin: ChatPlaceArea = ChatPlaceArea {}
@@ -123,6 +126,8 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "rail" { s.rail.hear(rows) }
     if head[0] == "git" { s.git.hear(rows) }
     if head[0] == "history" { s.history.hear(rows) }
+    if head[0] == "collab" { s.collab.hear(rows) }
+    if head[0] == "crew" { s.crew.hear(rows) }
     if head[0] == "pagelist" { s.pagelist.hear(rows) }
     if head[0] == "tabs" { s.tabs.hear(rows) }
     if head[0] == "chatwin" { s.chatwin.hear(rows) }
@@ -176,6 +181,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .RailArea(m) => { s.send(s.rail.update(move m)) }
         .GitArea(m) => { s.send(s.git.update(move m)) }
         .HistoryArea(m) => { s.send(s.history.update(move m)) }
+        .CollabArea(m) => { s.send(s.collab.update(move m)) }
+        .CrewArea(m) => { s.send(s.crew.update(move m)) }
         .PagesArea(m) => { s.send(s.pagelist.update(move m)) }
         .TabsArea(m) => { s.send(s.tabs.update(move m)) }
         .ChatPlaceArea(m) => { s.send(s.chatwin.update(move m)) }

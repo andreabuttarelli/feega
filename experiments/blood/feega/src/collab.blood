@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum CollabAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct CollabArea {
+    open: bool = false
+}
+
+fn CollabArea.hear(mut a: CollabArea, rows: Vec<str>) {
+}
+
+fn CollabArea.update(mut a: CollabArea, move m: CollabAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn collab_pane(s: State, mut v: ui.View<Msg>) {
+}
