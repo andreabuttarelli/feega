@@ -1,17 +1,863 @@
 namespace app
 
-@derive(Eq) pub enum DocAreaMsg { Idle }
+const DOC_LINE: kit.Color = kit.rgb(0x2E2E2E)
+const DOC_FAINT: kit.Color = kit.rgb(0x3A3A3A)
+const DOC_DANGER: kit.Color = kit.rgb(0xE5484D)
+const DOC_FIELD_BORDER: kit.Color = kit.rgba(0xFFFFFF, 0.14)
+const DOC_DOCS_URL: str = "https://docs.feega.app/editing/data-views/"
+const DOC_BODY_MAX: f32 = 760.0
+
+@derive(Eq, std.Json) pub struct DocSet { id: str = "", name: str = "", count: u64 = 0 }
+@derive(Eq, std.Json) pub struct DocPage { route: str = "", title: str = "", dynamic: bool = false }
+@derive(Eq, std.Json) pub struct DocView { id: str = "", title: str = "" }
+@derive(Eq, std.Json) pub struct DocEntry { path: str = "", slug: str = "", title: str = "", date: str = "", draft: bool = false }
+@derive(Eq, std.Json) pub struct DocField { key: str = "", label: str = "", kind: str = "", required: bool = false, value: str = "" }
+@derive(Eq, std.Json) pub struct DocBlock { idx: u64 = 0, line: u64 = 0, kind: str = "", level: u64 = 0, text: str = "", shown: str = "" }
+
+@derive(Eq) pub enum DocAreaMsg {
+    Idle, Open, Close, Toggle, Home, Back,
+    Set(str), Entry(str), Query(str), Sort(u64), StudioQuery(str), BlockFocus(u64),
+    NewToggle, NewTitle(str), NewCreate, NewCancel,
+    Field(str, str), Draft, Preview, DeleteAsk, DeleteYes, DeleteCancel, Retry,
+    BlockLine(u64, u64, str), BlockConvert(str), BlockWrap(str),
+    BlockUp(u64), BlockDown(u64), BlockRemove(u64), BlockAdd(str),
+    CopyPrompt, Docs
+}
 
 @derive(Eq, std.Json) pub struct DocArea {
     open: bool = false
+    link: bool = false
+    screen: u64 = 0
+    query: str = ""
+    studio_query: str = ""
+    sort: u64 = 0
+    pages: Vec<DocPage> = []
+    sets: Vec<DocSet> = []
+    views: Vec<DocView> = []
+    entries: Vec<DocEntry> = []
+    set_id: str = ""
+    set_name: str = ""
+    set_count: u64 = 0
+    drafts: u64 = 0
+    entry_path: str = ""
+    entry_slug: str = ""
+    entry_title: str = ""
+    saving: str = ""
+    problem: str = ""
+    status: str = ""
+    failed: str = ""
+    is_draft: bool = false
+    draftable: bool = false
+    preview: bool = false
+    confirming: bool = false
+    new_open: bool = false
+    new_title: str = ""
+    create_problem: str = ""
+    fields: Vec<DocField> = []
+    blocks: Vec<DocBlock> = []
+    active_block: Option<u64> = .None
+    copied: bool = false
+}
+
+@derive(Eq, std.Json) priv struct DocAsk {
+    kind: str = "doc"
+    op: str = ""
+    id: str = ""
+    key: str = ""
+    value: str = ""
+    path: str = ""
+    idx: i64 = -1
+    line: i64 = 0
+    level: i64 = 0
+}
+
+priv fn doc_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn doc_icon(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, ic, size, doc_ink(c))
+}
+
+priv fn doc_num(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x <= 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn doc_cap(t: str) -> str {
+    let s = t.trim()
+    if s.len() == 0 { return "".clone() }
+    let cut = s.floor_char_boundary(1u64)
+    if cut == 0 { return s.clone() }
+    "${std.text.upper(s[0..cut].clone())}${s[cut..].clone()}"
+}
+
+priv fn doc_match(q: str, text: str) -> bool {
+    let needle = std.text.lower(q.trim())
+    if needle.len() == 0 { return true }
+    std.text.lower(text).contains(needle)
+}
+
+priv fn doc_ask(op: str) -> str {
+    std.json.encode(DocAsk { op: op.clone() })
+}
+
+priv fn doc_ask_id(op: str, id: str) -> str {
+    std.json.encode(DocAsk { op: op.clone(), id: id.clone() })
 }
 
 fn DocArea.hear(mut a: DocArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "link" && f.len() >= 2 {
+            a.link = f[1] == "1"
+        } else if f[0] == "pages" {
+            a.pages = []
+        } else if f[0] == "page" && f.len() >= 4 {
+            a.pages.push(DocPage { route: f[1].clone(), title: f[2].clone(), dynamic: f[3] == "1" })
+        } else if f[0] == "sets" {
+            a.sets = []
+        } else if f[0] == "set" && f.len() >= 4 {
+            a.sets.push(DocSet { id: f[1].clone(), name: f[2].clone(), count: doc_num(f[3]) })
+        } else if f[0] == "views" {
+            a.views = []
+        } else if f[0] == "view" && f.len() >= 3 {
+            a.views.push(DocView { id: f[1].clone(), title: f[2].clone() })
+        } else if f[0] == "screen" && f.len() >= 2 {
+            a.screen = if f[1] == "entry" { 2u64 } else if f[1] == "collection" { 1u64 } else { 0u64 }
+            if a.screen != 1u64 { a.entries = [] }
+            if a.screen != 2u64 { a.fields = []; a.blocks = []; a.active_block = .None }
+        } else if f[0] == "setmeta" && f.len() >= 5 {
+            a.set_id = f[1].clone()
+            a.set_name = f[2].clone()
+            a.set_count = doc_num(f[3])
+            a.drafts = doc_num(f[4])
+        } else if f[0] == "entries" {
+            a.entries = []
+        } else if f[0] == "entry" && f.len() >= 6 {
+            a.entries.push(DocEntry { path: f[1].clone(), slug: f[2].clone(), title: f[3].clone(), date: f[4].clone(), draft: f[5] == "1" })
+        } else if f[0] == "entrymeta" && f.len() >= 12 {
+            a.entry_path = f[1].clone()
+            a.entry_slug = f[2].clone()
+            a.entry_title = f[3].clone()
+            a.set_id = f[4].clone()
+            a.set_name = f[5].clone()
+            a.saving = f[6].clone()
+            a.problem = f[7].clone()
+            a.is_draft = f[8] == "1"
+            a.draftable = f[9] == "1"
+            a.status = f[10].clone()
+            a.failed = f[11].clone()
+        } else if f[0] == "fields" {
+            a.fields = []
+        } else if f[0] == "field" && f.len() >= 6 {
+            a.fields.push(DocField { key: f[1].clone(), label: f[2].clone(), kind: f[3].clone(), required: f[4] == "1", value: f[5].clone() })
+        } else if f[0] == "blocks" {
+            a.blocks = []
+        } else if f[0] == "block" && f.len() >= 7 {
+            a.blocks.push(DocBlock { idx: doc_num(f[1]), line: doc_num(f[2]), kind: f[3].clone(), level: doc_num(f[4]), text: f[5].clone(), shown: f[6].clone() })
+        } else if f[0] == "saved" && f.len() >= 2 {
+            a.saving = f[1].clone()
+            a.problem = if f.len() >= 3 { f[2].clone() } else { "".clone() }
+            if a.saving == "saved" { a.problem = "" }
+        } else if f[0] == "draft" && f.len() >= 2 {
+            a.is_draft = f[1] == "1"
+        } else if f[0] == "problem" && f.len() >= 2 {
+            a.create_problem = f[1].clone()
+        } else if f[0] == "copied" {
+            a.copied = true
+        }
+    }
 }
 
 fn DocArea.update(mut a: DocArea, move m: DocAreaMsg) -> str {
-    ""
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Open => {
+            a.open = true
+            out = doc_ask("list")
+        }
+        .Close => {
+            a.open = false
+            out = doc_ask("close")
+        }
+        .Toggle => {
+            a.open = !a.open
+            out = if a.open { doc_ask("list") } else { doc_ask("close") }
+        }
+        .Home => {
+            a.screen = 0
+            a.set_id = ""
+            a.set_name = ""
+            a.entries = []
+            a.entry_path = ""
+            a.fields = []
+            a.blocks = []
+            a.active_block = .None
+            a.new_open = false
+            a.new_title = ""
+            a.create_problem = ""
+            out = doc_ask("home")
+        }
+        .Set(id) => {
+            a.screen = 1
+            a.set_id = id.clone()
+            a.entries = []
+            a.query = ""
+            a.sort = 0
+            a.new_open = false
+            a.new_title = ""
+            a.create_problem = ""
+            out = doc_ask_id("set", id)
+        }
+        .Entry(path) => {
+            a.screen = 2
+            a.entry_path = path.clone()
+            a.status = "loading"
+            a.failed = ""
+            a.problem = ""
+            a.saving = ""
+            a.fields = []
+            a.blocks = []
+            a.active_block = .None
+            a.preview = false
+            a.confirming = false
+            a.problem = ""
+            out = std.json.encode(DocAsk { op: "open", path: path })
+        }
+        .Back => {
+            a.screen = 1
+            a.entry_path = ""
+            a.fields = []
+            a.blocks = []
+            a.active_block = .None
+            a.preview = false
+            a.confirming = false
+            out = doc_ask("back")
+        }
+        .Query(t) => {
+            a.query = move t
+            out = std.json.encode(DocAsk { op: "query", value: a.query.clone() })
+        }
+        .StudioQuery(t) => { a.studio_query = move t }
+        .BlockFocus(idx) => { a.active_block = .Some(idx) }
+        .Sort(n) => {
+            a.sort = n % 3u64
+            out = std.json.encode(DocAsk { op: "sort", idx: a.sort.to_i64() })
+        }
+        .NewToggle => {
+            a.new_open = !a.new_open
+            a.new_title = ""
+            a.create_problem = ""
+        }
+        .NewTitle(t) => { a.new_title = move t }
+        .NewCreate => {
+            let title = a.new_title.trim().clone()
+            if title.len() > 0 && a.set_id.len() > 0 {
+                out = std.json.encode(DocAsk { op: "new", key: a.set_id.clone(), value: title })
+                a.new_open = false
+                a.new_title = ""
+                a.create_problem = ""
+            }
+        }
+        .NewCancel => {
+            a.new_open = false
+            a.new_title = ""
+            a.create_problem = ""
+        }
+        .Field(key, value) => {
+            for i in 0..a.fields.len() {
+                if a.fields[i].key == key { a.fields[i].value = value.clone() }
+            }
+            out = std.json.encode(DocAsk { op: "field", key: key, value: value })
+        }
+        .Draft => {
+            a.is_draft = !a.is_draft
+            out = std.json.encode(DocAsk { op: "draft", idx: if a.is_draft { 1 } else { 0 } })
+        }
+        .Preview => { a.preview = !a.preview }
+        .DeleteAsk => { a.confirming = true }
+        .DeleteYes => {
+            a.confirming = false
+            out = doc_ask("delete")
+        }
+        .DeleteCancel => { a.confirming = false }
+        .Retry => {
+            a.status = "loading"
+            a.failed = ""
+            a.fields = []
+            a.blocks = []
+            out = doc_ask("retry")
+        }
+        .BlockLine(idx, line, text) => {
+            for i in 0..a.blocks.len() {
+                if a.blocks[i].idx == idx && a.blocks[i].line == line { a.blocks[i].text = text.clone() }
+            }
+            a.active_block = .Some(idx)
+            out = std.json.encode(DocAsk { op: "line", idx: idx.to_i64(), line: line.to_i64(), value: text })
+        }
+        .BlockConvert(kind) => {
+            if a.active_block is .Some(idx) {
+                let k = if kind == "h2" || kind == "h3" { "heading".clone() } else { kind.clone() }
+                let lvl: i64 = if kind == "h2" { 2 } else if kind == "h3" { 3 } else { 0 }
+                out = std.json.encode(DocAsk { op: "convert", idx: idx.to_i64(), key: k, level: lvl })
+            }
+        }
+        .BlockWrap(mark) => {
+            if a.active_block is .Some(idx) {
+                out = std.json.encode(DocAsk { op: "wrap", idx: idx.to_i64(), key: mark })
+            }
+        }
+        .BlockUp(idx) => {
+            if idx > 0u64 {
+                out = std.json.encode(DocAsk { op: "move", idx: idx.to_i64(), line: -1 })
+                a.active_block = .Some(idx - 1u64)
+            }
+        }
+        .BlockDown(idx) => {
+            if idx + 1u64 < doc_block_count(a) {
+                out = std.json.encode(DocAsk { op: "move", idx: idx.to_i64(), line: 1 })
+                a.active_block = .Some(idx + 1u64)
+            }
+        }
+        .BlockRemove(idx) => {
+            out = std.json.encode(DocAsk { op: "remove-block", idx: idx.to_i64() })
+            a.active_block = .None
+        }
+        .BlockAdd(kind) => {
+            let after: i64 = match a.active_block { .Some(i) => i.to_i64(), .None => -1 }
+            let next = if after >= 0 { (after + 1).to_u64() } else { doc_block_count(a) }
+            out = std.json.encode(DocAsk { op: "add", idx: after, key: kind })
+            a.active_block = .Some(next)
+        }
+        .CopyPrompt => { out = doc_ask("copy-prompt") }
+        .Docs => { out = "{\"kind\":\"external\",\"url\":\"${DOC_DOCS_URL}\"}" }
+    }
+    out
+}
+
+priv fn doc_rule(mut v: ui.View<Msg>, key: str, c: kit.Color) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: c }) { _v => }
+}
+
+priv fn doc_icon_btn(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: if on { kit.rgba(0x1F5EFF, 0.25) } else { INPUT }, hover_bg: RAISED_BG }, true, move msg) { mut v =>
+        doc_icon(mut v, "i", ic, 14.0, if on { ACCENT_BLUE } else { TEXT_2 })
+    }
+}
+
+priv fn doc_sm_btn(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(24.0), min_w: 28.0, pl: 9.0, pr: 9.0, radius: 12.0, align: .Center, justify: .Center, bg: if on { kit.rgba(0x1F5EFF, 0.25) } else { INPUT }, hover_bg: RAISED_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { ACCENT_BLUE } else { TEXT_2 } })
+    }
+}
+
+priv fn doc_studio(s: State, a: DocArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "docstudio", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        kit.col(mut v, "dsearchwrap", kit.Style { w: .Fill, pt: 10.0, pl: 10.0, pr: 10.0, pb: 4.0 }) { mut v =>
+            kit.field(mut v, "dsearch", "Search", a.studio_query, kit.Style { w: .Fill, h: .Px(28.0), size: 12.5, fg: TEXT_1, bg: INPUT, radius: 14.0, pl: 12.0, pr: 12.0 }, { move t => .DocArea(.StudioQuery(move t)) })
+        }
+        kit.scroll(mut v, "dscroll", kit.Style { w: .Fill, h: .Fill, pl: 6.0, pr: 6.0, pt: 6.0, pb: 10.0 }) { mut v =>
+            kit.text(mut v, "hpages", "Pages", kit.Style { size: 11.0, weight: .Medium, fg: TEXT_3, pl: 8.0, mt: 10.0, mb: 4.0 })
+            let page_n = a.pages.len()
+            let page_seen = 0u64
+            if page_n == 0 {
+                kit.text(mut v, "nopages", "No pages yet", kit.Style { size: 12.5, fg: TEXT_3, pl: 8.0, pt: 6.0, pb: 6.0 })
+            }
+            for i in 0..a.pages.len() {
+                let p = a.pages[i]
+                if !doc_match(a.studio_query.clone(), "${p.title} ${p.route}") { continue }
+                page_seen += 1u64
+                let on = p.route == s.project.route || (s.project.route.len() == 0 && p.route == "/")
+                kit.row(mut v, "pg${i}", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, bg: if on { INPUT } else { kit.NONE }, hover_bg: INPUT }) { mut v =>
+                    doc_icon(mut v, "i", .File, 14.0, if on { ACCENT_BLUE } else { TEXT_2 })
+                    kit.text(mut v, "t", p.title, kit.Style { w: .Fill, size: 13.5, weight: if on { .Semibold } else { .Regular }, fg: if on { TEXT_1 } else { TEXT_2 } })
+                }
+            }
+            if page_n > 0 && page_seen == 0 {
+                kit.text(mut v, "pgnone", "Nothing matches \"${a.studio_query.trim()}\"", kit.Style { size: 12.5, fg: TEXT_3, pl: 8.0, pr: 8.0, pt: 4.0, pb: 6.0 })
+            }
+            let set_n = 0u64
+            for i in 0..a.sets.len() {
+                if doc_match(a.studio_query.clone(), a.sets[i].name.clone()) { set_n += 1u64 }
+            }
+            if set_n > 0u64 {
+                kit.text(mut v, "hsets", "Collections", kit.Style { size: 11.0, weight: .Medium, fg: TEXT_3, pl: 8.0, mt: 10.0, mb: 4.0 })
+            }
+            for i in 0..a.sets.len() {
+                let st = a.sets[i]
+                if !doc_match(a.studio_query.clone(), st.name.clone()) { continue }
+                kit.tap(mut v, "st${i}", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: INPUT }, true, .DocArea(.Set(st.id.clone()))) { mut v =>
+                    doc_icon(mut v, "i", .Database, 14.0, TEXT_2)
+                    kit.text(mut v, "t", st.name, kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+                    kit.text(mut v, "n", "${st.count}", kit.Style { size: 11.0, fg: TEXT_3 })
+                }
+            }
+            kit.text(mut v, "hdata", "Data", kit.Style { size: 11.0, weight: .Medium, fg: TEXT_3, pl: 8.0, mt: 10.0, mb: 4.0 })
+            if a.views.len() > 0 {
+                for i in 0..a.views.len() {
+                    let vw = a.views[i]
+                    if !doc_match(a.studio_query.clone(), vw.title.clone()) { continue }
+                    kit.row(mut v, "vw${i}", kit.Style { w: .Fill, h: .Px(32.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                        doc_icon(mut v, "i", .Table2, 14.0, TEXT_2)
+                        kit.text(mut v, "t", vw.title, kit.Style { w: .Fill, size: 13.5, fg: TEXT_2 })
+                    }
+                }
+            } else {
+                kit.text(mut v, "nodata", "No data yet. Copy the prompt below and ask your agent to connect your database, an API or files.", kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_2, pl: 8.0, pr: 8.0, pt: 4.0, pb: 6.0 })
+            }
+        }
+        kit.col(mut v, "dfoot", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 6.0, pr: 6.0, gap: 2.0, border: DOC_LINE, border_w: 1.0 }) { mut v =>
+            kit.tap(mut v, "dcopy", kit.Style { w: .Fill, h: .Px(28.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: INPUT }, true, .DocArea(.CopyPrompt)) { mut v =>
+                doc_icon(mut v, "i", .Copy, 13.0, TEXT_3)
+                kit.text(mut v, "t", if a.copied { "Copied" } else { "Copy prompt for your agent" }, kit.Style { size: 11.5, fg: TEXT_3 })
+            }
+            kit.tap(mut v, "ddocs", kit.Style { w: .Fill, h: .Px(28.0), radius: 8.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: INPUT }, true, .DocArea(.Docs)) { mut v =>
+                doc_icon(mut v, "i", .ExternalLink, 13.0, TEXT_3)
+                kit.text(mut v, "t", "Read the docs", kit.Style { size: 11.5, fg: TEXT_3 })
+            }
+        }
+    }
+}
+
+priv fn doc_sort_label(n: u64) -> str {
+    if n == 0u64 { "Newest" } else if n == 1u64 { "Oldest" } else { "Title" }
+}
+
+priv fn doc_collection(a: DocArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "doccol", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        kit.row(mut v, "dchead", kit.Style { w: .Fill, pt: 20.0, pb: 8.0, pl: 16.0, pr: 24.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "dhome", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .DocArea(.Home)) { mut v =>
+                kit.text(mut v, "a", "←", kit.Style { size: 13.0, fg: TEXT_2 })
+            }
+            kit.text(mut v, "name", doc_cap(a.set_name.clone()), kit.Style { size: 22.0, weight: .Bold, fg: TEXT_1 })
+            let count = "${a.set_count} ${if a.set_count == 1u64 { "entry" } else { "entries" }}"
+            let drafts = if a.drafts > 0u64 { " · ${a.drafts} ${if a.drafts == 1u64 { "draft" } else { "drafts" }}" } else { "" }
+            kit.text(mut v, "count", "${count}${drafts}", kit.Style { size: 12.0, fg: TEXT_3 })
+            kit.grow(mut v, "g")
+            kit.button(mut v, "new", "+ New post", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, size: 12.0, weight: .Medium, bg: ACCENT_BLUE, fg: WHITE, hover_bg: WARM }, .DocArea(.NewToggle))
+        }
+        if a.new_open {
+            kit.row(mut v, "make", kit.Style { w: .Fill, pt: 4.0, pb: 8.0, pl: 24.0, pr: 24.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.field(mut v, "ntitle", "Title of the new post", a.new_title, kit.Style { w: .Fill, h: .Px(28.0), size: 12.5, fg: TEXT_1, bg: INPUT, border: DOC_FIELD_BORDER, border_w: 1.0, radius: 14.0, pl: 12.0, pr: 12.0 }, { move t => .DocArea(.NewTitle(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .DocArea(.NewCreate))
+                kit.button(mut v, "ncreate", "Create", kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, fg: WHITE, bg: ACCENT_BLUE, hover_bg: WARM }, .DocArea(.NewCreate))
+                kit.button(mut v, "ncancel", "Cancel", kit.Style { h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, size: 12.0, fg: TEXT_2, bg: kit.NONE, hover_bg: INPUT }, .DocArea(.NewCancel))
+            }
+        }
+        if a.create_problem.len() > 0 {
+            kit.text(mut v, "cprob", a.create_problem, kit.Style { size: 12.0, fg: TEXT_2, bg: INPUT, radius: 8.0, pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0, ml: 24.0, mr: 24.0 })
+        }
+        kit.row(mut v, "dbar", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 24.0, pr: 24.0, gap: 8.0, align: .Center }) { mut v =>
+            kit.field(mut v, "cq", "Search", a.query, kit.Style { w: .Fill, h: .Px(28.0), size: 12.5, fg: TEXT_1, bg: INPUT, radius: 14.0, pl: 12.0, pr: 12.0 }, { move t => .DocArea(.Query(move t)) })
+            kit.tap(mut v, "sort", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center, bg: INPUT, hover_bg: RAISED_BG }, true, .DocArea(.Sort(a.sort + 1u64))) { mut v =>
+                kit.text(mut v, "t", doc_sort_label(a.sort), kit.Style { size: 12.0, fg: TEXT_1 })
+                doc_icon(mut v, "c", .ChevronDown, 11.0, TEXT_3)
+            }
+        }
+        kit.scroll(mut v, "dentries", kit.Style { w: .Fill, h: .Fill, pt: 4.0, pb: 40.0, pl: 16.0, pr: 16.0 }) { mut v =>
+            if a.entries.len() == 0 {
+                kit.text(mut v, "none", if a.query.trim().len() > 0 { "Nothing matches \"${a.query.trim()}\"" } else { "No entries yet. Create the first post." }, kit.Style { size: 13.0, fg: TEXT_3, pl: 8.0, pr: 8.0, pt: 24.0, pb: 24.0 })
+            }
+            if a.entries.len() > 0 {
+                kit.col(mut v, "elist", kit.Style { w: .Fill, border: DOC_LINE, border_w: 1.0, radius: 8.0, clip: true }) { mut v =>
+                    for i in 0..a.entries.len() {
+                        let e = a.entries[i]
+                        kit.tap(mut v, "er${i}", kit.Style { w: .Fill, h: .Px(34.0), radius: 0.0, pl: 8.0, pr: 8.0, gap: 12.0, align: .Center, hover_bg: INPUT }, true, .DocArea(.Entry(e.path.clone()))) { mut v =>
+                            kit.text(mut v, "title", e.title, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                            kit.text(mut v, "slug", e.slug, kit.Style { w: .Px(180.0), size: 12.0, fg: TEXT_3 })
+                            if e.draft {
+                                kit.text(mut v, "draft", "Draft", kit.Style { size: 11.0, fg: WARM, bg: kit.rgba(0xFF5100, 0.2), radius: 9.0, pl: 8.0, pr: 8.0, pt: 1.0, pb: 1.0 })
+                            } else {
+                                kit.col(mut v, "dpad", kit.Style { w: .Px(1.0), h: .Px(1.0) }) { _v => }
+                            }
+                            kit.text(mut v, "date", e.date, kit.Style { w: .Px(84.0), size: 12.0, fg: TEXT_3, text: .End })
+                        }
+                        if i + 1u64 < a.entries.len() { doc_rule(mut v, "erule${i}", DOC_LINE) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn doc_field_label(f: DocField, mut v: ui.View<Msg>) {
+    kit.row(mut v, "lab", kit.Style { w: .Fill, gap: 3.0, align: .Center }) { mut v =>
+        kit.text(mut v, "n", f.label, kit.Style { size: 12.0, fg: TEXT_2 })
+        if f.required { kit.text(mut v, "r", "*", kit.Style { size: 12.0, fg: WARM }) }
+    }
+}
+
+priv fn doc_check_box(mut v: ui.View<Msg>, key: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, align: .Center, justify: .Center, bg: if on { ACCENT_BLUE } else { INPUT }, border: if on { ACCENT_BLUE } else { DOC_FIELD_BORDER }, border_w: 1.0, hover_bg: if on { ACCENT_BLUE } else { RAISED_BG } }, true, move msg) { mut v =>
+        if on { kit.text(mut v, "k", "✓", kit.Style { size: 11.0, fg: WHITE }) }
+    }
+}
+
+priv fn doc_field(f: DocField, slot: u64, mut v: ui.View<Msg>) {
+    let key = f.key.clone()
+    kit.col(mut v, "fld${slot}", kit.Style { w: .Fill, gap: 5.0 }) { mut v =>
+        if f.kind == "boolean" {
+            kit.row(mut v, "brow", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                let on = f.value == "true"
+                doc_check_box(mut v, "chk", on, .DocArea(.Field(key.clone(), if on { "false".clone() } else { "true".clone() })))
+                kit.text(mut v, "l", f.label, kit.Style { size: 12.0, fg: TEXT_2 })
+                if f.required { kit.text(mut v, "r", "*", kit.Style { size: 12.0, fg: WARM }) }
+            }
+        } else {
+            doc_field_label(f, mut v)
+            let hint = if f.kind == "tags" { "one, two, three" } else if f.kind == "date" { "YYYY-MM-DD" } else { f.label.clone() }
+            let h = if f.kind == "longtext" { 56.0 } else { 30.0 }
+            kit.field(mut v, "in", hint, f.value, kit.Style { w: .Fill, h: .Px(h), size: 13.0, fg: TEXT_1, bg: INPUT, border: DOC_FIELD_BORDER, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0 }, { move t => .DocArea(.Field(key.clone(), move t)) })
+        }
+    }
+}
+
+priv fn doc_wide(k: str) -> bool { k == "longtext" || k == "tags" || k == "image" || k == "rows" }
+
+priv fn doc_fields_two(a: DocArea, mut v: ui.View<Msg>) {
+    let i = 0u64
+    while i < a.fields.len() {
+        let f = a.fields[i]
+        if doc_wide(f.kind.clone()) {
+            doc_field(f, i, mut v)
+            i += 1u64
+        } else if i + 1u64 < a.fields.len() && !doc_wide(a.fields[i + 1u64].kind.clone()) {
+            kit.row(mut v, "frow${i}", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+                doc_field(f, i, mut v)
+                doc_field(a.fields[i + 1u64], i + 1u64, mut v)
+            }
+            i += 2u64
+        } else {
+            kit.row(mut v, "frow${i}", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+                doc_field(f, i, mut v)
+                kit.col(mut v, "fsp${i}", kit.Style { w: .Fill, h: .Px(1.0) }) { _v => }
+            }
+            i += 1u64
+        }
+    }
+}
+
+priv fn doc_block_count(a: DocArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.blocks.len() {
+        let at = a.blocks[i].idx + 1u64
+        if at > n { n = at }
+    }
+    n
+}
+
+priv fn doc_block_level(a: DocArea) -> u64 {
+    if a.active_block is .Some(idx) {
+        for i in 0..a.blocks.len() {
+            if a.blocks[i].idx == idx && a.blocks[i].kind == "heading" { return a.blocks[i].level }
+        }
+    }
+    0u64
+}
+
+priv fn doc_block_kind(a: DocArea) -> str {
+    if a.active_block is .Some(idx) {
+        for i in 0..a.blocks.len() {
+            if a.blocks[i].idx == idx && a.blocks[i].line == 0u64 { return a.blocks[i].kind.clone() }
+        }
+        for i in 0..a.blocks.len() {
+            if a.blocks[i].idx == idx { return a.blocks[i].kind.clone() }
+        }
+    }
+    "".clone()
+}
+
+priv fn doc_toolbar(a: DocArea, mut v: ui.View<Msg>) {
+    let active = doc_block_kind(a)
+    let level = doc_block_level(a)
+    let has = a.active_block is .Some(_)
+    kit.row(mut v, "dtools", kit.Style { w: .Fill, pt: 6.0, pb: 6.0, gap: 4.0, align: .Center }) { mut v =>
+        doc_sm_btn(mut v, "b", "B", false, .DocArea(.BlockWrap("bold")))
+        doc_sm_btn(mut v, "i", "I", false, .DocArea(.BlockWrap("italic")))
+        doc_sm_btn(mut v, "c", "</>", false, .DocArea(.BlockWrap("code")))
+        doc_sm_btn(mut v, "lnk", "Link", false, .DocArea(.BlockWrap("link")))
+        kit.col(mut v, "sep", kit.Style { w: .Px(1.0), h: .Px(16.0), bg: DOC_LINE, ml: 4.0, mr: 4.0 }) { _v => }
+        doc_sm_btn(mut v, "t", "Text", has && active == "paragraph", .DocArea(.BlockConvert("paragraph")))
+        doc_sm_btn(mut v, "h2", "H2", has && active == "heading" && level == 2u64, .DocArea(.BlockConvert("h2")))
+        doc_sm_btn(mut v, "h3", "H3", has && active == "heading" && level == 3u64, .DocArea(.BlockConvert("h3")))
+        doc_sm_btn(mut v, "li", "List", has && active == "list", .DocArea(.BlockConvert("list")))
+        doc_sm_btn(mut v, "q", "Quote", has && active == "quote", .DocArea(.BlockConvert("quote")))
+    }
+}
+
+priv fn doc_block_handles(idx: u64, mut v: ui.View<Msg>) {
+    kit.row(mut v, "hnd", kit.Style { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "up", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .DocArea(.BlockUp(idx))) { mut v =>
+            kit.text(mut v, "u", "↑", kit.Style { size: 11.0, fg: TEXT_3 })
+        }
+        kit.tap(mut v, "dn", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .DocArea(.BlockDown(idx))) { mut v =>
+            kit.text(mut v, "d", "↓", kit.Style { size: 11.0, fg: TEXT_3 })
+        }
+        kit.tap(mut v, "rm", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .DocArea(.BlockRemove(idx))) { mut v =>
+            doc_icon(mut v, "x", .Trash2, 11.0, TEXT_3)
+        }
+    }
+}
+
+priv fn doc_block_row(a: DocArea, b: DocBlock, mut v: ui.View<Msg>) {
+    let idx = b.idx
+    let line = b.line
+    let key = "blk${idx}-${line}"
+    let active = a.active_block is .Some(x) && x == idx
+    let kind = b.kind.clone()
+    if kind == "fence" {
+        kit.row(mut v, key, kit.Style { w: .Fill, gap: 8.0, align: .Center, bg: INPUT, radius: 6.0, pl: 10.0, pr: 10.0, pt: 4.0, pb: 2.0 }) { mut v =>
+            kit.text(mut v, "f", b.text, kit.Style { w: .Fill, size: 11.0, mono: true, fg: TEXT_3 })
+            if active && line == 0u64 { doc_block_handles(idx, mut v) }
+        }
+        return
+    }
+    if kind == "rule" {
+        kit.col(mut v, "hr${idx}", kit.Style { w: .Fill, h: .Px(1.0), bg: DOC_FAINT, mt: 8.0, mb: 8.0 }) { _v => }
+        return
+    }
+    if kind == "locked" {
+        kit.row(mut v, key, kit.Style { w: .Fill, gap: 8.0, align: .Start, bg: INPUT, border: DOC_FAINT, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, pt: 8.0, pb: 8.0 }) { mut v =>
+            kit.text(mut v, "t", b.text, kit.Style { w: .Fill, size: 12.0, line: 18.0, mono: true, fg: TEXT_3 })
+        }
+        return
+    }
+    if kind == "img_alt" || kind == "img_src" {
+        let hint = if kind == "img_alt" { "Description" } else { "Image address" }
+        kit.field(mut v, key, hint, b.text, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: TEXT_1, bg: INPUT, border: DOC_FIELD_BORDER, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0 }, { move t => .DocArea(.BlockLine(idx, line, move t)) })
+        return
+    }
+    if kind == "code" {
+        if active {
+            kit.row(mut v, "crow${idx}-${line}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.field(mut v, key, "code", b.text, kit.Style { w: .Fill, size: 12.5, mono: true, fg: TEXT_1, bg: INPUT, radius: 6.0, pl: 10.0, pr: 10.0, pt: 4.0, pb: 4.0 }, { move t => .DocArea(.BlockLine(idx, line, move t)) })
+                if line == 0u64 { doc_block_handles(idx, mut v) }
+            }
+        } else {
+            kit.tap(mut v, key, kit.Style { w: .Fill, radius: 6.0, pl: 10.0, pr: 10.0, pt: 4.0, pb: 4.0, bg: INPUT, hover_bg: RAISED_BG }, false, .DocArea(.BlockFocus(idx))) { mut v =>
+                kit.text(mut v, "c", b.shown, kit.Style { w: .Fill, size: 12.5, mono: true, line: 19.0, fg: TEXT_1 })
+            }
+        }
+        return
+    }
+    if kind == "heading" {
+        let size = if b.level <= 1u64 { 28.0 } else if b.level == 2u64 { 22.0 } else if b.level == 3u64 { 18.0 } else { 15.0 }
+        let weight: kit.Weight = if b.level <= 1u64 { .Bold } else { .Semibold }
+        if active {
+            kit.row(mut v, "hrow${idx}-${line}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.field(mut v, key, "Heading ${b.level}", b.text, kit.Style { w: .Fill, size, weight, fg: TEXT_1 }, { move t => .DocArea(.BlockLine(idx, line, move t)) })
+                if line == 0u64 { doc_block_handles(idx, mut v) }
+            }
+        } else {
+            kit.tap(mut v, key, kit.Style { w: .Fill, radius: 4.0, hover_bg: INPUT }, true, .DocArea(.BlockFocus(idx))) { mut v =>
+                kit.text(mut v, "h", b.shown, kit.Style { w: .Fill, size, weight, line: size * 1.25, fg: TEXT_1 })
+            }
+        }
+        return
+    }
+    if kind == "list" {
+        if active {
+            kit.row(mut v, "lrow${idx}-${line}", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "dot", if b.level == 1u64 { "${line + 1u64}." } else { "•" }, kit.Style { size: 15.0, fg: TEXT_1, pl: 6.0 })
+                kit.field(mut v, key, "Item", b.text, kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 }, { move t => .DocArea(.BlockLine(idx, line, move t)) })
+                if line == 0u64 { doc_block_handles(idx, mut v) }
+            }
+        } else {
+            kit.tap(mut v, key, kit.Style { w: .Fill, gap: 8.0, align: .Center, radius: 4.0, pt: 2.0, pb: 2.0, hover_bg: INPUT }, true, .DocArea(.BlockFocus(idx))) { mut v =>
+                kit.text(mut v, "dot", if b.level == 1u64 { "${line + 1u64}." } else { "•" }, kit.Style { size: 15.0, fg: TEXT_1, pl: 6.0 })
+                kit.text(mut v, "t", b.shown, kit.Style { w: .Fill, size: 15.0, line: 24.0, fg: TEXT_1 })
+            }
+        }
+        return
+    }
+    if kind == "quote" {
+        if active {
+            kit.row(mut v, "qrow${idx}-${line}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "bar", "│", kit.Style { size: 15.0, fg: TEXT_3 })
+                kit.field(mut v, key, "Quote", b.text, kit.Style { w: .Fill, size: 15.0, fg: TEXT_2 }, { move t => .DocArea(.BlockLine(idx, line, move t)) })
+                if line == 0u64 { doc_block_handles(idx, mut v) }
+            }
+        } else {
+            kit.tap(mut v, key, kit.Style { w: .Fill, gap: 6.0, align: .Center, radius: 4.0, hover_bg: INPUT }, true, .DocArea(.BlockFocus(idx))) { mut v =>
+                kit.text(mut v, "bar", "│", kit.Style { size: 15.0, fg: TEXT_3 })
+                kit.text(mut v, "t", b.shown, kit.Style { w: .Fill, size: 15.0, line: 24.0, fg: TEXT_2 })
+            }
+        }
+        return
+    }
+    if active {
+        kit.row(mut v, "prow${idx}-${line}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.field(mut v, key, "Write something", b.text, kit.Style { w: .Fill, size: 15.0, fg: TEXT_1 }, { move t => .DocArea(.BlockLine(idx, line, move t)) })
+            if line == 0u64 { doc_block_handles(idx, mut v) }
+        }
+    } else {
+        kit.tap(mut v, key, kit.Style { w: .Fill, radius: 4.0, pt: 2.0, pb: 2.0, hover_bg: INPUT }, true, .DocArea(.BlockFocus(idx))) { mut v =>
+            kit.text(mut v, "t", if b.shown.len() > 0 { b.shown } else { "Write something" }, kit.Style { w: .Fill, size: 15.0, line: 24.0, fg: if b.shown.len() > 0 { TEXT_1 } else { TEXT_3 } })
+        }
+    }
+}
+
+priv fn doc_add_bar(mut v: ui.View<Msg>) {
+    kit.row(mut v, "dadd", kit.Style { w: .Fill, pt: 10.0, pb: 8.0, gap: 4.0, align: .Center }) { mut v =>
+        kit.text(mut v, "l", "Add", kit.Style { size: 12.5, fg: TEXT_2, pr: 4.0 })
+        doc_sm_btn(mut v, "a1", "Text", false, .DocArea(.BlockAdd("text")))
+        doc_sm_btn(mut v, "a2", "Heading", false, .DocArea(.BlockAdd("heading")))
+        doc_sm_btn(mut v, "a3", "List", false, .DocArea(.BlockAdd("list")))
+        doc_sm_btn(mut v, "a4", "Quote", false, .DocArea(.BlockAdd("quote")))
+        doc_sm_btn(mut v, "a5", "Code", false, .DocArea(.BlockAdd("code")))
+        doc_sm_btn(mut v, "a6", "Image", false, .DocArea(.BlockAdd("image")))
+    }
+}
+
+priv fn doc_editor_body(a: DocArea, mut v: ui.View<Msg>) {
+    doc_toolbar(a, mut v)
+    kit.col(mut v, "dblocks", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        if a.blocks.len() == 0 {
+            kit.text(mut v, "bempty", "Nothing here yet. Add a block below.", kit.Style { size: 12.0, fg: TEXT_3, pt: 4.0, pb: 4.0 })
+        }
+        for i in 0..a.blocks.len() {
+            doc_block_row(a, a.blocks[i], mut v)
+        }
+    }
+    doc_add_bar(mut v)
+}
+
+priv fn doc_preview(a: DocArea, mut v: ui.View<Msg>) {
+    let title = {
+        let found = "".clone()
+        for i in 0..a.fields.len() {
+            if (a.fields[i].key == "title" || a.fields[i].key == "name") && a.fields[i].value.len() > 0 { found = a.fields[i].value.clone() }
+        }
+        if found.len() > 0 { found } else { a.entry_title.clone() }
+    }
+    kit.scroll(mut v, "dprev", kit.Style { w: .Fill, h: .Fill, pl: 20.0, pr: 20.0, pt: 24.0, pb: 60.0, gap: 6.0, border: DOC_LINE, border_w: 1.0 }) { mut v =>
+        kit.text(mut v, "pvtitle", title, kit.Style { w: .Fill, size: 28.0, weight: .Bold, fg: TEXT_1, mb: 10.0 })
+        for i in 0..a.blocks.len() {
+            let b = a.blocks[i]
+            let kind = b.kind.clone()
+            if kind == "heading" {
+                let size = if b.level <= 1u64 { 28.0 } else if b.level == 2u64 { 22.0 } else if b.level == 3u64 { 18.0 } else { 15.0 }
+                kit.text(mut v, "pb${i}", b.shown, kit.Style { w: .Fill, size, weight: .Semibold, line: size * 1.3, fg: TEXT_1, mt: 14.0, mb: 4.0 })
+            } else if kind == "paragraph" {
+                kit.text(mut v, "pb${i}", b.shown, kit.Style { w: .Fill, size: 15.0, line: 24.0, fg: TEXT_1, mb: 8.0 })
+            } else if kind == "quote" {
+                kit.row(mut v, "pb${i}", kit.Style { w: .Fill, gap: 8.0, align: .Start, mb: 8.0 }) { mut v =>
+                    kit.text(mut v, "bar", "│", kit.Style { size: 15.0, fg: WARM })
+                    kit.text(mut v, "t", b.shown, kit.Style { w: .Fill, size: 15.0, line: 24.0, fg: TEXT_2 })
+                }
+            } else if kind == "list" {
+                kit.row(mut v, "pb${i}", kit.Style { w: .Fill, gap: 8.0, align: .Center, mb: 4.0 }) { mut v =>
+                    kit.text(mut v, "dot", if b.level == 1u64 { "${b.line + 1u64}." } else { "•" }, kit.Style { size: 15.0, fg: TEXT_1, pl: 8.0 })
+                    kit.text(mut v, "t", b.shown, kit.Style { w: .Fill, size: 15.0, line: 24.0, fg: TEXT_1 })
+                }
+            } else if kind == "code" || kind == "fence" {
+                kit.text(mut v, "pb${i}", b.shown, kit.Style { w: .Fill, size: 12.5, mono: true, line: 19.0, fg: if kind == "fence" { TEXT_3 } else { TEXT_1 }, bg: if kind == "fence" { kit.NONE } else { INPUT }, radius: 6.0, pl: 10.0, pr: 10.0, pt: 4.0, pb: 4.0 })
+            } else if kind == "img_alt" || kind == "img_src" {
+                kit.text(mut v, "pb${i}", if b.shown.len() > 0 { b.shown } else { "[image]" }, kit.Style { w: .Fill, size: 13.0, fg: TEXT_3, bg: INPUT, radius: 6.0, pl: 10.0, pr: 10.0, pt: 8.0, pb: 8.0 })
+            } else if kind == "rule" {
+                doc_rule(mut v, "pb${i}", DOC_FAINT)
+            } else if kind == "locked" {
+                kit.text(mut v, "pb${i}", b.shown, kit.Style { w: .Fill, size: 12.5, mono: true, fg: TEXT_3, bg: INPUT, radius: 6.0, pl: 10.0, pr: 10.0, pt: 8.0, pb: 8.0 })
+            }
+        }
+    }
+}
+
+priv fn doc_entry(s: State, a: DocArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "docentry", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        kit.row(mut v, "ehead", kit.Style { w: .Fill, h: .Px(40.0), pl: 16.0, pr: 14.0, gap: 8.0, align: .Center, border: DOC_LINE, border_w: 1.0 }) { mut v =>
+            kit.tap(mut v, "back", kit.Style { h: .Px(26.0), pl: 10.0, pr: 10.0, gap: 6.0, radius: 13.0, align: .Center, bg: INPUT, hover_bg: RAISED_BG }, true, .DocArea(.Back)) { mut v =>
+                kit.text(mut v, "a", "←", kit.Style { size: 12.0, fg: TEXT_2 })
+                kit.text(mut v, "t", a.set_name, kit.Style { size: 12.0, fg: TEXT_2 })
+            }
+            let status = if a.saving == "pending" { "Saving" } else if a.saving == "saved" { "Saved" } else if a.saving == "failed" { "Not saved" } else { "" }
+            kit.text(mut v, "status", status, kit.Style { size: 12.0, fg: if a.saving == "failed" { WARM } else { TEXT_3 } })
+            kit.grow(mut v, "g")
+            if a.draftable {
+                doc_check_control(a, mut v)
+            }
+            doc_icon_btn(mut v, "pv", .PanelRight, a.preview, .DocArea(.Preview))
+            if a.confirming {
+                kit.text(mut v, "conf", "Delete this entry?", kit.Style { size: 12.0, fg: TEXT_2 })
+                kit.button(mut v, "dyes", "Delete", kit.Style { h: .Px(26.0), pl: 10.0, pr: 10.0, radius: 13.0, size: 12.0, bg: WARM, fg: kit.rgb(0x111111), hover_bg: WARM_HOVER }, .DocArea(.DeleteYes))
+                kit.button(mut v, "dno", "Cancel", kit.Style { h: .Px(26.0), pl: 10.0, pr: 10.0, radius: 13.0, size: 12.0, bg: INPUT, fg: TEXT_2, hover_bg: RAISED_BG }, .DocArea(.DeleteCancel))
+            } else {
+                doc_icon_btn(mut v, "del", .Trash2, false, .DocArea(.DeleteAsk))
+            }
+        }
+        if a.problem.len() > 0 {
+            kit.text(mut v, "eprob", a.problem, kit.Style { size: 12.0, fg: TEXT_2, bg: INPUT, radius: 8.0, pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0, ml: 20.0, mr: 20.0, mt: 12.0 })
+        }
+        if a.status == "loading" {
+            kit.col(mut v, "dload", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "t", "Reading the entry…", kit.Style { size: 13.0, fg: TEXT_3 })
+            }
+        } else if a.status == "error" {
+            kit.col(mut v, "derr", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 10.0, pl: 56.0, pr: 56.0 }) { mut v =>
+                kit.text(mut v, "t", if a.failed.len() > 0 { a.failed } else { "The entry could not be read." }, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1, bg: kit.rgba(0xFF5100, 0.12), radius: 12.0, pl: 16.0, pr: 16.0, pt: 14.0, pb: 14.0, line: 19.0 })
+                kit.button(mut v, "retry", "Try again", kit.Style { h: .Px(28.0), pl: 14.0, pr: 14.0, radius: 14.0, size: 12.0, bg: ACCENT_BLUE, fg: WHITE, hover_bg: WARM }, .DocArea(.Retry))
+            }
+        } else {
+            if a.preview {
+                kit.row(mut v, "esplit", kit.Style { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+                    doc_scroll_page(a, mut v)
+                    doc_preview(a, mut v)
+                }
+            } else {
+                doc_scroll_page(a, mut v)
+            }
+        }
+    }
+}
+
+priv fn doc_check_control(a: DocArea, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "draft", kit.Style { w: .Hug, h: .Px(26.0), pl: 4.0, pr: 6.0, gap: 6.0, align: .Center, radius: 13.0, hover_bg: INPUT }, true, .DocArea(.Draft)) { mut v =>
+        kit.col(mut v, "box", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, align: .Center, justify: .Center, bg: if a.is_draft { ACCENT_BLUE } else { INPUT }, border: if a.is_draft { ACCENT_BLUE } else { DOC_FIELD_BORDER }, border_w: 1.0 }) { mut v =>
+            if a.is_draft { kit.text(mut v, "k", "✓", kit.Style { size: 11.0, fg: WHITE }) }
+        }
+        kit.text(mut v, "t", "Draft", kit.Style { size: 12.0, fg: TEXT_2 })
+    }
+}
+
+priv fn doc_scroll_page(a: DocArea, mut v: ui.View<Msg>) {
+    kit.scroll(mut v, "escroll", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        kit.col(mut v, "epage", kit.Style { w: .Fill, pt: 32.0, pb: 80.0, pl: 48.0, pr: 28.0 }) { mut v =>
+            let title = {
+                let found = "".clone()
+                for i in 0..a.fields.len() {
+                    if (a.fields[i].key == "title" || a.fields[i].key == "name") && a.fields[i].value.len() > 0 { found = a.fields[i].value.clone() }
+                }
+                if found.len() > 0 { found } else { a.entry_title.clone() }
+            }
+            kit.text(mut v, "etitle", title, kit.Style { w: .Fill, size: 28.0, weight: .Bold, fg: TEXT_1, mb: 18.0 })
+            if a.fields.len() > 0 {
+                kit.col(mut v, "efields", kit.Style { w: .Fill, pb: 24.0, mb: 28.0, gap: 12.0 }) { mut v =>
+                    doc_fields_two(a, mut v)
+                }
+            }
+            doc_editor_body(a, mut v)
+        }
+    }
 }
 
 pub fn doc_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.doc
+    if !a.open { return }
+    let over = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.col("docwrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over }) { mut v =>
+        kit.col(mut v, "docpanel", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 22.0, clip: true }) { mut v =>
+            if !a.link {
+                kit.col(mut v, "doff", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "engine not connected", kit.Style { size: 13.0, fg: TEXT_3 })
+                }
+            } else if a.screen == 2u64 {
+                doc_entry(s, a, mut v)
+            } else if a.screen == 1u64 {
+                doc_collection(a, mut v)
+            } else {
+                doc_studio(s, a, mut v)
+            }
+        }
+    }
 }
