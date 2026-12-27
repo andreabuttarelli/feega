@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { createServer, request as httpRequest, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import { createServer, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import bridgeFiles from './bridge-files.json';
+import { askApp, bodyOf, portOf, type AppReply } from './app-request';
 import { relayBody } from './body-relay';
 import { FeegaServer, SHARE_LANE, feegaHeaders } from './feega-server';
 import { CookieJar } from './chrome-session/jar';
@@ -34,8 +34,6 @@ const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
 const DROPPED = ['content-length', 'content-encoding', 'transfer-encoding', 'content-security-policy', 'content-security-policy-report-only', 'x-frame-options'];
 const REWRITTEN_PAGE_VALIDATORS = ['etag', 'last-modified', 'expires', 'age'];
 const PAGE_CONDITIONS = ['if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range'];
-const HTTPS_PORT = 443;
-const HTTP_PORT = 80;
 const NOSCRIPT = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 const POLICY_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi;
 
@@ -194,10 +192,6 @@ async function serveBridge(dir: string, name: string, req: IncomingMessage, res:
   res.writeHead(HTTP_OK, { 'content-type': 'text/javascript', etag: entry.etag, 'cache-control': CACHE_REVALIDATE, ...feegaHeaders(FeegaServer.Proxy) }).end(entry.body);
 }
 
-const portOf = (target: URL) => Number(target.port) || (target.protocol === 'https:' ? HTTPS_PORT : HTTP_PORT);
-
-const requestOf = (target: URL) => (target.protocol === 'https:' ? httpsRequest : httpRequest);
-
 const SEEN_ELSEWHERE = ['location', 'content-location'];
 
 function inProxies(headers: OutgoingHttpHeaders, externals: ExternalOrigins): OutgoingHttpHeaders {
@@ -305,7 +299,7 @@ function postedSignIn(headers: IncomingMessage['headers'], method: string | unde
   return accept === '' || accept.includes('text/html') || accept.includes('*/*');
 }
 
-function externalDocument(req: IncomingMessage, reply: IncomingMessage, headers: OutgoingHttpHeaders, origins: Origins): string | null {
+function externalDocument(req: IncomingMessage, reply: AppReply, headers: OutgoingHttpHeaders, origins: Origins): string | null {
   const status = reply.statusCode ?? 0;
   const location = headerValue(headers.location);
   const navigation = isPageLoad(req.headers) || String(req.headers['sec-fetch-mode'] ?? '') === 'navigate' || postedSignIn(req.headers, req.method);
@@ -625,7 +619,7 @@ function senderOf(options: ProxyOptions, target: URL, url: string | undefined, s
   return { ...rest, ...(sent.origin ? { origin: target.origin } : {}), ...(cookie ? { cookie } : {}) };
 }
 
-function repliedTo(options: ProxyOptions, target: URL, url: string | undefined, reply: IncomingMessage, headers: OutgoingHttpHeaders): OutgoingHttpHeaders {
+function repliedTo(options: ProxyOptions, target: URL, url: string | undefined, reply: AppReply, headers: OutgoingHttpHeaders): OutgoingHttpHeaders {
   if (!keepsCookies(options)) {
     return headers;
   }
@@ -663,7 +657,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
   const base = { ...(remote ? inbound : senderOf(options, target, req.url, inbound)), host: target.host, 'accept-encoding': 'identity', ...(options.variant ? { [VARIANT_HEADER]: options.variant } : {}) };
   const cookie = remote || !synced ? undefined : withCarried(carried, jar.header(typeof base.cookie === 'string' ? base.cookie : undefined, requestPath), requestPath);
   const headers = cookie ? { ...base, cookie } : base;
-  const upstream = requestOf(target)({ host: target.hostname, port: portOf(target), path: req.url, method: req.method, headers }, (reply) => {
+  const onReply = (reply: AppReply) => {
     if (isPageLoad(req.headers) && (STARTING_STATUSES.has(reply.statusCode ?? 0) || stillCompiling(options, reply.statusCode ?? 0, requestPath))) {
       reply.resume();
       reloadWhenUp(res);
@@ -703,8 +697,8 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
       const stamped = linksInPreview(pageInProxy(await stamp(page).catch(() => page), externals), origins);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });
-  });
-  upstream.on('error', () => {
+  };
+  const onError = () => {
     if (res.headersSent) {
       res.destroy();
       return;
@@ -714,8 +708,10 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
       return;
     }
     res.writeHead(502, feegaHeaders(FeegaServer.Proxy)).end();
-  });
-  req.pipe(upstream);
+  };
+  const gone = new AbortController();
+  req.once('aborted', () => gone.abort());
+  askApp({ target, path: req.url ?? '/', method: req.method ?? 'GET', headers, body: bodyOf(req), gone: gone.signal, onReply, onError });
 }
 
 async function holdForSignIn(req: IncomingMessage, res: ServerResponse, replyHeaders: OutgoingHttpHeaders, away: string, origins: Origins, carried: Carried[], gate: ReturnGate) {

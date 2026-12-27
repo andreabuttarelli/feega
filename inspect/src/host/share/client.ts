@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { ClientRequest } from 'node:http';
+import type { Writable } from 'node:stream';
 import WebSocket from 'ws';
 import { ATTACH_VERSION, AttachKind, DEFAULT_LIMITS, Resume, helloOf, negotiate, seqText, type LogLimits } from '../../../../packages/share-protocol/src/attach';
 import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
@@ -79,9 +79,9 @@ export type ShareClient = { ready: Promise<void>; appUrl: () => string | null; v
 
 type Signal = { selection?: string; cursor?: Point; view?: ViewState };
 
-type Stream = { abort: () => void; visitor?: VisitorInfo; request?: ClientRequest };
+type Stream = { abort: () => void; visitor?: VisitorInfo; body?: Writable };
 
-type Lane = { id: string; send: (frame: Frame) => void };
+type Lane = { id: string; send: (frame: Frame) => void; waiting: () => number };
 
 type Enrolled = { header: string; promote: () => void; leave: () => void };
 
@@ -99,6 +99,8 @@ const PHONE_PONG = 'phone-pong';
 const PHONE_ACK = 'phone-ack';
 
 const RELAY_LANE = 'relay';
+const LANE_HOLDS_BYTES = 4 * 1024 * 1024;
+const LANE_LOOK_MS = 20;
 
 const keyOf = (lane: Lane, streamId: number) => `${lane.id}:${streamId}`;
 
@@ -159,7 +161,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   let wasOpen = false;
 
   const send = (frame: Frame) => relay?.readyState === WebSocket.OPEN && relay.send(encodeFrame(frame));
-  const relayLane: Lane = { id: RELAY_LANE, send };
+  const relayLane: Lane = { id: RELAY_LANE, send, waiting: () => relay?.bufferedAmount ?? 0 };
   const sendJson = (lane: Lane, streamId: number, type: FrameType, value: unknown) => lane.send(jsonFrame(streamId, type, value));
   const sendError = (lane: Lane, streamId: number, message: string) => sendJson(lane, streamId, FrameType.Error, { message } satisfies ErrorBody);
   const appBase = (): URL | null => {
@@ -191,10 +193,15 @@ export function shareClient(options: ShareClientOptions): ShareClient {
           lane.send(bytesFrame(streamId, FrameType.ResBody, bytes.subarray(at, at + BODY_CHUNK)));
         }
       },
+      room: async () => {
+        while (lane.waiting() > LANE_HOLDS_BYTES && streams.has(keyOf(lane, streamId))) {
+          await pause(LANE_LOOK_MS);
+        }
+      },
       end: () => streams.delete(keyOf(lane, streamId)) && lane.send(emptyFrame(streamId, FrameType.ResEnd)),
       fail: (message) => streams.delete(keyOf(lane, streamId)) && sendError(lane, streamId, message)
     });
-    streams.set(keyOf(lane, streamId), { abort: () => request.destroy(), request });
+    streams.set(keyOf(lane, streamId), request);
   }
 
   async function asked(lane: Lane, streamId: number, question: { kind?: unknown; args?: AskArgs; by?: unknown } | null) {
@@ -631,8 +638,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const stream = streams.get(keyOf(lane, frame.streamId));
     const handlers: Partial<Record<FrameType, () => void>> = {
       [FrameType.ReqHead]: () => openRequest(lane, frame.streamId, jsonOf<ReqHead>(frame)!),
-      [FrameType.ReqBody]: () => stream?.request?.write(frame.payload),
-      [FrameType.ReqEnd]: () => stream?.request?.end(),
+      [FrameType.ReqBody]: () => stream?.body?.write(frame.payload),
+      [FrameType.ReqEnd]: () => stream?.body?.end(),
       [FrameType.WsOpen]: () => openSocket(lane, frame.streamId, jsonOf<WsOpen>(frame)!),
       [FrameType.WsText]: () => fromVisitor(lane, frame),
       [FrameType.WsBinary]: () => fromVisitor(lane, frame),
@@ -655,7 +662,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   const peerTold = (end: PeerEndBody) => sendJson(relayLane, 0, FrameType.PeerEnd, end);
 
   function peerJoined(peer: HostPeer) {
-    peerLanes.set(peer.id, { id: `peer:${peer.id}`, send: peer.send });
+    peerLanes.set(peer.id, { id: `peer:${peer.id}`, send: peer.send, waiting: peer.waiting });
     onTransport?.(Transport.P2p);
     signalled();
   }
