@@ -1,38 +1,52 @@
 import { spawn } from 'node:child_process';
-import { rm } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { killTree } from '../../../inspect/src/host/process-tree';
-import type { Brought } from '../../../inspect/src/webview/home/bring';
+import { addressOf } from '../../../inspect/src/webview/home/repo-address';
+import { Taken, type Brought } from '../../../inspect/src/webview/home/bring';
 
-const ADDRESS = /^(?:(?:https?|ssh|git|file):\/\/[^/\s]*\/|[\w.-]+@[\w.-]+:|\/)(?:[^\s]*\/)?([\w.-]+?)(?:\.git)?\/?$/;
-const DOTS = /^\.+$/;
 const FATAL = /^(?:fatal|error): /;
-const NOT_AN_ADDRESS = 'that is not a repository address';
+const HIDDEN = '***';
+const SECRET = /(\/\/)[^/@\s]+@/g;
 const NO_GIT = 'git is not installed';
 const FAILED = 'git could not clone it';
+const TAKEN = 'there is already a folder with that name';
+const EXISTS = 'EEXIST';
+const SAFE_CLONE = ['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.ssh.allow=always', 'clone', '--progress', '--'];
+
+const PLAIN: [RegExp, string][] = [
+  [/could not read (username|password|from remote)|authentication failed|permission denied|repository .*not found|access denied|error: 40[134]/i, 'it does not exist, or your git has no access to it'],
+  [/could not resolve|unable to access|failed to connect|timed out|network is unreachable/i, 'no answer from there. check the address and the network.']
+];
 
 export type RunGit = (args: string[], signal?: AbortSignal, onLine?: (line: string) => void) => Promise<void>;
 
-export const cloneTarget = (url: string, base: string): string | null => {
-  const name = url.trim().match(ADDRESS)?.[1];
+const withoutSecrets = (line: string) => line.replace(SECRET, `$1${HIDDEN}@`);
 
-  return name && !DOTS.test(name) ? join(base, name) : null;
-};
+const plainOf = (line: string) => PLAIN.find(([pattern]) => pattern.test(line))?.[1] ?? withoutSecrets(line);
 
-export const cloneRepo = async (url: string, base: string, run: RunGit, exists: (dir: string) => boolean): Promise<Brought> => {
-  const dir = cloneTarget(url, base);
-  if (!dir) {
-    return { ok: false, reason: NOT_AN_ADDRESS };
+export const cloneRepo = async (typed: string, base: string, taken: Taken, run: RunGit): Promise<Brought> => {
+  const address = addressOf(typed);
+  if (!address.ok) {
+    return address;
   }
-  if (exists(dir)) {
-    return { ok: true, dir };
+  const dir = join(base, address.name);
+  try {
+    await mkdir(base, { recursive: true });
+    await mkdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== EXISTS) {
+      return { ok: false, reason: (error as Error).message };
+    }
+
+    return taken === Taken.Open ? { ok: true, dir } : { ok: false, reason: `${TAKEN}: ${dir}` };
   }
   try {
-    await run(['clone', '--progress', '--', url.trim(), dir]);
+    await run([...SAFE_CLONE, address.url, dir]);
   } catch (error) {
     await rm(dir, { recursive: true, force: true });
 
-    return { ok: false, reason: (error as Error).message };
+    return { ok: false, reason: plainOf((error as Error).message) };
   }
 
   return { ok: true, dir };
@@ -53,7 +67,7 @@ export const runGit: RunGit = (args, signal, onLine) =>
     child.stderr.on('data', (chunk: Buffer) => {
       for (const line of chunk.toString('utf8').split(/[\r\n]+/).filter(Boolean)) {
         fatal = fatal === FAILED && FATAL.test(line) ? line.replace(FATAL, '') : fatal;
-        onLine?.(line);
+        onLine?.(withoutSecrets(line));
       }
     });
     child.on('error', () => fail(new Error(NO_GIT)));
