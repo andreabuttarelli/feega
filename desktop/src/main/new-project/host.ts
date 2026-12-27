@@ -13,6 +13,7 @@ import { bringProject } from '../bring';
 import { runGit } from '../clone';
 import type { OpenAnswer } from '../../../../inspect/src/webview/home/home-bridge';
 import { registerNewProject, type NewProjectPush } from './ipc';
+import { freeFolder } from './fresh-folder';
 import { lookMaker } from './look-maker';
 
 export type NewProjectHostDeps = {
@@ -22,6 +23,7 @@ export type NewProjectHostDeps = {
   open: (dir: string) => void;
   documents: string;
   reveal: (dir: string) => OpenAnswer | Promise<OpenAnswer>;
+  isOpen: (dir: string) => boolean;
   handle: Parameters<typeof registerNewProject>[0];
   push: (message: NewProjectPush, from: unknown) => void;
 };
@@ -30,7 +32,7 @@ const LOOK_TIMEOUT_MS = 90_000;
 
 const FIRST_LOOK = 0;
 
-export function newProjectHost({ env, catalog, open, documents, reveal, handle, push, preferred }: NewProjectHostDeps) {
+export function newProjectHost({ env, catalog, open, documents, reveal, isOpen, handle, push, preferred }: NewProjectHostDeps) {
   const link = agentLink(env, preferred);
 
   const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
@@ -57,7 +59,8 @@ export function newProjectHost({ env, catalog, open, documents, reveal, handle, 
     maker: lookMaker({ turn, clean: (request) => looksFor(request.text, FIRST_LOOK)[FIRST_LOOK] }),
     builder: builder({ catalog, ports: nodePorts, agent: link.connected, open }),
     agents: link.installed,
-    bring: (ask, onLine, signal) => bringProject(ask, { documents, git: runGit, ports: nodePorts, catalog, open: reveal }, onLine, signal),
+    bring: (ask, onLine, signal) => bringProject(ask, { documents, git: runGit, ports: nodePorts, catalog, open: reveal, isOpen }, onLine, signal),
+    freeFolder: (parent, text) => freeFolder(parent || documents, text),
     push
   });
 }

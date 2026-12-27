@@ -67,6 +67,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let next = 0;
   let overlay = false;
   let immersive = false;
+  let filled = false;
   let quitting = false;
   const playing = new Set<string>();
 
@@ -79,7 +80,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const shown = shownId();
     const [width, height] = window.getContentSize();
     const top = immersive ? 0 : (config.top?.() ?? CHROME_HEIGHT);
-    const left = immersive ? 0 : (config.left?.() ?? 0);
+    const left = immersive || (filled && shown === spare) ? 0 : (config.left?.() ?? 0);
     for (const [id, tab] of tabs) {
       if (!tab.view) {
         continue;
@@ -524,6 +525,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     immersive: (on: boolean) => {
       immersive = on;
       window.setFullScreen(on);
+      layout();
+    },
+    fills: (on: boolean) => {
+      filled = on;
       layout();
     },
     overlay: async (open: boolean) => {

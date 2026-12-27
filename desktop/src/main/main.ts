@@ -586,6 +586,7 @@ app.whenReady().then(() => {
     }
     queuedAsks.set(id, [...(queuedAsks.get(id) ?? []), text]);
   });
+  let beforeNew: string | null = null;
   const DESK_ACTS: Record<DeskAct, (key: string) => unknown> = {
     [DeskAct.Switch]: (key) => (tabs.list().some((tab) => tab.id === key) ? tabs.activate(key) : openDir(key)),
     [DeskAct.PickFolder]: () => pickFolder(),
@@ -608,7 +609,9 @@ app.whenReady().then(() => {
     [DeskAct.Store]: () => (tabs.activate(null), window.webContents.send(Channel.ShowRoute, 'marketplace')),
     [DeskAct.CancelSignIn]: () => account.cancel(),
     [DeskAct.SignOut]: () => signOut(),
+    [DeskAct.Back]: () => beforeNew !== null && tabs.list().some((tab) => tab.id === beforeNew) && tabs.activate(beforeNew),
     [DeskAct.NewProduct]: () => {
+      beforeNew = tabs.active();
       tabs.activate(null);
       chatNow() ? tabs.sendHome(Channel.HomeProduct) : window.webContents.send(Channel.ShowRoute, 'new-project');
     }
@@ -628,6 +631,7 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
   ipcMain.on(Channel.Immersive, (_event, on: boolean) => tabs.immersive(on));
+  ipcMain.on(Channel.HomeFills, (_event, on: boolean) => tabs.fills(on));
   ipcMain.on(Channel.Playing, (event, on: boolean) => {
     const id = tabs.tabOf(event.sender);
     id && tabs.play(id, on);
@@ -694,6 +698,7 @@ app.whenReady().then(() => {
     },
     documents: app.getPath('documents'),
     reveal: openDir,
+    isOpen: (dir) => tabs.idOf(dir) !== null,
     handle: (channel, handler) => ipcMain.handle(channel, handler as Parameters<typeof ipcMain.handle>[1]),
     push: (message, from) => {
       const { sender } = from as IpcMainInvokeEvent;

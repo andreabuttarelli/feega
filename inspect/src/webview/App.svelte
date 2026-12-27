@@ -209,6 +209,9 @@
   import { bringing } from './home/bring.svelte';
   import type { Arrival as HomeArrival } from './home/home-bridge';
   import type { HomeChat } from './home/home-chat';
+  import HomeStart from './home/HomeStart.svelte';
+  import NewProject from './home/NewProject.svelte';
+  import { openStart, start } from './home/new-project.svelte';
   import HomeList from './home/HomeList.svelte';
   import HomeAsks from './home/HomeAsks.svelte';
   import StageWait from './home/StageWait.svelte';
@@ -1142,6 +1145,7 @@ import { canvasSurface } from './canvas-surface';
   let firstTurn = $state(false);
   let fromRequest = $state(false);
   $effect(() => document.documentElement.toggleAttribute('data-new-project', fromRequest));
+  $effect(() => document.documentElement.toggleAttribute('data-setting-up', fromRequest && !pagesShown()));
 
   $effect(() => {
     siteChecks.quiet = firstTurn || working > 0;
@@ -2571,6 +2575,8 @@ import { canvasSurface } from './canvas-surface';
       }
     }
   });
+
+  $effect(() => document.documentElement.toggleAttribute('data-home-start', atHome));
 
   function sendAtHome(text: string): boolean {
     if (atHome) {
@@ -8258,6 +8264,8 @@ import { canvasSurface } from './canvas-surface';
 
 <div class="shell {frameClasses(chatLayout)}" class:phone class:chat-layout={chatLayout} class:rail-on={railOn} style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 {#if skin === Skin.Chat}
+{#if atHome}<div style:--home-left={railOn ? '52px' : undefined}><HomeStart line={home.problem} onfolder={greeter.ports.pickFolder} onproject={openStart} /></div>{/if}
+{#if hasHome && start.on}<NewProject view={home.view} landed={() => home.place === HomePlace.Project} tohost={toHost} onprovider={(id) => desktopShell?.home?.chooseAgent(id)} />{/if}
 {#if chatLayout && desktopShell?.ownsRail}{@render logoBlock(LogoPlace.Header)}{/if}
 <ChatShell split={splitKind !== null} plan={SHELL} width={columnWidth} bind:dragged={chatWidth} resumed={resumedWidth} {widthKey} panel={panelUp} {panelPx} floating={wide} floatKey={projectName || 'project'} onback={toggleWide} page={appPage} pageHidden={row.view !== ViewRole.Main} thumbing={!!thumbing} pieces={{ [Piece.Projects]: sideRail, [Piece.Chat]: chatColumn, [Piece.Work]: workArea, [Piece.Layers]: pagePanels }} tabs={chatTabs} {pill} {dialogs} />
 {:else}
@@ -8487,7 +8495,10 @@ import { canvasSurface } from './canvas-surface';
 
 <style>
   .pages-coming {
-    margin: auto;
+    display: grid;
+    place-content: center;
+    height: 100%;
+    margin: 0;
     color: var(--ui-text-2);
     font-size: var(--sh-t14);
   }
