@@ -11,6 +11,7 @@ import { ACTIONS, candidatesOf } from './home-actions';
 import { agentBrief, parseAgentReply } from './agent-reply';
 import type { Arrival, DesignSource, HomeAgent, HomeView, Landing, Line, OpenAnswer } from './home-bridge';
 import { matchIntent, type Step } from './intent';
+import { openStart } from './new-project.svelte';
 import { product, productTalk, type ProductTalk } from './product/product.svelte';
 
 export enum Place {
@@ -34,7 +35,6 @@ enum Retry {
 export const CREDITS: HomeAgent = { id: 'feega', label: 'Feega credits' };
 
 const UNANSWERED = 'I could not answer that right now. say "open" and a project name, tell me an idea, or paste a link.';
-const NO_APP_LINE = 'there is no web app in this folder. open the folder that has the package.json.';
 const FRAMES = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
 const bridge = desktopShell?.home;
@@ -42,14 +42,15 @@ const landing: Landing | null = bridge?.landing() ?? null;
 
 const placeOf = ({ coming, arrival }: Landing): Place => (arrival ? Place.Project : coming ? Place.Coming : Place.Home);
 
-export const home = $state<{ place: Place; view: HomeView | null; asking: Asking; steps: Step[]; held: string[]; arrival: Arrival | null; talked: boolean }>({
+export const home = $state<{ place: Place; view: HomeView | null; asking: Asking; steps: Step[]; held: string[]; arrival: Arrival | null; talked: boolean; problem: string }>({
   place: landing ? placeOf(landing) : Place.Project,
   view: null,
   asking: Asking.Nothing,
   steps: [],
   held: [],
   arrival: landing?.arrival ?? null,
-  talked: false
+  talked: false,
+  problem: ''
 });
 
 export const landed: Arrival | null = landing?.arrival ?? null;
@@ -86,16 +87,14 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
   const maker = (): ProductTalk | null => (making ??= bridge ? productTalk({ bridge: bridge.product, documents: () => home.view?.documents ?? '', say, signIn: bridge.signIn, told: () => bridge.threadNow(lines()) }) : null);
 
   const answered = (answer: OpenAnswer | null) => {
-    if (answer && !answer.ok) {
-      say(NO_APP_LINE);
-    }
+    home.problem = answer && !answer.ok ? answer.reason : '';
   };
 
   const ports = {
     open: (dir: string, follow = '') => void bridge?.open(dir, lines(), follow).then(answered),
     pickFolder: () => void bridge?.pickFolder(lines()).then(answered),
     switchTo: (key: string, follow: string) => bridge?.switchTo(key, follow),
-    newProduct: (idea: string) => maker()?.open(idea),
+    newProduct: openStart,
     importDesign: (source: DesignSource, link: string) => maker()?.bring(source, link),
     clone: (url: string) => openBring(BringKind.Clone, url),
     template: () => openBring(BringKind.Template),
@@ -195,6 +194,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     home.asking = Asking.Nothing;
     arrived(arrival);
     maker()?.leave();
+    home.problem = '';
     home.place = Place.Project;
     await tick();
     await FRAMES();
@@ -206,7 +206,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
       return;
     }
     bridge.onState((view) => (home.view = view));
-    bridge.onProduct(() => home.place === Place.Home && ports.newProduct(''));
+    bridge.onProduct(() => home.place === Place.Home && openStart());
     bridge.onArrival((arrival) => void land(arrival));
     if (home.place === Place.Home) {
       void bridge.state().then((view) => (home.view ??= view));

@@ -46,6 +46,7 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_plugin: { actionClass: ActionClass.Edit, says: 'wants to build a tool for the editor', doing: 'Building the tool' },
   feega_outbox: { actionClass: ActionClass.Edit, says: 'wants to write a message for you to approve', doing: 'Writing a message for you' },
   feega_memory: { actionClass: ActionClass.Memory, says: 'wants to use its memory', doing: 'Using its memory' },
+  feega_template_start: { actionClass: ActionClass.Edit, says: 'wants to start an app from a template', doing: 'Starting the app' },
   feega_telegram: { actionClass: ActionClass.Send, says: 'wants to message you on Telegram', doing: 'Writing to you on Telegram' }
 };
 

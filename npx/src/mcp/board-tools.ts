@@ -42,7 +42,7 @@ const beat = () => new Promise((done) => setTimeout(done, BEAT_MS));
 
 const STARTER_COMPONENT = z.object({ file: z.string().describe('Source file, relative to the project'), export: z.string().describe('Name of the export; empty for the default export'), name: z.string().describe('Name to show'), props: z.record(z.string(), z.unknown()).describe('Real props') });
 
-const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
+const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, or plain .html when there is no app, with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
 
 const VARIANTS = z.array(z.object({ name: z.string(), props: z.record(z.string(), z.unknown()) })).describe('Variants shown side by side, each with a name and the props it changes');
 
