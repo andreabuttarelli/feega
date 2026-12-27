@@ -6,6 +6,7 @@ const PROTOCOL = 'sec-websocket-protocol';
 const HANDSHAKE = new Set(['host', 'connection', 'upgrade', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions', PROTOCOL]);
 const NO_CODE = 1005;
 const CUT_OFF = 1006;
+export const MAX_WAITING_BYTES = 64 * 1024 * 1024;
 
 const protocolsOf = (headers: IncomingHttpHeaders) => (headers[PROTOCOL] ?? '').split(',').map((name) => name.trim()).filter(Boolean);
 
@@ -20,7 +21,16 @@ function end(socket: WebSocket, code: number, reason: Buffer) {
 }
 
 function carry(from: WebSocket, to: WebSocket) {
-  from.on('message', (data, isBinary) => to.readyState === WebSocket.OPEN && to.send(data, { binary: isBinary }));
+  from.on('message', (data, isBinary) => {
+    if (to.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    if (to.bufferedAmount > MAX_WAITING_BYTES) {
+      to.terminate();
+      return;
+    }
+    to.send(data, { binary: isBinary });
+  });
   from.on('close', (code, reason) => end(to, code, reason));
 }
 

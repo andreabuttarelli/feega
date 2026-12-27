@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { devProxy } from './dev-proxy';
+import { MAX_WAITING_BYTES } from './socket-relay';
 
 const HMR = 'vite-hmr';
+const CHUNK = Buffer.alloc(4 * 1024 * 1024);
 const PROXY = fileURLToPath(new URL('./dev-proxy.ts', import.meta.url));
 const IN_BUN = `const { devProxy } = await import(process.env.PROXY); console.log((await devProxy(process.env.APP, process.env.BRIDGE)).url);`;
 const hasBun = spawnSync('bun', ['--version']).status === 0;
@@ -43,7 +45,7 @@ async function devServer() {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   undo.push(() => (sockets.clients.forEach((client) => client.terminate()), server.close()));
 
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, heard, tell: (data: string | Buffer) => sockets.clients.forEach((client) => client.send(data)), drop: () => sockets.clients.forEach((client) => client.close(1001)) };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, heard, open: () => sockets.clients.size, tell: (data: string | Buffer) => sockets.clients.forEach((client) => client.send(data)), drop: () => sockets.clients.forEach((client) => client.close(1001)) };
 }
 
 function pageOn(proxy: string, path = '?token=abc') {
@@ -92,4 +94,17 @@ describe.each([
     await expect.poll(refused.ended).toBe(true);
     expect(refused.heard).toEqual([]);
   });
+
+  it.skipIf(skip)('lets go of a page that stopped reading, instead of keeping all it missed', async () => {
+    const app = await devServer();
+    const page = pageOn(await start(app.url));
+    await expect.poll(() => page.heard.length).toBe(1);
+    page.socket.pause();
+
+    for (let sent = 0; sent < MAX_WAITING_BYTES * 2; sent += CHUNK.length) {
+      app.tell(CHUNK);
+    }
+
+    await expect.poll(app.open, { timeout: 8000 }).toBe(0);
+  }, 12_000);
 });

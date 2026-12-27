@@ -12,8 +12,7 @@ const DATA_QUIET_MS = 80;
 const DATA_MAX_WAIT_MS = 500;
 const JUST_REPLACED_MS = 2000;
 
-function replacedBeside(root: string, gone: string): string[] {
-  const folder = join(root, dirname(gone));
+function replacedIn(root: string, folder: string): string[] {
   const fresh = (full: string) => Date.now() - (statSync(full, { throwIfNoEntry: false })?.mtimeMs ?? 0) < JUST_REPLACED_MS;
 
   try {
@@ -39,7 +38,8 @@ export function watchProject(root: string, onBatch: (batch: Batch) => void, { de
     timer = null;
     const gone = [...passing].filter((path) => !existsSync(join(root, path)));
     passing.clear();
-    const replaced = gone.flatMap((path) => replacedBeside(root, path));
+    const folders = new Set(gone.map((path) => join(root, dirname(path))));
+    const replaced = [...folders].flatMap((folder) => replacedIn(root, folder));
     replaced.filter(WATCHED).forEach(note);
     replaced.filter(DATA_WATCHED).forEach(heardData);
     if (structure.size + content.size === 0) {
