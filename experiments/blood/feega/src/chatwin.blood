@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum ChatPlaceAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct ChatPlaceArea {
+    open: bool = false
+}
+
+fn ChatPlaceArea.hear(mut a: ChatPlaceArea, rows: Vec<str>) {
+}
+
+fn ChatPlaceArea.update(mut a: ChatPlaceArea, move m: ChatPlaceAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn chatwin_pane(s: State, mut v: ui.View<Msg>) {
+}

@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum PagesAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct PagesArea {
+    open: bool = false
+}
+
+fn PagesArea.hear(mut a: PagesArea, rows: Vec<str>) {
+}
+
+fn PagesArea.update(mut a: PagesArea, move m: PagesAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn pagelist_pane(s: State, mut v: ui.View<Msg>) {
+}
