@@ -134,6 +134,7 @@ export async function startCli(dir: string | null, pids: PidFile, options: CliOp
   };
 
   return {
+    pid: child.pid,
     give: (root: string) => void (exited || child.stdin.write(folderLine({ dir: root, path: process.env.PATH ?? '' }))),
     stop: () =>
       new Promise<void>((resolve) => {

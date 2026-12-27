@@ -1,6 +1,8 @@
-import { request as httpRequest, type ClientRequest, type IncomingHttpHeaders } from 'node:http';
+import type { IncomingHttpHeaders } from 'node:http';
+import { PassThrough } from 'node:stream';
 import { SET_COOKIE_SEPARATOR, type Headers, type ReqHead } from '../../../../packages/share-protocol/src/frame';
 import { VISITOR_HEADER } from '../../../../packages/share-protocol/src/visitor';
+import { askApp, type AppReply } from '../app-request';
 import { SHARE_LANE } from '../feega-server';
 import { Target } from './routes';
 
@@ -36,17 +38,30 @@ export function replyHeaders(headers: IncomingHttpHeaders): Headers {
 export type LocalReply = {
   head: (status: number, headers: Headers) => void;
   body: (bytes: Uint8Array) => void;
+  room: () => Promise<void>;
   end: () => void;
   fail: (message: string) => void;
 };
 
-export function localRequest(base: URL, head: ReqHead, headers: Headers, reply: LocalReply): ClientRequest {
-  const upstream = httpRequest({ host: base.hostname, port: base.port, path: head.path, method: head.method, headers }, (response) => {
-    reply.head(response.statusCode ?? 502, replyHeaders(response.headers));
-    response.on('data', (chunk: Buffer) => reply.body(chunk));
-    response.on('end', reply.end);
-    response.on('error', (error) => reply.fail(error.message));
-  });
-  upstream.on('error', (error) => reply.fail(error.message));
-  return upstream;
+const BODILESS = new Set(['GET', 'HEAD']);
+
+async function answer(response: AppReply, reply: LocalReply) {
+  reply.head(response.statusCode ?? 502, replyHeaders(response.headers));
+  try {
+    for await (const chunk of response) {
+      reply.body(chunk);
+      await reply.room();
+    }
+    reply.end();
+  } catch (error) {
+    reply.fail((error as Error).message);
+  }
+}
+
+export function localRequest(base: URL, head: ReqHead, headers: Headers, reply: LocalReply) {
+  const body = new PassThrough();
+  const gone = new AbortController();
+  askApp({ target: base, path: head.path, method: head.method, headers, body: BODILESS.has(head.method) ? null : body, gone: gone.signal, onReply: (response) => void answer(response, reply), onError: (error) => reply.fail(error.message) });
+
+  return { body, abort: () => gone.abort() };
 }
