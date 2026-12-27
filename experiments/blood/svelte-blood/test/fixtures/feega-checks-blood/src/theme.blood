@@ -1,0 +1,20 @@
+namespace app.theme
+
+// Values taken by hand from Feega's webview/theme.css (color-mix resolved to hex).
+@derive(Copy, Eq) pub struct Theme {
+    pub dark: bool
+    pub fg: kit.Color
+    pub bg: kit.Color
+    pub text_2: kit.Color
+    pub input: kit.Color
+    pub accent: kit.Color
+    pub orange: kit.Color
+}
+
+pub fn theme(dark: bool) -> Theme {
+    if dark {
+        Theme { dark: true, fg: kit.rgb(0xcccccc), bg: kit.rgb(0x121212), text_2: kit.rgba(0xcccccc, 0.6), input: kit.rgb(0x1f1f20), accent: kit.rgb(0x0a84ff), orange: kit.rgb(0xff9f0a) }
+    } else {
+        Theme { dark: false, fg: kit.rgb(0x333333), bg: kit.rgb(0xffffff), text_2: kit.rgba(0x333333, 0.6), input: kit.rgb(0xe8e8e8), accent: kit.rgb(0x0a84ff), orange: kit.rgb(0xff9f0a) }
+    }
+}

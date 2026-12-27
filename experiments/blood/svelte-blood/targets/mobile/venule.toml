@@ -1,0 +1,13 @@
+[app]
+name = "@NAME@"
+version = "0.0.1"
+
+[venule]
+version = "@VERSION@"
+
+[targets.ios]
+build_number = 1
+
+[targets.android]
+version_code = 1
+permissions = []

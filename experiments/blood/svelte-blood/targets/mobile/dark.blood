@@ -1,0 +1,26 @@
+/// Mobile entry: Venule draws the shared app through its `pkg/ui` view. Safe areas and the keyboard are
+/// handled by Venule. `State.dark` flips what the phone asks for, so the app follows the phone and its own
+/// switch still works.
+namespace app.mobile
+
+priv fn page(dark: bool) -> ui.Color {
+    ui.Color.from_rgb(app.theme.theme(dark).bg.argb & 0x00FF_FFFF, 1.0)
+}
+
+impl venule.App<app.Msg> for app.State {
+    fn on(mut s: app.State, move msg: app.Msg, mut _phone: venule.Cmds<app.Msg>) { app.on(mut s, move msg) }
+    fn draw(s: app.State, mut v: venule.View<app.Msg>) {
+        let shown = s.clone()
+        shown.dark = s.dark != v.dark
+        app.draw(shown, mut v.ui)
+    }
+    /// The app's background, also behind the system bars.
+    fn look(s: app.State, dark: bool) -> venule.Look {
+        venule.Look { page: page(s.dark != dark), ..venule.Look.standard(s.dark != dark) }
+    }
+}
+
+test "the app draws on a phone" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.scene.a11y_count() > 0
+}

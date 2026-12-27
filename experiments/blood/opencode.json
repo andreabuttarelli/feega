@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "read": { "*": "allow", "*.env": "deny", "*.env.*": "deny" },
+    "webfetch": "deny",
+    "websearch": "deny",
+    "external_directory": { "*": "deny", "~/.blood/**": "allow" },
+    "bash": { "*": "allow", "git push*": "deny", "git stash*": "deny", "git reset*": "deny", "git clean*": "deny", "rm -rf*": "deny", "curl*": "deny", "npm publish*": "deny", "gh *": "deny", "pkill*": "deny", "killall*": "deny", "kill *": "deny" }
+  }
+}

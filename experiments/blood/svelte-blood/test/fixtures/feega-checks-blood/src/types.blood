@@ -1,0 +1,8 @@
+namespace app.types
+
+@derive(Eq, std.Json) pub struct Finding {
+    pub check: str = ""
+    pub severity: str = ""
+    pub label: str = ""
+    pub fix: str = ""
+}

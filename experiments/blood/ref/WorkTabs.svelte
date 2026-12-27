@@ -1,0 +1,818 @@
+<script lang="ts">
+  import { revealTab } from './tab-scroll';
+  import type { Snippet } from 'svelte';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
+  import Boxes from '@lucide/svelte/icons/boxes';
+  import Check from '@lucide/svelte/icons/check';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import Focus from '@lucide/svelte/icons/component';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import Minimize2 from '@lucide/svelte/icons/minimize-2';
+  import Plus from '@lucide/svelte/icons/plus';
+  import { iconOfOwnTab, ownTabs } from './own-tabs.svelte';
+  import { iconOfName } from './view-icons';
+  import { fittedTabs, underItem } from './bar-fit';
+  import BarItems from './BarItems.svelte';
+  import GroupIcon from './GroupIcon.svelte';
+  import { RowKind } from './menu-rows';
+  import TabActions from './TabActions.svelte';
+  import TabRest from './TabRest.svelte';
+  import X from '@lucide/svelte/icons/x';
+  import { SideTab } from './chat-layout';
+  import { kindShown } from './app-state.svelte';
+  import { TABS } from './chat-registry.svelte';
+  import { holdOpen } from './open-panels';
+  import { isNow, view } from './view-actions.svelte';
+  import { topBar } from './top-bar.svelte';
+  import type { BarDo } from '../agents/top-bar';
+  import { boardAt, boardMenu } from './board-tab';
+  import { pageMatches, pageMenu, type MenuPage, type MenuRow } from './page-menu';
+  import { Piece } from './shell-plan';
+  import { studio } from './studio-state.svelte';
+  import { Drop } from '../view-places';
+  import { tabDrag } from './work-tabs.svelte';
+  import { ordered, Pick, type BarTab, type Entry, type TabList, type Tab } from './tab-bar';
+
+  type PageAction = { id: string; label: string; run?: () => void; rows?: { id: string; label: string; run: () => void }[] };
+
+  type Props = {
+    pieces: Piece[];
+    share: Snippet;
+    publish: Snippet;
+    update?: Snippet;
+    tabs: BarTab[];
+    active: string;
+    wide: boolean;
+    entries: (kind: SideTab) => Entry[] | null;
+    lists: (tab: Tab) => TabList | null;
+    focus?: { name: string; on: boolean; show: () => void; close: () => void } | null;
+    onselect: (tab: BarTab) => void;
+    onclose: (id: string) => void;
+    onpin: (id: string) => void;
+    onduplicate: (id: string) => void;
+    onothers: (id: string) => void;
+    onreopen: () => void;
+    recent: Tab[];
+    onrestore: (id: string) => void;
+    onmove: (dragged: string, onto: string) => void;
+    onopen: (kind: SideTab, entry: Entry | null) => void;
+    onlist: (tab: Tab, key: string, how: Pick) => void;
+    cansplit: (id: string, drop: Drop) => boolean;
+    onsplit: (id: string, drop: Drop) => void;
+    ondetach: (id: string) => void;
+    onscatter: (id: string) => void;
+    onbar?: (does: BarDo) => void;
+    onwide: () => void;
+    onadd: () => void;
+    onback?: () => void;
+    onforward?: () => void;
+    onreload?: () => void;
+    pageActions?: PageAction[];
+    canback?: boolean;
+    canforward?: boolean;
+  };
+
+  let { pieces, share, publish, update, tabs, active, wide, entries, lists, focus = null, onselect, onclose, onpin, onduplicate, onothers, onreopen, recent, onrestore, onmove, onopen, onlist, cansplit, onsplit, ondetach, onscatter, onbar, onwide, onadd, onback, onforward, onreload, canback = false, canforward = false, pageActions = [] }: Props = $props();
+
+  const MIDDLE = 1;
+  const SPLIT_CODE = 'Backslash';
+  const SPLITS = [
+    { drop: Drop.Right, id: 'ctx-split', label: 'split right' },
+    { drop: Drop.Below, id: 'ctx-split-below', label: 'split below' }
+  ];
+
+  const BAR_GAP = 4;
+  const BAR_REST = 36;
+  const fullWidths = new Map<string, number>();
+  const widthKey = (tab: BarTab) => `${tab.id}|${tab.title}`;
+
+  let bar = $state<HTMLElement | null>(null);
+  let small = $state.raw<string[]>([]);
+  let rest = $state.raw<string[]>([]);
+
+  function takenBy(one: HTMLElement): number {
+    if (one.matches('[data-testid=bar-items]')) {
+      return BAR_REST;
+    }
+    const grows = one.matches('[data-testid=tab-actions]');
+    const parts = grows ? ([...one.children] as HTMLElement[]) : [one];
+
+    return parts.reduce((sum, part) => sum + part.offsetWidth + BAR_GAP, grows ? BAR_GAP * 3 : 0);
+  }
+
+  function fitTabs() {
+    if (!bar || !strip || bar.clientWidth === 0) {
+      return;
+    }
+    for (const one of strip.querySelectorAll<HTMLElement>('[data-key]:not(.small)')) {
+      fullWidths.set(one.dataset.key!, Math.max(fullWidths.get(one.dataset.key!) ?? 0, one.offsetWidth));
+    }
+    const others = ([...bar.children] as HTMLElement[]).filter((one) => one !== strip && !one.matches('.fmenu, .rest'));
+    const alone = strip.querySelector<HTMLElement>('[data-testid=tab-focus]');
+    const pad = getComputedStyle(bar);
+    const room = bar.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) - BAR_GAP * 3 - [...others, ...(alone ? [alone] : [])].reduce((sum, one) => sum + takenBy(one), 0);
+    const next = fittedTabs(ordered(tabs).map((tab) => ({ id: tab.id, width: fullWidths.get(widthKey(tab)) ?? 0 })), active, room);
+    next.small.join() !== small.join() && (small = next.small);
+    next.rest.join() !== rest.join() && (rest = next.rest);
+  }
+
+  $effect(() => {
+    void [tabs, active, focus, topBar.items, pieces];
+    fitTabs();
+  });
+
+  $effect(() => {
+    if (!bar) {
+      return;
+    }
+    const watch = new ResizeObserver(fitTabs);
+    watch.observe(bar);
+
+    return () => watch.disconnect();
+  });
+
+  const restRows = $derived(ordered(tabs).filter((tab) => rest.includes(tab.id)).map((tab) => ({ id: tab.id, label: tab.title, kind: RowKind.Action as const, icon: tab.views ? Columns2 : iconOf(tab), run: () => onselect(tab) })));
+
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present) && kindShown(one)));
+
+  let menu = $state(false);
+  let kind = $state<SideTab | null>(null);
+  let query = $state('');
+  let strip = $state<HTMLElement | null>(null);
+  let slugFor = $state<string | null>(null);
+  let slugQuery = $state('');
+  let context = $state<{ id: string; x: number; y: number } | null>(null);
+  let unfolded = $state<string | null>(null);
+  let expanded = $state<string[]>([]);
+
+  const shown = $derived.by(() => {
+    const list = kind ? (entries(kind) ?? []) : [];
+    const needle = query.trim().toLowerCase();
+
+    return needle ? list.filter((one) => `${one.label} ${one.hint ?? ''}`.toLowerCase().includes(needle)) : list;
+  });
+  const GROUPED: Partial<Record<SideTab, (list: Entry[]) => MenuRow[]>> = { [SideTab.Page]: pageMenu, [SideTab.Boards]: boardMenu };
+  const groups = $derived(kind ? (GROUPED[kind]?.(entries(kind) ?? []) ?? null) : null);
+  const matches = $derived(groups && query.trim() ? pageMatches(groups, query) : null);
+  const openKeys = $derived(new Set(tabs.filter((tab) => tab.kind === kind).map((tab) => tab.arg)));
+  const RECENT_SHOWN = 5;
+  const MENU_EDGE = 12;
+  const ACTIVE_TAB = '[aria-selected="true"]';
+
+  $effect(() => {
+    active;
+    focus?.on;
+    tabs.length;
+    const shown = strip?.querySelector<HTMLElement>(ACTIVE_TAB);
+
+    if (strip && shown) {
+      revealTab(strip, shown);
+    }
+  });
+
+  const found = $derived.by(() => {
+    const needle = query.trim().toLowerCase();
+    if (kind !== null || !needle) {
+      return [];
+    }
+    const named = kinds.filter((one) => TABS[one].label.includes(needle)).map((one) => ({ kind: one, entry: null as Entry | null, label: TABS[one].label, where: '' }));
+    const inside = kinds.flatMap((one) => (entries(one) ?? []).filter((entry) => `${entry.label} ${entry.hint ?? ''}`.toLowerCase().includes(needle)).slice(0, 8).map((entry) => ({ kind: one, entry: entry as Entry | null, label: entry.label, where: TABS[one].label })));
+
+    return [...named, ...inside];
+  });
+  const slugTab = $derived(tabs.find((tab) => tab.id === slugFor) ?? null);
+  const slugList = $derived(slugTab ? lists(slugTab) : null);
+  const slugShown = $derived.by(() => {
+    const needle = slugQuery.trim().toLowerCase();
+
+    return (slugList?.items ?? []).filter((one) => !needle || one.label.toLowerCase().includes(needle));
+  });
+
+  function close() {
+    menu = false;
+    kind = null;
+    query = '';
+    slugFor = null;
+    slugQuery = '';
+    context = null;
+    unfolded = null;
+  }
+
+  function choose(next: SideTab) {
+    if (entries(next) === null) {
+      onopen(next, null);
+      close();
+      return;
+    }
+    kind = next;
+    query = '';
+    expanded = [];
+  }
+
+  function toggle(id: string) {
+    expanded = expanded.includes(id) ? expanded.filter((one) => one !== id) : [...expanded, id];
+  }
+
+  function pick(entry: Entry) {
+    onopen(kind!, entry);
+    close();
+  }
+
+  function chooseSlug(key: string, how: Pick) {
+    slugTab && onlist(slugTab, key, how);
+    close();
+  }
+
+  const howOf = (event: MouseEvent): Pick => (event.metaKey || event.ctrlKey ? Pick.New : Pick.Same);
+
+  function splitActive(drop: Drop) {
+    const all = ordered(tabs);
+    const at = all.findIndex((one) => one.id === active);
+    const next = [...all.slice(at + 1), ...all.slice(0, at)].find((one) => cansplit(one.id, drop));
+    next && onsplit(next.id, drop);
+  }
+
+  function droppedOn(event: DragEvent, id: string) {
+    event.stopPropagation();
+    tabDrag.id && onmove(tabDrag.id, id);
+    tabDrag.id = null;
+  }
+
+  function joined() {
+    tabDrag.id && ondetach(tabDrag.id);
+    tabDrag.id = null;
+  }
+
+  function keys(event: KeyboardEvent) {
+    const meta = event.metaKey || event.ctrlKey;
+    if (meta && event.altKey && event.code === SPLIT_CODE) {
+      event.preventDefault();
+      splitActive(event.shiftKey ? Drop.Below : Drop.Right);
+      return;
+    }
+    if (meta && !event.shiftKey && event.key.toLowerCase() === 't') {
+      event.preventDefault();
+      close();
+      menu = true;
+      return;
+    }
+    if (meta && !event.shiftKey && event.key.toLowerCase() === 'w') {
+      event.preventDefault();
+      focus?.on ? focus.close() : onclose(active);
+      return;
+    }
+    if (meta && event.shiftKey && event.key.toLowerCase() === 't') {
+      event.preventDefault();
+      onreopen();
+    }
+  }
+
+  let menuEl = $state<HTMLElement | null>(null);
+  let slugEl = $state<HTMLElement | null>(null);
+  let ctxEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    kind;
+    if (!menuEl) {
+      return;
+    }
+    menuEl.style.left = '0px';
+    const over = menuEl.getBoundingClientRect().right - (window.innerWidth - MENU_EDGE);
+    menuEl.style.left = `${-Math.max(0, over)}px`;
+  });
+
+  $effect(() => {
+    if (!menu && !slugFor && !context) {
+      return;
+    }
+
+    return holdOpen({
+      close,
+      back: () => (kind !== null ? ((kind = null), true) : false),
+      inside: () => menuEl ?? slugEl ?? ctxEl,
+      ignore: () => [...document.querySelectorAll('[data-testid=tab-plus], [data-testid=slug-arrow]')]
+    });
+  });
+
+  const actionsOf = (tab: BarTab) => (!tab.views && tab.kind === SideTab.Page ? pageActions.filter((one) => !one.rows || tab.id === active) : []);
+  function iconOf(tab: Tab) {
+    if (tab.kind === SideTab.Boards && boardAt(tab.arg)?.frame) {
+      return LayoutTemplate;
+    }
+
+    return tab.kind === SideTab.Data ? iconOfOwnTab(tab.arg, TABS[tab.kind].icon) : TABS[tab.kind].icon;
+  }
+
+  const shownNow = (tab: Tab) => tab.id === active && !focus?.on;
+
+  function aux(event: MouseEvent, id: string) {
+    if (event.button === MIDDLE) {
+      event.preventDefault();
+      onclose(id);
+    }
+  }
+
+  function contextOf(event: MouseEvent, id: string) {
+    event.preventDefault();
+    close();
+    context = { id, ...underItem(event.currentTarget as HTMLElement) };
+  }
+</script>
+
+<svelte:window onkeydown={keys} />
+
+{#snippet mark(tab: BarTab)}
+  {@const Icon = iconOf(tab)}
+  {#if tab.views}<GroupIcon views={tab.views} />{:else}<Icon size={14} />{/if}
+{/snippet}
+
+{#snippet pageRow(one: MenuPage, group: string | null, child: boolean)}
+  <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openKeys.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
+{/snippet}
+
+<div class="bar" role="presentation" data-testid="tab-bar" bind:this={bar} ondragover={(event) => tabDrag.id && event.preventDefault()} ondrop={joined}>
+  <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
+    {#each ordered(tabs).filter((one) => !rest.includes(one.id)) as tab (tab.id)}
+      {@const slug = tab.views ? null : lists(tab)}
+      <div
+        class="tab"
+        class:on={shownNow(tab)}
+        class:pinned={tab.pinned}
+        class:small={small.includes(tab.id)}
+        data-key={widthKey(tab)}
+        role="tab"
+        tabindex="0"
+        aria-selected={shownNow(tab)}
+        title={slug ? `${slug.name}: ${tab.title}` : tab.title}
+        data-testid="tab"
+        data-group={tab.views ? '' : undefined}
+        draggable="true"
+        ondragstart={() => (tabDrag.id = tab.id)}
+        ondragend={() => (tabDrag.id = null)}
+        ondragover={(event) => event.preventDefault()}
+        ondrop={(event) => droppedOn(event, tab.id)}
+        onclick={() => onselect(tab)}
+        onauxclick={(event) => aux(event, tab.id)}
+        oncontextmenu={(event) => contextOf(event, tab.id)}
+        onkeydown={(event) => event.key === 'Enter' && onselect(tab)}
+      >
+        {#if tab.pinned}
+          <span class="lead"><span class="ico">{@render mark(tab)}</span></span>
+        {:else}
+          <span class="lead">
+            <span class="ico">{@render mark(tab)}</span>
+            <button type="button" class="x" title="close" aria-label="Close {tab.title}" data-testid="tab-close" onclick={(event) => (event.stopPropagation(), onclose(tab.id))}><X size={12} /></button>
+          </span>
+          <span class="name">{tab.title}</span>
+          {#if view.fresh.includes(tab.id)}<span class="fresh" data-testid="tab-fresh"></span>{/if}
+          {#if slug || actionsOf(tab).length}<button type="button" class="act arrow" aria-label={slug ? `Choose the value for ${tab.title}` : `Page menu for ${tab.title}`} data-testid="slug-arrow" onclick={(event) => (event.stopPropagation(), (slugFor = slugFor === tab.id ? null : tab.id), (slugQuery = ''), (unfolded = null), (menu = false), (context = null))}><ChevronDown size={12} /></button>{/if}
+        {/if}
+      </div>
+    {/each}
+    {#if focus}
+      <div class="tab" class:on={focus.on} role="tab" tabindex="0" aria-selected={focus.on} title="{focus.name}, alone" data-testid="tab-focus" onclick={focus.show} onkeydown={(event) => event.key === 'Enter' && focus.show()}>
+        <span class="lead">
+          <span class="ico"><Focus size={14} /></span>
+          <button type="button" class="x" title="close" aria-label="Close {focus.name}" data-testid="tab-focus-close" onclick={(event) => (event.stopPropagation(), focus.close())}><X size={12} /></button>
+        </span>
+        <span class="name">{focus.name}</span>
+      </div>
+    {/if}
+  </div>
+  {#if restRows.length > 0}<TabRest groups={[restRows]} />{/if}
+  <div class="plus">
+    <button type="button" class="add" aria-label="Open" aria-expanded={menu} data-testid="tab-plus" onclick={() => (menu ? close() : (close(), (menu = true)))}><Plus size={16} /></button>
+    {#if menu}
+      <div class="fmenu menu" class:picking={kind !== null} data-testid="tab-menu" bind:this={menuEl}>
+        {#if kind === null}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="fm-search" placeholder="Search everything" autofocus bind:value={query} data-testid="tab-search-all" />
+          {#if query.trim()}
+            <div class="fm-scroll list">
+              {#each found as one (`${one.kind}|${one.entry?.key ?? ''}`)}
+                {@const Icon = TABS[one.kind].icon}
+                <button type="button" class="fm-row" data-testid="tab-found" onclick={() => (onopen(one.kind, one.entry), close())}><Icon size={15} /><span class="fm-name" title={one.label}>{one.label}</span>{#if one.where}<small class="fm-value">{one.where}</small>{/if}</button>
+              {/each}
+              {#if found.length === 0}<p class="fm-note">Nothing found</p>{/if}
+            </div>
+          {:else}
+            <button type="button" class="fm-row" data-testid="tab-add" onclick={() => (onadd(), close())}><Boxes size={15} />add</button>
+            {#each kinds as one (one)}
+              {@const Icon = TABS[one].icon}
+              <button type="button" class="fm-row" data-testid="tab-kind" data-kind={one} onclick={() => choose(one)}><Icon size={15} />{TABS[one].label}{#if entries(one) !== null}<ChevronRight size={14} class="more" />{/if}</button>
+            {/each}
+            {#if ownTabs.items.length > 0}
+              <p class="fm-sub">your tabs</p>
+              {#each ownTabs.items as own (own.key)}
+                {@const OwnIcon = iconOfName(own.icon)}
+                <button type="button" class="fm-row" data-testid="tab-own" onclick={() => (onopen(SideTab.Data, { key: own.key, label: own.label }), close())}><OwnIcon size={15} />{own.label}</button>
+              {/each}
+            {/if}
+            {#if recent.length > 0}
+              <p class="fm-sub">recently closed</p>
+              {#each recent.slice(-RECENT_SHOWN).reverse() as old (old.id)}
+                {@const Icon = iconOf(old)}
+                <button type="button" class="fm-row" data-testid="tab-recent" onclick={() => (onrestore(old.id), close())}><Icon size={15} />{old.title}</button>
+              {/each}
+            {/if}
+          {/if}
+        {:else}
+          <button type="button" class="fm-row back" data-testid="tab-back" onclick={() => (kind = null)}>{TABS[kind].label}</button>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="fm-search" placeholder="Search {TABS[kind].label}" autofocus bind:value={query} data-testid="tab-search" />
+          <div class="fm-scroll list">
+            {#if !groups}
+              {#each shown as entry (entry.key)}
+                <button type="button" class="fm-row" title={entry.label} data-testid="tab-entry" onclick={() => pick(entry)}><span class="fm-name">{entry.label}</span>{#if entry.hint}<small class="fm-value">{entry.hint}</small>{/if}</button>
+              {/each}
+            {:else if matches}
+              {#each matches as one (one.entry.key)}
+                {@render pageRow(one, one.group, false)}
+              {/each}
+            {:else}
+              {#each groups as row (row.id)}
+                {#if 'page' in row}
+                  {@render pageRow(row.page, null, false)}
+                {:else}
+                  {@const open = expanded.includes(row.id)}
+                  <div class="group">
+                    <button type="button" class="fm-row name-of" title={row.own ? `${row.own.name}\n${row.id}` : row.id} aria-expanded={row.own ? undefined : open} data-testid="tab-group" onclick={() => (row.own ? pick(row.own.entry) : toggle(row.id))}><span class="fm-name">{row.group}</span>{#if row.own && openKeys.has(row.own.entry.key)}<Check size={13} />{/if}</button>
+                    <button type="button" class="fm-row more-of" aria-label="{open ? 'Collapse' : 'Expand'} {row.group}" aria-expanded={open} data-testid="tab-group-toggle" onclick={() => toggle(row.id)}><small>{row.pages.length}</small>{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</button>
+                  </div>
+                  {#if open}
+                    {#each row.pages as one (one.entry.key)}
+                      {@render pageRow(one, null, true)}
+                    {/each}
+                  {/if}
+                {/if}
+              {/each}
+            {/if}
+            {#if (matches ?? groups ?? shown).length === 0}<p class="fm-note">Nothing found</p>{/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+  {#if topBar.items.length > 0 && pieces.length > 0 && onbar}<BarItems onrun={onbar} onnow={(does) => (does.steps ? isNow(does.steps) : null)} />{/if}
+  <TabActions {pieces} {share} {publish} />
+  {@render update?.()}
+  {#if pieces.includes(Piece.Widen)}<button type="button" class="wide" aria-label={wide ? 'Narrow the canvas' : 'Widen the canvas'} data-testid="side-wide" onclick={onwide}>
+    {#if wide}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
+  </button>{/if}
+
+  {#if slugTab && (slugList || actionsOf(slugTab).length)}
+    <div class="fmenu menu slug" data-testid="slug-menu" bind:this={slugEl}>
+      {#if slugList}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input class="fm-search" placeholder={slugList.typed && slugList.items.length === 0 ? 'Type a value' : 'Search'} autofocus bind:value={slugQuery} onkeydown={(event) => event.key === 'Enter' && slugList.typed && slugQuery.trim() && slugShown.length === 0 && chooseSlug(slugQuery.trim(), Pick.Typed)} data-testid="slug-search" />
+      {/if}
+      <div class="fm-scroll list">
+        {#each slugShown as item (item.key)}
+          <button type="button" class="fm-row" data-testid="slug-entry" onclick={(event) => chooseSlug(item.key, howOf(event))}><span class="check">{#if item.key === slugTab.arg}<Check size={13} />{/if}</span>{item.label}</button>
+        {/each}
+        {#if slugList && slugShown.length === 0}<p class="fm-note">{slugList.typed && slugQuery.trim() ? 'Enter to open this value' : slugList.typed ? 'Nothing found. Type one.' : 'Nothing found'}</p>{/if}
+        {#if slugList?.extra}<button type="button" class="fm-row" data-testid="slug-extra" onclick={() => chooseSlug(slugList.extra!.key, Pick.Same)}><span class="check"></span>{slugList.extra.label}</button>{/if}
+        {#each actionsOf(slugTab) as action (action.id)}
+          {#if action.rows}
+            <button type="button" class="fm-row" aria-expanded={unfolded === action.id} data-testid="slug-{action.id}" onclick={() => (unfolded = unfolded === action.id ? null : action.id)}><span class="check"></span><span class="fm-name">{action.label}</span>{#if unfolded === action.id}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</button>
+            {#if unfolded === action.id}
+              {#each action.rows as row (row.id)}
+                <button type="button" class="fm-row" data-testid="slug-board" onclick={() => (row.run(), close())}><span class="check"></span><span class="check"></span>{row.label}</button>
+              {/each}
+            {/if}
+          {:else}
+            <button type="button" class="fm-row" data-testid="slug-{action.id}" onclick={() => (action.run?.(), close())}><span class="check"></span>{action.label}</button>
+          {/if}
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  {#if context}
+    {@const target = tabs.find((tab) => tab.id === context!.id)}
+    <div class="fmenu menu ctx" style:left="{context.x}px" style:top="{context.y}px" data-testid="tab-context" bind:this={ctxEl}>
+      {#if target?.views}
+        <button type="button" class="fm-row" data-testid="ctx-scatter" onclick={() => (onscatter(target.id), close())}>separate all</button>
+      {:else}
+        {#if onback}<button type="button" class="fm-row" data-testid="ctx-back" disabled={!canback} onclick={() => (onback?.(), close())}>back</button>{/if}
+        {#if onforward}<button type="button" class="fm-row" data-testid="ctx-forward" disabled={!canforward} onclick={() => (onforward?.(), close())}>forward</button>{/if}
+        {#if onreload}<button type="button" class="fm-row" data-testid="ctx-reload" onclick={() => (onreload?.(), close())}>reload</button>{/if}
+        <button type="button" class="fm-row" data-testid="ctx-duplicate" onclick={() => (onduplicate(context!.id), close())}>duplicate tab</button>
+        {#each SPLITS as split (split.id)}
+          {#if cansplit(context.id, split.drop)}<button type="button" class="fm-row" data-testid={split.id} onclick={() => (onsplit(context!.id, split.drop), close())}>{split.label}</button>{/if}
+        {/each}
+      {/if}
+      <button type="button" class="fm-row" data-testid="ctx-pin" onclick={() => (onpin(context!.id), close())}>{target?.pinned ? 'unpin' : 'pin'}</button>
+      <button type="button" class="fm-row" data-testid="ctx-others" onclick={() => (onothers(context!.id), close())}>close others</button>
+      <button type="button" class="fm-row" data-testid="ctx-close" onclick={() => (onclose(context!.id), close())}>close</button>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .bar:has(.menu),
+  .bar:has(:global(.fmenu)) {
+    z-index: 90;
+  }
+
+  .bar {
+    position: relative;
+    z-index: 30;
+    display: flex;
+    grid-column: 2;
+    grid-row: 1;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    height: var(--sh-h52);
+    margin: 0 12px;
+    padding: 0 4px;
+    background: transparent;
+    -webkit-app-region: drag;
+  }
+
+  .wt-strip {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 4px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .wt-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab,
+  .add,
+  .wide,
+  .menu {
+    -webkit-app-region: no-drag;
+  }
+
+  .tab {
+    display: flex;
+    position: relative;
+    flex: 0 0 auto;
+    max-width: 200px;
+    align-items: center;
+    gap: 7px;
+    min-width: 92px;
+    height: var(--sh-h32);
+    padding: 0 12px;
+    border-radius: 16px;
+    color: var(--ui-text-2);
+    font-size: var(--sh-t14);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .tab.pinned {
+    flex: none;
+    min-width: 0;
+    padding: 0 10px;
+  }
+
+  .tab.on {
+    flex-shrink: 1;
+  }
+
+  .tab.small {
+    width: 40px;
+    min-width: 0;
+    padding: 0 10px;
+  }
+
+  .tab.small .name,
+  .tab.small .arrow {
+    display: none;
+  }
+
+  .tab.small .fresh {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+  }
+
+  .tab:hover {
+    background: var(--sh-card);
+  }
+
+  .tab.on {
+    background: var(--sh-hover);
+    color: var(--ui-text);
+  }
+
+  .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .act {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--ui-text-3);
+    cursor: pointer;
+  }
+
+  .lead {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  .lead::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  .ico,
+  .x {
+    grid-area: 1 / 1;
+    transition: opacity 0.12s;
+  }
+
+  .ico {
+    display: grid;
+  }
+
+  .x::after {
+    content: '';
+    position: absolute;
+    inset: calc((20px - var(--sh-h28)) / 2);
+  }
+
+  .x {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--sh-press);
+    color: var(--ui-text);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .tab:hover .x,
+  .tab:focus-visible .x {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tab:hover .ico,
+  .tab:focus-visible .ico {
+    opacity: 0;
+  }
+
+  .act:hover {
+    background: var(--sh-press);
+    color: var(--ui-text);
+  }
+
+  .add,
+  .wide {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--sh-h32);
+    height: var(--sh-h32);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .wide {
+    margin-left: auto;
+  }
+
+  .add:hover,
+  .wide:hover {
+    background: var(--sh-card);
+    color: var(--ui-text);
+  }
+
+  .plus {
+    position: relative;
+    flex: none;
+  }
+
+  .menu {
+    position: absolute;
+    z-index: 60;
+    top: calc(var(--sh-h32) + var(--sh-gap));
+    left: 0;
+    margin: 0;
+    gap: 0;
+  }
+
+  .menu.slug {
+    left: 16px;
+  }
+
+  .menu.ctx {
+    position: fixed;
+    width: 240px;
+  }
+
+  .fm-row :global(.more),
+  .fm-value {
+    margin-left: auto;
+  }
+
+  .fmenu.menu.picking {
+    width: min(320px, calc(100vw - 24px));
+    overflow: hidden;
+  }
+
+  .picking .list {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .picking > :not(.list) {
+    flex: none;
+  }
+
+  .list > .fm-row,
+  .group {
+    flex: none;
+  }
+
+  .fmenu .list .fm-row.child {
+    padding-left: calc(var(--sh-row-pad) * 2);
+  }
+
+  .group {
+    display: flex;
+    gap: 2px;
+  }
+
+  .name-of {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .more-of {
+    flex: none;
+    justify-content: flex-end;
+    min-width: 64px;
+    color: var(--ui-text-3);
+  }
+
+  .opened {
+    display: grid;
+    flex: none;
+    color: var(--ui-text-3);
+  }
+
+  .fm-name + .opened {
+    margin-left: auto;
+  }
+
+  .check {
+    display: inline-grid;
+    width: 14px;
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .back {
+    color: var(--ui-text-3);
+  }
+  .fresh {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--sh-warm);
+    pointer-events: none;
+  }
+</style>

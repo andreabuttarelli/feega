@@ -1,0 +1,53 @@
+namespace app
+
+@derive(Eq) pub enum Msg { Go(str), ToggleDark, C0(app.checks_panel.Msg) }
+
+@derive(Eq, std.Json) pub struct State {
+    pub dark: bool = true
+    pub route: str = "/checks_panel"
+    pub checks_panel: app.checks_panel.State = app.checks_panel.State {}
+    pub findings: Vec<app.types.Finding> = app.sample()
+    /// What the host was last asked to fix; Feega would open the SEO fixer here.
+    pub asked: str = ""
+}
+
+fn finding(check: str, severity: str, label: str, fix: str) -> app.types.Finding {
+    app.types.Finding { check: check.clone(), severity: severity.clone(), label: label.clone(), fix: fix.clone() }
+}
+
+/// Sample data with the labels of `audit.ts`.
+pub fn sample() -> Vec<app.types.Finding> {
+    [
+        finding("description", "error", "Page has no meta description", "seo"),
+        finding("h1-missing", "error", "Page has no h1", "none"),
+        finding("title-long", "warning", "Title longer than 60 characters", "seo"),
+        finding("image", "warning", "No share image (og:image)", "seo"),
+        finding("detached-buttons", "warning", "3 buttons do not use the shared Button", "none"),
+        finding("agents-md", "suggestion", "Add AGENTS.md: how agents should work here", "none"),
+        finding("video", "suggestion", "Add a share video (og:video)", "seo")
+    ]
+}
+
+fn panel(s: State) -> app.checks_panel.Props { app.checks_panel.Props { findings: s.findings.clone() } }
+
+pub fn on(mut s: State, move msg: Msg) {
+    match move msg {
+        .Go(to) => { s.route = move to }
+        .ToggleDark => { s.dark = !s.dark }
+        .C0(m) => {
+            match move m {
+                .OutOnfix(fix) => { s.asked = move fix }
+            }
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: kit.View<Msg>) {
+    let th = app.theme.theme(s.dark)
+    kit.scroll(mut v, "app", kit.Style { bg: th.bg, fg: th.fg }) { mut v =>
+        app.checks_panel.draw(s.checks_panel, panel(s), th, mut v, { move m => match move m { other => Msg.C0(move other) } })
+        if s.asked.len() > 0 {
+            kit.text(mut v, "asked", "onfix(${s.asked})", kit.Style { fg: th.text_2, size: 11.0, pl: 12.0 })
+        }
+    }
+}

@@ -1,0 +1,26 @@
+namespace app
+@derive(Eq) pub enum Msg { Add, Name(str), Done(bool), Pick(u64) }
+@derive(Eq, std.Json) pub struct State { n: f64 = 0.0, name: str = "", done: bool = false, at: u64 = 0 }
+pub fn on(mut s: State, move msg: Msg) { match move msg {
+ .Add => { s.n += 1.5 }
+ .Name(t) => { s.name = move t }
+ .Done(b) => { s.done = b }
+ .Pick(i) => { s.at = i }
+} }
+const BTN: kit.Style = kit.Style { pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, radius: 6.0, bg: kit.rgb(0x004DFF), fg: kit.rgb(0xFFFFFF), mt: 8.0 }
+pub fn draw(s: State, mut v: kit.View<Msg>) {
+  kit.scroll(mut v, "page", kit.Style { pt: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+    kit.text(mut v, "t", "n ${kit.num(s.n)}", kit.Style { size: 24.0, weight: .Bold })
+    kit.button(mut v, "add", "Add", BTN, .Add)
+    kit.row(mut v, "r", kit.Style { gap: 8.0, align: .Center }) { mut v =>
+      kit.field(mut v, "f", "Name", s.name, kit.Style { w: .Fill, border_w: 1.0, border: kit.rgb(0x888888), radius: 4.0 }, { move t => .Name(move t) })
+      kit.check(mut v, "c", "Done", "Done", s.done, kit.Style {}, { b => .Done(b) })
+      kit.grow(mut v, "g")
+      kit.text(mut v, "nm", s.name, kit.Style { bg: kit.rgb(0xEEEEEE), pl: 4.0, pr: 4.0 })
+    }
+    kit.choice(mut v, "ch", ["One", "Two"], s.at, false, { i => .Pick(i) })
+    kit.grid(mut v, "g", kit.Style { gap: 6.0 }, 3, 5) { mut v, i => kit.text(mut v, "x", "cell ${i}", kit.Style {}) }
+    kit.image(mut v, "im", "https://x/y.png", "Logo", kit.Style { w: .Px(80.0), h: .Px(40.0) })
+    kit.todo(mut v, "td", "TODO")
+  }
+}

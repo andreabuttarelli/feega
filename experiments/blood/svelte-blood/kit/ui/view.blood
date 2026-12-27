@@ -1,0 +1,207 @@
+/// Desktop and web backend: every call goes straight to `pkg/ui`, which draws on the GPU.
+namespace kit
+
+priv fn paint(c: Color) -> Option<ui.Color> {
+    if c.argb >> 24 == 0 { return .None }
+    .Some(ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0))
+}
+
+priv fn sizing(s: Size, auto: ui.Sizing) -> ui.Sizing {
+    match s { .Auto => auto, .Hug => .Hug, .Fill => .Fill, .Px(n) => ui.Sizing.Fixed { pt: n } }
+}
+
+priv fn Style.font(s: Style) -> ui.Font {
+    let face = if s.mono { ui.FACE_MONO } else {
+        match s.weight {
+            .Regular => ui.FACE_REGULAR
+            .Medium => ui.FACE_MEDIUM
+            .Semibold => ui.FACE_SEMIBOLD
+            .Bold => ui.FACE_BOLD
+        }
+    }
+    ui.Font { line_height: s.line, ..ui.Font.sized(s.size, face) }
+}
+
+priv fn Style.look(s: Style) -> ui.Style {
+    ui.Style {
+        bg: paint(s.bg)
+        hover_bg: paint(s.hover_bg)
+        color: paint(s.fg)
+        border: paint(s.border)
+        border_w: s.border_w
+        radius: s.radius
+        opacity: s.opacity
+        clip_children: s.clip
+        font: s.font()
+        text_align: .Some(match s.text { .Center => ui.TextAlign.Center, .End => ui.TextAlign.Right, _ => ui.TextAlign.Left })
+    }
+}
+
+priv fn Style.frame<Msg: std.Clone + std.Storable>(s: Style, mut v: ui.View<Msg>, w: ui.Sizing) -> ui.Box {
+    ui.Box {
+        style: v.style(s.look())
+        w: sizing(s.w, w)
+        h: sizing(s.h, .Hug)
+        gap: s.gap
+        min_w: s.min_w
+        max_w: s.max_w
+        min_h: s.min_h
+        max_h: s.max_h
+        align: match s.align { .Center => ui.Align.Center, .End => ui.Align.End, _ => ui.Align.Start }
+        justify: match s.justify {
+            .Start => ui.Justify.Start
+            .Center => ui.Justify.Center
+            .End => ui.Justify.End
+            .Between => ui.Justify.SpaceBetween
+            .Around => ui.Justify.SpaceAround
+            .Evenly => ui.Justify.SpaceEvenly
+        }
+        pad: ui.Insets { left: s.pl, top: s.pt, right: s.pr, bottom: s.pb }
+    }
+}
+
+priv fn Style.apart(s: Style) -> bool { s.center || s.mt > 0.0 || s.mr > 0.0 || s.mb > 0.0 || s.ml > 0.0 }
+
+/// `pkg/ui` has no margins, so a box with one gets a transparent parent with that padding.
+priv fn around<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, s: Style, w: ui.Sizing, body: |mut ui.View<Msg>| -> ()) {
+    if !s.apart() { body(mut v); return }
+    let outer = ui.Box {
+        w: if s.center || sizing(s.w, w) is .Fill { ui.Sizing.Fill } else { ui.Sizing.Hug }
+        h: if s.h is .Fill { ui.Sizing.Fill } else { ui.Sizing.Hug }
+        align: if s.center { ui.Align.Center } else { ui.Align.Start }
+        pad: ui.Insets { left: s.ml, top: s.mt, right: s.mr, bottom: s.mb }
+    }
+    v.col("${key}~", outer) { mut v => body(mut v) }
+}
+
+pub fn col<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, s: Style, body: |mut ui.View<Msg>| -> ()) {
+    around(mut v, key, s, .Fill) { mut v =>
+        let b = s.frame(mut v, .Fill)
+        v.col(key, b) { mut v => body(mut v) }
+    }
+}
+
+pub fn row<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, s: Style, body: |mut ui.View<Msg>| -> ()) {
+    around(mut v, key, s, .Fill) { mut v =>
+        let b = s.frame(mut v, .Fill)
+        v.row(key, b) { mut v => body(mut v) }
+    }
+}
+
+/// A box that acts like a button. The message goes on the box, not on its children.
+pub fn tap<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, s: Style, across: bool, move msg: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let w: ui.Sizing = if s.w is .Auto { .Hug } else { .Fill }
+    if s.apart() {
+        let g = v.open_col("${key}~", ui.Box { w: if s.center { .Fill } else { sizing(s.w, w) }, align: if s.center { ui.Align.Center } else { ui.Align.Start }, pad: ui.Insets { left: s.ml, top: s.mt, right: s.mr, bottom: s.mb } })
+        defer v.end(move g)
+        pressable(mut v, key, s, across, w, move msg, body)
+    } else {
+        pressable(mut v, key, s, across, w, move msg, body)
+    }
+}
+
+priv fn pressable<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, s: Style, across: bool, w: ui.Sizing, move msg: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let b = s.frame(mut v, w)
+    if across { v.row(key, b) { mut v => body(mut v) } } else { v.col(key, b) { mut v => body(mut v) } }
+    v.on_click(move msg)
+}
+
+pub fn scroll<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, s: Style, body: |mut ui.View<Msg>| -> ()) {
+    around(mut v, key, s, .Fill) { mut v =>
+        let b = Style { h: if s.h is .Auto { .Fill } else { s.h }, ..s }.frame(mut v, .Fill)
+        v.scroll(key, b) { mut v => body(mut v) }
+    }
+}
+
+/// `count` cells in `cols` equal columns.
+pub fn grid<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, s: Style, cols: u64, count: u64, cell: |mut ui.View<Msg>, u64| -> ()) {
+    col(mut v, key, s) { mut v =>
+        let n = std.num.max(cols, 1u64)
+        for r in 0..(count + n - 1) / n {
+            v.row_ix(r, ui.Box { gap: s.gap }) { mut v =>
+                for c in 0..n {
+                    v.col_ix(c, ui.Box {}) { mut v => if r * n + c < count { cell(mut v, r * n + c) } }
+                }
+            }
+        }
+    }
+}
+
+pub fn text<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, t: str, s: Style) {
+    around(mut v, key, s, .Hug) { mut v =>
+        if s.bg.argb >> 24 != 0 || s.border_w > 0.0 || s.pt + s.pr + s.pb + s.pl > 0.0 {
+            let b = s.frame(mut v, .Hug)
+            let ink = v.style(ui.Style { color: paint(s.fg), font: s.font(), text_align: s.look().text_align })
+            v.col("${key}^", b) { mut v => v.text_box(key, t, if s.w is .Auto { .Hug } else { .Fill }, .Hug, ink) }
+        } else {
+            let ink = v.style(s.look())
+            v.text_box(key, t, sizing(s.w, .Hug), sizing(s.h, .Hug), ink)
+        }
+    }
+}
+
+pub fn button<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, label: str, s: Style, move msg: Msg) {
+    let boxed = Style { align: .Center, justify: .Center, ..s }
+    tap(mut v, key, boxed, true, move msg) { mut v =>
+        let ink = v.style(ui.Style { color: paint(s.fg), font: s.font() })
+        v.text_box("label", label, .Hug, .Hug, ink)
+    }
+}
+
+/// `hint` is the placeholder and the name that screen readers say.
+/// `hint` is the placeholder and the name that screen readers say. Without a
+/// background the field is transparent and takes the colour of the text around it.
+pub fn field<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, hint: str, value: str, s: Style, send: |move str| -> Msg) {
+    around(mut v, key, s, .Fill) { mut v =>
+        let bg = if s.bg.argb >> 24 == 0 { ui.Color.clear() } else { ui.Color.from_rgb(s.bg.argb & 0x00FF_FFFF, (s.bg.argb >> 24).to_f32() / 255.0) }
+        let look = v.style(ui.Style { pad: ui.Insets { left: s.pl, top: s.pt, right: s.pr, bottom: s.pb }, bg: .Some(bg), ..s.look() })
+        let h = if s.h is .Auto { ui.Sizing.Fixed { pt: std.f32.max(34.0, s.size * 1.4 + s.pt + s.pb) } } else { sizing(s.h, .Hug) }
+        v.field(key, hint, value, ui.FieldSpec { w: sizing(s.w, .Fill), h, font: .Some(s.font()), style: look }, { move t => send(move t) })
+    }
+}
+
+/// A box that hugs its visible `label`; `name` is only what screen readers say.
+/// `s.fg` colours the label and `s.bg` the checked box.
+pub fn check<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, label: str, name: str, on: bool, s: Style, send: |bool| -> Msg) {
+    around(mut v, key, s, .Hug) { mut v =>
+        let accent = paint(s.bg) ?? ui.Color.from_rgb(0x2563EB, 1.0)
+        v.row(key, ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            let frame = v.style(ui.Style { radius: 4.0, border_w: if on { 0.0 } else { 1.5 }, border: .Some(ui.Color.from_rgb(0x8A8A93, 1.0)), bg: .Some(if on { accent } else { ui.Color.clear() }) })
+            v.stack("box", ui.Box { style: frame, w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 } }) { mut v =>
+                let hit = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(ui.Color.clear()) })
+                v.button_box("hit", if label.len() > 0 { label } else { name }, .Fill, .Fill, hit, send(!on))
+                v.describe_switch(on)
+                if on {
+                    v.row("overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        v.decorative()
+                        v.system_symbol_styled("mark", "checkmark", 16.0, 11.0, 2, .Color { color: ui.Color.from_rgb(0xFFFFFF, 1.0) }, v.style(ui.Style {}))
+                    }
+                }
+            }
+            if label.len() > 0 {
+                let ink = v.style(ui.Style { color: paint(s.fg), font: s.font() })
+                v.text_box("label", label, .Hug, .Hug, ink)
+                v.on_click(send(!on))
+            }
+        }
+    }
+}
+
+pub fn choice<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, labels: Vec<str>, at: u64, dark: bool, pick: |u64| -> Msg) {
+    let theme: ui.tokens.Theme = if dark { .Dark } else { .Light }
+    ui.kit.segments(mut v, key, labels.view_of(), at, labels.len().to_f32() * 96.0, theme, { i => pick(i) })
+}
+
+/// `pkg/ui` needs decoded pixels, so a URL shows its description until the app uploads the image.
+pub fn image<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, _url: str, alt: str, s: Style) {
+    let shown = Style { bg: if s.bg.argb >> 24 == 0 { rgba(0x808080, 0.25) } else { s.bg }, align: .Center, justify: .Center, clip: true, ..s }
+    col(mut v, key, shown) { mut v => if alt.len() > 0 { v.text_box("alt", alt, .Hug, .Hug, v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR) })) } }
+}
+
+pub fn grow<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str) { v.spacer(key, .Fill, ui.Sizing.Fixed { pt: 1.0 }) }
+pub fn width<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>) -> f32 { v.width() }
+
+/// A visible hole for a part that was not converted.
+pub fn todo<Msg: std.Clone + std.Storable>(mut v: ui.View<Msg>, key: str, what: str) {
+    text(mut v, key, what, Style { size: 12.0, pt: 6.0, pr: 8.0, pb: 6.0, pl: 8.0, radius: 6.0, fg: rgb(0xB45309), bg: rgba(0xF59E0B, 0.14), border: rgba(0xF59E0B, 0.6), border_w: 1.0 })
+}

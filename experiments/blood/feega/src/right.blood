@@ -1,0 +1,181 @@
+/// Right side of Feega 0.11 desktop (data-skin chat): top bar, canvas stage, device frame, and floating tool dock.
+namespace app
+
+const DOCK_BG: kit.Color = kit.rgb(0x0A0A0A)
+const DOCK_BORDER: kit.Color = kit.rgb(0x262626)
+const DEVICE_GAP: f32 = 80.0
+
+priv fn right_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+priv fn right_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, right_ink(c))
+}
+
+priv fn right_knob(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, icon_size: f32, bg: kit.Color, hover: kit.Color, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(KNOB), h: .Px(KNOB), radius: KNOB / 2.0, align: .Center, justify: .Center, bg, hover_bg: hover }, true, move msg) { mut v =>
+        right_icon(mut v, "i", i, icon_size, c)
+    }
+}
+
+priv fn right_pill(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, hover: kit.Color, fg: kit.Color, weight: kit.Weight, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { h: .Px(KNOB), size: TEXT_BASE, weight, radius: KNOB / 2.0, pl: 13.0, pr: 13.0, bg, fg, hover_bg: hover }, move msg)
+}
+
+priv fn right_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn right_top(s: State, mut v: ui.View<Msg>) {
+    kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, gap: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
+        // Active page tab: 'home' with file icon and chevron
+        let on = s.page == 0
+        kit.tap(mut v, "tab_home", kit.Style { min_w: 92.0, h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 8.0, gap: 7.0, bg: if on { HOVER_BG } else { kit.NONE }, hover_bg: if on { HOVER_BG } else { CARD }, align: .Center }, true, .Page(0)) { mut v =>
+            right_icon(mut v, "ico", .File, ICON_S, if on { TEXT_1 } else { TEXT_2 })
+            kit.text(mut v, "name", "home", kit.Style { size: TEXT_BASE, fg: if on { TEXT_1 } else { TEXT_2 } })
+            kit.row(mut v, "chev", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                right_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3)
+            }
+        }
+        // Plus button
+        right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, .Nothing)
+        kit.grow(mut v, "g")
+        // Right actions: share, orange publish, widen/fullscreen
+        right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .Nothing)
+        right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Medium, .Nothing)
+        right_knob(mut v, "wide", .Maximize2, ICON, kit.NONE, CARD, TEXT_2, .ToggleChat)
+    }
+}
+
+priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
+    let z = s.zoom
+    let clip = v.style(ui.Style { bg: .Some(right_ink(STAGE)), clip_children: true, radius: 22.0 })
+    v.stack("canvas", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
+        let step = 24.0f32
+        let ox = s.pan_x - (s.pan_x / step).floor() * step
+        let oy = s.pan_y - (s.pan_y / step).floor() * step
+        let dot_ink = right_ink(kit.rgb(0x2E2E2E))
+        right_place(mut v, "dots", ox - step, oy - step, 1200.0, 1000.0) { mut v =>
+            v.stack("dg", ui.Box { w: ui.Sizing.Fixed { pt: 1200.0 }, h: ui.Sizing.Fixed { pt: 1000.0 } }) { mut v =>
+                for band in 0..4u64 {
+                    v.canvas_static("b${band}", ui.Size { w: 1200.0, h: 1000.0 }) { mut c =>
+                        for r in band * 11..(band + 1) * 11 {
+                            let y = r.to_f32() * step
+                            for col in 0..50u64 {
+                                let x = col.to_f32() * step
+                                c.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + 1.5, y }, ui.canvas.StrokeStyle { width: 1.5, ink: dot_ink })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let x = s.pan_x
+        for d in s.devices {
+            let w = d.w * z
+            let h = d.h * z
+            let active_dev = d.slot == 0
+            // Device label above frame: icon + 'Desktop' + '1440×900'
+            right_place(mut v, "l${d.slot}", x, s.pan_y - 24.0, w + DEVICE_GAP * z, 20.0) { mut v =>
+                kit.row(mut v, "l", kit.Style { w: .Fill, h: .Px(20.0), gap: 6.0, align: .Center }) { mut v =>
+                    if w > 90.0 {
+                        right_icon(mut v, "i", if d.slot == 1 { .Smartphone } else if d.slot == 2 { .Tablet } else { .Monitor }, 13.0, TEXT_2)
+                    }
+                    if w > 44.0 {
+                        let name = if d.slot == 0 { "Desktop" } else if d.slot == 1 { "Phone" } else if d.slot == 2 { "Tablet" } else { "Desktop XL" }
+                        kit.text(mut v, "t", name, kit.Style { size: TEXT_BASE, fg: TEXT_1 })
+                    }
+                    if w > 170.0 {
+                        kit.text(mut v, "s", "${d.w.to_i64()}×${d.h.to_i64()}", kit.Style { size: TEXT_BASE, fg: TEXT_3 })
+                    }
+                }
+            }
+            // Device frame with blue border on active Desktop frame
+            let bw: f32 = if active_dev { 2.0 } else { 0.0 }
+            right_place(mut v, "d${d.slot}", x - bw, s.pan_y - bw, w + bw * 2.0, h + bw * 2.0) { mut v =>
+                let frame = v.style(ui.Style {
+                    bg: .Some(right_ink(kit.rgb(0xFFFFFF)))
+                    border: if active_dev { .Some(right_ink(ACCENT_BLUE)) } else { .None }
+                    border_w: bw
+                    radius: if active_dev { 4.0 } else { 0.0 }
+                    clip_children: true
+                })
+                v.col("f", ui.Box { w: ui.Sizing.Fixed { pt: w + bw * 2.0 }, h: ui.Sizing.Fixed { pt: h + bw * 2.0 }, align: .Center, justify: .Center, style: frame }) { mut v =>
+                    v.surface("page", d.slot.to_u32(), ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: h })
+                }
+            }
+            x += w + DEVICE_GAP * z
+        }
+    }
+    let start = s.pan_x
+    let spots: Vec<(u64, f32, f32, f32)> = []
+    for d in s.devices { spots.push((d.slot, start, d.w * z, d.h * z)); start += (d.w + DEVICE_GAP) * z }
+    let grabbed = s.grab is .Some(_)
+    v.on_input({ move e => match e.kind {
+        .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.clamp(1.0 - dy * 0.006, 0.8, 1.25), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
+        .Down { .. } => {
+            let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
+            if s.mode != HAND && hit is .Some(k) { .Send(.Probe { slot: spots[k].0, x: (e.x - spots[k].1) / z, y: (e.y - s.pan_y) / z }) } else { .Send(.Grab { x: e.x, y: e.y }) }
+        }
+        .Move => if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
+        .Up { .. } => .Send(.Drop)
+        .Cancel => .Send(.Drop)
+        _ => .Pass
+    } })
+}
+
+priv fn right_select(s: State, p: Pick, mut v: ui.View<Msg>) {
+    let x = s.pan_x
+    for d in s.devices {
+        if d.slot == p.slot {
+            let left = x + p.x * s.zoom
+            let top = s.pan_y + p.y * s.zoom
+            right_place(mut v, "pick", left - 1.0, top - 1.0, p.w * s.zoom + 2.0, p.h * s.zoom + 2.0) { mut v =>
+                kit.col(mut v, "o", kit.Style { w: .Px(p.w * s.zoom + 2.0), h: .Px(p.h * s.zoom + 2.0), border: ACCENT_BLUE, border_w: 1.5 }) { _v => }
+            }
+            right_place(mut v, "name", left - 1.0, std.f32.max(top - 21.0, 0.0), 260.0, 20.0) { mut v =>
+                kit.row(mut v, "t", kit.Style { h: .Px(20.0), w: .Px(260.0) }) { mut v =>
+                    kit.text(mut v, "n", p.crumbs, kit.Style { size: 11.5, weight: .Medium, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE, pl: 5.0, pr: 5.0, pt: 2.0, pb: 2.0 })
+                }
+            }
+        }
+        x += (d.w + DEVICE_GAP) * s.zoom
+    }
+}
+
+priv fn right_dock(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("dockwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 28.0 } }) { mut v =>
+        // Floating pill with 10 tools: Hand (blue active), PenTool, MousePointerClick, ListTree, Plus, Undo2, Redo2, Play, MessageCircle, Ellipsis
+        kit.row(mut v, "dock", kit.Style { w: .Hug, h: .Px(INPUT_H), radius: INPUT_H / 2.0, pl: 6.0, pr: 6.0, gap: 2.0, bg: DOCK_BG, border: DOCK_BORDER, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+            let tools: [app.icons.Icon; 10] = [.Hand, .PenTool, .MousePointerClick, .ListTree, .Plus, .Undo2, .Redo2, .Play, .MessageCircle, .Ellipsis]
+            for i in 0..10u64 {
+                let active = i < 4 && s.mode == i
+                let dim = i == 5 || i == 6
+                let bg = if active { ACCENT_BLUE } else { kit.NONE }
+                let hover = if active { ACCENT_BLUE } else { HOVER_BG }
+                let fg = if active { kit.rgb(0xFFFFFF) } else if dim { TEXT_3 } else { TEXT_1 }
+                let msg: Msg = if i < 4 { .Mode(i) } else if i == 8 { .ToggleChat } else { .Nothing }
+                right_knob(mut v, "t${i}", tools[i], ICON, bg, hover, fg, move msg)
+            }
+        }
+    }
+}
+
+pub fn right_pane(s: State, mut v: ui.View<Msg>) {
+    kit.col(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        right_top(s, mut v)
+        v.stack("stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            right_canvas(s, mut v)
+            if s.pick is .Some(p) {
+                let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
+                v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v => right_select(s, p, mut v) }
+            }
+            right_dock(s, mut v)
+        }
+    }
+}

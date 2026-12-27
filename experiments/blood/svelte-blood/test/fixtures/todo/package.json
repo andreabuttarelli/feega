@@ -1,0 +1,1 @@
+{ "name": "todo", "private": true, "devDependencies": { "@sveltejs/kit": "^2", "svelte": "^5", "tailwindcss": "^4" } }

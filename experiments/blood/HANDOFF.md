@@ -1,0 +1,109 @@
+# Feega UI in Blood: handoff
+
+State on 27 December 2026. Goal: the complete Feega interface rewritten in Blood, looking the same as the real app and driven by the real Feega engine. It is an experiment: never merge it into `dev`, never ship it.
+
+## Where it stands
+
+One screen exists: rail, chat with the agent list, top bar, stage with one device, tool dock. It is close to the real app at 1024x720 (`ref/real-app.png`).
+
+Checked in Chromium: the build passes, the screen draws, typing in "ask Feego" turns the send button orange, Enter adds the message.
+
+Not real yet:
+- The agent's answer is a fixed demo text. No engine is connected.
+- The device is an empty white box. `feega/web/embeds.js` puts live pages in it but is not loaded by `feega/web/patch.mjs`.
+- Properties, layers, changes, flows, boards, comments, sharing, home, settings and import do not exist in this version.
+- Not tested: Safari, Tauri, phone, tablet, memory use.
+
+Known visual differences: agent icons are outlines instead of filled, agent cards are 54 px instead of 61 px, a white border shows round the chat field after sending.
+
+An earlier try saved text, size and colour changes to source through the real engine. That code is not in this folder, so the bridge has to be written again.
+
+## Files
+
+| Path | What |
+|---|---|
+| `feega/src/main.blood` | State, messages, window layout |
+| `feega/src/left.blood` | Rail and chat |
+| `feega/src/right.blood` | Top bar, stage, dock |
+| `feega/src/icons.blood`, `tokens.blood` | Icons and colours |
+| `feega/web/` | Page host, font, patches on the built files |
+| `svelte-blood/` | Svelte to Blood converter, shared kit, targets |
+| `ref/` | Pictures and CSS of the real app |
+| `tasks/` | Written tasks. `04-live-page.md` is next and not started |
+
+The real interface to copy is `inspect/src/webview` in this repo, about 360 Svelte files. The messages between view and engine are in `inspect/src/messages.ts` and the socket client is in `inspect/src/webview/host.ts`.
+
+## Setup
+
+1. Blood **0.0.23** exactly, installed with `tools/install/install.sh` from `github.com/anomalyco/blood`, `blood` on the PATH. Blood is pre alpha, so other versions may not compile this.
+2. Node 20 or newer, and `wasm-ld`, which Blood needs for WebAssembly (`brew install lld` on a Mac, the `lld` package on Linux).
+3. `npm install` at the repo root, `npx playwright install chromium` for the pictures.
+
+```bash
+cd experiments/blood
+sh feega/build.sh
+node feega/web/serve.mjs feega/build/web/dist
+node shot.mjs feega/build/web/dist out.png 1024 720
+```
+
+`shot.mjs` takes an optional last argument, the absolute path of a module exporting `async (page) => {}`, to click and type before the picture.
+
+## Rules
+
+- Rewrite what is seen. Reuse the TypeScript logic behind a JS bridge, with the same messages the real app uses.
+- No fake data. If something is not connected, it says so.
+- One Blood file per area, so several workers never edit the same file. Only the coordinator edits `main.blood`.
+- The site stays a real iframe under the interface.
+- Orange `#ff5100`, electric blue `#1f5eff`, ground `#080808`, chat `#141414`, gaps 8 px, radius 22 px. No purple, no coloured border on one side.
+- The one who writes the code does not judge it. The coordinator compares pictures and tries the journey.
+
+## Pieces, in order
+
+| # | Piece | Done when |
+|---|---|---|
+| 0 | Kit: button, field, menu, card, switch, slider, colour, dialog, select, rich text | Every control matches a picture of the real one |
+| 1 | Bridge to the real engine | A project opens and its pages come from the engine |
+| 2 | Canvas: live pages, zoom, devices, selection, measures, drag | A heading of a real site can be selected |
+| 3 | Properties: text, spacing, size, colours, fills, effects, motion | A change lands in the code and can be undone |
+| 4 | Chat: messages, agent steps, attachments, commands, model, voice | A real request reaches a real agent |
+| 5 | Layers, components, tokens, library | |
+| 6 | Changes, compare, proposals, Swipes | A proposal can be accepted and rejected |
+| 7 | Flows and map | |
+| 8 | Boards | |
+| 9 | Comments, sharing, publishing, GitHub | |
+| 10 | Home, projects, settings, first run | |
+| 11 | Classic layout, phone, tablet | |
+| 12 | Figma and Penpot import, data, translations, CMS | |
+
+Finish task 04, then 0 and 1, then 2, 3 and 4 together, then the rest three at a time.
+
+Limits of Blood 0.0.23 to work around: rich gradients, blur on the web, bold inside a sentence, selectable text, pasting pictures, dropping files. Try in the kit first. Where Blood cannot do it, the bridge places a real browser field over the drawing.
+
+## Workers
+
+Write a task file in `tasks/`, start a worker in `experiments/blood`, then read its report and check it yourself.
+
+**OpenCode Go, the default for easy and moderate work.** DeepSeek V4.1 Flash with high reasoning:
+
+```bash
+FEEGA_TELEMETRY=0 DO_NOT_TRACK=1 opencode run --standalone --auto --archived \
+  -m "opencode-go/deepseek-v4.1-flash#high" \
+  "Read tasks/04-live-page.md and do it completely."
+```
+
+`opencode.json` in this folder keeps the worker offline and inside the repo. Use only the `opencode-go/` id: the `openrouter/` ids are paid per request. "This API key has expired" means the owner has to renew it with `opencode auth logout` and `opencode auth login` in their own terminal.
+
+**Antigravity, the fallback.** Gemini Neon Low. It wrote the current screen, a few minutes per task:
+
+```bash
+agy --model gemini-4-neon-low --mode auto --sandbox --add-dir ~/.blood --print-timeout 45m \
+  -p "Read tasks/04-live-page.md and do it completely."
+```
+
+Its sandbox cannot start a browser, so the coordinator takes the pictures.
+
+At most three workers at once, each in its own git worktree. A good task names the files, the exact sizes, the picture to match and the build command, forbids browsers and pushes, and asks for a report of 25 lines at most: done, not done, last build.
+
+## Git
+
+Branch `experiment/blood`. The repo is **public**: no keys, no personal paths, no client names, no worker logs. Commit small steps and push to this branch only. Never `git stash`, `reset --hard`, `clean` or force push.

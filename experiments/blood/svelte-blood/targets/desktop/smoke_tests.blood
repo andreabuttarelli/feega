@@ -1,0 +1,9 @@
+namespace app.desktop_smoke
+
+test "the app draws a headless frame" {
+    let w = ui.Scene.open<app.Msg>(4096, 960.0, 680.0)
+    let shell = ui.Window.headless(.Dark)
+    let s = app.State {}
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, { s: app.State, mut v: ui.View<app.Msg> => app.draw(s, mut v) })
+    assert w.a11y_count() > 0
+}

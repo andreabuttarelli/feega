@@ -1,0 +1,40 @@
+/// Design tokens of Feega 0.11, desktop (data-skin chat). Source: inspect/src/webview/shell-tokens.css and chat-layout.css.
+namespace app
+
+pub const BG: kit.Color = kit.rgb(0x080808)
+pub const PANEL: kit.Color = kit.rgb(0x141414)
+pub const STAGE: kit.Color = kit.rgb(0x161616)
+pub const CARD: kit.Color = kit.rgb(0x1C1C1C)
+pub const INPUT: kit.Color = kit.rgb(0x1F1F1F)
+pub const SHEET_BG: kit.Color = kit.rgb(0x262626)
+pub const HOVER_BG: kit.Color = kit.rgb(0x262626)
+pub const RAISED_BG: kit.Color = kit.rgb(0x2A2A2A)
+pub const PRESS_BG: kit.Color = kit.rgb(0x333333)
+pub const WARM: kit.Color = kit.rgb(0xFF5100)
+pub const WARM_HOVER: kit.Color = kit.rgb(0xFF6A26)
+pub const ACCENT_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+pub const TEXT_1: kit.Color = kit.rgb(0xF1EFE9)
+pub const TEXT_2: kit.Color = kit.rgb(0xB9B4AA)
+pub const TEXT_3: kit.Color = kit.rgb(0x8B877F)
+
+pub const PAD: f32 = 12.0
+pub const GAP: f32 = 8.0
+pub const R_CARD: f32 = 16.0
+pub const R_MENU: f32 = 14.0
+pub const R_ROW: f32 = 8.0
+pub const R_ROW_L: f32 = 12.0
+pub const MENU_PAD: f32 = 5.0
+pub const MENU_W: f32 = 260.0
+pub const ROW_PAD: f32 = 10.0
+pub const ICON: f32 = 16.0
+pub const ICON_S: f32 = 14.0
+pub const HEAD_H: f32 = 36.0
+pub const INPUT_H: f32 = 40.0
+pub const KNOB: f32 = 28.0
+pub const FACE: f32 = 24.0
+pub const CHAT_TEXT: f32 = 13.5
+pub const CHAT_LINE: f32 = 20.0
+pub const TEXT_SMALL: f32 = 12.0
+pub const TEXT_BASE: f32 = 13.0
+pub const CHAT_MAX_W: f32 = 760.0
+pub const CHAT_EDGE_MIN: f32 = 12.0

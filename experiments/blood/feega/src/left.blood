@@ -1,0 +1,166 @@
+/// Left side of Feega 0.11 desktop UI: global rail (52 px) and chat column.
+namespace app
+
+priv const RAIL_DIM: kit.Color = kit.rgb(0x6B675F)
+priv const FEEGO_BLUE: kit.Color = kit.rgb(0x2A5CFF)
+priv const FEEGA_CARD_BG: kit.Color = kit.rgb(0x171A20)
+priv const FEEGA_REC: kit.Color = kit.rgb(0x4C82FF)
+
+priv fn left_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn left_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, left_ink(c))
+}
+
+/// 2x2 rounded-dot Feega mark.
+priv fn feega_mark(mut v: ui.View<Msg>, key: str, dot: f32, gap: f32, rad: f32, top_c: kit.Color, bot_c: kit.Color) {
+    kit.col(mut v, key, kit.Style { gap }) { mut v =>
+        for r in 0..2u64 {
+            v.row_ix(r, ui.Box { gap }) { mut v =>
+                for c in 0..2u64 {
+                    kit.col(mut v, "${c}", kit.Style { w: .Px(dot), h: .Px(dot), radius: rad, bg: if r == 0 { top_c } else { bot_c } }) { _v => }
+                }
+            }
+        }
+    }
+}
+
+/// Global left rail (52 px): Feega logo, project letter, plus, phone icon, avatar.
+pub fn left_rail(mut v: ui.View<Msg>) {
+    kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: 16.0, pb: 12.0, align: .Center }) { mut v =>
+        kit.col(mut v, "logo", kit.Style { w: .Px(36.0), h: .Px(36.0), mb: 6.0, align: .Center, justify: .Center }) { mut v =>
+            feega_mark(mut v, "m", 6.8, 0.8, 3.0, WARM, WARM)
+        }
+        kit.col(mut v, "tiles", kit.Style { w: .Fill, h: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.button(mut v, "p", "a", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, size: 14.5, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: RAISED_BG }, .Fit)
+            kit.tap(mut v, "add", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
+                left_icon(mut v, "i", .Plus, 16.0, RAIL_DIM)
+            }
+        }
+        kit.col(mut v, "bottom", kit.Style { gap: 6.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "phone", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
+                left_icon(mut v, "i", .Smartphone, 18.0, RAIL_DIM)
+            }
+            kit.button(mut v, "me", "F", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, size: 12.0, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: RAISED_BG }, .Nothing)
+        }
+    }
+}
+
+/// Blue Feego face with two white eyes.
+priv fn left_face(mut v: ui.View<Msg>, key: str, size: f32) {
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: FEEGO_BLUE, align: .Center, justify: .Center, gap: size * 0.17 }) { mut v =>
+        for i in 0..2u64 {
+            kit.col(mut v, "e${i}", kit.Style { w: .Px(size * 0.12), h: .Px(size * 0.2), radius: 1.5, bg: WHITE }) { _v => }
+        }
+    }
+}
+
+/// Small white agent icon for the "not installed" list.
+priv fn agent_icon(mut v: ui.View<Msg>, key: str, idx: u64) {
+    let ic: app.icons.Icon = if idx == 0 { .ClaudeCode } else if idx == 1 { .Codex } else if idx == 2 { .Gemini } else if idx == 3 { .Cursor } else { .Copilot }
+    left_icon(mut v, key, ic, 18.0, TEXT_1)
+}
+
+/// Featured Feega card at the top of the agent picker.
+priv fn feega_card(mut v: ui.View<Msg>) {
+    kit.row(mut v, "feega", kit.Style { w: .Fill, h: .Px(64.0), bg: FEEGA_CARD_BG, border: ACCENT_BLUE, border_w: 1.5, radius: R_CARD, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
+        kit.col(mut v, "ic", kit.Style { w: .Px(22.0), h: .Px(22.0), align: .Center, justify: .Center }) { mut v =>
+            feega_mark(mut v, "m", 6.5, 1.5, 2.5, WHITE, WHITE)
+        }
+        kit.col(mut v, "info", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.row(mut v, "top", kit.Style { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "name", "Feega", kit.Style { size: 13.5, weight: .Semibold, fg: TEXT_1 })
+                kit.text(mut v, "rec", "recommended", kit.Style { size: 12.0, weight: .Medium, fg: FEEGA_REC })
+            }
+            kit.text(mut v, "desc", "nothing to install. uses your Feega credits.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_3 })
+        }
+        kit.button(mut v, "signin", "sign in", kit.Style { w: .Px(57.0), h: .Px(34.0), radius: 17.0, size: 12.5, weight: .Medium, bg: ACCENT_BLUE, fg: WHITE, hover_bg: WARM }, .Nothing)
+    }
+}
+
+/// One row in the "not installed" agent list.
+priv fn agent_card(mut v: ui.View<Msg>, idx: u64, name: str, cmd: str) {
+    kit.row(mut v, "a${idx}", kit.Style { w: .Fill, bg: CARD, radius: R_ROW_L, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
+        kit.col(mut v, "ic", kit.Style { w: .Px(22.0), h: .Px(22.0), align: .Center, justify: .Center }) { mut v =>
+            agent_icon(mut v, "i", idx)
+        }
+        kit.col(mut v, "info", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.text(mut v, "n", name, kit.Style { size: 13.5, weight: .Semibold, fg: TEXT_1 })
+            kit.row(mut v, "cw", kit.Style { w: .Fill, h: .Px(15.0), clip: true, align: .Center }) { mut v =>
+                kit.text(mut v, "c", cmd, kit.Style { w: .Hug, size: 10.5, line: 15.0, mono: true, fg: TEXT_3 })
+            }
+        }
+        kit.button(mut v, "cp", "copy", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: RAISED_BG, fg: TEXT_1, hover_bg: HOVER_BG }, .Nothing)
+    }
+}
+
+/// Chat body: shows the "hi from history" + "who should I think with?" onboarding list, or messages once sent.
+priv fn left_thread(s: State, mut v: ui.View<Msg>) {
+    kit.scroll(mut v, "log", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 6.0, pb: 12.0, gap: 8.0 }) { mut v =>
+        if s.lines.len() == 0 {
+            kit.text(mut v, "hist", "hi from history", kit.Style { size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1 })
+            kit.text(mut v, "ask_who", "who should I think with?", kit.Style { size: 18.0, weight: .Semibold, fg: TEXT_1, mt: 2.0, mb: 2.0 })
+            feega_card(mut v)
+            kit.text(mut v, "ni", "not installed", kit.Style { size: 12.0, fg: TEXT_3, mt: 4.0 })
+            agent_card(mut v, 0, "Claude Code", "npm i -g @anthropic-ai/claude…")
+            agent_card(mut v, 1, "Codex", "npm i -g @openai/codex")
+            agent_card(mut v, 2, "Gemini CLI", "npm i -g @google/gemini-cli")
+            agent_card(mut v, 3, "Cursor Agent", "curl https://cursor.com/install…")
+            agent_card(mut v, 4, "GitHub Copilot", "npm i -g @github/copilot")
+            kit.row(mut v, "more_row", kit.Style { w: .Fill, gap: 8.0, mt: 4.0 }) { mut v =>
+                kit.button(mut v, "more", "more (14)", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, .Nothing)
+                kit.button(mut v, "check", "check again", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, .Nothing)
+            }
+        } else {
+            for i in 0..s.lines.len() {
+                if s.lines[i].me {
+                    kit.row(mut v, "m${i}", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                        kit.text(mut v, "t", s.lines[i].text, kit.Style { size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1, bg: HOVER_BG, radius: R_ROW_L, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0 })
+                    }
+                } else {
+                    kit.row(mut v, "m${i}", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                        left_face(mut v, "f", 20.0)
+                        kit.text(mut v, "t", if s.lines[i].text.len() == 0 { "…" } else { s.lines[i].text }, kit.Style { w: .Fill, size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Bottom composer pill: blue face, "ask Feego" field, round send button.
+priv fn left_composer(s: State, mut v: ui.View<Msg>) {
+    let full = s.draft.trim().len() > 0
+    kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(INPUT_H), ml: 12.0, mr: 12.0, mb: 12.0, mt: 8.0, radius: INPUT_H / 2.0, bg: CARD, align: .Center, pl: 6.0, pr: 6.0, gap: 8.0 }) { mut v =>
+        kit.col(mut v, "fwrap", kit.Style { w: .Px(KNOB), h: .Px(KNOB), align: .Center, justify: .Center }) { mut v =>
+            left_face(mut v, "f", FACE)
+        }
+        if s.pick is .Some(p) {
+            kit.text(mut v, "p", p.label, kit.Style { size: 12.0, fg: TEXT_1, border: LINE, border_w: 1.0, radius: 13.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 })
+        }
+        kit.field(mut v, "i", if s.pick is .Some(_) { "ask about this" } else { "ask Feego" }, s.draft, kit.Style { w: .Fill, h: .Px(28.0), size: CHAT_TEXT, fg: TEXT_1 }, { move t => .Draft(move t) })
+        v.on_key(.Enter, ui.Mods {}, .Submit)
+        kit.tap(mut v, "go", kit.Style { w: .Px(KNOB), h: .Px(KNOB), radius: KNOB / 2.0, align: .Center, justify: .Center, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { PRESS_BG } }, true, .Submit) { mut v =>
+            left_icon(mut v, "i", .ArrowUp, ICON_S, if full { WHITE } else { TEXT_3 })
+        }
+    }
+}
+
+/// Chat column: header (project name, branch chip, panel toggle), thread / sheet, composer.
+pub fn left_chat(s: State, mut v: ui.View<Msg>) {
+    kit.col(mut v, "chat", kit.Style { w: .Px(s.width()), h: .Fill, bg: PANEL, radius: 22.0, clip: true }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, pl: 16.0, pr: 10.0, gap: 8.0, opacity: if s.sheet() { 0.35 } else { 1.0 } }) { mut v =>
+            kit.text(mut v, "n", "a", kit.Style { size: TEXT_BASE, weight: .Medium, fg: TEXT_2 })
+            kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0 }) { mut v =>
+                left_icon(mut v, "i", .GitBranch, 12.0, TEXT_2)
+                kit.text(mut v, "t", "main", kit.Style { size: TEXT_SMALL, fg: TEXT_2 })
+            }
+            kit.grow(mut v, "g")
+            kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ToggleChat) { mut v =>
+                left_icon(mut v, "i", .PanelRight, ICON_S, TEXT_2)
+            }
+        }
+        if s.mode == LAYERS { layers(s, mut v) } else if s.mode == EDIT && s.pick is .Some(p) { element(s, p, mut v) } else { left_thread(s, mut v) }
+        left_composer(s, mut v)
+    }
+}

@@ -1,0 +1,10 @@
+/// `pkg/ui/web` from Blood v0.0.23 (MIT, see LICENSE) with browser text metrics.
+Package {
+    name: "webhost"
+    caps: []
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.authority", source: .Blood },
+        Dep { name: "abi", source: .Blood },
+    ]
+}

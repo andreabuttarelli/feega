@@ -1,0 +1,68 @@
+// Converted from ChecksPanel.svelte, then finished by hand.
+namespace app.checks_panel
+
+@derive(Eq, std.Json) pub struct State {}
+
+pub struct Props {
+    pub findings: Vec<app.types.Finding> = []
+    pub k_: str = ""
+}
+
+@derive(Eq) pub enum Msg { OutOnfix(str) }
+
+/// `onfix` is a callback prop: the parent handles it.
+pub fn on(mut s: State, p: Props, move msg: Msg) {
+    match move msg {
+        .OutOnfix(_) => {}
+    }
+}
+
+fn d_summary(s: State, p: Props) -> str {
+    (if (p.findings.len().to_f64() != 0.0 && !p.findings.len().to_f64().is_nan()) { "${kit.num(p.findings.len().to_f64())} ${(if (p.findings.len().to_f64() == 1.0) { "thing" } else { "things" })} to improve" } else { "Nothing to improve" })
+}
+
+struct Group {
+    severity: str
+    heading: str
+    items: Vec<app.types.Finding>
+}
+
+fn d_groups(s: State, p: Props) -> Vec<Group> {
+    let out: Vec<Group> = []
+    add_group(mut out, p, "error", "Errors")
+    add_group(mut out, p, "warning", "Warnings")
+    add_group(mut out, p, "suggestion", "Suggestions")
+    out
+}
+
+fn add_group(mut out: Vec<Group>, p: Props, severity: str, heading: str) {
+    let items: Vec<app.types.Finding> = []
+    for f in p.findings {
+        if f.severity == severity { items.push(f.clone()) }
+    }
+    if items.len() > 0 { out.push(Group { severity: severity.clone(), heading: heading.clone(), items: move items }) }
+}
+
+pub fn draw<M: std.Clone + std.Storable>(s: State, p: Props, th: app.theme.Theme, mut v: kit.View<M>, wrap: |move Msg| -> M) {
+    kit.col(mut v, "${p.k_}checks", kit.Style { pt: 10.0, pr: 12.0, pb: 10.0, pl: 12.0, w: .Fill, fg: th.fg }) { mut v =>
+        kit.text(mut v, "summary", d_summary(s, p), kit.Style { fg: th.fg, size: 12.0, weight: .Semibold, mb: 10.0 })
+        let first = true
+        for group in d_groups(s, p) {
+            let top: f32 = if first { 0.0 } else { 12.0 }
+            first = false
+            kit.col(mut v, group.severity, kit.Style { w: .Fill, mt: top }) { mut v =>
+                kit.text(mut v, "h3", std.text.upper(group.heading), kit.Style { fg: th.text_2, size: 11.0, weight: .Bold, mb: 6.0 })
+                for finding in group.items {
+                    kit.row(mut v, finding.check, kit.Style { w: .Fill, gap: 8.0, min_h: 28.0, align: .Center }) { mut v =>
+                        let dot = if finding.severity == "suggestion" { th.accent } else { th.orange }
+                        kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: dot }) { mut v => () }
+                        kit.text(mut v, "label", finding.label, kit.Style { w: .Fill, fg: th.fg, size: 12.0 })
+                        if finding.fix != "none" {
+                            kit.button(mut v, "fix", "Fix", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, bg: th.input, fg: th.fg, size: 12.0 }, wrap(.OutOnfix(finding.fix.clone())))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

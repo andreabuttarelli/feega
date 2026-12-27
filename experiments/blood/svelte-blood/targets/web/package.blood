@@ -1,0 +1,8 @@
+Package {
+    name: "app"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "webhost", source: .Path { path: "../uiweb" } },
+    ]
+    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "surface_dark", "edit_surface", "read_surface_*"] }
+}

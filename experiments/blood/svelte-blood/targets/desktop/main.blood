@@ -1,0 +1,64 @@
+/// Desktop entry: one `pkg/ui` window over the shared app.
+namespace app.desktop
+
+fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
+fn on(mut s: app.State, move msg: app.Msg, mut _cmds: ui.Cmds<app.Msg>) { app.on(mut s, move msg) }
+
+/// `ui.app.run` is fixed to the dark theme, so this is its loop with the theme read from `State.dark`.
+fn serve() -> u8 needs { ui.WindowHost } {
+    let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
+    defer r.close()
+    let s = app.State {}
+    let opened = false
+    let clean = true
+    defer { if !clean { r.abort_turn() } }
+    while !r.should_exit() {
+        clean = false
+        r.sh.clear()
+        let spec = ui.app.WindowSpec.standard(960.0, 680.0)
+        spec.theme = if s.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }
+        r.sh.window_with(ui.app.MAIN, "App", spec)
+        r.reconcile_windows()
+        if !opened {
+            if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
+            opened = true
+        }
+        let pump = r.begin_pre_shell()
+        loop {
+            match move pump {
+                .Done => {
+                    if r.is_post_route() { break }
+                    if r.check_quit_after_step() { clean = true; return 0u8 }
+                    let qp = r.maybe_queue_quit()
+                    if !(qp is .Done) {
+                        pump = move qp
+                        continue
+                    }
+                    r.reconcile_wakes()
+                    r.begin_post_route()
+                    pump = r.poll_and_begin_route()
+                }
+                .Draw { slot } => {
+                    let leased = r.take_slot(slot)
+                    if move leased is .Some(lw) {
+                        defer r.restore_slot(slot, move lw)
+                        draw(s, mut lw.session.scene.draft)
+                    }
+                    pump = r.after_draw()
+                }
+                .On { slot, msg } => {
+                    let sink = r.begin_on_any(slot)
+                    on(mut s, move msg, mut sink)
+                    pump = r.end_on_any(slot, move sink)
+                }
+                .ShellChange { .. } => { pump = .Done }
+            }
+        }
+        clean = true
+    }
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { serve() }
+}

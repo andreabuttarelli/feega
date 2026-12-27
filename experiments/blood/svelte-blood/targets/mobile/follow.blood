@@ -1,0 +1,13 @@
+/// Mobile entry: Venule draws the shared app through its `pkg/ui` view. Safe areas, the keyboard and
+/// light or dark colors are handled by Venule.
+namespace app.mobile
+
+impl venule.App<app.Msg> for app.State {
+    fn on(mut s: app.State, move msg: app.Msg, mut _phone: venule.Cmds<app.Msg>) { app.on(mut s, move msg) }
+    fn draw(s: app.State, mut v: venule.View<app.Msg>) { app.draw(s, mut v.ui) }
+}
+
+test "the app draws on a phone" {
+    let phone = venule.try_app<app.State, app.Msg>(app.State {})
+    assert phone.scene.a11y_count() > 0
+}

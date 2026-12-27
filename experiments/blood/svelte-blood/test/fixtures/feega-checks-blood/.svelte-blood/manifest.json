@@ -1,0 +1,63 @@
+{
+  "files": {
+    "src/main.blood": "aef994fba3c36b3647f9b13aee04237be0babce8b69b072b666a9e2dfae390a9",
+    "src/checks_panel.blood": "e0bed592632c2704e72f14fca7c37c6f8ec7c906c5e3d04fa59b22958e5c93f1",
+    "src/theme.blood": "55ceb734dd22f9afdcb3c9b66c87bb4a69654945dc9979c8aa1aaf612c8bed19",
+    "src/types.blood": "526c1346027f7836e4c78226c86a2ce83257c366bb9804018547df9f84420116"
+  },
+  "gaps": [
+    {
+      "id": "SB-001",
+      "kind": "style",
+      "severity": "low",
+      "file": "ChecksPanel.svelte",
+      "line": 48,
+      "source": "selector `.group + .group`",
+      "note": "selector `.group + .group` is ignored",
+      "blood": "src/theme.blood:theme"
+    },
+    {
+      "id": "SB-002",
+      "kind": "style",
+      "severity": "low",
+      "file": "ChecksPanel.svelte",
+      "line": 17,
+      "source": "<section class=\"checks\" data-testid=\"checks-panel\">\n  <p class=\"summary\" data-testid=\"checks-summary\">{summary}</p>\n\n  {#each groups as group (group.severity)}\n    <div class=\"group\" data-testid=\"checks-group\" data-severity={group.severity}>\n      <h3 class={group.severity}>{HEADING[group.severity]}</h3>\n      <ul>\n        {#each group.items as finding (finding.check)}\n          <li>\n            <span class=\"dot {finding.severity}\"></span>\n            <span class=\"label\">{finding.label}</span>\n            {#if finding.fix !== Fix.None}<button type=\"button\" class=\"fix\" data-testid=\"checks-fix\" ",
+      "note": "not representable in kit: color: var(--ui-text), font-size: var(--ui-text-sm)",
+      "blood": "src/checks_panel.blood:draw"
+    },
+    {
+      "id": "SB-003",
+      "kind": "expr",
+      "severity": "high",
+      "file": "ChecksPanel.svelte",
+      "line": 12,
+      "source": "const groups = $derived(Object.values(Severity).map((severity) => ({ severity, items: findings.filter((finding) => finding.severity === severity) })).filter((group) => group.items.length));",
+      "note": "`Object` is not defined in converted code (import, store or unsupported declaration)",
+      "blood": "src/checks_panel.blood:d_groups"
+    },
+    {
+      "id": "SB-004",
+      "kind": "expr",
+      "severity": "high",
+      "file": "ChecksPanel.svelte",
+      "line": 20,
+      "source": "groups",
+      "note": "{#each} over something that is not a known array",
+      "blood": "src/checks_panel.blood:draw"
+    },
+    {
+      "id": "SB-005",
+      "kind": "expr",
+      "severity": "high",
+      "file": "ChecksPanel.svelte",
+      "line": 20,
+      "source": "{#each groups as group (group.severity)}\n    <div class=\"group\" data-testid=\"checks-group\" data-severity={group.severity}>\n      <h3 class={group.severity}>{HEADING[group.severity]}</h3>\n      <ul>\n        {#each group.items as finding (finding.check)}\n          <li>\n            <span class=\"dot {finding.severity}\"></span>\n            <span class=\"label\">{finding.label}</span>\n            {#if finding.fix !== Fix.None}<button type=\"button\" class=\"fix\" data-testid=\"checks-fix\" onclick={() => onfix(finding.fix)}>Fix</button>{/if}\n          </li>\n        {/each}\n      </ul>\n    </div>\n  {/each}",
+      "note": "list could not be converted",
+      "blood": "src/checks_panel.blood:draw"
+    }
+  ],
+  "routes": [
+    "/checks_panel"
+  ]
+}

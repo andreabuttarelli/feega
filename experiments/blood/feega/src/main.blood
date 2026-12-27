@@ -1,0 +1,469 @@
+/// Feega 0.11 (redesign-chat-first) in Blood: rail, chat, element sheet and a canvas of live devices.
+namespace app
+
+const ACCENT: kit.Color = kit.rgb(0x1F5EFF)
+const ORANGE: kit.Color = kit.rgb(0xFF5100)
+const WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const INK: kit.Color = kit.rgb(0xF2F2F2)
+const DIM: kit.Color = kit.rgb(0xA3A099)
+const FAINT: kit.Color = kit.rgb(0x6F6C66)
+const BACK: kit.Color = kit.rgb(0x080808)
+const SHEET: kit.Color = kit.rgb(0x1C1C1C)
+const RAISED: kit.Color = kit.rgb(0x262626)
+const LINE: kit.Color = kit.rgb(0x2E2E2E)
+const CANVAS: kit.Color = kit.rgb(0x1D1D1D)
+const HOVER: kit.Color = kit.rgb(0x2A2A2A)
+
+/// The tools of the dock that change the view.
+const HAND: u64 = 0
+const EDIT: u64 = 1
+const INTERACT: u64 = 2
+const LAYERS: u64 = 3
+
+@derive(Copy, Eq, std.Json) pub struct Device { slot: u64, w: f32, h: f32 }
+@derive(Copy, Eq, std.Json) pub struct Spot { x: f32, y: f32 }
+@derive(Eq, std.Json) pub struct Line { me: bool, text: str }
+@derive(Eq, std.Json) pub struct Layer { id: str, depth: u64, label: str, kids: bool }
+/// An element picked in a page, in the page's own pixels.
+@derive(Eq, std.Json) pub struct Pick {
+    slot: u64, id: str, label: str, x: f32, y: f32, w: f32, h: f32
+    text: str, crumbs: str, pad: str, font: str, round: str, press: bool
+}
+
+@derive(Eq) pub enum Msg {
+    Mode(u64), Import(u64), Draft(str), Submit, Tick, ToggleChat, Nothing
+    Page(u64), Layer(str), Fold(str), AddDevice(u64), DropPick
+    Zoom { by: f32, x: f32, y: f32 }, Pan { dx: f32, dy: f32 }, Grab { x: f32, y: f32 }, Drag { x: f32, y: f32 }, Drop
+    Probe { slot: u64, x: f32, y: f32 }, Fit, Set { prop: str, value: str }, Remove, Grow
+}
+
+@derive(Eq, std.Json) pub struct State {
+    dark: bool = true
+    mode: u64 = 0
+    chat: bool = true
+    draft: str = ""
+    lines: Vec<Line> = []
+    answer: str = ""
+    page: u64 = 0
+    layers: Vec<Layer> = []
+    folded: Vec<str> = []
+    devices: Vec<Device> = [Device { slot: 0, w: 1440.0, h: 900.0 }, Device { slot: 1, w: 393.0, h: 844.0 }]
+    pan_x: f32 = 17.0
+    pan_y: f32 = 135.0
+    zoom: f32 = 0.39
+    grab: Option<Spot> = .None
+    pick: Option<Pick> = .None
+    /// The property being typed; the field shows this text, not what the page made of it.
+    typing: str = ""
+    typed: str = ""
+    /// What the page host should do next; `seq` makes every request new.
+    ask: str = ""
+    seq: u64 = 0
+}
+
+const PAGES: [str; 2] = ["/", "/settings"]
+const NAMES: [str; 4] = ["Desktop", "Phone", "Tablet", "Desktop XL"]
+fn State.request(mut s: State, move what: str) { s.seq += 1; s.ask = "${s.seq}|${what}" }
+
+fn State.say(mut s: State, move text: str, mut cmds: ui.Cmds<Msg>) {
+    s.lines.push(Line { me: true, text: move text })
+    s.lines.push(Line { me: false, text: "" })
+    s.answer = "This is a demo reply: no agent is connected here. The text arrives in small pieces, as a real agent would send it, and the chat keeps scrolling and the canvas keeps moving while it does."
+    cmds.after(std.time.millis(120), .Tick)
+}
+
+fn number(t: str) -> f32 { let x = kit.parse(t); if x.is_nan() { 0.0 } else { x.to_f32() } }
+
+fn State.hear(mut s: State, text: str) {
+    let rows = std.text.split(text, "\n")
+    if rows.len() == 0 { return }
+    let head = std.text.split(rows[0], "\t")
+    if head[0] == "layers" {
+        s.layers = []
+        for i in 1..rows.len() {
+            let f = std.text.split(rows[i], "\t")
+            if f.len() < 4 { continue }
+            s.layers.push(Layer { id: f[0].clone(), depth: number(f[1]).to_u64(), label: f[2].clone(), kids: f[3] == "1" })
+        }
+    }
+    if head[0] == "pick" && head.len() >= 14 {
+        s.pick = .Some(Pick { slot: number(head[1]).to_u64(), id: head[2].clone(), label: head[3].clone(), x: number(head[4]), y: number(head[5]), w: number(head[6]), h: number(head[7]), text: head[8].clone(), crumbs: head[9].clone(), pad: head[10].clone(), font: head[11].clone(), round: head[12].clone(), press: head[13] == "1" })
+    }
+    if head[0] == "zoom" && head.len() >= 4 { let left = 52.0 + s.width() + if s.chat { 8.0 } else { 0.0 }
+        if number(head[2]) > left { s.zoom_at(number(head[1]), number(head[2]) - left, number(head[3]) - 44.0) } }
+}
+
+fn State.zoom_at(mut s: State, by: f32, x: f32, y: f32) {
+    let to = std.f32.clamp(s.zoom * by, 0.08, 2.0)
+    let k = to / s.zoom
+    s.pan_x = x - (x - s.pan_x) * k
+    s.pan_y = y - (y - s.pan_y) * k
+    s.zoom = to
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Nothing => {}
+        .Mode(m) => {
+            // The chat gets narrower beside the element sheet; the devices stay where they are on screen.
+            let before = s.width()
+            s.mode = m
+            s.pan_x += before - s.width()
+            if m == HAND || m == INTERACT { s.pick = .None }
+        }
+        .Import(i) => { s.say(if i == 0 { "Bring in a design from Figma" } else { "Bring in a design from Penpot" }, mut cmds) }
+        .Draft(t) => { s.draft = move t }
+        .Submit => {
+            let t = s.draft.trim()
+            if t.len() > 0 { s.draft = ""; s.say(move t, mut cmds) }
+        }
+        .Tick => {
+            let words = std.text.split(s.answer, " ")
+            let at = s.lines.len()
+            if at > 0 && !s.lines[at - 1].me {
+                let have = if s.lines[at - 1].text.len() == 0 { 0u64 } else { std.text.split(s.lines[at - 1].text, " ").len() }
+                let upto = std.num.min(have + 2, words.len())
+                s.lines[at - 1].text = std.text.join(kit.slice(words, 0.0, upto.to_f64()), " ")
+                if upto < words.len() { cmds.after(std.time.millis(45), .Tick) }
+            }
+        }
+        .ToggleChat => { let before = s.width(); s.chat = !s.chat; s.pan_x += before - s.width() }
+        .Page(i) => { s.typing = ""; s.page = i; s.pick = .None; s.request("page\t${PAGES[i]}") }
+        .Layer(id) => { s.typing = ""; s.request("select\t${id}") }
+        .Fold(id) => { if s.folded.contains(id) { s.folded.retain { x => x != id } } else { s.folded.push(move id) } }
+        .AddDevice(i) => {
+            if i == 2 { s.devices.push(Device { slot: 2, w: 820.0, h: 1180.0 }) } else { s.devices.push(Device { slot: 3, w: 1920.0, h: 1080.0 }) }
+        }
+        .DropPick => { s.typing = ""; s.pick = .None }
+        .Zoom { by, x, y } => { s.zoom_at(by, x, y) }
+        .Pan { dx, dy } => { s.pan_x -= dx; s.pan_y -= dy }
+        .Grab { x, y } => { s.grab = .Some(Spot { x, y }); s.pick = .None }
+        .Drag { x, y } => { if s.grab is .Some(g) { s.pan_x += x - g.x; s.pan_y += y - g.y; s.grab = .Some(Spot { x, y }) } }
+        .Drop => { s.grab = .None }
+        .Probe { slot, x, y } => { s.typing = ""; s.request("at\t${slot}\t${x}\t${y}") }
+        .Fit => { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
+        .Set { prop, value } => { s.typing = prop.clone(); s.typed = value.clone(); if s.pick is .Some(p) { let id = p.id.clone(); s.request("set\t${id}\t${prop}\t${value}") } }
+        .Grow => { s.typing = ""; if s.pick is .Some(p) { let id = p.id.clone(); s.request("grow\t${id}") } }
+        .Remove => { if s.pick is .Some(p) { let id = p.id.clone(); s.pick = .None; s.request("remove\t${id}") } }
+    }
+}
+
+fn State.sheet(s: State) -> bool { s.mode == EDIT && s.pick is .Some(_) || s.mode == LAYERS }
+fn State.width(s: State) -> f32 { if !s.chat { 0.0 } else if s.mode == EDIT || s.mode == LAYERS { 320.0 } else { 360.0 } }
+
+fn ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+fn icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) { app.icons.draw(mut v, key, i, size, ink(c)) }
+
+fn round(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, bg: kit.Color, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, align: .Center, justify: .Center, bg, hover_bg: if bg.argb == 0 { HOVER } else { bg } }, true, move msg) { mut v => icon(mut v, "i", i, 16.0, c) }
+}
+
+fn pill(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { h: .Px(28.0), size: 14.0, radius: 14.0, pl: 13.0, pr: 13.0, bg, fg: WHITE, hover_bg: if bg == ORANGE { kit.rgb(0xFF6A24) } else { RAISED } }, move msg)
+}
+
+fn rule(mut v: ui.View<Msg>, key: str) { kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: LINE }) { _v => } }
+
+fn rail(mut v: ui.View<Msg>) {
+    kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, pt: 28.0, pb: 16.0, gap: 16.0, align: .Center }) { mut v =>
+        kit.col(mut v, "logo", kit.Style { w: .Px(14.0), gap: 0.5 }) { mut v =>
+            for r in 0..2u64 { v.row_ix(r, ui.Box { gap: 0.5 }) { mut v => for c in 0..2u64 { kit.col(mut v, "${c}", kit.Style { w: .Px(6.8), h: .Px(6.8), radius: 3.0, bg: if r == 0 { ORANGE } else { kit.rgb(0xFF7A3D) } }) { _v => } } } }
+        }
+        kit.button(mut v, "p", "or", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 9.0, size: 14.0, weight: .Semibold, bg: RAISED, fg: WHITE }, .Fit)
+        kit.col(mut v, "push", kit.Style { w: .Px(1.0), h: .Fill }) { _v => }
+        icon(mut v, "me", .CircleUserRound, 21.0, DIM)
+    }
+}
+
+fn face(mut v: ui.View<Msg>, key: str, size: f32) {
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: kit.rgb(0x2A5CFF), align: .Center, justify: .Center, gap: size * 0.17 }) { mut v =>
+        for i in 0..2u64 { kit.col(mut v, "e${i}", kit.Style { w: .Px(size * 0.12), h: .Px(size * 0.2), radius: 1.5, bg: WHITE }) { _v => } }
+    }
+}
+
+fn chat(s: State, mut v: ui.View<Msg>) {
+    let panel = kit.Style { w: .Px(s.width()), h: .Fill, bg: PANEL, radius: 24.0, clip: true }
+    kit.col(mut v, "chat", panel) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(36.0), align: .Center, pl: 22.0, pr: 14.0, gap: 10.0, opacity: if s.sheet() { 0.35 } else { 1.0 } }) { mut v =>
+            kit.text(mut v, "n", "orig", kit.Style { size: 14.0, fg: DIM })
+            kit.row(mut v, "br", kit.Style { w: .Px(80.0), h: .Px(24.0), radius: 12.0, bg: SHEET, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+                icon(mut v, "i", .GitBranch, 13.0, DIM)
+                kit.text(mut v, "t", "master", kit.Style { size: 13.0, fg: DIM })
+            }
+            kit.grow(mut v, "g")
+            round(mut v, "x", .PanelRight, 26.0, kit.NONE, DIM, .ToggleChat)
+        }
+        if s.mode == LAYERS { layers(s, mut v) } else if s.mode == EDIT && s.pick is .Some(p) { element(s, p, mut v) } else { log(s, mut v) }
+        composer(s, mut v)
+    }
+}
+
+fn log(s: State, mut v: ui.View<Msg>) {
+    if s.lines.len() == 0 {
+        kit.col(mut v, "hello", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 18.0 }) { mut v =>
+            ghost(mut v)
+            kit.text(mut v, "q", "what are we changing?", kit.Style { size: 16.0, fg: DIM })
+            kit.row(mut v, "from", kit.Style { w: .Px(204.0), gap: 8.0, justify: .Center }) { mut v =>
+                pill(mut v, "f", "Figma", SHEET, .Import(0))
+                pill(mut v, "p", "Penpot", SHEET, .Import(1))
+            }
+        }
+        return
+    }
+    kit.scroll(mut v, "log", kit.Style { w: .Fill, h: .Fill, pl: 22.0, pr: 22.0, pt: 20.0, pb: 16.0, gap: 16.0 }) { mut v =>
+        for i in 0..s.lines.len() {
+            if s.lines[i].me {
+                kit.row(mut v, "m${i}", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                    kit.text(mut v, "t", s.lines[i].text, kit.Style { size: 14.0, line: 20.0, fg: INK, bg: RAISED, radius: 16.0, pt: 8.0, pb: 8.0, pl: 14.0, pr: 14.0 })
+                }
+            } else {
+                kit.row(mut v, "m${i}", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                    face(mut v, "f", 20.0)
+                    kit.text(mut v, "t", if s.lines[i].text.len() == 0 { "…" } else { s.lines[i].text }, kit.Style { w: .Fill, size: 14.0, line: 21.0, fg: INK })
+                }
+            }
+        }
+    }
+}
+
+/// The dotted Feego of the empty chat.
+fn ghost(mut v: ui.View<Msg>) {
+    v.stack("ghost", ui.Box { w: ui.Sizing.Fixed { pt: 76.0 }, h: ui.Sizing.Fixed { pt: 72.0 } }) { mut v =>
+    for band in 0..4u64 { v.canvas_static("g${band}", ui.Size { w: 76.0, h: 72.0 }) { mut c =>
+        for r in band * 8..std.num.min(band * 8 + 8, 29u64) {
+            for q in 0..31u64 {
+                let x = q.to_f32() * 2.5
+                let y = r.to_f32() * 2.5
+                let dx = x - 37.5
+                let dy = y - 27.0
+                let head = dx * dx + dy * dy < 420.0 && y < 42.0
+                let body = y >= 42.0 && x > 10.0 && x < 66.0
+                let brim = y >= 40.0 && y < 45.0
+                let eye = y > 20.0 && y < 31.0 && (x > 24.0 && x < 28.0 || x > 34.0 && x < 38.0)
+                if !(head || body || brim) { continue }
+                c.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + 1.2, y }, ui.canvas.StrokeStyle { width: 1.2, ink: ink(if eye { WHITE } else if body { kit.rgb(0x8A8780) } else { kit.rgb(0x55534E) }) })
+            }
+        }
+    } }
+    }
+}
+
+fn composer(s: State, mut v: ui.View<Msg>) {
+    let full = s.draft.trim().len() > 0
+    kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(40.0), ml: 12.0, mr: 12.0, mb: 12.0, mt: 12.0, radius: 20.0, bg: SHEET, align: .Center, pl: 8.0, pr: 6.0, gap: 8.0 }) { mut v =>
+        face(mut v, "f", 24.0)
+        if s.pick is .Some(p) { kit.text(mut v, "p", p.label, kit.Style { size: 13.0, fg: INK, border: LINE, border_w: 1.0, radius: 13.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 }) }
+        kit.field(mut v, "i", if s.pick is .Some(_) { "ask about this" } else { "ask Feego" }, s.draft, kit.Style { w: .Fill, h: .Px(28.0), size: 14.0, fg: INK }, { move t => .Draft(move t) })
+        v.on_key(.Enter, ui.Mods {}, .Submit)
+        round(mut v, "go", .ArrowUp, 28.0, if full { ORANGE } else { RAISED }, if full { WHITE } else { FAINT }, .Submit)
+    }
+}
+
+fn sheet(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, "sheet", kit.Style { w: .Fill, h: .Fill, mt: 52.0, bg: SHEET, radius: 20.0 }) { mut v =>
+        kit.row(mut v, "h", kit.Style { w: .Fill, h: .Px(46.0), pl: 24.0, pr: 20.0, gap: 4.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: INK })
+            if title != "Layers" { round(mut v, "d", .Trash2, 28.0, kit.NONE, DIM, .Remove) }
+            round(mut v, "x", .X, 28.0, RAISED, INK, if title == "Layers" { .Mode(HAND) } else { .DropPick })
+        }
+        kit.scroll(mut v, "b", kit.Style { w: .Fill, h: .Fill, pl: 24.0, pr: 24.0, pb: 16.0, gap: 12.0 }) { mut v => body(mut v) }
+    }
+}
+
+fn prop(s: State, mut v: ui.View<Msg>, name: str, css: str, value: str) {
+    kit.row(mut v, css, kit.Style { w: .Fill, align: .Center, gap: 10.0 }) { mut v =>
+        kit.text(mut v, "n", name, kit.Style { w: .Px(86.0), size: 13.0, fg: DIM })
+        kit.field(mut v, "v", name, if s.typing == css { s.typed } else { value }, kit.Style { w: .Fill, h: .Px(30.0), size: 13.0, fg: INK, bg: PANEL, border: LINE, border_w: 1.0, radius: 7.0, pl: 8.0, pr: 8.0 }, { move t => .Set { prop: css.clone(), value: move t } })
+    }
+}
+
+fn element(s: State, p: Pick, mut v: ui.View<Msg>) {
+    sheet(mut v, p.label) { mut v =>
+        if p.text.len() > 0 {
+            kit.field(mut v, "text", "Text", if s.typing == "text" { s.typed } else { p.text }, kit.Style { w: .Fill, h: .Px(32.0), size: 13.5, fg: INK, bg: PANEL, border: LINE, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0 }, { move t => .Set { prop: "text", value: move t } })
+        }
+        rule(mut v, "r1")
+        if p.press && (p.w < 44.0 || p.h < 44.0) {
+            kit.col(mut v, "warn", kit.Style { w: .Fill, bg: PANEL, radius: 8.0, pt: 12.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 6.0 }) { mut v =>
+                kit.row(mut v, "a", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: ORANGE }) { _v => }
+                    kit.text(mut v, "w", "Warning", kit.Style { size: 12.0, weight: .Semibold, fg: INK })
+                    kit.text(mut v, "c", "Checks · Tap target", kit.Style { size: 12.0, fg: DIM })
+                }
+                kit.text(mut v, "m", "${p.w.round().to_i64()}×${p.h.round().to_i64()}px is hard to tap: a finger needs 44×44px.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: INK })
+                kit.button(mut v, "fix", "Grow to 44px", kit.Style { size: 12.5, fg: INK, bg: RAISED, radius: 6.0, pl: 9.0, pr: 9.0, pt: 4.0, pb: 4.0 }, .Grow)
+            }
+        }
+        kit.text(mut v, "crumbs", p.crumbs, kit.Style { w: .Fill, size: 12.5, fg: DIM })
+        rule(mut v, "r2")
+        prop(s, mut v, "Width", "width", "${p.w.round().to_i64()}px")
+        prop(s, mut v, "Height", "height", "${p.h.round().to_i64()}px")
+        kit.text(mut v, "sp", "SPACING", kit.Style { size: 11.0, weight: .Semibold, fg: DIM, mt: 6.0 })
+        prop(s, mut v, "Padding", "padding", p.pad)
+        prop(s, mut v, "Radius", "border-radius", p.round)
+        kit.text(mut v, "ty", "TYPE", kit.Style { size: 11.0, weight: .Semibold, fg: DIM, mt: 6.0 })
+        prop(s, mut v, "Size", "font-size", p.font)
+        kit.text(mut v, "co", "FILL", kit.Style { size: 11.0, weight: .Semibold, fg: DIM, mt: 6.0 })
+        kit.row(mut v, "sw", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            let fills: [str; 6] = ["#ffffff", "#141414", "#1f5eff", "#ff5100", "#30d158", "transparent"]
+            let paints: [u32; 6] = [0xFFFFFF, 0x141414, 0x1F5EFF, 0xFF5100, 0x30D158, 0x3A3A3A]
+            for i in 0..6u64 { kit.tap(mut v, "c${i}", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, bg: kit.rgb(paints[i]), border: LINE, border_w: 1.0 }, true, .Set { prop: "background", value: fills[i].clone() }) { _v => } }
+        }
+    }
+}
+
+fn hidden(s: State, at: u64) -> bool {
+    let depth = s.layers[at].depth
+    let i = at
+    while i > 0 {
+        i -= 1
+        if s.layers[i].depth < depth {
+            if s.folded.contains(s.layers[i].id) { return true }
+            depth = s.layers[i].depth
+        }
+    }
+    false
+}
+
+fn layers(s: State, mut v: ui.View<Msg>) {
+    sheet(mut v, "Layers") { mut v =>
+        kit.col(mut v, "tree", kit.Style { w: .Fill }) { mut v =>
+            for i in 0..s.layers.len() {
+                if hidden(s, i) { continue }
+                let on = if s.pick is .Some(p) { p.id == s.layers[i].id } else { false }
+                kit.row(mut v, s.layers[i].id, kit.Style { w: .Fill, h: .Px(28.0), radius: 6.0, align: .Center, pl: 2.0 + s.layers[i].depth.to_f32() * 12.0, bg: if on { kit.rgb(0x1B3575) } else { kit.NONE }, hover_bg: if on { kit.rgb(0x1B3575) } else { HOVER } }) { mut v =>
+                    if s.layers[i].kids {
+                        kit.tap(mut v, "f", kit.Style { w: .Px(18.0), h: .Px(24.0), align: .Center, justify: .Center }, true, .Fold(s.layers[i].id.clone())) { mut v => icon(mut v, "i", if s.folded.contains(s.layers[i].id) { .ChevronRight } else { .ChevronDown }, 12.0, DIM) }
+                    } else { kit.col(mut v, "f", kit.Style { w: .Px(18.0), h: .Px(1.0) }) { _v => } }
+                    kit.tap(mut v, "n", kit.Style { w: .Fill, h: .Px(26.0), gap: 6.0, align: .Center }, true, .Layer(s.layers[i].id.clone())) { mut v =>
+                        icon(mut v, "i", .Square, 13.0, if on { ACCENT } else { FAINT })
+                        kit.text(mut v, "t", s.layers[i].label, kit.Style { w: .Fill, h: .Px(18.0), size: 13.0, fg: if on { kit.rgb(0xFFFFFF) } else { DIM } })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn top(s: State, mut v: ui.View<Msg>) {
+    kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(36.0), align: .Center, gap: 6.0 }) { mut v =>
+        for i in 0..2u64 {
+            let on = s.page == i
+            kit.tap(mut v, "t${i}", kit.Style { w: .Px(if i == 0 { 100.0 } else { 112.0 }), h: .Px(28.0), radius: 14.0, bg: if on { RAISED } else { kit.NONE }, hover_bg: RAISED, align: .Center, justify: .Center, gap: 8.0 }, true, .Page(i)) { mut v =>
+                icon(mut v, "i", .File, 14.0, if on { INK } else { DIM })
+                kit.text(mut v, "t", if i == 0 { "home" } else { "settings" }, kit.Style { size: 14.0, fg: if on { INK } else { DIM } })
+            }
+        }
+        kit.grow(mut v, "g")
+        pill(mut v, "sh", "share", kit.rgb(0x1F1F1F), .Nothing)
+        pill(mut v, "pu", "publish", ORANGE, .Nothing)
+        round(mut v, "wide", .Maximize2, 28.0, kit.NONE, DIM, .ToggleChat)
+    }
+}
+
+/// Puts a box of `w` by `h` at a point of the canvas. Padding can't be negative, so a box that starts left of
+/// or above the canvas hangs over the far edges of a smaller parent instead.
+fn place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+/// Space between two devices, in page pixels: it grows with the zoom, so that a zoom keeps the point under the pointer.
+const OLD_GAP: f32 = 80.0
+
+fn canvas(s: State, mut v: ui.View<Msg>) {
+    let z = s.zoom
+    let clip = v.style(ui.Style { bg: .Some(ink(CANVAS)), clip_children: true, radius: 24.0, border: .Some(ink(kit.rgb(0x3A3A3A))), border_w: 1.0 })
+    v.stack("canvas", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v =>
+        let step = 24.0f32 * std.f32.clamp(z / 0.539, 0.7, 1.6)
+        let ox = s.pan_x - (s.pan_x / step).floor() * step
+        let oy = s.pan_y - (s.pan_y / step).floor() * step
+        // The host repeats this one tile over the canvas: drawing each dot took 1,900 strokes a frame.
+        place(mut v, "dots", ox, oy, step, step) { mut v => v.surface("tile", 100, ui.Sizing.Fixed { pt: step }, ui.Sizing.Fixed { pt: step }) }
+        let x = s.pan_x
+        for d in s.devices {
+            let w = d.w * z
+            let h = d.h * z
+            place(mut v, "l${d.slot}", x, s.pan_y - 24.0, w + OLD_GAP * z, 20.0) { mut v =>
+                kit.row(mut v, "l", kit.Style { w: .Fill, h: .Px(20.0), gap: 5.0, align: .Center }) { mut v =>
+                    if w > 90.0 { icon(mut v, "i", if d.slot == 1 { .Smartphone } else if d.slot == 2 { .Tablet } else { .Monitor }, 13.0, DIM) }
+                    if w > 44.0 { kit.text(mut v, "t", NAMES[d.slot], kit.Style { size: 13.0, fg: INK }) }
+                    if w > 170.0 { kit.text(mut v, "s", "${d.w.to_i64()}×${d.h.to_i64()}", kit.Style { size: 13.0, fg: FAINT }) }
+                }
+            }
+            place(mut v, "d${d.slot}", x, s.pan_y, w, h) { mut v => v.surface("page", d.slot.to_u32(), ui.Sizing.Fixed { pt: w }, ui.Sizing.Fixed { pt: h }) }
+            x += w + OLD_GAP * z
+        }
+        for i in 2..4u64 {
+            if s.devices.any({ d => d.slot == i }) { continue }
+            place(mut v, "add${i}", x, s.pan_y - 26.0, 110.0, 24.0) { mut v =>
+                kit.button(mut v, "b", if i == 2 { "+ Tablet" } else { "+ Desktop XL" }, kit.Style { size: 12.0, fg: INK, bg: PANEL, border: LINE, border_w: 1.0, hover_bg: HOVER, radius: 12.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 }, .AddDevice(i))
+            }
+            x += 122.0
+        }
+    }
+    let start = s.pan_x
+    let spots: Vec<(u64, f32, f32, f32)> = []
+    for d in s.devices { spots.push((d.slot, start, d.w * z, d.h * z)); start += (d.w + OLD_GAP) * z }
+    let grabbed = s.grab is .Some(_)
+    v.on_input({ move e => match e.kind {
+        .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.clamp(1.0 - dy * 0.006, 0.8, 1.25), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
+        .Down { .. } => {
+            let hit = spots.find_index { q => e.x >= q.1 && e.x < q.1 + q.2 && e.y >= s.pan_y && e.y < s.pan_y + q.3 }
+            if s.mode != HAND && hit is .Some(k) { .Send(.Probe { slot: spots[k].0, x: (e.x - spots[k].1) / z, y: (e.y - s.pan_y) / z }) } else { .Send(.Grab { x: e.x, y: e.y }) }
+        }
+        .Move => if grabbed { .Send(.Drag { x: e.x, y: e.y }) } else { .Pass }
+        .Up { .. } => .Send(.Drop)
+        .Cancel => .Send(.Drop)
+        _ => .Pass
+    } })
+}
+
+fn select(s: State, p: Pick, mut v: ui.View<Msg>) {
+    let x = s.pan_x
+    for d in s.devices {
+        if d.slot == p.slot {
+            outline(p, x, s.pan_y, s.zoom, mut v)
+        }
+        x += (d.w + OLD_GAP) * s.zoom
+    }
+}
+
+/// The selection is drawn by Blood on the overlay layer, above the live page.
+fn outline(p: Pick, x: f32, y: f32, z: f32, mut v: ui.View<Msg>) {
+    let left = x + p.x * z
+    let top = y + p.y * z
+    place(mut v, "pick", left - 1.0, top - 1.0, p.w * z + 2.0, p.h * z + 2.0) { mut v =>
+        kit.col(mut v, "o", kit.Style { w: .Px(p.w * z + 2.0), h: .Px(p.h * z + 2.0), border: ACCENT, border_w: 1.5 }) { _v => }
+    }
+    place(mut v, "name", left - 1.0, std.f32.max(top - 21.0, 0.0), 260.0, 20.0) { mut v =>
+        kit.row(mut v, "t", kit.Style { h: .Px(20.0), w: .Px(260.0) }) { mut v => kit.text(mut v, "n", p.crumbs, kit.Style { size: 11.5, weight: .Medium, fg: WHITE, bg: ACCENT, pl: 5.0, pr: 5.0, pt: 2.0, pb: 2.0 }) }
+    }
+}
+
+fn dock(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("dockwrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, style: over, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 18.0 } }) { mut v =>
+        kit.row(mut v, "dock", kit.Style { w: .Px(290.0), h: .Px(36.0), radius: 18.0, bg: kit.rgb(0x0A0A0A), clip: false, align: .Center, justify: .Center, gap: 2.0 }) { mut v =>
+            let tools: [app.icons.Icon; 4] = [.Hand, .PenTool, .MousePointerClick, .ListTree]
+            for i in 0..4u64 { round(mut v, "m${i}", tools[i], 28.0, if s.mode == i { ACCENT } else { kit.NONE }, INK, .Mode(i)) }
+            round(mut v, "out", .Minus, 28.0, kit.NONE, INK, .Zoom { by: 0.8, x: 420.0, y: 420.0 })
+            kit.button(mut v, "z", "${(s.zoom * 100.0).round().to_i64()}%", kit.Style { w: .Px(48.0), size: 12.5, fg: INK }, .Fit)
+            round(mut v, "in", .Plus, 28.0, kit.NONE, INK, .Zoom { by: 1.25, x: 420.0, y: 420.0 })
+            round(mut v, "msg", .MessageCircle, 28.0, kit.NONE, INK, .ToggleChat)
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    kit.row(mut v, "app", kit.Style { w: .Fill, h: .Fill, bg: BACK }) { mut v =>
+        left_rail(mut v)
+        kit.row(mut v, "body", kit.Style { w: .Fill, h: .Fill, pt: 8.0, pb: 8.0, pr: 8.0, gap: 8.0 }) { mut v =>
+            if s.chat { left_chat(s, mut v) }
+            right_pane(s, mut v)
+        }
+    }
+    v.key(.Escape, ui.Mods {}, .DropPick)
+}

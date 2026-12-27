@@ -1,0 +1,1 @@
+import{G as t,k as n,u as c}from"./BHoiTKsk.js";function u(e){throw new Error("https://svelte.dev/e/lifecycle_outside_component")}function r(e){n===null&&u(),t(()=>{const o=c(e);if(typeof o=="function")return o})}export{r as o};

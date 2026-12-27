@@ -1,0 +1,92 @@
+/// Kit: one small declarative API, two backends. App code calls only `kit.*`.
+namespace kit
+
+@derive(Copy, Eq) pub enum Size { Auto, Fill, Hug, Px(f32) }
+@derive(Copy, Eq) pub enum Align { Auto, Start, Center, End, Stretch }
+@derive(Copy, Eq) pub enum Justify { Start, Center, End, Between, Around, Evenly }
+@derive(Copy, Eq) pub enum Weight { Regular, Medium, Semibold, Bold }
+
+/// Packed `0xAARRGGBB`; alpha 0 means "not set".
+@derive(Copy, Eq) pub struct Color { pub argb: u32 = 0 }
+pub const NONE: Color = Color { argb: 0 }
+pub fn rgb(hex: u32) -> Color { Color { argb: 0xFF00_0000 | (hex & 0x00FF_FFFF) } }
+pub fn rgba(hex: u32, a: f32) -> Color {
+    let k = if a <= 0.0 { 0.0 } else if a >= 1.0 { 1.0 } else { a }
+    Color { argb: ((k * 255.0 + 0.5).to_u32() << 24) | (hex & 0x00FF_FFFF) }
+}
+
+/// Points everywhere. `pt/pr/pb/pl` is padding and `mt/mr/mb/ml` is margin.
+@derive(Copy, Eq) pub struct Style {
+    pub w: Size = .Auto
+    pub h: Size = .Auto
+    pub min_w: f32 = 0.0
+    pub max_w: f32 = 0.0
+    pub min_h: f32 = 0.0
+    pub max_h: f32 = 0.0
+    pub gap: f32 = 0.0
+    pub pt: f32 = 0.0
+    pub pr: f32 = 0.0
+    pub pb: f32 = 0.0
+    pub pl: f32 = 0.0
+    pub mt: f32 = 0.0
+    pub mr: f32 = 0.0
+    pub mb: f32 = 0.0
+    pub ml: f32 = 0.0
+    /// Center this box inside its parent (`margin: 0 auto`).
+    pub center: bool = false
+    pub align: Align = .Auto
+    pub justify: Justify = .Start
+    pub bg: Color = Color { argb: 0 }
+    pub hover_bg: Color = Color { argb: 0 }
+    pub fg: Color = Color { argb: 0 }
+    pub border: Color = Color { argb: 0 }
+    pub border_w: f32 = 0.0
+    pub radius: f32 = 0.0
+    pub opacity: f32 = 1.0
+    pub size: f32 = 16.0
+    pub line: f32 = 0.0
+    pub weight: Weight = .Regular
+    pub mono: bool = false
+    pub text: Align = .Start
+    pub clip: bool = false
+}
+
+/// A JavaScript `number` as JavaScript prints it.
+pub fn num(x: f64) -> str {
+    if x.is_nan() { return "NaN" }
+    if x == 0.0 { return "0" }
+    if x.abs() < 1.0e15 && x == x.trunc() { return "${x.to_i64()}" }
+    let s = ""
+    std.text.push_f64_shortest_compact(mut s, x)
+    s
+}
+
+/// `Number(text)`; text that is not a number gives NaN.
+pub fn parse(t: str) -> f64 {
+    let s = t.trim()
+    if s.len() == 0 { return 0.0 }
+    try { std.num.parse_f64(s)? } catch { std.Malformed { .. } => 0.0 / 0.0 }
+}
+
+/// Index of a JavaScript number: negative and NaN never hit an element.
+pub fn index(x: f64) -> u64 { if x >= 0.0 { x.to_u64() } else { 0xFFFF_FFFF_FFFFu64 } }
+
+/// `xs.slice(from, to)` with negative bounds counting from the end.
+pub fn slice<T: std.Clone>(xs: Vec<T>, from: f64, to: f64) -> Vec<T> {
+    let n = xs.len().to_f64()
+    let a = std.f64.clamp(if from < 0.0 { n + from } else { from }, 0.0, n).to_u64()
+    let b = std.f64.clamp(if to < 0.0 { n + to } else { to }, 0.0, n).to_u64()
+    let out: Vec<T> = []
+    for i in a..b { out.push(xs[i].clone()) }
+    out
+}
+
+/// `[...a, ...b]`.
+pub fn concat<T: std.Clone>(a: Vec<T>, b: Vec<T>) -> Vec<T> {
+    let out = a.clone()
+    for x in b { out.push(x.clone()) }
+    out
+}
+
+/// `xs.toReversed()`.
+pub fn reversed<T: std.Clone>(xs: Vec<T>) -> Vec<T> { let out = xs.clone(); out.reverse(); out }
