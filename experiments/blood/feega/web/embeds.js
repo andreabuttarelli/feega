@@ -116,6 +116,7 @@ function pickRow(slot, result) {
   return ['pick', slot, id, self, rect.x, rect.y, rect.width, rect.height, text, crumbs, pad, clean(styles['font-size'] ?? ''), clean(styles['border-radius'] ?? ''), press].map(clean).join('\t')
 }
 function emitPick(slot, result) { if (result) say(pickRow(slot, result)) }
+globalThis.feegaPick = emitPick
 function atStyle(slot, x, y) {
   inspectAt(slot, x, y, result => emitPick(slot, result))
 }

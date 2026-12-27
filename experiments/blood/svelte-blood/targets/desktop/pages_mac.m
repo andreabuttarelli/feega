@@ -19,6 +19,8 @@ static NSMutableArray<NSString *> *inbox;
 static NSString *pageURL;
 static WKWebView *bridge;
 static NSString *asked;
+static NSSize sizes[FEEGA_SLOTS];
+static NSString *const kInspect = @"window.__feegaAt = (slot, x, y) => { const id = (window.__feegaId = (window.__feegaId || 0) + 1); const hear = (e) => { if (e.data?.type !== 'feega:inspect:result' || e.data.id !== id) return; removeEventListener('message', hear); webkit.messageHandlers.feega.postMessage({ slot, result: JSON.stringify(e.data.result ?? null) }) }; addEventListener('message', hear); postMessage({ type: 'feega:inspect', id, x, y }, '*') }";
 
 static void say(NSString *text) {
     [inbox addObject:text];
@@ -41,7 +43,8 @@ static void unlockRate(WKPreferences *preferences) {
 @end
 @implementation FeegaLoad
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
-    say(message.body);
+    if ([message.body isKindOfClass:NSString.class]) { say(message.body); return; }
+    [bridge evaluateJavaScript:[NSString stringWithFormat:@"feegaPick(%d, %@)", [message.body[@"slot"] intValue], message.body[@"result"]] completionHandler:nil];
 }
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -102,6 +105,14 @@ void feega_ask(const uint8_t *text, size_t n) {
     if (!bridge || !ask || [ask isEqualToString:asked]) { return; }
     if (bridge.loading) { return; }
     asked = ask;
+    NSRange at = [ask rangeOfString:@"|at\t"];
+    if (at.location != NSNotFound) {
+        NSArray<NSString *> *parts = [[ask substringFromIndex:NSMaxRange(at)] componentsSeparatedByString:@"\t"];
+        int slot = parts.count == 3 ? parts[0].intValue : -1;
+        if (slot >= 0 && slot < FEEGA_SLOTS) {
+            [webs[slot] evaluateJavaScript:[NSString stringWithFormat:@"__feegaAt(%d, %f, %f)", slot, parts[1].doubleValue, parts[2].doubleValue] completionHandler:nil];
+        }
+    }
     NSData *json = [NSJSONSerialization dataWithJSONObject:@[ask] options:0 error:nil];
     NSString *args = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
     [bridge evaluateJavaScript:[NSString stringWithFormat:@"turn(...%@)", args] completionHandler:nil];
@@ -165,6 +176,8 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
         frames[slot].wantsLayer = YES;
         WKWebViewConfiguration *config = [WKWebViewConfiguration new];
         unlockRate(config.preferences);
+        [config.userContentController addScriptMessageHandler:loader name:@"feega"];
+        [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:kInspect injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
         WKWebView *web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, kWidths[slot], 900) configuration:config];
         webs[slot] = web;
         web.navigationDelegate = loader;
@@ -180,9 +193,11 @@ void feega_place(uint32_t slot, float x, float y, float w, float h, float cx, fl
 
     double top = host.isFlipped ? cy : host.bounds.size.height - cy - ch;
     clips[slot].frame = NSMakeRect(cx, top, cw, ch);
-    NSSize logical = NSMakeSize(kWidths[slot], round(h * kWidths[slot] / w));
+    double tall = round(h * kWidths[slot] / w);
+    if (fabs(tall - sizes[slot].height) > 2 * kWidths[slot] / w) {
+        sizes[slot] = NSMakeSize(kWidths[slot], tall);
+        webs[slot].frame = NSMakeRect(0, 0, sizes[slot].width, sizes[slot].height);
+    }
     frames[slot].frame = NSMakeRect(x - cx, y - cy, w, h);
-    frames[slot].boundsSize = logical;
-    WKWebView *web = frames[slot].subviews.firstObject;
-    if (!NSEqualSizes(web.frame.size, logical)) { web.frame = NSMakeRect(0, 0, logical.width, logical.height); }
+    frames[slot].boundsSize = sizes[slot];
 }
