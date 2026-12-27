@@ -4103,7 +4103,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const audit = setTimeout(() => toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), DESIGN_SCAN_DEBOUNCE_MS);
-    const read = setTimeout(() => toHost({ kind: ToHost.DesignRead }), DESIGN_READ_DEBOUNCE_MS);
+    const read = filesChanged ? setTimeout(() => toHost({ kind: ToHost.DesignRead }), DESIGN_READ_DEBOUNCE_MS) : undefined;
 
     return () => (clearTimeout(audit), clearTimeout(read));
   });
