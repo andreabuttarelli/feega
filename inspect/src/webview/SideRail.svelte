@@ -22,7 +22,7 @@
   import { COPIED_MS, showsPhoneMenu } from './phone-menu';
   import { qrOf } from './share-qr';
   import { IPHONE_LINK } from './iphone-link';
-  import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type MenuProject } from './project-menu';
+  import { DeskAct, TileDot, abbreviations, dotOf, inRail, ringArc, stateWords, type AccountPage, type MenuProject } from './project-menu';
 
   type Props = {
     projects: MenuProject[];
@@ -34,6 +34,7 @@
     onsignin: () => void;
     oncancel: () => void;
     onsignout: () => void;
+    pages?: AccountPage[];
     oninvite: (() => void) | null;
     logo: Snippet<[LogoPlace]>;
   };
@@ -45,7 +46,7 @@
     { act: DeskAct.ShowFolder, label: 'show the folder' }
   ];
 
-  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, logo }: Props = $props();
+  let { projects, account, team, usage = null, onact, waiting, onsignin, oncancel, onsignout, oninvite, logo, pages = [] }: Props = $props();
 
   let menu = $state<{ key: string; x: number; y: number } | null>(null);
   let face = $state(false);
@@ -152,6 +153,7 @@
         {#if team}<div class="fm-row face-meta" data-testid="face-team"><Users size={15} /><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
         <div class="face-sep" aria-hidden="true"></div>
         {#if oninvite}<button type="button" class="fm-row face-action" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><UserPlus size={15} /><span class="fm-name">invite people</span></button>{/if}
+        {#each pages as page (page.href)}<a class="fm-row face-action" role="menuitem" href={page.href} data-testid="face-page"><span class="fm-name">{page.label}</span></a>{/each}
         <button type="button" class="fm-row face-action" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><LogOut size={15} /><span class="fm-name">sign out</span></button>
       {:else if waiting}
         <div class="face-intro">
@@ -423,6 +425,11 @@
 
   .face-action {
     transition: background var(--ui-dur-fast) ease;
+  }
+
+  a.face-action {
+    color: inherit;
+    text-decoration: none;
   }
 
   .face-action:hover {

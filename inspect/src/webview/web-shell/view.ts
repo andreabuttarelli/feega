@@ -1,6 +1,6 @@
 import type { HomeView } from '../home/home-bridge';
 import { StartAct, type StartScreen } from '../home/start-screen';
-import { ProjectKind, ProjectStatus, type DeskState } from '../project-menu';
+import { ProjectKind, ProjectStatus, type AccountPage, type DeskState } from '../project-menu';
 
 export type WebProject = { id: string; name: string; at: string; sandbox: boolean };
 
@@ -8,7 +8,7 @@ export type WebState = { email: string | null; projects: WebProject[] };
 
 export const ENGINE_START: StartScreen = {
   title: 'where should I work?',
-  line: '',
+  line: 'your projects run on your computer or in Cloud',
   actions: [
     { id: StartAct.Device, label: 'use your device', primary: true },
     { id: StartAct.Cloud, label: 'start in cloud', primary: false }
@@ -18,6 +18,15 @@ export const ENGINE_START: StartScreen = {
 export const ENGINE_CHOICE = [
   { id: StartAct.Device, label: 'Use your device' },
   { id: StartAct.Cloud, label: 'Start in Cloud' }
+];
+
+const ACCOUNT_PAGES: AccountPage[] = [
+  { label: 'settings', href: '/app/settings/profile' },
+  { label: 'team', href: '/app/team' },
+  { label: 'billing', href: '/app/settings/billing' },
+  { label: 'studios', href: '/app/studios' },
+  { label: 'machines', href: '/app/machines' },
+  { label: 'env', href: '/app/env' }
 ];
 
 export const homeViewOf = (state: WebState): HomeView => ({
@@ -39,5 +48,6 @@ export const deskOf = (state: WebState): DeskState => ({
   signedIn: state.email !== null,
   fullScreen: false,
   platform: 'web',
-  updateReady: false
+  updateReady: false,
+  pages: ACCOUNT_PAGES
 });

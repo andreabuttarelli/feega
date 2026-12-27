@@ -13,6 +13,8 @@ export type MenuProject = { key: string; kind: ProjectKind; name: string; status
 
 export type CloudProject = { id: string; name: string };
 
+export type AccountPage = { label: string; href: string };
+
 export type DeskState = {
   projects: MenuProject[];
   cloud: CloudProject[];
@@ -20,6 +22,7 @@ export type DeskState = {
   fullScreen: boolean;
   platform: string;
   updateReady: boolean;
+  pages?: AccountPage[];
 };
 
 export enum DeskAct {

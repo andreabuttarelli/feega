@@ -23,6 +23,7 @@ describe('web shell view', () => {
     const { start } = homeViewOf(state);
 
     expect(start?.title).toBe('where should I work?');
+    expect(start?.line).toBe('your projects run on your computer or in Cloud');
     expect(start?.actions.map((one) => one.id)).toEqual([StartAct.Device, StartAct.Cloud]);
   });
 
@@ -33,6 +34,14 @@ describe('web shell view', () => {
     expect(desk.projects.every((one) => !one.current && !one.working)).toBe(true);
     expect(desk.signedIn).toBe(true);
     expect(desk.cloud).toEqual([{ id: 'p2', name: 'Studio' }]);
+  });
+
+  it('keeps every old page reachable from the account menu', () => {
+    expect(deskOf(state).pages?.map((one) => one.label)).toEqual(['settings', 'team', 'billing', 'studios', 'machines', 'env']);
+  });
+
+  it('lists no recents in the rail', () => {
+    expect(deskOf(state).projects.every((one) => one.kind === 'recent')).toBe(true);
   });
 
   it('is signed out without an email', () => {
