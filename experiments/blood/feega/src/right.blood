@@ -68,6 +68,10 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn right_tall(s: State, slot: u64, fallback: f32) -> f32 {
+    if slot == 0 && s.project.page_h > 0.0 { s.project.page_h } else { fallback }
+}
+
 priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
     let z = s.zoom
     let clip = v.style(ui.Style { bg: .Some(right_ink(STAGE)), clip_children: true, radius: 22.0 })
@@ -81,7 +85,7 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         let x = s.pan_x
         for d in s.devices {
             let w = d.w * z
-            let h = d.h * z
+            let h = right_tall(s, d.slot, d.h) * z
             let active_dev = d.slot == 0
             // Device label above frame: icon + 'Desktop' + '1440×900'
             right_place(mut v, "l${d.slot}", x, s.pan_y - 24.0, w + DEVICE_GAP * z, 20.0) { mut v =>
@@ -117,7 +121,7 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
     }
     let start = s.pan_x
     let spots: Vec<(u64, f32, f32, f32)> = []
-    for d in s.devices { spots.push((d.slot, start, d.w * z, d.h * z)); start += (d.w + DEVICE_GAP) * z }
+    for d in s.devices { spots.push((d.slot, start, d.w * z, right_tall(s, d.slot, d.h) * z)); start += (d.w + DEVICE_GAP) * z }
     let grabbed = s.grab is .Some(_)
     v.on_input({ move e => match e.kind {
         .Wheel { dx, dy, .. } => if e.mods.cmd || e.mods.ctrl { .Send(.Zoom { by: std.f32.clamp(1.0 - dy * 0.006, 0.8, 1.25), x: e.x, y: e.y }) } else if e.mods.shift { .Send(.Pan { dx: dy, dy: dx }) } else { .Send(.Pan { dx, dy }) }
