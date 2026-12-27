@@ -5,6 +5,7 @@ import { AcpId } from '../host/ai/acp-agents';
 import { ConfigCategory } from '../host/ai/agent-session';
 import AiPanel from './AiPanel.svelte';
 import { ai } from './ai-state.svelte';
+import { closeConnectors, connectors } from './connectors.svelte';
 import { rememberModels } from './feego-pages';
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -75,6 +76,18 @@ describe('AiPanel provider, model, and reasoning menus', () => {
     flushSync();
 
     expect(document.querySelector('[data-testid="menu-search"]')).not.toBeNull();
+  });
+
+  it('opens the apps to connect from the first page of the menu', () => {
+    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready });
+    closeConnectors();
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost: vi.fn(), capture: async () => null } });
+    flushSync();
+    tapMore();
+    (document.querySelector('[data-testid="menu-row-apps"]') as HTMLButtonElement).click();
+
+    expect(connectors.open).toBe(true);
   });
 
   it('shows cached localStorage models immediately while refreshing live models in the background', () => {

@@ -492,13 +492,13 @@
       ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'picture', icon: ImageIcon, run: closing(chooseImages) }]),
       { kind: RowKind.Action, id: 'file', label: 'file', icon: FileIcon, run: closing(() => fileInput?.click()) },
       ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
-      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : []),
-      { kind: RowKind.Action, id: 'apps', label: 'apps', icon: Blocks, run: closing(openConnectors) }
+      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
     ];
 
     return [
       [
         { kind: RowKind.Page, id: 'add', label: 'add', icon: Plus, groups: [adds] },
+        { kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) },
         { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
       ],
       [
