@@ -1,18 +1,613 @@
 namespace app
 
-@derive(Eq) pub enum TreeMsg { Idle }
+const TREE_SELECT: kit.Color = kit.rgb(0x1B3575)
+const TREE_PREVIEW: kit.Color = kit.rgb(0xE4E4E4)
+const TREE_INITIAL: kit.Color = kit.rgb(0x8A8A8E)
+const TREE_DANGER: kit.Color = kit.rgb(0xE5484D)
+const ROW_PX: f32 = 24.0
+const LAYER_ROW_PX: f32 = 26.0
+const COMP_ROW_PX: f32 = 26.0
+
+@derive(Eq, std.Json) pub struct PageNode {
+    id: str,
+    depth: u64,
+    label: str,
+    route: str,
+    kind: u64,
+    ancestors: str,
+}
+
+@derive(Eq, std.Json) pub struct CompNode {
+    id: str,
+    depth: u64,
+    label: str,
+    file: str,
+    uses: u64,
+    folder: bool,
+    ancestors: str,
+}
+
+@derive(Eq, std.Json) pub struct LibItem {
+    id: str,
+    name: str,
+    desc: str,
+    category: str,
+    tier: str,
+    collection: str,
+    tags: str,
+}
 
 @derive(Eq, std.Json) pub struct Tree {
-    loaded: bool = false
+    tab: u64 = 0,
+    pages: Vec<PageNode> = [],
+    pages_loaded: bool = false,
+    folders: Vec<str> = [],
+    comps: Vec<CompNode> = [],
+    comps_loaded: bool = false,
+    closed: Vec<str> = [],
+    lib: Vec<LibItem> = [],
+    lib_loaded: bool = false,
+    view: u64 = 0,
+    lib_kind: str = "section",
+    lib_tier: str = "all",
+    lib_query: str = "",
+    new_page: bool = false,
+    route: str = "",
+    menu: u64 = 0,
+    error: str = "",
+}
+
+@derive(Eq) pub enum TreeMsg {
+    Idle,
+    Tab(u64),
+    Menu(u64),
+    Folder(str),
+    CompFolder(str),
+    Route(str),
+    NewPage,
+    CreatePage,
+    OpenLib,
+    CloseLib,
+    LibKind(str),
+    LibTier(str),
+    LibQuery(str),
+}
+
+@derive(Eq, std.Json) priv struct AskKind { kind: str }
+
+@derive(Eq, std.Json) priv struct AskNewPage { kind: str, route: str, item: Option<str> }
+
+priv fn tree_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn tree_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, tree_ink(c))
+}
+
+priv fn tree_count(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x <= 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn tree_in(xs: Vec<str>, id: str) -> bool {
+    for x in xs {
+        if x == id { return true }
+    }
+    false
+}
+
+priv fn tree_toggle(mut xs: Vec<str>, id: str) {
+    if xs.contains(id) {
+        xs.retain { x => x != id }
+    } else {
+        xs.push(id.clone())
+    }
+}
+
+priv fn tree_hidden(anc: str, open: Vec<str>) -> bool {
+    if anc.len() == 0 { return false }
+    for part in std.text.split(anc, "|") {
+        if part.len() > 0 && !tree_in(open, part) { return true }
+    }
+    false
+}
+
+priv fn tree_closed(anc: str, closed: Vec<str>) -> bool {
+    if anc.len() == 0 { return false }
+    for part in std.text.split(anc, "|") {
+        if part.len() > 0 && tree_in(closed, part) { return true }
+    }
+    false
+}
+
+priv fn tree_short(t: str, n: u64) -> str {
+    let s = t.trim()
+    if s.len() <= n { return s.clone() }
+    let cut = s.floor_char_boundary(n)
+    let part = s[0..cut].clone()
+    "${part}…"
+}
+
+priv fn tree_initial(t: str) -> str {
+    let s = t.trim()
+    if s.len() == 0 { return "?" }
+    let cut = s.floor_char_boundary(1u64)
+    if cut == 0 { return "?" }
+    std.text.upper(s[0..cut].clone())
 }
 
 fn Tree.hear(mut a: Tree, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "pages" {
+            a.pages = []
+            a.pages_loaded = true
+        } else if f[0] == "page" && f.len() >= 7 {
+            a.pages.push(PageNode { id: f[1].clone(), depth: tree_count(f[2]), label: f[3].clone(), route: f[4].clone(), kind: tree_count(f[5]), ancestors: f[6].clone() })
+        } else if f[0] == "comps" {
+            a.comps = []
+            a.comps_loaded = true
+        } else if f[0] == "comp" && f.len() >= 8 {
+            a.comps.push(CompNode { id: f[1].clone(), depth: tree_count(f[2]), label: f[3].clone(), file: f[4].clone(), uses: tree_count(f[5]), folder: f[6] == "1", ancestors: f[7].clone() })
+        } else if f[0] == "lib" {
+            a.lib = []
+            a.lib_loaded = true
+        } else if f[0] == "item" && f.len() >= 8 {
+            a.lib.push(LibItem { id: f[1].clone(), name: f[2].clone(), desc: f[3].clone(), category: f[4].clone(), tier: f[5].clone(), collection: f[6].clone(), tags: f[7].clone() })
+        } else if f[0] == "created" && f.len() >= 2 {
+            a.new_page = false
+            a.route = ""
+            a.error = ""
+        } else if f[0] == "newpageerr" && f.len() >= 2 {
+            a.error = f[1].clone()
+        }
+    }
 }
 
 fn Tree.update(mut a: Tree, move m: TreeMsg) -> str {
-    ""
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Tab(t) => {
+            a.tab = t
+            a.menu = 0
+            a.view = 0
+            if t == 1u64 { out = std.json.encode(AskKind { kind: "components" }) }
+        }
+        .Menu(m) => { if a.menu == m { a.menu = 0 } else { a.menu = m } }
+        .Folder(id) => { tree_toggle(mut a.folders, id) }
+        .CompFolder(id) => { tree_toggle(mut a.closed, id) }
+        .Route(t) => { a.route = move t }
+        .NewPage => { a.new_page = true; a.menu = 0; a.error = "" }
+        .CreatePage => {
+            let r = a.route.trim()
+            if r.len() > 0 { out = std.json.encode(AskNewPage { kind: "new-page", route: r.clone(), item: .None }) }
+        }
+        .OpenLib => {
+            a.view = 1
+            a.menu = 0
+            if !a.lib_loaded { out = std.json.encode(AskKind { kind: "library-list" }) }
+        }
+        .CloseLib => { a.view = 0 }
+        .LibKind(k) => { a.lib_kind = move k; a.lib_query = "" }
+        .LibTier(t) => { a.lib_tier = move t }
+        .LibQuery(q) => { a.lib_query = move q }
+    }
+    out
+}
+
+priv fn tree_rule(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: LINE }) { _v => }
+}
+
+priv fn tree_round(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, size: f32, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        tree_icon(mut v, "i", ic, 15.0, c)
+    }
+}
+
+priv fn tree_tab(idx: u64, label: str, on: bool, mut v: ui.View<Msg>) {
+    let style = kit.Style { h: .Px(24.0), radius: 12.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: if on { RAISED_BG } else { kit.NONE }, hover_bg: if on { RAISED_BG } else { HOVER_BG } }
+    kit.tap(mut v, "tb${idx}", style, true, .Tree(.Tab(idx))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: if on { TEXT_1 } else { TEXT_3 } })
+    }
+}
+
+priv fn tree_head(s: State, t: Tree, mut v: ui.View<Msg>) {
+    kit.row(mut v, "thead", kit.Style { w: .Fill, h: .Px(40.0), pl: 8.0, pr: 8.0, gap: 6.0, align: .Center }) { mut v =>
+        kit.row(mut v, "tabs", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, bg: CARD, pl: 2.0, pr: 2.0, gap: 0.0, align: .Center }) { mut v =>
+            tree_tab(0u64, "Pages", t.tab == 0u64, mut v)
+            tree_tab(1u64, "Components", t.tab == 1u64, mut v)
+        }
+        kit.grow(mut v, "g")
+        tree_round(mut v, "insert", .Plus, 28.0, TEXT_2, .Tree(.Menu(if t.menu == 3u64 { 0u64 } else { 3u64 })))
+    }
+}
+
+priv fn tree_folder_glyph(mut v: ui.View<Msg>, key: str, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: 14.0, h: 14.0 }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.15, ink: tree_ink(c) }
+        cv.line(ui.canvas.Pt { x: 1.5, y: 3.5 }, ui.canvas.Pt { x: 5.8, y: 3.5 }, st)
+        cv.line(ui.canvas.Pt { x: 5.8, y: 3.5 }, ui.canvas.Pt { x: 7.0, y: 5.0 }, st)
+        cv.line(ui.canvas.Pt { x: 7.0, y: 5.0 }, ui.canvas.Pt { x: 12.5, y: 5.0 }, st)
+        cv.line(ui.canvas.Pt { x: 12.5, y: 5.0 }, ui.canvas.Pt { x: 12.5, y: 11.0 }, st)
+        cv.line(ui.canvas.Pt { x: 12.5, y: 11.0 }, ui.canvas.Pt { x: 1.5, y: 11.0 }, st)
+        cv.line(ui.canvas.Pt { x: 1.5, y: 11.0 }, ui.canvas.Pt { x: 1.5, y: 3.5 }, st)
+    }
+}
+
+priv fn page_target(s: State, p: PageNode) -> Msg {
+    if p.kind != 1u64 { return .Nothing }
+    for i in 0..s.project.routes.len() {
+        if s.project.routes[i] == p.route { return .Page(i) }
+    }
+    .Nothing
+}
+
+priv fn tree_pages_visible(t: Tree) -> u64 {
+    let n = 0u64
+    for i in 0..t.pages.len() {
+        if !tree_hidden(t.pages[i].ancestors, t.folders) { n += 1 }
+    }
+    n
+}
+
+priv fn tree_pages_height(t: Tree) -> f32 {
+    let base = 34.0 + tree_pages_visible(t).to_f32() * ROW_PX + 10.0 + if t.new_page { 126.0 } else { 0.0 }
+    std.f32.clamp(base, 200.0, 280.0)
+}
+
+priv fn tree_page_row(s: State, t: Tree, i: u64, mut v: ui.View<Msg>) {
+    let p = t.pages[i]
+    if tree_hidden(p.ancestors, t.folders) { return }
+    let current = p.route.len() > 0 && p.route == s.project.route
+    let bg = if current { INPUT } else { kit.NONE }
+    let hov = if current { INPUT } else { HOVER_BG }
+    let msg: Msg = if p.kind == 0u64 { Msg.Tree(TreeMsg.Folder(p.id.clone())) } else { page_target(s, p) }
+    let indent = 8.0 + p.depth.to_f32() * 12.0
+    kit.tap(mut v, "pr${i}", kit.Style { w: .Fill, h: .Px(ROW_PX), radius: 0.0, pl: indent, pr: 8.0, gap: 4.0, align: .Center, bg, hover_bg: hov }, true, move msg) { mut v =>
+        if p.kind == 0u64 {
+            let open = tree_in(t.folders, p.id)
+            tree_icon(mut v, "tw", if open { .ChevronDown } else { .ChevronRight }, 12.0, TEXT_3)
+        } else {
+            kit.col(mut v, "tw", kit.Style { w: .Px(12.0), h: .Px(14.0) }) { _v => }
+        }
+        if p.kind == 0u64 {
+            tree_folder_glyph(mut v, "fi", TEXT_3)
+        } else {
+            tree_icon(mut v, "fi", .File, 14.0, TEXT_3)
+        }
+        kit.text(mut v, "nm", p.label, kit.Style { w: .Fill, size: 12.0, fg: if current { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+priv fn tree_new_page_form(t: Tree, mut v: ui.View<Msg>) {
+    kit.col(mut v, "npform", kit.Style { w: .Fill, ml: 8.0, mr: 8.0, mb: 8.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, bg: INPUT, radius: 10.0, gap: 6.0 }) { mut v =>
+        kit.text(mut v, "l1", "Route", kit.Style { size: 11.0, fg: TEXT_2 })
+        kit.field(mut v, "route", "about", t.route, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: TEXT_1, bg: PANEL, border: LINE, border_w: 1.0, radius: 6.0, pl: 6.0, pr: 6.0 }, { move x => .Tree(.Route(move x)) })
+        kit.row(mut v, "start", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.text(mut v, "l2", "Start from", kit.Style { size: 11.0, fg: TEXT_2 })
+            kit.text(mut v, "v", "Blank", kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: TEXT_3, bg: PANEL, border: LINE, border_w: 1.0, radius: 6.0, pl: 6.0, pr: 6.0 })
+        }
+        kit.button(mut v, "create", "Create page", kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, weight: .Medium, radius: 6.0, bg: ACCENT_BLUE, fg: WHITE, hover_bg: WARM }, .Tree(.CreatePage))
+        if t.error.len() > 0 {
+            kit.text(mut v, "err", t.error, kit.Style { w: .Fill, size: 11.0, fg: TREE_DANGER })
+        }
+    }
+}
+
+priv fn tree_pages_list(s: State, t: Tree, mut v: ui.View<Msg>) {
+    if !s.project.connected {
+        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    if !t.pages_loaded {
+        kit.text(mut v, "wait", "Loading pages…", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    if t.pages.len() == 0 {
+        kit.text(mut v, "none", "No pages found yet.", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    kit.scroll(mut v, "plist", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        for i in 0..t.pages.len() { tree_page_row(s, t, i, mut v) }
+    }
+}
+
+priv fn tree_layers_list(s: State, mut v: ui.View<Msg>) {
+    if !s.project.connected {
+        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    if s.layers.len() == 0 {
+        kit.text(mut v, "none", "No layers yet.", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    kit.scroll(mut v, "llist", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        for i in 0..s.layers.len() {
+            if tree_hidden_layer(s, i) { continue }
+            let on = if s.pick is .Some(p) { p.id == s.layers[i].id } else { false }
+            let indent = 8.0 + s.layers[i].depth.to_f32() * 12.0
+            let bg = if on { TREE_SELECT } else { kit.NONE }
+            let hov = if on { TREE_SELECT } else { HOVER_BG }
+            kit.row(mut v, "lr${i}", kit.Style { w: .Fill, h: .Px(LAYER_ROW_PX), pl: indent, pr: 8.0, gap: 4.0, align: .Center, bg, hover_bg: hov }) { mut v =>
+                if s.layers[i].kids {
+                    let open = tree_layer_open(s, s.layers[i].id, s.layers[i].depth)
+                    kit.tap(mut v, "tw", kit.Style { w: .Px(14.0), h: .Px(22.0), align: .Center, justify: .Center }, true, .Fold(s.layers[i].id.clone())) { mut v =>
+                        tree_icon(mut v, "i", if open { .ChevronDown } else { .ChevronRight }, 12.0, if on { TEXT_1 } else { TEXT_3 })
+                    }
+                } else {
+                    kit.col(mut v, "tw", kit.Style { w: .Px(14.0), h: .Px(22.0) }) { _v => }
+                }
+                kit.tap(mut v, "nm", kit.Style { w: .Fill, h: .Px(22.0), gap: 6.0, align: .Center }, true, .Layer(s.layers[i].id.clone())) { mut v =>
+                    tree_icon(mut v, "i", .Square, 13.0, if on { WHITE } else { TEXT_3 })
+                    kit.text(mut v, "t", s.layers[i].label, kit.Style { w: .Fill, size: 12.0, fg: if on { WHITE } else { TEXT_2 } })
+                }
+            }
+        }
+    }
+}
+
+priv fn tree_layer_open(s: State, id: str, depth: u64) -> bool {
+    if depth < 2u64 { !s.folded.contains(id) } else { s.folded.contains(id) }
+}
+
+priv fn tree_hidden_layer(s: State, at: u64) -> bool {
+    let depth = s.layers[at].depth
+    let i = at
+    while i > 0 {
+        i -= 1
+        let d = s.layers[i].depth
+        if d < depth {
+            if !tree_layer_open(s, s.layers[i].id, d) { return true }
+            depth = d
+        }
+    }
+    false
+}
+
+priv fn tree_pages_layers(s: State, t: Tree, mut v: ui.View<Msg>) {
+    kit.row(mut v, "phead", kit.Style { w: .Fill, h: .Px(34.0), pl: 12.0, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
+        kit.text(mut v, "title", "Pages", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+        tree_round(mut v, "np", .Plus, 28.0, TEXT_2, .Tree(.Menu(if t.menu == 1u64 { 0u64 } else { 1u64 })))
+    }
+    if t.new_page { tree_new_page_form(t, mut v) }
+    let h = tree_pages_height(t) - if t.new_page { 120.0 } else { 0.0 }
+    kit.col(mut v, "psec", kit.Style { w: .Fill, h: .Px(std.f32.max(60.0, h - 34.0)), clip: true }) { mut v =>
+        tree_pages_list(s, t, mut v)
+    }
+    kit.col(mut v, "handle", kit.Style { w: .Fill, h: .Px(5.0), justify: .Center }) { mut v =>
+        tree_rule(mut v, "hr")
+    }
+    kit.row(mut v, "lhead", kit.Style { w: .Fill, h: .Px(36.0), pl: 12.0, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
+        kit.text(mut v, "title", "Layers", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+        tree_round(mut v, "la", .Plus, 28.0, TEXT_2, .Tree(.Menu(if t.menu == 2u64 { 0u64 } else { 2u64 })))
+    }
+    kit.col(mut v, "lsec", kit.Style { w: .Fill, h: .Fill, clip: true }) { mut v =>
+        tree_layers_list(s, mut v)
+    }
+}
+
+priv fn tree_comp_rows(s: State, t: Tree, mut v: ui.View<Msg>) {
+    if !s.project.connected {
+        kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    if !t.comps_loaded {
+        kit.text(mut v, "wait", "Loading components…", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    if t.comps.len() == 0 {
+        kit.text(mut v, "none", "No components found in this project.", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    kit.scroll(mut v, "clist", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        for i in 0..t.comps.len() {
+            let c = t.comps[i]
+            if tree_closed(c.ancestors, t.closed) { continue }
+            let indent = 8.0 + c.depth.to_f32() * 12.0
+            if c.folder {
+                let open = !t.closed.contains(c.id)
+                kit.tap(mut v, "cfr${i}", kit.Style { w: .Fill, h: .Px(COMP_ROW_PX), pl: indent, pr: 8.0, gap: 4.0, align: .Center, hover_bg: HOVER_BG }, true, .Tree(.CompFolder(c.id.clone()))) { mut v =>
+                    tree_icon(mut v, "tw", if open { .ChevronDown } else { .ChevronRight }, 12.0, TEXT_3)
+                    tree_folder_glyph(mut v, "fi", TEXT_3)
+                    kit.text(mut v, "nm", c.label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                }
+            } else {
+                kit.row(mut v, "cpr${i}", kit.Style { w: .Fill, h: .Px(COMP_ROW_PX), pl: indent, pr: 8.0, gap: 4.0, align: .Center, hover_bg: HOVER_BG }) { mut v =>
+                    kit.col(mut v, "tw", kit.Style { w: .Px(14.0), h: .Px(22.0) }) { _v => }
+                    tree_icon(mut v, "ci", .Blocks, 14.0, TEXT_3)
+                    kit.text(mut v, "nm", c.label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                    if c.uses > 0u64 {
+                        kit.text(mut v, "uses", "${c.uses}", kit.Style { size: 10.5, fg: TEXT_3, bg: INPUT, radius: 4.0, pl: 5.0, pr: 5.0, pt: 1.0, pb: 1.0 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn tree_components(s: State, t: Tree, mut v: ui.View<Msg>) {
+    kit.row(mut v, "chead", kit.Style { w: .Fill, h: .Px(34.0), pl: 12.0, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
+        kit.text(mut v, "title", "Components", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+    }
+    kit.col(mut v, "csec", kit.Style { w: .Fill, h: .Fill, clip: true }) { mut v =>
+        tree_comp_rows(s, t, mut v)
+    }
+}
+
+priv fn tree_lib_keeps(it: LibItem, t: Tree) -> bool {
+    if t.lib_kind.len() > 0 && it.category != t.lib_kind { return false }
+    if t.lib_tier != "all" && it.tier != t.lib_tier { return false }
+    let q = t.lib_query.trim()
+    if q.len() > 0 {
+        let hay = std.text.lower("${it.name} ${it.desc} ${it.tags}")
+        if !hay.contains(std.text.lower(q)) { return false }
+    }
+    true
+}
+
+priv fn tree_lib_tab(label: str, value: str, on: bool, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "lk${value}", kit.Style { h: .Px(24.0), radius: 12.0, pl: 7.0, pr: 7.0, align: .Center, justify: .Center, bg: if on { RAISED_BG } else { kit.NONE }, hover_bg: if on { RAISED_BG } else { HOVER_BG } }, true, .Tree(.LibKind(value.clone()))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: if on { TEXT_1 } else { TEXT_3 } })
+    }
+}
+
+priv fn tree_lib_plan(label: str, value: str, on: bool, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "lt${value}", kit.Style { h: .Px(24.0), radius: 12.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: if on { RAISED_BG } else { kit.NONE }, hover_bg: if on { RAISED_BG } else { HOVER_BG } }, true, .Tree(.LibTier(value.clone()))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: if on { TEXT_1 } else { TEXT_3 } })
+    }
+}
+
+priv fn tree_lib_card(t: Tree, idx: u64, cell: f32, mut v: ui.View<Msg>) {
+    let it = t.lib[idx]
+    kit.col(mut v, "card${idx}", kit.Style { w: .Px(cell), gap: 4.0 }) { mut v =>
+        kit.col(mut v, "pv", kit.Style { w: .Fill, h: .Px(70.0), bg: TREE_PREVIEW, radius: 6.0, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "ch", tree_initial(it.name), kit.Style { size: 22.0, weight: .Semibold, fg: TREE_INITIAL })
+        }
+        kit.text(mut v, "nm", tree_short(it.name, 16), kit.Style { w: .Fill, size: 11.5, fg: TEXT_1 })
+        kit.row(mut v, "meta", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+            kit.text(mut v, "tier", if it.tier == "pro" { "Pro" } else { "Free" }, kit.Style { size: 10.0, fg: TEXT_3 })
+            kit.grow(mut v, "g")
+            kit.text(mut v, "ins", "Insert", kit.Style { size: 10.0, fg: TEXT_3, bg: CARD, radius: 4.0, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0, opacity: 0.5 })
+        }
+    }
+}
+
+priv fn tree_library(s: State, t: Tree, mut v: ui.View<Msg>) {
+    let w = s.width()
+    kit.row(mut v, "libhead", kit.Style { w: .Fill, h: .Px(40.0), pl: 12.0, pr: 8.0, gap: 6.0, align: .Center }) { mut v =>
+        kit.text(mut v, "title", "Library", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+        tree_round(mut v, "x", .X, 28.0, TEXT_2, .Tree(.CloseLib))
+    }
+    kit.row(mut v, "libsearch", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, pb: 6.0 }) { mut v =>
+        kit.field(mut v, "q", "Search the library", t.lib_query, kit.Style { w: .Fill, h: .Px(30.0), size: 12.0, fg: TEXT_1, bg: INPUT, radius: 8.0, pl: 8.0, pr: 8.0 }, { move q => .Tree(.LibQuery(move q)) })
+    }
+    kit.row(mut v, "libkinds", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, pb: 4.0, gap: 2.0, align: .Center }) { mut v =>
+        kit.row(mut v, "kg", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, bg: CARD, pl: 2.0, pr: 2.0, align: .Center }) { mut v =>
+            tree_lib_tab("Sections", "section", t.lib_kind == "section", mut v)
+            tree_lib_tab("Components", "component", t.lib_kind == "component", mut v)
+            tree_lib_tab("App", "app", t.lib_kind == "app", mut v)
+            tree_lib_tab("Pages", "page", t.lib_kind == "page", mut v)
+        }
+    }
+    let picks: Vec<u64> = []
+    for i in 0..t.lib.len() {
+        if tree_lib_keeps(t.lib[i], t) { picks.push(i) }
+    }
+    kit.row(mut v, "libplan", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, pb: 6.0, gap: 4.0, align: .Center }) { mut v =>
+        kit.row(mut v, "pg", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, bg: CARD, pl: 2.0, pr: 2.0, align: .Center }) { mut v =>
+            tree_lib_plan("All", "all", t.lib_tier == "all", mut v)
+            tree_lib_plan("Free", "free", t.lib_tier == "free", mut v)
+            tree_lib_plan("Pro", "pro", t.lib_tier == "pro", mut v)
+        }
+        kit.grow(mut v, "g")
+        kit.text(mut v, "count", "${picks.len()} ${if picks.len() == 1u64 { "item" } else { "items" }}", kit.Style { size: 11.0, fg: TEXT_3 })
+    }
+    if t.lib.len() == 0 && !t.lib_loaded {
+        if !s.project.connected {
+            kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        } else {
+            kit.text(mut v, "wait", "Loading library…", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        }
+        return
+    }
+    if picks.len() == 0 {
+        kit.text(mut v, "none", "Nothing matches these filters.", kit.Style { size: 12.0, fg: TEXT_3, pl: 12.0, pt: 6.0 })
+        return
+    }
+    let cell = (w - 28.0) / 2.0
+    kit.scroll(mut v, "libgrid", kit.Style { w: .Fill, h: .Fill, pl: 10.0, pr: 10.0, pb: 10.0, pt: 2.0 }) { mut v =>
+        let rows = (picks.len() + 1u64) / 2u64
+        for r in 0..rows {
+            kit.row(mut v, "gr${r}", kit.Style { w: .Fill, gap: 8.0, align: .Start, pb: 8.0 }) { mut v =>
+                let a = r * 2u64
+                let b = a + 1u64
+                tree_lib_card(t, picks[a], cell, mut v)
+                if b < picks.len() {
+                    tree_lib_card(t, picks[b], cell, mut v)
+                } else {
+                    kit.col(mut v, "pad", kit.Style { w: .Px(cell), h: .Px(1.0) }) { _v => }
+                }
+            }
+        }
+    }
+}
+
+priv fn tree_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn tree_menu_row(label: str, ic: app.icons.Icon, enabled: bool, move msg: Msg, mut v: ui.View<Msg>) {
+    if enabled {
+        kit.tap(mut v, "mr${label}", kit.Style { w: .Fill, h: .Px(26.0), radius: 6.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+            tree_icon(mut v, "i", ic, 14.0, TEXT_2)
+            kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+        }
+    } else {
+        kit.row(mut v, "mr${label}", kit.Style { w: .Fill, h: .Px(26.0), pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, opacity: 0.42 }) { mut v =>
+            tree_icon(mut v, "i", ic, 14.0, TEXT_3)
+            kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+        }
+    }
+}
+
+priv fn tree_add_menu(mut v: ui.View<Msg>) {
+    kit.col(mut v, "menu", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 1.0 }) { mut v =>
+        tree_menu_row("Text", .Type, false, .Nothing, mut v)
+        tree_menu_row("Heading", .Type, false, .Nothing, mut v)
+        tree_menu_row("Button", .Square, false, .Nothing, mut v)
+        tree_menu_row("Link", .ExternalLink, false, .Nothing, mut v)
+        tree_menu_row("Image", .Image, false, .Nothing, mut v)
+        tree_menu_row("Container", .Square, false, .Nothing, mut v)
+        tree_rule(mut v, "hr")
+        tree_menu_row("Library", .Blocks, true, .Tree(.OpenLib), mut v)
+    }
+}
+
+priv fn tree_newpage_menu(mut v: ui.View<Msg>) {
+    kit.col(mut v, "menu", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 1.0 }) { mut v =>
+        tree_menu_row("Blank / from library", .File, true, .Tree(.NewPage), mut v)
+        tree_menu_row("Web page from URL", .ExternalLink, false, .Nothing, mut v)
+    }
+}
+
+priv fn tree_menus(s: State, t: Tree, mut v: ui.View<Msg>) {
+    if t.view != 0u64 { return }
+    let w = s.width()
+    if t.menu == 1u64 && t.tab == 0u64 {
+        tree_place(mut v, "npmenu", w - 176.0, 76.0, 168.0, 66.0) { mut v => tree_newpage_menu(mut v) }
+    }
+    if t.menu == 2u64 && t.tab == 0u64 {
+        let y = 40.0 + tree_pages_height(t) + 5.0 + 34.0
+        tree_place(mut v, "addmenu", w - 176.0, y, 168.0, 188.0) { mut v => tree_add_menu(mut v) }
+    }
+    if t.menu == 3u64 {
+        tree_place(mut v, "insmenu", w - 204.0, 44.0, 196.0, 188.0) { mut v => tree_add_menu(mut v) }
+    }
 }
 
 pub fn tree_pane(s: State, mut v: ui.View<Msg>) {
-    left_chat(s, mut v)
+    let w = s.width()
+    let t = s.tree
+    kit.col(mut v, "treepanel", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: 22.0, clip: true }) { mut v =>
+        v.stack("treestack", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("treeflow", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                if t.view == 1u64 {
+                    tree_library(s, t, mut v)
+                } else {
+                    tree_head(s, t, mut v)
+                    if t.tab == 1u64 {
+                        tree_components(s, t, mut v)
+                    } else {
+                        tree_pages_layers(s, t, mut v)
+                    }
+                }
+            }
+            tree_menus(s, t, mut v)
+        }
+    }
 }
