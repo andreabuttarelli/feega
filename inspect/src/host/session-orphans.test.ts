@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -40,6 +40,7 @@ it('keeps the started server on the list the next launch cleans, until it exits'
     onboarding: memoryOnboardingStore()
   } as unknown as Platform;
   const root = mkdtempSync(join(tmpdir(), 'feega-orphans-'));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ devDependencies: { vite: '6' } }));
   const session = inspectSession(platform, root);
 
   await session.start();
