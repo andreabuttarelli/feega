@@ -1,9 +1,11 @@
+import { createReadStream } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BOARDS_DIR, isSafeId } from '../../../packages/boards/src/model';
 import { MOUNT_ROUTE, NESTED_HOST } from '../../../packages/source-map/src/mount-page';
+import { relayBody } from './body-relay';
 import { FeegaServer, feegaHeaders } from './feega-server';
 import { stampFile } from './html-map';
 import { MIME, fileOf } from './static-dev';
@@ -16,6 +18,7 @@ const WRITE_WAIT_MS = 3000;
 const WRITE_POLL_MS = 100;
 const OK = 200;
 const NOT_FOUND = 404;
+const HEADERS = { 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) };
 
 const pageOf = (frame: string, file: string, live: boolean): string => `<!doctype html>
 <html>
@@ -78,7 +81,7 @@ const servesFolder = (url: URL): boolean => url.pathname.startsWith(FOLDER_ROUTE
 
 export async function answerFolder(root: string, req: IncomingMessage, res: ServerResponse, bridged: (page: string) => string): Promise<boolean> {
   const url = new URL(req.url ?? '/', 'http://base');
-  const send = (status: number, type: string, body: Buffer | string) => void res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(body);
+  const send = (status: number, type: string, body: string) => void res.writeHead(status, { 'content-type': type, ...HEADERS }).end(body);
   if (drawsHtmlFrame(url)) {
     const file = url.searchParams.get('file')!;
     const frame = await frameSoon(root, file);
@@ -88,7 +91,13 @@ export async function answerFolder(root: string, req: IncomingMessage, res: Serv
   }
   if (servesFolder(url)) {
     const path = await mediaAt(root, url.pathname.slice(FOLDER_ROUTE.length));
-    path === null ? send(NOT_FOUND, MIME['.txt'], 'Not found') : send(OK, MIME[extname(path).toLowerCase()], await readFile(path));
+    if (path === null) {
+      send(NOT_FOUND, MIME['.txt'], 'Not found');
+
+      return true;
+    }
+    res.writeHead(OK, { 'content-type': MIME[extname(path).toLowerCase()], ...HEADERS });
+    relayBody(createReadStream(path), res);
 
     return true;
   }
