@@ -308,6 +308,7 @@ function adoptPick(pick, slot) {
   say(info.rows)
   sayHead(pickHead(slot, pick, info))
   tellHost(info, slot)
+  dispatchEvent(new CustomEvent('feega-picked', { detail: pick }))
 }
 
 function inspectSource(source, index) {
