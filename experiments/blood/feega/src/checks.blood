@@ -151,7 +151,7 @@ priv fn ck_frame(s: State, slot: u64) -> CkFrame {
     let x = s.pan_x
     for d in s.devices {
         if d.slot == slot {
-            let nat = if slot == 0u64 && s.project.page_h > 0.0 { s.project.page_h } else { d.h }
+            let nat = s.project.tall(slot, d.h)
             return CkFrame { x, y: s.pan_y, w: d.w * z, h: nat * z, z, nat }
         }
         x += (d.w + CK_GAP) * z

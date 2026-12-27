@@ -50,7 +50,7 @@ function hearHeight(e) {
   if (!d || d.type !== 'feega:height' || !(d.documentHeight > 0)) { return }
   let slot = -1
   for (const [key, one] of all) { if (one.f.contentWindow === e.source) { slot = key } }
-  if (slot !== 0) { return }
+  if (slot < 0 || slot === PLAY_SLOT) { return }
   const h = Math.round(d.documentHeight)
   if (pageHeights.get(slot) === h) { return }
   pageHeights.set(slot, h)
@@ -389,7 +389,7 @@ globalThis.placeSurfaces = list => {
       f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0'
       note.textContent = 'engine not connected'
       note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'
-      f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f) }
+      f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f); setTimeout(() => { tellPage(f, { type: 'feega:freeze' }); tellPage(f, { type: 'feega:height-ask' }) }, FREEZE_AFTER_MS) }
       w.append(f, note, shield(s.slotId)); box.append(w); all.set(s.slotId, e = { w, f, note }); sync()
     }
     const [x, y, pw, ph] = s.rect, [cx, cy, cw, ch] = s.clip, l = Math.max(x, cx), t = Math.max(y, cy), r = Math.min(x + pw, cx + cw), b = Math.min(y + ph, cy + ch), z = pw / W[s.slotId]
@@ -399,8 +399,9 @@ globalThis.placeSurfaces = list => {
     if (e.cut !== cut) { e.cut = cut; e.w.style.clipPath = cut }
     const tall = Math.round(ph / z)
     if (e.h !== tall) { e.f.style.width = W[s.slotId] + 'px'; e.f.style.height = tall + 'px'; e.h = tall }
-    if (e.z && e.z !== z) { hold(e.f) }
-    e.z = z
+    const at = `${x},${y},${z}`
+    if (e.at && e.at !== at) { hold(e.f) }
+    e.at = at
     e.f.style.transform = `translate(${x - l}px,${y - t}px) scale(${z})`
   }
   for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) e.w.style.visibility = 'hidden' }
@@ -416,10 +417,15 @@ function placeDots(x, y, z, l, t, w, h) {
 }
 const SHARPEN_AFTER_MS = 180
 const held = new Map()
+const FREEZE_AFTER_MS = 1500
+const tellPage = (f, message) => f.contentWindow?.postMessage(message, '*')
 function hold(f) {
+  if (!held.has(f)) {
+    f.style.willChange = 'transform'
+    tellPage(f, { type: 'feega:rest', on: true })
+  }
   clearTimeout(held.get(f))
-  f.style.willChange = 'transform'
-  held.set(f, setTimeout(() => { f.style.willChange = ''; held.delete(f) }, SHARPEN_AFTER_MS))
+  held.set(f, setTimeout(() => { f.style.willChange = ''; tellPage(f, { type: 'feega:rest', on: false }); held.delete(f) }, SHARPEN_AFTER_MS))
 }
 function overDock(x, y) {
   const cs = globalThis.lastF?.controls || []

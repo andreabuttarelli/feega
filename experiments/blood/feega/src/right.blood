@@ -69,7 +69,7 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
 }
 
 priv fn right_tall(s: State, slot: u64, fallback: f32) -> f32 {
-    if slot == 0 && s.project.page_h > 0.0 { s.project.page_h } else { fallback }
+    s.project.tall(slot, fallback)
 }
 
 priv fn right_canvas(s: State, mut v: ui.View<Msg>) {

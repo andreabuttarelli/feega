@@ -130,7 +130,7 @@ priv fn views_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, 
 }
 
 priv fn views_tall(s: State, d: Device) -> f32 {
-    if d.slot == VIEWS_DESKTOP && s.project.page_h > 0.0 { s.project.page_h } else { d.h }
+    s.project.tall(d.slot, d.h)
 }
 
 priv fn views_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
