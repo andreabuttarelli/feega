@@ -30,6 +30,28 @@ export function routesOf(files: string[], router = Router.Web): PageRoute[] {
 
 const skipped = (path: string) => path.split('/').some((part) => SKIPPED_DIRS.has(part));
 
+const HTML_FILE = /\.html$/i;
+const WHOLE_DOCUMENT = /<!doctype|<html[\s>]|<head[\s>]|<body[\s>]/i;
+
+async function htmlFilesIn(dir: string, prefix = ''): Promise<string[]> {
+  const entries = await readdir(join(dir, prefix), { withFileTypes: true }).catch(() => []);
+  const found = await Promise.all(
+    entries.map(async (entry) => {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        return SKIPPED_DIRS.has(entry.name) || entry.name.startsWith('.') ? [] : htmlFilesIn(dir, path);
+      }
+      if (!entry.isFile() || !HTML_FILE.test(entry.name)) {
+        return [];
+      }
+
+      return WHOLE_DOCUMENT.test(await readFile(join(dir, path), 'utf8').catch(() => '')) ? [path] : [];
+    })
+  );
+
+  return found.flat();
+}
+
 export async function listedFiles(appRoot: string): Promise<string[]> {
   const listed = await Promise.all(
     ROUTE_DIRS.map(async (dir) => {
@@ -37,8 +59,9 @@ export async function listedFiles(appRoot: string): Promise<string[]> {
       return inside.filter((path) => !skipped(path)).map((path) => `${dir}/${path.split('\\').join('/')}`);
     })
   );
+  const framework = listed.flat();
 
-  return listed.flat();
+  return framework.length > 0 ? framework : htmlFilesIn(appRoot);
 }
 
 const EXPO_ROUTER = 'expo-router';

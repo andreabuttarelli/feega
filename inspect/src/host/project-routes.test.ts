@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Router } from './page-route';
-import { listRoutes, routesOf } from './project-routes';
+import { listRoutes, listRoutesFast, routesOf } from './project-routes';
 
 describe('routesOf', () => {
   it('lists the page of every file, home first then alphabetical', () => {
@@ -90,6 +90,52 @@ describe('listRoutes', () => {
 
   it('is empty when the project has no file-based routes', async () => {
     expect(await listRoutes(project(['src/main.tsx']))).toEqual([]);
+  });
+});
+
+const DOCUMENT = '<!doctype html><html><head><title>x</title></head><body><h1>x</h1></body></html>';
+
+function site(pages: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), 'feega-site-'));
+  for (const [file, text] of Object.entries(pages)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  return root;
+}
+
+describe('listRoutes in a plain HTML site', () => {
+  const addresses = async (pages: Record<string, string>) => (await listRoutes(site(pages))).map((r) => r.route);
+
+  it('lists every document, nested folders included', async () => {
+    expect(await addresses({ 'index.html': DOCUMENT, 'about.html': DOCUMENT, 'pricing.html': DOCUMENT, 'blog/index.html': DOCUMENT, 'blog/first.html': DOCUMENT })).toEqual(['/', '/about.html', '/blog', '/blog/first.html', '/pricing.html']);
+  });
+
+  it('opens each page on its own file', async () => {
+    expect(await listRoutes(site({ 'index.html': DOCUMENT, 'about.html': DOCUMENT }))).toEqual([
+      { route: '/', dynamic: false, file: 'index.html' },
+      { route: '/about.html', dynamic: false, file: 'about.html' }
+    ]);
+  });
+
+  it('lists the same pages in the fast listing', async () => {
+    expect((await listRoutesFast(site({ 'index.html': DOCUMENT, 'about.html': DOCUMENT }))).map((r) => r.route)).toEqual(['/', '/about.html']);
+  });
+
+  it('skips dependencies, build output and hidden folders', async () => {
+    expect(await addresses({ 'index.html': DOCUMENT, 'node_modules/pkg/x.html': DOCUMENT, 'dist/index.html': DOCUMENT, 'build/a.html': DOCUMENT, '.cache/a.html': DOCUMENT })).toEqual(['/']);
+  });
+
+  it('skips partials that are not whole documents', async () => {
+    expect(await addresses({ 'index.html': DOCUMENT, 'partials/header.html': '<header><nav>menu</nav></header>', 'footer.html': '<footer>f</footer>' })).toEqual(['/']);
+  });
+
+  it('keeps a document with only a body', async () => {
+    expect(await addresses({ 'a.html': '<body><p>a</p></body>' })).toEqual(['/a.html']);
+  });
+
+  it('leaves a framework project to its routes', async () => {
+    expect(await addresses({ 'src/routes/+page.svelte': '', 'static/legacy.html': DOCUMENT })).toEqual(['/']);
   });
 });
 
