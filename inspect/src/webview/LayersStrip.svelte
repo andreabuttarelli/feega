@@ -3,19 +3,59 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import Layers from '@lucide/svelte/icons/layers';
 
+  import { LAYERS_DEFAULT_PX, LAYERS_STEP_PX, clampLayers, savedLayersWidth, saveLayersWidth } from './layers-width';
+
   type Props = { open: boolean; ontoggle: () => void; children: Snippet };
 
   let { open, ontoggle, children }: Props = $props();
+
+  let width = $state(savedLayersWidth());
+  let left = 0;
+  let dragging = $state(false);
+
+  const setWidth = (px: number) => (width = clampLayers(px, window.innerWidth));
+
+  function grab(event: PointerEvent) {
+    const handle = event.currentTarget as HTMLElement;
+    handle.setPointerCapture(event.pointerId);
+    left = handle.parentElement!.getBoundingClientRect().left;
+    dragging = true;
+  }
+
+  function drag(event: PointerEvent) {
+    dragging && setWidth(event.clientX - left);
+  }
+
+  function release() {
+    dragging && saveLayersWidth(width);
+    dragging = false;
+  }
+
+  function reset() {
+    width = LAYERS_DEFAULT_PX;
+    saveLayersWidth(width);
+  }
+
+  function nudge(event: KeyboardEvent) {
+    const step = event.key === 'ArrowRight' ? LAYERS_STEP_PX : event.key === 'ArrowLeft' ? -LAYERS_STEP_PX : 0;
+    if (step === 0) {
+      return;
+    }
+    event.preventDefault();
+    setWidth(width + step);
+    saveLayersWidth(width);
+  }
 </script>
 
 {#if open}
-  <aside class="strip" aria-label="layers" data-testid="layers-strip">
+  <aside class="strip" class:dragging style:width="{width}px" aria-label="layers" data-testid="layers-strip">
     <header>
       <Layers size={16} />
       <span>layers</span>
       <button type="button" aria-label="fold the layers" title="fold the layers" data-testid="layers-fold" onclick={ontoggle}><ChevronLeft size={16} /></button>
     </header>
     <div class="body">{@render children()}</div>
+    <div class="edge" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize layers" aria-valuenow={width} data-testid="layers-edge" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release} ondblclick={reset} onkeydown={nudge}></div>
   </aside>
 {:else}
   <button type="button" class="handle" aria-label="show the layers" title="show the layers" data-testid="layers-unfold" onclick={ontoggle}><Layers size={18} /></button>
@@ -25,13 +65,31 @@
   .strip {
     display: flex;
     flex-direction: column;
-    width: 232px;
+    position: relative;
+    flex: none;
     min-height: 0;
     overflow: hidden;
     border-radius: 22px;
     background: var(--ui-panel);
     box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
     pointer-events: auto;
+  }
+
+  .edge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 10px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .edge:hover,
+  .edge:focus-visible,
+  .dragging > .edge {
+    background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
   }
 
   header {
