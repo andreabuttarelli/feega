@@ -1392,10 +1392,12 @@ import { canvasSurface } from './canvas-surface';
     arrived = order;
   });
   let changes = $state<ChangeRow[]>([]);
+  let designAsked = false;
+  const readDesign = () => ((designAsked = true), toHost({ kind: ToHost.DesignRead }));
   $effect(() => {
     changes.length;
     if (row.centre === Centre.DesignSystem || splitKind === SideTab.DesignSystem) {
-      toHost({ kind: ToHost.DesignRead });
+      readDesign();
       toHost({ kind: ToHost.Components });
     }
   });
@@ -4103,7 +4105,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const audit = setTimeout(() => toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), DESIGN_SCAN_DEBOUNCE_MS);
-    const read = filesChanged ? setTimeout(() => toHost({ kind: ToHost.DesignRead }), DESIGN_READ_DEBOUNCE_MS) : undefined;
+    const read = filesChanged || !designAsked ? setTimeout(readDesign, DESIGN_READ_DEBOUNCE_MS) : undefined;
 
     return () => (clearTimeout(audit), clearTimeout(read));
   });
