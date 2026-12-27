@@ -638,7 +638,7 @@
     padding: 8px 12px;
     border: 1px solid #3a3a38;
     border-radius: 12px;
-    background: var(--sh-hover);
+    background: #141414;
     color: #cfcbc2;
     font-size: 12px;
     line-height: 26px;
