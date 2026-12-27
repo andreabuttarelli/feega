@@ -8,6 +8,7 @@
     "dev": "vite dev",
     "prebuild": "svelte-kit sync && node scripts/cloud-vendor-packs.ts && node npx/build.mjs --release-version && node scripts/cloud-vm-assets.mjs",
     "build": "vite build",
+    "app-panel": "node scripts/build-app-panel.mjs",
     "preview": "vite preview",
     "analytics": "node scripts/open-analytics.mjs",
     "sync": "svelte-kit sync",

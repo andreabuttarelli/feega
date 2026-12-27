@@ -1,0 +1,43 @@
+import type { HomeView } from '../home/home-bridge';
+import { StartAct, type StartScreen } from '../home/start-screen';
+import { ProjectKind, ProjectStatus, type DeskState } from '../project-menu';
+
+export type WebProject = { id: string; name: string; at: string; sandbox: boolean };
+
+export type WebState = { email: string | null; projects: WebProject[] };
+
+export const ENGINE_START: StartScreen = {
+  title: 'where should I work?',
+  line: '',
+  actions: [
+    { id: StartAct.Device, label: 'use your device', primary: true },
+    { id: StartAct.Cloud, label: 'start in cloud', primary: false }
+  ]
+};
+
+export const ENGINE_CHOICE = [
+  { id: StartAct.Device, label: 'Use your device' },
+  { id: StartAct.Cloud, label: 'Start in Cloud' }
+];
+
+export const homeViewOf = (state: WebState): HomeView => ({
+  recents: state.projects.map((one) => ({ dir: one.id, name: one.name, at: Date.parse(one.at), exists: true })),
+  open: [],
+  cloud: state.projects.filter((one) => one.sandbox).map((one) => ({ id: one.id, name: one.name, cloneUrl: null })),
+  email: state.email,
+  signingIn: false,
+  documents: '',
+  agent: null,
+  agents: ENGINE_CHOICE,
+  moreAgents: [],
+  start: ENGINE_START
+});
+
+export const deskOf = (state: WebState): DeskState => ({
+  projects: state.projects.map((one) => ({ key: one.id, kind: ProjectKind.Recent, name: one.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: Date.parse(one.at), icon: null })),
+  cloud: state.projects.filter((one) => one.sandbox).map((one) => ({ id: one.id, name: one.name })),
+  signedIn: state.email !== null,
+  fullScreen: false,
+  platform: 'web',
+  updateReady: false
+});

@@ -2,22 +2,22 @@
   import PixelFeego from '../PixelFeego.svelte';
   import ProjectDropdown from '../ProjectDropdown.svelte';
   import type { DeskBridge, DeskState } from '../project-menu';
+  import type { StartAct, StartScreen } from './start-screen';
 
   const FEEGO_PX = 150;
 
-  type Props = { projects: { desk: DeskBridge; snapshot: DeskState } | null; line: string; onfolder?: () => void; onproject?: () => void };
+  type Props = { projects: { desk: DeskBridge; snapshot: DeskState } | null; line: string; start: StartScreen; onact: (act: StartAct) => void };
 
-  let { projects, line, onfolder, onproject }: Props = $props();
+  let { projects, line, start, onact }: Props = $props();
   let listed = $state(false);
 </script>
 
 <section class="home-start" aria-label="feega" data-testid="home-start">
   <PixelFeego width={FEEGO_PX} />
-  <h1>design in any folder</h1>
-  <p>an empty one, or the one with your app.</p>
+  <h1>{start.title}</h1>
+  {#if start.line}<p>{start.line}</p>{/if}
   <div class="two">
-    {#if onfolder}<button type="button" class="go" data-testid="home-open" onclick={onfolder}>open a folder</button>{/if}
-    {#if onproject}<button type="button" data-testid="home-new" onclick={onproject}>new project</button>{/if}
+    {#each start.actions as action (action.id)}<button type="button" class:go={action.primary} data-testid={`home-${action.id}`} onclick={() => onact(action.id)}>{action.label}</button>{/each}
   </div>
   {#if projects}<button type="button" class="list" aria-haspopup="menu" aria-expanded={listed} data-testid="home-projects" onclick={() => (listed = true)}>your projects</button>{/if}
   {#if line}<p role="alert" data-testid="home-problem">{line}</p>{/if}

@@ -132,3 +132,4 @@ relay/src/generated/
 /native/
 relay/docker/certs/*
 !relay/docker/certs/.gitkeep
+static/app-panel/

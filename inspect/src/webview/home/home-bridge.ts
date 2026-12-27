@@ -1,5 +1,6 @@
 import type { DesignRead } from '../../../../packages/home-ui/src/new-project/design-importer';
 import type { FirstChat } from '../first-chat.svelte';
+import type { StartScreen } from './start-screen';
 import type { HostBridge } from './product/new-project-ports';
 
 export type Line = { from: 'you' | 'feego'; text: string };
@@ -30,6 +31,7 @@ export type HomeView = {
   agent: string | null;
   agents: HomeAgent[];
   moreAgents: (HomeAgent & { install: string })[];
+  start?: StartScreen;
 };
 
 export type AskOutcome = { kind: 'reply'; text: string } | { kind: 'signed-out'; label: string } | { kind: 'none' };
