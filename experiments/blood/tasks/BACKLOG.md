@@ -4,14 +4,14 @@ Asked for, beyond MAP.md. Everything 1:1 with the chat-first app.
 
 | Task | Area files | What | State |
 |---|---|---|---|
-| 40 | inspector | properties | running |
+| 40 | inspector | properties, element selection | done, column; sheet in 51 |
 | 41 | talk | chat, providers, models, menu | done |
 | 43 | start | home, projects, first run | done, not yet reachable from the rail |
 | 06 | - | page cut off in Chromium | done |
 | 10-logic 4-7 | logic/ | UI logic with dependencies | running |
 | 42b | tree | layers panel over the stage; panels visible above the live page | next |
 | 50 | page | hover and selection on the user's page, play mode, undo and redo, dock | next |
-| 52 | add | add panel | next |
+| 52 | add | add panel | done; cards do not insert yet |
 | 53 | share | share and publish menus | next |
 | 58 | rail | logo menu, user pill menu, download | next |
 | 59 | git | worktree and branch menus | queued |
@@ -19,7 +19,7 @@ Asked for, beyond MAP.md. Everything 1:1 with the chat-first app.
 | 55 | flows | flows | queued |
 | 56 | doc | markdown pages | queued |
 | 60 | checks | visual checks on the user's page, full height and other frame modes | queued |
-| 51 | sheet | the bottom sheet, after 50 | queued |
+| 51 | sheet | the bottom sheet | running |
 | 61 | tasks/PARITY.md | every function of the desktop app, with its state | running |
 | 62 | shell | the desktop app (Tauri) that runs the Blood UI and the engine by itself | queued |
 | 57 | talk | attachments, steps and diff views, markdown in replies | queued |

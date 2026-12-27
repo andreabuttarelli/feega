@@ -162,12 +162,12 @@ priv fn right_dock(s: State, mut v: ui.View<Msg>) {
         kit.row(mut v, "dock", kit.Style { w: .Hug, h: .Px(INPUT_H), radius: INPUT_H / 2.0, pl: 6.0, pr: 6.0, gap: 2.0, bg: DOCK_BG, border: DOCK_BORDER, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
             let tools: [app.icons.Icon; 10] = [.Hand, .PenTool, .MousePointerClick, .ListTree, .Plus, .Undo2, .Redo2, .Play, .MessageCircle, .Ellipsis]
             for i in 0..10u64 {
-                let active = i < 4 && s.mode == i
+                let active = (i < 4 && s.mode == i) || (i == 4 && s.add.open)
                 let dim = i == 5 || i == 6
                 let bg = if active { ACCENT_BLUE } else { kit.NONE }
                 let hover = if active { ACCENT_BLUE } else { HOVER_BG }
                 let fg = if active { kit.rgb(0xFFFFFF) } else if dim { TEXT_3 } else { TEXT_1 }
-                let msg: Msg = if i < 4 { .Mode(i) } else if i == 8 { .ToggleChat } else { .Nothing }
+                let msg: Msg = if i < 4 { .Mode(i) } else if i == 8 { .ToggleChat } else if i == 4 { .AddArea(.Toggle) } else { .Nothing }
                 right_knob(mut v, "t${i}", tools[i], ICON, bg, hover, fg, move msg)
             }
         }
