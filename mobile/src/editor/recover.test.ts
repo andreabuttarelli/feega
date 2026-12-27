@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Api } from '../transport/relay';
-import { Check, Move, STUCK_LINE, afterEnded, afterPatience, checkMachine, leftForLogin, withBack } from './recover';
+import { Check, Move, REOPEN_REST_MS, STUCK_LINE, afterEnded, afterPatience, afterReady, checkMachine, leftForLogin, withBack } from './recover';
 
 type Answer = { status: number; body?: unknown } | 'offline';
 
@@ -153,18 +153,36 @@ describe('after an ended session', () => {
 });
 
 describe('the page the editor shows when the host ends the session', () => {
-  const origins = ['https://relay.feega.app'];
+  const site = 'https://oh.feega.app';
 
-  it.each(['https://relay.feega.app/', 'https://relay.feega.app', 'https://relay.feega.app/login', 'https://relay.feega.app/login?next=%2F'])('%s is a login page, not the editor', (url) => {
-    expect(leftForLogin(url, origins)).toBe(true);
+  it.each(['https://oh.feega.app/', 'https://oh.feega.app', 'https://oh.feega.app/login', 'https://oh.feega.app/login?next=%2F'])('%s is a login page, not the editor', (url) => {
+    expect(leftForLogin(url, site)).toBe(true);
   });
 
-  it.each(['https://relay.feega.app/app/sandbox/abc', 'https://relay.feega.app/s/abcdefghij'])('%s is an old address of a session, not the editor', (url) => {
-    expect(leftForLogin(url, origins)).toBe(true);
+  it.each(['https://oh.feega.app/app/sandbox/abc', 'https://oh.feega.app/s/abcdefghij'])('%s is an old address of a session, not the editor', (url) => {
+    expect(leftForLogin(url, site)).toBe(true);
   });
 
-  it.each(['https://relay.feega.app/mobile/enter?code=1', 'https://relay.feega.app/p/home', 'https://other.example/', 'not a url'])('%s is left alone', (url) => {
-    expect(leftForLogin(url, origins)).toBe(false);
+  it.each(['https://abcdefghij.feega.link/', 'https://abcdefghij.feega.link/login', 'https://abcdefghij.feega.link/s/one'])('%s is a page of the project inside the editor, never a reason to reopen', (url) => {
+    expect(leftForLogin(url, site)).toBe(false);
+  });
+
+  it.each(['https://oh.feega.app/mobile/enter?code=1', 'https://other.example/', 'not a url'])('%s is left alone', (url) => {
+    expect(leftForLogin(url, site)).toBe(false);
+  });
+});
+
+describe('an editor that keeps asking to open again', () => {
+  it('opens again by itself the first time', () => {
+    expect(afterReady(null, 1000).move).toBe(Move.Reopen);
+  });
+
+  it('stops with a plain reason when it asks again soon, even after it was ready', () => {
+    expect(afterReady(1000, 1000 + REOPEN_REST_MS - 1)).toEqual({ move: Move.Fail, line: 'This session ended. Try again.' });
+  });
+
+  it('opens again by itself after a long working session', () => {
+    expect(afterReady(1000, 1000 + REOPEN_REST_MS).move).toBe(Move.Reopen);
   });
 });
 

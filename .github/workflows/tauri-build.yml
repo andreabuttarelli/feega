@@ -1,8 +1,6 @@
 name: Feega Tauri build
 
 on:
-  push:
-    branches: [ci/tauri-check]
   workflow_dispatch:
     inputs:
       version:

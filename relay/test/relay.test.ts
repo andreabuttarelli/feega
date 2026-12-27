@@ -15,6 +15,14 @@ const TEST_REQUEST_BURST = 60;
 const TEST_MAX_RESPONSE_BYTES = 1024;
 const encode = (text: string) => new TextEncoder().encode(text);
 
+async function headsOf(host: Peer, count: number) {
+  const heads = [];
+  while (heads.length < count) {
+    heads.push(await host.next((f) => f.type === FrameType.ReqHead));
+  }
+  return heads;
+}
+
 async function answer(host: Peer, body: string, status = 200) {
   const head = await host.next((f) => f.type === FrameType.ReqHead);
   host.sendJson(head.streamId, FrameType.ResHead, { status, headers: { 'content-type': 'text/plain' } });
@@ -64,16 +72,26 @@ describe('host endpoint', () => {
 });
 
 describe('what one visitor can pull from the host', () => {
-  it('answers 429 to a visitor sending requests faster than the bucket refills', async () => {
+  it('lets a member load more pages than the burst without refusing', async () => {
+    const sid = freshSid();
+    const statuses: number[] = [];
+
+    for (let i = 0; i < TEST_REQUEST_BURST + 2; i++) {
+      statuses.push((await visit(sid, `/m${i}`, { sub: 'member' })).status);
+    }
+
+    expect(statuses).not.toContain(429);
+  }, 10_000);
+
+  it('still answers 429 to a guest sending faster than the bucket refills', async () => {
     const sid = freshSid();
     const statuses: number[] = [];
 
     for (let i = 0; i <= TEST_REQUEST_BURST; i++) {
-      statuses.push((await visit(sid, `/r${i}`, { sub: 'greedy' })).status);
+      statuses.push((await visit(sid, `/g${i}`, { sub: `${GUEST_PREFIX}fast` })).status);
     }
 
     expect(statuses.at(-1)).toBe(429);
-    expect((await visit(sid, '/other', { sub: 'calm' })).status).not.toBe(429);
   });
 
   it('cuts a response that grows past the cap and tells the host to stop', async () => {
@@ -890,14 +908,48 @@ describe('flooding the relay', () => {
     expect((await host.next((f) => f.type === FrameType.Error)).streamId).toBeGreaterThan(0);
   });
 
-  it('answers 503 when too many requests wait on the host', async () => {
+  it('queues requests above the open cap and answers them all', async () => {
     const sid = freshSid();
-    await connectHost(sid);
-    const waiting = Array.from({ length: MAX_OPEN_REQUESTS }, (_, i) => visit(sid, `/slow/${i}`, { role: 'viewer', sub: `waiter-${i}` }));
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    const host = await connectHost(sid);
+    const total = 300;
+    let open = 0;
+    let peak = 0;
+    let served = 0;
+    const serve = setInterval(() => {
+      for (const frame of host.frames.splice(0)) {
+        if (frame.type !== FrameType.ReqHead) {
+          continue;
+        }
+        open++;
+        peak = Math.max(peak, open);
+        setTimeout(() => {
+          host.sendJson(frame.streamId, FrameType.ResHead, { status: 200, headers: {} });
+          host.send(emptyFrame(frame.streamId, FrameType.ResEnd));
+          open--;
+          served++;
+        }, 20);
+      }
+    }, 5);
 
-    expect((await visit(sid, '/one-more', { role: 'viewer', sub: 'one-more' })).status).toBe(503);
-    expect(waiting).toHaveLength(MAX_OPEN_REQUESTS);
+    const replies = await Promise.all(Array.from({ length: total }, (_, i) => visit(sid, `/m/${i}`, { sub: `page-${i}` })));
+    clearInterval(serve);
+
+    expect(replies.map((r) => r.status)).toEqual(Array(total).fill(200));
+    expect(peak).toBeLessThanOrEqual(MAX_OPEN_REQUESTS);
+    expect(served).toBe(total);
+  });
+
+  it('fails the queued requests when the host leaves', async () => {
+    const sid = freshSid();
+    const host = await connectHost(sid);
+    const all = Array.from({ length: MAX_OPEN_REQUESTS + 5 }, (_, i) => visit(sid, `/gone/${i}`, { sub: `gone-${i}` }));
+    await headsOf(host, MAX_OPEN_REQUESTS);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    host.socket.close(CLOSE_NORMAL, 'bye');
+
+    const statuses = (await Promise.all(all)).map((r) => r.status);
+    expect(statuses).toEqual(Array(all.length).fill(502));
   });
 
   it('closes a socket that sends a message above the cap', async () => {
