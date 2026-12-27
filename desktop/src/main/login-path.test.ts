@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pathFromShellOutput, readLoginPath } from './login-path';
+import { pathFromShellOutput, readLoginPath, runShell } from './login-path';
 
 describe('login path', () => {
   it('takes the last line of shell output as the PATH', () => {
@@ -58,5 +58,16 @@ describe('login path', () => {
     await readLoginPath({ platform: 'darwin', env, run: async () => '/custom/bin:/usr/bin\n', list: () => [], exists: (bin) => bin === '/h/.bun/bin' });
 
     expect(env.PATH).toBe('/custom/bin:/usr/bin:/h/.bun/bin');
+  });
+});
+
+describe.skipIf(process.platform !== 'darwin')('a shell that hangs', () => {
+  const PATIENCE_MS = 300;
+
+  it('is stopped, though an interactive shell ignores a polite stop', async () => {
+    const begun = Date.now();
+    await expect(runShell('/bin/zsh', ['-fic', 'sleep 4; echo late'], PATIENCE_MS)).rejects.toThrow();
+
+    expect(Date.now() - begun).toBeLessThan(3000);
   });
 });
