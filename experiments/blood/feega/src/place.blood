@@ -7,14 +7,25 @@ pub fn app_body(s: State, mut v: ui.View<Msg>) {
             if s.start.open {
                 start_pane(s, mut v)
             } else {
-                if s.chat {
-                    v.stack("left", ui.Box { w: .Fixed(s.width()), h: .Fill }) { mut v =>
-                        talk_pane(s, mut v)
-                        if s.mode == EDIT { inspector_pane(s, mut v) }
-                        sheet_pane(s, mut v)
-                    }
+                if s.elements.chat.side == "right" {
+                    right_pane(s, mut v)
+                    { if s.chat {
+                        v.stack("left", ui.Box { w: .Fixed(s.width()), h: .Fill }) { mut v =>
+                            talk_pane(s, mut v)
+                            if s.mode == EDIT { inspector_pane(s, mut v) }
+                            sheet_pane(s, mut v)
+                        }
+                    } }
+                } else {
+                    { if s.chat {
+                        v.stack("left", ui.Box { w: .Fixed(s.width()), h: .Fill }) { mut v =>
+                            talk_pane(s, mut v)
+                            if s.mode == EDIT { inspector_pane(s, mut v) }
+                            sheet_pane(s, mut v)
+                        }
+                    } }
+                    right_pane(s, mut v)
                 }
-                right_pane(s, mut v)
             }
         }
     }

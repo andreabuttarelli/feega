@@ -1,0 +1,698 @@
+namespace app
+
+pub const EL_DANGER: kit.Color = kit.rgb(0xE5484D)
+pub const EL_ORANGE: kit.Color = kit.rgb(0xFF5100)
+pub const EL_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+pub const EL_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+pub const EL_PANEL: kit.Color = kit.rgb(0x141414)
+pub const EL_CARD: kit.Color = kit.rgb(0x1C1C1C)
+pub const EL_MENU: kit.Color = kit.rgb(0x161616)
+pub const EL_LINE: kit.Color = kit.rgb(0x2E2E2E)
+pub const EL_THUMB: kit.Color = kit.rgb(0x575757)
+
+@derive(Eq, std.Json) pub struct ElPoint {
+    name: str = "",
+    px: f32 = 0.0,
+}
+
+@derive(Eq, std.Json) pub struct ElProblem {
+    id: str = "",
+    origin: str = "",
+    severity: str = "",
+    count: u64 = 1,
+    from: str = "",
+    label: str = "",
+    text: str = "",
+    src: str = "",
+    ignored: bool = false,
+    copy_fixed: str = "",
+    copy_at: str = "",
+    copy_was: str = "",
+    drift_scope: str = "",
+    drift_token: str = "",
+    drift_file: str = "",
+    drift_line: u64 = 0,
+    drift_col: u64 = 0,
+    button_file: str = "",
+    button_line: u64 = 0,
+    button_col: u64 = 0,
+    design_rule: str = "",
+    design_name: str = "",
+    design_description: str = "",
+    design_selector: str = "",
+    design_snippet: str = "",
+    design_file: str = "",
+    design_line: u64 = 0,
+    persona_id: str = "",
+    persona_route: str = "",
+    persona_persona: str = "",
+    persona_device: str = "",
+    prompt: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ElMark {
+    id: str = "",
+    severity: str = "",
+    hidden: bool = false,
+}
+
+@derive(Eq, std.Json) pub struct ElArtifact {
+    key: str = "",
+    kind: str = "",
+    name: str = "",
+    path: str = "",
+    title: str = "",
+    excerpt: str = "",
+    boardable: bool = false,
+    has_bytes: bool = false,
+    at: i64 = -1,
+}
+
+@derive(Eq, std.Json) pub struct ElBoard {
+    id: str = "",
+    title: str = "",
+}
+
+@derive(Eq) pub enum ElementsMsg {
+    Idle,
+    IssueOnly(str),
+    ToggleIgnored,
+    ProblemAct { ignored: bool, index: u64, action: str },
+    BreakpointOpen,
+    BreakpointChoose(str),
+    ArtifactOpen(str),
+    ArtifactClose,
+    ArtifactChoose(str),
+    ArtifactReveal { path: str, how: str },
+    ArtifactPut { key: str, board: str },
+    ArtifactStep(i64),
+    BoardMenu { x: f32, y: f32, board: str, item: str, selected: str },
+    BoardClose,
+    BoardAct(str),
+    Chat(ElementsChatMsg),
+}
+
+@derive(Eq, std.Json) pub struct Elements {
+    picked: bool = false,
+    pick_file: str = "",
+    pick_line: u64 = 0,
+    pick_col: u64 = 0,
+    problems: Vec<ElProblem> = [],
+    ignored: Vec<ElProblem> = [],
+    issue_only: str = "",
+    show_ignored: bool = false,
+    bp_direction: str = "mobile-first",
+    bp_theme: str = "",
+    bp_width: f32 = 1440.0,
+    bp_choice: str = "all",
+    bp_open: bool = false,
+    bp_points: Vec<ElPoint> = [],
+    marks: Vec<ElMark> = [],
+    artifacts: Vec<ElArtifact> = [],
+    art_open: str = "",
+    art_choose: str = "",
+    art_board: str = "",
+    boards_loaded: bool = false,
+    boards: Vec<ElBoard> = [],
+    board_menu: bool = false,
+    menu_x: f32 = 0.0,
+    menu_y: f32 = 0.0,
+    menu_board: str = "",
+    menu_item: str = "",
+    menu_selected: str = "",
+    chat: ElementsChat = ElementsChat {},
+}
+
+pub fn el_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+pub fn el_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, el_ink(c))
+}
+
+pub fn el_un(t: str) -> str { if t == "~" { "" } else { t.clone() } }
+
+pub fn el_u(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+pub fn el_i(t: str) -> i64 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0i64 } else { x.to_i64() }
+}
+
+pub fn el_f(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+pub fn el_j(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+pub fn el_q(s: str) -> str { "\"${el_j(s.clone())}\"" }
+
+priv fn el_fld(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { el_un(f[i].clone()) } else { "" }
+}
+
+pub fn el_problem_row(f: Vec<str>, ignored: bool) -> ElProblem {
+    ElProblem {
+        id: el_fld(f, 1),
+        origin: el_fld(f, 2),
+        severity: el_fld(f, 3),
+        count: el_u(el_fld(f, 4)),
+        from: el_fld(f, 5),
+        label: el_fld(f, 6),
+        text: el_fld(f, 7),
+        src: el_fld(f, 8),
+        copy_fixed: el_fld(f, 9),
+        copy_at: el_fld(f, 10),
+        copy_was: el_fld(f, 11),
+        drift_scope: el_fld(f, 12),
+        drift_token: el_fld(f, 13),
+        drift_file: el_fld(f, 14),
+        drift_line: el_u(el_fld(f, 15)),
+        drift_col: el_u(el_fld(f, 16)),
+        button_file: el_fld(f, 17),
+        button_line: el_u(el_fld(f, 18)),
+        button_col: el_u(el_fld(f, 19)),
+        design_rule: el_fld(f, 20),
+        design_name: el_fld(f, 21),
+        design_description: el_fld(f, 22),
+        design_selector: el_fld(f, 23),
+        design_snippet: el_fld(f, 24),
+        design_file: el_fld(f, 25),
+        design_line: el_u(el_fld(f, 26)),
+        persona_id: el_fld(f, 27),
+        persona_route: el_fld(f, 28),
+        persona_persona: el_fld(f, 29),
+        persona_device: el_fld(f, 30),
+        ignored: ignored,
+        prompt: el_fld(f, 32),
+    }
+}
+
+fn Elements.hear(mut a: Elements, rows: Vec<str>) {
+    let keep_open = a.art_open.clone()
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let k = el_fld(f, 0)
+        if k == "pick" {
+            let was = a.pick_file.clone()
+            let file = el_fld(f, 1)
+            let line = el_u(el_fld(f, 2))
+            a.picked = file.len() > 0
+            a.pick_file = file
+            a.pick_line = line
+            a.pick_col = el_u(el_fld(f, 3))
+            if was != a.pick_file || a.pick_line != line {
+                a.issue_only = ""
+                a.show_ignored = false
+            }
+        } else if k == "bp" {
+            a.bp_direction = el_fld(f, 1)
+            a.bp_theme = el_fld(f, 2)
+            a.bp_width = el_f(el_fld(f, 3))
+            a.bp_points = []
+        } else if k == "bppoint" {
+            a.bp_points.push(ElPoint { name: el_fld(f, 1), px: el_f(el_fld(f, 2)) })
+        } else if k == "problemsreset" {
+            a.problems = []
+        } else if k == "ignoredreset" {
+            a.ignored = []
+        } else if k == "problem" {
+            a.problems.push(el_problem_row(f, false))
+        } else if k == "ignoredproblem" {
+            a.ignored.push(el_problem_row(f, true))
+        } else if k == "markreset" {
+            a.marks = []
+        } else if k == "mark" {
+            a.marks.push(ElMark { id: el_fld(f, 1), severity: el_fld(f, 2), hidden: el_fld(f, 3) == "1" })
+        } else if k == "artifactreset" {
+            a.artifacts = []
+        } else if k == "artifact" {
+            a.artifacts.push(ElArtifact {
+                key: el_fld(f, 1),
+                kind: el_fld(f, 2),
+                name: el_fld(f, 3),
+                path: el_fld(f, 4),
+                title: el_fld(f, 5),
+                excerpt: el_fld(f, 6),
+                boardable: el_fld(f, 7) == "1",
+                has_bytes: el_fld(f, 8) == "1",
+                at: el_i(el_fld(f, 9)),
+            })
+        } else if k == "artboardreset" {
+            a.boards = []
+            a.boards_loaded = false
+        } else if k == "artboard" {
+            a.boards.push(ElBoard { id: el_fld(f, 1), title: el_fld(f, 2) })
+            a.boards_loaded = true
+        } else if elements_chat_row(k.clone()) {
+            elements_chat_hear(mut a.chat, f)
+        }
+    }
+    if keep_open.len() > 0 {
+        let found = false
+        for card in a.artifacts {
+            if card.key == keep_open { found = true }
+        }
+        if !found { a.art_open = "" }
+    }
+    if a.art_choose.len() > 0 {
+        let found = false
+        for card in a.artifacts {
+            if card.key == a.art_choose { found = true }
+        }
+        if !found { a.art_choose = "" }
+    }
+}
+
+fn Elements.update(mut a: Elements, move m: ElementsMsg) -> str {
+    match move m {
+        .Idle => ""
+        .IssueOnly(o) => {
+            if a.issue_only == o { a.issue_only = "" } else { a.issue_only = move o }
+            ""
+        }
+        .ToggleIgnored => {
+            a.show_ignored = !a.show_ignored
+            ""
+        }
+        .BreakpointOpen => {
+            a.bp_open = !a.bp_open
+            ""
+        }
+        .BreakpointChoose(id) => {
+            a.bp_choice = move id
+            a.bp_open = false
+            ""
+        }
+        .ArtifactOpen(key) => {
+            a.art_open = move key
+            ""
+        }
+        .ArtifactClose => {
+            a.art_open = ""
+            a.art_choose = ""
+            ""
+        }
+        .ArtifactChoose(key) => {
+            if a.art_choose == key { a.art_choose = "" } else { a.art_choose = move key }
+            ""
+        }
+        .ArtifactReveal { path, how } => {
+            "{\"kind\":\"elements-ui\",\"op\":\"artifact-reveal\",\"path\":${el_q(path)},\"how\":${el_q(how)}}"
+        }
+        .ArtifactPut { key, board } => {
+            let k = move key
+            let b = move board
+            a.art_choose = ""
+            "{\"kind\":\"elements-ui\",\"op\":\"artifact-board\",\"key\":${el_q(k)},\"board\":${el_q(b)}}"
+        }
+        .ArtifactStep(by) => {
+            let keys: Vec<str> = []
+            for card in a.artifacts {
+                if card.kind == "image" && card.has_bytes { keys.push(card.key.clone()) }
+            }
+            if keys.len() == 0 { return "" }
+            let at: i64 = 0i64
+            for i in 0..keys.len() {
+                if keys[i] == a.art_open { at = i.to_i64() }
+            }
+            let n = keys.len().to_i64()
+            let next = ((at + by) % n + n) % n
+            a.art_open = keys[next.to_u64()].clone()
+            ""
+        }
+        .BoardMenu { x, y, board, item, selected } => {
+            a.board_menu = true
+            a.menu_x = x
+            a.menu_y = y
+            a.menu_board = move board
+            a.menu_item = move item
+            a.menu_selected = move selected
+            ""
+        }
+        .BoardClose => {
+            a.board_menu = false
+            ""
+        }
+        .BoardAct(action) => {
+            let act = move action
+            a.board_menu = false
+            let ids: Vec<str> = []
+            for part in std.text.split(a.menu_selected.clone(), "|") {
+                if part.len() > 0 { ids.push("\"${el_j(part.clone())}\"") }
+            }
+            let joined = ""
+            for i in 0..ids.len() {
+                if i > 0 { joined.push(",") }
+                joined.push(ids[i].clone())
+            }
+            "{\"kind\":\"elements-ui\",\"op\":\"board-action\",\"action\":${el_q(act)},\"board\":${el_q(a.menu_board.clone())},\"selected\":[${joined}]}"
+        }
+        .ProblemAct { ignored, index, action } => {
+            let list = if ignored { a.ignored.clone() } else { a.problems.clone() }
+            if index >= list.len() { return "" }
+            let p = list[index].clone()
+            let act = move action
+            if act == "agent" {
+                if p.prompt.len() > 0 { a.chat.prompt = p.prompt.clone() }
+                return ""
+            }
+            if act == "ignore" {
+                if p.drift_scope.len() > 0 {
+                    return "{\"kind\":\"drift-except\",\"scope\":${el_q(p.drift_scope)},\"token\":${el_q(p.drift_token)},\"at\":{\"file\":${el_q(p.drift_file)},\"line\":${p.drift_line},\"col\":${p.drift_col}}}"
+                }
+                if p.button_file.len() > 0 {
+                    return "{\"kind\":\"button-except\",\"at\":{\"file\":${el_q(p.button_file)},\"line\":${p.button_line},\"col\":${p.button_col}}}"
+                }
+                return "{\"kind\":\"ignore-problems\",\"op\":\"add\",\"entries\":[{\"id\":${el_q(p.id)},\"text\":${el_q(p.text)}}]}"
+            }
+            if act == "restore" {
+                if p.drift_scope.len() > 0 {
+                    return "{\"kind\":\"drift-restore\",\"scope\":${el_q(p.drift_scope)},\"token\":${el_q(p.drift_token)},\"at\":{\"file\":${el_q(p.drift_file)},\"line\":${p.drift_line},\"col\":${p.drift_col}}}"
+                }
+                return "{\"kind\":\"ignore-problems\",\"op\":\"restore\",\"entries\":[{\"id\":${el_q(p.id)},\"text\":${el_q(p.text)}}]}"
+            }
+            if act == "link" {
+                if p.drift_scope.len() > 0 {
+                    return "{\"kind\":\"drift-link\",\"scope\":${el_q(p.drift_scope)},\"token\":${el_q(p.drift_token)},\"at\":{\"file\":${el_q(p.drift_file)},\"line\":${p.drift_line},\"col\":${p.drift_col}}}"
+                }
+                return ""
+            }
+            if act == "text" {
+                if p.copy_fixed.len() == 0 { return "" }
+                return "{\"kind\":\"edit\",\"ask\":{\"at\":${el_q(p.copy_at)},\"prop\":\"text\",\"value\":${el_q(p.copy_fixed)},\"was\":${el_q(p.copy_was)}}}"
+            }
+            ""
+        }
+        .Chat(m) => elements_chat_update(mut a, move m),
+    }
+}
+
+pub fn elements_on(mut s: State, move m: ElementsMsg) {
+    match m {
+        .Chat(cm) => { elements_chat_on(mut s, move cm) }
+        .ProblemAct { ignored, index, action } => {
+            let act = action.clone()
+            let out = s.elements.update(.ProblemAct { ignored: ignored, index: index, action: action })
+            if act == "agent" && s.elements.chat.prompt.len() > 0 {
+                s.talk.draft = s.elements.chat.prompt.clone()
+                s.elements.chat.prompt = ""
+                s.talk.menu = ""
+                s.elements.chat.plus_open = false
+            }
+            s.send(out)
+        }
+        other => { s.send(s.elements.update(move other)) }
+    }
+}
+
+pub fn el_sev_name(sev: str) -> str {
+    if sev == "error" { "Error" } else if sev == "info" { "Note" } else { "Warning" }
+}
+
+pub fn el_sev_col(sev: str) -> kit.Color {
+    if sev == "error" { EL_DANGER } else if sev == "info" { EL_BLUE } else { EL_ORANGE }
+}
+
+priv fn el_origin_label(o: str) -> str {
+    if o == "check" { "Checks" } else if o == "persona" { "Personas" } else if o == "design" { "Impeccable" } else if o == "copy" { "Copy" } else if o == "drift" { "Design system" } else { o.clone() }
+}
+
+priv fn el_present_origin(e: Elements, origin: str, include_ignored: bool) -> bool {
+    for p in e.problems {
+        if p.origin == origin { return true }
+    }
+    if include_ignored {
+        for p in e.ignored {
+            if p.origin == origin { return true }
+        }
+    }
+    false
+}
+
+priv fn el_count_origin(e: Elements, origin: str, include_ignored: bool) -> u64 {
+    let n = 0u64
+    for p in e.problems {
+        if p.origin == origin { n += 1 }
+    }
+    if include_ignored {
+        for p in e.ignored {
+            if p.origin == origin { n += 1 }
+        }
+    }
+    n
+}
+
+priv fn el_actions(p: ElProblem) -> Vec<str> {
+    let out: Vec<str> = []
+    if p.ignored {
+        out.push("restore".clone())
+        return out
+    }
+    if p.origin == "copy" && p.copy_fixed.len() > 0 {
+        out.push("text".clone())
+        out.push("agent".clone())
+    } else if p.origin == "drift" && p.drift_token.len() > 0 {
+        out.push("link".clone())
+        out.push("agent".clone())
+    } else {
+        out.push("agent".clone())
+    }
+    out.push("ignore".clone())
+    out
+}
+
+priv fn el_action_label(a: str) -> str {
+    if a == "agent" { "Ask agent to fix" } else if a == "text" { "Fix text" } else if a == "link" { "Link" } else if a == "ignore" { "Ignore" } else if a == "restore" { "Restore" } else { a.clone() }
+}
+
+priv fn el_chip(key: str, label: str, on: bool, move msg: Msg, mut v: ui.View<Msg>) {
+    let st = kit.Style { h: .Px(22.0), radius: 11.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: if on { EL_THUMB } else { EL_INPUT }, hover_bg: if on { EL_THUMB } else { RAISED_BG } }
+    kit.tap(mut v, key, st, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: if on { WHITE } else { TEXT_2 } })
+    }
+}
+
+priv fn el_issue_card(s: State, ignored: bool, i: u64, p: ElProblem, mut v: ui.View<Msg>) {
+    let alpha = if p.ignored { 0.6 } else { 1.0 }
+    kit.col(mut v, "issue_${if ignored { "i" } else { "l" }}${i}", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, radius: 12.0, bg: EL_INPUT, opacity: alpha }) { mut v =>
+        kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: el_sev_col(p.severity.clone()) }) { _v => }
+            kit.text(mut v, "sev", el_sev_name(p.severity.clone()), kit.Style { size: 11.0, weight: .Semibold, fg: TEXT_1 })
+            kit.text(mut v, "from", "${p.from} · ${p.label}", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3 })
+        }
+        kit.text(mut v, "p", p.text.clone(), kit.Style { w: .Fill, size: 12.5, line: 18.0, fg: TEXT_1 })
+        kit.row(mut v, "f", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            let from_txt = if p.src.len() > 0 { p.src.clone() } else { "Page".clone() }
+            kit.text(mut v, "src", from_txt, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            let acts = el_actions(p.clone())
+            for j in 0..acts.len() {
+                let act = acts[j].clone()
+                let st = kit.Style { h: .Px(24.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: EL_PANEL, hover_bg: RAISED_BG }
+                kit.tap(mut v, "a${j}", st, true, .Elements(.ProblemAct { ignored: ignored, index: i, action: act.clone() })) { mut v =>
+                    kit.text(mut v, "t", el_action_label(act.clone()), kit.Style { size: 11.0, fg: TEXT_1 })
+                }
+            }
+        }
+    }
+}
+
+pub fn elements_issues_block(s: State, mut v: ui.View<Msg>) {
+    let e = s.elements
+    let include_ignored = e.show_ignored
+    let total = e.problems.len()
+    if include_ignored { total += e.ignored.len() }
+    let present: Vec<str> = []
+    let origins: [str; 5] = ["check".clone(), "persona".clone(), "design".clone(), "copy".clone(), "drift".clone()]
+    for o in origins {
+        if el_present_origin(e, o.clone(), include_ignored) { present.push(o.clone()) }
+    }
+    kit.col(mut v, "issues", kit.Style { w: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        if present.len() > 1 {
+            kit.row(mut v, "sources", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                el_chip("all", "All ${total}", e.issue_only.len() == 0, .Elements(.IssueOnly("".clone())), mut v)
+                for o in present {
+                    let c = el_count_origin(e, o.clone(), include_ignored)
+                    el_chip("s_${o}", "${el_origin_label(o.clone())} ${c}", e.issue_only == o, .Elements(.IssueOnly(o.clone())), mut v)
+                }
+            }
+        }
+        let shown = 0u64
+        if include_ignored {
+            for i in 0..e.problems.len() {
+                let p = e.problems[i].clone()
+                if e.issue_only.len() > 0 && p.origin != e.issue_only { continue }
+                el_issue_card(s, false, i, p, mut v)
+                shown += 1
+            }
+            for i in 0..e.ignored.len() {
+                let p = e.ignored[i].clone()
+                if e.issue_only.len() > 0 && p.origin != e.issue_only { continue }
+                el_issue_card(s, true, i, p, mut v)
+                shown += 1
+            }
+        } else {
+            for i in 0..e.problems.len() {
+                let p = e.problems[i].clone()
+                if e.issue_only.len() > 0 && p.origin != e.issue_only { continue }
+                el_issue_card(s, false, i, p, mut v)
+                shown += 1
+            }
+        }
+        if shown == 0 {
+            kit.text(mut v, "empty", "No problems on this element", kit.Style { size: 13.0, fg: TEXT_2, pl: 12.0, pt: 12.0, pb: 12.0 })
+        }
+        if e.ignored.len() > 0 {
+            let label = "${if e.show_ignored { "Hide" } else { "Show" }} ignored (${e.ignored.len()})"
+            kit.tap(mut v, "reveal", kit.Style { h: .Px(22.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.ToggleIgnored)) { mut v =>
+                kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: TEXT_3 })
+            }
+        }
+    }
+}
+
+priv fn el_bp_label_set(e: Elements, id: str) -> str {
+    if id == "follow" { return "Follow the preview".clone() }
+    if id == "all" { return "All sizes".clone() }
+    let op = if e.bp_direction == "desktop-first" { "≤" } else { "≥" }
+    for p in e.bp_points {
+        if p.name == id {
+            let range = "${op} ${p.px.round().to_i64()}px"
+            if p.name == "${p.px.round().to_i64()}px" { return range }
+            return "${p.name} ${range}"
+        }
+    }
+    id.clone()
+}
+
+priv fn el_bp_badge(e: Elements) -> str {
+    let choice = e.bp_choice.clone()
+    if choice.len() == 0 { return "editing: all sizes".clone() }
+    if choice == "all" { return "editing: all sizes".clone() }
+    if choice == "follow" { return "editing: auto · ${e.bp_width.round().to_i64()}px".clone() }
+    if choice.starts_with("range:") {
+        let parts = std.text.split(choice, ":")
+        let low = if parts.len() > 1 { parts[1].clone() } else { "" }
+        let high = if parts.len() > 2 { parts[2].clone() } else { "" }
+        if low.len() > 0 && high.len() > 0 {
+            let h = el_u(high).to_i64() - 1i64
+            return "editing: ${low}–${h}px".clone()
+        }
+        if high.len() > 0 { return "editing: <${high}px".clone() }
+        if low.len() > 0 { return "editing: ≥${low}px".clone() }
+    }
+    "editing: ${el_bp_label_set(e, choice)}".clone()
+}
+
+pub fn elements_breakpoint_bar(s: State, bare: bool, mut v: ui.View<Msg>) {
+    let e = s.elements
+    let row_style = if bare {
+        kit.Style { w: .Hug, h: .Px(29.0), gap: 8.0, align: .Center }
+    } else {
+        kit.Style { w: .Fill, h: .Px(45.0), gap: 8.0, align: .Center, pl: 12.0, pr: 12.0, pb: 1.0 }
+    }
+    kit.col(mut v, "bp_row_wrap", kit.Style { w: if bare { .Hug } else { .Fill }, gap: 4.0 }) { mut v =>
+        kit.row(mut v, "bp_row", row_style) { mut v =>
+            let st = kit.Style { h: .Px(29.0), gap: 6.0, align: .Center, pl: 9.0, pr: 8.0, radius: 7.0, bg: EL_INPUT, border: EL_LINE, border_w: 1.0, hover_bg: RAISED_BG }
+            kit.tap(mut v, "bp_btn", st, true, .Elements(.BreakpointOpen)) { mut v =>
+                kit.text(mut v, "b", el_bp_badge(e), kit.Style { size: 11.5, weight: .Semibold, fg: EL_BLUE })
+                el_icon(mut v, "c", .ChevronDown, 12.0, TEXT_1)
+            }
+            if e.bp_theme.len() > 0 && e.bp_theme != "default" {
+                kit.text(mut v, "theme", "theme: ${e.bp_theme}", kit.Style { size: 11.5, weight: .Semibold, fg: EL_BLUE })
+            }
+        }
+        if e.bp_open {
+            kit.col(mut v, "bp_menu", kit.Style { w: .Px(200.0), bg: EL_MENU, radius: 12.0, border: EL_LINE, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+                let ids: Vec<str> = ["follow".clone(), "all".clone()]
+                for p in e.bp_points { ids.push(p.name.clone()) }
+                for id in ids {
+                    let label = el_bp_label_set(e, id.clone())
+                    let on = e.bp_choice == id
+                    kit.tap(mut v, "bpi_${id}", kit.Style { w: .Fill, h: .Px(28.0), gap: 6.0, align: .Center, pl: 4.0, pr: 6.0, radius: 6.0, bg: if on { HOVER_BG } else { kit.NONE }, hover_bg: HOVER_BG }, true, .Elements(.BreakpointChoose(id.clone()))) { mut v =>
+                        kit.col(mut v, "chk", kit.Style { w: .Px(12.0), h: .Px(12.0), align: .Center, justify: .Center }) { mut v =>
+                            if on { el_icon(mut v, "k", .ChevronDown, 12.0, TEXT_1) }
+                        }
+                        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn el_eye_off(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.15, ink: el_ink(c) }
+        let k = size / 16.0
+        cv.line(ui.canvas.Pt { x: 1.5 * k, y: 8.0 * k }, ui.canvas.Pt { x: 4.5 * k, y: 4.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.5 * k, y: 4.5 * k }, ui.canvas.Pt { x: 8.0 * k, y: 3.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 8.0 * k, y: 3.5 * k }, ui.canvas.Pt { x: 11.5 * k, y: 4.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 11.5 * k, y: 4.5 * k }, ui.canvas.Pt { x: 14.5 * k, y: 8.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 1.5 * k, y: 8.0 * k }, ui.canvas.Pt { x: 4.5 * k, y: 11.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.5 * k, y: 11.5 * k }, ui.canvas.Pt { x: 8.0 * k, y: 12.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 8.0 * k, y: 12.5 * k }, ui.canvas.Pt { x: 11.5 * k, y: 11.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 11.5 * k, y: 11.5 * k }, ui.canvas.Pt { x: 14.5 * k, y: 8.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 8.0 * k, y: 5.9 * k }, ui.canvas.Pt { x: 8.0 * k, y: 6.4 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.5 * k, y: 2.5 * k }, ui.canvas.Pt { x: 13.5 * k, y: 13.5 * k }, st)
+    }
+}
+
+priv fn el_mark_of(e: Elements, id: str) -> Option<ElMark> {
+    for m in e.marks {
+        if m.id == id { return .Some(m.clone()) }
+    }
+    .None
+}
+
+pub fn elements_layer_marks(s: State, id: str, mut v: ui.View<Msg>) {
+    let e = s.elements
+    let mark = el_mark_of(e, id)
+    if mark is .Some(m) {
+        if m.severity.len() > 0 {
+            kit.col(mut v, "flag", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: el_sev_col(m.severity.clone()) }) { _v => }
+        }
+        if m.hidden {
+            kit.col(mut v, "hid", kit.Style { w: .Px(12.0), h: .Px(12.0), align: .Center, justify: .Center }) { mut v =>
+                el_eye_off(mut v, "i", 11.0, TEXT_3)
+            }
+        }
+    }
+}
+
+pub fn elements_overlay(s: State, mut v: ui.View<Msg>) {
+    if s.elements.board_menu { elements_board_overlay(s, mut v) }
+    if s.elements.art_open.len() > 0 { elements_art_overlay(s, mut v) }
+    elements_chat_overlay(s, mut v)
+}
+
+test "problem row parses the drift fix and prompt" {
+    let f: Vec<str> = ["problem".clone(), "drift|colour|a.ts|3|1".clone(), "drift".clone(), "warning".clone(), "1".clone(), "Design system".clone(), "Unlinked colour".clone(), "#fff should be token".clone(), "a.ts:3:1".clone(), "~".clone(), "~".clone(), "~".clone(), "colour".clone(), "ink".clone(), "a.ts".clone(), "3".clone(), "1".clone(), "~".clone(), "0".clone(), "0".clone(), "~".clone(), "~".clone(), "~".clone(), "~".clone(), "~".clone(), "~".clone(), "0".clone(), "~".clone(), "~".clone(), "~".clone(), "~".clone(), "0".clone(), "fix it".clone()]
+    let p = el_problem_row(f, false)
+    assert p.id == "drift|colour|a.ts|3|1"
+    assert p.drift_scope == "colour"
+    assert p.drift_line == 3u64
+    assert p.prompt == "fix it"
+}
+
+test "a copy problem offers fix text, the agent and ignore" {
+    let p = ElProblem { origin: "copy".clone(), copy_fixed: "fixed".clone() }
+    let acts = el_actions(p)
+    assert acts.len() == 3u64
+    assert acts[0] == "text"
+    assert acts[1] == "agent"
+    assert acts[2] == "ignore"
+}
+
+test "an ignored problem offers only restore" {
+    let p = ElProblem { ignored: true }
+    let acts = el_actions(p)
+    assert acts.len() == 1u64
+    assert acts[0] == "restore"
+}

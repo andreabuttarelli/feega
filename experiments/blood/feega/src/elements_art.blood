@@ -1,0 +1,288 @@
+namespace app
+
+const EA_LINE: kit.Color = kit.rgb(0x3A3A3A)
+const EA_MENU: kit.Color = kit.rgb(0x161616)
+const EA_BACK: kit.Color = kit.rgba(0x080808, 0.88)
+
+priv fn ea_short(s: str, max: u64) -> str {
+    let t = s.clone()
+    if t.len() <= max { return t }
+    let cut = t.floor_char_boundary(max)
+    "${t[0..cut].clone()}…"
+}
+
+priv fn ea_card(s: State, key: str) -> Option<ElArtifact> {
+    for card in s.elements.artifacts {
+        if card.key == key { return .Some(card.clone()) }
+    }
+    .None
+}
+
+priv fn ea_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn ea_name(s: State, card: ElArtifact, mut v: ui.View<Msg>) {
+    let label = if card.name.len() > 0 { card.name.clone() } else { "Page".clone() }
+    if card.path.len() > 0 {
+        kit.tap(mut v, "nm", kit.Style { w: .Fill, h: .Px(18.0), align: .Center, hover_bg: HOVER_BG }, true, .Elements(.ArtifactReveal { path: card.path.clone(), how: "reveal".clone() })) { mut v =>
+            kit.text(mut v, "t", ea_short(label, 28), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+        }
+    } else {
+        kit.text(mut v, "nm", ea_short(label, 28), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+    }
+}
+
+priv fn ea_board(s: State, card: ElArtifact, column: bool, mut v: ui.View<Msg>) {
+    kit.col(mut v, "bw", kit.Style { w: .Hug, gap: 2.0 }) { mut v =>
+        if card.boardable {
+            let st = kit.Style { h: .Px(20.0), radius: 4.0, pl: 6.0, pr: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }
+            kit.tap(mut v, "bd", st, true, .Elements(.ArtifactChoose(card.key.clone()))) { mut v =>
+                if column {
+                    el_icon(mut v, "i", .Plus, 14.0, TEXT_3)
+                } else {
+                    kit.text(mut v, "t", "Add to board", kit.Style { size: 11.0, fg: TEXT_3 })
+                }
+            }
+            if s.elements.art_choose == card.key {
+                let boards = s.elements.boards.clone()
+                kit.col(mut v, "boards", kit.Style { w: .Px(160.0), bg: EA_MENU, radius: 6.0, border: EA_LINE, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+                    for i in 0..boards.len() {
+                        let b = boards[i].clone()
+                        kit.tap(mut v, "bo${i}", kit.Style { w: .Fill, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.ArtifactPut { key: card.key.clone(), board: b.id.clone() })) { mut v =>
+                            kit.text(mut v, "t", ea_short(b.title.clone(), 22), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        }
+                    }
+                    kit.tap(mut v, "bon", kit.Style { w: .Fill, h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 4.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.ArtifactPut { key: card.key.clone(), board: "".clone() })) { mut v =>
+                        kit.text(mut v, "t", "New board", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                    }
+                }
+            }
+        } else if !column {
+            kit.text(mut v, "bd", "Add to board", kit.Style { h: .Px(20.0), size: 11.0, fg: TEXT_3, opacity: 0.5, pl: 6.0, pr: 6.0 })
+        }
+    }
+}
+
+priv fn ea_head(s: State, card: ElArtifact, column: bool, mut v: ui.View<Msg>) {
+    kit.col(mut v, "head", kit.Style { w: .Px(if column { 160.0 } else { 300.0 }), gap: 4.0, align: .Start }) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            ea_name(s, card.clone(), mut v)
+            ea_board(s, card.clone(), column, mut v)
+        }
+    }
+}
+
+priv fn ea_thumb(s: State, i: u64, card: ElArtifact, mut v: ui.View<Msg>) {
+    kit.col(mut v, "th${i}", kit.Style { w: .Px(96.0), gap: 4.0 }) { mut v =>
+        if card.has_bytes {
+            kit.tap(mut v, "open", kit.Style { w: .Px(96.0), h: .Px(72.0), bg: EL_INPUT, radius: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.ArtifactOpen(card.key.clone()))) { mut v =>
+                kit.text(mut v, "t", "image not drawn", kit.Style { size: 10.0, fg: TEXT_3 })
+            }
+        } else {
+            kit.col(mut v, "pending", kit.Style { w: .Px(96.0), h: .Px(72.0), bg: EL_INPUT, radius: 8.0, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "t", "loading", kit.Style { size: 10.0, fg: TEXT_3 })
+            }
+        }
+        ea_head(s, card, false, mut v)
+    }
+}
+
+priv fn ea_media(s: State, card: ElArtifact, mut v: ui.View<Msg>) {
+    if !card.has_bytes {
+        kit.col(mut v, "media", kit.Style { w: .Px(300.0), h: .Px(60.0), bg: EL_INPUT, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "t", "loading", kit.Style { size: 11.0, fg: TEXT_3 })
+        }
+        return
+    }
+    if card.kind == "video" {
+        kit.col(mut v, "media", kit.Style { w: .Px(300.0), h: .Px(120.0), bg: EL_INPUT, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "t", "video not drawn in this build", kit.Style { size: 11.0, fg: TEXT_3 })
+        }
+        return
+    }
+    if card.kind == "html" {
+        kit.tap(mut v, "media", kit.Style { w: .Px(300.0), h: .Px(188.0), bg: EL_INPUT, radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.ArtifactOpen(card.key.clone()))) { mut v =>
+            kit.text(mut v, "t", "page preview not drawn in this build", kit.Style { size: 11.0, fg: TEXT_3 })
+        }
+        return
+    }
+    if card.kind == "markdown" {
+        kit.tap(mut v, "media", kit.Style { w: .Px(300.0), max_h: 132.0, bg: EL_INPUT, radius: 10.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 4.0, hover_bg: HOVER_BG }, false, .Elements(.ArtifactOpen(card.key.clone()))) { mut v =>
+            let title = if card.title.len() > 0 { card.title.clone() } else { card.name.clone() }
+            kit.text(mut v, "ti", title, kit.Style { w: .Px(276.0), size: 12.0, weight: .Semibold, fg: TEXT_1 })
+            if card.excerpt.len() > 0 {
+                kit.text(mut v, "ex", ea_short(card.excerpt.clone(), 280), kit.Style { w: .Px(276.0), size: 11.5, line: 17.0, fg: TEXT_2 })
+            }
+        }
+    }
+}
+
+priv fn ea_paper(s: State, card: ElArtifact, mut v: ui.View<Msg>) {
+    kit.col(mut v, "card", kit.Style { w: .Px(300.0), gap: 8.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, bg: EL_INPUT, border: EA_LINE, border_w: 1.0, radius: 14.0 }) { mut v =>
+        kit.row(mut v, "dh", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            el_icon(mut v, "i", .File, 16.0, TEXT_3)
+            kit.col(mut v, "names", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+                if card.kind == "markdown" && card.title.len() > 0 {
+                    kit.text(mut v, "ti", ea_short(card.title.clone(), 30), kit.Style { w: .Fill, size: 12.5, weight: .Semibold, fg: TEXT_1 })
+                    if card.name.len() > 0 && card.title != card.name {
+                        kit.text(mut v, "fi", ea_short(card.name.clone(), 32), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+                    }
+                } else {
+                    ea_name(s, card.clone(), mut v)
+                }
+            }
+            ea_board(s, card.clone(), true, mut v)
+        }
+        if card.kind == "markdown" && card.has_bytes {
+            if card.excerpt.len() > 0 {
+                kit.text(mut v, "ex", ea_short(card.excerpt.clone(), 280), kit.Style { w: .Fill, size: 11.5, line: 17.0, fg: TEXT_2 })
+            }
+            kit.tap(mut v, "cover", kit.Style { w: .Fill, h: .Px(22.0), align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Elements(.ArtifactOpen(card.key.clone()))) { mut v =>
+                kit.text(mut v, "t", "Open", kit.Style { size: 11.0, fg: TEXT_2 })
+            }
+        } else {
+            ea_media(s, card.clone(), mut v)
+        }
+    }
+}
+
+pub fn elements_artifacts_at(s: State, at: i64, column: bool, mut v: ui.View<Msg>) {
+    let cards: Vec<ElArtifact> = []
+    for card in s.elements.artifacts {
+        if card.at == at { cards.push(card.clone()) }
+    }
+    if cards.len() == 0 { return }
+    let thumbs: Vec<u64> = []
+    let others: Vec<u64> = []
+    for i in 0..cards.len() {
+        if cards[i].kind == "image" { thumbs.push(i) } else { others.push(i) }
+    }
+    if thumbs.len() > 0 {
+        let rows = (thumbs.len() + 2u64) / 3u64
+        for r in 0..rows {
+            kit.row(mut v, "thumbs${r}", kit.Style { w: .Fill, gap: 6.0, align: .Start, mt: 6.0 }) { mut v =>
+                for c in 0..3u64 {
+                    let idx = r * 3u64 + c
+                    if idx < thumbs.len() { ea_thumb(s, idx, cards[thumbs[idx]].clone(), mut v) }
+                }
+            }
+        }
+    }
+    for i in others {
+        if column {
+            ea_paper(s, cards[i].clone(), mut v)
+        } else {
+            kit.col(mut v, "card${i}", kit.Style { w: .Px(300.0), gap: 4.0, mt: 6.0 }) { mut v =>
+                ea_media(s, cards[i].clone(), mut v)
+                ea_head(s, cards[i].clone(), false, mut v)
+            }
+        }
+    }
+}
+
+priv fn ea_lightbox_keys(s: State) -> Vec<str> {
+    let keys: Vec<str> = []
+    for card in s.elements.artifacts {
+        if card.kind == "image" && card.has_bytes { keys.push(card.key.clone()) }
+    }
+    keys
+}
+
+pub fn elements_art_overlay(s: State, mut v: ui.View<Msg>) {
+    let opened = s.elements.art_open.clone()
+    let card_opt = ea_card(s, opened.clone())
+    let .Some(card) = card_opt else { return }
+    if !card.has_bytes { return }
+    let keys = ea_lightbox_keys(s)
+    let at = 0i64
+    let in_lightbox = false
+    for i in 0..keys.len() {
+        if keys[i] == opened { at = i.to_i64(); in_lightbox = true }
+    }
+    let count = keys.len()
+    let ov = v.style(ui.Style { overlay: true, bg: .Some(el_ink(EA_BACK)) })
+    v.stack("art_view", ui.Box { w: .Fill, h: .Fill, style: ov, pad: ui.Insets { left: 8.0, top: 8.0, right: 8.0, bottom: 8.0 }, gap: 8.0 }) { mut v =>
+        kit.tap(mut v, "backdrop", kit.Style { w: .Fill, h: .Fill }, true, .Elements(.ArtifactClose)) { _v => }
+        kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(32.0), gap: 6.0, align: .Center }) { mut v =>
+            kit.text(mut v, "title", card.name.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+            if in_lightbox && count > 1 {
+                kit.text(mut v, "count", "${at + 1i64} / ${count}", kit.Style { size: 11.0, fg: TEXT_3 })
+            }
+            if card.path.len() > 0 {
+                kit.tap(mut v, "reveal", kit.Style { h: .Px(24.0), radius: 6.0, bg: EL_INPUT, pl: 8.0, pr: 8.0, align: .Center, hover_bg: RAISED_BG }, true, .Elements(.ArtifactReveal { path: card.path.clone(), how: "reveal".clone() })) { mut v =>
+                    kit.text(mut v, "t", "Reveal in Finder", kit.Style { size: 11.0, fg: TEXT_1 })
+                }
+                kit.tap(mut v, "open", kit.Style { h: .Px(24.0), radius: 6.0, bg: EL_INPUT, pl: 8.0, pr: 8.0, align: .Center, hover_bg: RAISED_BG }, true, .Elements(.ArtifactReveal { path: card.path.clone(), how: "open".clone() })) { mut v =>
+                    kit.text(mut v, "t", "Open", kit.Style { size: 11.0, fg: TEXT_1 })
+                }
+            }
+            kit.tap(mut v, "close", kit.Style { w: .Px(28.0), h: .Px(24.0), radius: 6.0, bg: EL_INPUT, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Elements(.ArtifactClose)) { mut v =>
+                el_icon(mut v, "i", .X, 14.0, TEXT_1)
+            }
+        }
+        if in_lightbox && count > 1 {
+            kit.row(mut v, "steps", kit.Style { w: .Fill, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+                kit.tap(mut v, "prev", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: EL_INPUT, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Elements(.ArtifactStep(-1i64))) { mut v =>
+                    kit.text(mut v, "t", "‹", kit.Style { size: 18.0, fg: TEXT_1 })
+                }
+                kit.tap(mut v, "next", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: EL_INPUT, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Elements(.ArtifactStep(1i64))) { mut v =>
+                    kit.text(mut v, "t", "›", kit.Style { size: 18.0, fg: TEXT_1 })
+                }
+            }
+        }
+        kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            if card.kind == "image" {
+                kit.col(mut v, "img", kit.Style { w: .Px(420.0), h: .Px(300.0), bg: EL_INPUT, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "${card.name} · image not drawn in this build", kit.Style { size: 12.0, fg: TEXT_3 })
+                }
+            } else if card.kind == "html" {
+                kit.col(mut v, "page", kit.Style { w: .Px(520.0), h: .Px(360.0), bg: EL_INPUT, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "${card.name} · page not drawn in this build", kit.Style { size: 12.0, fg: TEXT_3 })
+                }
+            } else if card.kind == "markdown" {
+                kit.col(mut v, "reader", kit.Style { w: .Px(640.0), h: .Px(520.0), bg: EL_PANEL, radius: 10.0, pt: 14.0, pb: 14.0, pl: 16.0, pr: 16.0, gap: 8.0, clip: true }) { mut v =>
+                    let title = if card.title.len() > 0 { card.title.clone() } else { card.name.clone() }
+                    kit.text(mut v, "ti", title, kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.text(mut v, "ex", ea_short(card.excerpt.clone(), 2400), kit.Style { w: .Fill, size: 13.0, line: 20.0, fg: TEXT_2 })
+                }
+            } else {
+                kit.col(mut v, "other", kit.Style { w: .Px(420.0), h: .Px(220.0), bg: EL_INPUT, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "${card.name} · not drawn in this build", kit.Style { size: 12.0, fg: TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
+pub fn elements_board_overlay(s: State, mut v: ui.View<Msg>) {
+    let e = s.elements
+    let layer = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("board_layer", ui.Box { w: .Fill, h: .Fill, style: layer }) { mut v =>
+        kit.tap(mut v, "board_back", kit.Style { w: .Fill, h: .Fill }, true, .Elements(.BoardClose)) { _v => }
+        ea_place(mut v, "bmenu", e.menu_x, e.menu_y, 156.0, 124.0) { mut v =>
+            kit.col(mut v, "m", kit.Style { w: .Fill, h: .Fill, bg: EA_MENU, radius: 12.0, border: EA_LINE, border_w: 1.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+                let rows: [str; 4] = ["duplicate".clone(), "back".clone(), "front".clone(), "delete".clone()]
+                let labels: [str; 4] = ["Duplicate".clone(), "Send to back".clone(), "Bring to front".clone(), "Delete".clone()]
+                for i in 0..4u64 {
+                    let act = rows[i].clone()
+                    kit.tap(mut v, "bi${i}", kit.Style { w: .Fill, h: .Px(27.0), pl: 8.0, pr: 8.0, radius: 6.0, align: .Center, hover_bg: HOVER_BG }, true, .Elements(.BoardAct(act.clone()))) { mut v =>
+                        kit.text(mut v, "t", labels[i].clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "artifact card lookup finds a card by its key" {
+    let s = State {}
+    s.elements.artifacts = [ElArtifact { key: "a.md".clone(), kind: "markdown".clone(), name: "a.md".clone(), title: "Hello".clone(), excerpt: "World".clone(), has_bytes: true }]
+    let card = ea_card(s, "a.md".clone())
+    assert card is .Some(_)
+    let .Some(shown) = card else { assert false }
+    assert shown.title == "Hello"
+}
