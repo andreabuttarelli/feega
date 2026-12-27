@@ -2573,7 +2573,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const HOME_TITLE = 'what are we making?';
-  const PRODUCT_TITLE = 'new product';
+  const PRODUCT_TITLE = 'new project';
   const leadStore = $derived(wins.store(QUICK_ASK_SLUG) ?? firstStore);
   const chatReady = $derived(home.place === HomePlace.Project && ai.listed && (ai.agents.every((one) => !one.installed) || (chatLead !== null && leadStore.shown && leadStore.chat !== null && leadStore.agent !== null)));
   const atHome = $derived(home.place === HomePlace.Home);
@@ -5054,10 +5054,11 @@ import { canvasSurface } from './canvas-surface';
   let chatAsk = $state<string | null>(null);
   let followChat = $state(false);
   let askedAtStart = '';
+  let chatBefore: string | null = null;
 
   $effect(() => {
     const started = ai.chat;
-    if (followChat && started) {
+    if (followChat && started && started !== chatBefore) {
       followChat = false;
       untrack(() => {
         const def = chatDef();
@@ -5074,6 +5075,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     if (chatAsk !== null && prefsHeard && roster.defs.length > 0) {
       askedAtStart = chatAsk;
+      chatBefore = chatAsk ? untrack(() => ai.chat) : null;
       chatAsk = null;
       followChat = true;
       toHost({ kind: ToHost.ChatReady });

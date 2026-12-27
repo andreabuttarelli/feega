@@ -500,7 +500,7 @@ export function addItem(boardId: string, fresh: Fresh): string | null {
   const input: NewItem = { kind: fresh.kind, content: fresh.content, id, ...slot, ...size, ext: fresh.ext, author: item.author };
   mutate(board, () => board.items.push(item));
   fresh.kind === ItemKind.Image && !fresh.size && unsized.add(id);
-  void ask({ op: 'add', board: boardId, item: input }).then((reply) => fresh.kind === ItemKind.Link && reply.ok && unfurl(boardId, id));
+  void ask({ op: 'add', board: boardId, item: input }).then((reply) => void (fresh.kind === ItemKind.Link && reply.ok && unfurl(boardId, id)));
   boards.selected = [id];
   boardId === boards.open && revealItem(id);
 
