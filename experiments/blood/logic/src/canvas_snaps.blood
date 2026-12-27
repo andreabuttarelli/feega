@@ -1,0 +1,880 @@
+namespace canvas_snaps
+
+pub const SNAP_CONCURRENCY: u64 = 2
+priv const OFF_SCREEN_PENALTY: f64 = 1.0e9
+priv const NO_MARGIN: f64 = 0.0
+
+@derive(Copy, Eq)
+pub enum StateWay {
+    Force
+    Visit
+    Data
+    None
+}
+
+@derive(Copy, Eq)
+pub enum Context {
+    Open
+    SignedOut
+    SignedIn
+}
+
+pub struct SnapState {
+    pub way: StateWay
+    pub kind: str
+}
+
+@derive(Eq)
+pub struct Geometry {
+    pub width: f64
+    pub height: f64
+    pub dpr: f64
+    pub scroll_y: f64
+    pub scheme: str
+}
+
+pub struct SnapAnchor {
+    pub src: str
+    pub tag: str
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub href: Option<str> = .None
+    pub text: Option<str> = .None
+    pub fixed: Option<bool> = .None
+    pub outside: Option<str> = .None
+    pub hash: Option<bool> = .None
+}
+
+pub struct BranchSnap {
+    pub id: str
+    pub parent: Option<str>
+    pub label: str
+    pub kind: str
+    pub src: Option<str>
+    pub step: Option<branch_path.PathStep>
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub url: str
+    pub height: f64
+    pub capped: bool
+}
+
+pub struct Snap {
+    pub url: str
+    pub height: f64
+    pub capped: bool
+    pub anchors: Option<Vec<SnapAnchor>> = .None
+    pub branches: Option<Vec<BranchSnap>> = .None
+    pub hits: Option<f64> = .None
+    pub geometry: Option<Geometry> = .None
+}
+
+pub struct StoredSnap {
+    pub url: str
+    pub height: f64
+    pub capped: bool
+    pub anchors: Option<Vec<SnapAnchor>> = .None
+    pub branches: Option<Vec<BranchSnap>> = .None
+    pub hits: Option<f64> = .None
+    pub geometry: Option<Geometry> = .None
+    pub target: str
+    pub device: Option<canvas_live.Viewport> = .None
+}
+
+pub struct SnapJob {
+    pub key: str
+    pub target: str
+    pub device: canvas_live.Viewport
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+    pub scale: Option<f64> = .None
+    pub max_height: Option<f64> = .None
+    pub all: Option<bool> = .None
+    pub context: Option<Context> = .None
+    pub sources: Option<Vec<str>> = .None
+    pub paths: Option<Vec<str>> = .None
+    pub branches: Option<bool> = .None
+    pub state: Option<SnapState> = .None
+}
+
+priv struct Running {
+    born: u64
+    job: SnapJob
+}
+
+pub struct SnapQueue {
+    pub snaps: Map<str, StoredSnap>
+    pub failed: Set<str>
+    pub changes: u64
+    priv max: u64
+    priv outdated: Set<str>
+    priv running: Map<str, Running>
+    priv aborted: Set<str>
+    priv generation: Map<str, u64>
+    priv held: bool
+    priv resting: bool
+    priv urgent: Vec<str>
+    priv jobs: Vec<SnapJob>
+    priv view_scale: f64
+    priv view_x: f64
+    priv view_y: f64
+    priv viewport_w: f64
+    priv viewport_h: f64
+}
+
+pub fn snap_for(snaps: Map<str, StoredSnap>, key: str, target: Option<str>) -> Option<StoredSnap> {
+    if snaps.lookup(key) is .Some(one) {
+        if target is .Some(wanted) && one.target == wanted {
+            return .Some(one.clone())
+        }
+    }
+    .None
+}
+
+pub fn snap_queue(max: u64, move store: Map<str, StoredSnap>) -> SnapQueue {
+    SnapQueue {
+        snaps: store
+        failed: Set.new()
+        changes: 0
+        max: max
+        outdated: Set.new()
+        running: Map.new()
+        aborted: Set.new()
+        generation: Map.new()
+        held: false
+        resting: false
+        urgent: []
+        jobs: []
+        view_scale: 1.0
+        view_x: 0.0
+        view_y: 0.0
+        viewport_w: 0.0
+        viewport_h: 0.0
+    }
+}
+
+priv fn generation_of(q: SnapQueue, key: str) -> u64 {
+    q.generation.lookup(key) ?? 0
+}
+
+priv fn view_of(q: SnapQueue) -> canvas_live.CanvasView {
+    canvas_live.CanvasView { scale: q.view_scale, x: q.view_x, y: q.view_y }
+}
+
+priv fn viewport_of(q: SnapQueue) -> canvas_live.Viewport {
+    canvas_live.Viewport { w: q.viewport_w, h: q.viewport_h }
+}
+
+priv fn placed_of(job: SnapJob) -> canvas_live.Placed {
+    canvas_live.Placed {
+        key: job.key.clone()
+        target: .Some(job.target.clone())
+        x: job.x
+        y: job.y
+        width: job.width
+        height: job.height
+    }
+}
+
+priv fn fresh(q: SnapQueue, job: SnapJob) -> bool {
+    if q.snaps.get_view(job.key) is .Some(snap) {
+        if snap.target != job.target {
+            return false
+        }
+        if snap.device is .Some(device) {
+            if device.w != job.device.w || device.h != job.device.h {
+                return false
+            }
+        } else {
+            return false
+        }
+        return !q.outdated.contains_str(job.key)
+    }
+    false
+}
+
+priv fn waiting(q: SnapQueue, job: SnapJob) -> bool {
+    !fresh(q, job) && !q.failed.contains_str(job.key) && !q.running.contains_str(job.key)
+}
+
+priv fn rank_of(q: SnapQueue, job: SnapJob) -> f64 {
+    let gap = canvas_live.gap_to_centre(placed_of(job), view_of(q), viewport_of(q))
+    let inside = canvas_live.touches(placed_of(job), view_of(q), viewport_of(q), NO_MARGIN)
+    gap + if inside { 0.0 } else { OFF_SCREEN_PENALTY }
+}
+
+priv fn next_job(q: SnapQueue) -> Option<str> {
+    for wanted in q.urgent {
+        for i in 0..q.jobs.len() {
+            if q.jobs[i].key == wanted && waiting(q, q.jobs[i].clone()) {
+                return .Some(q.jobs[i].key.clone())
+            }
+        }
+    }
+    if q.running.len() >= q.max {
+        return .None
+    }
+    let best: Option<str> = .None
+    let best_rank: f64 = 0.0
+    for i in 0..q.jobs.len() {
+        let job = q.jobs[i].clone()
+        if !waiting(q, job.clone()) {
+            continue
+        }
+        let value = rank_of(q, job)
+        if best is .None || value < best_rank {
+            best = .Some(q.jobs[i].key.clone())
+            best_rank = value
+        }
+    }
+    best
+}
+
+priv fn start_job(mut q: SnapQueue, key: str) {
+    let found: Option<SnapJob> = .None
+    for job in q.jobs {
+        if job.key == key {
+            found = .Some(job.clone())
+        }
+    }
+    if found is .Some(job) {
+        let born = generation_of(q, key)
+        q.running.insert(key.clone(), Running { born: born, job: job.clone() })
+        let _ = q.aborted.remove(key.clone())
+    }
+}
+
+priv fn pump(mut q: SnapQueue) -> Vec<str> {
+    let out: Vec<str> = []
+    while !q.held && !q.resting {
+        let next = next_job(q)
+        if next is .None {
+            break
+        }
+        let key = next ?? ""
+        start_job(mut q, key.clone())
+        out.push(key)
+    }
+    out
+}
+
+pub fn SnapQueue.want(mut q: SnapQueue, jobs: Vec<SnapJob>, view: canvas_live.CanvasView, viewport: canvas_live.Viewport, first: Vec<str> = []) -> Vec<str> {
+    q.jobs = jobs.clone()
+    q.urgent = first.clone()
+    q.view_scale = view.scale
+    q.view_x = view.x
+    q.view_y = view.y
+    q.viewport_w = viewport.w
+    q.viewport_h = viewport.h
+    pump(mut q)
+}
+
+pub fn SnapQueue.hold(mut q: SnapQueue, on: bool) -> Vec<str> {
+    if on && !q.held {
+        let keys: Vec<str> = []
+        for key in q.running.keys_view() {
+            keys.push(key.clone())
+        }
+        for key in keys {
+            let mut_urgent = false
+            for wanted in q.urgent {
+                if wanted == key {
+                    mut_urgent = true
+                }
+            }
+            if !mut_urgent {
+                q.aborted.insert(key.clone())
+            }
+        }
+    }
+    q.held = on
+    pump(mut q)
+}
+
+pub fn SnapQueue.rest(mut q: SnapQueue, on: bool) -> Vec<str> {
+    q.resting = on
+    pump(mut q)
+}
+
+pub fn SnapQueue.aborted(q: SnapQueue, key: str) -> bool {
+    q.aborted.contains_str(key)
+}
+
+pub fn SnapQueue.invalidate(mut q: SnapQueue, keys: Vec<str>) -> Vec<str> {
+    for key in keys {
+        let born = generation_of(q, key)
+        q.generation.insert(key.clone(), born + 1)
+        q.outdated.insert(key.clone())
+        let _ = q.failed.remove(key.clone())
+    }
+    pump(mut q)
+}
+
+pub fn SnapQueue.adopt(mut q: SnapQueue, job: SnapJob, snap: Snap) {
+    if q.outdated.contains_str(job.key) {
+        return
+    }
+    let kept: Option<Vec<BranchSnap>> = if q.snaps.get_view(job.key) is .Some(prev) {
+        prev.branches.clone()
+    } else {
+        .None
+    }
+    let awaits = job.branches == .Some(true) && snap.branches.is_none() && kept.is_none()
+    if !awaits {
+        let born = generation_of(q, job.key)
+        q.generation.insert(job.key.clone(), born + 1)
+    }
+    let _ = q.failed.remove(job.key.clone())
+    let branches: Option<Vec<BranchSnap>> = if snap.branches is .Some(found) {
+        Option.Some(found.clone())
+    } else {
+        kept.clone()
+    }
+    q.snaps.insert(job.key.clone(), StoredSnap {
+        url: snap.url.clone()
+        height: snap.height
+        capped: snap.capped
+        anchors: snap.anchors.clone()
+        branches: branches
+        hits: snap.hits
+        geometry: snap.geometry.clone()
+        target: job.target.clone()
+        device: .Some(canvas_live.Viewport { w: job.device.w, h: job.device.h })
+    })
+    q.changes += 1
+}
+
+pub fn SnapQueue.settle(mut q: SnapQueue, key: str, snap: Option<Snap>) -> Vec<str> {
+    let was_aborted = q.aborted.contains_str(key)
+    let born: u64 = 0
+    let target = ""
+    let device = canvas_live.Viewport { w: 0.0, h: 0.0 }
+    if q.running.get_view(key) is .Some(info) {
+        born = info.born
+        target = info.job.target.clone()
+        device = canvas_live.Viewport { w: info.job.device.w, h: info.job.device.h }
+    } else {
+        return pump(mut q)
+    }
+    let _ = q.running.remove(key.clone())
+    let _ = q.aborted.remove(key.clone())
+    let dropped = snap.is_none() && was_aborted || born != generation_of(q, key)
+    if dropped {
+        return pump(mut q)
+    }
+    let _ = q.outdated.remove(key.clone())
+    if snap is .Some(one) {
+        let kept: Option<Vec<BranchSnap>> = if q.snaps.get_view(key) is .Some(prev) {
+            prev.branches.clone()
+        } else {
+            .None
+        }
+        let branches: Option<Vec<BranchSnap>> = if one.branches is .Some(found) {
+            Option.Some(found.clone())
+        } else {
+            kept.clone()
+        }
+        q.snaps.insert(key.clone(), StoredSnap {
+            url: one.url.clone()
+            height: one.height
+            capped: one.capped
+            anchors: one.anchors.clone()
+            branches: branches
+            hits: one.hits
+            geometry: one.geometry.clone()
+            target: target.clone()
+            device: .Some(device.clone())
+        })
+    } else {
+        q.failed.insert(key.clone())
+    }
+    q.changes += 1
+    pump(mut q)
+}
+
+pub fn SnapQueue.stale(q: SnapQueue) -> Vec<str> {
+    let out: Vec<str> = []
+    for job in q.jobs {
+        if q.snaps.get_view(job.key) is .Some(snap) {
+            if snap.target == job.target && !fresh(q, job.clone()) {
+                out.push(job.key.clone())
+            }
+        }
+    }
+    out
+}
+
+priv fn device(w: f64, h: f64) -> canvas_live.Viewport {
+    canvas_live.Viewport { w: w, h: h }
+}
+
+priv fn view_at(scale: f64, x: f64, y: f64) -> canvas_live.CanvasView {
+    canvas_live.CanvasView { scale: scale, x: x, y: y }
+}
+
+priv fn job(key: str, x: f64, target: str) -> SnapJob {
+    SnapJob { key: key.clone(), target: target.clone(), device: device(100.0, 100.0), x: x, y: 0.0, width: 100.0, height: 100.0 }
+}
+
+priv fn sized_job(key: str, w: f64) -> SnapJob {
+    SnapJob { key: key.clone(), target: "/${key}", device: device(w, 100.0), x: 0.0, y: 0.0, width: 100.0, height: 100.0 }
+}
+
+priv fn snap_of(url: str, height: f64) -> Snap {
+    Snap { url: url.clone(), height: height, capped: false }
+}
+
+priv fn live_snap(url: str) -> Snap {
+    Snap {
+        url: url.clone()
+        height: 100.0
+        capped: false
+        geometry: .Some(Geometry { width: 100.0, height: 100.0, dpr: 2.0, scroll_y: 0.0, scheme: "light" })
+    }
+}
+
+priv fn stored_at(target: str) -> StoredSnap {
+    StoredSnap { url: "u", height: 1.0, capped: false, target: target.clone() }
+}
+
+priv fn branch_of(id: str) -> BranchSnap {
+    BranchSnap {
+        id: id.clone()
+        parent: .None
+        label: id.clone()
+        kind: "menu"
+        src: .None
+        step: .None
+        x: 0.0
+        y: 0.0
+        w: 10.0
+        h: 10.0
+        url: ""
+        height: 0.0
+        capped: false
+    }
+}
+
+priv fn contains_key(keys: Vec<str>, want: str) -> bool {
+    for key in keys {
+        if key == want {
+            return true
+        }
+    }
+    false
+}
+
+test "gives the picture of the concrete path the card now shows" {
+    let store: Map<str, StoredSnap> = Map.new()
+    store.insert("/blog/[slug]::desktop", stored_at("/blog/a"))
+    let got = snap_for(store, "/blog/[slug]::desktop", .Some("/blog/a"))
+    assert got.is_some()
+    if got is .Some(one) {
+        assert one.url == "u"
+    }
+    assert snap_for(store, "/blog/[slug]::desktop", .Some("/blog/b")).is_none()
+}
+
+test "drops the hidden pages it was photographing and takes them again when the hand stops" {
+    let q = snap_queue(1, Map.new())
+    let first = q.want([job("near", 0.0, "/near")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["near"]
+    let stopped = q.hold(true)
+    assert stopped.len() == 0
+    assert q.aborted("near") == true
+    let dropped = q.settle("near", .None)
+    assert dropped.len() == 0
+    assert q.failed.len() == 0
+    let resumed = q.hold(false)
+    assert resumed == ["near"]
+}
+
+test "lets the pictures of the open page finish" {
+    let q = snap_queue(1, Map.new())
+    let first = q.want([job("phone", 0.0, "/phone")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0), ["phone"])
+    assert first == ["phone"]
+    let stopped = q.hold(true)
+    assert stopped.len() == 0
+    assert q.aborted("phone") == false
+}
+
+test "keeps every picture and takes each one once" {
+    let q = snap_queue(2, Map.new())
+    let jobs: Vec<SnapJob> = []
+    for i in 0..90 {
+        let key = "page-${i}"
+        jobs.push(job(key.clone(), i.to_f64(), "/${key}"))
+    }
+    let pending = q.want(jobs, view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    let total = pending.len()
+    let queue_keys = pending
+    while q.snaps.len() < 90 {
+        let pick = ""
+        let found = false
+        for key in queue_keys {
+            if !q.snaps.contains_str(key) {
+                pick = key.clone()
+                found = true
+                break
+            }
+        }
+        if !found {
+            break
+        }
+        let more = q.settle(pick, .Some(snap_of("png:${pick}", 900.0)))
+        for key in more {
+            queue_keys.push(key.clone())
+            total += 1
+        }
+    }
+    assert total == 90
+    assert q.snaps.len() == 90
+}
+
+test "starts the urgent frames in the order given" {
+    let q = snap_queue(1, Map.new())
+    let started = q.want([job("xl", 0.0, "/xl"), job("desktop", 100.0, "/desktop"), job("phone", 200.0, "/phone")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0), ["desktop", "phone", "xl"])
+    assert started == ["desktop", "phone", "xl"]
+}
+
+test "starts the frames nearest the viewport centre first" {
+    let q = snap_queue(2, Map.new())
+    let started = q.want([job("far", 4000.0, "/far"), job("mid", 800.0, "/mid"), job("centre", 450.0, "/centre")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert started == ["centre", "mid"]
+}
+
+test "puts frames on screen before frames off screen" {
+    let q = snap_queue(1, Map.new())
+    let started = q.want([job("off", 5000.0, "/off"), job("on", 880.0, "/on")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert started == ["on"]
+}
+
+test "starts frames even when the canvas is zoomed far out" {
+    let q = snap_queue(2, Map.new())
+    let started = q.want([job("a", 0.0, "/a"), job("b", 100.0, "/b"), job("c", 200.0, "/c")], view_at(0.02, 0.0, 0.0), device(1000.0, 1000.0))
+    assert started.len() == 2
+}
+
+test "never runs more than the maximum at once and starts the next as one finishes" {
+    let q = snap_queue(2, Map.new())
+    let started = q.want([job("a", 0.0, "/a"), job("b", 150.0, "/b"), job("c", 300.0, "/c"), job("d", 450.0, "/d")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert started.len() == 2
+    let more = q.settle(started[0].clone(), .Some(snap_of("png:${started[0]}", 2000.0)))
+    assert started.len() + more.len() == 3
+}
+
+test "captures every frame in the end however far" {
+    let q = snap_queue(2, Map.new())
+    let jobs: Vec<SnapJob> = []
+    for i in 0..9 {
+        let key = "f${i}"
+        jobs.push(job(key.clone(), i.to_f64() * 5000.0, "/${key}"))
+    }
+    let pending = q.want(jobs, view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    let keys = pending
+    while q.snaps.len() < 9 {
+        let pick = ""
+        let found = false
+        for key in keys {
+            if !q.snaps.contains_str(key) {
+                pick = key.clone()
+                found = true
+                break
+            }
+        }
+        if !found {
+            break
+        }
+        let more = q.settle(pick, .Some(snap_of("png:${pick}", 2000.0)))
+        for key in more {
+            keys.push(key.clone())
+        }
+    }
+    assert q.snaps.len() == 9
+    for i in 0..9 {
+        assert q.snaps.contains_str("f${i}")
+    }
+}
+
+test "follows the view: a later call reorders what starts next" {
+    let q = snap_queue(1, Map.new())
+    let jobs: Vec<SnapJob> = [job("a", 0.0, "/a"), job("b", 3000.0, "/b"), job("c", 6000.0, "/c")]
+    let first = q.want(jobs.clone(), view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let second = q.want(jobs, view_at(1.0, -5800.0, 0.0), device(1000.0, 1000.0))
+    assert second.len() == 0
+    let more = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert more == ["c"]
+}
+
+test "keeps a snapshot and does not capture it twice" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let more = q.settle("a", .Some(snap_of("png:a", 3100.0)))
+    assert more.len() == 0
+    let again = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert again.len() == 0
+    let saved = q.snaps.lookup("a")
+    assert saved.is_some()
+    if saved is .Some(one) {
+        assert one.url == "png:a"
+        assert one.height == 3100.0
+        assert one.capped == false
+        assert one.target == "/a"
+        if one.device is .Some(dev) {
+            assert dev.w == 100.0
+            assert dev.h == 100.0
+        } else {
+            assert false
+        }
+    }
+    assert q.changes > 0
+}
+
+test "recaptures when the frame now shows another page" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/blog/one")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let more = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert more.len() == 0
+    let second = q.want([job("a", 0.0, "/blog/two")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert second == ["a"]
+}
+
+test "records a failure keeps it out of the cache and does not retry in a loop" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let more = q.settle("a", .None)
+    assert more.len() == 0
+    let again = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert again.len() == 0
+    assert !q.snaps.contains_str("a")
+    assert q.failed.contains_str("a")
+}
+
+test "starts from the snapshots a previous queue left in the store" {
+    let store: Map<str, StoredSnap> = Map.new()
+    store.insert("a", StoredSnap { url: "png:a", height: 900.0, capped: false, target: "/a", device: .Some(device(100.0, 100.0)) })
+    let q = snap_queue(2, move store)
+    let started = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert started.len() == 0
+}
+
+test "captures a changed route again" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let done = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    let again = q.invalidate(["a"])
+    assert again == ["a"]
+}
+
+test "keeps the old picture on screen until the new one arrives" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let done = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    let again = q.invalidate(["a"])
+    assert again == ["a"]
+    let kept = q.snaps.lookup("a")
+    assert kept.is_some()
+    if kept is .Some(one) {
+        assert one.url == "png:a"
+    }
+}
+
+test "throws away a capture that was running when the file changed" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let invalidated = q.invalidate(["a"])
+    assert invalidated.len() == 0
+    let more = q.settle("a", .Some(snap_of("stale", 1.0)))
+    assert more == ["a"]
+    let saved = q.snaps.lookup("a")
+    assert saved.is_none()
+}
+
+test "retries a failed frame after its file changed" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let done = q.settle("a", .None)
+    assert done.len() == 0
+    let again = q.invalidate(["a"])
+    assert again == ["a"]
+}
+
+test "starts nothing while held and resumes when released" {
+    let q = snap_queue(2, Map.new())
+    let held = q.hold(true)
+    assert held.len() == 0
+    let during = q.want([job("a", 0.0, "/a"), job("b", 100.0, "/b")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert during.len() == 0
+    let resumed = q.hold(false)
+    assert resumed.len() == 2
+    assert contains_key(resumed, "a")
+    assert contains_key(resumed, "b")
+}
+
+test "lets a running capture finish while held" {
+    let q = snap_queue(1, Map.new())
+    let first = q.want([job("a", 0.0, "/a"), job("b", 100.0, "/b")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first.len() == 1
+    let picked = first[0].clone()
+    let stopped = q.hold(true)
+    assert stopped.len() == 0
+    let done = q.settle(picked.clone(), .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    assert q.snaps.contains_str(picked)
+}
+
+test "starts nothing while at rest and resumes when it wakes" {
+    let q = snap_queue(2, Map.new())
+    let rested = q.rest(true)
+    assert rested.len() == 0
+    let during = q.want([job("a", 0.0, "/a"), job("b", 100.0, "/b")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert during.len() == 0
+    let woke = q.rest(false)
+    assert woke.len() == 2
+    assert contains_key(woke, "a")
+    assert contains_key(woke, "b")
+}
+
+test "stays at rest when an interaction releases its hold" {
+    let q = snap_queue(2, Map.new())
+    let _ = q.rest(true)
+    let _ = q.hold(true)
+    let during = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert during.len() == 0
+    let released = q.hold(false)
+    assert released.len() == 0
+}
+
+test "lets a running capture finish while at rest" {
+    let q = snap_queue(1, Map.new())
+    let first = q.want([job("a", 0.0, "/a"), job("b", 100.0, "/b")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first.len() == 1
+    let picked = first[0].clone()
+    let rested = q.rest(true)
+    assert rested.len() == 0
+    let done = q.settle(picked.clone(), .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    assert q.snaps.contains_str(picked)
+}
+
+test "replaces the picture of the frame and tells the canvas" {
+    let q = snap_queue(2, Map.new())
+    q.adopt(job("a", 0.0, "/a"), live_snap("png:live"))
+    let saved = q.snaps.lookup("a")
+    assert saved.is_some()
+    if saved is .Some(one) {
+        assert one.url == "png:live"
+        assert one.target == "/a"
+        assert one.geometry == .Some(Geometry { width: 100.0, height: 100.0, dpr: 2.0, scroll_y: 0.0, scheme: "light" })
+    }
+    assert q.changes == 1
+}
+
+test "keeps the branches the hidden capture found which a live frame cannot" {
+    let q = snap_queue(2, Map.new())
+    let found_branches: Vec<BranchSnap> = [branch_of("b")]
+    q.adopt(job("a", 0.0, "/a"), Snap { url: "png:first", height: 100.0, capped: false, branches: .Some(found_branches) })
+    q.adopt(job("a", 0.0, "/a"), live_snap("png:live"))
+    let saved = q.snaps.lookup("a")
+    assert saved.is_some()
+    if saved is .Some(one) {
+        assert one.branches.is_some()
+        if one.branches is .Some(branches) {
+            assert branches.len() == 1
+            assert branches[0].id == "b"
+        }
+    }
+}
+
+test "is not overwritten by a hidden capture that was already running" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    q.adopt(job("a", 0.0, "/a"), live_snap("png:live"))
+    let done = q.settle("a", .Some(snap_of("png:hidden", 2000.0)))
+    assert done.len() == 0
+    let saved = q.snaps.lookup("a")
+    assert saved.is_some()
+    if saved is .Some(one) {
+        assert one.url == "png:live"
+    }
+}
+
+test "leaves a page that changed to the hidden capture which also redraws its branches" {
+    let q = snap_queue(2, Map.new())
+    q.adopt(job("a", 0.0, "/a"), live_snap("png:before"))
+    let started = q.invalidate(["a"])
+    assert started.len() == 0
+    q.adopt(job("a", 0.0, "/a"), live_snap("png:stale"))
+    let again = q.want([job("a", 0.0, "/a")], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert again == ["a"]
+    let done = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    let saved = q.snaps.lookup("a")
+    assert saved.is_some()
+    if saved is .Some(one) {
+        assert one.url == "png:a"
+    }
+}
+
+test "retakes a picture whose frame changed size" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([sized_job("a", 390.0)], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let done = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    let again = q.want([sized_job("a", 768.0)], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert again == ["a"]
+}
+
+test "keeps a picture taken at the same size" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([sized_job("a", 768.0)], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let done = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    let again = q.want([sized_job("a", 768.0)], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert again.len() == 0
+}
+
+test "calls a picture stale from the change until its retake lands" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([sized_job("a", 768.0)], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let done = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    assert q.stale().len() == 0
+    let again = q.invalidate(["a"])
+    assert again == ["a"]
+    assert q.stale() == ["a"]
+    let retaken = q.settle("a", .Some(snap_of("png:b", 2000.0)))
+    assert retaken.len() == 0
+    assert q.stale().len() == 0
+}
+
+test "calls a picture of another size stale while the new one is taken" {
+    let q = snap_queue(2, Map.new())
+    let first = q.want([sized_job("a", 390.0)], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert first == ["a"]
+    let done = q.settle("a", .Some(snap_of("png:a", 2000.0)))
+    assert done.len() == 0
+    let again = q.want([sized_job("a", 768.0)], view_at(1.0, 0.0, 0.0), device(1000.0, 1000.0))
+    assert again == ["a"]
+    assert q.stale() == ["a"]
+}

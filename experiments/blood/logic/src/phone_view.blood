@@ -1,0 +1,87 @@
+namespace phone_view
+
+@derive(Copy, Eq)
+pub enum PhoneState {
+    Closed
+    Ready
+    SignIn
+    Off
+    Unavailable
+}
+
+pub fn phone_words(state: PhoneState) -> str {
+    match state {
+        .Closed => "Getting your code…"
+        .Ready => "Point your iPhone's camera at this. Use the same Feega account on the phone."
+        .SignIn => "Sign in to Feega, then connect your phone with the same account."
+        .Off => "Phone access is off for this computer. Turn it on to show a new code."
+        .Unavailable => "Feega could not change phone access just now. Try again in a minute."
+    }
+}
+
+pub const CONNECTED_WORDS: str = "It opens what's on this computer, from anywhere, while Feega is open here."
+pub const BROWSERS_WORDS: str = "signs every browser out at once"
+pub const CODE_LIFE_MS: f64 = 120_000.0
+
+priv const LIVE_MS: f64 = 120_000.0
+priv const MINUTE_MS: f64 = 60_000.0
+priv const HOUR_MS: f64 = 3_600_000.0
+priv const SECOND_MS: f64 = 1000.0
+priv const SECONDS_PER_MINUTE: i64 = 60
+
+priv fn js_round(x: f64) -> i64 {
+    std.f64.floor(x + 0.5).to_i64()
+}
+
+pub fn countdown_of(left_ms: f64) -> str {
+    let seconds = std.f64.max(0.0, std.f64.ceil(left_ms / SECOND_MS)).to_i64()
+    let minutes = seconds / SECONDS_PER_MINUTE
+    let rest = seconds % SECONDS_PER_MINUTE
+    let pad = if rest < 10 { "0" } else { "" }
+    "${minutes}:${pad}${rest}"
+}
+
+@derive(Eq)
+pub struct SeenLine {
+    pub live: bool
+    pub text: str
+}
+
+pub fn seen_line(last_used_at: Option<f64>, now: f64) -> SeenLine {
+    if last_used_at is .None {
+        return SeenLine { live: false, text: "added, not used yet" }
+    }
+    let after = last_used_at ?? 0.0
+    let ago = now - after
+    if ago <= LIVE_MS {
+        return SeenLine { live: true, text: "connected now" }
+    }
+    if ago < HOUR_MS {
+        return SeenLine { live: false, text: "seen ${js_round(ago / MINUTE_MS)} min ago" }
+    }
+    SeenLine { live: false, text: "seen ${js_round(ago / HOUR_MS)} h ago" }
+}
+
+test "shows the code countdown as minutes and padded seconds" {
+    assert countdown_of(102_000.0) == "1:42"
+    assert countdown_of(120_000.0) == "2:00"
+    assert countdown_of(9_000.0) == "0:09"
+    assert countdown_of(0.0) == "0:00"
+    assert countdown_of(-500.0) == "0:00"
+}
+
+test "says connected now for a phone used in the last two minutes" {
+    let now = 1_766_491_200_000.0
+    assert seen_line(.Some(now - 30_000.0), now) == SeenLine { live: true, text: "connected now" }
+}
+
+test "says how long ago for an older phone" {
+    let now = 1_766_491_200_000.0
+    assert seen_line(.Some(now - 3.0 * 3_600_000.0), now) == SeenLine { live: false, text: "seen 3 h ago" }
+    assert seen_line(.Some(now - 10.0 * 60_000.0), now) == SeenLine { live: false, text: "seen 10 min ago" }
+}
+
+test "says so for a phone that never connected after it was added" {
+    let now = 1_766_491_200_000.0
+    assert seen_line(.None, now) == SeenLine { live: false, text: "added, not used yet" }
+}

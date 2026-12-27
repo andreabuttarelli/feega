@@ -1,0 +1,109 @@
+namespace board_context
+
+@derive(Copy, Eq)
+pub enum ItemKind {
+    Text
+    Image
+    Link
+    Doc
+    Frame
+    View
+    Component
+}
+
+priv fn kind_key(kind: ItemKind) -> str {
+    match kind {
+        .Text => "text"
+        .Image => "image"
+        .Link => "link"
+        .Doc => "doc"
+        .Frame => "frame"
+        .View => "view"
+        .Component => "component"
+    }
+}
+
+pub struct Item {
+    pub id: str
+    pub kind: ItemKind
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+pub struct Board {
+    pub id: str
+    pub title: str
+    pub items: Vec<Item>
+}
+
+pub const BOARD_CONTEXT_HEAD: str = "Board: "
+
+priv fn num_text(x: f64) -> str {
+    if x.is_nan() {
+        return "NaN"
+    }
+    if x == 0.0 {
+        return "0"
+    }
+    if x.abs() < 1.0e15 && x == x.trunc() {
+        return "${x.to_i64()}"
+    }
+    let s = ""
+    std.text.push_f64_shortest_compact(mut s, x)
+    s
+}
+
+priv fn line_of(item: Item, name_of: Item -> str) -> str {
+    "- ${item.id} (${kind_key(item.kind)}) \"${name_of(item)}\" at ${num_text(item.x)},${num_text(item.y)} size ${num_text(item.w)}x${num_text(item.h)}"
+}
+
+priv fn listed(selected: [str], id: str) -> bool {
+    for one in selected {
+        if one == id {
+            return true
+        }
+    }
+    false
+}
+
+priv fn chosen_by(board: Board, selected: [str]) -> Vec<Item> {
+    let chosen: Vec<Item> = []
+    for item in board.items {
+        if listed(selected, item.id) {
+            chosen.push(item.clone())
+        }
+    }
+    chosen
+}
+
+pub fn board_context_of(board: Board, selected: [str], name_of: Item -> str) -> str {
+    let chosen = chosen_by(board, selected)
+    let head = "Board: ${board.title} (${board.id})"
+    if chosen.len() == 0 {
+        return "${head}\nselected: none (${board.items.len()} items on the board)"
+    }
+    let out = "${head}\nselected:"
+    for item in chosen {
+        out.push("\n")
+        out.push(line_of(item, name_of))
+    }
+    out
+}
+
+priv fn item(id: str, x: f64, y: f64) -> Item {
+    Item { id: id.clone(), kind: .Doc, x: x, y: y, w: 3.0, h: 4.0 }
+}
+
+test "lists the selected items with their name and place" {
+    let board = Board { id: "pricing", title: "Pricing", items: [item("a", 1.0, 2.0), item("b", 5.0, 6.0)] }
+    let got = board_context_of(board, ["a"], { one => "Launch ${one.id}" })
+    assert got == "Board: Pricing (pricing)\nselected:\n- a (doc) \"Launch a\" at 1,2 size 3x4"
+}
+
+test "says none are selected and how many the board has" {
+    let board = Board { id: "pricing", title: "Pricing", items: [item("a", 1.0, 2.0), item("b", 5.0, 6.0)] }
+    let got = board_context_of(board, [], { one => one.id.clone() })
+    assert got == "Board: Pricing (pricing)\nselected: none (2 items on the board)"
+}

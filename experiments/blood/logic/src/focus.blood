@@ -1,0 +1,595 @@
+namespace focus
+
+pub struct Source {
+    pub file: str
+    pub line: u64
+    pub col: u64
+    pub end_line: Option<u64> = .None
+}
+
+@derive(Copy, Eq)
+pub struct Which {
+    pub index: u64
+    pub count: u64
+}
+
+@derive(Copy, Eq)
+pub enum View {
+    Page
+    Focus
+}
+
+pub struct FocusUsage {
+    pub at: Source
+    pub which: Which
+}
+
+pub struct Focus {
+    pub name: str
+    pub source: Source
+    pub index: u64
+    pub usage: Option<FocusUsage>
+    pub alone: Option<bool> = .None
+    pub props: Option<std.json.Value> = .None
+}
+
+pub struct Pick {
+    pub source: Source
+    pub component: Option<Source>
+    pub instance_index: u64
+    pub usage: Which
+}
+
+pub struct Row {
+    pub name: str
+    pub source: Option<Source>
+    pub component: bool
+    pub count: u64
+    pub instance: u64
+}
+
+@derive(Copy, Eq)
+pub enum FocusKey {
+    Enter
+}
+
+@derive(Copy, Eq)
+pub enum SnapshotReason {
+    Turbopack
+    MountError
+    NoAdapter
+    Timeout
+    UnsupportedFramework
+}
+
+@derive(Copy, Eq)
+pub enum Scheme {
+    Light
+    Dark
+    Device
+}
+
+@derive(Copy, Eq)
+pub enum ThemeKind {
+    Default
+    Media
+    Class
+    Attribute
+}
+
+@derive(Eq)
+pub struct Apply {
+    pub kind: ThemeKind = .Default
+    pub target: str = "html"
+    pub attribute: Option<str> = .None
+    pub value: str = ""
+}
+
+pub struct Theme {
+    pub name: str
+    pub variant: Option<str> = .None
+    pub apply: Apply = Apply { kind: .Default, target: "html", attribute: .None, value: "" }
+    pub also: Vec<Apply> = []
+}
+
+@derive(Copy, Eq)
+pub enum RootPick {
+    Idle
+    Entering
+    Mounted
+}
+
+pub const MIN_ZOOM: f64 = 0.1
+pub const MAX_ZOOM: f64 = 8.0
+pub const REAL_SIZE: f64 = 1.0
+priv const ZOOM_STEP: f64 = 0.25
+priv const WHEEL_SPEED: f64 = 0.01
+priv const FOCUS_LETTER: str = "f"
+priv const DEFAULT_THEME: str = "default"
+priv const MOUNT_ERROR_DEFAULT: str = "Static copy: this component cannot run on its own"
+
+pub fn snapshot_notice_of(reason: Option<str>, detail: Option<str> = .None) -> Option<str> {
+    if reason is .None {
+        return .None
+    }
+    let why = reason.clone() ?? ""
+    if why == "turbopack" {
+        return .Some("Snapshot: Turbopack cannot mount components")
+    }
+    if why == "mount_error" {
+        let extra = detail.clone() ?? ""
+        if extra == "provider" {
+            return .Some("Snapshot: needs a provider or context")
+        }
+        if extra == "not_exported" {
+            return .Some("Snapshot: the component is not exported")
+        }
+        if extra == "load" {
+            return .Some("Snapshot: its module failed to load")
+        }
+        return .Some(MOUNT_ERROR_DEFAULT)
+    }
+    if why == "no_adapter" {
+        return .Some("Snapshot: the dev server has no Feega mount page")
+    }
+    if why == "timeout" {
+        return .Some("Snapshot: it rendered nothing in time")
+    }
+    if why == "unsupported_framework" {
+        return .Some("Snapshot: this framework cannot mount alone")
+    }
+    .None
+}
+
+priv fn name_of_file(file: str) -> str {
+    let start = 0
+    for i in 0..file.len() {
+        if file.byte(i) == '/' {
+            start = i + 1
+        }
+    }
+    let name = file[start..].clone()
+    let last_dot = 0
+    let any_dot = false
+    for i in 0..name.len() {
+        if name.byte(i) == '.' {
+            last_dot = i
+            any_dot = true
+        }
+    }
+    if !any_dot || last_dot + 1 >= name.len() {
+        return name
+    }
+    name[0..last_dot].clone()
+}
+
+pub fn focus_of(pick: Pick) -> Option<Focus> {
+    if pick.component is .Some(component) {
+        return .Some(Focus {
+            name: name_of_file(pick.source.file)
+            source: pick.source.clone()
+            index: pick.instance_index
+            usage: .Some(FocusUsage { at: component.clone(), which: pick.usage })
+        })
+    }
+    .None
+}
+
+pub fn row_focus(node: Row) -> Option<Focus> {
+    if !node.component || node.source is .None {
+        return .None
+    }
+    let source = node.source.clone() ?? Source { file: "", line: 0, col: 0 }
+    .Some(Focus { name: node.name.clone(), source: source, index: node.instance, usage: .None })
+}
+
+pub fn focus_key_of(key: str, open: bool, available: bool) -> Option<FocusKey> {
+    if !open && available && std.text.lower(key) == FOCUS_LETTER {
+        return .Some(.Enter)
+    }
+    .None
+}
+
+priv fn is_dark_name(name: str) -> bool {
+    std.text.lower(name).contains("dark")
+}
+
+priv fn ways_of(theme: Theme) -> Vec<Apply> {
+    let out: Vec<Apply> = []
+    out.push(theme.apply.clone())
+    for one in theme.also {
+        out.push(one.clone())
+    }
+    out
+}
+
+pub fn all_ways_of(themes: [Theme]) -> Vec<Apply> {
+    let out: Vec<Apply> = []
+    for theme in themes {
+        for one in ways_of(theme) {
+            out.push(one.clone())
+        }
+    }
+    out
+}
+
+priv fn emulated(scheme: Scheme) -> Apply {
+    let value = match scheme {
+        .Light => "light"
+        .Dark => "dark"
+        .Device => "device"
+    }
+    Apply { kind: .Media, target: "html", value: value.clone() }
+}
+
+priv fn dark_theme_of(themes: [Theme]) -> Option<str> {
+    for theme in themes {
+        if is_dark_name(theme.name) {
+            return .Some(theme.name.clone())
+        }
+    }
+    .None
+}
+
+priv fn dark_ways_of(themes: [Theme]) -> Vec<Apply> {
+    let out: Vec<Apply> = []
+    for theme in themes {
+        if !is_dark_name(theme.name) {
+            continue
+        }
+        for one in ways_of(theme) {
+            if one.kind != .Media {
+                out.push(one.clone())
+            }
+        }
+    }
+    out
+}
+
+pub fn theme_of_scheme(themes: [Theme], scheme: Scheme) -> Option<str> {
+    match scheme {
+        .Light => .Some(DEFAULT_THEME)
+        .Device => .Some(DEFAULT_THEME)
+        .Dark => dark_theme_of(themes)
+    }
+}
+
+pub fn scheme_applies_of(themes: [Theme], scheme: Scheme) -> Vec<Apply> {
+    match scheme {
+        .Light => {
+            let out: Vec<Apply> = []
+            out.push(emulated(.Light))
+            out
+        }
+        .Device => []
+        .Dark => {
+            let out: Vec<Apply> = []
+            out.push(emulated(.Dark))
+            for one in dark_ways_of(themes) {
+                out.push(one.clone())
+            }
+            out
+        }
+    }
+}
+
+pub fn canvas_scheme_of(scheme: Option<Scheme>) -> Option<Scheme> {
+    if scheme is .Some(chosen) {
+        return match chosen {
+            .Light => .Some(.Light)
+            .Dark => .Some(.Dark)
+            .Device => .None
+        }
+    }
+    .None
+}
+
+pub fn scheme_of(themes: [Theme], active: str) -> Scheme {
+    if is_dark_name(active) {
+        for theme in themes {
+            if theme.name == active {
+                return .Dark
+            }
+        }
+    }
+    .Device
+}
+
+pub fn extra_themes_of(themes: [Theme]) -> Vec<Theme> {
+    let out: Vec<Theme> = []
+    for theme in themes {
+        if theme.name != DEFAULT_THEME && !is_dark_name(theme.name) {
+            out.push(theme.clone())
+        }
+    }
+    out
+}
+
+pub fn shown_scheme_of(themes: [Theme], chosen: Option<Scheme>, active: str) -> Option<Scheme> {
+    if chosen is .Some(picked) {
+        return .Some(picked)
+    }
+    for theme in extra_themes_of(themes) {
+        if theme.name == active {
+            return .None
+        }
+    }
+    .Some(scheme_of(themes, active))
+}
+
+pub fn applies_of(themes: [Theme], name: str) -> Vec<Apply> {
+    for theme in themes {
+        if theme.name == name {
+            if theme.apply.kind == .Default {
+                return []
+            }
+            return ways_of(theme)
+        }
+    }
+    []
+}
+
+pub fn step_zoom(zoom: f64, direction: i64) -> f64 {
+    let next = zoom + direction.to_f64() * ZOOM_STEP
+    std.f64.min(std.f64.max(next, MIN_ZOOM), MAX_ZOOM)
+}
+
+pub fn wheel_factor(delta_y: f64) -> f64 {
+    std.f64.exp(-delta_y * WHEEL_SPEED)
+}
+
+priv const CARD_FILE: str = "src/components/ProductCard.tsx"
+priv const APP_FILE: str = "src/App.tsx"
+
+priv fn card() -> Source {
+    Source { file: CARD_FILE, line: 4, col: 5 }
+}
+
+priv fn app() -> Source {
+    Source { file: APP_FILE, line: 9, col: 3 }
+}
+
+priv fn pick_plain() -> Pick {
+    Pick { source: card(), component: .Some(app()), instance_index: 1, usage: Which { index: 0, count: 0 } }
+}
+
+priv fn media(value: str) -> Apply {
+    Apply { kind: .Media, target: "html", value: value.clone() }
+}
+
+priv fn dark_class() -> Apply {
+    Apply { kind: .Class, target: "html", value: "dark" }
+}
+
+priv fn sepia_class() -> Apply {
+    Apply { kind: .Class, target: "html", value: "sepia" }
+}
+
+test "names the focus after the file of the component" {
+    let got = focus_of(pick_plain())
+    assert got.is_some()
+    if got is .Some(found) {
+        assert found.name == "ProductCard"
+        assert found.source.file == CARD_FILE
+        assert found.index == 1
+    }
+}
+
+test "remembers where the instance is used" {
+    let got = focus_of(Pick { source: card(), component: .Some(app()), instance_index: 1, usage: Which { index: 1, count: 2 } })
+    assert got.is_some()
+    if got is .Some(found) {
+        if found.usage is .Some(usage) {
+            assert usage.at.file == APP_FILE
+            assert usage.at.line == 9
+            assert usage.at.col == 3
+            assert usage.which.index == 1
+            assert usage.which.count == 2
+        } else {
+            assert false
+        }
+    }
+}
+
+test "is nothing for an element that is not inside a component" {
+    assert focus_of(Pick { source: card(), component: .None, instance_index: 1, usage: Which { index: 0, count: 0 } }).is_none()
+}
+
+test "names an Astro or Svelte file without its extension" {
+    let hero = Source { file: "src/lib/Hero.svelte", line: 1, col: 1 }
+    let got = focus_of(Pick { source: hero, component: .Some(app()), instance_index: 1, usage: Which { index: 0, count: 0 } })
+    assert got.is_some()
+    if got is .Some(found) {
+        assert found.name == "Hero"
+    }
+}
+
+priv fn row_fixture(component: bool, count: u64) -> Row {
+    Row { name: "ProductCard", source: .Some(card()), component: component, count: count, instance: 2 }
+}
+
+test "focuses the instance the row stands for" {
+    let got = row_focus(row_fixture(true, 1))
+    assert got.is_some()
+    if got is .Some(found) {
+        assert found.name == "ProductCard"
+        assert found.source.file == CARD_FILE
+        assert found.index == 2
+    }
+    let folded = row_focus(row_fixture(true, 3))
+    assert folded.is_some()
+    if folded is .Some(found) {
+        assert found.index == 2
+    }
+}
+
+test "does not know the usage of a row" {
+    let got = row_focus(row_fixture(true, 1))
+    assert got.is_some()
+    if got is .Some(found) {
+        assert found.usage.is_none()
+    }
+}
+
+test "is nothing for a row that is not a component" {
+    assert row_focus(row_fixture(false, 1)).is_none()
+}
+
+test "enters on F when something can be focused and nothing is" {
+    assert focus_key_of("f", false, true) == .Some(.Enter)
+}
+
+test "leaves Escape alone while a component is open" {
+    assert focus_key_of("Escape", true, true).is_none()
+}
+
+test "leaves F alone while focused" {
+    assert focus_key_of("F", true, true).is_none()
+}
+
+test "leaves Escape alone when not focused" {
+    assert focus_key_of("Escape", false, true).is_none()
+}
+
+test "ignores F when nothing can be focused" {
+    assert focus_key_of("f", false, false).is_none()
+}
+
+test "labels a snapshot failure by reason and detail" {
+    assert snapshot_notice_of(.Some("turbopack")) == .Some("Snapshot: Turbopack cannot mount components")
+    assert snapshot_notice_of(.Some("mount_error"), .Some("provider")) == .Some("Snapshot: needs a provider or context")
+    assert snapshot_notice_of(.Some("mount_error"), .Some("not_exported")) == .Some("Snapshot: the component is not exported")
+    assert snapshot_notice_of(.Some("mount_error"), .Some("load")) == .Some("Snapshot: its module failed to load")
+    assert snapshot_notice_of(.Some("mount_error"), .Some("other")) == .Some("Static copy: this component cannot run on its own")
+    assert snapshot_notice_of(.Some("mount_error")) == .Some("Static copy: this component cannot run on its own")
+    assert snapshot_notice_of(.Some("no_adapter")) == .Some("Snapshot: the dev server has no Feega mount page")
+    assert snapshot_notice_of(.Some("timeout")) == .Some("Snapshot: it rendered nothing in time")
+    assert snapshot_notice_of(.Some("unsupported_framework")) == .Some("Snapshot: this framework cannot mount alone")
+}
+
+test "says nothing for a reason it does not know or for no reason" {
+    assert snapshot_notice_of(.Some("/Users/me/secret.tsx failed")).is_none()
+    assert snapshot_notice_of(.None).is_none()
+}
+
+priv fn named(name: str) -> Theme {
+    Theme { name: name.clone() }
+}
+
+priv fn three_themes() -> Vec<Theme> {
+    [named("default"), named("dark"), named("sepia")]
+}
+
+test "is not offered when the project has no dark theme" {
+    assert theme_of_scheme([named("default"), named("sepia")], .Dark).is_none()
+}
+
+test "switches to the dark theme of the project and back to the default" {
+    let themes = three_themes()
+    assert theme_of_scheme(themes, .Dark) == .Some("dark")
+    assert theme_of_scheme(themes, .Light) == .Some("default")
+    assert theme_of_scheme(themes, .Device) == .Some("default")
+}
+
+test "shows Device when a page follows the device and nothing was chosen" {
+    let themes = three_themes()
+    assert shown_scheme_of(themes, .None, "default") == .Some(.Device)
+    assert shown_scheme_of([named("default")], .None, "default") == .Some(.Device)
+}
+
+test "shows the scheme the user chose" {
+    let themes = three_themes()
+    assert shown_scheme_of(themes, .Some(.Light), "default") == .Some(.Light)
+    assert shown_scheme_of(themes, .Some(.Device), "default") == .Some(.Device)
+}
+
+test "shows no scheme while an extra theme is on" {
+    let themes = three_themes()
+    assert shown_scheme_of(themes, .None, "sepia").is_none()
+}
+
+test "lets the canvas follow the page under Device" {
+    assert canvas_scheme_of(.Some(.Device)).is_none()
+    assert canvas_scheme_of(.Some(.Dark)) == .Some(.Dark)
+    assert canvas_scheme_of(.None).is_none()
+}
+
+test "reads the scheme from the theme that is on" {
+    let themes = three_themes()
+    assert scheme_of(themes, "dark") == .Dark
+    assert scheme_of(themes, "default") == .Device
+    assert scheme_of(themes, "sepia") == .Device
+}
+
+test "matches names like Dark mode or night" {
+    assert theme_of_scheme([named("default"), named("Dark Mode")], .Dark) == .Some("Dark Mode")
+}
+
+priv fn plain_themes() -> Vec<Theme> {
+    [
+        Theme { name: "default", apply: Apply { kind: .Default, target: "html", value: "" } },
+        Theme { name: "sepia", apply: sepia_class() }
+    ]
+}
+
+test "emulates light and puts no class for light" {
+    let plain = plain_themes()
+    assert scheme_applies_of(plain, .Light) == [media("light")]
+}
+
+test "forces nothing under Device" {
+    let with_dark = plain_themes()
+    with_dark.push(Theme { name: "dark", apply: dark_class() })
+    assert scheme_applies_of(with_dark, .Device) == []
+}
+
+test "emulates dark when the project has no dark theme" {
+    let plain = plain_themes()
+    assert scheme_applies_of(plain, .Dark) == [media("dark")]
+}
+
+test "adds the dark class of the project to the emulation" {
+    let with_dark = plain_themes()
+    with_dark.push(Theme { name: "dark", apply: dark_class() })
+    let want: Vec<Apply> = [media("dark"), dark_class()]
+    assert scheme_applies_of(with_dark, .Dark) == want
+}
+
+test "adds every way a dark theme applies" {
+    let plain = plain_themes()
+    let attribute = Apply { kind: .Attribute, target: "html", attribute: .Some("data-theme"), value: "dark" }
+    let many = Theme { name: "dark", apply: media("dark"), also: [dark_class(), attribute.clone()] }
+    let themes = plain
+    themes.push(many)
+    let want: Vec<Apply> = [media("dark"), dark_class(), attribute]
+    assert scheme_applies_of(themes, .Dark) == want
+}
+
+test "applies a chosen theme with its extra ways" {
+    let themes = plain_themes()
+    themes.push(Theme { name: "dark", apply: media("dark"), also: [dark_class()] })
+    assert applies_of(themes, "dark") == [media("dark"), dark_class()]
+    assert applies_of(themes, "sepia") == [sepia_class()]
+    assert applies_of(themes, "default") == []
+}
+
+test "lists the themes that are neither light nor dark" {
+    let themes = plain_themes()
+    themes.push(named("dark"))
+    let extras = extra_themes_of(themes)
+    assert extras.len() == 1
+    assert extras[0].name == "sepia"
+}
+
+test "steps through round zoom values" {
+    assert step_zoom(1.0, 1) == 1.25
+    assert step_zoom(1.0, -1) == 0.75
+    assert step_zoom(0.1, -1) == 0.1
+    assert step_zoom(8.0, 1) == 8.0
+}
+
+test "turns a wheel delta into a factor and down zooms out" {
+    assert wheel_factor(-10.0) > 1.0
+    assert wheel_factor(10.0) < 1.0
+    assert wheel_factor(0.0) == 1.0
+}

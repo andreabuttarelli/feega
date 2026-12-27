@@ -1,0 +1,497 @@
+namespace design_groups
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Font
+    TextStyle
+    Colour
+    Radius
+    Spacing
+    Shadow
+    Size
+    Other
+}
+
+@derive(Copy, Eq)
+pub enum Section {
+    Colours
+    RawColours
+    Fonts
+    TextStyles
+    FontSizes
+    Radii
+    Spacing
+    Shadows
+    Other
+    Typography
+    RepeatedOneOffs
+    LoadedFonts
+    Components
+}
+
+pub fn section_name(section: Section) -> str {
+    match section {
+        .Colours => "Colours"
+        .RawColours => "Raw colours"
+        .Fonts => "Fonts"
+        .TextStyles => "Text styles"
+        .FontSizes => "Font sizes"
+        .Radii => "Radii"
+        .Spacing => "Spacing"
+        .Shadows => "Shadows"
+        .Other => "Other"
+        .Typography => "Typography"
+        .RepeatedOneOffs => "Repeated one-offs"
+        .LoadedFonts => "Loaded fonts"
+        .Components => "Components"
+    }
+}
+
+@derive(Copy, Eq)
+priv enum PageUnit {
+    Rows
+    Items
+}
+
+@derive(Copy)
+priv struct Page {
+    unit: PageUnit
+    count: u64
+}
+
+priv fn rows(count: u64) -> Page {
+    Page { unit: .Rows, count: count }
+}
+
+priv fn items(count: u64) -> Page {
+    Page { unit: .Items, count: count }
+}
+
+priv fn page_of(section: Section) -> Page {
+    match section {
+        .Colours => rows(2)
+        .RawColours => rows(2)
+        .Fonts => items(6)
+        .TextStyles => items(8)
+        .FontSizes => items(8)
+        .Radii => rows(2)
+        .Spacing => rows(2)
+        .Shadows => rows(2)
+        .Other => items(8)
+        .Typography => items(8)
+        .RepeatedOneOffs => items(6)
+        .LoadedFonts => items(6)
+        .Components => items(6)
+    }
+}
+
+pub const FALLBACK_COLUMNS: u64 = 6
+pub const USES_SHOWN: u64 = 5
+
+pub fn is_grid(section: Section) -> bool {
+    page_of(section).unit == .Rows
+}
+
+pub fn page_size_of(section: Section, columns: u64) -> u64 {
+    let page = page_of(section)
+    if page.unit == .Rows {
+        page.count * columns
+    } else {
+        page.count
+    }
+}
+
+pub struct DesignUse {
+    pub file: str
+    pub line: u64
+    pub col: u64
+    pub text: str
+    pub part: str
+}
+
+pub struct DesignItem {
+    pub id: str
+    pub kind: Kind
+    pub value: str
+    pub parts: Option<Map<str, str>> = .None
+    pub token: Option<str> = .None
+    pub modes: Option<Map<str, str>> = .None
+    pub count: u64 = 0
+    pub uses: Vec<DesignUse> = []
+}
+
+pub struct Group {
+    pub kind: Kind
+    pub title: Section
+    pub items: Vec<DesignItem>
+}
+
+pub struct Draft {
+    pub value: Option<str> = .None
+    pub parts: Option<Map<str, str>> = .None
+}
+
+pub struct DesignEdit {
+    pub id: str
+    pub value: Option<str> = .None
+    pub parts: Option<Map<str, str>> = .None
+    pub mode: Option<str> = .None
+    pub loads: Option<str> = .None
+}
+
+pub struct TokenChange {
+    pub value: str
+    pub loads: Option<str> = .None
+}
+
+priv fn titled(kind: Kind, title: Section) -> (Kind, Section) {
+    (kind, title)
+}
+
+priv fn titles() -> Vec<(Kind, Section)> {
+    [
+        titled(.Colour, .Colours),
+        titled(.Font, .Fonts),
+        titled(.TextStyle, .TextStyles),
+        titled(.Size, .FontSizes),
+        titled(.Radius, .Radii),
+        titled(.Spacing, .Spacing),
+        titled(.Shadow, .Shadows),
+        titled(.Other, .Other)
+    ]
+}
+
+priv fn has_token(item: DesignItem) -> bool {
+    if item.token is .Some(token) {
+        return !token.is_empty()
+    }
+    false
+}
+
+priv fn split_raw(move group: Group) -> Vec<Group> {
+    let tokens: Vec<DesignItem> = []
+    let raw: Vec<DesignItem> = []
+    for item in group.items {
+        if has_token(item) {
+            tokens.push(item.clone())
+        } else {
+            raw.push(item.clone())
+        }
+    }
+    if group.kind == .Colour && tokens.len() > 0 && raw.len() > 0 {
+        return [
+            Group { kind: group.kind, title: group.title, items: tokens },
+            Group { kind: group.kind, title: .RawColours, items: raw }
+        ]
+    }
+    let only: Vec<Group> = []
+    only.push(group)
+    only
+}
+
+pub fn groups_of(items: [DesignItem]) -> Vec<Group> {
+    let out: Vec<Group> = []
+    for entry in titles() {
+        let kept: Vec<DesignItem> = []
+        for item in items {
+            if item.kind == entry.0 {
+                kept.push(item.clone())
+            }
+        }
+        if kept.len() == 0 {
+            continue
+        }
+        let split = split_raw(Group { kind: entry.0, title: entry.1, items: kept })
+        for group in move split {
+            out.push(group)
+        }
+    }
+    out
+}
+
+pub fn places_label(count: u64) -> str {
+    if count == 0 {
+        return "unused"
+    }
+    if count == 1 {
+        return "1 place"
+    }
+    "${count} places"
+}
+
+pub fn place_of(use: DesignUse) -> str {
+    "${use.file}:${use.line}:${use.col}"
+}
+
+pub fn affected_of(item: DesignItem, parts: Map<str, str>) -> Vec<DesignUse> {
+    if item.parts is .Some(_) {
+        let out: Vec<DesignUse> = []
+        for one in item.uses {
+            if parts.contains_str(one.part) {
+                out.push(one.clone())
+            }
+        }
+        return out
+    }
+    item.uses.clone()
+}
+
+pub fn edit_of(item: DesignItem, draft: Draft) -> DesignEdit {
+    if item.parts is .Some(existing) {
+        let typed: Map<str, str> = Map.new()
+        if draft.parts is .Some(changed) {
+            for key in changed.keys_view() {
+                let value = changed.get_view(key)
+                if value is .Some(text) {
+                    let val = text.to_owned()
+                    if std.text.trim(val).is_empty() {
+                        continue
+                    }
+                    let name = key.clone()
+                    let same = existing.lookup(name)
+                    if same is .Some(was) && was == val {
+                        continue
+                    }
+                    typed.insert(name, val)
+                }
+            }
+        }
+        return DesignEdit { id: item.id.clone(), parts: .Some(typed) }
+    }
+    DesignEdit { id: item.id.clone(), value: draft.value.clone() }
+}
+
+pub fn token_edit_of(item: DesignItem, mode: str, change: TokenChange) -> DesignEdit {
+    DesignEdit {
+        id: item.id.clone()
+        value: .Some(change.value.clone())
+        mode: .Some(mode.clone())
+        loads: change.loads.clone()
+    }
+}
+
+pub fn uses_shown(uses: [DesignUse], expanded: bool) -> Vec<DesignUse> {
+    let out: Vec<DesignUse> = []
+    let limit = if expanded { uses.len() } else { std.num.min(usize_value(uses.len()), USES_SHOWN) }
+    for i in 0..limit {
+        out.push(uses[i].clone())
+    }
+    out
+}
+
+priv fn usize_value(n: u64) -> u64 {
+    n
+}
+
+pub fn see_more_label(count: u64) -> str {
+    "See ${count - USES_SHOWN} more"
+}
+
+pub struct PlaceParts {
+    pub dir: str
+    pub name: str
+    pub position: str
+}
+
+pub fn place_parts(use: DesignUse) -> PlaceParts {
+    let cut = slash_cut(use.file)
+    PlaceParts {
+        dir: use.file[0..cut].clone()
+        name: use.file[cut..].clone()
+        position: ":${use.line}:${use.col}"
+    }
+}
+
+priv fn slash_cut(file: str) -> u64 {
+    let cut = 0
+    for i in 0..file.len() {
+        if file.byte(i) == '/' {
+            cut = i + 1
+        }
+    }
+    cut
+}
+
+priv fn item(id: str, kind: Kind) -> DesignItem {
+    DesignItem { id: id.clone(), kind: kind, value: "" }
+}
+
+priv fn use_at(file: str, line: u64, part: str) -> DesignUse {
+    DesignUse { file: file.clone(), line: line, col: 1, text: "x", part: part.clone() }
+}
+
+priv fn pair_map(pairs: [(str, str)]) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for pair in pairs {
+        out.insert(pair.0.clone(), pair.1.clone())
+    }
+    out
+}
+
+test "groups by kind in the panel order and skips empty kinds" {
+    let groups = groups_of([
+        item("radius:8px", .Radius),
+        item("colour:#fff", .Colour),
+        item("colour:#000", .Colour)
+    ])
+    assert groups.len() == 2
+    assert groups[0].title == .Colours
+    assert groups[0].items.len() == 2
+    assert groups[1].title == .Radii
+    assert groups[1].items.len() == 1
+}
+
+test "titles font sizes and tokens of no known kind, after the rest" {
+    let unknown = DesignItem { id: "other:--x", kind: .Other, value: "", token: .Some("--x") }
+    let lead = DesignItem { id: "size:--text-lead", kind: .Size, value: "", token: .Some("--text-lead") }
+    let groups = groups_of([unknown, lead, item("colour:#fff", .Colour)])
+    assert groups.len() == 3
+    assert groups[0].title == .Colours
+    assert groups[1].title == .FontSizes
+    assert groups[2].title == .Other
+}
+
+test "keeps the order of the items inside a group" {
+    let groups = groups_of([item("colour:#b", .Colour), item("colour:#a", .Colour)])
+    assert groups[0].items[0].id == "colour:#b"
+    assert groups[0].items[1].id == "colour:#a"
+}
+
+test "puts raw colours in their own group after the tokens when both exist" {
+    let raw = item("colour:#fff", .Colour)
+    let token = DesignItem { id: "--ink", kind: .Colour, value: "", token: .Some("--ink") }
+    let groups = groups_of([raw, token, item("radius:8px", .Radius)])
+    assert groups.len() == 3
+    assert groups[0].title == .Colours
+    assert groups[0].items[0].id == "--ink"
+    assert groups[1].title == .RawColours
+    assert groups[1].items[0].id == "colour:#fff"
+    assert groups[2].title == .Radii
+    assert groups[2].items[0].id == "radius:8px"
+}
+
+test "counts places" {
+    assert places_label(0) == "unused"
+    assert places_label(1) == "1 place"
+    assert places_label(12) == "12 places"
+}
+
+test "formats a place as file line and column" {
+    let place = DesignUse { file: "src/a.css", line: 3, col: 9, text: "x", part: "" }
+    assert place_of(place) == "src/a.css:3:9"
+}
+
+test "lists every place for a plain value" {
+    let uses: Vec<DesignUse> = [use_at("a.css", 1, "size"), use_at("a.css", 2, "weight")]
+    let plain = DesignItem { id: "colour:#fff", kind: .Colour, value: "", uses: uses }
+    assert affected_of(plain, Map.new()).len() == 2
+}
+
+test "lists only the places of the parts being changed" {
+    let uses: Vec<DesignUse> = [use_at("a.css", 1, "size"), use_at("a.css", 2, "weight")]
+    let style = DesignItem {
+        id: "text-style:a/b/c"
+        kind: .TextStyle
+        value: ""
+        parts: .Some(pair_map([("size", "xl"), ("weight", "bold"), ("leading", "")]))
+        uses: uses
+    }
+    let got = affected_of(style, pair_map([("size", "20px")]))
+    assert got.len() == 1
+    assert got[0].part == "size"
+    assert got[0].line == 1
+}
+
+test "edits a plain value" {
+    let got = edit_of(item("colour:#fff", .Colour), Draft { value: .Some("#000") })
+    assert got.id == "colour:#fff"
+    assert got.value == .Some("#000")
+    assert got.parts.is_none()
+}
+
+test "edits only the text style parts that were typed over" {
+    let style = DesignItem {
+        id: "text-style:xl/bold/7"
+        kind: .TextStyle
+        value: ""
+        parts: .Some(pair_map([("size", "xl"), ("weight", "bold"), ("leading", "7")]))
+    }
+    let got = edit_of(style, Draft { parts: .Some(pair_map([("size", "24px"), ("weight", "bold"), ("leading", "")])) })
+    assert got.id == "text-style:xl/bold/7"
+    assert got.value.is_none()
+    if got.parts is .Some(parts) {
+        assert parts.len() == 1
+        assert parts.lookup("size") == .Some("24px")
+    } else {
+        assert false
+    }
+}
+
+test "names the token, the new value and the theme it is for" {
+    let token = DesignItem { id: "colour:--color-brand", kind: .Colour, value: "", token: .Some("--color-brand") }
+    let got = token_edit_of(token, "Dark", TokenChange { value: "#111111" })
+    assert got.id == "colour:--color-brand"
+    assert got.value == .Some("#111111")
+    assert got.mode == .Some("Dark")
+    assert got.loads.is_none()
+}
+
+test "carries the font family to load with the token edit" {
+    let token = DesignItem { id: "colour:--color-brand", kind: .Colour, value: "", token: .Some("--color-brand") }
+    let got = token_edit_of(token, "Light", TokenChange { value: "'Geist', sans-serif", loads: .Some("Geist") })
+    assert got.id == "colour:--color-brand"
+    assert got.value == .Some("'Geist', sans-serif")
+    assert got.mode == .Some("Light")
+    assert got.loads == .Some("Geist")
+}
+
+test "shows the first few usages until asked for the rest" {
+    let uses: Vec<DesignUse> = []
+    for i in 0..12 {
+        uses.push(use_at("src/a.css", i + 1, ""))
+    }
+    assert uses_shown(uses, false).len() == USES_SHOWN
+    assert uses_shown(uses, true).len() == 12
+    assert uses_shown(uses, false).len() == 5
+    let few: Vec<DesignUse> = [uses[0].clone(), uses[1].clone(), uses[2].clone()]
+    assert uses_shown(few, false).len() == 3
+}
+
+test "counts what the button reveals" {
+    assert see_more_label(12) == "See 7 more"
+    assert see_more_label(USES_SHOWN + 1) == "See 1 more"
+}
+
+test "splits a place into folder, file name and position" {
+    let cut = DesignUse { file: "src/lib/components/Card.svelte", line: 3, col: 9, text: "", part: "" }
+    let parts = place_parts(cut)
+    assert parts.dir == "src/lib/components/"
+    assert parts.name == "Card.svelte"
+    assert parts.position == ":3:9"
+    let flat = DesignUse { file: "app.css", line: 1, col: 2, text: "", part: "" }
+    let root = place_parts(flat)
+    assert root.dir == ""
+    assert root.name == "app.css"
+    assert root.position == ":1:2"
+}
+
+test "gives grid sections whole rows of the columns on screen" {
+    assert page_size_of(.Colours, 10) == 20
+    assert page_size_of(.RawColours, 6) == 12
+    assert page_size_of(.Radii, 4) == 8
+}
+
+test "gives list sections a fixed number of items whatever the columns" {
+    assert page_size_of(.Fonts, 10) == 6
+    assert page_size_of(.TextStyles, 3) == 8
+}
+
+test "covers every titled group" {
+    let raw = item("colour:#fff", .Colour)
+    let token = DesignItem { id: "--ink", kind: .Colour, value: "", token: .Some("--ink") }
+    let other = DesignItem { id: "other:--x", kind: .Other, value: "", token: .Some("--x") }
+    let groups = groups_of([raw, token, other])
+    for group in groups {
+        assert page_size_of(group.title, 5) > 0
+    }
+}
