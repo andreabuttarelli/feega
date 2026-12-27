@@ -238,6 +238,10 @@
     background: var(--sh-card);
   }
 
+  .head:has(:global([aria-expanded='true'])) {
+    z-index: 61;
+  }
+
   .chat-stage,
   .view-body {
     top: calc(var(--y) * 100% + var(--pad) + var(--head));

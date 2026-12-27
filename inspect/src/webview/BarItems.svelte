@@ -131,7 +131,7 @@
     display: flex;
     flex: 1 1 0;
     gap: 4px;
-    min-width: 0;
+    min-width: var(--sh-h32);
     height: var(--sh-h32);
     -webkit-app-region: no-drag;
   }

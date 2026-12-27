@@ -193,7 +193,7 @@
   import ChatShell from './ChatShell.svelte';
   import PaneHead from './PaneHead.svelte';
   import PagePane from './PagePane.svelte';
-  import { Says, framesOf, saysTheSame, type PaneState } from './page-pane';
+  import { Says, framesOf, placeFor, routeAfter, saysTheSame, type PaneState } from './page-pane';
   import { hearMain, paneNow, paneSays, seenIn } from './page-pane.svelte';
   import { openWindow } from './pane-window';
   import { watchPanels } from './open-panels';
@@ -1612,6 +1612,7 @@ import { canvasSurface } from './canvas-surface';
 
   $effect.pre(() => {
     void leadShape;
+    void (groupNow !== null && [windowW, windowH].join());
     untrack(() => camera.docks++);
   });
 
@@ -1972,11 +1973,18 @@ import { canvasSurface } from './canvas-surface';
   let paneTab = '';
   let panelsUp = $state(0);
   paneId !== null && watchPanels((count) => (panelsUp = count));
-  const paneState = $derived<Omit<PaneState, 'used'>>({ tabs: workTabs, layout: fullLayout, mode, chatPx, left: shellLeft, floating: wide });
+  const paneState = $derived<Omit<PaneState, 'used'>>({ tabs: workTabs, layout: fullLayout, mode, chatPx, left: shellLeft, floating: wide, live: [workTab, ...framed] });
   const inUse = $derived(paneId === null ? usedFrame === null : (paneNow.state?.used ?? false));
 
   function paneMoved(tab: WorkTab) {
     workTabs = workTabs.map((one) => (one.id === tab.id ? { ...one, arg: tab.arg, title: tab.title, locale: tab.locale } : one));
+  }
+
+  function placedHere(route: string | undefined): boolean {
+    const live = paneNow.state?.live ?? [workTab, ...framed];
+    const pages = live.map((id) => tabOf(id)).filter((tab) => tab?.kind === SideTab.Page) as WorkTab[];
+
+    return placeFor(route, pages, inUse ? workTab : (live.find((id) => id === fullLayout.shown) ?? '')) === workTab;
   }
 
   function dropPicked() {
@@ -4813,17 +4821,23 @@ import { canvasSurface } from './canvas-surface';
   const fileAsks = fileAsker(toHost);
   type HeardElsewhere = ToView.Swipes | ToView.SwipesOutcome | ToView.SwipesChange | ToView.FilesFound | ToView.MessageRefused | ToView.ProposalPicture | ToView.PairFileData;
 
-  let appHeard: ViewMessage | null = null;
-  const openApp = (m: Extract<ViewMessage, { kind: ToView.App }>) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(m.project), (route = pageBack() ?? m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList }));
+  type AppSaid = Extract<ViewMessage, { kind: ToView.App }>;
+  let appHeard: AppSaid | null = null;
+  const openApp = (m: AppSaid) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(m.project), (route = pageBack() ?? m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList }));
 
   const handlers: { [K in Exclude<ToView, HeardElsewhere>]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.WorkSaved]: workFlushed,
-    [ToView.App]: (m) => {
-      if (framed.length > 0 && saysTheSame(appHeard, m)) {
+    [ToView.App]: (message) => {
+      const m = message as AppSaid;
+      const paired = framed.length > 0 || paneId !== null;
+      if (paired && saysTheSame(appHeard, m)) {
         return;
       }
+      const own = paired && project === m.project ? (tabOf(paneId ?? workTab) ?? null) : null;
+      const route = own?.kind === SideTab.Page ? routeAfter({ own: own.arg, said: m.route, heard: appHeard?.route }) : m.route;
       appHeard = m;
-      openApp(m as Extract<ViewMessage, { kind: ToView.App }>);
+      openApp({ ...m, route });
+      paneId !== null && own?.kind === SideTab.Boards && leadWork(own);
     },
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
@@ -4946,6 +4960,9 @@ import { canvasSurface } from './canvas-surface';
       }, SETTLE_MS);
     },
     [ToView.Located]: (m) => {
+      if (!placedHere(m.route)) {
+        return;
+      }
       if (!m.route) {
         return;
       }
@@ -5772,6 +5789,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   async function showUndone(m: Extract<ViewMessage, { kind: ToView.Undone }>) {
+    if (!placedHere(m.route)) {
+      return;
+    }
     showToast(m.label);
     if (!m.selector) {
       setSingle(null);

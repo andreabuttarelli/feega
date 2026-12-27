@@ -24,7 +24,7 @@ export enum Says {
   State = 'feega-pane-state'
 }
 
-export type PaneState = { tabs: Tab[]; layout: Layout; used: boolean; mode: Mode; chatPx: number; left: number; floating: boolean };
+export type PaneState = { tabs: Tab[]; layout: Layout; used: boolean; mode: Mode; live: string[]; chatPx: number; left: number; floating: boolean };
 
 export type PaneSeen = { context: string | null; panel: boolean };
 
@@ -82,3 +82,13 @@ export function paneVoice(copy: Copy, post: (message: HostMessage) => void) {
 const facts = (message: ViewMessage) => JSON.stringify({ ...message, prefs: undefined });
 
 export const saysTheSame = (last: ViewMessage | null, next: ViewMessage): boolean => last !== null && facts(last) === facts(next);
+
+type LivePage = { id: string; arg: string | null };
+
+export function placeFor(route: string | undefined, live: LivePage[], used: string): string {
+  const showing = live.filter((one) => one.arg === route);
+
+  return (showing.find((one) => one.id === used) ?? showing[0])?.id ?? used;
+}
+
+export const routeAfter = ({ own, said, heard }: { own: string | null; said: string | undefined; heard: string | undefined }): string | undefined => (own !== null && (said === heard || heard === undefined) ? own : (said ?? own ?? undefined));
