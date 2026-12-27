@@ -3,10 +3,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE_PATHS } from './paths';
 import { llmsFullTxt } from './llms';
+import { IPHONE_URL } from './links';
 import { redirect } from './redirect-rules';
 
 const BLOG_URL = 'https://blog.feega.app/';
 const PERMANENT = 301;
+const TEMPORARY = 302;
 
 const OLD_URLS: [string, string][] = [
   ['/blog', '/alternatives'],
@@ -99,5 +101,11 @@ describe('no page points at a redirected URL', () => {
     const root = join(__dirname, '../..');
     const linking = sourceFiles(root).filter((f) => /href=["'`]\/blog\b/.test(readFileSync(f, 'utf8')));
     expect(linking).toEqual([]);
+  });
+});
+
+describe('the iPhone app link', () => {
+  it('stays temporary, so its target can change without an app update', () => {
+    expect(redirect('/download/mobile/apple')).toEqual({ to: IPHONE_URL, status: TEMPORARY });
   });
 });
