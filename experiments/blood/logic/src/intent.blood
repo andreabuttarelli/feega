@@ -1,0 +1,883 @@
+namespace intent
+
+@derive(Copy, Eq)
+pub enum ActionId {
+    OpenProject
+    OpenFolder
+    NewProduct
+    BringFigma
+    BringPenpot
+    CloneGithub
+    OpenSettings
+    SignIn
+    Update
+}
+
+@derive(Copy, Eq)
+pub enum Place {
+    Open
+    Recent
+    Cloud
+}
+
+pub struct Candidate {
+    pub key: str
+    pub name: str
+    pub place: Place
+}
+
+pub struct Step {
+    pub action: ActionId
+    pub arg: str
+    pub label: str
+    pub follow: str
+}
+
+pub enum Outcome {
+    Do { step: Step }
+    Pick { steps: Vec<Step> }
+    None
+}
+
+const MAX_PICKS: u64 = 4
+const MAX_NAME_WORDS: u64 = 2
+const TYPO_SHORT: u64 = 1
+const TYPO_LONG: u64 = 2
+const SHORT_NAME: u64 = 5
+const MIN_PART: u64 = 3
+
+priv fn diacritic_base(c: u32) -> u32 {
+    if c >= 0x00C0 && c <= 0x00C5 { return 'a' }
+    if c == 0x00C7 { return 'c' }
+    if c >= 0x00C8 && c <= 0x00CB { return 'e' }
+    if c >= 0x00CC && c <= 0x00CF { return 'i' }
+    if c == 0x00D1 { return 'n' }
+    if c >= 0x00D2 && c <= 0x00D6 { return 'o' }
+    if c >= 0x00D9 && c <= 0x00DC { return 'u' }
+    if c == 0x00DD { return 'y' }
+    if c >= 0x00E0 && c <= 0x00E5 { return 'a' }
+    if c == 0x00E7 { return 'c' }
+    if c >= 0x00E8 && c <= 0x00EB { return 'e' }
+    if c >= 0x00EC && c <= 0x00EF { return 'i' }
+    if c == 0x00F1 { return 'n' }
+    if c >= 0x00F2 && c <= 0x00F6 { return 'o' }
+    if c >= 0x00F9 && c <= 0x00FC { return 'u' }
+    if c == 0x00FD || c == 0x00FF { return 'y' }
+    if c >= 0x0100 && c <= 0x0105 { return 'a' }
+    if c >= 0x0106 && c <= 0x010D { return 'c' }
+    if c >= 0x010E && c <= 0x010F { return 'd' }
+    if c >= 0x0112 && c <= 0x011B { return 'e' }
+    if c >= 0x011C && c <= 0x0123 { return 'g' }
+    if c >= 0x0124 && c <= 0x0127 { return 'h' }
+    if c >= 0x0128 && c <= 0x0131 { return 'i' }
+    if c >= 0x0134 && c <= 0x0135 { return 'j' }
+    if c >= 0x0136 && c <= 0x0138 { return 'k' }
+    if c >= 0x0139 && c <= 0x013E { return 'l' }
+    if c >= 0x0143 && c <= 0x0148 { return 'n' }
+    if c >= 0x014C && c <= 0x0151 { return 'o' }
+    if c >= 0x0154 && c <= 0x0159 { return 'r' }
+    if c >= 0x015A && c <= 0x0161 { return 's' }
+    if c >= 0x0162 && c <= 0x0167 { return 't' }
+    if c >= 0x0168 && c <= 0x0173 { return 'u' }
+    if c >= 0x0174 && c <= 0x0175 { return 'w' }
+    if c >= 0x0176 && c <= 0x0178 { return 'y' }
+    if c >= 0x0179 && c <= 0x017E { return 'z' }
+    if c == 0x0152 || c == 0x0153 { return 'o' }
+    0
+}
+
+priv fn strip_diacritics(s: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    let n = s.len()
+    while at < n {
+        let d = std.text.decode_char(s, at)
+        at += d.len
+        if d.c >= 0x0300 && d.c <= 0x036F {
+            continue
+        }
+        let base = diacritic_base(d.c)
+        if base != 0 {
+            std.text.push_char(mut out, std.text.Char(base))
+        } else {
+            std.text.push_char(mut out, d.c)
+        }
+    }
+    out
+}
+
+priv fn plain(text: str) -> str {
+    std.text.trim(std.text.lower(strip_diacritics(text)))
+}
+
+priv fn js_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFF { n += 2 } else { n += 1 }
+    }
+    n
+}
+
+priv fn utf16_units(s: str) -> Vec<u16> {
+    let out: Vec<u16> = []
+    for c in s.chars() {
+        if c <= 0xFFFF {
+            out.push(c.to_u16())
+        } else {
+            let v: u32 = c - 0x10000
+            out.push((0xD800 + (v >> 10)).to_u16())
+            out.push((0xDC00 + (v & 0x3FF)).to_u16())
+        }
+    }
+    out
+}
+
+priv fn distance(a: str, b: str) -> u64 {
+    let left = utf16_units(a)
+    let right = utf16_units(b)
+    let row: Vec<u64> = []
+    for at in 0..=right.len() {
+        row.push(at)
+    }
+    let i: u64 = 1
+    while i <= left.len() {
+        let diagonal = row[0]
+        row[0] = i
+        let j: u64 = 1
+        while j <= right.len() {
+            let above = row[j]
+            let best = row[j] + 1
+            if row[j - 1] + 1 < best { best = row[j - 1] + 1 }
+            let cost = diagonal + if left[i - 1] == right[j - 1] { 0 } else { 1 }
+            if cost < best { best = cost }
+            row[j] = best
+            diagonal = above
+            j += 1
+        }
+        i += 1
+    }
+    row[right.len()]
+}
+
+priv fn is_word_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn has_word(s: str, phrase: str) -> bool {
+    let n = s.len()
+    let m = phrase.len()
+    if m == 0 || m > n { return false }
+    let i: u64 = 0
+    while i + m <= n {
+        if std.text.matches_at(s, i, phrase) {
+            let before_ok = i == 0 || !is_word_byte(s.byte(i - 1))
+            let after = i + m
+            let after_ok = after == n || !is_word_byte(s.byte(after))
+            if before_ok && after_ok {
+                return true
+            }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn has_any_word(s: str, words: Vec<str>) -> bool {
+    for word in words {
+        if has_word(s, word) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_open_verb(s: str) -> bool {
+    has_any_word(s, ["open", "apri", "aprimi", "riapri", "vai", "go", "switch", "passa", "cambia", "torna", "work on", "lavora"])
+}
+
+priv fn has_new_verb(s: str) -> bool {
+    has_any_word(s, ["voglio", "vorrei", "facciamo", "fammi", "creami", "crea", "costruisci", "costruiamo", "build", "make", "create", "new product", "new app", "nuovo prodotto", "nuova app", "una nuova", "un nuovo"])
+}
+
+priv fn has_folder_word(s: str) -> bool {
+    has_any_word(s, ["folder", "cartella", "directory"])
+}
+
+priv fn has_settings_word(s: str) -> bool {
+    has_any_word(s, ["settings", "impostazioni", "preferenze", "preferences"])
+}
+
+priv fn has_sign_in_word(s: str) -> bool {
+    has_any_word(s, ["sign in", "signin", "log in", "login", "accedi", "accesso"])
+}
+
+priv fn has_update_word(s: str) -> bool {
+    has_any_word(s, ["update", "updates", "aggiorna", "aggiornamento", "aggiornamenti"])
+}
+
+priv fn has_figma_word(s: str) -> bool {
+    has_word(s, "figma")
+}
+
+priv fn has_penpot_word(s: str) -> bool {
+    has_word(s, "penpot")
+}
+
+priv fn is_stopword(word: str) -> bool {
+    let stops = ["open", "apri", "aprimi", "riapri", "vai", "go", "to", "the", "a", "il", "lo", "la", "le", "un", "una", "su", "al", "project", "progetto", "one", "please", "per", "favore", "switch", "passa", "cambia", "torna", "work", "on", "lavora", "my", "mio", "mia", "in", "di"]
+    for stop in stops {
+        if word == stop {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_ascii_alnum_lower(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+priv fn parts_of(name: str) -> Vec<str> {
+    let p = plain(name)
+    let out: Vec<str> = []
+    let n = p.len()
+    let i: u64 = 0
+    while i < n {
+        while i < n && !is_ascii_alnum_lower(p.byte(i)) {
+            i += 1
+        }
+        let start = i
+        while i < n && is_ascii_alnum_lower(p.byte(i)) {
+            i += 1
+        }
+        if i - start >= MIN_PART {
+            out.push(p[start..i].clone())
+        }
+    }
+    out
+}
+
+priv fn tolerance(word: str) -> u64 {
+    if js_len(word) > SHORT_NAME { TYPO_LONG } else { TYPO_SHORT }
+}
+
+priv fn score_word(word: str, candidate: Candidate) -> u64 {
+    let name = plain(candidate.name)
+    if name == word {
+        return 4
+    }
+    if name.contains(word) || (js_len(name) >= MIN_PART && word.contains(name)) {
+        return 3
+    }
+    for part in parts_of(candidate.name) {
+        if distance(part, word) <= tolerance(part) {
+            return 2
+        }
+    }
+    if distance(name, word) <= tolerance(word) { 2 } else { 0 }
+}
+
+priv fn query_words(text: str) -> Vec<str> {
+    let source = plain(text)
+    let replaced = ""
+    let at: u64 = 0
+    while at < source.len() {
+        let d = std.text.decode_char(source, at)
+        at += d.len
+        if std.text.is_alphanumeric(d.c) || d.c == '-' || std.text.is_whitespace(d.c) {
+            std.text.push_char(mut replaced, d.c)
+        } else {
+            std.text.push(mut replaced, " ")
+        }
+    }
+    let out: Vec<str> = []
+    let words = std.text.split_whitespace(replaced)
+    for word in move words {
+        if word.len() > 0 && !is_stopword(word) {
+            out.push(word)
+        }
+    }
+    out
+}
+
+struct CandidateScore {
+    candidate: Candidate
+    score: u64
+}
+
+priv fn projects_for(text: str, candidates: Vec<Candidate>) -> Vec<Candidate> {
+    let words = query_words(text)
+    if words.len() == 0 {
+        return []
+    }
+    let scored: Vec<CandidateScore> = []
+    for candidate in candidates {
+        let lowest: u64 = 99
+        let highest: u64 = 0
+        for word in words {
+            let score = score_word(word, candidate)
+            if score < lowest { lowest = score }
+            if score > highest { highest = score }
+        }
+        let score = if lowest == 0 { highest } else { lowest }
+        scored.push(CandidateScore { candidate: candidate.clone(), score: score })
+    }
+    let top: u64 = 0
+    for one in scored {
+        if one.score > top { top = one.score }
+    }
+    if top == 0 {
+        return []
+    }
+    let out: Vec<Candidate> = []
+    for one in scored {
+        if one.score == top {
+            out.push(one.candidate.clone())
+        }
+    }
+    out
+}
+
+priv fn step_for(action: ActionId, arg: str, label: str, follow: str) -> Step {
+    Step { action: action, arg: arg.clone(), label: label.clone(), follow: follow.clone() }
+}
+
+priv fn open_step(candidate: Candidate, follow: str) -> Step {
+    step_for(.OpenProject, candidate.key, candidate.name, follow)
+}
+
+priv fn ascii_lower_byte(b: u8) -> u8 {
+    std.text.ascii_lower(b)
+}
+
+priv fn matches_ci(s: str, at: u64, needle: str) -> bool {
+    if at + needle.len() > s.len() { return false }
+    let k: u64 = 0
+    while k < needle.len() {
+        if ascii_lower_byte(s.byte(at + k)) != ascii_lower_byte(needle.byte(k)) {
+            return false
+        }
+        k += 1
+    }
+    true
+}
+
+priv fn char_len_at(s: str, at: u64) -> u64 {
+    std.text.decode_char(s, at).len
+}
+
+priv fn is_ws_at(s: str, at: u64) -> bool {
+    if at >= s.len() { return false }
+    std.text.is_whitespace(std.text.decode_char(s, at).c)
+}
+
+priv fn scheme_end(s: str, at: u64) -> Option<u64> {
+    if !matches_ci(s, at, "http") { return .None }
+    let p = at + 4
+    let q = if p < s.len() && ascii_lower_byte(s.byte(p)) == 's' { p + 1 } else { p }
+    if matches_ci(s, q, "://") { .Some(q + 3) } else { .None }
+}
+
+priv fn consume_non_ws(s: str, from: u64) -> Option<u64> {
+    if from >= s.len() || is_ws_at(s, from) { return .None }
+    let p = from
+    while p < s.len() && !is_ws_at(s, p) {
+        p += char_len_at(s, p)
+    }
+    .Some(p)
+}
+
+priv fn figma_link(text: str) -> Option<str> {
+    let n = text.len()
+    let i: u64 = 0
+    while i < n {
+        if scheme_end(text, i) is .Some(after) {
+            let p = if matches_ci(text, after, "www.") { after + 4 } else { after }
+            if matches_ci(text, p, "figma.com/") {
+                if consume_non_ws(text, p + 10) is .Some(end) {
+                    return .Some(text[i..end].clone())
+                }
+            }
+        }
+        i += char_len_at(text, i)
+    }
+    .None
+}
+
+priv fn is_subdomain_byte(b: u8) -> bool {
+    is_word_byte(b) || b == '-'
+}
+
+priv fn penpot_link(text: str) -> Option<str> {
+    let n = text.len()
+    let i: u64 = 0
+    while i < n {
+        if scheme_end(text, i) is .Some(after) {
+            if matches_ci(text, after, "penpot.app/") {
+                if consume_non_ws(text, after + 11) is .Some(end) {
+                    return .Some(text[i..end].clone())
+                }
+            } else {
+                let q = after
+                while q < n && is_subdomain_byte(text.byte(q)) {
+                    q += 1
+                }
+                if q > after && q < n && text.byte(q) == '.' && matches_ci(text, q + 1, "penpot.app/") {
+                    if consume_non_ws(text, q + 1 + 11) is .Some(end) {
+                        return .Some(text[i..end].clone())
+                    }
+                }
+            }
+        }
+        i += char_len_at(text, i)
+    }
+    .None
+}
+
+priv fn is_url_byte(b: u8) -> bool {
+    is_word_byte(b) || b == '.' || b == '-'
+}
+
+priv fn consume_github_path(text: str, from: u64) -> Option<u64> {
+    let n = text.len()
+    let owner = from
+    let p = from
+    while p < n && is_url_byte(text.byte(p)) {
+        p += 1
+    }
+    if p == owner || p >= n || text.byte(p) != '/' {
+        return .None
+    }
+    let repo_start = p + 1
+    let q = repo_start
+    while q < n && is_url_byte(text.byte(q)) {
+        q += 1
+    }
+    if q == repo_start {
+        return .None
+    }
+    .Some(q)
+}
+
+priv fn github_link(text: str) -> Option<str> {
+    let n = text.len()
+    let i: u64 = 0
+    while i < n {
+        if scheme_end(text, i) is .Some(after) {
+            let p = if matches_ci(text, after, "www.") { after + 4 } else { after }
+            if matches_ci(text, p, "github.com/") {
+                if consume_github_path(text, p + 11) is .Some(end) {
+                    return .Some(text[i..end].clone())
+                }
+            }
+        }
+        if matches_ci(text, i, "git@github.com:") {
+            if consume_github_path(text, i + 15) is .Some(end) {
+                return .Some(text[i..end].clone())
+            }
+        }
+        i += char_len_at(text, i)
+    }
+    .None
+}
+
+priv fn is_path(text: str) -> bool {
+    let n = text.len()
+    if n == 0 { return false }
+    let first = text.byte(0)
+    let at: u64 = 0
+    if first == '~' || first == '/' {
+        at = 1
+    } else if ((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')) && n >= 3 && text.byte(1) == ':' && (text.byte(2) == '/' || text.byte(2) == '\\') {
+        at = 3
+    } else {
+        return false
+    }
+    if at >= n { return false }
+    let second = std.text.decode_char(text, at)
+    if std.text.is_whitespace(second.c) { return false }
+    let p = at + second.len
+    let i = p
+    while i < n {
+        let d = std.text.decode_char(text, i)
+        if d.c == 0x0A || d.c == 0x0D || d.c == 0x2028 || d.c == 0x2029 {
+            return false
+        }
+        i += d.len
+    }
+    true
+}
+
+priv fn skip_ws(s: str, from: u64) -> u64 {
+    let p = from
+    while p < s.len() && is_ws_at(s, p) {
+        p += char_len_at(s, p)
+    }
+    p
+}
+
+priv fn separator_end(s: str, at: u64) -> Option<u64> {
+    let n = s.len()
+    let comma = skip_ws(s, at)
+    if comma < n && s.byte(comma) == ',' {
+        let after = skip_ws(s, comma + 1)
+        if after > comma + 1 {
+            return .Some(after)
+        }
+    }
+    if is_ws_at(s, at) {
+        let word_at = skip_ws(s, at)
+        let alternatives = ["and then", "and", "then", "e poi", "poi", "e"]
+        for alt in alternatives {
+            if std.text.matches_at(s, word_at, alt) {
+                let end = skip_ws(s, word_at + alt.len())
+                if end > word_at + alt.len() {
+                    return .Some(end)
+                }
+            }
+        }
+    }
+    .None
+}
+
+priv fn split_splitters(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let n = text.len()
+    let cur: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        if separator_end(text, i) is .Some(end) {
+            out.push(text[cur..i].clone())
+            cur = end
+            i = end
+        } else {
+            i += char_len_at(text, i)
+        }
+    }
+    out.push(text[cur..n].clone())
+    out
+}
+
+priv fn join_tail(parts: Vec<str>) -> str {
+    let out = ""
+    let i: u64 = 1
+    while i < parts.len() {
+        if i > 1 {
+            std.text.push(mut out, " ")
+        }
+        std.text.push(mut out, parts[i])
+        i += 1
+    }
+    out
+}
+
+priv fn utf16_prefix_len(s: str, upto_byte: u64) -> u64 {
+    let units: u64 = 0
+    let at: u64 = 0
+    while at < upto_byte && at < s.len() {
+        let d = std.text.decode_char(s, at)
+        units += if d.c > 0xFFFF { 2 } else { 1 }
+        at += d.len
+    }
+    units
+}
+
+priv fn utf16_slice_from(s: str, start: u64) -> str {
+    let units: u64 = 0
+    let at: u64 = 0
+    while at < s.len() && units < start {
+        let d = std.text.decode_char(s, at)
+        units += if d.c > 0xFFFF { 2 } else { 1 }
+        at += d.len
+    }
+    s[at..].clone()
+}
+
+priv fn last_char(s: str) -> str {
+    if s.len() == 0 { return "" }
+    let at: u64 = 0
+    let last: u64 = 0
+    while at < s.len() {
+        last = at
+        at += char_len_at(s, at)
+    }
+    s[last..].clone()
+}
+
+priv fn raw_follow_of(text: str, follow: str) -> str {
+    let lower_text = std.text.lower(text)
+    let found = std.text.find(lower_text, follow) ?? std.u64.MAX
+    if found == std.u64.MAX {
+        return last_char(text)
+    }
+    let units = utf16_prefix_len(lower_text, found)
+    utf16_slice_from(text, units)
+}
+
+priv fn link_outcome(text: str) -> Option<Outcome> {
+    if figma_link(text) is .Some(url) {
+        return .Some(Outcome.Do { step: step_for(.BringFigma, url, "Figma", "") })
+    }
+    if penpot_link(text) is .Some(url) {
+        return .Some(Outcome.Do { step: step_for(.BringPenpot, url, "Penpot", "") })
+    }
+    if github_link(text) is .Some(url) {
+        return .Some(Outcome.Do { step: Step { action: .CloneGithub, arg: url.clone(), label: url, follow: "" } })
+    }
+    .None
+}
+
+priv fn project_outcome(text: str, candidates: Vec<Candidate>, follow: str) -> Option<Outcome> {
+    let found = projects_for(text, candidates)
+    if found.len() == 0 {
+        return .None
+    }
+    if found.len() == 1 {
+        return .Some(Outcome.Do { step: open_step(found[0], follow) })
+    }
+    let steps: Vec<Step> = []
+    let limit = if found.len() < MAX_PICKS { found.len() } else { MAX_PICKS }
+    let i: u64 = 0
+    while i < limit {
+        steps.push(open_step(found[i], follow))
+        i += 1
+    }
+    .Some(Outcome.Pick { steps: steps })
+}
+
+pub fn match_intent(raw: str, candidates: Vec<Candidate>) -> Outcome {
+    let text = std.text.trim(raw)
+    if text.len() == 0 {
+        return .None
+    }
+    if link_outcome(text) is .Some(outcome) {
+        return outcome
+    }
+    if is_path(text) {
+        return .Do { step: step_for(.OpenFolder, text, text, "") }
+    }
+    let lower = plain(text)
+    let parts = split_splitters(lower)
+    let head = parts[0]
+    let follow_lower = join_tail(parts)
+    if has_open_verb(head) && !has_folder_word(head) {
+        let follow = if follow_lower.len() > 0 { raw_follow_of(text, follow_lower) } else { "" }
+        if project_outcome(head, candidates, follow) is .Some(opened) {
+            return opened
+        }
+    }
+    if has_figma_word(lower) {
+        return .Do { step: step_for(.BringFigma, "", "Figma", "") }
+    }
+    if has_penpot_word(lower) {
+        return .Do { step: step_for(.BringPenpot, "", "Penpot", "") }
+    }
+    if has_open_verb(lower) && has_folder_word(lower) {
+        return .Do { step: step_for(.OpenFolder, "", "a folder", "") }
+    }
+    if has_settings_word(lower) {
+        return .Do { step: step_for(.OpenSettings, "", "settings", "") }
+    }
+    if has_sign_in_word(lower) {
+        return .Do { step: step_for(.SignIn, "", "sign in", "") }
+    }
+    if has_update_word(lower) {
+        return .Do { step: step_for(.Update, "", "updates", "") }
+    }
+    if has_new_verb(lower) && !has_open_verb(lower) {
+        return .Do { step: step_for(.NewProduct, text, text, "") }
+    }
+    if query_words(lower).len() <= MAX_NAME_WORDS {
+        if project_outcome(lower, candidates, "") is .Some(found) {
+            return found
+        }
+    }
+    .None
+}
+
+priv fn projects() -> Vec<Candidate> {
+    [
+        Candidate { key: "/w/landing", name: "landing", place: .Open },
+        Candidate { key: "/w/anomalia-leads", name: "anomalia-leads", place: .Recent },
+        Candidate { key: "/w/bakery", name: "bakery", place: .Recent },
+        Candidate { key: "/w/studio", name: "studio", place: .Recent },
+        Candidate { key: "cloud:shop", name: "shop", place: .Cloud }
+    ]
+}
+
+priv fn check_do(phrase: str, action: ActionId) {
+    let outcome = match_intent(phrase, projects())
+    if outcome is .Do { step } {
+        assert step.action == action
+    } else {
+        assert false
+    }
+}
+
+priv fn check_do_arg(phrase: str, action: ActionId, arg: str) {
+    let outcome = match_intent(phrase, projects())
+    if outcome is .Do { step } {
+        assert step.action == action
+        assert step.arg == arg
+    } else {
+        assert false
+    }
+}
+
+priv fn check_do_follow(phrase: str, action: ActionId, arg: str, follow: str) {
+    let outcome = match_intent(phrase, projects())
+    if outcome is .Do { step } {
+        assert step.action == action
+        assert step.arg == arg
+        assert std.text.lower(step.follow) == std.text.lower(follow)
+    } else {
+        assert false
+    }
+}
+
+test "apri landing" {
+    check_do_arg("apri landing", ActionId.OpenProject, "/w/landing")
+}
+
+test "open landing" {
+    check_do_arg("open landing", ActionId.OpenProject, "/w/landing")
+}
+
+test "open the leads one" {
+    check_do_arg("open the leads one", ActionId.OpenProject, "/w/anomalia-leads")
+}
+
+test "apri il progetto bakery" {
+    check_do_arg("apri il progetto bakery", ActionId.OpenProject, "/w/bakery")
+}
+
+test "open bakry" {
+    check_do_arg("open bakry", ActionId.OpenProject, "/w/bakery")
+}
+
+test "apri studo" {
+    check_do_arg("apri studo", ActionId.OpenProject, "/w/studio")
+}
+
+test "vai su shop" {
+    check_do_arg("vai su shop", ActionId.OpenProject, "cloud:shop")
+}
+
+test "switch to Landing please" {
+    check_do_arg("switch to Landing please", ActionId.OpenProject, "/w/landing")
+}
+
+test "open landing and make the title bigger" {
+    check_do_follow("open landing and make the title bigger", ActionId.OpenProject, "/w/landing", "make the title bigger")
+}
+
+test "apri bakery e poi cambia il colore del bottone" {
+    check_do_follow("apri bakery e poi cambia il colore del bottone", ActionId.OpenProject, "/w/bakery", "cambia il colore del bottone")
+}
+
+test "bakery" {
+    check_do_arg("bakery", ActionId.OpenProject, "/w/bakery")
+}
+
+test "voglio fare un'app per prenotare i tavoli" {
+    check_do_arg("voglio fare un'app per prenotare i tavoli", ActionId.NewProduct, "voglio fare un'app per prenotare i tavoli")
+}
+
+test "I want to build a landing for my bakery shop" {
+    check_do_arg("I want to build a landing for my bakery shop", ActionId.NewProduct, "I want to build a landing for my bakery shop")
+}
+
+test "new product: a habit tracker" {
+    check_do_arg("new product: a habit tracker", ActionId.NewProduct, "new product: a habit tracker")
+}
+
+test "creami una nuova app di ricette" {
+    check_do_arg("creami una nuova app di ricette", ActionId.NewProduct, "creami una nuova app di ricette")
+}
+
+test "make a dashboard for my sales" {
+    check_do_arg("make a dashboard for my sales", ActionId.NewProduct, "make a dashboard for my sales")
+}
+
+test "https://www.figma.com/design/abc123/My-file" {
+    check_do_arg("https://www.figma.com/design/abc123/My-file", ActionId.BringFigma, "https://www.figma.com/design/abc123/My-file")
+}
+
+test "bring in this https://design.penpot.app/#/workspace?file-id=1" {
+    check_do_arg("bring in this https://design.penpot.app/#/workspace?file-id=1", ActionId.BringPenpot, "https://design.penpot.app/#/workspace?file-id=1")
+}
+
+test "porta un design da figma" {
+    check_do_arg("porta un design da figma", ActionId.BringFigma, "")
+}
+
+test "import from penpot" {
+    check_do_arg("import from penpot", ActionId.BringPenpot, "")
+}
+
+test "https://github.com/acme/shop" {
+    check_do_arg("https://github.com/acme/shop", ActionId.CloneGithub, "https://github.com/acme/shop")
+}
+
+test "git@github.com:acme/shop.git" {
+    check_do_arg("git@github.com:acme/shop.git", ActionId.CloneGithub, "git@github.com:acme/shop.git")
+}
+
+test "/Users/me/Sites/portfolio" {
+    check_do_arg("/Users/me/Sites/portfolio", ActionId.OpenFolder, "/Users/me/Sites/portfolio")
+}
+
+test "~/Documents/clients/rossi" {
+    check_do_arg("~/Documents/clients/rossi", ActionId.OpenFolder, "~/Documents/clients/rossi")
+}
+
+test "apri una cartella" {
+    check_do_arg("apri una cartella", ActionId.OpenFolder, "")
+}
+
+test "open a folder" {
+    check_do_arg("open a folder", ActionId.OpenFolder, "")
+}
+
+test "impostazioni" {
+    check_do("impostazioni", ActionId.OpenSettings)
+}
+
+test "open settings" {
+    check_do("open settings", ActionId.OpenSettings)
+}
+
+test "accedi" {
+    check_do("accedi", ActionId.SignIn)
+}
+
+test "sign in" {
+    check_do("sign in", ActionId.SignIn)
+}
+
+test "aggiorna feega" {
+    check_do("aggiorna feega", ActionId.Update)
+}
+
+test "shows rows when two projects fit" {
+    let candidates = projects()
+    candidates.push(Candidate { key: "/w/leads-old", name: "leads-old", place: .Recent })
+    let outcome = match_intent("apri leads", candidates)
+    if outcome is .Pick { steps } {
+        let found_old = false
+        let found_leads = false
+        for step in steps {
+            if step.arg == "/w/anomalia-leads" { found_leads = true }
+            if step.arg == "/w/leads-old" { found_old = true }
+        }
+        assert found_old
+        assert found_leads
+    } else {
+        assert false
+    }
+}
+
+test "hands what it does not understand to the agent" {
+    assert match_intent("what is the weather like in a spreadsheet of unicorns", projects()) is .None
+    assert match_intent("   ", projects()) is .None
+}

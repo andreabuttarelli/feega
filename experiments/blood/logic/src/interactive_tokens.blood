@@ -1,0 +1,79 @@
+namespace interactive_tokens
+
+pub trait TokenSource {
+    fn read(s: Self, name: str) -> str
+}
+
+priv fn token_names() -> Vec<str> {
+    ["bg", "raised", "text", "muted", "accent", "blue", "line", "radius", "size"]
+}
+
+priv fn sources_of(name: str) -> Vec<str> {
+    if name == "bg" { return ["--sh-card", "--ui-panel"] }
+    if name == "raised" { return ["--sh-raised", "--ui-input"] }
+    if name == "text" { return ["--ui-text", "--vscode-foreground"] }
+    if name == "muted" { return ["--ui-text-2"] }
+    if name == "accent" { return ["--sh-warm", "--phone-pick"] }
+    if name == "blue" { return ["--phone-feega"] }
+    if name == "line" { return ["--ui-divider", "--ui-field-border"] }
+    if name == "radius" { return ["--ui-radius-md"] }
+    if name == "size" { return ["--ui-text-md"] }
+    []
+}
+
+priv fn fallback_of(name: str) -> str {
+    if name == "bg" { return "#1c1c1c" }
+    if name == "raised" { return "#2a2a2a" }
+    if name == "text" { return "#e8e8e8" }
+    if name == "muted" { return "#a0a0a0" }
+    if name == "accent" { return "#ff5100" }
+    if name == "blue" { return "#2a5cff" }
+    if name == "line" { return "#3a3a3a" }
+    if name == "radius" { return "8px" }
+    if name == "size" { return "13px" }
+    ""
+}
+
+pub fn interactive_tokens<S: TokenSource>(read: S) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for name in token_names() {
+        let chosen = fallback_of(name)
+        let found = false
+        for source in sources_of(name) {
+            let value = std.text.trim(read.read(source))
+            if !found && value != "" {
+                chosen = value
+                found = true
+            }
+        }
+        out.insert(name.clone(), chosen)
+    }
+    out
+}
+
+struct MapSource {
+    values: Map<str, str>
+}
+
+impl TokenSource for MapSource {
+    fn read(s: MapSource, name: str) -> str {
+        s.values.lookup_str(name) ?? ""
+    }
+}
+
+test "takes the shell tokens first and the editor ones after" {
+    let values: Map<str, str> = Map.new()
+    values.insert("--sh-card", " #101010 ")
+    values.insert("--ui-panel", "#fff")
+    values.insert("--ui-text", "#eee")
+    let tokens = interactive_tokens(MapSource { values: values })
+    assert (tokens.lookup_str("bg") ?? "") == "#101010"
+    assert (tokens.lookup_str("text") ?? "") == "#eee"
+}
+
+test "has orange and electric blue even when the page defines nothing" {
+    let values: Map<str, str> = Map.new()
+    let tokens = interactive_tokens(MapSource { values: values })
+    assert (tokens.lookup_str("accent") ?? "") == "#ff5100"
+    assert (tokens.lookup_str("blue") ?? "") == "#2a5cff"
+}

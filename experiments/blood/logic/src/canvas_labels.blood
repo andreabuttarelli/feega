@@ -1,0 +1,70 @@
+namespace canvas_labels
+
+const LABEL_STEP_RATIO: f64 = 1.2
+pub const LABEL_PX: f64 = 12.0
+pub const LABEL_MAX: f64 = 80.0
+pub const LABEL_PAD_PX: f64 = 6.0
+pub const LABEL_PAD_MAX: f64 = 20.0
+pub const ROUTE_LABEL_RATIO: f64 = 1.15
+pub const LABEL_LINE: f64 = 1.25
+
+pub struct LabelMetrics {
+    pub font: f64
+    pub pad: f64
+    pub route_bottom: f64
+    pub size_top: f64
+}
+
+pub fn label_metrics(scale: f64, row_head: f64) -> LabelMetrics {
+    let font = std.f64.min(LABEL_PX / scale, LABEL_MAX)
+    let pad = std.f64.min(LABEL_PAD_PX / scale, LABEL_PAD_MAX)
+    LabelMetrics {
+        font: font
+        pad: pad
+        route_bottom: font * ROUTE_LABEL_RATIO * LABEL_LINE
+        size_top: row_head - pad - font * LABEL_LINE
+    }
+}
+
+const TAG_TEXT_PX: f64 = 11.0
+const TAG_MIN_PX: f64 = 10.0
+const TAG_HIGH_ZOOM_RATIO: f64 = 0.85
+const TAG_EASE_FROM: f64 = 0.5
+const TAG_EASE_TO: f64 = 1.5
+
+pub fn tag_scale(zoom: f64) -> f64 {
+    let floor = std.f64.max(TAG_HIGH_ZOOM_RATIO, TAG_MIN_PX / TAG_TEXT_PX)
+    let t = std.f64.min(std.f64.max((zoom - TAG_EASE_FROM) / (TAG_EASE_TO - TAG_EASE_FROM), 0.0), 1.0)
+    let eased = t * t * (3.0 - 2.0 * t)
+    (1.0 - (1.0 - floor) * eased) / zoom
+}
+
+@derive(Copy, Eq)
+pub enum Zooming {
+    Moving
+    Settled
+}
+
+pub struct SteppedZoom {
+    shown: f64
+}
+
+pub fn stepped_zoom(from: f64) -> SteppedZoom {
+    SteppedZoom { shown: from }
+}
+
+pub fn SteppedZoom.step(mut s: SteppedZoom, zoom: f64, state: Zooming) -> f64 {
+    if state == Zooming.Settled || std.f64.max(zoom / s.shown, s.shown / zoom) > LABEL_STEP_RATIO {
+        s.shown = zoom
+    }
+    s.shown
+}
+
+test "keeps the label size through small zoom steps and is exact once the canvas rests" {
+    let shown = stepped_zoom(1.0)
+    assert shown.step(1.05, .Moving) == 1.0
+    assert shown.step(1.15, .Moving) == 1.0
+    assert shown.step(1.25, .Moving) == 1.25
+    assert shown.step(1.3, .Moving) == 1.25
+    assert shown.step(1.3, .Settled) == 1.3
+}

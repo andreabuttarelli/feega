@@ -1,0 +1,122 @@
+namespace phone_gate
+
+@derive(Copy, Eq)
+pub enum Where {
+    Cloud
+    Computer
+}
+
+@derive(Copy, Eq)
+pub enum GateAction {
+    Edit
+    Credits
+}
+
+@derive(Eq)
+pub struct Button {
+    pub label: str
+    pub action: GateAction
+}
+
+@derive(Eq)
+pub struct Gate {
+    pub title: str
+    pub line: str
+    pub button: Button
+}
+
+pub struct Facts {
+    pub where: Where
+    pub no_agent: bool
+    pub out_of_credits: bool
+}
+
+priv fn credits_gate() -> Gate {
+    Gate {
+        title: "You used this month's credits"
+        line: "Add credits to keep going. Your message is kept."
+        button: Button { label: "add credits", action: .Credits }
+    }
+}
+
+priv fn cloud_gate() -> Gate {
+    Gate {
+        title: "Feego can't answer here yet"
+        line: "Meanwhile you can edit by touch."
+        button: Button { label: "edit by touch", action: .Edit }
+    }
+}
+
+pub fn phone_gate(facts: Facts) -> Option<Gate> {
+    if facts.no_agent && facts.where == Where.Computer {
+        return .None
+    }
+    if facts.out_of_credits {
+        return .Some(credits_gate())
+    }
+    if facts.no_agent {
+        return .Some(cloud_gate())
+    }
+    .None
+}
+
+priv fn matches_forbidden(text: str) -> bool {
+    let lower = std.text.lower(text)
+    let forbidden = ["coding agent", "machine", "login", "checkout", "+page"]
+    for needle in forbidden {
+        if lower.contains(needle) {
+            return true
+        }
+    }
+    false
+}
+
+test "has nothing to say when Feego can answer" {
+    assert phone_gate(Facts { where: .Computer, no_agent: false, out_of_credits: false }).is_none()
+}
+
+test "leaves a computer with no agent to the list of providers" {
+    assert phone_gate(Facts { where: .Computer, no_agent: true, out_of_credits: false }).is_none()
+    assert phone_gate(Facts { where: .Computer, no_agent: true, out_of_credits: true }).is_none()
+}
+
+test "says the cloud cannot answer yet and points to editing by touch" {
+    let expected: Option<Gate> = .Some(Gate {
+        title: "Feego can't answer here yet"
+        line: "Meanwhile you can edit by touch."
+        button: Button { label: "edit by touch", action: .Edit }
+    })
+    assert phone_gate(Facts { where: .Cloud, no_agent: true, out_of_credits: false }) == expected
+}
+
+test "says the credits are used" {
+    let expected: Option<Gate> = .Some(Gate {
+        title: "You used this month's credits"
+        line: "Add credits to keep going. Your message is kept."
+        button: Button { label: "add credits", action: .Credits }
+    })
+    assert phone_gate(Facts { where: .Cloud, no_agent: false, out_of_credits: true }) == expected
+}
+
+test "puts the credits before a missing agent" {
+    let gate = phone_gate(Facts { where: .Cloud, no_agent: true, out_of_credits: true })
+    assert gate.is_some()
+    if gate is .Some(g) {
+        assert g.button.action == GateAction.Credits
+    }
+}
+
+test "never uses the old words" {
+    let cases = [
+        Facts { where: .Cloud, no_agent: true, out_of_credits: false },
+        Facts { where: .Cloud, no_agent: false, out_of_credits: true }
+    ]
+    for facts in cases {
+        let gate = phone_gate(facts)
+        assert gate.is_some()
+        if gate is .Some(g) {
+            let text = "${g.title} ${g.line} ${g.button.label}"
+            assert !matches_forbidden(text)
+        }
+    }
+}

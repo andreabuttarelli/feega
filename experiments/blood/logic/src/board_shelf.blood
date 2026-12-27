@@ -1,0 +1,123 @@
+namespace board_shelf
+
+pub const SHELF_MARK: str = "feega-board-items"
+
+@derive(Copy, Eq)
+pub enum ItemKind {
+    Text
+    Image
+    Link
+    Doc
+    Frame
+    View
+    Component
+}
+
+pub struct Item {
+    pub id: str
+    pub kind: ItemKind
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub author: Option<str>
+    pub source: str
+    pub content: str
+}
+
+pub struct Shelved {
+    pub kind: ItemKind
+    pub content: str
+    pub author: Option<str>
+    pub w: f64
+    pub h: f64
+    pub ext: str
+    pub dx: f64
+    pub dy: f64
+}
+
+pub struct Point {
+    pub x: f64
+    pub y: f64
+}
+
+priv fn extension(source: str) -> str {
+    let at: Option<u64> = .None
+    let i = 0
+    while i < source.len() {
+        if source.byte(i) == '.' {
+            at = .Some(i)
+        }
+        i += 1
+    }
+    if at is .Some(pos) {
+        return source[pos + 1..].clone()
+    }
+    source.clone()
+}
+
+pub fn shelved(items: Vec<Item>) -> Vec<Shelved> {
+    let left = std.f64.INFINITY
+    let top = std.f64.INFINITY
+    for one in items {
+        left = std.f64.min(left, one.x)
+        top = std.f64.min(top, one.y)
+    }
+    let out: Vec<Shelved> = []
+    for one in items {
+        out.push(Shelved {
+            kind: one.kind
+            content: one.content.clone()
+            author: one.author.clone()
+            w: one.w
+            h: one.h
+            ext: extension(one.source)
+            dx: one.x - left
+            dy: one.y - top
+        })
+    }
+    out
+}
+
+pub fn centre_of(one: Shelved, origin: Point) -> Point {
+    Point { x: origin.x + one.dx + one.w / 2.0, y: origin.y + one.dy + one.h / 2.0 }
+}
+
+priv fn item(id: str, x: f64, y: f64) -> Item {
+    Item {
+        id: id.clone()
+        kind: .Text
+        x: x
+        y: y
+        w: 100.0
+        h: 40.0
+        author: .None
+        source: "${id}.txt"
+        content: id.clone()
+    }
+}
+
+test "keeps how the items sit against each other" {
+    let shelf = board_shelf.shelved([item("a", 500.0, 300.0), item("b", 700.0, 360.0)])
+    let a = shelf[0]
+    let b = shelf[1]
+    assert a.dx == 0.0
+    assert a.dy == 0.0
+    assert b.dx == 200.0
+    assert b.dy == 60.0
+}
+
+test "lands the group where the paste points, centre by centre" {
+    let shelf = board_shelf.shelved([item("a", 500.0, 300.0), item("b", 700.0, 360.0)])
+    let b = shelf[1]
+    let centre = board_shelf.centre_of(b, board_shelf.Point { x: 1000.0, y: 1000.0 })
+    assert centre.x == 1250.0
+    assert centre.y == 1080.0
+}
+
+test "keeps the file extension and the content" {
+    let shelf = board_shelf.shelved([item("a", 0.0, 0.0)])
+    assert shelf[0].ext == "txt"
+    assert shelf[0].content == "a"
+    assert shelf[0].kind == board_shelf.ItemKind.Text
+}
