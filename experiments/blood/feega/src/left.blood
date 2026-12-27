@@ -316,7 +316,7 @@ pub fn left_chat(s: State, mut v: ui.View<Msg>) {
                 left_icon(mut v, "i", .PanelRight, ICON_S, TEXT_2)
             }
         }
-        if s.mode == LAYERS { layers(s, mut v) } else if s.mode == EDIT && s.pick is .Some(p) { element(s, p, mut v) } else { left_thread(s, mut v) }
+        if s.mode == EDIT && s.pick is .Some(p) { element(s, p, mut v) } else { left_thread(s, mut v) }
         left_composer(s, mut v)
     }
 }

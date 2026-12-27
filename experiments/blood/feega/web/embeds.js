@@ -1,5 +1,6 @@
 // Page host: puts one live page in each device and carries text between the pages and the Blood app.
 const W = { 0: 1440, 1: 393, 2: 820, 3: 1920 }
+const PANEL_FIRST = 200, PANEL_LAST = 299
 const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
@@ -71,11 +72,41 @@ function handle(what) {
   pick(slot, me); if (b === 'text') layers()
 }
 let stage = { l: 0, t: 0, w: innerWidth, h: innerHeight }
+let panels = []
 function pump() { pending = false; const t = ask(), i = t.indexOf('|'); live = t.slice(0, i) === 'true'; box.classList.toggle('live', live); const j = t.indexOf('|', i + 1); if (j > 0) { const seq = t.slice(i + 1, j); if (seq !== last) { last = seq; handle(t.slice(j + 1)) } } }
+function panelHoles(l, t, w, h) {
+  const pts = [`0px 0px`, `${w}px 0px`, `${w}px ${h}px`, `0px ${h}px`]
+  let cut = false
+  for (const [px, py, pw, ph] of panels) {
+    const x0 = Math.max(px, l), y0 = Math.max(py, t), x1 = Math.min(px + pw, l + w), y1 = Math.min(py + ph, t + h)
+    if (x1 - x0 < 0.5 || y1 - y0 < 0.5) continue
+    const a = x0 - l, b = y0 - t, c = x1 - l, d = y1 - t
+    pts.push(`${a}px ${b}px`, `${c}px ${b}px`, `${c}px ${d}px`, `${a}px ${d}px`)
+    cut = true
+  }
+  return cut ? `polygon(evenodd, ${pts.join(', ')})` : ''
+}
 globalThis.placeSurfaces = list => {
   const seen = new Set()
+  panels = []
+  for (const s of list) {
+    if (s.slotId < PANEL_FIRST || s.slotId > PANEL_LAST || !s.visible) continue
+    const [x, y, w, h] = s.rect
+    if (w > 0 && h > 0) panels.push([x, y, w, h])
+  }
+  for (let i = 0; i < panels.length; i++) {
+    for (let j = i + 1; j < panels.length; j++) {
+      const [ax, ay, aw, ah] = panels[i], [bx, by, bw, bh] = panels[j]
+      if (ax >= bx + bw || bx >= ax + aw || ay >= by + bh || by >= ay + ah) continue
+      const x = Math.min(ax, bx), y = Math.min(ay, by)
+      panels[i] = [x, y, Math.max(ax + aw, bx + bw) - x, Math.max(ay + ah, by + bh) - y]
+      panels.splice(j, 1)
+      j = i
+    }
+  }
   for (const s of list) {
     if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; stage = { l, t, w, h }; dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) ${x - l - z / 2}px ${y - t - z / 2}px/${z}px ${z}px;border-radius:24px`; continue }
+    if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
       const w = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
@@ -90,6 +121,8 @@ globalThis.placeSurfaces = list => {
     const show = s.visible && r > l && b > t; e.w.style.visibility = show ? '' : 'hidden'; if (!show) continue
     // Moving with transforms keeps the page's own layout and raster.
     e.w.style.width = r - l + 'px'; e.w.style.height = b - t + 'px'; e.w.style.transform = `translate(${l}px,${t}px)`
+    const cut = panelHoles(l, t, r - l, b - t)
+    if (e.cut !== cut) { e.cut = cut; e.w.style.clipPath = cut }
     if (e.h !== ph / z) { e.f.style.width = W[s.slotId] + 'px'; e.f.style.height = ph / z + 'px'; e.h = ph / z }
     e.f.style.transform = `translate(${x - l}px,${y - t}px) scale(${z})`
   }
@@ -108,7 +141,8 @@ function overDock(x, y) {
   }
   return l < r && x >= l - 6 && x <= r + 6 && y >= t - 6 && y <= b + 6
 }
-const zoomable = (x, y) => x >= stage.l && x <= stage.l + stage.w && y >= stage.t && y <= stage.t + stage.h && !overDock(x, y)
+const overPanel = (x, y) => panels.some(([l, t, w, h]) => x >= l && x <= l + w && y >= t && y <= t + h)
+const zoomable = (x, y) => x >= stage.l && x <= stage.l + stage.w && y >= stage.t && y <= stage.t + stage.h && !overDock(x, y) && !overPanel(x, y)
 const wheelFactor = e => Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY * 0.01)))
 function zoomAt(by, x, y) { if (zoomable(x, y)) { say(['zoom', by, x, y].join('\t')) } }
 function panBy(dx, dy) { if (dx || dy) { say(['pan', dx, dy].join('\t')) } }

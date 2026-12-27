@@ -1,5 +1,17 @@
 namespace app
 
+pub const PANEL_SLOT: u32 = 200u32
+
+pub fn panel_box(mut v: ui.View<Msg>, key: str, slot: u32, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v =>
+            v.surface("hole", PANEL_SLOT + slot, .Fill, .Fill)
+            body(mut v)
+        }
+    }
+}
+
 pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     if s.mode == EDIT { inspector_pane(s, mut v) }
     if s.mode == LAYERS { tree_pane(s, mut v) }

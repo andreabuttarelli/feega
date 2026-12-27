@@ -198,8 +198,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     }
 }
 
-fn State.sheet(s: State) -> bool { s.mode == EDIT && s.pick is .Some(_) || s.mode == LAYERS }
-fn State.width(s: State) -> f32 { if !s.chat { 0.0 } else if s.mode == EDIT || s.mode == LAYERS { 320.0 } else { 360.0 } }
+fn State.sheet(s: State) -> bool { s.mode == EDIT && s.pick is .Some(_) }
+fn State.width(s: State) -> f32 { if !s.chat { 0.0 } else if s.mode == EDIT { 320.0 } else { 360.0 } }
 
 fn ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
 fn icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) { app.icons.draw(mut v, key, i, size, ink(c)) }
