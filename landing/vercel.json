@@ -74,6 +74,7 @@
     }
   },
   "redirects": [
+    { "source": "/download/mobile/apple", "destination": "https://testflight.apple.com/join/hqBymQHA", "statusCode": 302 },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "feega.app" }],

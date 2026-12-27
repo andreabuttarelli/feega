@@ -108,3 +108,5 @@ export const SOCIAL_LINKS = [
   { href: 'https://x.com/andreabttrll', label: 'X', icon: X_ICON },
   { href: 'https://www.instagram.com/andrea_buttarelli', label: 'Instagram', icon: INSTAGRAM_ICON }
 ] as const;
+
+export const IPHONE_URL = 'https://testflight.apple.com/join/hqBymQHA';
