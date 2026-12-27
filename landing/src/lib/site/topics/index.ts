@@ -1,5 +1,12 @@
 import { ALTERNATIVES, ALTERNATIVES_INDEX, ALTERNATIVES_PATH, alternativePath } from '../alternatives';
+import { AGENCIES_PATH } from '../agencies';
+import { AGENTS_PATH } from '../agents';
+import { CONNECTORS_PATH } from '../connectors';
+import { HEADLESS_PATH } from '../headless';
 import { DOWNLOAD_PATH } from '../links';
+import { MCP_PATH } from '../mcp';
+import { USER_TEST_PATH } from '../tools';
+import { VISUAL_EDITOR_PATH } from '../visual-editor';
 import { topicPath, type Hub } from './topic';
 import { TEMPLATE_TITLES } from '../templates';
 import { REACT } from './for/react';
@@ -64,7 +71,16 @@ export const FEATURES_HUB: Hub = {
     'The shared components page is about the moment before an edit. Select a component and a label says how many places and files use it, so you know what a change will touch. If only one usage should change, Detach copies the component and points that usage at the copy.',
     'Each page names its limits and what it costs, with a date on every price. Where another tool is the better fit, the alternatives section says so.'
   ],
-  topics: { 'git-based-cms': CMS, 'live-share': LIVE_SHARE, 'realtime-collaboration': COLLABORATION, 'shared-components': SHARED_COMPONENTS }
+  topics: { 'git-based-cms': CMS, 'live-share': LIVE_SHARE, 'realtime-collaboration': COLLABORATION, 'shared-components': SHARED_COMPONENTS },
+  more: [
+    { href: VISUAL_EDITOR_PATH, label: 'visual editor' },
+    { href: AGENTS_PATH, label: 'agents' },
+    { href: CONNECTORS_PATH, label: 'connectors' },
+    { href: MCP_PATH, label: 'mcp' },
+    { href: AGENCIES_PATH, label: 'agencies' },
+    { href: HEADLESS_PATH, label: 'headless commerce' },
+    { href: USER_TEST_PATH, label: 'ai user test' }
+  ]
 };
 
 export const BEST_HUB: Hub = {

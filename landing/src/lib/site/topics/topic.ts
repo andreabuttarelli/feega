@@ -36,6 +36,7 @@ export type Hub = {
   readonly intro: string;
   readonly body: readonly string[];
   readonly topics: Readonly<Record<string, Topic>>;
+  readonly more?: readonly { readonly href: string; readonly label: string }[];
 };
 
 export const IMAGE_WIDTH = 1200;
