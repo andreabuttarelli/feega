@@ -198,6 +198,7 @@
   import { ProblemAction as StartAction, type StartProblem } from '../host/start-problem';
   import { Piece, SHELL, Zone } from './shell-plan';
   import { firstStoreOf, takeFirst } from './first-chat.svelte';
+  import { keepDraft } from './home/keep-draft';
   import { keepWork, workFlushed } from './home/keep-work';
   import { stageKey, stageLive, stageSize } from './home/stage-picture';
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
@@ -2247,6 +2248,13 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     void [workTabsText, workTab, closedTabs.length, splitTab, wide, chatWidth, leadStore.chat, leadStore.typed, shownLocale, shownRoute, flowsView];
     untrack(workKept.changed);
+  });
+
+  const draftKept = hasHome ? null : keepDraft({ store: () => leadStore, send: (text) => toHost({ kind: ToHost.DraftSave, text }) });
+
+  $effect(() => {
+    void [leadStore.typed, leadStore.draft];
+    untrack(() => draftKept?.changed());
   });
 
   function toggleWide() {
@@ -4594,6 +4602,7 @@ import { canvasSurface } from './canvas-surface';
 
   const handlers: { [K in Exclude<ToView, HeardElsewhere>]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.WorkSaved]: workFlushed,
+    [ToView.Draft]: (m) => draftKept?.heard(m.text),
     [ToView.App]: (m) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(m.project), (route = pageBack() ?? m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
@@ -7531,7 +7540,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 
-<svelte:window bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={(e) => (noteLoader(e), heardCanvasTree(e))} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={(e) => (railShortcut(e), onKey(e))} onpaste={pasted} onfocusout={fieldBlurred} />
+<svelte:window onpagehide={() => draftKept?.flush()} bind:innerWidth={windowW} bind:innerHeight={windowH} onpopstate={() => backGesture.popped() && sheetsClose()} onmessage={(e) => (noteLoader(e), heardCanvasTree(e))} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={(e) => (railShortcut(e), onKey(e))} onpaste={pasted} onfocusout={fieldBlurred} />
 <StillThere />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}

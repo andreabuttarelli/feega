@@ -124,6 +124,8 @@ Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoo
 
 `host/build.sh` compiles the editor process with Bun into one file inside the app. Where the editor used to start `node`, `npm` or `npx`, it now finds a stand-in in `host/bin`, which comes last on the path: a Node installed on the computer is used first. npm is not in the app. It is downloaded once, and checked, the first time something needs it on a computer without npm.
 
+The stand-in is Bun, and Bun answers `import 'undici'` with its own copy: a site whose server code needs undici 7 or later (`@vercel/sandbox`, for one) stops with "Export named 'Dispatcher1Wrapper' not found". It needs a real Node.
+
 Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. Windows has its own stand-ins: `host/node.rs` and `host/npm-windows.cjs`.
 
 ## Start time

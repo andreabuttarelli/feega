@@ -20,7 +20,7 @@ import { appErrorReport, isServerError } from './app-error';
 import { elapsedOf, failureReport, installingLine, managerOfArgv, missingReport, skippedReport } from './install-report';
 import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
 import { Failure, FailureAction, INSTALL_FAILURES, failureOf, localUrlOf, type Failed } from './dev-output';
-import { killTree } from './process-tree';
+import { endWithEngine, killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
 import { firstReply } from './first-reply';
@@ -221,6 +221,7 @@ function installOnce(dir: string, argv: string[], hooks: StartHooks, why: string
   }
   const [bin, ...args] = run.argv;
   const child = spawn(bin, args, { cwd: dir, env: { ...env, ...run.env }, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
+  endWithEngine(child);
   const seen = watchOutput(child, INSTALL_FAILURES);
   let last = '';
   let output = '';
@@ -314,6 +315,7 @@ async function generatePrisma(appRoot: string, workspace: string, exec: string[]
   const child = spawn(bin, args, { cwd: appRoot, env: { ...env, ...run.env }, shell: process.platform === 'win32', detached: GROUPED });
   child.stdout?.on('data', (d) => hooks.log(String(d)));
   child.stderr?.on('data', (d) => hooks.log(String(d), LogStream.Err));
+  endWithEngine(child);
   const cancel = () => stopGroup(child);
   hooks.signal.addEventListener('abort', cancel, { once: true });
   await new Promise<void>((done) => {
@@ -455,6 +457,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   const pid = child.pid;
   if (pid) {
     spawnedPids.add(pid);
+    endWithEngine(child);
     child.once('exit', () => spawnedPids.delete(pid));
     hooks.spawned(pid);
   }

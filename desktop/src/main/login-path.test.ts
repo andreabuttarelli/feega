@@ -6,6 +6,16 @@ describe('login path', () => {
     expect(pathFromShellOutput('Last login: x\nwelcome\n/usr/local/bin:/usr/bin\n')).toBe('/usr/local/bin:/usr/bin');
   });
 
+  it('keeps a PATH with a space in a folder name', () => {
+    const path = '/Applications/Visual Studio Code.app/Contents/Resources/app/bin:/opt/mise/node/bin:/usr/bin';
+
+    expect(pathFromShellOutput(`welcome\n${path}\n`)).toBe(path);
+  });
+
+  it('takes no greeting that names a folder for a PATH', () => {
+    expect(pathFromShellOutput('see /etc/motd: hello\n')).toBeNull();
+  });
+
   it('ignores output that is not a path list', () => {
     expect(pathFromShellOutput('oh no\n')).toBeNull();
     expect(pathFromShellOutput('')).toBeNull();
@@ -16,7 +26,7 @@ describe('login path', () => {
     const env = { SHELL: '/bin/zsh', PATH: '/usr/bin' } as NodeJS.ProcessEnv;
     await readLoginPath({ platform: 'darwin', env, run: async (shell, args) => (asked.push([shell, ...args]), '/opt/homebrew/bin:/usr/bin\n'), exists: () => false });
 
-    expect(asked).toEqual([['/bin/zsh', '-ilc', 'echo $PATH']]);
+    expect(asked).toEqual([['/bin/zsh', '-ilc', 'printenv PATH']]);
     expect(env.PATH).toBe('/opt/homebrew/bin:/usr/bin');
   });
 
