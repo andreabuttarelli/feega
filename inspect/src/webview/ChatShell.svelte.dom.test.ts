@@ -3,14 +3,14 @@ import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import ChatShell from './ChatShell.svelte';
 import { ColumnWidth } from './chat-layout';
-import { ChatSide, oneView } from './pane-layout';
+import { ChatSide, freshLayout, loneView } from './pane-layout';
 import { SHELL } from './shell-plan';
 
 const empty = createRawSnippet(() => ({ render: () => '<i></i>' }));
 let shown: ReturnType<typeof mount>;
 
 function shell(widthKey: string | null, resumed: number | null = null) {
-  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, thumbing: false, side: ChatSide.Left, onside: () => {}, room: { w: 0, h: 0 }, views: { layout: oneView(ChatSide.Left, ['home'], 'home'), lead: 'home', narrow: false, holds: () => true, strip: empty, body: empty, onlayout: () => {}, onfocus: () => {}, onplace: () => {}, canplace: () => false }, pill: empty, over: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
+  const props = $state({ plan: SHELL, pieces: {}, width: ColumnWidth.Wanted, dragged: null as number | null, resumed, widthKey, panel: false, panelPx: 320, page: empty, pageHidden: false, thumbing: false, side: ChatSide.Left, onside: () => {}, room: { w: 0, h: 0 }, views: { layout: freshLayout('home'), views: loneView('home'), keeps: [], headed: false, lead: 'home', holds: () => true, strip: empty, head: empty, body: empty, onlayout: () => {}, onfocus: () => {}, onplace: () => {}, canplace: () => false }, pill: empty, over: empty, dialogs: empty, floating: false, floatKey: 'f', onback: () => {} });
   shown = mount(ChatShell, { target: document.body, props });
   flushSync();
 

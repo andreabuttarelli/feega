@@ -11,7 +11,7 @@ import { light } from './flow-light.svelte';
 import { fromHost, toHost } from './host';
 import { showStrip } from './layers-strip.svelte';
 import { viewKey } from './own-views';
-import { ChatSide, Drop, fits, folded, hasRoom, isSplit, narrowed, paneOf, placed, sideSpot, sizedTo, withChat, type Layout, type Room, type Spot } from './pane-layout';
+import { ChatSide, Drop, fits, groupOf, hasRoom, joined, openGroup, openViews, scattered, separated, sizedTo, tabsOf, withChat, type Layout, type Room, type Spot } from './pane-layout';
 import { playNav } from './play-nav.svelte';
 import type { Entry, Tab } from './tab-bar';
 import { changeBar, topBar } from './top-bar.svelte';
@@ -139,8 +139,9 @@ function layoutSeen({ layout, room, live }: ViewDriver): SeenLayout {
 
   return {
     chat: now.chat,
-    columns: now.columns.map((column) => ({ share: percent(column.size), views: column.panes.map((pane) => ({ tabs: pane.tabs, shown: pane.shown, share: percent(pane.size), live: live(pane.shown) })) })),
-    oneAtATime: isSplit(now) && !fits(now, room())
+    open: openGroup(now)?.id ?? now.shown,
+    groups: now.groups.map(({ id, columns }) => ({ id, columns: columns.map((column) => ({ share: percent(column.size), views: column.panes.map((pane) => ({ tab: pane.tab, share: percent(pane.size), live: live(pane.tab) })) })) })),
+    oneAtATime: !fits(openViews(now), room())
   };
 }
 
@@ -227,15 +228,29 @@ function moveChat({ action, value }: ShowStep, driver: ViewDriver): StepResult {
   return done(action);
 }
 
-function foldViews({ action, target }: ShowStep, driver: ViewDriver): StepResult {
+const known = (driver: ViewDriver, tab: string): boolean => driver.tabs().some((one) => one.id === tab);
+
+function separateViews({ action, target }: ShowStep, driver: ViewDriver): StepResult {
   const now = driver.layout();
-  if (!isSplit(now)) {
-    return no(action, 'there is only one view');
+  const group = now.groups.find((one) => one.id === target) ?? (target ? null : openGroup(now));
+  if (group) {
+    driver.arrange(scattered(now, group.id));
+    return done(action);
   }
-  if (target && !paneOf(now, target)) {
-    return no(action, `no tab ${target}: give a tab id from now`);
+  if (!target || !groupOf(now, target)) {
+    return no(action, target ? `${target} is not in a group: give a tab or group id from now` : 'the open tab is not a group');
   }
-  driver.arrange(target ? folded(now, target) : narrowed(now, driver.tabs().map((tab) => tab.id), driver.active()));
+  driver.arrange(separated(now, target));
+
+  return done(action);
+}
+
+function bringForward({ action, target }: ShowStep, driver: ViewDriver): StepResult {
+  const tab = driver.layout().groups.find((one) => one.id === target)?.focus ?? target;
+  if (!tab || !known(driver, tab)) {
+    return no(action, 'give the kind to open, or the id of an open tab or group in target');
+  }
+  driver.activate(tab);
 
   return done(action);
 }
@@ -244,29 +259,29 @@ async function placeView(step: ShowStep, driver: ViewDriver): Promise<StepResult
   const { action, kind, target, where = Drop.Right, share } = step;
   const now = driver.layout();
   const beside = step.beside ?? driver.active();
-  if (!paneOf(now, beside)) {
+  if (!known(driver, beside)) {
     return no(action, `no tab ${beside}: give a tab id from now in beside`);
   }
-  if (!kind && (!target || !paneOf(now, target))) {
-    return no(action, 'give the id of an open tab in target, or a kind to open');
+  if (!kind && (!target || !known(driver, target) || target === beside)) {
+    return no(action, 'give the id of another open tab in target, or a kind to open');
   }
   const spot: Spot = { beside, drop: where };
   if (!hasRoom(now, spot, driver.room(), kind ? undefined : target)) {
     return no(action, 'the window has no room for one more view there');
   }
   const id = kind ? await openStep(step, spot) : target!;
-  if (!kind) {
-    const next = placed(now, target!, paneOf(now, beside)!.id, where);
-    if (next === now) {
-      return no(action, 'it is already there, or it is the only tab of that view');
-    }
-    driver.arrange(next);
-  }
+  kind || driver.arrange(joined(now, target!, beside, where));
   share && id && driver.arrange(sizedTo(driver.layout(), id, share / 100));
-  const waiting = driver.layout().columns.some((column) => column.panes.some((pane) => !driver.live(pane.shown)));
+  const waiting = tabsOf(openViews(driver.layout())).some((tab) => !driver.live(tab));
 
   return done(action, waiting ? LONE_CANVAS : undefined);
 }
+
+const sideSpot = ({ layout, room }: ViewDriver, tab: string): Spot => {
+  const right = { beside: tab, drop: Drop.Right };
+
+  return hasRoom(layout(), right, room()) ? right : { beside: tab, drop: Drop.Below };
+};
 
 const PANELS: Record<string, (on: boolean) => void> = { layers: showStrip };
 
@@ -276,7 +291,7 @@ async function run(step: ShowStep): Promise<StepResult> {
     return no(action, 'the editor is not ready');
   }
   const opens = step.kind ? KIND_TAB[step.kind] : null;
-  const missing = action === ShowAction.Open || action === ShowAction.Focus || action === ShowAction.Side || (action === ShowAction.Place && step.kind !== undefined);
+  const missing = action === ShowAction.Open || action === ShowAction.Side || (action === ShowAction.Focus && step.kind !== undefined) || (action === ShowAction.Place && step.kind !== undefined);
   if (missing && step.kind === ShowKind.Compare) {
     return driver.compare && (await driver.compare()) ? done(action) : no(action, 'there is nothing to compare: the page has no earlier version in this editor');
   }
@@ -300,10 +315,10 @@ async function run(step: ShowStep): Promise<StepResult> {
 
       return done(action);
     },
-    [ShowAction.Focus]: async () => ((await openStep(step)), done(action)),
+    [ShowAction.Focus]: async () => (step.kind ? ((await openStep(step)), done(action)) : bringForward(step, driver!)),
     [ShowAction.Side]: async () => {
       const keep = driver!.active();
-      const id = await openStep(step, sideSpot(driver!.layout(), keep));
+      const id = await openStep(step, sideSpot(driver!, keep));
 
       return id && id !== keep ? done(action) : no(action, 'it is the tab already shown, so there is nothing to put beside');
     },
@@ -335,7 +350,7 @@ async function run(step: ShowStep): Promise<StepResult> {
     },
     [ShowAction.Chat]: () => moveChat(step, driver!),
     [ShowAction.Place]: () => placeView(step, driver!),
-    [ShowAction.Fold]: () => foldViews(step, driver!),
+    [ShowAction.Separate]: () => separateViews(step, driver!),
     [ShowAction.Bar]: () => {
       const problem = changeBar(step.bar);
 

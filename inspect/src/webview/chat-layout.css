@@ -848,7 +848,7 @@
   --header-fade: 12px;
 }
 
-.view-area > .over-pill {
+.view-area > .frames > .over-pill {
   position: absolute;
   bottom: calc(var(--over-y) * 100% + var(--sh-h52) + 28px + var(--pad));
   left: calc(var(--over-x) * 100%);

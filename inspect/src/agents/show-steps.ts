@@ -13,7 +13,7 @@ export enum ShowAction {
   Panel = 'panel',
   Chat = 'chat',
   Place = 'place',
-  Fold = 'fold',
+  Separate = 'separate',
   Bar = 'bar',
   Close = 'close',
   Now = 'now'
@@ -78,9 +78,11 @@ export type ShowRequest = { id: string; steps: ShowStep[]; why: string; source: 
 
 export type Who = { source: ShowSource; askedAgoMs: number | null };
 
-export type SeenView = { tabs: string[]; shown: string; share: number; live: boolean };
+export type SeenView = { tab: string; share: number; live: boolean };
 
-export type SeenLayout = { chat: ChatSide; columns: { share: number; views: SeenView[] }[]; oneAtATime: boolean };
+export type SeenGroup = { id: string; columns: { share: number; views: SeenView[] }[] };
+
+export type SeenLayout = { chat: ChatSide; open: string; groups: SeenGroup[]; oneAtATime: boolean };
 
 export type Seeing = {
   tabs: { id: string; kind: string; title: string; mine: boolean }[];

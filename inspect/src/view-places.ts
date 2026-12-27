@@ -7,6 +7,5 @@ export enum Drop {
   Left = 'left',
   Right = 'right',
   Above = 'above',
-  Below = 'below',
-  Middle = 'middle'
+  Below = 'below'
 }

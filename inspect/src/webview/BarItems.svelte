@@ -2,7 +2,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { BarOp, type BarDo, type BarItem, type BarRow } from '../agents/top-bar';
-  import { spilled } from './bar-fit';
+  import { BarOpen as Open, spilled } from './bar-fit';
   import MenuRows from './MenuRows.svelte';
   import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { holdOpen } from './open-panels';
@@ -10,12 +10,6 @@
   import { iconOfName } from './view-icons';
 
   let { onrun, onnow }: { onrun: (does: BarDo) => void; onnow: (does: BarDo) => boolean | null } = $props();
-
-  enum Open {
-    Menu = 'menu',
-    Rest = 'rest',
-    Edit = 'edit'
-  }
 
   const MENU_EDGE = 12;
   const MENU_GAP = 8;
