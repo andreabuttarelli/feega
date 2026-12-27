@@ -234,7 +234,7 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
             }
             if s.project.connected && s.folded.contains(PAGE_MENU) && !s.page_area.playing { right_menu(s, mut v) }
             stage_panels(s, mut v)
-            if !s.checks.open && !s.flows.open && !s.imports.open { right_dock(s, mut v) }
+            if !s.checks.open && !s.flows.open && !s.imports.open && !s.changes.open { right_dock(s, mut v) }
         }
     }
 }
