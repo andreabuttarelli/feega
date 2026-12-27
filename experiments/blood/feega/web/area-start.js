@@ -1,6 +1,53 @@
 const clean = (s) => String(s ?? '').replace(/[\t\n]+/g, ' ').trim()
 const say = (rows) => { if (rows.length) globalThis.feegaSay?.('start', rows) }
 const flag = (b) => (b ? '1' : '0')
+const PROFILE_IDLE_MS = 2000
+const LOGO_BOX = [8, 44, 16, 52]
+const ADD_BOX = [8, 44, 96, 128]
+const pageVisible = () => Boolean(globalThis.lastF?.surfaces?.some((s) => s.visible && s.slotId < 4))
+const doneKey = (project) => `feega.firstrun.done.${clean(project) || 'project'}`
+const firstDone = (project) => { try { return localStorage.getItem(doneKey(project)) !== null } catch { return false } }
+const finishFirst = (project) => { try { localStorage.setItem(doneKey(project), '1') } catch { return } }
+
+let firstProject = ''
+let screen = 'editor'
+let profileAsk = false
+let profileAnswered = false
+let profileSent = false
+let profileShown = false
+let profileTimer = 0
+let changes = 0
+let welcomed = false
+let welcomePhase = 'closed'
+
+function clearProfileTimer() {
+  if (profileTimer) {
+    clearTimeout(profileTimer)
+    profileTimer = 0
+  }
+}
+
+function canProfile() {
+  return profileAsk && !profileAnswered && !profileSent && !profileShown && welcomePhase === 'closed' && (welcomed || changes > 0)
+}
+
+function fireProfile() {
+  profileTimer = 0
+  if (!canProfile() || !pageVisible()) return
+  profileShown = true
+  screen = 'profile'
+  say(['show-profile'])
+}
+
+function scheduleProfile() {
+  clearProfileTimer()
+  if (!canProfile()) return
+  profileTimer = setTimeout(fireProfile, PROFILE_IDLE_MS)
+}
+
+function pokeProfile() {
+  if (profileTimer || canProfile()) scheduleProfile()
+}
 
 const GOALS = {
   interface: ['Change the UI', 'Click an element, edit it, and the code changes'],
@@ -30,22 +77,28 @@ const SETTINGS = [
   ['feegaInspect.notifyReport', 3, 'Daily project report', 0, true],
   ['feegaInspect.routeGenerators', 1, 'Run route generators to find examples', 0, true],
   ['feegaInspect.chatDetail', 2, 'Chat detail', 1, 'conversation', [['conversation', 'Conversation'], ['steps', 'Steps'], ['full', 'Full']]],
-  ['feegaInspect.autoReplayFlows', 0, 'Replay flows after edits', 0, true],
-  ['feegaInspect.motion', 0, 'Motion timeline (experimental)', 0, false],
-  ['feegaInspect.figmaComponents', 0, 'Figma components', 0, true],
-  ['feegaInspect.penpot', 0, 'Penpot import', 0, true],
-  ['feegaInspect.layout', 0, 'Window layout', 1, 'chat', [['chat', 'Chat'], ['classic', 'Classic']]],
-  ['feegaInspect.editDestination', 0, 'Where my edits go', 1, 'current-branch', [['current-branch', 'Current branch'], ['worktree', 'Separate worktree']]],
   ['feega.agents.autoUpdate', 2, 'Update agent components', 0, true],
   ['feega.agents.keepRunning', 2, 'Agents keep running', 1, 'always', [['whileOpen', 'Only while the editor is open'], ['always', 'Even after the editor closes']]],
   ['feega.agents.keepAwake', 2, 'Keep the computer awake while agents work', 0, true],
   ['feega.agents.stayReachable', 2, 'Stay reachable from my phone', 0, false],
-  ['feegaInspect.relayUrl', 0, 'My relay', 2, '']
+  ['feegaInspect.editDestination', 0, 'Where my edits go', 1, 'current-branch', [['current-branch', 'Current branch'], ['worktree', 'Separate worktree']]],
+  ['feegaInspect.autoReplayFlows', 0, 'Replay flows after edits', 0, true],
+  ['feegaInspect.relayUrl', 0, 'My relay', 2, ''],
+  ['feegaInspect.motion', 0, 'Motion timeline (experimental)', 0, false],
+  ['feegaInspect.figmaComponents', 0, 'Figma components', 0, true],
+  ['feegaInspect.penpot', 0, 'Penpot import', 0, true],
+  ['feegaInspect.layout', 0, 'Window layout', 1, 'chat', [['chat', 'Chat'], ['classic', 'Classic']]]
 ]
 
 const onWelcome = (m) => {
   const w = m.welcome
   if (!w) return
+  const phase = clean(w.phase)
+  if ((welcomePhase === 'ready' || welcomePhase === 'partial') && phase === 'closed') {
+    welcomed = true
+    scheduleProfile()
+  }
+  welcomePhase = phase
   const facts = w.facts
   const pages = Array.isArray(facts?.pages) ? facts.pages.length : 0
   const components = Array.isArray(facts?.components) ? facts.components.length : 0
@@ -63,6 +116,16 @@ const onWelcome = (m) => {
 const onProfile = (m) => {
   const p = m.profile
   if (!p) return
+  profileAsk = Boolean(p.ask)
+  profileAnswered = Boolean(p.answered)
+  profileSent = false
+  if (!profileAsk || profileAnswered) {
+    clearProfileTimer()
+    if (screen === 'profile') screen = 'editor'
+    profileShown = false
+  } else {
+    scheduleProfile()
+  }
   say([`profile\t${flag(p.ask)}\t${flag(p.answered)}\t${flag(p.pending)}\t${flag(p.canInvite)}\t${clean(p.start?.title)}\t${clean(p.start?.body)}\t${clean(p.start?.links?.[0]?.label)}\t${clean(p.start?.links?.[0]?.href)}`])
 }
 
@@ -96,7 +159,27 @@ function hear(text) {
   try { message = JSON.parse(text) } catch { return }
   if (!message || typeof message !== 'object') return
   if (message.kind === 'app') {
-    say([`app\t${clean(message.project)}\t${clean(message.url)}`])
+    firstProject = clean(message.project)
+    const rows = [`app\t${firstProject}\t${clean(message.url)}`]
+    if (!firstProject) {
+      if (screen !== 'home') {
+        screen = 'home'
+        rows.push('open')
+      }
+    } else if (!firstDone(firstProject)) {
+      if (screen !== 'first' && screen !== 'profile') {
+        screen = 'first'
+        rows.push('first')
+      }
+    } else if (screen === 'home' || screen === 'first') {
+      screen = 'editor'
+      rows.push('close')
+      pokeProfile()
+    }
+    say(rows)
+  } else if (message.kind === 'history') {
+    changes = Array.isArray(message.changes) ? message.changes.length : 0
+    if (changes > 0) scheduleProfile()
   } else if (message.kind === 'account') {
     say([`account\t${clean(message.state)}\t${clean(message.email)}\t${clean(message.role)}`])
   } else if (message.kind === 'welcome') {
@@ -127,6 +210,82 @@ function hear(text) {
 addEventListener('feega-message', (event) => {
   const detail = event.detail
   hear(typeof detail === 'string' ? detail : JSON.stringify(detail))
+})
+
+addEventListener('feega-engine', () => {
+  const engine = globalThis.feegaEngine ?? {}
+  if (engine.linked) return
+  screen = 'home'
+  firstProject = ''
+  clearProfileTimer()
+  profileShown = false
+  say(['open'])
+})
+
+function inBox(event, box) {
+  const [x0, x1, y0, y1] = box
+  return event.clientX >= x0 && event.clientX <= x1 && event.clientY >= y0 && event.clientY <= y1
+}
+
+addEventListener('pointermove', pokeProfile, true)
+
+addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !event.isPrimary) return
+  const editor = pageVisible()
+  if (!editor && inBox(event, LOGO_BOX)) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    pokeProfile()
+    say(['menu-toggle'])
+    return
+  }
+  if (editor && inBox(event, ADD_BOX)) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    clearProfileTimer()
+    screen = 'home'
+    say(['open'])
+    return
+  }
+  pokeProfile()
+}, true)
+
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || pageVisible()) return
+  say(['menu-close'])
+}, true)
+
+function intercept(json, next) {
+  let message = null
+  try { message = JSON.parse(json) } catch {}
+  if (message && message.kind === 'first-run-done') {
+    finishFirst(message.project || firstProject)
+    if (screen === 'first') screen = 'editor'
+    return
+  }
+  if (message && (message.kind === 'profile-answer' || message.kind === 'profile-skip')) {
+    profileSent = true
+    profileShown = false
+    clearProfileTimer()
+    if (screen === 'profile') screen = 'editor'
+  }
+  if (typeof next === 'function') next(json)
+}
+
+const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'feegaSend')
+let storedSend = descriptor && !descriptor.get && !descriptor.set ? descriptor.value : null
+const sendOf = () => (descriptor && descriptor.get ? descriptor.get.call(globalThis) : storedSend)
+
+Object.defineProperty(globalThis, 'feegaSend', {
+  configurable: true,
+  get: () => {
+    const next = sendOf()
+    return typeof next === 'function' ? (json) => intercept(json, next) : next
+  },
+  set: (fn) => {
+    if (descriptor && descriptor.set) descriptor.set.call(globalThis, fn)
+    else storedSend = fn
+  },
 })
 
 export {}
