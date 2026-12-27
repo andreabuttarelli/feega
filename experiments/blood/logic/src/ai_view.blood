@@ -1,0 +1,1348 @@
+namespace ai_view
+
+@derive(Copy, Eq)
+pub enum Dot {
+    Grey
+    Amber
+    Green
+}
+
+@derive(Copy, Eq)
+pub enum AiState {
+    Idle
+    Starting
+    Ready
+    Busy
+}
+
+@derive(Copy, Eq)
+pub enum ItemKind {
+    User
+    Agent
+    Thought
+    Tool
+    Plan
+    Permission
+    Error
+    Note
+    Peer
+}
+
+pub struct Item {
+    pub kind: ItemKind
+    pub text: str = ""
+}
+
+@derive(Copy, Eq)
+pub enum Policy {
+    Ask
+    Edits
+    Auto
+}
+
+@derive(Copy, Eq)
+pub enum ConfigCategory {
+    Model
+    Effort
+}
+
+pub struct ModeView {
+    pub id: str
+    pub name: str
+    pub description: str = ""
+}
+
+pub struct ConfigView {
+    pub id: str
+    pub name: str
+    pub category: ConfigCategory
+    pub current: str
+    pub values: Vec<ModeView>
+}
+
+@derive(Copy, Eq)
+pub enum SendBlock {
+    NoAgent
+    Choose
+    Connecting
+    OutOfCredits
+}
+
+@derive(Copy, Eq)
+pub enum CreditsLevel {
+    Unknown
+    Plenty
+    Low
+    Out
+}
+
+@derive(Copy, Eq)
+pub enum CreditsAction {
+    TopUp
+    ChangePlan
+}
+
+@derive(Copy, Eq)
+pub enum MenuRowId {
+    Approvals
+    Mode
+    Agent
+}
+
+@derive(Copy, Eq)
+pub enum Sheet {
+    Root
+    Approvals
+    Mode
+    Agent
+    Models
+    Effort
+}
+
+@derive(Eq)
+pub struct Status {
+    pub label: str
+    pub dot: Dot
+}
+
+pub struct AcpAgent {
+    pub id: str
+    pub label: str
+    pub installed: bool
+    pub install: str = ""
+    pub adapter: bool = false
+}
+
+pub struct ChatRow {
+    pub id: str
+    pub agent: str
+    pub updated_at: f64
+}
+
+pub struct AiCredits {
+    pub balance: f64
+    pub buy_url: str
+    pub enabled: bool = false
+    pub monthly: Option<f64> = .None
+    pub plan: bool = false
+    pub plan_url: Option<str> = .None
+    pub machines_stop_at: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct CreditsLine {
+    pub text: str
+    pub buy: bool
+    pub level: CreditsLevel
+    pub notice: Option<str> = .None
+}
+
+pub struct SendContext {
+    pub agent: Option<str>
+    pub detected: u64
+    pub state: AiState
+    pub credits: Option<AiCredits> = .None
+}
+
+@derive(Eq)
+pub struct CreditsOffer {
+    pub action: CreditsAction
+    pub label: str
+    pub url: str
+}
+
+@derive(Eq)
+pub struct AgentMark {
+    pub logo: Option<agent_logos.AgentLogo>
+    pub initial: str
+}
+
+@derive(Eq)
+pub struct MenuRow {
+    pub id: MenuRowId
+    pub label: str
+    pub value: str
+}
+
+pub struct MenuContext {
+    pub modes: Vec<ModeView>
+    pub mode: Option<str>
+    pub policy: Policy
+    pub agent: Option<str>
+}
+
+@derive(Eq)
+pub struct ChipPart {
+    pub text: str
+    pub muted: bool
+}
+
+pub struct PolicyRow {
+    pub id: Policy
+    pub name: str
+    pub hint: str
+    pub danger: bool
+}
+
+pub const LOW_CREDITS: f64 = 100.0
+pub const FEEGA_AGENT: str = "feega"
+pub const RULES_OFF_NOTICE: str = "Rules off: this agent runs in its own auto mode."
+priv const PERCENT: f64 = 100.0
+priv const DAY_MS: i64 = 86_400_000
+priv const HOUR_MS_F: f64 = 3_600_000.0
+priv const MINUTE_MS_F: f64 = 60_000.0
+priv const SECOND_MS: f64 = 1000.0
+priv const WEEK_MS_F: f64 = 604_800_000.0
+priv const DAY_MS_F: f64 = 86_400_000.0
+
+pub fn suggestions() -> Vec<str> {
+    ["Make this more spacious", "Match the button styles", "Explain this component"]
+}
+
+pub fn status_of(state: AiState) -> Status {
+    match state {
+        .Idle => Status { label: "Not connected", dot: .Grey }
+        .Starting => Status { label: "Connecting…", dot: .Amber }
+        .Ready => Status { label: "Ready", dot: .Green }
+        .Busy => Status { label: "Working…", dot: .Amber }
+    }
+}
+
+priv fn selected_names(context: str) -> Vec<str> {
+    let names: Vec<str> = []
+    let line_start = 0
+    let at = 0
+    while at <= context.len() {
+        if at == context.len() || context.byte(at) == '\n' {
+            let line = context[line_start..at].clone()
+            let name = selected_name_in(line)
+            if name is .Some(found) {
+                names.push(found.clone())
+            }
+            line_start = at + 1
+        }
+        at += 1
+    }
+    names
+}
+
+priv fn selected_name_in(line: str) -> Option<str> {
+    if !line.starts_with("- ") {
+        return .None
+    }
+    let at = 2
+    let token_start = at
+    while at < line.len() && line.byte(at) != ' ' && line.byte(at) != '\t' {
+        at += 1
+    }
+    if at == token_start {
+        return .None
+    }
+    if at + 2 > line.len() || line.byte(at) != ' ' || line.byte(at + 1) != '(' {
+        return .None
+    }
+    at += 2
+    let tag_start = at
+    while at < line.len() {
+        let b = line.byte(at)
+        if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' {
+            at += 1
+        } else {
+            break
+        }
+    }
+    if at == tag_start {
+        return .None
+    }
+    if at + 2 > line.len() || line.byte(at) != ')' || line.byte(at + 1) != ' ' || at + 2 >= line.len() || line.byte(at + 2) != '"' {
+        return .None
+    }
+    at += 3
+    let name_start = at
+    while at < line.len() && line.byte(at) != '"' {
+        at += 1
+    }
+    if at >= line.len() {
+        return .None
+    }
+    .Some(line[name_start..at].clone())
+}
+
+priv fn is_selection_elements(rest: str) -> bool {
+    if !rest.starts_with(": ") {
+        return false
+    }
+    let at = 2
+    let start = at
+    while at < rest.len() && rest.byte(at) >= '0' && rest.byte(at) <= '9' {
+        at += 1
+    }
+    if at == start {
+        return false
+    }
+    let tail = rest[at..].clone()
+    tail.starts_with(" elements")
+}
+
+priv fn subject_of(context: Option<str>) -> Option<str> {
+    let text: str = context.clone() ?? ""
+    if context.is_none() {
+        return .None
+    }
+    let head = "Feega selection"
+    if text.starts_with(head) {
+        let rest = text[head.len()..].clone()
+        if is_selection_elements(rest) {
+            return .Some("these elements")
+        }
+        return .Some("this element")
+    }
+    if !text.starts_with(board_context.BOARD_CONTEXT_HEAD) {
+        return .None
+    }
+    let names = selected_names(text)
+    if names.len() == 1 {
+        return .Some(names[0].clone())
+    }
+    .Some("this board")
+}
+
+pub fn placeholder_of(name: Option<str>, context: Option<str> = .None) -> str {
+    let subject = subject_of(context)
+    let agent = if name is .Some(one) { one.clone() } else { "an agent" }
+    if subject is .Some(about) {
+        return "Ask ${agent} about ${about}…"
+    }
+    "Ask ${agent}…"
+}
+
+pub fn empty_line_of(name: Option<str>, context: Option<str>) -> str {
+    let subject = subject_of(context)
+    let agent = if name is .Some(one) { one.clone() } else { "an agent" }
+    let target = if subject is .Some(about) { about.clone() } else { "your app" }
+    "Ask ${agent} to change ${target}."
+}
+
+pub fn short_role(role: str) -> str {
+    for i in 0..role.len() {
+        let b = role.byte(i)
+        if b == ':' || b == ',' || b == '.' {
+            return std.text.trim(role[0..i].clone())
+        }
+    }
+    std.text.trim(role)
+}
+
+priv fn preferences() -> Vec<str> {
+    ["claude", "codex", "opencode", "gemini", "antigravity", "cursor", "copilot", "kimi"]
+}
+
+priv fn preference_rank(id: str) -> u64 {
+    let order = preferences()
+    for i in 0..order.len() {
+        if order[i] == id {
+            return i
+        }
+    }
+    order.len()
+}
+
+pub fn by_preference(agents: Vec<AcpAgent>) -> Vec<AcpAgent> {
+    let out: Vec<AcpAgent> = []
+    let order = preferences()
+    for wanted in order {
+        for agent in agents {
+            if agent.id == wanted {
+                out.push(agent.clone())
+            }
+        }
+    }
+    let last = preferences().len()
+    for agent in agents {
+        if preference_rank(agent.id) == last {
+            out.push(agent.clone())
+        }
+    }
+    out
+}
+
+priv fn installed_only(agents: Vec<AcpAgent>) -> Vec<AcpAgent> {
+    let out: Vec<AcpAgent> = []
+    for agent in agents {
+        if agent.installed {
+            out.push(agent.clone())
+        }
+    }
+    out
+}
+
+priv fn has_agent(agents: Vec<AcpAgent>, id: str) -> bool {
+    for agent in agents {
+        if agent.id == id {
+            return true
+        }
+    }
+    false
+}
+
+pub fn default_agent(agents: Vec<AcpAgent>, chats: Vec<ChatRow>) -> Option<str> {
+    let detected = by_preference(installed_only(agents))
+    let best: Option<ChatRow> = .None
+    for chat in chats {
+        if !has_agent(detected, chat.agent) {
+            continue
+        }
+        if best is .Some(prev) {
+            if chat.updated_at > prev.updated_at {
+                best = .Some(chat.clone())
+            }
+        } else {
+            best = .Some(chat.clone())
+        }
+    }
+    if best is .Some(used) {
+        return .Some(used.agent.clone())
+    }
+    if detected.len() > 0 {
+        return .Some(detected[0].id.clone())
+    }
+    .None
+}
+
+pub fn starting_agent(wanted: str, agents: Vec<AcpAgent>) -> str {
+    for agent in agents {
+        if agent.id == wanted && agent.installed {
+            return wanted.clone()
+        }
+    }
+    let detected = by_preference(installed_only(agents))
+    if detected.len() > 0 {
+        return detected[0].id.clone()
+    }
+    wanted.clone()
+}
+
+pub fn block_message(block: SendBlock) -> str {
+    match block {
+        .NoAgent => "No coding agent found on this computer. Install one (Claude Code, Codex…) to chat"
+        .Choose => "Choose an agent to send this message."
+        .Connecting => "Connecting to the agent. Your message is kept."
+        .OutOfCredits => "Out of Feega credits. Top up or change your plan to send this. Your message is kept."
+    }
+}
+
+pub fn send_block(context: SendContext) -> Option<SendBlock> {
+    if context.agent is .None {
+        if context.detected > 0 {
+            return .Some(.Choose)
+        }
+        return .Some(.NoAgent)
+    }
+    let agent = context.agent.clone() ?? ""
+    if agent == FEEGA_AGENT && context.credits is .Some(spent) && spent.balance <= 0.0 {
+        return .Some(.OutOfCredits)
+    }
+    if context.state == .Ready || context.state == .Busy || context.state == .Starting {
+        return .None
+    }
+    .Some(.Connecting)
+}
+
+priv fn group_digits(digits: str) -> str {
+    let out = ""
+    let n = digits.len()
+    for i in 0..n {
+        if i > 0 && (n - i) % 3 == 0 {
+            out.push(",")
+        }
+        std.text.push_byte(mut out, digits.byte(i))
+    }
+    out
+}
+
+priv fn locale_number(x: f64) -> str {
+    if x.is_nan() {
+        return "NaN"
+    }
+    let negative = x < 0.0
+    let value = std.f64.abs(x)
+    let text = if value == value.trunc() && value < 1.0e15 {
+        "${value.to_i64()}"
+    } else {
+        let raw = ""
+        std.text.push_f64_shortest_compact(mut raw, value)
+        raw
+    }
+    let dot = std.text.find(text, ".") catch { _ => text.len() }
+    let integer = text[0..dot].clone()
+    let fraction = if dot < text.len() { text[dot..].clone() } else { "" }
+    let sign = if negative { "-" } else { "" }
+    "${sign}${group_digits(integer)}${fraction}"
+}
+
+priv fn read_digits(s: str, at: u64, count: u64) -> Option<i64> {
+    if at + count > s.len() {
+        return .None
+    }
+    let value: i64 = 0
+    for i in 0..count {
+        let b = s.byte(at + i)
+        if b < '0' || b > '9' {
+            return .None
+        }
+        value = value * 10 + (b - '0').to_i64()
+    }
+    .Some(value)
+}
+
+priv fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year }
+    let era = (if y >= 0 { y } else { y - 399 }) / 400
+    let yoe = y - era * 400
+    let mp = if month > 2 { month - 3 } else { month + 9 }
+    let doy = (153 * mp + 2) / 5 + day - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe - 719468
+}
+
+priv fn parse_date_ms(raw: str) -> Option<f64> {
+    if raw.len() < 19 {
+        return .None
+    }
+    if raw.byte(4) != '-' || raw.byte(7) != '-' || (raw.byte(10) != 'T' && raw.byte(10) != ' ') || raw.byte(13) != ':' || raw.byte(16) != ':' {
+        return .None
+    }
+    let year = read_digits(raw, 0, 4)
+    let month = read_digits(raw, 5, 2)
+    let day = read_digits(raw, 8, 2)
+    let hour = read_digits(raw, 11, 2)
+    let minute = read_digits(raw, 14, 2)
+    let second = read_digits(raw, 17, 2)
+    if year is .None || month is .None || day is .None || hour is .None || minute is .None || second is .None {
+        return .None
+    }
+    let at = 19
+    let millis: i64 = 0
+    let mut_end = at
+    let fractional = at < raw.len() && raw.byte(at) == '.'
+    if fractional {
+        let start = at + 1
+        let count: u64 = 0
+        let digits: i64 = 0
+        let pos = start
+        while pos < raw.len() && raw.byte(pos) >= '0' && raw.byte(pos) <= '9' {
+            if count < 3 {
+                digits = digits * 10 + (raw.byte(pos) - '0').to_i64()
+                count += 1
+            }
+            pos += 1
+        }
+        if pos == start {
+            return .None
+        }
+        let pad = count
+        let scale: i64 = 1
+        for i in pad..3 {
+            scale *= 10
+        }
+        millis = digits * scale
+        mut_end = pos
+    }
+    let zone_start = mut_end
+    let offset_min: i64 = 0
+    if zone_start < raw.len() {
+        let mark = raw.byte(zone_start)
+        if mark == 'Z' || mark == 'z' {
+            if zone_start + 1 != raw.len() {
+                return .None
+            }
+        } else if mark == '+' || mark == '-' {
+            if zone_start + 6 != raw.len() || raw.byte(zone_start + 3) != ':' {
+                return .None
+            }
+            let zh = read_digits(raw, zone_start + 1, 2)
+            let zm = read_digits(raw, zone_start + 4, 2)
+            if zh is .None || zm is .None {
+                return .None
+            }
+            let total = (zh ?? 0) * 60 + (zm ?? 0)
+            offset_min = if mark == '+' { total } else { -total }
+        } else {
+            return .None
+        }
+    }
+    let days = days_from_civil(year ?? 1970, month ?? 1, day ?? 1)
+    let seconds = (hour ?? 0) * 3600 + (minute ?? 0) * 60 + (second ?? 0)
+    .Some((days * DAY_MS + seconds * 1000 + millis - offset_min * 60_000).to_f64())
+}
+
+priv fn pad2(value: i64) -> str {
+    if value < 10 {
+        "0${value}"
+    } else {
+        "${value}"
+    }
+}
+
+priv fn clock_of(until_ms: f64, now_ms: f64) -> str {
+    let until = until_ms.to_i64()
+    let now = now_ms.to_i64()
+    let day_of_until = until / DAY_MS
+    let day_of_now = now / DAY_MS
+    let minute_of_day = js_mod_i64(until % DAY_MS, 1440)
+    let hour = minute_of_day / 60
+    let minute = minute_of_day % 60
+    let clock = "${pad2(hour)}:${pad2(minute)}"
+    if day_of_until == day_of_now {
+        return clock
+    }
+    "tomorrow at ${clock}"
+}
+
+priv fn js_mod_i64(x: i64, y: i64) -> i64 {
+    let rest = x % y
+    if rest < 0 {
+        rest + y
+    } else {
+        rest
+    }
+}
+
+priv fn machines_notice_of(credits: AiCredits, now_ms: f64) -> Option<str> {
+    if credits.machines_stop_at is .Some(text) {
+        let until = parse_date_ms(text)
+        if until is .Some(ms) {
+            let clock = clock_of(ms, now_ms)
+            return .Some("Your credits are out. Your machines stay on until ${clock}, then sleep once your work is safe. Your own computer and your own agents keep working.")
+        }
+    }
+    .None
+}
+
+pub fn credits_line_of(credits: Option<AiCredits>, now_ms: f64 = 0.0) -> CreditsLine {
+    if credits is .None {
+        return CreditsLine { text: "Sign in to use Feega credits", buy: false, level: .Unknown }
+    }
+    let got = credits ?? AiCredits { balance: 0.0, buy_url: "" }
+    let month = if got.monthly is .Some(allowance) && allowance != 0.0 {
+        ", ${locale_number(allowance)} this month"
+    } else {
+        ""
+    }
+    let text = "${locale_number(got.balance)} credits${month}"
+    if got.balance <= 0.0 {
+        return CreditsLine { text: text, buy: true, level: .Out, notice: machines_notice_of(got, now_ms) }
+    }
+    if got.balance <= LOW_CREDITS {
+        return CreditsLine { text: text, buy: true, level: .Low }
+    }
+    CreditsLine { text: text, buy: false, level: .Plenty }
+}
+
+pub fn shown_block(block: Option<SendBlock>, machines_notice: Option<str>) -> Option<SendBlock> {
+    if block is .Some(shown) && shown == .OutOfCredits && machines_notice.is_some() {
+        return .None
+    }
+    block
+}
+
+pub fn credits_offers_of(credits: Option<AiCredits>) -> Vec<CreditsOffer> {
+    if credits is .None {
+        return []
+    }
+    let got = credits ?? AiCredits { balance: 0.0, buy_url: "" }
+    let top_up = CreditsOffer { action: .TopUp, label: "Top up", url: got.buy_url.clone() }
+    let label = if got.plan { "Change plan" } else { "Monthly plans" }
+    let offers: Vec<CreditsOffer> = []
+    if got.plan_url is .Some(link) && !link.is_empty() {
+        offers.push(CreditsOffer { action: .ChangePlan, label: label, url: link.clone() })
+    }
+    offers.push(top_up)
+    offers
+}
+
+priv fn upper_first(text: str) -> str {
+    if text.len() == 0 {
+        return ""
+    }
+    let decoded = std.text.decode_char(text, 0)
+    let upper = std.text.upper_char(decoded.c)
+    let out = ""
+    std.text.push_char(mut out, upper)
+    out.push(text[decoded.len..].clone())
+    out
+}
+
+pub fn mark_of(id: str, label: str) -> AgentMark {
+    let mapped = agent_logos.logo_ids().lookup(id)
+    let logo: Option<agent_logos.AgentLogo> = if mapped is .Some(agent) {
+        agent_logos.agent_logos().lookup(agent)
+    } else {
+        agent_logos.acp_logos().lookup(id)
+    }
+    let initial = if label.len() == 0 { "" } else { upper_first(label[0..1].clone()) }
+    AgentMark { logo: logo, initial: initial }
+}
+
+pub fn is_thinking(busy: bool, items: Vec<Item>) -> bool {
+    if !busy {
+        return false
+    }
+    if items.len() == 0 {
+        return true
+    }
+    let last = items[items.len() - 1].kind
+    last == .User || last == .Peer || last == .Thought || last == .Tool
+}
+
+pub fn is_starting(state: AiState, items: Vec<Item>) -> bool {
+    if state != .Starting || items.len() == 0 {
+        return false
+    }
+    let last = items[items.len() - 1].kind
+    last == .User || last == .Peer
+}
+
+pub fn rules_off(mode: Option<str>) -> bool {
+    if mode is .Some(value) {
+        return value == "auto" || value == "bypassPermissions"
+    }
+    false
+}
+
+pub fn policy_rows() -> Vec<PolicyRow> {
+    [
+        PolicyRow { id: .Ask, name: "Ask every time", hint: "Every tool call waits for your answer.", danger: false },
+        PolicyRow { id: .Edits, name: "Allow edits, ask for commands", hint: "File edits and reads go through; commands and fetches ask.", danger: false },
+        PolicyRow { id: .Auto, name: "Auto", hint: "No prompts in normal work. Hard blocks, your rules and untrusted content still stop or ask.", danger: false }
+    ]
+}
+
+priv fn policy_name(policy: Policy) -> str {
+    let rows = policy_rows()
+    for row in rows {
+        if row.id == policy {
+            return row.name.clone()
+        }
+    }
+    ""
+}
+
+pub fn is_danger(policy: Policy) -> bool {
+    let rows = policy_rows()
+    for row in rows {
+        if row.id == policy {
+            return row.danger
+        }
+    }
+    false
+}
+
+pub fn ago_of(now: f64, then: f64) -> str {
+    let elapsed = now - then
+    let sizes: [f64; 4] = [WEEK_MS_F, DAY_MS_F, HOUR_MS_F, MINUTE_MS_F]
+    let units = ["w", "d", "h", "m"]
+    for i in 0..4 {
+        if elapsed >= sizes[i] {
+            let count = std.f64.floor(elapsed / sizes[i]).to_i64()
+            return "${count}${units[i]}"
+        }
+    }
+    "now"
+}
+
+pub fn picker_of(configs: Vec<ConfigView>, category: ConfigCategory) -> Option<ConfigView> {
+    for option in configs {
+        if option.category == category {
+            return .Some(option.clone())
+        }
+    }
+    .None
+}
+
+pub fn value_name(option: ConfigView) -> str {
+    let found: str = option.current.clone()
+    for value in option.values {
+        if value.id == option.current {
+            return plain_name(value.name.clone())
+        }
+    }
+    plain_name(found)
+}
+
+priv fn strip_variant(bare: str) -> str {
+    if !bare.ends_with(")") {
+        return bare.clone()
+    }
+    let close = bare.len() - 1
+    let earlier: i64 = -1
+    for i in 0..close {
+        if bare.byte(i) == ')' {
+            earlier = i.to_i64()
+        }
+    }
+    let from = (earlier + 1).to_u64()
+    for i in from..close {
+        if bare.byte(i) == '(' && i > 0 && bare.byte(i - 1) == ' ' {
+            return bare[0..i - 1].clone()
+        }
+    }
+    bare.clone()
+}
+
+priv fn gateway_bare(name: str) -> Option<str> {
+    let slash = std.text.find(name, "/") catch { _ => return .None }
+    if slash == 0 || slash + 1 >= name.len() {
+        return .None
+    }
+    for i in 0..slash {
+        let b = name.byte(i)
+        if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-') {
+            return .None
+        }
+    }
+    .Some(name[slash + 1..].clone())
+}
+
+priv fn claude_name(bare: str) -> Option<(str, str)> {
+    if !bare.starts_with("claude-") {
+        return .None
+    }
+    let rest = bare["claude-".len()..].clone()
+    let dash = std.text.find(rest, "-") catch { _ => return .None }
+    if dash == 0 || dash + 1 >= rest.len() {
+        return .None
+    }
+    let letters = rest[0..dash].clone()
+    for i in 0..letters.len() {
+        let b = letters.byte(i)
+        if !(b >= 'a' && b <= 'z') {
+            return .None
+        }
+    }
+    let version = rest[dash + 1..].clone()
+    let valid = version_is_dotted_number(version)
+    if !valid {
+        return .None
+    }
+    .Some((letters, version))
+}
+
+priv fn version_is_dotted_number(text: str) -> bool {
+    let at = 0
+    let groups: u64 = 0
+    while at < text.len() {
+        let start = at
+        while at < text.len() && text.byte(at) >= '0' && text.byte(at) <= '9' {
+            at += 1
+        }
+        if at == start {
+            return false
+        }
+        groups += 1
+        if at == text.len() {
+            break
+        }
+        if text.byte(at) != '.' {
+            return false
+        }
+        at += 1
+    }
+    groups > 0
+}
+
+priv fn plain_name(name: str) -> str {
+    let gateway = gateway_bare(name)
+    let bare: Option<str> = if gateway is .Some(found) {
+        .Some(strip_variant(found))
+    } else {
+        .None
+    }
+    if bare is .Some(text) {
+        let claude = claude_name(text)
+        if claude is .Some(pair) {
+            let letters = pair.0
+            let version = pair.1
+            if letters.len() > 0 {
+                return "${upper_first(letters)} ${version}"
+            }
+        }
+        return text.clone()
+    }
+    name.clone()
+}
+
+pub fn menu_rows(context: MenuContext) -> Vec<MenuRow> {
+    let rows: Vec<MenuRow> = []
+    rows.push(MenuRow { id: .Approvals, label: "Approvals", value: policy_name(context.policy) })
+    if context.modes.len() > 0 {
+        let picked: str = context.modes[0].name.clone()
+        if context.mode is .Some(wanted) {
+            for mode in context.modes {
+                if mode.id == wanted {
+                    picked = mode.name.clone()
+                }
+            }
+        }
+        rows.push(MenuRow { id: .Mode, label: "Mode", value: picked })
+    }
+    if context.agent is .Some(name) {
+        rows.push(MenuRow { id: .Agent, label: "Agent", value: name.clone() })
+    }
+    rows
+}
+
+pub fn model_chip(configs: Vec<ConfigView>) -> Vec<ChipPart> {
+    let out: Vec<ChipPart> = []
+    let model = picker_of(configs, .Model)
+    if model is .Some(option) {
+        out.push(ChipPart { text: value_name(option.clone()), muted: false })
+    }
+    let effort = picker_of(configs, .Effort)
+    if effort is .Some(option) {
+        out.push(ChipPart { text: value_name(option.clone()), muted: true })
+    }
+    out
+}
+
+priv fn js_round(x: f64) -> f64 {
+    std.f64.floor(x + 0.5)
+}
+
+pub fn credits_used_percent(credits: Option<AiCredits>) -> Option<f64> {
+    if credits is .None {
+        return .None
+    }
+    let got = credits ?? AiCredits { balance: 0.0, buy_url: "" }
+    if !got.enabled {
+        return .None
+    }
+    if got.monthly is .None {
+        return .None
+    }
+    let month = got.monthly.clone() ?? 0.0
+    if month == 0.0 {
+        return .None
+    }
+    let spent = js_round(PERCENT * (1.0 - got.balance / month))
+    .Some(std.f64.min(PERCENT, std.f64.max(0.0, spent)))
+}
+
+priv const BUY_URL: str = "https://oh.test/app/settings/billing"
+
+priv fn credits_with(balance: f64) -> AiCredits {
+    AiCredits { balance: balance, buy_url: BUY_URL, enabled: true }
+}
+
+priv fn credits_of(balance: f64, monthly: Option<f64>) -> AiCredits {
+    AiCredits { balance: balance, buy_url: BUY_URL, enabled: true, monthly: monthly }
+}
+
+priv fn agent_fixture(id: str, installed: bool) -> AcpAgent {
+    AcpAgent { id: id.clone(), label: id.clone(), installed: installed }
+}
+
+priv fn chat_fixture(id: str, agent: str, updated_at: f64) -> ChatRow {
+    ChatRow { id: id.clone(), agent: agent.clone(), updated_at: updated_at }
+}
+
+priv fn model_option(current: str, names: [(str, str)]) -> ConfigView {
+    let values: Vec<ModeView> = []
+    for pair in names {
+        values.push(ModeView { id: pair.0.clone(), name: pair.1.clone(), description: "" })
+    }
+    ConfigView { id: "model", name: "Model", category: .Model, current: current.clone(), values: values }
+}
+
+priv fn effort_option(current: str) -> ConfigView {
+    let values: Vec<ModeView> = [ModeView { id: "low", name: "Low", description: "" }]
+    ConfigView { id: "effort", name: "Reasoning", category: .Effort, current: current.clone(), values: values }
+}
+
+priv fn press_item(kind: ItemKind) -> Item {
+    Item { kind: kind }
+}
+
+test "asks for a sign-in while the balance is unknown" {
+    assert credits_line_of(.None) == CreditsLine { text: "Sign in to use Feega credits", buy: false, level: .Unknown }
+}
+
+test "shows the balance and no buy link while there is plenty" {
+    assert credits_line_of(.Some(credits_with(1234.0))) == CreditsLine { text: "1,234 credits", buy: false, level: .Plenty }
+}
+
+test "warns and offers to buy once the balance is at the low mark or below" {
+    assert credits_line_of(.Some(credits_with(LOW_CREDITS))) == CreditsLine { text: "100 credits", buy: true, level: .Low }
+    let low = credits_line_of(.Some(credits_with(1.0)))
+    assert low.buy == true
+    assert low.level == .Low
+}
+
+test "says out at zero" {
+    assert credits_line_of(.Some(credits_with(0.0))) == CreditsLine { text: "0 credits", buy: true, level: .Out }
+}
+
+test "warns while there is still room for a few dozen small edits" {
+    assert LOW_CREDITS >= 100.0
+}
+
+test "says how much of the balance is this month when there is a monthly plan" {
+    assert credits_line_of(.Some(credits_of(1240.0, .Some(800.0)))).text == "1,240 credits, 800 this month"
+    assert credits_line_of(.Some(credits_of(1240.0, .Some(0.0)))).text == "1,240 credits"
+}
+
+test "says until when the machines stay on" {
+    let credits = AiCredits {
+        balance: 0.0
+        buy_url: BUY_URL
+        enabled: true
+        machines_stop_at: .Some("2026-12-23T15:30:00.000Z")
+    }
+    let line = credits_line_of(.Some(credits), 1_798_038_000_000.0)
+    assert line.notice.is_some()
+    if line.notice is .Some(text) {
+        let prefix = "Your credits are out. Your machines stay on until "
+        let suffix = ", then sleep once your work is safe. Your own computer and your own agents keep working."
+        assert text.starts_with(prefix)
+        assert text.ends_with(suffix)
+        let middle = text[prefix.len()..text.len() - suffix.len()].clone()
+        let clock = if middle.starts_with("tomorrow at ") { middle["tomorrow at ".len()..].clone() } else { middle.clone() }
+        assert clock.len() == 5
+        assert clock.byte(2) == ':'
+        assert clock.byte(0) >= '0' && clock.byte(0) <= '9'
+        assert clock.byte(1) >= '0' && clock.byte(1) <= '9'
+        assert clock.byte(3) >= '0' && clock.byte(3) <= '9'
+        assert clock.byte(4) >= '0' && clock.byte(4) <= '9'
+    }
+}
+
+test "says nothing about machines when none waits" {
+    assert credits_line_of(.Some(credits_with(0.0))).notice.is_none()
+}
+
+test "hides the out of credits block while the machines notice speaks" {
+    assert shown_block(.Some(.OutOfCredits), .Some("Your credits are out.")).is_none()
+}
+
+test "keeps the out of credits block when no machine waits" {
+    assert shown_block(.Some(.OutOfCredits), .None) == .Some(.OutOfCredits)
+}
+
+test "keeps every other block as it is" {
+    assert shown_block(.Some(.NoAgent), .Some("Your credits are out.")) == .Some(.NoAgent)
+    assert shown_block(.None, .Some("Your credits are out.")).is_none()
+}
+
+test "says what still works for free in the notice" {
+    let credits = AiCredits {
+        balance: 0.0
+        buy_url: BUY_URL
+        enabled: true
+        machines_stop_at: .Some("2026-12-23T15:30:00.000Z")
+    }
+    let line = credits_line_of(.Some(credits), 1_798_038_000_000.0)
+    if line.notice is .Some(text) {
+        assert text.contains("Your own computer and your own agents keep working.")
+    } else {
+        assert false
+    }
+}
+
+priv fn offers_credits(plan: bool, plan_url: Option<str>) -> AiCredits {
+    AiCredits {
+        balance: 0.0
+        buy_url: "https://oh.test/app/settings/billing#top-up"
+        enabled: true
+        plan: plan
+        plan_url: plan_url.clone()
+    }
+}
+
+test "offers the plan first and the top up second" {
+    let got = credits_offers_of(.Some(offers_credits(true, .Some("https://oh.test/app/settings/billing#ai-credits-plan"))))
+    assert got.len() == 2
+    assert got[0] == CreditsOffer {
+        action: .ChangePlan
+        label: "Change plan"
+        url: "https://oh.test/app/settings/billing#ai-credits-plan"
+    }
+    assert got[1] == CreditsOffer {
+        action: .TopUp
+        label: "Top up"
+        url: "https://oh.test/app/settings/billing#top-up"
+    }
+}
+
+test "names the second offer after what the team can do" {
+    let got = credits_offers_of(.Some(offers_credits(false, .Some("https://oh.test/plan"))))
+    assert got[0].label == "Monthly plans"
+}
+
+test "offers only the top up when the server knows no plans" {
+    let got = credits_offers_of(.Some(offers_credits(false, .None)))
+    assert got.len() == 1
+    assert got[0].action == .TopUp
+}
+
+test "offers nothing before the balance is known" {
+    assert credits_offers_of(.None).len() == 0
+}
+
+priv fn sending(agent: Option<str>, detected: u64, state: AiState, credits: Option<AiCredits>) -> SendContext {
+    SendContext { agent: agent.clone(), detected: detected, state: state, credits: credits.clone() }
+}
+
+test "is blocked at zero with the message kept for after the purchase" {
+    let block = send_block(sending(.Some("feega"), 1, .Ready, .Some(credits_with(0.0))))
+    assert block == .Some(.OutOfCredits)
+    assert std.text.lower(block_message(.OutOfCredits)).contains("message is kept")
+}
+
+test "is open with a low but positive balance" {
+    assert send_block(sending(.Some("feega"), 1, .Ready, .Some(credits_with(3.0)))).is_none()
+}
+
+test "is open while the balance is not known yet so a slow answer never blocks typing" {
+    assert send_block(sending(.Some("feega"), 1, .Ready, .None)).is_none()
+}
+
+test "never blocks another provider for a Feega balance" {
+    assert send_block(sending(.Some("claude"), 1, .Ready, .Some(credits_with(0.0)))).is_none()
+}
+
+test "is green when ready and amber while working" {
+    assert status_of(.Ready).dot == .Green
+    assert status_of(.Busy) == Status { label: "Working…", dot: .Amber }
+}
+
+test "is the first few words of the role" {
+    assert short_role("CTO") == "CTO"
+    assert short_role("Leads the team: UI, UX, copy") == "Leads the team"
+}
+
+test "names the agent alone when nothing is selected" {
+    assert placeholder_of(.Some("Feego")) == "Ask Feego…"
+    assert placeholder_of(.Some("Feego"), .Some("Feega page\npage: /\npreview: 1280px")) == "Ask Feego…"
+}
+
+test "names the element only when one is selected" {
+    assert placeholder_of(.Some("Feego"), .Some("Feega selection\nsource: src/a.tsx:1:2\nselector: button\npage: /")) == "Ask Feego about this element…"
+    assert placeholder_of(.Some("Feego"), .Some("Feega selection: 3 elements\npage: /")) == "Ask Feego about these elements…"
+}
+
+test "stays an invitation to type when there is no agent" {
+    assert placeholder_of(.None) == "Ask an agent…"
+}
+
+test "says board when the context is a board with nothing selected" {
+    assert placeholder_of(.Some("Claude Code"), .Some("Board: Pricing (pricing)\nselected: none (2 items on the board)")) == "Ask Claude Code about this board…"
+}
+
+test "names the one selected item on a board" {
+    let context = "Board: Pricing (pricing)\nselected:\n- a (doc) \"Launch notes\" at 1,2 size 3x4"
+    assert placeholder_of(.Some("Claude Code"), .Some(context)) == "Ask Claude Code about Launch notes…"
+}
+
+test "says board when several items are selected" {
+    let context = "Board: Pricing (pricing)\nselected:\n- a (doc) \"A\" at 1,2 size 3x4\n- b (doc) \"B\" at 1,2 size 3x4"
+    assert placeholder_of(.Some("Claude Code"), .Some(context)) == "Ask Claude Code about this board…"
+}
+
+test "uses the real logo when there is one" {
+    let mark = mark_of("claude", "Claude Code")
+    assert mark.logo.is_some()
+    if mark.logo is .Some(logo) {
+        assert logo.label == "Claude Code"
+    }
+}
+
+test "has a real logo for every agent in the picker" {
+    let ids = ["claude", "codex", "opencode", "gemini", "grok", "cursor", "copilot", "goose", "qwen", "kiro", "pi", "devin", "augment", "cline", "kimi", "qoder", "droid", "vibe", "antigravity", "feega"]
+    for id in ids {
+        assert mark_of(id, id).logo.is_some()
+    }
+}
+
+test "falls back to the initial for an unknown agent" {
+    assert mark_of("mystery", "Mystery") == AgentMark { logo: .None, initial: "M" }
+}
+
+test "shows after sending until the agent answers" {
+    assert is_thinking(true, [press_item(.User)]) == true
+    assert is_thinking(true, [press_item(.Tool)]) == true
+    assert is_thinking(true, [press_item(.Peer)]) == true
+}
+
+test "hides while text streams and when idle" {
+    assert is_thinking(true, [press_item(.Agent)]) == false
+    assert is_thinking(false, []) == false
+}
+
+test "tells which modes turn the rules off" {
+    assert rules_off(.Some("auto")) == true
+    assert rules_off(.Some("bypassPermissions")) == true
+    assert rules_off(.Some("default")) == false
+    assert rules_off(.Some("plan")) == false
+    assert rules_off(.None) == false
+}
+
+test "does not warn for Auto, whose hard blocks and rules still apply" {
+    assert is_danger(.Auto) == false
+    assert is_danger(.Edits) == false
+}
+
+test "lists approvals, mode and agent with their current values" {
+    let modes: Vec<ModeView> = [ModeView { id: "plan", name: "Plan", description: "" }]
+    let got = menu_rows(MenuContext { modes: modes, mode: .Some("plan"), policy: .Edits, agent: .Some("Claude Code") })
+    assert got.len() == 3
+    assert got[0] == MenuRow { id: .Approvals, label: "Approvals", value: "Allow edits, ask for commands" }
+    assert got[1] == MenuRow { id: .Mode, label: "Mode", value: "Plan" }
+    assert got[2] == MenuRow { id: .Agent, label: "Agent", value: "Claude Code" }
+}
+
+test "has no mode row when the agent has no modes" {
+    let got = menu_rows(MenuContext { modes: [], mode: .None, policy: .Ask, agent: .Some("Codex") })
+    assert got.len() == 2
+    assert got[0].id == .Approvals
+    assert got[1].id == .Agent
+}
+
+test "has only approvals when no agent is selected" {
+    let got = menu_rows(MenuContext { modes: [], mode: .None, policy: .Ask, agent: .None })
+    assert got.len() == 1
+    assert got[0] == MenuRow { id: .Approvals, label: "Approvals", value: "Ask every time" }
+}
+
+test "reads the model normal and the effort muted" {
+    let model = model_option("opus", [("opus", "Opus 5.5")])
+    let effort = effort_option("low")
+    let got = model_chip([effort, model])
+    assert got.len() == 2
+    assert got[0] == ChipPart { text: "Opus 5.5", muted: false }
+    assert got[1] == ChipPart { text: "Low", muted: true }
+}
+
+test "shows only the part the agent has" {
+    let effort = effort_option("low")
+    let one = model_chip([effort])
+    assert one.len() == 1
+    assert one[0] == ChipPart { text: "Low", muted: true }
+    assert model_chip([]).len() == 0
+}
+
+test "says how long ago something happened" {
+    let now = 1_795_608_000_000.0
+    assert ago_of(now, now - 30_000.0) == "now"
+    assert ago_of(now, now - 5.0 * MINUTE_MS_F) == "5m"
+    assert ago_of(now, now - 3.0 * HOUR_MS_F) == "3h"
+    assert ago_of(now, now - 2.0 * DAY_MS_F) == "2d"
+    assert ago_of(now, now - 40.0 * DAY_MS_F) == "5w"
+}
+
+priv fn configs_with_effort() -> (ConfigView, ConfigView) {
+    let model = ConfigView { id: "model", name: "Model", category: .Model, current: "haiku", values: [ModeView { id: "haiku", name: "Haiku", description: "" }] }
+    let effort = ConfigView { id: "reasoning_effort", name: "Reasoning effort", category: .Effort, current: "xhigh", values: [] }
+    (model, effort)
+}
+
+test "finds an option by its category whatever its id" {
+    let pair = configs_with_effort()
+    let found = picker_of([pair.0, pair.1], .Effort)
+    assert found.is_some()
+    if found is .Some(option) {
+        assert option.id == "reasoning_effort"
+    }
+}
+
+test "is absent when the agent does not advertise it" {
+    let pair = configs_with_effort()
+    assert picker_of([pair.0], .Effort).is_none()
+}
+
+test "shows the name of the current value or the value itself when unnamed" {
+    let pair = configs_with_effort()
+    assert value_name(pair.0) == "Haiku"
+    assert value_name(pair.1) == "xhigh"
+}
+
+test "shows a gateway model id as a plain short name" {
+    let gateway = model_option("default", [("default", "anthropic/claude-sonnet-5.6 (opus)")])
+    assert value_name(gateway) == "Sonnet 5.6"
+    let other = model_option("default", [("default", "openai/gpt-5")])
+    assert value_name(other) == "gpt-5"
+}
+
+test "leaves a native variant name alone" {
+    let native = model_option("x", [("x", "Opus 4.6 (1M context)")])
+    assert value_name(native) == "Opus 4.6 (1M context)"
+}
+
+test "is the first detected agent in the preference order" {
+    let agents: Vec<AcpAgent> = [
+        agent_fixture("gemini", true),
+        agent_fixture("codex", true),
+        agent_fixture("claude", false),
+        agent_fixture("opencode", true)
+    ]
+    assert default_agent(agents, []) == .Some("codex")
+}
+
+test "is the one used last when it is still detected" {
+    let agents: Vec<AcpAgent> = [agent_fixture("claude", true), agent_fixture("codex", true), agent_fixture("gemini", true)]
+    let chats: Vec<ChatRow> = [chat_fixture("a", "claude", 1.0), chat_fixture("b", "gemini", 9.0)]
+    assert default_agent(agents, chats) == .Some("gemini")
+}
+
+test "ignores a last used agent that is no longer installed" {
+    let agents: Vec<AcpAgent> = [agent_fixture("claude", true), agent_fixture("codex", false)]
+    let chats: Vec<ChatRow> = [chat_fixture("a", "codex", 9.0)]
+    assert default_agent(agents, chats) == .Some("claude")
+}
+
+test "is none when nothing is detected" {
+    let agents: Vec<AcpAgent> = [agent_fixture("claude", false)]
+    assert default_agent(agents, []).is_none()
+}
+
+test "says there is no agent on this computer" {
+    assert send_block(sending(.None, 0, .Idle, .None)) == .Some(.NoAgent)
+    assert block_message(.NoAgent) == "No coding agent found on this computer. Install one (Claude Code, Codex…) to chat"
+}
+
+test "asks to choose when agents exist but none is selected" {
+    assert send_block(sending(.None, 2, .Idle, .None)) == .Some(.Choose)
+}
+
+test "lets a message go while the agent connects" {
+    assert send_block(sending(.Some("claude"), 2, .Starting, .None)).is_none()
+}
+
+test "holds a message when the chosen agent is not connected at all" {
+    assert send_block(sending(.Some("claude"), 2, .Idle, .None)) == .Some(.Connecting)
+}
+
+test "lets a ready agent send" {
+    assert send_block(sending(.Some("claude"), 2, .Ready, .None)).is_none()
+}
+
+test "has no usage number without credits or without a monthly allowance" {
+    assert credits_used_percent(.None).is_none()
+    assert credits_used_percent(.Some(credits_with(100.0))).is_none()
+    assert credits_used_percent(.Some(AiCredits { balance: 100.0, buy_url: BUY_URL, enabled: false, monthly: .Some(400.0) })).is_none()
+}
+
+test "is the share of the monthly allowance already spent kept between 0 and 100" {
+    assert credits_used_percent(.Some(credits_of(300.0, .Some(400.0)))) == .Some(25.0)
+    assert credits_used_percent(.Some(credits_of(900.0, .Some(400.0)))) == .Some(0.0)
+    assert credits_used_percent(.Some(credits_of(-20.0, .Some(400.0)))) == .Some(100.0)
+}
+
+test "is named while the agent starts with a message waiting" {
+    assert is_starting(.Starting, [press_item(.User)]) == true
+}
+
+test "stays quiet when the agent only warms up or is already up" {
+    assert is_starting(.Starting, []) == false
+    assert is_starting(.Starting, [press_item(.User), press_item(.Agent)]) == false
+    assert is_starting(.Ready, [press_item(.User)]) == false
+}

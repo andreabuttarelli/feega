@@ -1,0 +1,627 @@
+namespace design_question
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Color
+    Font
+    Size
+    Radius
+    Spacing
+    Shadow
+}
+
+@derive(Copy, Eq)
+pub enum DiffAction {
+    Add
+    Update
+    Skip
+}
+
+pub struct DiffRow {
+    pub name: str
+    pub kind: Kind
+    pub mode: Option<str> = .None
+    pub figma: str
+    pub code: Option<str> = .None
+    pub action: DiffAction
+}
+
+@derive(Eq)
+pub struct Closest {
+    pub name: str
+    pub figma: str
+    pub mine: str
+}
+
+@derive(Eq)
+pub struct NewStyles {
+    pub keys: Vec<str>
+    pub closest: Vec<Closest>
+}
+
+priv const BYTE: f64 = 255.0
+priv const PERCENT: f64 = 100.0
+priv const DEGREES: f64 = 360.0
+priv const HUE_SECTOR: f64 = 60.0
+priv const HUE_STEP: f64 = 30.0
+priv const HUE_TURN: f64 = 12.0
+priv const OPAQUE: f64 = 1.0
+priv const UNIT_NONE: u8 = 0
+priv const UNIT_PERCENT: u8 = 1
+priv const UNIT_DEG: u8 = 2
+
+@derive(Copy)
+priv struct Rgba {
+    r: f64
+    g: f64
+    b: f64
+    a: f64
+}
+
+@derive(Copy)
+priv struct ColourPart {
+    value: f64
+    unit: u8
+}
+
+priv fn js_num(x: f64) -> str {
+    if x.is_nan() {
+        return "NaN"
+    }
+    if x == 0.0 {
+        return "0"
+    }
+    if x.abs() < 1.0e15 && x == x.trunc() {
+        return "${x.to_i64()}"
+    }
+    let s = ""
+    std.text.push_f64_shortest_compact(mut s, x)
+    s
+}
+
+priv fn js_mod(x: f64, y: f64) -> f64 {
+    x - std.f64.trunc(x / y) * y
+}
+
+priv fn js_round(x: f64) -> f64 {
+    std.f64.floor(x + 0.5)
+}
+
+priv fn clamp_max(n: f64, max: f64) -> f64 {
+    std.f64.min(max, std.f64.max(0.0, n))
+}
+
+priv fn byte_value(n: f64) -> i64 {
+    js_round(clamp_max(n, BYTE)).to_i64()
+}
+
+priv fn hex_char(d: i64) -> u8 {
+    if d < 10 {
+        '0' + d.to_u8()
+    } else {
+        'a' + (d - 10).to_u8()
+    }
+}
+
+priv fn hex2(n: f64) -> str {
+    let b = byte_value(n)
+    let s = ""
+    std.text.push_byte(mut s, hex_char(b / 16))
+    std.text.push_byte(mut s, hex_char(b % 16))
+    s
+}
+
+priv fn hex_of(c: Rgba) -> str {
+    let s = "#"
+    s.push(hex2(c.r))
+    s.push(hex2(c.g))
+    s.push(hex2(c.b))
+    if c.a < OPAQUE {
+        s.push(hex2(c.a * BYTE))
+    }
+    s
+}
+
+priv fn hex_digit(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' {
+        return .Some(b - '0')
+    }
+    if b >= 'a' && b <= 'f' {
+        return .Some(b - 'a' + 10)
+    }
+    if b >= 'A' && b <= 'F' {
+        return .Some(b - 'A' + 10)
+    }
+    .None
+}
+
+priv fn hex_pair(full: str, at: i64) -> Option<f64> {
+    let index = at * 2
+    if index < 0 || index + 1 >= full.len().to_i64() {
+        return .None
+    }
+    let hi = hex_digit(full.byte(index.to_u64()))
+    let lo = hex_digit(full.byte((index + 1).to_u64()))
+    if hi is .None || lo is .None {
+        return .None
+    }
+    .Some(((hi ?? 0) * 16 + (lo ?? 0)).to_f64())
+}
+
+priv fn from_hex(raw: str) -> Rgba {
+    let digits = raw[1..].clone()
+    let full = if digits.len() <= 4 {
+        let out = ""
+        for i in 0..digits.len() {
+            let d = digits.byte(i)
+            std.text.push_byte(mut out, d)
+            std.text.push_byte(mut out, d)
+        }
+        out
+    } else {
+        digits
+    }
+    let r = hex_pair(full, 0) ?? 0.0
+    let g = hex_pair(full, 1) ?? 0.0
+    let b = hex_pair(full, 2) ?? 0.0
+    let a = if full.len() == 8 { (hex_pair(full, 3) ?? 0.0) / BYTE } else { OPAQUE }
+    Rgba { r: r, g: g, b: b, a: a }
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn number_at(s: str, from: u64) -> Option<(f64, u64)> {
+    let at = from
+    if at < s.len() && s.byte(at) == '-' {
+        at += 1
+    }
+    let before_start = at
+    while at < s.len() && is_digit(s.byte(at)) {
+        at += 1
+    }
+    let before = at > before_start
+    let after = false
+    if at < s.len() && s.byte(at) == '.' && at + 1 < s.len() && is_digit(s.byte(at + 1)) {
+        at += 1
+        while at < s.len() && is_digit(s.byte(at)) {
+            at += 1
+        }
+        after = true
+    }
+    if !before && !after {
+        return .None
+    }
+    if at < s.len() && s.byte(at) == 'e' {
+        let save = at
+        at += 1
+        if at < s.len() && s.byte(at) == '-' {
+            at += 1
+        }
+        let exp_start = at
+        while at < s.len() && is_digit(s.byte(at)) {
+            at += 1
+        }
+        if at == exp_start {
+            at = save
+        }
+    }
+    let token = s[from..at].clone()
+    let value = std.num.parse_f64(token) catch { _ => return .None }
+    .Some((value, at))
+}
+
+priv fn part_of(token: str) -> Option<ColourPart> {
+    let parsed = number_at(token, 0)
+    if parsed is .None {
+        return .None
+    }
+    let pair = parsed ?? (0.0, 0)
+    if pair.1 == token.len() {
+        return .Some(ColourPart { value: pair.0, unit: UNIT_NONE })
+    }
+    let rest = token[pair.1..].clone()
+    if rest == "%" {
+        return .Some(ColourPart { value: pair.0, unit: UNIT_PERCENT })
+    }
+    if rest == "deg" {
+        return .Some(ColourPart { value: pair.0, unit: UNIT_DEG })
+    }
+    .None
+}
+
+priv fn is_js_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 11 || b == 12
+}
+
+priv fn pieces_of(main: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at = 0
+    while at < main.len() {
+        while at < main.len() && (is_js_space(main.byte(at)) || main.byte(at) == ',') {
+            at += 1
+        }
+        let start = at
+        while at < main.len() && !is_js_space(main.byte(at)) && main.byte(at) != ',' {
+            at += 1
+        }
+        if at > start {
+            out.push(main[start..at].clone())
+        }
+    }
+    out
+}
+
+priv struct SplitBody {
+    parts: Vec<ColourPart>
+    alpha: f64
+}
+
+priv fn body_parts(body: str) -> Option<SplitBody> {
+    let slash_at = std.text.find(body, "/") catch { _ => body.len() + 1 }
+    let has_slash = slash_at <= body.len()
+    let main = if has_slash { body[0..slash_at].clone() } else { body.clone() }
+    let slash_part = if has_slash { body[slash_at + 1..].clone() } else { "" }
+    let pieces = pieces_of(main)
+    let alpha_raw: Option<str> = if has_slash {
+        .Some(std.text.trim(slash_part))
+    } else if pieces.len() == 4 {
+        .Some(pieces[3].clone())
+    } else {
+        .None
+    }
+    let count = pieces.len()
+    if !has_slash && pieces.len() == 4 {
+        count = 3
+    }
+    if count != 3 {
+        return .None
+    }
+    let parts: Vec<ColourPart> = []
+    for i in 0..3 {
+        let parsed = part_of(pieces[i])
+        if parsed is .None {
+            return .None
+        }
+        parts.push(parsed ?? ColourPart { value: 0.0, unit: UNIT_NONE })
+    }
+    let alpha = if alpha_raw is .Some(raw) {
+        let parsed = part_of(raw)
+        if parsed is .None {
+            return .None
+        }
+        let p = parsed ?? ColourPart { value: 0.0, unit: UNIT_NONE }
+        if p.unit == UNIT_PERCENT {
+            p.value / PERCENT
+        } else {
+            p.value
+        }
+    } else {
+        OPAQUE
+    }
+    .Some(SplitBody { parts: parts, alpha: alpha })
+}
+
+priv fn hsl_channel(n: f64, h: f64, light: f64, reach: f64) -> f64 {
+    let k = js_mod(n + h / HUE_STEP, HUE_TURN)
+    let low = std.f64.min(std.f64.min(k - 3.0, 9.0 - k), 1.0)
+    (light - reach * std.f64.max(-1.0, low)) * BYTE
+}
+
+priv fn from_hsl(h: f64, s: f64, l: f64, a: f64) -> Rgba {
+    let light = l / PERCENT
+    let reach = (s / PERCENT) * std.f64.min(light, 1.0 - light)
+    Rgba {
+        r: hsl_channel(0.0, h, light, reach)
+        g: hsl_channel(8.0, h, light, reach)
+        b: hsl_channel(4.0, h, light, reach)
+        a: a
+    }
+}
+
+priv fn to_linear(v: f64) -> f64 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        std.f64.pow((v + 0.055) / 1.055, 2.4)
+    }
+}
+
+priv fn to_gamma(v: f64) -> f64 {
+    if v <= 0.0031308 {
+        12.92 * v
+    } else {
+        1.055 * std.f64.pow(v, 1.0 / 2.4) - 0.055
+    }
+}
+
+priv fn from_linear(linear: [f64], a: f64) -> Rgba {
+    let out: Vec<f64> = []
+    for v in linear {
+        out.push(to_gamma(std.f64.min(1.0, std.f64.max(0.0, v))) * BYTE)
+    }
+    Rgba { r: out[0], g: out[1], b: out[2], a: a }
+}
+
+priv fn cube(x: f64) -> f64 {
+    x * x * x
+}
+
+priv fn from_oklab(l_value: f64, aa: f64, bb: f64, a: f64) -> Rgba {
+    let l = cube(l_value + 0.3963377774 * aa + 0.2158037573 * bb)
+    let m = cube(l_value - 0.1055613458 * aa - 0.0638541728 * bb)
+    let s = cube(l_value - 0.0894841775 * aa - 1.291485548 * bb)
+    let linear: [f64; 3] = [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+    ]
+    from_linear(linear, a)
+}
+
+priv fn from_oklch(lightness: f64, chroma: f64, hue: f64, a: f64) -> Rgba {
+    let radians = (hue * std.f64.PI) / (DEGREES / 2.0)
+    from_oklab(lightness, chroma * std.f64.cos(radians), chroma * std.f64.sin(radians), a)
+}
+
+priv fn has_hex_digits(raw: str) -> bool {
+    if raw.len() != 4 && raw.len() != 5 && raw.len() != 7 && raw.len() != 9 {
+        return false
+    }
+    for i in 1..raw.len() {
+        if hex_digit(raw.byte(i)) is .None {
+            return false
+        }
+    }
+    true
+}
+
+priv fn skip_separator(s: str, from: u64) -> Option<u64> {
+    if from >= s.len() || !is_js_space(s.byte(from)) {
+        return .None
+    }
+    let at = from
+    while at < s.len() && is_js_space(s.byte(at)) {
+        at += 1
+    }
+    .Some(at)
+}
+
+priv fn parse_bare_hsl(text: str) -> Option<Rgba> {
+    let first = number_at(text, 0)
+    if first is .None {
+        return .None
+    }
+    let first_pair = first ?? (0.0, 0)
+    let at = first_pair.1
+    let after_deg = if at + 3 <= text.len() && std.text.matches_at(text, at, "deg") { at + 3 } else { at }
+    let second_at = skip_separator(text, after_deg)
+    if second_at is .None {
+        return .None
+    }
+    let second = number_at(text, second_at ?? 0)
+    if second is .None {
+        return .None
+    }
+    let second_pair = second ?? (0.0, 0)
+    if second_pair.1 >= text.len() || text.byte(second_pair.1) != '%' {
+        return .None
+    }
+    let third_at = skip_separator(text, second_pair.1 + 1)
+    if third_at is .None {
+        return .None
+    }
+    let third = number_at(text, third_at ?? 0)
+    if third is .None {
+        return .None
+    }
+    let third_pair = third ?? (0.0, 0)
+    if third_pair.1 + 1 != text.len() || text.byte(third_pair.1) != '%' {
+        return .None
+    }
+    .Some(from_hsl(first_pair.0, second_pair.0, third_pair.0, OPAQUE))
+}
+
+priv fn function_body(text: str) -> Option<(str, str)> {
+    let open = std.text.find(text, "(") catch { _ => return .None }
+    if open == 0 || text.len() < open + 2 || text.byte(text.len() - 1) != ')' {
+        return .None
+    }
+    let name = text[0..open].clone()
+    if name != "rgb" && name != "rgba" && name != "hsl" && name != "hsla" && name != "oklch" {
+        return .None
+    }
+    let body = text[open + 1..text.len() - 1].clone()
+    if body.contains(")") {
+        return .None
+    }
+    .Some((name, body))
+}
+
+priv fn named_colour(text: str) -> Option<Rgba> {
+    if text == "white" {
+        return .Some(Rgba { r: BYTE, g: BYTE, b: BYTE, a: OPAQUE })
+    }
+    if text == "black" {
+        return .Some(Rgba { r: 0.0, g: 0.0, b: 0.0, a: OPAQUE })
+    }
+    if text == "transparent" {
+        return .Some(Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.0 })
+    }
+    .None
+}
+
+priv fn read_colour(raw: str) -> Option<Rgba> {
+    let text = std.text.lower(std.text.trim(raw))
+    if text.starts_with("#") {
+        if has_hex_digits(text) {
+            return .Some(from_hex(text))
+        }
+        return .None
+    }
+    let named = named_colour(text)
+    if named is .Some(colour) {
+        return .Some(colour)
+    }
+    let bare = parse_bare_hsl(text)
+    if bare is .Some(colour) {
+        return .Some(colour)
+    }
+    let fn_parts = function_body(text)
+    if fn_parts is .None {
+        return .None
+    }
+    let pair = fn_parts ?? ("", "")
+    let parsed = body_parts(pair.1)
+    if parsed is .None {
+        return .None
+    }
+    let got = parsed ?? SplitBody { parts: [], alpha: OPAQUE }
+    let parts = got.parts
+    if parts.len() != 3 {
+        return .None
+    }
+    if pair.0 == "rgb" || pair.0 == "rgba" {
+        let r = if parts[0].unit == UNIT_PERCENT { parts[0].value * BYTE / PERCENT } else { parts[0].value }
+        let g = if parts[1].unit == UNIT_PERCENT { parts[1].value * BYTE / PERCENT } else { parts[1].value }
+        let b = if parts[2].unit == UNIT_PERCENT { parts[2].value * BYTE / PERCENT } else { parts[2].value }
+        return .Some(Rgba { r: r, g: g, b: b, a: got.alpha })
+    }
+    if pair.0 == "hsl" || pair.0 == "hsla" {
+        return .Some(from_hsl(parts[0].value, parts[1].value, parts[2].value, got.alpha))
+    }
+    let lightness = if parts[0].unit == UNIT_PERCENT { parts[0].value / PERCENT } else { parts[0].value }
+    .Some(from_oklch(lightness, parts[1].value, parts[2].value, got.alpha))
+}
+
+pub fn colour_of(raw: str) -> Option<str> {
+    let got = read_colour(raw)
+    if got is .Some(colour) {
+        return .Some(hex_of(colour))
+    }
+    .None
+}
+
+
+priv fn channel(hex: str, at: u64) -> i64 {
+    let hi = hex_digit(hex.byte(at)) ?? 0
+    let lo = hex_digit(hex.byte(at + 1)) ?? 0
+    (hi * 16 + lo).to_i64()
+}
+
+priv fn distance(a: str, b: str) -> i64 {
+    let total: i64 = 0
+    let channels: [u64; 3] = [1, 3, 5]
+    for at in channels {
+        let left = channel(a, at)
+        let right = channel(b, at)
+        let diff = left - right
+        total += diff * diff
+    }
+    total
+}
+
+priv fn mine_in(rows: [DiffRow]) -> Vec<str> {
+    let out: Vec<str> = []
+    for row in rows {
+        if row.kind != .Color {
+            continue
+        }
+        if row.code is .Some(code) && !code.is_empty() {
+            let hex = colour_of(code)
+            if hex is .Some(found) {
+                out.push(found.clone())
+            }
+        }
+    }
+    out
+}
+
+priv fn key_of(row: DiffRow) -> str {
+    "${row.name}|${row.mode ?? ""}"
+}
+
+priv fn asked(row: DiffRow) -> bool {
+    row.action == .Add && (row.kind == .Color || row.kind == .Font)
+}
+
+priv fn nearest(figma: str, mine: [str]) -> Option<str> {
+    let best: Option<str> = .None
+    let best_distance: i64 = 0
+    for candidate in mine {
+        let gap = distance(figma, candidate)
+        if best is .None || gap < best_distance {
+            best = .Some(candidate.clone())
+            best_distance = gap
+        }
+    }
+    best
+}
+
+pub fn new_styles_of(rows: [DiffRow]) -> Option<NewStyles> {
+    let fresh: Vec<DiffRow> = []
+    for row in rows {
+        if asked(row) {
+            fresh.push(row.clone())
+        }
+    }
+    if fresh.len() == 0 {
+        return .None
+    }
+    let mine = mine_in(rows)
+    let closest: Vec<Closest> = []
+    for row in fresh {
+        if row.kind == .Color {
+            let figma = colour_of(row.figma)
+            if figma is .Some(found) {
+                let near = nearest(found, mine)
+                if near is .Some(chosen) {
+                    closest.push(Closest { name: row.name.clone(), figma: found.clone(), mine: chosen.clone() })
+                }
+            }
+        }
+    }
+    let keys: Vec<str> = []
+    for row in fresh {
+        keys.push(key_of(row))
+    }
+    .Some(NewStyles { keys: keys, closest: closest })
+}
+
+priv fn row(name: str, kind: Kind, figma: str, code: Option<str>, action: DiffAction) -> DiffRow {
+    DiffRow { name: name.clone(), kind: kind, figma: figma.clone(), code: code.clone(), action: action }
+}
+
+test "asks nothing when every style already exists in the project" {
+    let got = new_styles_of([row("x", .Color, "#000000", .Some("#000000"), .Skip)])
+    assert got.is_none()
+}
+
+test "counts the new colours and fonts and leaves out sizes" {
+    let got = new_styles_of([
+        row("a", .Color, "#000000", .None, .Add),
+        row("b", .Font, "Inter", .None, .Add),
+        row("c", .Radius, "8px", .None, .Add)
+    ])
+    assert got.is_some()
+    if got is .Some(asked) {
+        assert asked.keys.len() == 2
+    }
+}
+
+test "names the closest colour the project already has" {
+    let got = new_styles_of([
+        row("fresh", .Color, "#ff5200", .None, .Add),
+        row("brand", .Color, "#ff5100", .Some("#ff5100"), .Skip),
+        row("ink", .Color, "#111111", .Some("#111111"), .Skip)
+    ])
+    assert got.is_some()
+    if got is .Some(asked) {
+        assert asked.closest.len() == 1
+        let one = asked.closest[0]
+        assert one.name == "fresh"
+        assert one.figma == "#ff5200"
+        assert one.mine == "#ff5100"
+    }
+}

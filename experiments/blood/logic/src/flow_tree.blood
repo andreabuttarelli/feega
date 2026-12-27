@@ -1,0 +1,409 @@
+namespace flow_tree
+
+@derive(Copy, Eq)
+pub enum NodeKind {
+    State
+    Branch
+}
+
+@derive(Copy, Eq)
+pub enum StateKind {
+    Loading
+    Error
+    NotFound
+    Empty
+    SignedIn
+    SignedOut
+}
+
+@derive(Copy, Eq)
+pub enum StateWay {
+    Force
+    Visit
+    Data
+    None
+}
+
+@derive(Copy, Eq)
+pub struct PageState {
+    pub kind: StateKind
+    pub way: StateWay
+}
+
+@derive(Copy, Eq)
+pub struct Rect {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Eq)
+pub struct FlowEdge {
+    pub from: str
+    pub to: str
+    pub tree: bool
+    pub box: Option<Rect> = .None
+}
+
+pub struct TreeNode {
+    pub key: str
+    pub route: str
+    pub kind: NodeKind
+    pub label: str
+    pub parent: str
+    pub way: Option<StateWay>
+    pub box: Option<Rect>
+    pub src: Option<str>
+    pub url: Option<str>
+    pub height: Option<f64>
+    pub capped: bool
+    pub path: Option<Vec<branch_path.PathStep>>
+}
+
+priv fn state_kind_key(kind: StateKind) -> str {
+    match kind {
+        .Loading => "loading"
+        .Error => "error"
+        .NotFound => "not-found"
+        .Empty => "empty"
+        .SignedIn => "signed-in"
+        .SignedOut => "signed-out"
+    }
+}
+
+priv fn state_kind_label(kind: StateKind) -> str {
+    match kind {
+        .Loading => "Loading"
+        .Error => "Error"
+        .NotFound => "Not found (whole project)"
+        .Empty => "Empty"
+        .SignedIn => "Signed in"
+        .SignedOut => "Signed out"
+    }
+}
+
+priv fn act_label(act: branch_path.Act) -> str {
+    match act {
+        .Click => "Click"
+        .Hover => "Hover"
+    }
+}
+
+priv fn state_key(route: str, kind: StateKind) -> str {
+    "${route}::state:${state_kind_key(kind)}"
+}
+
+priv fn branch_key(route: str, id: str) -> str {
+    "${route}::branch:${id}"
+}
+
+priv fn depth_of(all: [canvas_snaps.BranchSnap], one: canvas_snaps.BranchSnap) -> u64 {
+    let depth: u64 = 1
+    let at: Option<str> = one.parent.clone()
+    while at is .Some(current) {
+        depth += 1
+        let found: Option<str> = .None
+        for i in 0..all.len() {
+            if all[i].id == current {
+                found = all[i].parent.clone()
+            }
+        }
+        at = found
+    }
+    depth
+}
+
+priv fn state_node(route: str, state: PageState) -> TreeNode {
+    let way: Option<StateWay> = if state.way == .None { .None } else { .Some(state.way) }
+    TreeNode {
+        key: state_key(route, state.kind)
+        route: route.clone()
+        kind: .State
+        label: state_kind_label(state.kind)
+        parent: route.clone()
+        way: way
+        box: .None
+        src: .None
+        url: .None
+        height: .None
+        capped: false
+        path: .None
+    }
+}
+
+priv fn branch_act(one: canvas_snaps.BranchSnap) -> branch_path.Act {
+    if one.step is .Some(step) {
+        return step.act
+    }
+    .Click
+}
+
+priv fn chained_of(all: [canvas_snaps.BranchSnap]) -> Vec<branch_path.Chained> {
+    let out: Vec<branch_path.Chained> = []
+    for one in all {
+        out.push(branch_path.Chained { id: one.id.clone(), parent: one.parent.clone(), step: one.step.clone() })
+    }
+    out
+}
+
+priv fn branch_node(route: str, one: canvas_snaps.BranchSnap, all: [canvas_snaps.BranchSnap]) -> TreeNode {
+    let depth = depth_of(all, one.clone())
+    let label = "${depth} ${act_label(branch_act(one.clone()))} '${one.label}'"
+    let parent = if one.parent is .Some(up) {
+        branch_key(route, up)
+    } else {
+        route.clone()
+    }
+    let path = branch_path.path_of(chained_of(all), one.id.clone())
+    TreeNode {
+        key: branch_key(route, one.id.clone())
+        route: route.clone()
+        kind: .Branch
+        label: label
+        parent: parent.clone()
+        way: .None
+        box: .Some(Rect { x: one.x, y: one.y, w: one.w, h: one.h })
+        src: one.src.clone()
+        url: .Some(one.url.clone())
+        height: .Some(one.height)
+        capped: one.capped
+        path: path
+    }
+}
+
+pub fn tree_of(route: str, states: Option<Vec<PageState>>, branches: Option<Vec<canvas_snaps.BranchSnap>>) -> Vec<TreeNode> {
+    let out: Vec<TreeNode> = []
+    if states is .Some(list) {
+        for state in list {
+            out.push(state_node(route, state))
+        }
+    }
+    if branches is .Some(list) {
+        for i in 0..list.len() {
+            out.push(branch_node(route, list[i].clone(), list))
+        }
+    }
+    out
+}
+
+priv fn plural(count: u64, one: str, many: str) -> str {
+    let word = if count == 1 { one } else { many }
+    "${count} ${word}"
+}
+
+pub fn chip_of(nodes: [TreeNode]) -> Option<str> {
+    let states: u64 = 0
+    for node in nodes {
+        if node.kind == .State {
+            states += 1
+        }
+    }
+    let branches = nodes.len() - states
+    let parts: Vec<str> = []
+    if states > 0 {
+        parts.push(plural(states, "state", "states"))
+    }
+    if branches > 0 {
+        parts.push(plural(branches, "branch", "branches"))
+    }
+    if parts.len() == 0 {
+        return .None
+    }
+    .Some(std.text.join(parts, " · "))
+}
+
+pub fn tree_edges_of(nodes: [TreeNode]) -> Vec<FlowEdge> {
+    let out: Vec<FlowEdge> = []
+    for node in nodes {
+        out.push(FlowEdge { from: node.parent.clone(), to: node.key.clone(), tree: true, box: node.box })
+    }
+    out
+}
+
+priv fn listed(open: [str], route: str) -> bool {
+    for one in open {
+        if one == route {
+            return true
+        }
+    }
+    false
+}
+
+pub fn toggle_all(open: [str], with_tree: [str]) -> Vec<str> {
+    let all_open = with_tree.len() > 0
+    for route in with_tree {
+        if !listed(open, route) {
+            all_open = false
+        }
+    }
+    let out: Vec<str> = []
+    if all_open {
+        return out
+    }
+    for route in with_tree {
+        out.push(route.clone())
+    }
+    out
+}
+
+priv fn branch(id: str, parent: Option<str>, label: str) -> canvas_snaps.BranchSnap {
+    canvas_snaps.BranchSnap {
+        id: id.clone()
+        parent: parent.clone()
+        label: label.clone()
+        kind: "menu"
+        src: .None
+        step: .Some(branch_path.PathStep { src: .Some("${id}.svelte:1:1"), nth: 0, act: .Click })
+        x: 10.0
+        y: 20.0
+        w: 30.0
+        h: 40.0
+        url: "data:${id}"
+        height: 700.0
+        capped: false
+    }
+}
+
+priv fn with_step(one: canvas_snaps.BranchSnap, src: str, act: branch_path.Act) -> canvas_snaps.BranchSnap {
+    let out = one.clone()
+    out.step = .Some(branch_path.PathStep { src: .Some(src.clone()), nth: 0, act: act })
+    out
+}
+
+priv fn with_src(one: canvas_snaps.BranchSnap, src: str) -> canvas_snaps.BranchSnap {
+    let out = one.clone()
+    out.src = .Some(src.clone())
+    out
+}
+
+priv fn states_of(n: u64) -> Vec<PageState> {
+    let kinds: Vec<StateKind> = [.Loading, .Error, .NotFound, .Empty, .SignedIn, .SignedOut]
+    let out: Vec<PageState> = []
+    for i in 0..n {
+        out.push(PageState { kind: kinds[i], way: .None })
+    }
+    out
+}
+
+priv fn vec1_branch(one: canvas_snaps.BranchSnap) -> Vec<canvas_snaps.BranchSnap> {
+    let out: Vec<canvas_snaps.BranchSnap> = []
+    out.push(one.clone())
+    out
+}
+
+test "has nothing for a page with no states and no branches" {
+    assert tree_of("/", .None, .None).len() == 0
+}
+
+test "lists the states first then the branches" {
+    let states: Vec<PageState> = [PageState { kind: .Loading, way: .None }]
+    let branches = vec1_branch(branch("b1", .None, "Products"))
+    let nodes = tree_of("/a", .Some(states), .Some(branches))
+    assert nodes.len() == 2
+    assert nodes[0].key == "/a::state:loading"
+    assert nodes[0].kind == .State
+    assert nodes[0].label == "Loading"
+    assert nodes[0].parent == "/a"
+    assert nodes[1].key == "/a::branch:b1"
+    assert nodes[1].kind == .Branch
+    assert nodes[1].label == "1 Click 'Products'"
+    assert nodes[1].parent == "/a"
+}
+
+test "hangs a submenu under the menu it opened from" {
+    let branches: Vec<canvas_snaps.BranchSnap> = [branch("b1", .None, "b1"), branch("b2", .Some("b1"), "b2")]
+    let nodes = tree_of("/a", .None, .Some(branches))
+    assert nodes[1].parent == "/a::branch:b1"
+}
+
+test "says how a state is drawn and draws none it cannot force" {
+    let states: Vec<PageState> = [PageState { kind: .NotFound, way: .Visit }, PageState { kind: .Error, way: .None }]
+    let nodes = tree_of("/a", .Some(states), .None)
+    assert nodes[0].way == .Some(.Visit)
+    assert nodes[1].way.is_none()
+}
+
+test "keeps the trigger box and the picture of a branch" {
+    let branches = vec1_branch(with_src(branch("b1", .None, "M"), "a.svelte:3:1"))
+    let nodes = tree_of("/a", .None, .Some(branches))
+    let node = nodes[0]
+    assert node.box == .Some(Rect { x: 10.0, y: 20.0, w: 30.0, h: 40.0 })
+    assert node.src == .Some("a.svelte:3:1")
+    assert node.url == .Some("data:b1")
+    assert node.height == .Some(700.0)
+}
+
+test "numbers each step of a chain and says how it was reached" {
+    let branches: Vec<canvas_snaps.BranchSnap> = [branch("b1", .None, "Add"), with_step(branch("b2", .Some("b1"), "New event"), "x:1:1", .Hover)]
+    let nodes = tree_of("/a", .None, .Some(branches))
+    assert nodes[0].label == "1 Click 'Add'"
+    assert nodes[1].label == "2 Hover 'New event'"
+}
+
+test "counts states and branches" {
+    let branches: Vec<canvas_snaps.BranchSnap> = [branch("b1", .None, "b1"), branch("b2", .None, "b2"), branch("b3", .Some("b1"), "b3")]
+    assert chip_of(tree_of("/a", .Some(states_of(5)), .Some(branches))) == .Some("5 states · 3 branches")
+}
+
+test "speaks of one in the singular" {
+    let branches = vec1_branch(branch("b1", .None, "b1"))
+    assert chip_of(tree_of("/a", .Some(states_of(1)), .Some(branches))) == .Some("1 state · 1 branch")
+}
+
+test "leaves out what is not there" {
+    assert chip_of(tree_of("/a", .Some(states_of(2)), .None)) == .Some("2 states")
+    let branches = vec1_branch(branch("b1", .None, "b1"))
+    assert chip_of(tree_of("/a", .None, .Some(branches))) == .Some("1 branch")
+}
+
+test "has no chip for a page with nothing under it" {
+    assert chip_of([]).is_none()
+}
+
+test "joins each node to its parent card from the trigger when there is one" {
+    let states: Vec<PageState> = [PageState { kind: .Empty, way: .None }]
+    let branches = vec1_branch(branch("b1", .None, "b1"))
+    let nodes = tree_of("/a", .Some(states), .Some(branches))
+    let edges = tree_edges_of(nodes)
+    assert edges.len() == 2
+    assert edges[0] == FlowEdge { from: "/a", to: "/a::state:empty", tree: true }
+    assert edges[1] == FlowEdge { from: "/a", to: "/a::branch:b1", tree: true, box: .Some(Rect { x: 10.0, y: 20.0, w: 30.0, h: 40.0 }) }
+}
+
+test "opens every page that has something under it" {
+    assert toggle_all(["/a"], ["/a", "/b", "/c"]) == ["/a", "/b", "/c"]
+}
+
+test "closes them all once they are all open" {
+    assert toggle_all(["/a", "/b"], ["/a", "/b"]).len() == 0
+}
+
+test "opens them when nothing has anything under it as a no-op" {
+    assert toggle_all([], []).len() == 0
+}
+
+test "gives each branch the gestures that reach it through its parents" {
+    let branches: Vec<canvas_snaps.BranchSnap> = [
+        with_step(branch("b1", .None, "Add"), "a:1:1", .Click),
+        with_step(branch("b2", .Some("b1"), "Event"), "a:2:2", .Click)
+    ]
+    let nodes = tree_of("/a", .None, .Some(branches))
+    assert nodes[0].path.is_some()
+    if nodes[0].path is .Some(steps) {
+        assert steps.len() == 1
+        assert steps[0].src == .Some("a:1:1")
+    }
+    assert nodes[1].path.is_some()
+    if nodes[1].path is .Some(steps) {
+        assert steps.len() == 2
+        assert steps[0].src == .Some("a:1:1")
+        assert steps[1].src == .Some("a:2:2")
+    }
+}
+
+test "gives a state no path" {
+    let states: Vec<PageState> = [PageState { kind: .Empty, way: .None }]
+    let nodes = tree_of("/a", .Some(states), .None)
+    assert nodes[0].path.is_none()
+}

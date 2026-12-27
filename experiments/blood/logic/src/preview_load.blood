@@ -1,0 +1,116 @@
+namespace preview_load
+
+@derive(Copy, Eq)
+pub enum Preview {
+    Loading
+    Ready
+    NoBridge
+    PageNotLoaded
+}
+
+pub struct PreviewFacts {
+    pub bridged: bool
+    pub page_loaded: bool
+    pub grace_over: bool
+    pub stalled: bool
+}
+
+pub const BRIDGE_GRACE_MS: f64 = 4000.0
+pub const PREVIEW_STALL_MS: f64 = 30000.0
+pub const PAGE_LOADING: str = "feega-page-loading"
+
+pub fn preview_of(facts: PreviewFacts) -> Preview {
+    if facts.bridged {
+        return .Ready
+    }
+    if facts.stalled && !facts.page_loaded {
+        return .PageNotLoaded
+    }
+    if facts.page_loaded && facts.grace_over {
+        return .NoBridge
+    }
+    .Loading
+}
+
+priv fn empty_text_of(preview: Preview) -> str {
+    match preview {
+        .Loading => "Waiting for the page to load…"
+        .PageNotLoaded => "The page did not load. Check that the dev server answers in your browser, then reload the preview."
+        .Ready => "Click anything in the page to edit it"
+        .NoBridge => "The page has no Feega source map: element picking needs the feega-source-map plugin."
+    }
+}
+
+pub fn empty_text(preview: Preview) -> str {
+    empty_text_of(preview)
+}
+
+@derive(Copy, Eq)
+pub enum StartCause {
+    PageNotLoaded
+    NoBridge
+}
+
+pub fn stall_cause(preview: Preview) -> Option<StartCause> {
+    match preview {
+        .PageNotLoaded => .Some(.PageNotLoaded)
+        .NoBridge => .Some(.NoBridge)
+        _ => .None
+    }
+}
+
+@derive(Copy, Eq)
+pub enum ServerState {
+    Detecting
+    Installing
+    Starting
+    Running
+    Reloading
+    Restarting
+    Stopped
+}
+
+pub fn loading_text_of(phase: Option<str>, server: ServerState) -> str {
+    if phase is .Some(words) {
+        return words.clone()
+    }
+    if server == .Installing {
+        return "Adding what the page needs…"
+    }
+    "Loading the page…"
+}
+
+pub fn loaded_page(notice: Option<str>) -> bool {
+    if notice is .Some(value) {
+        return value != PAGE_LOADING
+    }
+    true
+}
+
+pub fn server_after_load(server: ServerState, preview: Preview) -> ServerState {
+    if server == .Reloading && (preview == .NoBridge || preview == .PageNotLoaded) {
+        return .Running
+    }
+    server
+}
+
+test "says it is adding what the page needs while dependencies install" {
+    assert loading_text_of(.None, .Installing) == "Adding what the page needs…"
+}
+
+test "says loading the page when the server is not installing" {
+    let states: Vec<ServerState> = [.Detecting, .Starting, .Running, .Reloading, .Restarting, .Stopped]
+    for state in states {
+        assert loading_text_of(.None, state) == "Loading the page…"
+    }
+}
+
+test "keeps the words the host gives for the phase it is in" {
+    assert loading_text_of(.Some("Compiling"), .Installing) == "Compiling"
+}
+
+test "tells a loading message from a loaded page" {
+    assert loaded_page(.Some(PAGE_LOADING)) == false
+    assert loaded_page(.Some("hello")) == true
+    assert loaded_page(.None) == true
+}

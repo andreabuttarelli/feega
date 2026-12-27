@@ -1,0 +1,36 @@
+namespace board_grips
+
+pub const CORNER_ONLY_BELOW_PX: f64 = 120.0
+
+pub fn grip_at(grip: board_drag.Grip) -> (f64, f64) {
+    match grip {
+        .N => (50.0, 0.0)
+        .NE => (100.0, 0.0)
+        .E => (100.0, 50.0)
+        .SE => (100.0, 100.0)
+        .S => (50.0, 100.0)
+        .SW => (0.0, 100.0)
+        .W => (0.0, 50.0)
+        .NW => (0.0, 0.0)
+        .Move => (50.0, 50.0)
+    }
+}
+
+priv fn corners() -> Vec<board_drag.Grip> {
+    [.NE, .SE, .SW, .NW]
+}
+
+pub fn grips_for(screen_width: f64) -> Vec<board_drag.Grip> {
+    if screen_width < CORNER_ONLY_BELOW_PX {
+        return corners()
+    }
+    board_drag.grips()
+}
+
+test "gives all eight handles to an item wide enough" {
+    assert grips_for(CORNER_ONLY_BELOW_PX) == board_drag.grips()
+}
+
+test "gives only the four corners below that width" {
+    assert grips_for(CORNER_ONLY_BELOW_PX - 1.0) == [.NE, .SE, .SW, .NW]
+}

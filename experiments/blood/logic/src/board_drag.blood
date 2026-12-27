@@ -1,0 +1,124 @@
+namespace board_drag
+
+@derive(Copy, Eq)
+pub enum Grip {
+    Move
+    N
+    NE
+    E
+    SE
+    S
+    SW
+    W
+    NW
+}
+
+@derive(Copy, Eq)
+pub struct Box {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+@derive(Copy, Eq)
+priv struct Edges {
+    pub left: f64
+    pub top: f64
+    pub right: f64
+    pub bottom: f64
+}
+
+pub const MIN_SIZE: f64 = 24.0
+
+priv fn edges_of(grip: Grip) -> Edges {
+    match grip {
+        .Move => Edges { left: 1.0, top: 1.0, right: 1.0, bottom: 1.0 }
+        .N => Edges { left: 0.0, top: 1.0, right: 0.0, bottom: 0.0 }
+        .NE => Edges { left: 0.0, top: 1.0, right: 1.0, bottom: 0.0 }
+        .E => Edges { left: 0.0, top: 0.0, right: 1.0, bottom: 0.0 }
+        .SE => Edges { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 }
+        .S => Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 1.0 }
+        .SW => Edges { left: 1.0, top: 0.0, right: 0.0, bottom: 1.0 }
+        .W => Edges { left: 1.0, top: 0.0, right: 0.0, bottom: 0.0 }
+        .NW => Edges { left: 1.0, top: 1.0, right: 0.0, bottom: 0.0 }
+    }
+}
+
+pub fn grips() -> Vec<Grip> {
+    [.N, .NE, .E, .SE, .S, .SW, .W, .NW]
+}
+
+priv fn span(start: f64, end: f64, start_moves: f64) -> (f64, f64) {
+    if end - start >= MIN_SIZE {
+        return (start, end - start)
+    }
+    if start_moves != 0.0 {
+        return (end - MIN_SIZE, MIN_SIZE)
+    }
+    (start, MIN_SIZE)
+}
+
+pub fn dragged(box: Box, grip: Grip, dx: f64, dy: f64) -> Box {
+    let edges = edges_of(grip)
+    let x_span = span(box.x + edges.left * dx, box.x + box.w + edges.right * dx, edges.left)
+    let y_span = span(box.y + edges.top * dy, box.y + box.h + edges.bottom * dy, edges.top)
+    Box { x: x_span.0, y: y_span.0, w: x_span.1, h: y_span.1 }
+}
+
+priv fn is_left_edge(grip: Grip) -> bool {
+    grip is .NW | .W | .SW
+}
+
+priv fn is_top_edge(grip: Grip) -> bool {
+    grip is .NW | .N | .NE
+}
+
+priv fn is_width_only(grip: Grip) -> bool {
+    grip is .E | .W
+}
+
+priv fn is_height_only(grip: Grip) -> bool {
+    grip is .N | .S
+}
+
+pub fn dragged_keeping(box: Box, grip: Grip, dx: f64, dy: f64) -> Box {
+    let free = dragged(box, grip, dx, dy)
+    let by_width = free.w / box.w
+    let by_height = free.h / box.h
+    let wanted = if is_width_only(grip) {
+        by_width
+    } else if is_height_only(grip) {
+        by_height
+    } else {
+        std.f64.max(by_width, by_height)
+    }
+    let scale = std.f64.max(wanted, MIN_SIZE / std.f64.min(box.w, box.h))
+    let w = box.w * scale
+    let h = box.h * scale
+    let x = if is_left_edge(grip) { box.x + box.w - w } else { box.x }
+    let y = if is_top_edge(grip) { box.y + box.h - h } else { box.y }
+    Box { x: x, y: y, w: w, h: h }
+}
+
+test "moves a box by its delta without resizing" {
+    let box = Box { x: 10.0, y: 20.0, w: 100.0, h: 50.0 }
+    let got = dragged(box, .Move, 5.0, -3.0)
+    assert got == Box { x: 15.0, y: 17.0, w: 100.0, h: 50.0 }
+}
+
+test "keeps a dragged edge at least the minimum size" {
+    let box = Box { x: 10.0, y: 20.0, w: 100.0, h: 50.0 }
+    let got = dragged(box, .W, 90.0, 0.0)
+    assert got.x == 86.0
+    assert got.w == 24.0
+}
+
+test "keeps the aspect ratio when resizing from a corner" {
+    let box = Box { x: 10.0, y: 20.0, w: 100.0, h: 50.0 }
+    let got = dragged_keeping(box, .SE, 50.0, 0.0)
+    assert got.x == 10.0
+    assert got.y == 20.0
+    assert got.w == 150.0
+    assert got.h == 75.0
+}

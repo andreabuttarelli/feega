@@ -1,0 +1,81 @@
+namespace branch_path
+
+@derive(Copy, Eq)
+pub enum Act {
+    Click
+    Hover
+}
+
+pub const PATH_SETTLE_MS: u64 = 600
+
+@derive(Eq)
+pub struct PathStep {
+    pub src: Option<str>
+    pub nth: u64
+    pub act: Act
+    pub role: Option<str> = .None
+    pub name: Option<str> = .None
+    pub opens: Option<str> = .None
+}
+
+pub struct Chained {
+    pub id: str
+    pub parent: Option<str>
+    pub step: Option<PathStep>
+}
+
+priv fn index_of(branches: Vec<Chained>, id: str) -> Option<u64> {
+    for i in 0..branches.len() {
+        if branches[i].id == id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn path_of(branches: Vec<Chained>, id: str) -> Option<Vec<PathStep>> {
+    let path: Vec<PathStep> = []
+    let at: Option<str> = .Some(id.clone())
+    while at is .Some(current) {
+        let found = index_of(branches, current)
+        if found is .None {
+            return .None
+        }
+        let i = found ?? 0
+        if branches[i].step is .Some(step) {
+            path.push(step.clone())
+        } else {
+            return .None
+        }
+        at = branches[i].parent.clone()
+    }
+    path.reverse()
+    .Some(path)
+}
+
+priv fn step(src: str) -> PathStep {
+    PathStep { src: .Some(src.clone()), nth: 0, act: .Click }
+}
+
+test "walks from the first step down to the branch asked for" {
+    let branches: Vec<Chained> = [
+        Chained { id: "b1", parent: .None, step: .Some(step("a:1:1")) },
+        Chained { id: "b2", parent: .Some("b1"), step: .Some(step("a:2:2")) }
+    ]
+    let path = path_of(branches, "b2")
+    assert path.is_some()
+    if path is .Some(steps) {
+        assert steps.len() == 2
+        assert steps[0].src == .Some("a:1:1")
+        assert steps[1].src == .Some("a:2:2")
+    }
+}
+
+test "gives nothing for a branch with no step or no origin" {
+    let branches: Vec<Chained> = [
+        Chained { id: "b1", parent: .None, step: .None },
+        Chained { id: "b2", parent: .Some("b1"), step: .Some(step("a:2:2")) }
+    ]
+    assert path_of(branches, "b2").is_none()
+    assert path_of(branches, "missing").is_none()
+}

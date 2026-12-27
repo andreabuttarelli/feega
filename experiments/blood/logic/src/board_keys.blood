@@ -1,0 +1,345 @@
+namespace board_keys
+
+@derive(Copy, Eq)
+pub enum ItemKind {
+    Text
+    Image
+    Link
+    Doc
+    Frame
+    View
+    Component
+}
+
+@derive(Copy, Eq)
+pub enum KeyAction {
+    Delete
+    Duplicate
+    Undo
+    Redo
+    All
+    Clear
+    Front
+    Back
+}
+
+@derive(Copy, Eq)
+pub enum KeyFrom {
+    Canvas
+    Tree
+}
+
+pub struct Press {
+    pub key: str
+    pub meta_key: bool = false
+    pub ctrl_key: bool = false
+    pub shift_key: bool = false
+}
+
+pub struct KeyContext {
+    pub from: KeyFrom
+    pub inside: bool
+}
+
+@derive(Eq)
+pub struct PastedItem {
+    pub kind: ItemKind
+    pub content: str
+}
+
+pub const LONG_TEXT_CHARS: u64 = 400
+
+pub fn whole_item_only(action: KeyAction) -> bool {
+    match action {
+        .Delete | .Duplicate | .Front | .Back | .Undo | .Redo => true
+        _ => false
+    }
+}
+
+pub fn canvas_takes(action: KeyAction, context: KeyContext) -> bool {
+    if action == .Delete && context.from == .Tree {
+        return false
+    }
+    if context.inside && whole_item_only(action) {
+        return false
+    }
+    true
+}
+
+pub fn key_action_of(e: Press) -> Option<KeyAction> {
+    if e.meta_key || e.ctrl_key {
+        let key = std.text.lower(e.key)
+        if key == "z" {
+            return .Some(if e.shift_key { .Redo } else { .Undo })
+        }
+        if key == "y" {
+            return .Some(.Redo)
+        }
+        if key == "d" {
+            return .Some(.Duplicate)
+        }
+        if key == "a" {
+            return .Some(.All)
+        }
+        if key == "]" {
+            return .Some(.Front)
+        }
+        if key == "[" {
+            return .Some(.Back)
+        }
+        return .None
+    }
+    if e.key == "Delete" || e.key == "Backspace" {
+        return .Some(.Delete)
+    }
+    if e.key == "Escape" {
+        return .Some(.Clear)
+    }
+    .None
+}
+
+priv fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 11 || b == 12
+}
+
+priv fn is_url_only(body: str) -> bool {
+    if body.len() < 8 {
+        return false
+    }
+    let head = std.text.lower(body[0..7].clone())
+    let rest_start = if head.starts_with("http://") {
+        7
+    } else if body.len() >= 8 && std.text.lower(body[0..8].clone()) == "https://" {
+        8
+    } else {
+        return false
+    }
+    if rest_start >= body.len() {
+        return false
+    }
+    for i in rest_start..body.len() {
+        if is_space(body.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn escape_json(text: str) -> str {
+    let out: Vec<u8> = []
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b == '"' {
+            out.push(92)
+            out.push(34)
+        } else if b == 92 {
+            out.push(92)
+            out.push(92)
+        } else if b == 10 {
+            out.push(92)
+            out.push(110)
+        } else if b == 13 {
+            out.push(92)
+            out.push(114)
+        } else if b == 9 {
+            out.push(92)
+            out.push(116)
+        } else if b < 32 {
+            let hex_digits = "0123456789abcdef"
+            out.push(92)
+            out.push(117)
+            out.push(48)
+            out.push(48)
+            out.push(hex_digits.byte((b / 16).to_u64()))
+            out.push(hex_digits.byte((b % 16).to_u64()))
+        } else {
+            out.push(b)
+        }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn host_of(url: str) -> str {
+    let scheme = 0
+    for i in 0..url.len() {
+        if i + 2 < url.len() && url.byte(i) == ':' && url.byte(i + 1) == '/' && url.byte(i + 2) == '/' {
+            scheme = i + 3
+            break
+        }
+    }
+    let end = url.len()
+    for i in scheme..url.len() {
+        let b = url.byte(i)
+        if b == '/' || b == '?' || b == '#' {
+            end = i
+            break
+        }
+    }
+    let authority = url[scheme..end].clone()
+    let mut_host = authority.clone()
+    for i in 0..authority.len() {
+        if authority.byte(i) == '@' {
+            mut_host = authority[i + 1..].clone()
+        }
+    }
+    let host_end = mut_host.len()
+    for i in 0..mut_host.len() {
+        if mut_host.byte(i) == ':' {
+            host_end = i
+            break
+        }
+    }
+    let raw = std.text.lower(mut_host[0..host_end].clone())
+    if raw.starts_with("www.") {
+        raw[4..].clone()
+    } else {
+        raw
+    }
+}
+
+pub fn link_content(url: str) -> str {
+    let domain = host_of(url)
+    "{\"url\":\"${escape_json(url)}\",\"title\":\"\",\"domain\":\"${escape_json(domain)}\",\"image\":\"\"}"
+}
+
+priv fn markdown_hint(body: str) -> bool {
+    let start = 0
+    let at = 0
+    while at <= body.len() {
+        if at == body.len() || body.byte(at) == '\n' {
+            let line = body[start..at].clone()
+            if line_is_hint(line) {
+                return true
+            }
+            start = at + 1
+        }
+        at += 1
+    }
+    false
+}
+
+priv fn line_is_hint(line: str) -> bool {
+    if line.starts_with("```") {
+        return true
+    }
+    if line.len() > 0 {
+        let first = line.byte(0)
+        if first == '-' || first == '*' {
+            if line.len() > 1 && is_space(line.byte(1)) {
+                return true
+            }
+        }
+        if first == '#' {
+            let count = 0
+            while count < line.len() && line.byte(count) == '#' {
+                count += 1
+            }
+            if count >= 1 && count <= 6 && count < line.len() && is_space(line.byte(count)) {
+                return true
+            }
+        }
+        if first >= '0' && first <= '9' {
+            let digits = 1
+            while digits < line.len() && line.byte(digits) >= '0' && line.byte(digits) <= '9' {
+                digits += 1
+            }
+            if digits + 1 < line.len() && line.byte(digits) == '.' && is_space(line.byte(digits + 1)) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn js_len(text: str) -> u64 {
+    let n: u64 = 0
+    for c in text.chars() {
+        if c > 0xFFFF {
+            n += 2
+        } else {
+            n += 1
+        }
+    }
+    n
+}
+
+pub fn pasted_item(text: str) -> Option<PastedItem> {
+    let body = std.text.trim(text)
+    if body.is_empty() {
+        return .None
+    }
+    if is_url_only(body) {
+        return .Some(PastedItem { kind: .Link, content: link_content(body) })
+    }
+    if js_len(body) > LONG_TEXT_CHARS || markdown_hint(body) {
+        return .Some(PastedItem { kind: .Doc, content: body.clone() })
+    }
+    .Some(PastedItem { kind: .Text, content: body.clone() })
+}
+
+priv fn press(key: str, meta: bool, ctrl: bool, shift: bool) -> Press {
+    Press { key: key.clone(), meta_key: meta, ctrl_key: ctrl, shift_key: shift }
+}
+
+test "leaves delete to the element when the selection is inside a frame" {
+    assert whole_item_only(.Delete) == true
+    assert whole_item_only(.Clear) == false
+}
+
+test "maps edit shortcuts the same way for every kind" {
+    assert key_action_of(press("Backspace", false, false, false)) == .Some(.Delete)
+    assert key_action_of(press("z", true, false, false)) == .Some(.Undo)
+    assert key_action_of(press("Z", true, false, true)) == .Some(.Redo)
+    assert key_action_of(press("d", false, true, false)) == .Some(.Duplicate)
+    assert key_action_of(press("q", false, false, false)).is_none()
+}
+
+test "command and a closing or opening bracket bring to front and send to back" {
+    assert key_action_of(press("]", true, false, false)) == .Some(.Front)
+    assert key_action_of(press("[", false, true, false)) == .Some(.Back)
+}
+
+test "turns a link a note and a long markdown paste into the matching item" {
+    let link = pasted_item("https://feega.app/docs")
+    assert link.is_some()
+    if link is .Some(item) {
+        assert item.kind == .Link
+        assert item.content == "{\"url\":\"https://feega.app/docs\",\"title\":\"\",\"domain\":\"feega.app\",\"image\":\"\"}"
+    }
+    let note = pasted_item("Ask Anna")
+    assert note.is_some()
+    if note is .Some(item) {
+        assert item.kind == .Text
+    }
+    let doc = pasted_item("# Findings\n- one")
+    assert doc.is_some()
+    if doc is .Some(item) {
+        assert item.kind == .Doc
+    }
+    assert pasted_item("   ").is_none()
+}
+
+test "delete never takes the frame when the target is an element" {
+    let keys = ["Backspace", "Delete"]
+    let froms = [KeyFrom.Canvas, KeyFrom.Tree]
+    let insides = [false, true]
+    for key in keys {
+        for from in froms {
+            for inside in insides {
+                let action = key_action_of(press(key, false, false, false))
+                assert action.is_some()
+                let chosen = action ?? .Delete
+                let takes = from == .Canvas && !inside
+                assert canvas_takes(chosen, KeyContext { from: from, inside: inside }) == takes
+            }
+        }
+    }
+}
+
+
+test "keeps undo redo and select all for the board wherever focus is unless inside a frame" {
+    assert canvas_takes(.All, KeyContext { from: .Tree, inside: true }) == true
+    assert canvas_takes(.Clear, KeyContext { from: .Tree, inside: true }) == true
+    assert canvas_takes(.Undo, KeyContext { from: .Tree, inside: false }) == true
+    assert canvas_takes(.Undo, KeyContext { from: .Canvas, inside: true }) == false
+}

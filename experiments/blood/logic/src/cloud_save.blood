@@ -1,0 +1,101 @@
+namespace cloud_save
+
+@derive(Copy, Eq)
+pub enum CloudAct {
+    Status
+    Save
+    Pull
+    Retry
+    Meant
+    Asked
+    Copy
+}
+
+pub struct CloudDone {
+    pub ok: bool
+    pub branch: Option<str> = .None
+    pub pull_url: Option<str> = .None
+    pub pull_error: Option<str> = .None
+    pub message: Option<str> = .None
+    pub url: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct CloudSaved {
+    pub ok: bool
+    pub text: str
+    pub url: Option<str> = .None
+}
+
+priv fn unreached() -> CloudSaved {
+    CloudSaved { ok: false, text: "Could not reach Feega. Try again." }
+}
+
+priv fn pulled(done: CloudDone) -> CloudSaved {
+    if done.pull_url is .Some(url) && !url.is_empty() {
+        let branch = done.branch ?? ""
+        return CloudSaved { ok: true, text: "Pull request opened on ${branch}.", url: .Some(url.clone()) }
+    }
+    let branch = done.branch ?? ""
+    let error = done.pull_error ?? ""
+    let text = std.text.trim("Saved on ${branch}. ${error}")
+    CloudSaved { ok: true, text: text }
+}
+
+priv fn said_for(act: CloudAct, done: CloudDone) -> Option<CloudSaved> {
+    match act {
+        .Save => {
+            let branch = done.branch ?? ""
+            .Some(CloudSaved { ok: true, text: "Saved to GitHub on ${branch}." })
+        }
+        .Pull => .Some(pulled(done))
+        .Copy => .Some(CloudSaved { ok: true, text: "Your copy is ready.", url: done.url.clone() })
+        _ => .None
+    }
+}
+
+pub fn saved_of(act: CloudAct, done: Option<CloudDone>) -> Option<CloudSaved> {
+    let has_said = act is .Save | .Pull | .Copy
+    if !has_said {
+        return .None
+    }
+    if done is .None {
+        return .Some(unreached())
+    }
+    let reply = done ?? CloudDone { ok: false }
+    let branch = reply.branch.clone() ?? ""
+    let url = reply.url.clone() ?? ""
+    if branch.is_empty() && url.is_empty() {
+        let text = reply.message.clone() ?? unreached().text
+        return .Some(CloudSaved { ok: reply.ok, text: text })
+    }
+    said_for(act, reply)
+}
+
+test "says where it saved to GitHub" {
+    let got = saved_of(.Save, .Some(CloudDone { ok: true, branch: .Some("feega/x") }))
+    assert got == .Some(CloudSaved { ok: true, text: "Saved to GitHub on feega/x." })
+}
+
+test "passes the host message through when no branch or url came back" {
+    assert saved_of(.Save, .Some(CloudDone { ok: true, message: .Some("Nothing to save.") })) == .Some(CloudSaved { ok: true, text: "Nothing to save." })
+    assert saved_of(.Save, .Some(CloudDone { ok: false, message: .Some("Feega cannot write to this repo.") })) == .Some(CloudSaved { ok: false, text: "Feega cannot write to this repo." })
+}
+
+test "says it could not reach Feega when there is no answer" {
+    assert saved_of(.Save, .None) == .Some(CloudSaved { ok: false, text: "Could not reach Feega. Try again." })
+}
+
+test "links the pull request when one opened" {
+    let got = saved_of(.Pull, .Some(CloudDone { ok: true, branch: .Some("feega/x"), pull_url: .Some("https://github.com/acme/site/pull/7") }))
+    assert got == .Some(CloudSaved { ok: true, text: "Pull request opened on feega/x.", url: .Some("https://github.com/acme/site/pull/7") })
+}
+
+test "says why a pull request did not open" {
+    let got = saved_of(.Pull, .Some(CloudDone { ok: true, branch: .Some("feega/x"), pull_error: .Some("A pull request is already open.") }))
+    assert got == .Some(CloudSaved { ok: true, text: "Saved on feega/x. A pull request is already open." })
+}
+
+test "says nothing for an action without words" {
+    assert saved_of(.Status, .None).is_none()
+}
