@@ -819,7 +819,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   };
   void (platform.ai?.adapters ? Promise.resolve() : primeOwnClis()).then(prepareAgents);
-  detached && void ai.reattach();
+  void ai.reattach();
   const chatImport = importHost({ home: () => userHome, cwd: () => root, installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id), start: ai.importChat, post: (message) => post(message) });
   const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, taintAsks: () => CAUTION[currentPolicy()].taintAsks.includes(ActionClass.Memory), changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
   const agentNotify = notifyHost({ chat: (id) => chatFacts(ai.transcripts, id), agentOf: ai.nameOf, project: () => basename(root), confirm: (question, yes) => platform.confirm(question, yes), deliver: platform.notifyUser ?? null, now: Date.now });
@@ -3390,7 +3390,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat),
-    [ToHost.AiRetry]: (m) => void ai.retry(m.chat),
+    [ToHost.AiRetry]: async (m) => (await checkpointsNow.make(CheckpointReason.BigTurn), void ai.retry(m.chat)),
     [ToHost.AiRelease]: (m) => ai.release(m.chat),
     [ToHost.Viewing]: (m) => viewing.report(m.chats, m.focused),
     [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),

@@ -42,14 +42,14 @@ import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
 import { DEFAULT_LIMITS, stallGuard, type StallLimits } from './stall-guard';
-import { answered, CANCELLED, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { answered, CANCELLED, cutOffAsk, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
-const FEEGA_CUT_OFF = 'Feega stopped when the editor closed. Its relay on this computer went with it, so the turn could not go on. Send your message again to continue.';
+const FEEGA_CUT_OFF = 'This answer was interrupted: Feega closed, and its relay on this computer closed with it. Your message was not sent again.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
-const HOST_RESTARTED_NOTE = 'Interrupted: the host restarted while the agent was working. The turn was not started again.';
+const HOST_RESTARTED_NOTE = 'This answer was interrupted: Feega restarted. Your message was not sent again.';
 const TITLE_MAX = 40;
 const LAST_LINE_MAX = 120;
 const NOT_IN_CHAT = 'This tool works only inside a Feega agent chat.';
@@ -122,7 +122,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation; working?: true };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -242,6 +242,12 @@ export function aiChat(deps: AiChatDeps) {
 
   const target = (id?: string): Chat | undefined => (id === undefined ? current() : chats.get(id));
 
+  const idle = (chat: Chat) => {
+    chat.busy = false;
+    persist();
+    state(chat);
+  };
+
   const stateOf = (chat: Chat): AiState => (chat.opening ? AiState.Starting : chat.busy ? AiState.Busy : AiState.Ready);
 
   const live = (): Chat[] => [...chats.values()].filter((c) => c.live);
@@ -290,7 +296,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   const persist = () => {
-    const ordered = [...chats.values()].map((c) => c.record).sort((a, b) => b.updatedAt - a.updatedAt);
+    const ordered = [...chats.values()].map((c) => (c.busy ? { ...c.record, working: true as const } : c.record)).sort((a, b) => b.updatedAt - a.updatedAt);
     filing(ordered, ordered.slice(LIVE_CHATS));
     deps.store.save(ordered.slice(0, LIVE_CHATS));
   };
@@ -733,12 +739,20 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
   }
 
+  const cutOff = new Set<string>();
+
+  const noteCutOff = (chat: Chat, text: string) => {
+    cutOff.delete(chat.record.id);
+    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text, cutOff: true }];
+    chat.record.id === active && snapshot(chat);
+  };
+
   function load() {
     if (loaded) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach((record) => chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false)));
+    deps.store.load().forEach(({ working, ...record }) => (working && cutOff.add(record.id), chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false))));
     active = rows()[0]?.id ?? null;
   }
 
@@ -1070,8 +1084,7 @@ export function aiChat(deps: AiChatDeps) {
 
     if (!(await connect(chat))) {
       deliver(chat, { kind: AgentEventKind.Tool, tool: { ...compactTool, status: ToolStatus.Failed } });
-      chat.busy = false;
-      state(chat);
+      idle(chat);
       await runEnded(chat);
 
       return { error: `${labelOf(record.agent)} could not start.` };
@@ -1083,8 +1096,7 @@ export function aiChat(deps: AiChatDeps) {
 
     const session = chat.live;
     if (!session) {
-      chat.busy = false;
-      state(chat);
+      idle(chat);
       return { error: `${labelOf(record.agent)} was closed.` };
     }
 
@@ -1202,8 +1214,7 @@ export function aiChat(deps: AiChatDeps) {
     await deps.images.trim(referenced());
     const session = chat.live;
     if (!session) {
-      chat.busy = false;
-      state(chat);
+      idle(chat);
       return { error: `${labelOf(record.agent)} was closed.` };
     }
     chat.watch = workdirOf(chat) ? null : turnWatch(rootOf(chat));
@@ -1517,8 +1528,7 @@ export function aiChat(deps: AiChatDeps) {
   async function endAgent(chat: Chat) {
     await Promise.race([untilIdle(chat), new Promise((wake) => setTimeout(wake, STOP_GRACE_MS))]);
     await halt(chat);
-    chat.busy = false;
-    state(chat);
+    idle(chat);
     await deps.runs?.stopped?.(chat.record.id);
   }
 
@@ -1534,8 +1544,20 @@ export function aiChat(deps: AiChatDeps) {
 
   const team = async (): Promise<Teammate[]> => callable(await deps.agents()).map(({ slug, name, role, provider }) => ({ slug, name, role, provider }));
 
+  async function sendAgain(chat: Chat, asked: NonNullable<ReturnType<typeof cutOffAsk>>) {
+    chat.draining = true;
+    const pictures = await Promise.all((asked.images ?? []).map(deps.images.read));
+    const { kind: _kind, text, context, images: _images, imported: _imported, ...by } = asked;
+    await sendIn(chat, { text, context, images: pictures.filter((picture) => picture !== null), by: by.origin && { ...by, origin: by.origin }, fromQueue: true });
+  }
+
   async function retry(id?: string) {
     const chat = target(id);
+    const asked = chat && cutOffAsk(chat.record.items);
+    if (asked) {
+      chat.busy || chat.draining || chat.opening || (await sendAgain(chat, asked));
+      return;
+    }
     if (!chat || chat.live || chat.opening) {
       return;
     }
@@ -1731,7 +1753,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function endCutOffTurn(chat: Chat) {
     await deps.detached?.stop(chat.record.id);
-    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: FEEGA_CUT_OFF }];
+    noteCutOff(chat, FEEGA_CUT_OFF);
     chat.opening = false;
     chat.waiters.splice(0).forEach((wake) => wake());
     await settleRun(chat);
@@ -1755,14 +1777,11 @@ export function aiChat(deps: AiChatDeps) {
   };
 
   async function reattach() {
-    if (!deps.detached) {
-      return;
-    }
-
     load();
-    const found = deps.detached.survey();
+    const found = deps.detached?.survey() ?? { live: [], finished: [], interrupted: [] };
     const claimed = [...found.live, ...found.finished].flatMap((meta) => chats.get(meta.chat) ?? []);
-    claimed.forEach((chat) => (chat.opening = true));
+    claimed.forEach((chat) => ((chat.opening = true), cutOff.delete(chat.record.id)));
+    found.interrupted.forEach((meta) => cutOff.add(meta.chat));
     await deps.runs?.restored?.();
     for (const meta of found.live) {
       const chat = chats.get(meta.chat);
@@ -1776,15 +1795,15 @@ export function aiChat(deps: AiChatDeps) {
         continue;
       }
 
-      inProject(meta.cwd) && (await deps.detached.stop(meta.chat));
+      inProject(meta.cwd) && (await deps.detached?.stop(meta.chat));
     }
     for (const meta of found.finished) {
       const chat = chats.get(meta.chat);
-      chat ? await reattachFinished(chat) : deps.detached.collect(meta.chat, 0);
+      chat ? await reattachFinished(chat) : deps.detached?.collect(meta.chat, 0);
     }
-    for (const meta of found.interrupted) {
-      const chat = chats.get(meta.chat);
-      chat && (chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: HOST_RESTARTED_NOTE }]);
+    for (const id of cutOff) {
+      const chat = chats.get(id);
+      chat && noteCutOff(chat, HOST_RESTARTED_NOTE);
     }
     for (const chat of chats.values()) {
       !chat.live && (await settleRun(chat));
@@ -1854,8 +1873,7 @@ export function aiChat(deps: AiChatDeps) {
       }
 
       await halt(chat);
-      chat.busy = false;
-      state(chat);
+      idle(chat);
     },
     reattach,
     release: (id: string) => {

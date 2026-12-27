@@ -18,7 +18,7 @@ import { openAcpAgent } from './acp-session';
 import { AgentEventKind, INTERRUPTED_LINE, type OpenAgent } from './agent-session';
 import { imageStore } from './image-store';
 import { Policy } from './permission-policy';
-import { ItemKind } from './transcript';
+import { cutOffAsk, ItemKind } from './transcript';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 8000;
@@ -284,7 +284,8 @@ describe('an agent run that outlives the editor', () => {
 
     const items = m.stored().find((record) => record.id === 'chat1')!.items;
     const notes = items.flatMap((item) => (item.kind === ItemKind.Note ? [item.text] : []));
-    expect(notes).toEqual([expect.stringMatching(/^Interrupted: the host restarted/)]);
+    expect(notes).toEqual([expect.stringMatching(/interrupted/i)]);
+    expect(cutOffAsk(items)).not.toBeNull();
     expect(second.ended).toEqual([]);
     expect(second.states()).not.toContain(AiState.Busy);
     expect(items.filter((item) => item.kind === ItemKind.User)).toHaveLength(1);
@@ -362,7 +363,7 @@ describe('a Feega chat that outlives the editor', () => {
     expect(m.stored().find((record) => record.id === 'chat1')!.items.length).toBeGreaterThan(0);
   });
 
-  it('ends a turn cut by the editor closing and tells the person to send again', async () => {
+  it('ends a turn cut by the editor closing and offers to send it again', async () => {
     const m = machine();
     const first = m.host(undefined, [], undefined, true);
     await first.chat.start(AcpId.Feega);
@@ -374,7 +375,7 @@ describe('a Feega chat that outlives the editor', () => {
     await second.chat.reattach();
     const notes = m.stored().find((record) => record.id === 'chat1')!.items.flatMap((item) => (item.kind === ItemKind.Note ? [item.text] : []));
 
-    expect(notes.join(' ')).toContain('Feega stopped when the editor closed');
+    expect(notes.join(' ')).toMatch(/interrupted: Feega closed/);
     expect(second.ended).toHaveLength(1);
 
     await second.chat.open('chat1');

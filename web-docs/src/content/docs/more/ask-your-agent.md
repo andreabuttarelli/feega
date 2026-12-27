@@ -33,6 +33,8 @@ When you reopen the editor and the project, Feega finds the run by its chat, rep
 
 The background process exits one minute after its run ends if you have not reopened the editor, and Feega removes leftover files of processes that are gone the next time it opens. Deleting a chat or switching the chat to another agent stops only that run. While nobody is attached, edits the agent makes to your project while the editor is closed are not recorded in **Changes**.
 
+If the agent stopped too, for example after a crash, the chat says the answer was interrupted and shows **Try again**. It sends your last message once more, with its images. Feega never sends it by itself, because an answer costs money.
+
 The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behavior:
 
 | Choice | What happens |

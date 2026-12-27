@@ -2743,3 +2743,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## Something the browser remembers is gone after `npx feega` starts again
 **Signal:** a text, a choice or a panel is kept in the desktop app and across a reload, and lost when the editor starts again (2026-12-27). **Cause:** each start takes a free port, `localStorage` belongs to the port, and the work record was sent only when the desktop bridge was there. **Move:** what must outlive the engine goes in `Stored`, in the project's private state; the chat text uses the record of the desktop app (`keep-draft.ts`, `withDraft`). A new `ToView` message also needs its row in `view-filter.ts`, or a shared viewer could see it.
+
+## A chat stops after a restart and says nothing
+**Signal:** the engine dies during an answer and the chat shows only the question (2026-12-27). **Cause:** only the runs of the background supervisor were surveyed; an agent that ends with the editor left no trace. **Move:** a busy chat is saved with `working`, and `reattach` marks each one that no live or finished run claims. A new way to stop a turn goes through `idle(chat)`, which saves, or the next start calls it interrupted. To reproduce it, kill the engine and the supervisor: with the engine alone the answer goes on by design.
