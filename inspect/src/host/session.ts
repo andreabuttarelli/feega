@@ -781,7 +781,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm, smoke: smokeTest, published: npmVersions, bundledCli: npmBundledCli, updates: () => platform.settings()[SettingKey.AutoUpdateAgents] !== false }),
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
-    store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
+    store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records).catch((error) => platform.log(`Feega: chats not saved: ${error}`)) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
     images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
     now: Date.now,
