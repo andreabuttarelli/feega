@@ -1,17 +1,19 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import { AlertKind } from '../../../inspect/src/host/ai/agent-alert';
-import { systemService, type SystemOrder } from './system';
+import { LayoutChoice, SettingKey } from '../../../inspect/src/settings';
+import { Pane, systemService, type SystemOrder } from './system';
 
 const service = () => {
   const data = mkdtempSync(join(tmpdir(), 'feega-system-'));
   const sent: SystemOrder[] = [];
-  const system = systemService({ data, store: settingsStore(data), send: (order) => sent.push(order), open: () => undefined, switchTo: () => undefined, quit: () => undefined, projects: () => [{ label: 'project-1', dir: data }], current: () => 'project-1', now: Date.now });
+  const reload = vi.fn();
+  const system = systemService({ reload, data, store: settingsStore(data), send: (order) => sent.push(order), open: () => undefined, switchTo: () => undefined, quit: () => undefined, projects: () => [{ label: 'project-1', dir: data }], current: () => 'project-1', now: Date.now });
 
-  return { system, sent };
+  return { system, sent, reload };
 };
 
 const asked = { say: 'alert' as const, label: 'project-1', alert: { kind: AlertKind.Permission, chat: 'c1', text: 'Feego needs you' } };
@@ -38,5 +40,24 @@ describe('systemService', () => {
       { do: 'reveal', label: 'project-1' },
       { do: 'open-chat', label: 'project-1', chat: 'c1' }
     ]);
+  });
+
+  it('offers the window layout, on the new interface by default, and reloads when it changes', async () => {
+    const { system, sent, reload } = service();
+    const layout = () => {
+      const pane = sent.findLast((order) => order.do === 'pane') as { view: { groups: { rows: { key: string; value: unknown }[] }[] } };
+
+      return pane.view.groups.flatMap((group) => group.rows).find((row) => row.key === SettingKey.Layout)?.value;
+    };
+
+    await system.hear({ say: 'pane', pane: Pane.Settings });
+    expect(layout()).toBe(LayoutChoice.Chat);
+
+    await system.hear({ say: 'editor-setting', key: SettingKey.Notifications, value: false });
+    expect(reload).not.toHaveBeenCalled();
+
+    await system.hear({ say: 'editor-setting', key: SettingKey.Layout, value: LayoutChoice.Classic });
+    expect(layout()).toBe(LayoutChoice.Classic);
+    expect(reload).toHaveBeenCalledOnce();
   });
 });
