@@ -57,6 +57,35 @@ gh release edit release-vX.Y.Z --notes-file <notes>
 - GitHub: `gh release delete release-vX.Y.Z --cleanup-tag`, same for `desktop-vX.Y.Z`. The previous release is Latest again.
 - Marketplace and Open VSX: no downgrade. Roll forward with a higher patch.
 
+### Stop offering Tauri on the Mac
+
+For a serious fault in the first Tauri releases. Step 1 alone stops new moves, so it goes first.
+
+1. Take `next` out of the Electron feed. Installed Electron apps then see their own last version and stay on it.
+
+```
+D=$(mktemp -d)
+gh release download desktop-latest -p latest-mac.json -D "$D"
+node -e 'const f=require("fs"),p=process.argv[1],m=JSON.parse(f.readFileSync(p));delete m.next;f.writeFileSync(p,JSON.stringify(m,null,2))' "$D/latest-mac.json"
+gh release upload desktop-latest "$D/latest-mac.json" --clobber
+```
+
+2. Turn the switch off, so the next release does not offer Tauri again: `gh variable delete MAC_SHELL`.
+3. Put the Electron downloads back behind the site's buttons. `<electron>` is the `version` left in `latest-mac.json`.
+
+```
+gh release download desktop-v<electron> -p 'Feega-mac-*' -D "$D"
+gh release upload desktop-latest "$D"/Feega-mac-* --clobber
+```
+
+4. Check: `gh release download desktop-latest -p latest-mac.json -O -` has no `next`, and both of its addresses answer.
+
+Who is already on Tauri stays on it: no updater downgrades.
+
+- The app still opens: fix it and release a higher patch with `MAC_SHELL=tauri`. It arrives through `latest-tauri.json`, and Electron apps are offered it too.
+- The app does not open: its updater cannot run either. The way out is by hand, the `.dmg` of `desktop-v<electron>` over the installed app. Say it in the release notes and on the download page.
+- An Electron app that already downloaded Tauri installs it at the next quit. Step 1 cannot stop that one.
+
 ## After
 
 - The fix is on `dev`. Delete the branch and any local tags.
