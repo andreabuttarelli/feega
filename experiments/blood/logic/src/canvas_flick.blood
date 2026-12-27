@@ -1,0 +1,97 @@
+namespace canvas_flick
+
+@derive(Eq)
+pub struct Sample {
+    pub t: f64
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Eq)
+pub struct Speed {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Eq)
+pub struct Flick {
+    pub dx: f64
+    pub dy: f64
+    pub v: Speed
+}
+
+pub const STOP_BELOW: f64 = 0.02
+
+priv const RECENT_MS: f64 = 100.0
+priv const STILL: Speed = Speed { x: 0.0, y: 0.0 }
+
+priv fn kept_per_ms() -> f64 {
+    std.f64.pow(0.95, 1.0 / 16.0)
+}
+
+pub fn velocity_of(samples: Vec<Sample>) -> Speed {
+    if samples.len() == 0 {
+        return STILL
+    }
+    let last = samples[samples.len() - 1]
+    let first_index: u64 = 0
+    let count: u64 = 0
+    for i in 0..samples.len() {
+        if last.t - samples[i].t <= RECENT_MS {
+            if count == 0 {
+                first_index = i
+            }
+            count += 1
+        }
+    }
+    if count < 2 {
+        return STILL
+    }
+    let first = samples[first_index]
+    let span = last.t - first.t
+    if span <= 0.0 {
+        return STILL
+    }
+    Speed { x: (last.x - first.x) / span, y: (last.y - first.y) / span }
+}
+
+pub fn flick_step(speed: Speed, dt_ms: f64) -> Flick {
+    let keep = std.f64.pow(kept_per_ms(), dt_ms)
+    let v = Speed { x: speed.x * keep, y: speed.y * keep }
+    let slow = std.f64.hypot(v.x, v.y) < STOP_BELOW
+    Flick { dx: speed.x * dt_ms, dy: speed.y * dt_ms, v: if slow { STILL } else { v } }
+}
+
+test "reads the speed of the last moves, in pixels per millisecond" {
+    let samples: Vec<Sample> = [
+        Sample { t: 0.0, x: 0.0, y: 0.0 },
+        Sample { t: 50.0, x: 50.0, y: 0.0 },
+        Sample { t: 100.0, x: 150.0, y: 50.0 }
+    ]
+    assert velocity_of(samples) == Speed { x: 1.5, y: 0.5 }
+}
+
+test "ignores moves older than a moment before the release" {
+    let samples: Vec<Sample> = [
+        Sample { t: 0.0, x: 0.0, y: 0.0 },
+        Sample { t: 1000.0, x: 100.0, y: 0.0 },
+        Sample { t: 1050.0, x: 100.0, y: 0.0 }
+    ]
+    assert velocity_of(samples) == Speed { x: 0.0, y: 0.0 }
+}
+
+test "gives no speed for one sample" {
+    let samples: Vec<Sample> = [Sample { t: 0.0, x: 1.0, y: 1.0 }]
+    assert velocity_of(samples) == Speed { x: 0.0, y: 0.0 }
+}
+
+test "moves by the speed over the time and slows down" {
+    let next = flick_step(Speed { x: 1.0, y: -1.0 }, 16.0)
+    assert next.dx == 16.0
+    assert next.dy == -16.0
+    assert next.v.x.abs() < 1.0
+}
+
+test "stops when slow" {
+    assert flick_step(Speed { x: STOP_BELOW / 2.0, y: 0.0 }, 16.0).v == Speed { x: 0.0, y: 0.0 }
+}

@@ -1,0 +1,75 @@
+namespace still_there_words
+
+pub enum StopBecause {
+    Idle
+    Cap
+}
+
+@derive(Eq)
+pub struct Words {
+    pub title: str
+    pub text: str
+    pub can_stay: bool
+}
+
+priv const SECONDS_PER_MINUTE: f64 = 60.0
+priv const MINUTES_IN_SECONDS_FROM: f64 = 120.0
+
+priv fn push_number(mut out: str, x: f64) {
+    if x.is_nan() {
+        out.push("NaN")
+    } else if x.is_infinite() {
+        if x > 0.0 { out.push("Infinity") } else { out.push("-Infinity") }
+    } else if x == x.trunc() && x <= 9_007_199_254_740_992.0 && x >= -9_007_199_254_740_992.0 {
+        if x < 0.0 {
+            out.push_i64(x.to_i64())
+        } else {
+            out.push_u64(x.to_u64())
+        }
+    } else {
+        out.push_f64_shortest(x)
+    }
+}
+
+priv fn time_of(seconds: f64) -> str {
+    if seconds >= MINUTES_IN_SECONDS_FROM {
+        let out = ""
+        push_number(mut out, (seconds / SECONDS_PER_MINUTE).ceil())
+        out.push(" minutes")
+        out
+    } else {
+        let out = ""
+        push_number(mut out, seconds)
+        out.push(" seconds")
+        out
+    }
+}
+
+pub fn still_there_words(seconds: f64, because: StopBecause) -> Words {
+    match because {
+        .Cap => {
+            let text = "This project goes to sleep in "
+            text.push(time_of(seconds))
+            text.push(". Feega saves your work first.")
+            Words { title: "Team limit reached.", text, can_stay: false }
+        }
+        .Idle => {
+            let text = "Your project goes to sleep in "
+            push_number(mut text, seconds)
+            text.push(" seconds.")
+            Words { title: "Still there?", text, can_stay: true }
+        }
+    }
+}
+
+test "asks Still there? for an idle machine, with the seconds left and a Stay button" {
+    assert still_there_words(57.0, .Idle) == Words { title: "Still there?", text: "Your project goes to sleep in 57 seconds.", can_stay: true }
+}
+
+test "says the team limit is the reason, in minutes, with no Stay button" {
+    assert still_there_words(420.0, .Cap) == Words { title: "Team limit reached.", text: "This project goes to sleep in 7 minutes. Feega saves your work first.", can_stay: false }
+}
+
+test "counts the last two minutes in seconds" {
+    assert still_there_words(90.0, .Cap).text == "This project goes to sleep in 90 seconds. Feega saves your work first."
+}

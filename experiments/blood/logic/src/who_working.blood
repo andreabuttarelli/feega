@@ -1,0 +1,339 @@
+namespace who_working
+
+@derive(Copy, Eq)
+pub enum Doer {
+    Feego
+    Agent
+    You
+    Outside
+}
+
+pub struct Mark {
+    pub worker: Doer
+    pub name: str
+    pub what: str
+    pub file: str
+    pub at: f64
+}
+
+pub struct Page {
+    pub route: str
+    pub file: Option<str>
+    pub dynamic: bool
+}
+
+pub struct Touched {
+    pub file: str
+    pub at: f64
+}
+
+pub struct Folder {
+    pub key: str
+    pub label: str
+    pub route: Option<str>
+    pub title: Option<str>
+    pub doing: Option<Mark>
+}
+
+pub struct Facts {
+    pub pages: Vec<Page>
+    pub marks: Vec<Mark>
+    pub seen: Vec<Touched>
+    pub titles: Map<str, str>
+    pub now: f64
+}
+
+pub const ACTIVE_MS: f64 = 120_000.0
+pub const WORK_TICK_MS: f64 = 5_000.0
+pub const WORK_LOG_CAP: u64 = 200
+pub const WIDE_SETTLE_MS: f64 = 700.0
+pub const EXPLAINED_MS: f64 = 6_000.0
+pub const EMPTY_LINE: str = "Ask Feego to change your app."
+pub const AGENT_LABEL: str = "Agent"
+pub const OUTSIDE_LABEL: str = "changed outside Feega"
+
+priv const HOME_LABEL: str = "home"
+priv const ROOT_SEGMENTS: u64 = 2
+
+priv fn split_js(s: str, sep: u8) -> Vec<str> {
+    let parts: Vec<str> = []
+    let start = 0
+    for at in 0..s.len() {
+        if s.byte(at) == sep {
+            parts.push(s[start..at].clone())
+            start = at + 1
+        }
+    }
+    parts.push(s[start..s.len()].clone())
+    parts
+}
+
+priv fn has_str(xs: Vec<str>, want: str) -> bool {
+    for x in xs {
+        if x == want {
+            return true
+        }
+    }
+    false
+}
+
+priv fn dir_of(file: str) -> str {
+    let found = false
+    let last = 0
+    for at in 0..file.len() {
+        if file.byte(at) == '/' {
+            found = true
+            last = at
+        }
+    }
+    if found {
+        file[0..last].clone()
+    } else {
+        ""
+    }
+}
+
+priv fn strip_brackets(segment: str) -> str {
+    let start = 0
+    while start < segment.len() && segment.byte(start) == '[' {
+        start += 1
+    }
+    let end = segment.len()
+    while end > start && segment.byte(end - 1) == ']' {
+        end -= 1
+    }
+    if start < end && segment.byte(start) == ':' {
+        start += 1
+    }
+    segment[start..end].clone()
+}
+
+priv fn is_line_terminator(c: u32) -> bool {
+    c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029
+}
+
+priv fn is_param(segment: str) -> bool {
+    if segment.len() > 0 && segment.byte(0) == ':' {
+        return true
+    }
+    if segment.len() < 2 || segment.byte(0) != '[' || segment.byte(segment.len() - 1) != ']' {
+        return false
+    }
+    let at = 1
+    while at < segment.len() - 1 {
+        let decoded = std.text.decode_char(segment, at)
+        if is_line_terminator(decoded.c) {
+            return false
+        }
+        at += decoded.len
+    }
+    true
+}
+
+pub fn label_of_route(route: str) -> str {
+    let segments: Vec<str> = []
+    for part in move split_js(route, '/') {
+        if !part.is_empty() {
+            segments.push(part)
+        }
+    }
+    if segments.len() == 0 {
+        return HOME_LABEL
+    }
+    let last = segments[segments.len() - 1].clone()
+    if !is_param(last) || segments.len() == 1 {
+        return strip_brackets(last)
+    }
+    let before = segments[segments.len() - 2]
+    let out = ""
+    out.push(strip_brackets(before))
+    out.push("/")
+    out.push(strip_brackets(last))
+    out
+}
+
+priv fn label_of_dir(dir: str) -> str {
+    let parts = split_js(dir, '/')
+    let start = if parts.len() > ROOT_SEGMENTS { parts.len() - ROOT_SEGMENTS } else { 0 }
+    let picked: Vec<str> = []
+    for i in start..parts.len() {
+        picked.push(parts[i].clone())
+    }
+    let joined = std.text.join(picked, "/")
+    if joined.is_empty() {
+        "."
+    } else {
+        joined
+    }
+}
+
+pub fn unexplained(seen: Vec<Touched>, marks: Vec<Mark>) -> Vec<Mark> {
+    let out: Vec<Mark> = []
+    for one in seen {
+        let explained = false
+        for mark in marks {
+            if mark.file == one.file && (mark.at - one.at).abs() <= EXPLAINED_MS {
+                explained = true
+            }
+        }
+        if !explained {
+            out.push(Mark {
+                worker: .Outside
+                name: ""
+                what: OUTSIDE_LABEL
+                file: one.file.clone()
+                at: one.at
+            })
+        }
+    }
+    out
+}
+
+fn latest_in(marks: Vec<Mark>, key: str) -> Option<Mark> {
+    let best: Option<Mark> = .None
+    for mark in marks {
+        if dir_of(mark.file) == key {
+            let replace = match best {
+                .None => true
+                .Some(current) => mark.at > current.at
+            }
+            if replace {
+                best = .Some(mark.clone())
+            }
+        }
+    }
+    best
+}
+
+priv fn live_of(folder: Folder) -> i64 {
+    match folder.doing {
+        .Some(_) => 1
+        .None => 0
+    }
+}
+
+priv fn at_of(folder: Folder) -> f64 {
+    match folder.doing {
+        .Some(mark) => mark.at
+        .None => 0.0
+    }
+}
+
+priv fn by_activity(a: Folder, b: Folder) -> Ordering {
+    let lead = live_of(b) - live_of(a)
+    if lead > 0 {
+        return .Greater
+    }
+    if lead < 0 {
+        return .Less
+    }
+    let b_at = at_of(b)
+    let a_at = at_of(a)
+    if b_at > a_at {
+        .Greater
+    } else if b_at < a_at {
+        .Less
+    } else {
+        .Equal
+    }
+}
+
+pub fn folders_of(facts: Facts) -> Vec<Folder> {
+    let all: Vec<Mark> = []
+    for mark in facts.marks {
+        all.push(mark.clone())
+    }
+    for mark in move unexplained(facts.seen, facts.marks) {
+        all.push(mark)
+    }
+    all.retain { mark => facts.now - mark.at <= ACTIVE_MS }
+
+    let routed: Vec<Folder> = []
+    for page in facts.pages {
+        if page.file is .Some(file) && !file.is_empty() {
+            routed.push(Folder {
+                key: dir_of(file)
+                label: label_of_route(page.route)
+                route: .Some(page.route.clone())
+                title: facts.titles.lookup(page.route)
+                doing: .None
+            })
+        }
+    }
+
+    let extra: Vec<Folder> = []
+    let extra_keys: Vec<str> = []
+    for mark in all {
+        let dir = dir_of(mark.file)
+        let known = false
+        for row in routed {
+            if row.key == dir {
+                known = true
+            }
+        }
+        if !known && !has_str(extra_keys, dir) {
+            let label = label_of_dir(dir)
+            extra_keys.push(dir.clone())
+            extra.push(Folder { key: dir, label, route: .None, title: .None, doing: .None })
+        }
+    }
+
+    let rows = routed
+    for row in move extra {
+        rows.push(row)
+    }
+    for i in 0..rows.len() {
+        let key = rows[i].key.clone()
+        rows[i].doing = latest_in(all, key)
+    }
+    rows.sort_by { a, b => by_activity(a, b) }
+    rows
+}
+
+priv const NOW: f64 = 1_000_000.0
+
+priv fn pages_fixture() -> Vec<Page> {
+    [
+        Page { route: "/sources", file: .Some("src/routes/sources/+page.svelte"), dynamic: false },
+        Page { route: "/billing", file: .Some("src/routes/billing/+page.svelte"), dynamic: false }
+    ]
+}
+
+priv fn make_mark(doer: Doer, file: str, at: f64) -> Mark {
+    Mark { worker: doer, name: "x", what: "editing", file: file.clone(), at }
+}
+
+priv fn rows_fixture(marks: Vec<Mark>, seen: Vec<Touched>) -> Vec<Folder> {
+    folders_of(Facts { pages: pages_fixture(), marks: marks.clone(), seen: seen.clone(), titles: Map.new(), now: NOW })
+}
+
+test "puts the folder somebody works in first" {
+    let marks: Vec<Mark> = [make_mark(.Feego, "src/routes/billing/+page.svelte", NOW - 1000.0)]
+    let rows = rows_fixture(marks, [])
+    let first = rows[0]
+    assert first.route == .Some("/billing")
+    assert first.doing is .Some(mark) && mark.worker == .Feego
+}
+
+test "calls a change nobody claims \"changed outside Feega\", never a name" {
+    let seen: Vec<Touched> = [Touched { file: "src/routes/sources/+page.svelte", at: NOW - 500.0 }]
+    let rows = rows_fixture(Vec.new<Mark>(), seen)
+    let first = rows[0]
+    assert first.doing is .Some(mark) && mark.worker == .Outside && mark.what == OUTSIDE_LABEL && mark.name == ""
+}
+
+test "does not call outside a change that Feego just made" {
+    let feego = make_mark(.Feego, "src/routes/sources/+page.svelte", NOW - 2000.0)
+    let seen: Vec<Touched> = [Touched { file: feego.file.clone(), at: NOW - 1500.0 }]
+    let rows = rows_fixture([feego], seen)
+    let first = rows[0]
+    assert first.doing is .Some(mark) && mark.worker == .Feego
+}
+
+test "leaves a folder quiet after the active window" {
+    let old = NOW - 10.0 * 60_000.0
+    let rows = rows_fixture([make_mark(.You, "src/routes/sources/+page.svelte", old)], Vec.new<Touched>())
+    for row in rows {
+        assert row.doing is .None
+    }
+}

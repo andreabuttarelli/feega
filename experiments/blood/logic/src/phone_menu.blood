@@ -1,0 +1,41 @@
+namespace phone_menu
+
+pub const COPIED_MS: u64 = 1500
+
+priv const IPHONE_LINK: str = "https://www.feega.app/download/mobile/apple"
+
+pub struct Shell {
+    pub shell: Option<str> = .None
+    pub folders_only: bool = false
+}
+
+pub fn shows_phone_menu(shell: Option<Shell>) -> bool {
+    match shell {
+        .None => false
+        .Some(one) => match one.shell {
+            .None => false
+            .Some(name) => name == "tauri"
+        }
+    }
+}
+
+test "shows in the Tauri shell" {
+    assert shows_phone_menu(.Some(Shell { shell: .Some("tauri"), folders_only: true }))
+}
+
+test "a Tauri bridge without foldersOnly still shows" {
+    assert shows_phone_menu(.Some(Shell { shell: .Some("tauri") }))
+}
+
+test "foldersOnly alone is not a Tauri marker" {
+    assert !shows_phone_menu(.Some(Shell { folders_only: true }))
+}
+
+test "hides outside the desktop shell and in Electron" {
+    assert !shows_phone_menu(.None)
+    assert !shows_phone_menu(.Some(Shell {}))
+}
+
+test "the link is the fixed site address" {
+    assert IPHONE_LINK == "https://www.feega.app/download/mobile/apple"
+}

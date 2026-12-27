@@ -1,0 +1,355 @@
+namespace canvas_live
+
+pub const LIVE_CAP: u64 = 6
+pub const VISIBLE_MARGIN: f64 = 200.0
+pub const MIN_LIVE_WIDTH: f64 = 240.0
+pub const STICKY_MARGIN: f64 = 300.0
+
+priv const STICKY_PULL: f64 = 400.0
+priv const BEHIND_THE_REST: f64 = 1e9
+
+pub struct CanvasView {
+    pub scale: f64
+    pub x: f64
+    pub y: f64
+}
+
+pub struct Viewport {
+    pub w: f64
+    pub h: f64
+}
+
+pub struct Placed {
+    pub key: str
+    pub target: Option<str>
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+pub trait Keyed {
+    fn key(k: Self) -> str
+}
+
+impl Keyed for Placed {
+    fn key(p: Placed) -> str { p.key.clone() }
+}
+
+pub fn prefetch_margin(_viewport: Viewport) -> f64 {
+    VISIBLE_MARGIN
+}
+
+pub fn touches(f: Placed, view: CanvasView, viewport: Viewport, margin: f64) -> bool {
+    let left = f.x * view.scale + view.x
+    let top = f.y * view.scale + view.y
+    left < viewport.w + margin && left + f.width * view.scale > -margin && top < viewport.h + margin && top + f.height * view.scale > -margin
+}
+
+pub fn may_be_live<T: Keyed>(move frames: Vec<T>, only: Option<Vec<str>>, pictured: str -> bool) -> Vec<T> {
+    let out: Vec<T> = []
+    for frame in move frames {
+        let key = frame.key()
+        let allowed = match only {
+            .None => true
+            .Some(which) => {
+                let found = false
+                for each in which {
+                    if each == key {
+                        found = true
+                    }
+                }
+                found || !pictured(key)
+            }
+        }
+        if allowed {
+            out.push(frame)
+        }
+    }
+    out
+}
+
+pub fn visible_keys(frames: Vec<Placed>, view: CanvasView, viewport: Viewport, margin: f64) -> Vec<str> {
+    let keys: Vec<str> = []
+    for f in frames {
+        if touches(f, view, viewport, margin) {
+            keys.push(f.key.clone())
+        }
+    }
+    keys
+}
+
+pub fn gap_to_centre(f: Placed, view: CanvasView, viewport: Viewport) -> f64 {
+    let dx = view.x + (f.x + f.width / 2.0) * view.scale - viewport.w / 2.0
+    let dy = view.y + (f.y + f.height / 2.0) * view.scale - viewport.h / 2.0
+    std.f64.hypot(dx, dy)
+}
+
+priv fn contains_str(xs: Vec<str>, want: str) -> bool {
+    for x in xs {
+        if x == want {
+            return true
+        }
+    }
+    false
+}
+
+priv struct Candidate {
+    rank: f64
+    key: str
+}
+
+priv fn cmp_f64(a: f64, b: f64) -> Ordering {
+    if a < b {
+        .Less
+    } else if a > b {
+        .Greater
+    } else {
+        .Equal
+    }
+}
+
+pub fn live_set(frames: Vec<Placed>, view: CanvasView, viewport: Viewport, current: Vec<str>, min_width: f64, cap: u64, pinned: Vec<str>, tiny: str -> bool, silent: str -> bool) -> Vec<str> {
+    let kept: Vec<str> = []
+    for wanted in pinned {
+        let found = false
+        for f in frames {
+            if f.key == wanted && f.target is .Some(_) {
+                found = true
+            }
+        }
+        if found {
+            kept.push(wanted.clone())
+        }
+    }
+
+    let candidates: Vec<Candidate> = []
+    for f in frames {
+        if f.target is .None {
+            continue
+        }
+        if contains_str(pinned, f.key) {
+            continue
+        }
+        if f.width * view.scale < min_width && tiny(f.key) {
+            continue
+        }
+        let held = contains_str(current, f.key)
+        let margin = prefetch_margin(viewport) + if held { STICKY_MARGIN } else { 0.0 }
+        if !touches(f, view, viewport, margin) {
+            continue
+        }
+        let rank = gap_to_centre(f, view, viewport) - (if held { STICKY_PULL } else { 0.0 }) + (if silent(f.key) { BEHIND_THE_REST } else { 0.0 })
+        candidates.push(Candidate { rank, key: f.key.clone() })
+    }
+    candidates.sort_by { a, b => cmp_f64(a.rank, b.rank) }
+
+    let room = if cap > kept.len() { cap - kept.len() } else { 0 }
+    let taken = std.num.min(room, candidates.len())
+    for i in 0..taken {
+        kept.push(candidates[i].key.clone())
+    }
+    kept
+}
+
+priv fn frames_fixture() -> Vec<Placed> {
+    let frames: Vec<Placed> = []
+    for i in 0..10 {
+        let route = "/p${i}"
+        let dynamic = i == 9
+        let target: Option<str> = if dynamic { .None } else { .Some(route.clone()) }
+        let row_top = i.to_f64() * 1704.0 + 280.0
+        let desktop_h = if dynamic { 480.0 } else { 900.0 }
+        let tablet_h = if dynamic { 480.0 } else { 1024.0 }
+        let phone_h = if dynamic { 480.0 } else { 844.0 }
+        frames.push(Placed { key: "${route}::desktop", target: target.clone(), x: 0.0, y: row_top, width: 1440.0, height: desktop_h })
+        frames.push(Placed { key: "${route}::tablet", target: target.clone(), x: 1840.0, y: row_top, width: 768.0, height: tablet_h })
+        frames.push(Placed { key: "${route}::phone", target, x: 3008.0, y: row_top, width: 390.0, height: phone_h })
+    }
+    frames
+}
+
+priv fn blog_frames(with_example: bool) -> Vec<Placed> {
+    let route = "/blog/[slug]"
+    let target: Option<str> = if with_example { .Some("/blog/a") } else { .None }
+    let desktop_h = if with_example { 900.0 } else { 480.0 }
+    let tablet_h = if with_example { 1024.0 } else { 480.0 }
+    let phone_h = if with_example { 844.0 } else { 480.0 }
+    [
+        Placed { key: "${route}::desktop", target: target.clone(), x: 0.0, y: 280.0, width: 1440.0, height: desktop_h },
+        Placed { key: "${route}::tablet", target: target.clone(), x: 1840.0, y: 280.0, width: 768.0, height: tablet_h },
+        Placed { key: "${route}::phone", target, x: 3008.0, y: 280.0, width: 390.0, height: phone_h }
+    ]
+}
+
+priv struct KeyOnly {
+    key: str
+}
+
+impl Keyed for KeyOnly {
+    fn key(k: KeyOnly) -> str { k.key.clone() }
+}
+
+test "caps live frames at six" {
+    assert LIVE_CAP == 6
+}
+
+test "lists the pinned frames in the order given, not the layout order" {
+    let frames = frames_fixture()
+    let keys: Vec<str> = []
+    for f in frames {
+        keys.push(f.key.clone())
+    }
+    let desktop = keys[0].clone()
+    let tablet = keys[1].clone()
+    let phone = keys[2].clone()
+    let home = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    let pinned: Vec<str> = [phone, desktop, tablet]
+    let order = live_set(frames, home, viewport, [], 0.0, LIVE_CAP, pinned, { _ => true }, { _ => false })
+    assert order == pinned
+}
+
+test "lists the frames that touch the viewport" {
+    let frames = frames_fixture()
+    let home = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    let keys = visible_keys(frames, home, viewport, 0.0)
+    assert keys.contains("/p0::desktop")
+    assert !keys.contains("/p0::tablet")
+    assert !keys.contains("/p1::desktop")
+}
+
+test "adds a margin around the viewport, in screen pixels" {
+    let frames = frames_fixture()
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    let tablet_x = frames[1].x
+    let view = CanvasView { scale: 1.0, x: viewport.w + VISIBLE_MARGIN - 1.0 - tablet_x, y: 0.0 }
+    let keys = visible_keys(frames, view, viewport, VISIBLE_MARGIN)
+    assert keys.contains("/p0::tablet")
+    let keys0 = visible_keys(frames, view, viewport, 0.0)
+    assert !keys0.contains("/p0::tablet")
+}
+
+test "follows pan and zoom" {
+    let frames = frames_fixture()
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    let far = CanvasView { scale: 0.1, x: 0.0, y: -frames[3].y * 0.1 }
+    let keys = visible_keys(frames, far, viewport, 0.0)
+    assert keys.contains("/p1::desktop")
+}
+
+test "keeps a dynamic route that shows an example" {
+    let frames = blog_frames(true)
+    let wide = CanvasView { scale: 0.7, x: 0.0, y: 0.0 }
+    let big = Viewport { w: 4000.0, h: 4000.0 }
+    assert live_set(frames, wide, big, [], MIN_LIVE_WIDTH, LIVE_CAP, Vec.new<str>(), { _ => true }, { _ => false }).len() == 3
+}
+
+test "skips a dynamic route without an example" {
+    let frames = blog_frames(false)
+    let wide = CanvasView { scale: 0.7, x: 0.0, y: 0.0 }
+    let big = Viewport { w: 4000.0, h: 4000.0 }
+    assert live_set(frames, wide, big, [], MIN_LIVE_WIDTH, LIVE_CAP, Vec.new<str>(), { _ => true }, { _ => false }).len() == 0
+}
+
+test "keeps a frame that is too small on screen asleep by default" {
+    let frames: Vec<Placed> = [Placed { key: "a", target: .Some("a"), x: 0.0, y: 0.0, width: 480.0, height: 320.0 }]
+    let small = CanvasView { scale: 0.3, x: 0.0, y: 0.0 }
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    assert live_set(frames, small, viewport, [], MIN_LIVE_WIDTH, LIVE_CAP, Vec.new<str>(), { _ => true }, { _ => false }).len() == 0
+}
+
+test "wakes it when the canvas has no minimum width" {
+    let frames: Vec<Placed> = [Placed { key: "a", target: .Some("a"), x: 0.0, y: 0.0, width: 480.0, height: 320.0 }]
+    let small = CanvasView { scale: 0.3, x: 0.0, y: 0.0 }
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    let got = live_set(frames, small, viewport, [], 0.0, LIVE_CAP, Vec.new<str>(), { _ => true }, { _ => false })
+    assert got == ["a"]
+}
+
+priv fn many_fixture() -> Vec<Placed> {
+    let frames: Vec<Placed> = []
+    for i in 0..12 {
+        let key = "k${i}"
+        frames.push(Placed { key: key.clone(), target: .Some(key), x: i.to_f64() * 20.0, y: 0.0, width: 400.0, height: 300.0 })
+    }
+    frames
+}
+
+test "wakes at most the default cap" {
+    let frames = many_fixture()
+    let home = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    assert live_set(frames, home, viewport, [], 0.0, LIVE_CAP, Vec.new<str>(), { _ => true }, { _ => false }).len() == LIVE_CAP
+}
+
+test "wakes as many as the canvas allows" {
+    let frames = many_fixture()
+    let home = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    assert live_set(frames, home, viewport, [], 0.0, 12, Vec.new<str>(), { _ => true }, { _ => false }).len() == 12
+}
+
+test "is the fixed margin, whatever the viewport" {
+    assert prefetch_margin(Viewport { w: 1440.0, h: 900.0 }) == VISIBLE_MARGIN
+    assert prefetch_margin(Viewport { w: 100.0, h: 80.0 }) == VISIBLE_MARGIN
+}
+
+test "keeps a card a viewport away asleep and wakes one inside the margin" {
+    let viewport = Viewport { w: 1000.0, h: 800.0 }
+    let view = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let far: Vec<Placed> = [Placed { key: "a", target: .Some("/a"), x: 1500.0, y: 0.0, width: 400.0, height: 300.0 }]
+    let near: Vec<Placed> = [Placed { key: "b", target: .Some("/b"), x: 1100.0, y: 0.0, width: 400.0, height: 300.0 }]
+    assert live_set(far, view, viewport, [], MIN_LIVE_WIDTH, LIVE_CAP, Vec.new<str>(), { _ => true }, { _ => false }).len() == 0
+    assert live_set(near, view, viewport, [], MIN_LIVE_WIDTH, LIVE_CAP, Vec.new<str>(), { _ => true }, { _ => false }) == ["b"]
+}
+
+priv fn keyed_fixture() -> Vec<KeyOnly> {
+    [KeyOnly { key: "a" }, KeyOnly { key: "b" }, KeyOnly { key: "c" }]
+}
+
+priv fn keys_of<T: Keyed>(frames: Vec<T>) -> Vec<str> {
+    let keys: Vec<str> = []
+    for f in frames {
+        keys.push(f.key())
+    }
+    keys
+}
+
+test "allows everyone when nothing is restricted" {
+    let frames = keyed_fixture()
+    let allowed = may_be_live(move frames, .None, { _ => true })
+    assert keys_of(allowed) == ["a", "b", "c"]
+}
+
+test "keeps a restricted frame without a picture live until it has one" {
+    let frames = keyed_fixture()
+    let allowed = may_be_live(move frames, .Some(["a"]), { key => key == "b" })
+    assert keys_of(allowed) == ["a", "c"]
+}
+
+priv fn silent_fixture() -> Vec<Placed> {
+    let pages: Vec<Placed> = []
+    pages.push(Placed { key: "silent", target: .Some("/silent"), x: 350.0, y: 400.0, width: 300.0, height: 200.0 })
+    pages.push(Placed { key: "left", target: .Some("/left"), x: 0.0, y: 400.0, width: 300.0, height: 200.0 })
+    pages.push(Placed { key: "right", target: .Some("/right"), x: 700.0, y: 400.0, width: 300.0, height: 200.0 })
+    pages
+}
+
+test "gives its place to the others while they need it" {
+    let pages = silent_fixture()
+    let view = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let screen = Viewport { w: 1000.0, h: 1000.0 }
+    let got = live_set(pages, view, screen, ["silent"], 100.0, 2, Vec.new<str>(), { _ => true }, { key => key == "silent" })
+    got.sort()
+    assert got == ["left", "right"]
+}
+
+test "is live again when there is room" {
+    let pages = silent_fixture()
+    let view = CanvasView { scale: 1.0, x: 0.0, y: 0.0 }
+    let screen = Viewport { w: 1000.0, h: 1000.0 }
+    let got = live_set(pages, view, screen, [], 100.0, 3, Vec.new<str>(), { _ => true }, { key => key == "silent" })
+    assert got.contains("silent")
+}

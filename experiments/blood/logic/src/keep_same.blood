@@ -1,0 +1,35 @@
+namespace keep_same
+
+pub fn same_content<T: std.Json>(a: T, b: T) -> bool {
+    std.json.encode(a) == std.json.encode(b)
+}
+
+pub struct KeepSame<T> {
+    priv last: Option<T>
+}
+
+pub fn keep_same<T: std.Json + std.Clone>() -> KeepSame<T> {
+    KeepSame { last: .None }
+}
+
+pub fn KeepSame.keep<T: std.Json + std.Clone>(mut kept: KeepSame<T>, next: T) -> T {
+    if kept.last is .Some(previous) {
+        if same_content(previous.clone(), next.clone()) {
+            return previous.clone()
+        }
+    }
+    kept.last = .Some(next.clone())
+    next.clone()
+}
+
+@derive(Eq, std.Json)
+priv struct At {
+    at: str
+}
+
+test "gives back the value it had when the content is the same, so nobody downstream wakes" {
+    let kept = keep_same<Vec<At>>()
+    let first = kept.keep([At { at: "a" }])
+    assert kept.keep([At { at: "a" }]) == first
+    assert kept.keep([At { at: "b" }]) != first
+}

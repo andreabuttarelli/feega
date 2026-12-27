@@ -1,0 +1,121 @@
+namespace glance
+
+pub enum Life {
+    Still
+    Alive
+}
+
+@derive(Copy, Eq)
+pub enum Look {
+    Blink
+    Up
+    UpRight
+    UpLeft
+    Down
+    Left
+    Right
+}
+
+@derive(Copy, Eq)
+pub struct Eyes {
+    pub x: f64
+    pub y: f64
+    pub squash: f64
+    pub ms: f64
+}
+
+@derive(Copy, Eq)
+pub struct Glance {
+    pub look: Look
+    pub pause_ms: f64
+    pub hold_ms: f64
+}
+
+pub const PAUSE_MIN_MS: f64 = 6000.0
+pub const PAUSE_MAX_MS: f64 = 14000.0
+pub const HOLD_MIN_MS: f64 = 800.0
+pub const HOLD_MAX_MS: f64 = 1600.0
+pub const BLINK_HOLD_MS: f64 = 140.0
+
+priv const BLINK_SHARE: f64 = 0.2
+priv const LOOK_MS: f64 = 300.0
+priv const BLINK_MS: f64 = 110.0
+
+pub const REST: Eyes = Eyes { x: 0.0, y: 0.0, squash: 1.0, ms: LOOK_MS }
+
+pub fn glance_of(look: Look) -> Eyes {
+    match look {
+        .Blink => Eyes { x: 0.0, y: 0.0, squash: 0.1, ms: BLINK_MS }
+        .Up => Eyes { x: 0.0, y: -3.0, squash: 1.0, ms: LOOK_MS }
+        .UpRight => Eyes { x: 2.0, y: -2.0, squash: 1.0, ms: LOOK_MS }
+        .UpLeft => Eyes { x: -2.0, y: -2.0, squash: 1.0, ms: LOOK_MS }
+        .Down => Eyes { x: 0.0, y: 3.0, squash: 1.0, ms: LOOK_MS }
+        .Left => Eyes { x: -3.0, y: 0.0, squash: 1.0, ms: LOOK_MS }
+        .Right => Eyes { x: 3.0, y: 0.0, squash: 1.0, ms: LOOK_MS }
+    }
+}
+
+priv fn all_looks() -> Vec<Look> {
+    [.Up, .UpRight, .UpLeft, .Down, .Left, .Right]
+}
+
+priv fn between(low: f64, high: f64, draw: f64) -> f64 {
+    (low + (high - low) * draw + 0.5).floor()
+}
+
+pub fn next_glance(previous: Option<Look>, random: () -> f64) -> Glance {
+    let pause_ms = between(PAUSE_MIN_MS, PAUSE_MAX_MS, random())
+    if previous != .Some(.Blink) && random() < BLINK_SHARE {
+        return Glance { look: .Blink, pause_ms, hold_ms: BLINK_HOLD_MS }
+    }
+    let options: Vec<Look> = []
+    for look in all_looks() {
+        if previous != .Some(look) {
+            options.push(look)
+        }
+    }
+    let raw = (random() * options.len().to_f64()).floor()
+    let last = (options.len() - 1).to_f64()
+    let picked = if raw > last { options.len() - 1 } else { raw.to_u64() }
+    Glance { look: options[picked], pause_ms, hold_ms: between(HOLD_MIN_MS, HOLD_MAX_MS, random()) }
+}
+
+priv fn draw_at(draws: Vec<f64>, at: u64) -> f64 {
+    draws[at % draws.len()]
+}
+
+test "never repeats the previous look" {
+    let draws: Vec<f64> = [0.01, 0.99, 0.5, 0.25, 0.75, 0.1, 0.9, 0.4, 0.6]
+    let at: u64 = 0
+    let previous: Option<Look> = .None
+    for step in 0..500 {
+        let next = next_glance(previous, { =>
+            let value = draw_at(draws, at)
+            at += 1
+            value
+        })
+        assert Option.Some(next.look) != previous
+        previous = .Some(next.look)
+    }
+}
+
+test "pauses between 6 and 14 seconds and holds between 0.8 and 1.6 seconds" {
+    let choices: Vec<f64> = [0.0, 0.3, 0.7, 0.9999]
+    for draw in choices {
+        let next = next_glance(.None, { => draw })
+        assert next.pause_ms >= PAUSE_MIN_MS
+        assert next.pause_ms <= PAUSE_MAX_MS
+        if next.look != .Blink {
+            assert next.hold_ms >= HOLD_MIN_MS
+            assert next.hold_ms <= HOLD_MAX_MS
+        }
+    }
+}
+
+test "moves the eyes by 2 or 3 pixels at most" {
+    for look in all_looks() {
+        let eyes = glance_of(look)
+        let reach = std.num.max(eyes.x.abs(), eyes.y.abs())
+        assert reach <= 3.0
+    }
+}
