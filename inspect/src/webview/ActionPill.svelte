@@ -103,6 +103,8 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    width: max-content;
+    max-width: calc(100% - 2 * var(--sh-gap, 8px));
     padding: 4px;
     transform: translateX(-50%);
     border-radius: 999px;
@@ -114,7 +116,9 @@
     position: relative;
     display: grid;
     place-items: center;
-    min-width: var(--sh-h34);
+    flex: 0 1 auto;
+    width: var(--sh-h34);
+    min-width: 16px;
     height: var(--sh-h34);
     padding: 0;
     border: 0;
@@ -138,6 +142,8 @@
   }
 
   .code {
+    flex: none;
+    width: auto;
     padding: 0 10px;
     font: inherit;
     font-size: var(--sh-t14);
