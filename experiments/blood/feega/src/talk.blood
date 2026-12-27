@@ -10,6 +10,11 @@ namespace app
 @derive(Eq, std.Json) pub struct PastedRow { first: str = "", lines: u64 = 0, kind: str = "" }
 @derive(Eq, std.Json) pub struct PlanRow { status: str = "", content: str = "" }
 @derive(Eq, std.Json) pub struct QueueRow { id: str = "", text: str = "", images: u64 = 0, files: u64 = 0, next_step: bool = false }
+@derive(Eq, std.Json) pub struct TalkDiffLine { kind: str = "", text: str = "" }
+@derive(Eq, std.Json) pub struct TalkDiff { path: str = "", lines: Vec<TalkDiffLine> = [] }
+@derive(Eq, std.Json) pub struct TalkAttach { kind: str = "", name: str = "", size: str = "" }
+@derive(Eq, std.Json) pub struct TalkSkill { name: str = "", desc: str = "" }
+@derive(Eq, std.Json) pub struct TalkBranch { name: str = "", path: str = "", current: bool = false, running: bool = false }
 @derive(Eq, std.Json) pub struct ItemRow {
     kind: str = "",
     text: str = "",
@@ -23,6 +28,7 @@ namespace app
     status: str = "",
     command: str = "",
     diffs: Vec<str> = [],
+    diff_files: Vec<TalkDiff> = [],
     tool_images: u64 = 0,
     subagent: str = "",
     parent: str = "",
@@ -32,6 +38,7 @@ namespace app
     entries: Vec<PlanRow> = [],
     peer_from: str = "",
     peer_kind: str = "",
+    files: Vec<str> = [],
 }
 @derive(Eq, std.Json) pub struct Turn { looked: u64 = 0, titles: Vec<str> = [], changes: Vec<str> = [] }
 
@@ -71,6 +78,31 @@ namespace app
     notice: str = "",
     open_steps: i64 = -1,
     open_changes: i64 = -1,
+    detail: str = "conversation",
+    open_files: Vec<str> = [],
+    open_tools: Vec<str> = [],
+    open_thoughts: Vec<str> = [],
+    attachments: Vec<TalkAttach> = [],
+    pasted_pending: Vec<PastedRow> = [],
+    context_name: str = "",
+    context_place: str = "",
+    context_text: str = "",
+    chat_query: str = "",
+    renaming: str = "",
+    rename_text: str = "",
+    skills: Vec<TalkSkill> = [],
+    branches: Vec<TalkBranch> = [],
+    worktrees: Vec<TalkBranch> = [],
+    trees: Vec<TalkBranch> = [],
+    branch_query: str = "",
+    branch_apart: bool = false,
+    apart_text: str = "",
+    dict_state: str = "unavailable",
+    dict_notice: str = "",
+    talk_notice: str = "",
+    talk_active: bool = false,
+    queue_edit: str = "",
+    queue_text: str = "",
 }
 
 @derive(Eq) pub enum TalkMsg {
@@ -95,6 +127,36 @@ namespace app
     ToggleSteps(i64),
     ToggleChanges(i64),
     Notify(str),
+    PickPicture,
+    PickFile,
+    PickShot,
+    AttachSelection(str, str, str),
+    DropContext,
+    DropAttach(u64),
+    DropPaste(u64),
+    QueueEdit(str, str),
+    QueueText(str),
+    QueueCommit,
+    QueueCancel,
+    ToggleFile(str),
+    ToggleTool(str),
+    ToggleThought(str),
+    ChatSearch(str),
+    RenameStart(str, str),
+    RenameText(str),
+    RenameCommit,
+    RenameCancel,
+    DropChat(str),
+    BranchApart,
+    ApartText(str),
+    ApartSend,
+    BranchSwitch(str),
+    TreeOpen(str),
+    CopyText(str),
+    OpenUrl(str),
+    SkillDecide(str, bool),
+    Dictate,
+    Speak,
 }
 
 const T_GREEN: kit.Color = kit.rgb(0x30D158)
@@ -192,6 +254,104 @@ priv fn fit(s: str, max: u64) -> str {
 
 priv fn jesc(s: str) -> str {
     s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+}
+
+priv fn talk_dec(s: str) -> str {
+    if !s.contains("\\") { return s.clone() }
+    let parts = std.text.split(s, "\\")
+    let out = parts[0].clone()
+    for i in 1..parts.len() {
+        let p = parts[i].clone()
+        if p.len() == 0 { continue }
+        let head = p[0..1].clone()
+        let rest = p[1..].clone()
+        if head == "n" { out.push("\n"); out.push(rest) }
+        else if head == "t" { out.push("\t"); out.push(rest) }
+        else if head == "b" { out.push("\\"); out.push(rest) }
+        else { out.push("\\"); out.push(p) }
+    }
+    out
+}
+
+priv fn talk_links(s: str) -> str {
+    if !s.contains("](") { return s.clone() }
+    let parts = std.text.split(s, "[")
+    let out = parts[0].clone()
+    for i in 1..parts.len() {
+        let p = parts[i].clone()
+        let inner = std.text.split(p, "](")
+        if inner.len() > 1 {
+            let tails = std.text.split(inner[1].clone(), ")")
+            let tail = ""
+            for j in 1..tails.len() {
+                if j > 1 { tail.push(")") }
+                tail.push(tails[j].clone())
+            }
+            out.push(inner[0].clone())
+            out.push(tail)
+        } else {
+            out.push("[")
+            out.push(p)
+        }
+    }
+    out
+}
+
+priv fn talk_inline(s: str) -> str {
+    talk_links(s).replace("**", "").replace("__", "").replace("~~", "").replace("`", "").replace("*", "")
+}
+
+priv fn talk_headings(line: str) -> u64 {
+    let t = line.trim_start()
+    if t.starts_with("# ") { return 1u64 }
+    if t.starts_with("## ") { return 2u64 }
+    if t.starts_with("### ") { return 3u64 }
+    if t.starts_with("#### ") { return 4u64 }
+    if t.starts_with("##### ") { return 5u64 }
+    if t.starts_with("###### ") { return 6u64 }
+    0u64
+}
+
+priv fn talk_ordered_num(line: str) -> str {
+    let t = line.trim_start()
+    let sep = ". "
+    let parts = std.text.split(t, sep)
+    if parts.len() <= 1 { return "" }
+    let head = parts[0].clone()
+    if head.len() == 0 || head.len() > 3 { return "" }
+    let n = kit.parse(head.clone())
+    if n.is_nan() || n < 1.0 { return "" }
+    "${head}."
+}
+
+priv fn talk_ordered_body(line: str) -> str {
+    let t = line.trim_start()
+    let parts = std.text.split(t, ". ")
+    if parts.len() <= 1 { return t }
+    let out = ""
+    for i in 1..parts.len() {
+        if i > 1 { out.push(". ") }
+        out.push(parts[i].clone())
+    }
+    out
+}
+
+priv fn talk_bullet(line: str) -> bool {
+    let t = line.trim_start()
+    t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ")
+}
+
+priv fn talk_rule(line: str) -> bool {
+    let t = line.trim()
+    t == "---" || t == "***" || t == "___"
+}
+
+priv fn talk_fence(line: str) -> bool { line.trim_start().starts_with("```") }
+
+priv fn talk_block_start(line: str) -> bool {
+    let t = line.trim()
+    if t.len() == 0 { return true }
+    talk_fence(line) || talk_headings(line) > 0u64 || talk_rule(line) || line.trim_start().starts_with("> ") || talk_bullet(line) || talk_ordered_num(line).len() > 0
 }
 
 priv fn chat_part(t: Talk) -> str {
@@ -307,13 +467,13 @@ priv fn add_error(mut a: Talk, text: str) {
 
 priv fn add_tool(mut a: Talk, f: Vec<str>) {
     let tid = fld(f, 2)
-    let title = fld(f, 3)
+    let title = talk_dec(fld(f, 3))
     let kind = fld(f, 4)
     let status = fld(f, 5)
-    let command = fld(f, 6)
+    let command = talk_dec(fld(f, 6))
     let diffs = list_of(fld(f, 7))
     let imgs = num_u(fld(f, 8))
-    let subagent = fld(f, 9)
+    let subagent = talk_dec(fld(f, 9))
     let parent = fld(f, 10)
     let at: i64 = -1
     for i in 0..a.items.len() {
@@ -326,6 +486,7 @@ priv fn add_tool(mut a: Talk, f: Vec<str>) {
         a.items[idx].status = status
         a.items[idx].command = command
         a.items[idx].diffs = diffs
+        a.items[idx].diff_files = []
         a.items[idx].tool_images = imgs
         a.items[idx].subagent = subagent
         a.items[idx].parent = parent
@@ -334,14 +495,38 @@ priv fn add_tool(mut a: Talk, f: Vec<str>) {
     a.items.push(ItemRow { kind: "tool", tool_id: tid, title: title, tool_kind: kind, status: status, command: command, diffs: diffs, tool_images: imgs, subagent: subagent, parent: parent })
 }
 
+priv fn talk_diff_row(mut a: Talk, tag: str, f: Vec<str>) {
+    let owner = fld(f, 1)
+    let path = talk_dec(fld(f, 2))
+    for i in 0..a.items.len() {
+        if tag == "t" && a.items[i].kind == "tool" && a.items[i].tool_id == owner {
+            a.items[i].diff_files.push(TalkDiff { path: path.clone() })
+        }
+        if tag == "p" && a.items[i].kind == "permission" && a.items[i].perm_id == owner {
+            a.items[i].diff_files.push(TalkDiff { path: path.clone() })
+        }
+    }
+}
+
+priv fn talk_dline_row(mut a: Talk, tag: str, f: Vec<str>) {
+    let owner = fld(f, 1)
+    let line = TalkDiffLine { kind: fld(f, 2), text: talk_dec(fld(f, 3)) }
+    for i in 0..a.items.len() {
+        let hit = if tag == "t" { a.items[i].kind == "tool" && a.items[i].tool_id == owner } else { a.items[i].kind == "permission" && a.items[i].perm_id == owner }
+        if !hit { continue }
+        let n = a.items[i].diff_files.len()
+        if n > 0 { a.items[i].diff_files[n - 1].lines.push(line.clone()) }
+    }
+}
+
 priv fn row_item(mut a: Talk, f: Vec<str>) {
     let kind = fld(f, 1)
     if kind == "user" {
-        a.items.push(ItemRow { kind: "user", text: fld(f, 2), chip_name: fld(f, 3), chip_place: fld(f, 4), images: num_u(fld(f, 5)) })
+        a.items.push(ItemRow { kind: "user", text: talk_dec(fld(f, 2)), chip_name: talk_dec(fld(f, 3)), chip_place: talk_dec(fld(f, 4)), images: num_u(fld(f, 5)) })
         return
     }
     if kind == "agent" || kind == "thought" {
-        let text = fld(f, 2)
+        let text = talk_dec(fld(f, 2))
         let n = a.items.len()
         if n > 0 && a.items[n - 1].kind == kind { a.items[n - 1].text.push(text) } else { a.items.push(ItemRow { kind: kind, text: text }) }
         return
@@ -357,32 +542,32 @@ priv fn row_item(mut a: Talk, f: Vec<str>) {
     if kind == "permission" {
         let tool_id = fld(f, 3)
         a.items.retain { x => !(x.kind == "tool" && x.tool_id == tool_id) }
-        a.items.push(ItemRow { kind: "permission", perm_id: fld(f, 2), tool_id: tool_id, title: fld(f, 4), tool_kind: fld(f, 5), status: fld(f, 6), command: fld(f, 7), diffs: list_of(fld(f, 8)), reason: fld(f, 9) })
+        a.items.push(ItemRow { kind: "permission", perm_id: fld(f, 2), tool_id: tool_id, title: talk_dec(fld(f, 4)), tool_kind: fld(f, 5), status: fld(f, 6), command: talk_dec(fld(f, 7)), diffs: list_of(fld(f, 8)), reason: talk_dec(fld(f, 9)) })
         return
     }
-    if kind == "error" { add_error(mut a, fld(f, 2)); return }
-    if kind == "note" { add_note(mut a, fld(f, 2)); return }
+    if kind == "error" { add_error(mut a, talk_dec(fld(f, 2))); return }
+    if kind == "note" { add_note(mut a, talk_dec(fld(f, 2))); return }
     if kind == "peer" {
-        a.items.push(ItemRow { kind: "peer", peer_from: fld(f, 2), peer_kind: fld(f, 3), text: fld(f, 4) })
+        a.items.push(ItemRow { kind: "peer", peer_from: talk_dec(fld(f, 2)), peer_kind: fld(f, 3), text: talk_dec(fld(f, 4)) })
     }
 }
 
 priv fn row_pasted(mut a: Talk, f: Vec<str>) {
     let n = a.items.len()
     if n == 0 { return }
-    a.items[n - 1].pasted.push(PastedRow { first: fld(f, 1), lines: num_u(fld(f, 2)), kind: fld(f, 3) })
+    a.items[n - 1].pasted.push(PastedRow { first: talk_dec(fld(f, 1)), lines: num_u(fld(f, 2)), kind: fld(f, 3) })
 }
 
 priv fn row_planentry(mut a: Talk, f: Vec<str>) {
     let n = a.items.len()
     if n == 0 { return }
-    a.items[n - 1].entries.push(PlanRow { status: fld(f, 1), content: fld(f, 2) })
+    a.items[n - 1].entries.push(PlanRow { status: fld(f, 1), content: talk_dec(fld(f, 2)) })
 }
 
 priv fn row_option(mut a: Talk, f: Vec<str>) {
     let n = a.items.len()
     if n == 0 { return }
-    a.items[n - 1].options.push(OptRow { id: fld(f, 1), name: fld(f, 2), allows: fld(f, 3) == "1" })
+    a.items[n - 1].options.push(OptRow { id: fld(f, 1), name: talk_dec(fld(f, 2)), allows: fld(f, 3) == "1" })
 }
 
 priv fn row_config(mut a: Talk, f: Vec<str>) {
@@ -392,7 +577,7 @@ priv fn row_config(mut a: Talk, f: Vec<str>) {
 priv fn row_cvalue(mut a: Talk, f: Vec<str>) {
     let n = a.configs.len()
     if n == 0 { return }
-    a.configs[n - 1].values.push(ValRow { id: fld(f, 1), name: fld(f, 2), desc: fld(f, 3) })
+    a.configs[n - 1].values.push(ValRow { id: fld(f, 1), name: talk_dec(fld(f, 2)), desc: talk_dec(fld(f, 3)) })
 }
 
 priv fn row_snapshot(mut a: Talk, f: Vec<str>) {
@@ -402,6 +587,9 @@ priv fn row_snapshot(mut a: Talk, f: Vec<str>) {
     a.queue = []
     a.open_steps = -1
     a.open_changes = -1
+    a.open_files = []
+    a.open_tools = []
+    a.open_thoughts = []
     a.chat = fld(f, 1)
     a.agent = fld(f, 2)
     a.state = fld(f, 3)
@@ -456,7 +644,7 @@ fn Talk.hear(mut a: Talk, rows: Vec<str>) {
         }
         if k == "chats" { a.chats = []; a.chats_heard = true; continue }
         if k == "chat" {
-            a.chats.push(ChatRow { id: fld(f, 1), agent: fld(f, 2), slug: fld(f, 3), title: fld(f, 4), last: fld(f, 5), updated: num_i(fld(f, 6)), running: fld(f, 7) == "1", waiting: fld(f, 8) == "1", queued: num_u(fld(f, 9)) })
+            a.chats.push(ChatRow { id: fld(f, 1), agent: fld(f, 2), slug: fld(f, 3), title: talk_dec(fld(f, 4)), last: talk_dec(fld(f, 5)), updated: num_i(fld(f, 6)), running: fld(f, 7) == "1", waiting: fld(f, 8) == "1", queued: num_u(fld(f, 9)) })
             continue
         }
         if k == "snapshot" { row_snapshot(mut a, f); continue }
@@ -473,7 +661,7 @@ fn Talk.hear(mut a: Talk, rows: Vec<str>) {
         if k == "usage" { a.usage_known = true; a.usage_used = num_u(fld(f, 1)); a.usage_size = num_u(fld(f, 2)); continue }
         if k == "queue" { a.queue = []; continue }
         if k == "queued" {
-            a.queue.push(QueueRow { id: fld(f, 1), text: fld(f, 2), images: num_u(fld(f, 3)), files: num_u(fld(f, 4)), next_step: fld(f, 5) == "1" })
+            a.queue.push(QueueRow { id: fld(f, 1), text: talk_dec(fld(f, 2)), images: num_u(fld(f, 3)), files: num_u(fld(f, 4)), next_step: fld(f, 5) == "1" })
             continue
         }
         if k == "upgrade" { a.upgrade_phase = fld(f, 1); a.upgrade_to = fld(f, 2); a.upgrade_reason = fld(f, 3); continue }
@@ -489,6 +677,33 @@ fn Talk.hear(mut a: Talk, rows: Vec<str>) {
             if fld(f, 1) == "cancelled" { add_note(mut a, "Stopped") }
             continue
         }
+        if k == "draft" { a.draft = talk_dec(fld(f, 1)); continue }
+        if k == "attach" { a.attachments.push(TalkAttach { kind: fld(f, 1), name: talk_dec(fld(f, 2)), size: fld(f, 3) }); continue }
+        if k == "pastechip" { a.pasted_pending.push(PastedRow { first: talk_dec(fld(f, 1)), lines: num_u(fld(f, 2)), kind: fld(f, 3) }); continue }
+        if k == "notice" { a.notice = talk_dec(fld(f, 1)); continue }
+        if k == "escape" { a.menu = ""; a.notice = ""; a.query = ""; a.chat_query = ""; a.branch_query = ""; a.branch_apart = false; a.renaming = ""; continue }
+        if k == "dict" { a.dict_state = fld(f, 1); a.dict_notice = talk_dec(fld(f, 2)); continue }
+        if k == "detail" { let d = fld(f, 1); if d == "conversation" || d == "steps" || d == "full" { a.detail = d }; continue }
+        if k == "skills" { a.skills = []; continue }
+        if k == "skill" { a.skills.push(TalkSkill { name: talk_dec(fld(f, 1)), desc: talk_dec(fld(f, 2)) }); continue }
+        if k == "branches" { a.branches = []; a.worktrees = []; continue }
+        if k == "branchrow" { a.branches.push(TalkBranch { name: talk_dec(fld(f, 1)), current: fld(f, 2) == "1" }); continue }
+        if k == "worktreerow" { a.worktrees.push(TalkBranch { name: talk_dec(fld(f, 2)), path: talk_dec(fld(f, 1)), current: fld(f, 3) == "1" }); continue }
+        if k == "trees" { a.trees = []; continue }
+        if k == "treerow" { a.trees.push(TalkBranch { name: talk_dec(fld(f, 1)), path: talk_dec(fld(f, 2)), current: fld(f, 3) == "1", running: fld(f, 4) == "1" }); continue }
+        if k == "tdiff" { talk_diff_row(mut a, "t", f); continue }
+        if k == "tdline" { talk_dline_row(mut a, "t", f); continue }
+        if k == "pdiff" { talk_diff_row(mut a, "p", f); continue }
+        if k == "pdline" { talk_dline_row(mut a, "p", f); continue }
+        if k == "talk" { a.talk_notice = talk_dec(fld(f, 1)); a.talk_active = fld(f, 2) == "1"; continue }
+        if k == "talkdone" {
+            a.talk_notice = ""
+            a.talk_active = false
+            let said = talk_dec(fld(f, 1))
+            if said.trim().len() > 0 { a.draft = said }
+            continue
+        }
+        if k == "refused" { add_error(mut a, talk_dec(fld(f, 1))); continue }
     }
 }
 
@@ -499,7 +714,11 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
         .Search(q) => { a.query = move q; "" }
         .ToggleSteps(i) => { if a.open_steps == i { a.open_steps = -1 } else { a.open_steps = i }; "" }
         .ToggleChanges(i) => { if a.open_changes == i { a.open_changes = -1 } else { a.open_changes = i }; "" }
-        .Suggest(s) => { a.draft = move s; "" }
+        .Suggest(s) => {
+            let text = move s
+            a.draft = text.clone()
+            "{\"kind\":\"talk-draft\",\"text\":\"${jesc(text)}\"}"
+        }
         .Notify(s) => { a.notice = move s; "" }
         .Face => {
             a.notice = ""
@@ -509,9 +728,14 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
         }
         .Go(p) => {
             let page = move p
-            a.menu = page
+            a.menu = page.clone()
             a.query = ""
+            a.chat_query = ""
+            a.branch_query = ""
+            a.branch_apart = false
             a.notice = ""
+            if page == "branch" { return "{\"kind\":\"talk-branches\"}" }
+            if page == "chats" { return "{\"kind\":\"talk-chats\"}" }
             ""
         }
         .Back => { a.menu = "root"; a.query = ""; a.notice = ""; "" }
@@ -531,15 +755,26 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
             let blocked = block_of(a)
             if blocked.len() > 0 { return "" }
             let text = a.draft.trim()
-            if text.len() == 0 { return "" }
-            let body = jesc(text)
+            if text.len() == 0 && a.attachments.len() == 0 && a.pasted_pending.len() == 0 { return "" }
+            let body = jesc(text.clone())
             a.draft = ""
             a.notice = ""
             if a.state != "busy" {
-                a.items.push(ItemRow { kind: "user", text: text.clone() })
+                let pics = 0u64
+                let file_names: Vec<str> = []
+                for i in 0..a.attachments.len() {
+                    if a.attachments[i].kind == "picture" { pics += 1 } else { file_names.push(a.attachments[i].name.clone()) }
+                }
+                a.items.push(ItemRow { kind: "user", text: text.clone(), chip_name: a.context_name.clone(), chip_place: a.context_place.clone(), images: pics, pasted: a.pasted_pending.clone(), files: file_names })
             }
+            let ctx = if a.context_text.len() > 0 { "\"${jesc(a.context_text.clone())}\"" } else { "null" }
+            a.attachments = []
+            a.pasted_pending = []
+            a.context_name = ""
+            a.context_place = ""
+            a.context_text = ""
             let extra = chat_part(a)
-            "{\"kind\":\"ai-send\",\"text\":\"${body}\",\"context\":null,\"images\":[]${extra}}"
+            "{\"kind\":\"ai-send\",\"text\":\"${body}\",\"context\":${ctx},\"images\":[]${extra}}"
         }
         .Pick(id) => {
             let next = move id
@@ -594,10 +829,158 @@ fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
             let extra = chat_part(a)
             "{\"kind\":\"ai-queue-remove\",\"id\":\"${jesc(qid)}\"${extra}}"
         }
+        .PickPicture => {
+            a.menu = ""
+            a.notice = ""
+            "{\"kind\":\"talk-pick\",\"what\":\"image\"}"
+        }
+        .PickFile => {
+            a.menu = ""
+            a.notice = ""
+            "{\"kind\":\"talk-pick\",\"what\":\"file\"}"
+        }
+        .PickShot => {
+            a.menu = ""
+            "{\"kind\":\"talk-pick\",\"what\":\"screenshot\"}"
+        }
+        .AttachSelection(name, place, ctx) => {
+            a.context_name = move name
+            a.context_place = move place
+            a.context_text = move ctx
+            a.menu = ""
+            a.notice = ""
+            ""
+        }
+        .DropContext => {
+            a.context_name = ""
+            a.context_place = ""
+            a.context_text = ""
+            ""
+        }
+        .DropAttach(i) => {
+            let n = move i
+            if n >= a.attachments.len() { return "" }
+            let kept: Vec<TalkAttach> = []
+            for j in 0..a.attachments.len() { if j != n { kept.push(a.attachments[j].clone()) } }
+            a.attachments = kept
+            "{\"kind\":\"talk-remove-attach\",\"at\":${n}}"
+        }
+        .QueueEdit(id, text) => {
+            a.queue_edit = move id
+            a.queue_text = move text
+            ""
+        }
+        .QueueText(t) => { a.queue_text = move t; "" }
+        .QueueCommit => {
+            let id = a.queue_edit.clone()
+            let text = a.queue_text.trim()
+            a.queue_edit = ""
+            if id.len() == 0 || text.len() == 0 { return "" }
+            for i in 0..a.queue.len() {
+                if a.queue[i].id == id { a.queue[i].text = text.clone() }
+            }
+            let extra = chat_part(a)
+            "{\"kind\":\"ai-queue-edit\",\"id\":\"${jesc(id)}\",\"text\":\"${jesc(text)}\"${extra}}"
+        }
+        .QueueCancel => { a.queue_edit = ""; "" }
+        .DropPaste(i) => {
+            let n = move i
+            if n >= a.pasted_pending.len() { return "" }
+            let kept: Vec<PastedRow> = []
+            for j in 0..a.pasted_pending.len() { if j != n { kept.push(a.pasted_pending[j].clone()) } }
+            a.pasted_pending = kept
+            "{\"kind\":\"talk-remove-paste\",\"at\":${n}}"
+        }
+        .ToggleFile(key) => {
+            let k = move key
+            if a.open_files.contains(k.clone()) { a.open_files.retain { x => x != k.clone() } } else { a.open_files.push(k.clone()) }
+            ""
+        }
+        .ToggleTool(key) => {
+            let k = move key
+            if a.open_tools.contains(k.clone()) { a.open_tools.retain { x => x != k.clone() } } else { a.open_tools.push(k.clone()) }
+            ""
+        }
+        .ToggleThought(key) => {
+            let k = move key
+            if a.open_thoughts.contains(k.clone()) { a.open_thoughts.retain { x => x != k.clone() } } else { a.open_thoughts.push(k.clone()) }
+            ""
+        }
+        .ChatSearch(q) => { a.chat_query = move q; "" }
+        .RenameStart(id, title) => {
+            a.renaming = move id
+            a.rename_text = move title
+            ""
+        }
+        .RenameText(t) => { a.rename_text = move t; "" }
+        .RenameCommit => {
+            let id = a.renaming.clone()
+            let title = a.rename_text.trim()
+            a.renaming = ""
+            if id.len() == 0 || title.len() == 0 { return "" }
+            for i in 0..a.chats.len() {
+                if a.chats[i].id == id { a.chats[i].title = title.clone() }
+            }
+            "{\"kind\":\"ai-rename\",\"chat\":\"${jesc(id)}\",\"title\":\"${jesc(title)}\"}"
+        }
+        .RenameCancel => { a.renaming = ""; "" }
+        .DropChat(id) => {
+            let cid = move id
+            a.chats.retain { x => x.id != cid.clone() }
+            if a.chat == cid { a.chat = "" }
+            "{\"kind\":\"ai-delete\",\"chat\":\"${jesc(cid)}\"}"
+        }
+        .BranchApart => { a.branch_apart = true; a.branch_query = ""; a.notice = ""; "" }
+        .ApartText(t) => { a.apart_text = move t; "" }
+        .ApartSend => {
+            let prompt = a.apart_text.trim()
+            if prompt.len() == 0 || a.agent.len() == 0 { return "" }
+            a.apart_text = ""
+            a.branch_apart = false
+            a.menu = ""
+            "{\"kind\":\"tree-task\",\"prompt\":\"${jesc(prompt)}\",\"agent\":\"${jesc(a.agent.clone())}\"}"
+        }
+        .BranchSwitch(name) => {
+            let n = move name
+            a.menu = ""
+            "{\"kind\":\"git-switch\",\"name\":\"${jesc(n)}\"}"
+        }
+        .TreeOpen(path) => {
+            let p = move path
+            a.menu = ""
+            "{\"kind\":\"tree-open\",\"path\":\"${jesc(p)}\"}"
+        }
+        .CopyText(text) => {
+            let t = move text
+            a.notice = "install command copied"
+            "{\"kind\":\"copy\",\"text\":\"${jesc(t)}\"}"
+        }
+        .OpenUrl(url) => {
+            let u = move url
+            a.menu = ""
+            "{\"kind\":\"external\",\"url\":\"${jesc(u)}\"}"
+        }
+        .SkillDecide(name, accept) => {
+            let n = move name
+            a.skills.retain { x => x.name != n.clone() }
+            let decision = if accept { "accept" } else { "dismiss" }
+            "{\"kind\":\"skill-decide\",\"name\":\"${jesc(n)}\",\"decision\":\"${decision}\"}"
+        }
+        .Dictate => {
+            if a.dict_state == "unavailable" { a.notice = ""; a.dict_notice = "Dictation is not available on this machine."; return "" }
+            let active = a.dict_state == "listening" || a.dict_state == "preparing" || a.dict_state == "transcribing"
+            if active { "{\"kind\":\"talk-dict\",\"what\":\"stop\"}" } else { "{\"kind\":\"talk-dict\",\"what\":\"start\"}" }
+        }
+        .Speak => {
+            if a.dict_state == "unavailable" { a.dict_notice = "Dictation is not available on this machine."; return "" }
+            let active = a.dict_state == "listening" || a.dict_state == "preparing" || a.dict_state == "transcribing"
+            if active { "{\"kind\":\"talk-dict\",\"what\":\"stop\"}" } else { "{\"kind\":\"talk-dict\",\"what\":\"start\"}" }
+        }
         .Open(id) => {
             let cid = move id
             a.menu = ""
             a.notice = ""
+            a.renaming = ""
             "{\"kind\":\"ai-open\",\"chat\":\"${jesc(cid)}\"}"
         }
         .Fresh => {
@@ -797,6 +1180,17 @@ priv fn t_pill(mut v: ui.View<Msg>, key: str, kind: u64, label: str, move msg: M
 }
 
 priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
+    if t.agents_heard && installed_count(t) == 0 {
+        kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, gap: 8.0, align: .Center, justify: .Center, pl: 24.0, pr: 24.0 }) { mut v =>
+            kit.text(mut v, "q", "Connect a coding agent", kit.Style { w: .Fill, size: 15.0, fg: TEXT_1, text: .Center })
+            kit.text(mut v, "p", "Feega uses the agent installed on your machine, with your own login. None was found yet.", kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT_2, text: .Center })
+            kit.tap(mut v, "go", kit.Style { h: .Px(32.0), radius: 16.0, bg: HOVER_BG, pl: 14.0, pr: 14.0, align: .Center, hover_bg: RAISED_BG }, true, .Talk(.Go("provider"))) { mut v =>
+                kit.text(mut v, "t", "Install or connect an agent", kit.Style { size: 13.0, fg: TEXT_1 })
+            }
+            if !t.linked { kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 }) }
+        }
+        return
+    }
     kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 11.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
         t_ghost(mut v)
         kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
@@ -816,7 +1210,7 @@ priv fn t_header(p: Project, width: f32, mut v: ui.View<Msg>) {
             kit.text(mut v, "n", p.name, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_2 })
         }
         if p.branch.len() > 0 {
-            kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0 }) { mut v =>
+            kit.tap(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0, hover_bg: HOVER_BG }, true, .Talk(.Go("branch"))) { mut v =>
                 t_icon(mut v, "i", .GitBranch, 13.0, TEXT_2)
                 kit.text(mut v, "t", p.branch, kit.Style { size: 12.0, fg: TEXT_2 })
             }
@@ -855,6 +1249,12 @@ priv fn t_user(t: Talk, i: u64, mut v: ui.View<Msg>) {
             if t.items[i].text.len() > 0 { kit.text(mut v, "p", t.items[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 }) }
             for j in 0..t.items[i].pasted.len() {
                 t_pasted(t.items[i].pasted[j].first.clone(), t.items[i].pasted[j].lines, t.items[i].pasted[j].kind.clone(), mut v)
+            }
+            for j in 0..t.items[i].files.len() {
+                kit.row(mut v, "fl${j}", kit.Style { w: .Hug, h: .Px(20.0), bg: T_CHIP_BG, radius: 4.0, pl: 6.0, pr: 6.0, gap: 4.0, align: .Center }) { mut v =>
+                    t_icon(mut v, "i", .File, 11.0, ACCENT_BLUE)
+                    kit.text(mut v, "n", t.items[i].files[j].clone(), kit.Style { size: 12.0, fg: ACCENT_BLUE })
+                }
             }
         }
     }
@@ -928,38 +1328,295 @@ priv fn t_turn(t: Talk, end: u64) -> Turn {
     out
 }
 
+priv fn talk_inline_lines(text: str) -> str {
+    let lines = std.text.split(text, "\n")
+    let out = ""
+    for i in 0..lines.len() {
+        if i > 0 { out.push("\n") }
+        out.push(talk_inline(lines[i].clone()))
+    }
+    out
+}
+
+priv fn talk_md(prefix: str, text: str, mut v: ui.View<Msg>) {
+    let lines = std.text.split(text, "\n")
+    let at = 0u64
+    let block = 0u64
+    while at < lines.len() {
+        let line = lines[at].clone()
+        if line.trim().len() == 0 { at += 1; continue }
+        let key = "${prefix}b${block}"
+        block += 1
+        if talk_fence(line) {
+            let head = line.trim_start()
+            let lang = head[3..].trim()
+            let code: Vec<str> = []
+            at += 1
+            while at < lines.len() && !talk_fence(lines[at].clone()) {
+                code.push(lines[at].clone())
+                at += 1
+            }
+            if at < lines.len() { at += 1 }
+            kit.col(mut v, key, kit.Style { w: .Fill, bg: CARD, radius: 14.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 2.0 }) { mut v =>
+                if lang.len() > 0 { kit.text(mut v, "lang", lang.clone(), kit.Style { size: 11.0, mono: true, fg: TEXT_3 }) }
+                for j in 0..code.len() {
+                    let row = if code[j].len() > 0 { code[j].clone() } else { " ".clone() }
+                    kit.text(mut v, "c${j}", row, kit.Style { w: .Fill, size: 12.0, line: 17.0, mono: true, fg: TEXT_2 })
+                }
+            }
+            continue
+        }
+        let h = talk_headings(line)
+        if h > 0u64 {
+            let head = line.trim_start()
+            let rest = head[h + 1u64..].trim()
+            let size = if h == 1u64 { 19.0 } else if h == 2u64 { 17.0 } else if h == 3u64 { 15.5 } else if h == 4u64 { 14.5 } else { 13.5 }
+            let lineh = size * 1.35
+            kit.text(mut v, key, talk_inline(rest), kit.Style { w: .Fill, size: size, line: lineh, weight: .Semibold, fg: TEXT_1 })
+            at += 1
+            continue
+        }
+        if talk_rule(line) {
+            kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: LINE }) { _v => }
+            at += 1
+            continue
+        }
+        if line.trim_start().starts_with("> ") {
+            let quoted: Vec<str> = []
+            while at < lines.len() && lines[at].trim_start().starts_with("> ") {
+                let t = lines[at].trim_start()
+                quoted.push(t[2..].clone())
+                at += 1
+            }
+            kit.col(mut v, key, kit.Style { w: .Fill, pl: 10.0, gap: 2.0 }) { mut v =>
+                for j in 0..quoted.len() { kit.text(mut v, "q${j}", talk_inline(quoted[j].clone()), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_3 }) }
+            }
+            continue
+        }
+        if talk_bullet(line) {
+            let rows: Vec<(u64, str)> = []
+            while at < lines.len() && talk_bullet(lines[at].clone()) {
+                let raw = lines[at].clone()
+                let t = raw.trim_start()
+                let indent = (raw.len() - t.len()) / 2u64
+                rows.push((indent, talk_inline(t[2..].trim())))
+                at += 1
+            }
+            kit.col(mut v, key, kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                for j in 0..rows.len() {
+                    let pad = 4.0 + rows[j].0.to_f32() * 12.0
+                    kit.row(mut v, "u${j}", kit.Style { w: .Fill, gap: 6.0, pl: pad, align: .Start }) { mut v =>
+                        kit.text(mut v, "d", "•", kit.Style { size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_3 })
+                        kit.text(mut v, "t", rows[j].1.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+                    }
+                }
+            }
+            continue
+        }
+        if talk_ordered_num(line).len() > 0 {
+            let rows: Vec<(u64, str, str)> = []
+            while at < lines.len() && talk_ordered_num(lines[at].clone()).len() > 0 {
+                let raw = lines[at].clone()
+                let t = raw.trim_start()
+                let indent = (raw.len() - t.len()) / 2u64
+                rows.push((indent, talk_ordered_num(raw.clone()), talk_inline(talk_ordered_body(raw))))
+                at += 1
+            }
+            kit.col(mut v, key, kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                for j in 0..rows.len() {
+                    let pad = 4.0 + rows[j].0.to_f32() * 12.0
+                    kit.row(mut v, "o${j}", kit.Style { w: .Fill, gap: 4.0, pl: pad, align: .Start }) { mut v =>
+                        kit.text(mut v, "n", rows[j].1.clone(), kit.Style { w: .Px(16.0), size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_3 })
+                        kit.text(mut v, "t", rows[j].2.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+                    }
+                }
+            }
+            continue
+        }
+        let para: Vec<str> = []
+        while at < lines.len() && !talk_block_start(lines[at].clone()) {
+            para.push(lines[at].clone())
+            at += 1
+        }
+        if para.len() == 0 { at += 1; continue }
+        let body = std.text.join(para, "\n")
+        kit.text(mut v, key, talk_inline_lines(body), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+    }
+}
+
+priv fn talk_diff_block(key: str, diffs: Vec<TalkDiff>, place: str, mut v: ui.View<Msg>) {
+    if diffs.len() == 0 { return }
+    let bg = if place == "done" { STAGE } else { PANEL }
+    kit.col(mut v, key, kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+        for i in 0..diffs.len() {
+            let d = diffs[i].clone()
+            kit.col(mut v, "f${i}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "p", d.path.clone(), kit.Style { w: .Fill, size: 11.5, fg: TEXT_3, pl: 8.0 })
+                if d.lines.len() > 0 {
+                    kit.col(mut v, "l", kit.Style { w: .Fill, bg: bg, radius: 12.0, pt: 4.0, pb: 4.0, clip: true }) { mut v =>
+                        for j in 0..d.lines.len() {
+                            let ln = d.lines[j].clone()
+                            let row_bg = if ln.kind == "added" { kit.rgb(0x1B3626) } else if ln.kind == "removed" { kit.rgb(0x3B2020) } else { bg }
+                            let fg = if ln.kind == "added" { kit.rgb(0x7EE2A8) } else if ln.kind == "removed" { kit.rgb(0xFF9A94) } else { TEXT_2 }
+                            let mark = if ln.kind == "added" { "+ " } else if ln.kind == "removed" { "- " } else { "  " }
+                            let body = if ln.text.len() > 0 { ln.text.clone() } else { " ".clone() }
+                            kit.text(mut v, "r${j}", "${mark}${body}", kit.Style { w: .Fill, size: 11.5, line: 16.5, mono: true, fg: fg, bg: row_bg, pl: 8.0, pr: 8.0 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn talk_tool_title(it: ItemRow) -> str {
+    if it.title.len() > 0 { return it.title.clone() }
+    if it.command.len() > 0 { return it.command.clone() }
+    if it.tool_kind.len() > 0 { return it.tool_kind.clone() }
+    "tool"
+}
+
+priv fn talk_tool_row(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    let it = t.items[i].clone()
+    let open = t.open_tools.contains(it.tool_id.clone())
+    let full = t.detail == "full"
+    let key = "tool${i}"
+    kit.col(mut v, key, kit.Style { w: .Fill, bg: INPUT, radius: 8.0, clip: true }) { mut v =>
+        if full {
+            kit.tap(mut v, "h", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, gap: 6.0, align: .Center }, true, .Talk(.ToggleTool(it.tool_id.clone()))) { mut v =>
+                if it.status == "done" { t_check(mut v, "s", 12.0, T_GREEN) }
+                else if it.status == "failed" { t_icon(mut v, "s", .X, 12.0, T_RED) }
+                else { talk_spin(mut v, "s") }
+                kit.text(mut v, "t", talk_tool_title(it.clone()), kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+            }
+            if open {
+                if it.command.len() > 0 && it.command != it.title {
+                    kit.text(mut v, "cmd", it.command.clone(), kit.Style { w: .Fill, size: 11.5, line: 16.5, mono: true, fg: TEXT_3, pl: 8.0, pr: 8.0, pb: 4.0 })
+                }
+                if it.diff_files.len() > 0 {
+                    kit.col(mut v, "d", kit.Style { w: .Fill, pl: 8.0, pr: 8.0, pb: 8.0 }) { mut v =>
+                        talk_diff_block("df", it.diff_files.clone(), "tool", mut v)
+                    }
+                }
+            }
+        } else {
+            kit.row(mut v, "h", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, gap: 6.0, align: .Center }) { mut v =>
+                if it.status == "done" { t_check(mut v, "s", 12.0, T_GREEN) }
+                else if it.status == "failed" { t_icon(mut v, "s", .X, 12.0, T_RED) }
+                else { talk_spin(mut v, "s") }
+                kit.text(mut v, "t", talk_tool_title(it.clone()), kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+            }
+        }
+    }
+}
+
+priv fn talk_spin(mut v: ui.View<Msg>, key: str) {
+    v.canvas_static(key, ui.Size { w: 12.0, h: 12.0 }) { mut c =>
+        let st = ui.canvas.StrokeStyle { width: 1.5, ink: t_ink(TEXT_3) }
+        c.arc(ui.canvas.Pt { x: 6.0, y: 6.0 }, 4.2, -0.6, 3.1, st)
+    }
+}
+
+priv fn talk_plan(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    let entries = t.items[i].entries.clone()
+    if entries.len() == 0 { return }
+    kit.col(mut v, "plan${i}", kit.Style { w: .Fill, gap: 2.0, pl: 4.0 }) { mut v =>
+        for j in 0..entries.len() {
+            let done = entries[j].status == "completed"
+            let active = entries[j].status == "in_progress"
+            let mark = if done { "✓" } else if active { "•" } else { "○" }
+            let fg = if done { TEXT_3 } else if active { TEXT_1 } else { TEXT_2 }
+            kit.row(mut v, "e${j}", kit.Style { w: .Fill, gap: 6.0, align: .Start }) { mut v =>
+                kit.text(mut v, "m", mark, kit.Style { size: 12.5, line: 18.0, fg: fg })
+                kit.text(mut v, "t", entries[j].content.clone(), kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: fg })
+            }
+        }
+    }
+}
+
+priv fn talk_thought(t: Talk, i: u64, mut v: ui.View<Msg>) {
+    if t.detail != "full" { return }
+    let key = "${i}"
+    let open = t.open_thoughts.contains(key.clone())
+    kit.col(mut v, "th${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+        kit.tap(mut v, "h", kit.Style { h: .Px(24.0), gap: 6.0, align: .Center }, true, .Talk(.ToggleThought(key.clone()))) { mut v =>
+            kit.text(mut v, "t", "Thinking", kit.Style { size: 12.0, fg: TEXT_3 })
+            if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
+        }
+        if open {
+            kit.text(mut v, "x", t.items[i].text.clone(), kit.Style { w: .Fill, size: 12.5, line: 18.5, fg: TEXT_3, pl: 4.0 })
+        }
+    }
+}
+
+priv fn talk_find_diff(t: Talk, start: u64, end: u64, path: str) -> Vec<TalkDiff> {
+    let out: Vec<TalkDiff> = []
+    for k in start..=end {
+        for f in 0..t.items[k].diff_files.len() {
+            if t.items[k].diff_files[f].path == path {
+                out.push(t.items[k].diff_files[f].clone())
+                return out
+            }
+        }
+    }
+    out
+}
+
 priv fn t_done(t: Talk, i: u64, mut v: ui.View<Msg>) {
     if t.state == "busy" && i + 1 == t.items.len() { return }
     let turn = t_turn(t, i)
     let has_steps = turn.looked > 0
-    let has_changes = turn.changes.len() > 0
+    let has_changes = turn.changes.len() > 0 && t.detail == "conversation"
     if !has_steps && !has_changes { return }
+    let start = 0u64
+    for j in 0..=i {
+        if t.items[j].kind == "user" { start = j + 1 }
+    }
     kit.col(mut v, "done${i}", kit.Style { w: .Fill, gap: 4.0, align: .Start }) { mut v =>
         if has_steps {
             let open = t.open_steps == i.to_i64()
             let unit = if turn.looked == 1 { "file" } else { "files" }
-            kit.tap(mut v, "st${i}", kit.Style { h: .Px(24.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleSteps(i.to_i64()))) { mut v =>
+            kit.tap(mut v, "st${i}", kit.Style { h: .Px(28.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleSteps(i.to_i64()))) { mut v =>
                 kit.text(mut v, "t", "looked at ${turn.looked} ${unit}", kit.Style { size: 13.0, fg: TEXT_3 })
                 if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
             }
             if open {
-                for j in 0..turn.titles.len() {
-                    kit.text(mut v, "ti${j}", turn.titles[j].clone(), kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_3, pl: 12.0, pt: 2.0, pb: 2.0 })
+                kit.col(mut v, "tl", kit.Style { w: .Fill, pl: 12.0, gap: 2.0 }) { mut v =>
+                    for j in 0..turn.titles.len() {
+                        kit.text(mut v, "ti${j}", turn.titles[j].clone(), kit.Style { w: .Fill, size: 12.5, line: 17.0, fg: TEXT_3 })
+                    }
                 }
             }
         }
         if has_changes {
             let open = t.open_changes == i.to_i64()
             let unit = if turn.changes.len() == 1 { "file" } else { "files" }
-            kit.tap(mut v, "ch${i}", kit.Style { h: .Px(24.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleChanges(i.to_i64()))) { mut v =>
+            kit.tap(mut v, "ch${i}", kit.Style { h: .Px(28.0), align: .Center, gap: 6.0 }, true, .Talk(.ToggleChanges(i.to_i64()))) { mut v =>
                 kit.text(mut v, "t", "${turn.changes.len()} ${unit} changed", kit.Style { size: 13.0, fg: TEXT_3 })
                 if open { t_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3) } else { t_icon(mut v, "c", .ChevronRight, 12.0, TEXT_3) }
             }
             if open {
-                for j in 0..turn.changes.len() {
-                    kit.row(mut v, "fr${j}", kit.Style { w: .Fill, h: .Px(24.0), bg: CARD, radius: 12.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
-                        t_icon(mut v, "i", .File, 13.0, TEXT_2)
-                        kit.text(mut v, "n", base_of(turn.changes[j].clone()), kit.Style { size: 12.0, fg: TEXT_2 })
+                kit.col(mut v, "fl", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    for j in 0..turn.changes.len() {
+                        let path = turn.changes[j].clone()
+                        let fkey = "${i}:${j}"
+                        let fopen = t.open_files.contains(fkey.clone())
+                        kit.col(mut v, "fr${j}", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                            kit.tap(mut v, "fh", kit.Style { w: .Fill, h: .Px(28.0), bg: CARD, radius: 12.0, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center }, true, .Talk(.ToggleFile(fkey.clone()))) { mut v =>
+                                t_icon(mut v, "i", .File, 13.0, TEXT_2)
+                                kit.text(mut v, "n", base_of(path.clone()), kit.Style { w: .Fill, size: 12.5, fg: TEXT_2 })
+                                if fopen { t_icon(mut v, "c", .ChevronDown, 11.0, TEXT_3) }
+                            }
+                            if fopen {
+                                let found = talk_find_diff(t, start, i, path.clone())
+                                if found.len() > 0 {
+                                    kit.col(mut v, "fd", kit.Style { w: .Fill, pt: 6.0 }) { mut v =>
+                                        talk_diff_block("df${i}_${j}", found, "done", mut v)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1018,6 +1675,9 @@ priv fn t_perm(t: Talk, i: u64, mut v: ui.View<Msg>) {
         if quiet.len() > 0 {
             kit.text(mut v, "q", quiet, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_3 })
         }
+        if t.items[i].diff_files.len() > 0 {
+            talk_diff_block("pd${i}", t.items[i].diff_files.clone(), "perm", mut v)
+        }
         if deny >= 0 || allow >= 0 {
             kit.row(mut v, "c", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
                 if deny >= 0 {
@@ -1046,9 +1706,14 @@ priv fn t_item(t: Talk, i: u64, mut v: ui.View<Msg>) {
     let kind = t.items[i].kind.clone()
     if kind == "user" { t_user(t, i, mut v); return }
     if kind == "agent" {
-        kit.text(mut v, "m${i}", t.items[i].text.clone(), kit.Style { w: .Fill, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 })
+        kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            talk_md("m${i}_", t.items[i].text.clone(), mut v)
+        }
         return
     }
+    if kind == "thought" { talk_thought(t, i, mut v); return }
+    if kind == "tool" { talk_tool_row(t, i, mut v); return }
+    if kind == "plan" { talk_plan(t, i, mut v); return }
     if kind == "permission" { t_perm(t, i, mut v); return }
     if kind == "error" {
         kit.col(mut v, "m${i}", kit.Style { w: .Fill, gap: 6.0, align: .Start }) { mut v =>
@@ -1093,13 +1758,23 @@ priv fn t_queue(t: Talk, mut v: ui.View<Msg>) {
         let id = t.queue[i].id.clone()
         kit.col(mut v, "q${i}", kit.Style { w: .Hug, max_w: 286.0, align: .End, border: LINE, border_w: 1.0, radius: 12.0, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0, gap: 4.0 }) { mut v =>
             kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                kit.text(mut v, "n", "Next", kit.Style { size: 11.0, fg: TEXT_3 })
+                kit.text(mut v, "n", if t.queue[i].next_step { "Next step" } else { "Next" }, kit.Style { size: 11.0, fg: TEXT_3 })
                 kit.grow(mut v, "g")
+                if t.queue_edit != id {
+                    kit.tap(mut v, "e", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.QueueEdit(id.clone(), t.queue[i].text.clone()))) { mut v =>
+                        t_icon(mut v, "i", .PenTool, 11.0, TEXT_3)
+                    }
+                }
                 kit.tap(mut v, "x", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.QueueDrop(id.clone()))) { mut v =>
                     t_icon(mut v, "i", .X, 11.0, TEXT_3)
                 }
             }
-            kit.text(mut v, "t", t.queue[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_2 })
+            if t.queue_edit == id {
+                kit.field(mut v, "qf", "Edit queued message", t.queue_text.clone(), kit.Style { w: .Fill, h: .Px(26.0), size: CHAT_SIZE, fg: TEXT_1, bg: HOVER_BG, radius: 8.0, pl: 8.0, pr: 8.0 }, { move s => .Talk(.QueueText(move s)) })
+                v.on_key(.Enter, ui.Mods {}, .Talk(.QueueCommit))
+            } else {
+                kit.text(mut v, "t", t.queue[i].text.clone(), kit.Style { w: .Hug, size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_2 })
+            }
         }
     }
 }
@@ -1197,19 +1872,33 @@ priv fn m_root(t: Talk, branch: str, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn talk_install(mut v: ui.View<Msg>, i: u64, label: str, cmd: str) {
+    kit.tap(mut v, "miss${i}", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG, opacity: 0.6 }, true, .Talk(.CopyText(cmd.clone()))) { mut v =>
+        kit.text(mut v, "n", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        kit.text(mut v, "c", cmd, kit.Style { size: 11.0, mono: true, fg: TEXT_3 })
+    }
+}
+
 priv fn m_provider(t: Talk, mut v: ui.View<Msg>) {
     m_back(mut v, "provider")
     let n = 0u64
+    let missing = 0u64
     for i in 0..t.agents.len() {
-        if !t.agents[i].installed { continue }
+        if !t.agents[i].installed { missing += 1; continue }
         let id = t.agents[i].id.clone()
         let label = t.agents[i].label.clone()
         let on = id == t.agent
-        m_agent(mut v, i, id, label, on)
+        m_agent(mut v, i, id.clone(), label.clone(), on)
         n += 1
     }
     if n == 0 {
         if t.agents_heard { m_note(mut v, "none", "No coding agent found on this machine.") } else { m_note(mut v, "loading", "loading agents") }
+    }
+    if missing > 0 {
+        m_note(mut v, "notinstalled", "Not installed (${missing})")
+        for i in 0..t.agents.len() {
+            if !t.agents[i].installed { talk_install(mut v, i, t.agents[i].label.clone(), t.agents[i].install.clone()) }
+        }
     }
 }
 
@@ -1265,45 +1954,188 @@ priv fn m_asks(t: Talk, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn talk_chat_title(c: ChatRow) -> str {
+    let title = c.title.trim()
+    if title.len() == 0 { title = c.last.trim() }
+    if title.len() == 0 { return "New chat" }
+    title
+}
+
+priv fn talk_chats_show(t: Talk) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let q = std.text.ascii_lower_str(t.chat_query.trim())
+    for i in 0..t.chats.len() {
+        let c = t.chats[i].clone()
+        let title = c.title.trim()
+        if title.len() == 0 { title = c.last.trim() }
+        if title.len() == 0 || title == "new chat" { continue }
+        if q.len() > 0 {
+            let hay = std.text.ascii_lower_str("${title} ${c.last.clone()}")
+            if !hay.contains(q.clone()) { continue }
+        }
+        out.push(i)
+    }
+    out
+}
+
+priv fn talk_chat_row(t: Talk, idx: u64, mut v: ui.View<Msg>) {
+    let c = t.chats[idx].clone()
+    let cid = c.id.clone()
+    let title = talk_chat_title(c.clone())
+    if t.renaming == cid {
+        kit.row(mut v, "rn${idx}", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: 4.0, gap: 6.0, align: .Center }) { mut v =>
+            kit.field(mut v, "rfield", "Chat name", t.rename_text.clone(), kit.Style { w: .Fill, h: .Px(26.0), size: 13.0, fg: TEXT_1, bg: HOVER_BG, radius: 8.0, pl: 8.0, pr: 8.0 }, { move x => .Talk(.RenameText(move x)) })
+            v.on_key(.Enter, ui.Mods {}, .Talk(.RenameCommit))
+            kit.tap(mut v, "rok", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.RenameCommit)) { mut v =>
+                t_check(mut v, "i", CHECK, TEXT_1)
+            }
+            kit.tap(mut v, "rno", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.RenameCancel)) { mut v =>
+                t_icon(mut v, "i", .X, 13.0, TEXT_3)
+            }
+        }
+        return
+    }
+    let on = cid == t.chat
+    kit.row(mut v, "c${idx}", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: 4.0, gap: 4.0, align: .Center, hover_bg: HOVER_BG }) { mut v =>
+        kit.tap(mut v, "open", kit.Style { w: .Fill, h: .Px(ROW_H), gap: 8.0, align: .Center }, true, .Talk(.Open(cid.clone()))) { mut v =>
+            kit.text(mut v, "n", title, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            if c.running { kit.text(mut v, "run", "•", kit.Style { size: 14.0, fg: WARM }) }
+            if on { t_check(mut v, "k", CHECK, TEXT_1) }
+        }
+        kit.tap(mut v, "ren", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Talk(.RenameStart(cid.clone(), title.clone()))) { mut v =>
+            t_icon(mut v, "i", .PenTool, 12.0, TEXT_2)
+        }
+        kit.tap(mut v, "del", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Talk(.DropChat(cid.clone()))) { mut v =>
+            t_icon(mut v, "i", .Trash2, 12.0, TEXT_2)
+        }
+    }
+}
+
 priv fn m_chats(t: Talk, mut v: ui.View<Msg>) {
     m_back(mut v, "chats")
     kit.tap(mut v, "new", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Fresh)) { mut v =>
         t_icon(mut v, "i", .Plus, ICON, TEXT_2)
         kit.text(mut v, "l", "new chat", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
     }
-    let shown = 0u64
-    for i in 0..t.chats.len() {
-        let title = t.chats[i].title.trim()
-        if title.len() == 0 { title = t.chats[i].last.trim() }
-        if title.len() == 0 || title == "new chat" { continue }
-        let cid = t.chats[i].id.clone()
-        let on = cid == t.chat
-        m_option(mut v, "c${i}", title, on, .Talk(.Open(cid)))
-        shown += 1
+    if t.chats.len() > 8u64 {
+        kit.col(mut v, "srch", kit.Style { w: .Fill, pt: 4.0, pb: 4.0 }) { mut v =>
+            kit.field(mut v, "cs", "Search chats", t.chat_query.clone(), kit.Style { w: .Fill, h: .Px(30.0), size: 13.0, fg: TEXT_1, bg: HOVER_BG, radius: 8.0, pl: 10.0, pr: 10.0 }, { move s => .Talk(.ChatSearch(move s)) })
+        }
     }
-    if shown == 0 { m_note(mut v, "none", "no chats yet") }
+    let shown = talk_chats_show(t)
+    if shown.len() == 0 {
+        if t.chat_query.trim().len() > 0 { m_note(mut v, "none", "no match") } else { m_note(mut v, "none", "no chats yet") }
+    }
+    for k in 0..shown.len() { talk_chat_row(t, shown[k], mut v) }
     kit.tap(mut v, "import", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.Notify("import chats is not connected in this build"))) { mut v =>
         t_icon(mut v, "i", .Download, ICON, TEXT_2)
         kit.text(mut v, "l", "import chats", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
     }
 }
 
-priv fn m_add(mut v: ui.View<Msg>) {
+priv fn talk_pick_place(p: Pick) -> str {
+    let parts = std.text.split(p.id.clone(), ":")
+    if parts.len() >= 2u64 { return "${base_of(parts[0].clone())}:${parts[1].clone()}" }
+    base_of(p.id.clone())
+}
+
+priv fn talk_pick_ctx(p: Pick) -> str {
+    let ctx = "Feega selection\nsource: ${p.id.clone()}\nselector: ${p.crumbs.clone()}"
+    if p.text.len() > 0 { ctx.push("\ntext: ${p.text.clone()}") }
+    ctx
+}
+
+priv fn m_add(s: State, t: Talk, mut v: ui.View<Msg>) {
     m_back(mut v, "add")
-    m_off(mut v, "picture", .Image, "picture")
-    m_off(mut v, "file", .File, "file")
-    m_off(mut v, "shot", .Monitor, "screenshot")
-    m_off(mut v, "selection", .MousePointerClick, "an element")
-    m_note(mut v, "off", "not connected in this build: file picker, screenshot and selection need the bridge")
+    if t.images {
+        kit.tap(mut v, "picture", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.PickPicture)) { mut v =>
+            t_icon(mut v, "i", .Image, ICON, TEXT_2)
+            kit.text(mut v, "l", "picture", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        }
+    }
+    kit.tap(mut v, "file", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.PickFile)) { mut v =>
+        t_icon(mut v, "i", .File, ICON, TEXT_2)
+        kit.text(mut v, "l", "file", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
+    if t.images {
+        kit.tap(mut v, "shot", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.PickShot)) { mut v =>
+            t_icon(mut v, "i", .Monitor, ICON, TEXT_2)
+            kit.text(mut v, "l", "screenshot", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        }
+    }
+    let name = if s.pick is .Some(p) { if p.label.len() > 0 { p.label.clone() } else { "Element".clone() } } else { "".clone() }
+    let place = if s.pick is .Some(p) { talk_pick_place(p) } else { "".clone() }
+    let ctx = if s.pick is .Some(p) { talk_pick_ctx(p) } else { "".clone() }
+    let sel_msg = if ctx.len() > 0 { TalkMsg.AttachSelection(name, place, ctx) } else { TalkMsg.Notify("select an element in the page first") }
+    kit.tap(mut v, "sel", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(sel_msg)) { mut v =>
+        t_icon(mut v, "i", .MousePointerClick, ICON, TEXT_2)
+        kit.text(mut v, "l", "an element", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+    }
 }
 
-priv fn m_branch(t: Talk, branch: str, mut v: ui.View<Msg>) {
+priv fn talk_sub(mut v: ui.View<Msg>, text: str) {
+    kit.text(mut v, "sub${text}", text, kit.Style { w: .Fill, size: 13.0, fg: TEXT_3, pl: 14.0, pr: 14.0, pt: 8.0, pb: 2.0 })
+}
+
+priv fn m_branch(t: Talk, mut v: ui.View<Msg>) {
     m_back(mut v, "branch")
-    if branch.len() > 0 { m_note(mut v, "on", "on ${branch}") } else { m_note(mut v, "none", "no branch") }
-    m_note(mut v, "off", "switching branches is not connected in this area")
+    if t.branch_apart {
+        kit.col(mut v, "apart", kit.Style { w: .Fill, gap: 6.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
+            kit.field(mut v, "ai", "what do you want to try", t.apart_text.clone(), kit.Style { w: .Fill, h: .Px(30.0), size: 13.0, fg: TEXT_1, bg: HOVER_BG, radius: 8.0, pl: 10.0, pr: 10.0 }, { move s => .Talk(.ApartText(move s)) })
+            v.on_key(.Enter, ui.Mods {}, .Talk(.ApartSend))
+            let ready = t.apart_text.trim().len() > 0 && t.agent.len() > 0
+            kit.tap(mut v, "go", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG, opacity: if ready { 1.0 } else { 0.45 } }, true, .Talk(.ApartSend)) { mut v =>
+                kit.text(mut v, "l", "start", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            }
+        }
+    } else {
+        kit.tap(mut v, "apart", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.BranchApart)) { mut v =>
+            t_icon(mut v, "i", .Plus, ICON, TEXT_2)
+            kit.text(mut v, "l", "try it apart", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        }
+    }
+    let other_trees = 0u64
+    for i in 0..t.trees.len() {
+        if t.trees[i].current { continue }
+        other_trees += 1
+    }
+    if other_trees > 0 {
+        talk_sub(mut v, "switch to")
+        for i in 0..t.trees.len() {
+            if t.trees[i].current { continue }
+            let path = t.trees[i].path.clone()
+            let label = if t.trees[i].name.len() > 0 { t.trees[i].name.clone() } else { base_of(path.clone()) }
+            kit.tap(mut v, "tr${i}", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.TreeOpen(path))) { mut v =>
+                t_icon(mut v, "i", .GitBranch, ICON, TEXT_2)
+                kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                if t.trees[i].running { kit.text(mut v, "r", "•", kit.Style { size: 14.0, fg: WARM }) }
+            }
+        }
+    }
+    let loose = 0u64
+    for i in 0..t.branches.len() {
+        if t.branches[i].current { continue }
+        let name = t.branches[i].name.clone()
+        let in_tree = t.trees.any { x => x.name == name.clone() }
+        if !in_tree { loose += 1 }
+    }
+    if loose > 0 {
+        talk_sub(mut v, "other branches")
+        for i in 0..t.branches.len() {
+            if t.branches[i].current { continue }
+            let name = t.branches[i].name.clone()
+            let in_tree = t.trees.any { x => x.name == name.clone() }
+            if in_tree { continue }
+            kit.tap(mut v, "br${i}", kit.Style { w: .Fill, h: .Px(ROW_H), radius: ROW_R, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .Talk(.BranchSwitch(name))) { mut v =>
+                t_icon(mut v, "i", .GitBranch, ICON, TEXT_2)
+                kit.text(mut v, "l", t.branches[i].name.clone(), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            }
+        }
+    }
+    if other_trees == 0 && loose == 0 { m_note(mut v, "none", "nothing else yet") }
 }
 
-priv fn t_menu(t: Talk, branch: str, mut v: ui.View<Msg>) {
+priv fn t_menu(s: State, t: Talk, branch: str, mut v: ui.View<Msg>) {
     kit.col(mut v, "menu", kit.Style { w: .Px(MENU_W), bg: CARD, radius: MENU_R, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, gap: 0.0, mb: 8.0 }) { mut v =>
         if t.menu == "root" { m_root(t, branch, mut v) }
         else if t.menu == "provider" { m_provider(t, mut v) }
@@ -1311,8 +2143,8 @@ priv fn t_menu(t: Talk, branch: str, mut v: ui.View<Msg>) {
         else if t.menu == "reasoning" { m_reasoning(t, mut v) }
         else if t.menu == "asks" { m_asks(t, mut v) }
         else if t.menu == "chats" { m_chats(t, mut v) }
-        else if t.menu == "add" { m_add(mut v) }
-        else if t.menu == "branch" { m_branch(t, branch, mut v) }
+        else if t.menu == "add" { m_add(s, t, mut v) }
+        else if t.menu == "branch" { m_branch(t, mut v) }
         if t.notice.len() > 0 { m_note(mut v, "notice", t.notice.clone()) }
     }
 }
@@ -1334,22 +2166,82 @@ priv fn t_upgrade(t: Talk, mut v: ui.View<Msg>) {
 
 priv fn t_dock(s: State, mut v: ui.View<Msg>) {
     let t = s.talk
+    let lines = std.text.split(t.draft.clone(), "\n").len()
+    let shown = std.num.min(lines, 5u64)
+    let fh = 20.0 + (shown - 1u64).to_f32() * 20.0
+    let row_h = std.f32.max(40.0, fh + 20.0)
+    let full = t.draft.trim().len() > 0 || t.attachments.len() > 0 || t.pasted_pending.len() > 0
     kit.col(mut v, "dock", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pb: 12.0, gap: 6.0 }) { mut v =>
-        t_upgrade(t, mut v)
-        if t.menu.len() > 0 { t_menu(t, s.project.branch.clone(), mut v) }
-        let b = block_of(t)
-        if b.len() > 0 {
-            kit.col(mut v, "block", kit.Style { w: .Fill, bg: T_BLOCK_BG, radius: 6.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 }) { mut v =>
-                kit.text(mut v, "t", b, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: WARM })
+        if t.menu.len() == 0 {
+            let working = t.chats.any { c => c.running && c.id != t.chat }
+            if working {
+                let n = 0u64
+                for i in 0..t.chats.len() { if t.chats[i].running && t.chats[i].id != t.chat { n += 1 } }
+                kit.text(mut v, "bg", "${n} agent${if n == 1 { "" } else { "s" }} working", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
             }
         }
-        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, bg: CARD, align: .Center, pl: 6.0, pr: 6.0, gap: 8.0 }) { mut v =>
+        t_upgrade(t, mut v)
+        if t.menu.len() > 0 { t_menu(s, t, s.project.branch.clone(), mut v) }
+        let b = block_of(t)
+        let out_credits = t.agent == "feega" && t.credits_known && t.credits_balance <= 0 && t.credits_buy.len() > 0
+        let low_credits = t.agent == "feega" && t.credits_known && t.credits_balance > 0 && t.credits_balance <= 100 && t.credits_buy.len() > 0
+        if b.len() > 0 || low_credits {
+            let line = if b.len() > 0 { b } else { "Low on Feega credits: ${t.credits_balance} left." }
+            kit.col(mut v, "block", kit.Style { w: .Fill, bg: T_BLOCK_BG, radius: 6.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 6.0 }) { mut v =>
+                kit.text(mut v, "t", line, kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: WARM })
+                if out_credits || low_credits {
+                    kit.tap(mut v, "topup", kit.Style { h: .Px(26.0), radius: 13.0, bg: WARM, pl: 12.0, pr: 12.0, align: .Center, hover_bg: WARM_HOVER }, true, .Talk(.OpenUrl(t.credits_buy.clone()))) { mut v =>
+                        kit.text(mut v, "t", "Top up", kit.Style { size: 12.0, fg: WHITE })
+                    }
+                }
+            }
+        }
+        if t.context_name.len() > 0 {
+            kit.row(mut v, "ctx", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.row(mut v, "c", kit.Style { w: .Hug, h: .Px(24.0), bg: T_CHIP_BG, radius: 6.0, pl: 6.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                    t_icon(mut v, "i", .Square, 11.0, ACCENT_BLUE)
+                    kit.text(mut v, "n", t.context_name.clone(), kit.Style { size: 12.0, fg: ACCENT_BLUE })
+                    if t.context_place.len() > 0 { kit.text(mut v, "p", t.context_place.clone(), kit.Style { size: 12.0, fg: ACCENT_BLUE }) }
+                    kit.tap(mut v, "x", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Talk(.DropContext)) { mut v =>
+                        t_icon(mut v, "i", .X, 10.0, ACCENT_BLUE)
+                    }
+                }
+            }
+        }
+        for i in 0..t.pasted_pending.len() {
+            let one = t.pasted_pending[i].clone()
+            kit.row(mut v, "pc${i}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.row(mut v, "p", kit.Style { w: .Hug, h: .Px(24.0), bg: T_CHIP_BG, radius: 6.0, pl: 6.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                    t_icon(mut v, "i", .File, 11.0, ACCENT_BLUE)
+                    kit.text(mut v, "n", one.first.clone(), kit.Style { size: 12.0, fg: ACCENT_BLUE })
+                    kit.text(mut v, "m", "${one.lines} ${if one.lines == 1 { "line" } else { "lines" }} · ${one.kind.clone()}", kit.Style { size: 12.0, fg: TEXT_3 })
+                    kit.tap(mut v, "x", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Talk(.DropPaste(i))) { mut v =>
+                        t_icon(mut v, "i", .X, 10.0, ACCENT_BLUE)
+                    }
+                }
+            }
+        }
+        for i in 0..t.attachments.len() {
+            let one = t.attachments[i].clone()
+            let ic: app.icons.Icon = if one.kind == "picture" { .Image } else { .File }
+            kit.row(mut v, "at${i}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.row(mut v, "a", kit.Style { w: .Hug, max_w: 320.0, h: .Px(24.0), bg: T_CHIP_BG, radius: 6.0, pl: 6.0, pr: 4.0, gap: 4.0, align: .Center }) { mut v =>
+                    t_icon(mut v, "i", ic, 11.0, ACCENT_BLUE)
+                    kit.text(mut v, "n", one.name.clone(), kit.Style { size: 12.0, fg: ACCENT_BLUE })
+                    kit.tap(mut v, "x", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, .Talk(.DropAttach(i))) { mut v =>
+                        t_icon(mut v, "i", .X, 10.0, ACCENT_BLUE)
+                    }
+                }
+            }
+        }
+        let dict_line = if t.dict_state == "preparing" { "Preparing dictation…".clone() } else if t.dict_state == "listening" { "Listening…".clone() } else if t.dict_state == "transcribing" { "Transcribing…".clone() } else { t.dict_notice.clone() }
+        if dict_line.len() > 0 { kit.text(mut v, "dict", dict_line, kit.Style { w: .Fill, size: 11.0, fg: TEXT_3, text: .End }) }
+        kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(row_h), radius: 20.0, bg: CARD, align: .End, pl: 6.0, pr: 6.0, pt: 6.0, pb: 6.0, gap: 8.0 }) { mut v =>
             kit.tap(mut v, "face", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Talk(.Face)) { mut v =>
                 t_face(mut v, "f", 24.0)
             }
-            kit.field(mut v, "i", "ask Feego", t.draft.clone(), kit.Style { w: .Fill, h: .Px(20.0), size: CHAT_SIZE, fg: TEXT_1 }, { move x => .Talk(.Draft(move x)) })
+            kit.field(mut v, "i", "ask Feego", t.draft.clone(), kit.Style { w: .Fill, h: .Px(fh), size: CHAT_SIZE, line: CHAT_LINE, fg: TEXT_1 }, { move x => .Talk(.Draft(move x)) })
             v.on_key(.Enter, ui.Mods {}, .Talk(.Send))
-            let full = t.draft.trim().len() > 0
             if t.state == "busy" {
                 kit.tap(mut v, "stop", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: RAISED_BG, align: .Center, justify: .Center }, true, .Talk(.Stop)) { mut v =>
                     t_icon(mut v, "i", .Square, 11.0, TEXT_1)
@@ -1364,11 +2256,40 @@ priv fn t_dock(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn talk_skills(t: Talk, mut v: ui.View<Msg>) {
+    for i in 0..t.skills.len() {
+        let s = t.skills[i].clone()
+        kit.col(mut v, "sk${i}", kit.Style { w: .Fill, bg: CARD, radius: 18.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 6.0, mb: 8.0 }) { mut v =>
+            kit.row(mut v, "h", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                t_icon(mut v, "i", .Sparkles, 14.0, ACCENT_BLUE)
+                kit.col(mut v, "b", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                    kit.text(mut v, "l", "Agent proposes a skill", kit.Style { size: 12.0, weight: .Medium, fg: TEXT_1 })
+                    kit.text(mut v, "n", s.name.clone(), kit.Style { size: 13.0, fg: TEXT_1 })
+                    if s.desc.len() > 0 { kit.text(mut v, "d", s.desc.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 }) }
+                }
+            }
+            kit.row(mut v, "a", kit.Style { w: .Fill, gap: 8.0, justify: .End }) { mut v =>
+                kit.tap(mut v, "no", kit.Style { h: .Px(26.0), radius: 13.0, pl: 10.0, pr: 10.0, align: .Center, bg: HOVER_BG }, true, .Talk(.SkillDecide(s.name.clone(), false))) { mut v =>
+                    kit.text(mut v, "t", "Dismiss", kit.Style { size: 12.0, fg: TEXT_1 })
+                }
+                kit.tap(mut v, "ok", kit.Style { h: .Px(26.0), radius: 13.0, pl: 10.0, pr: 10.0, align: .Center, bg: WARM }, true, .Talk(.SkillDecide(s.name.clone(), true))) { mut v =>
+                    kit.text(mut v, "t", "Accept", kit.Style { size: 12.0, fg: WHITE })
+                }
+            }
+        }
+    }
+}
+
 pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
     let w = if s.chat { PAGE_W } else { 0.0 }
     kit.col(mut v, "chat", kit.Style { w: .Px(w), h: .Fill, bg: PANEL, radius: PANEL_R, clip: true }) { mut v =>
         t_header(s.project, w, mut v)
         kit.col(mut v, "ai", kit.Style { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
+            if s.talk.skills.len() > 0 {
+                kit.col(mut v, "skills", kit.Style { w: .Fill, pl: 8.0, pr: 8.0, pt: 8.0 }) { mut v =>
+                    talk_skills(s.talk, mut v)
+                }
+            }
             if s.talk.items.len() == 0 {
                 t_empty(s.talk, mut v)
             } else {

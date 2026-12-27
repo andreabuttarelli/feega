@@ -1,8 +1,32 @@
 export {}
 
 const clean = (s) => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
+const enc = (s) => String(s ?? '').replace(/\\/g, '\\b').replace(/\r/g, '').replace(/\t/g, '\\t').replace(/\n/g, '\\n')
 const flag = (b) => (b ? '1' : '0')
 const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? String(n) : '0')
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
+
+const MB = 1024 * 1024
+const MAX_IMAGE_BYTES = 5 * MB
+const MAX_FILE_BYTES = 20 * MB
+const LIMIT_IMAGES = 5
+const LIMIT_FILES = 10
+const PASTE_MIN_LINES = 10
+const PASTE_MIN_CHARS = 800
+const PASTE_MAX_CHARS = 100000
+const PASTE_MAX_COUNT = 8
+const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const ACCEPT_IMAGES = [...IMAGE_MIMES].join(',')
+const BASE64_BYTES = 3 / 4
+const BASE64_MARKER = ';base64,'
+const PASTE_OPEN = '<<<pasted-text'
+const PASTE_CLOSE = '<<<end-pasted-text>>>'
+const PASTE_MARK = /<<<(?=(?:end-)?pasted-text)/g
+const PASTE_BLOCK = /<<<pasted-text lines=\d+ kind=(?:text|code)>>>\n([\s\S]*?)\n<<<end-pasted-text>>>/g
+const CODE_LINE = /[{};]\s*$|=>|^\s*(?:import|export|const|let|var|function|class|def|return|if|for|while|#include|\$ |npm |git |<\/?[a-zA-Z!])|^\s*[.#]?[\w-]+\s*\{|^\s*[\w.-]+\s*[:=]\s*\S/
+
+const bytesOf = (data) => Math.floor(String(data ?? '').replace(/=+$/, '').length * BASE64_BYTES)
+const mimeOfName = (name) => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' })[String(name ?? '').split('.').pop()?.toLowerCase() ?? ''] ?? ''
 
 let linked = false
 let inited = false
@@ -11,11 +35,23 @@ let currentChat = null
 let reqN = 0
 let rawSend = null
 let wrapped = false
+let takesImages = false
 const mineReq = new Set()
+const pendingAttach = []
+const pendingPasted = []
+let dictBefore = ''
+let dictWaiting = false
+let live = { text: '', final: false }
+let dictState = 'unavailable'
+let composer = null
+let bloodInput = null
+let composerObserved = null
 
 const emit = (rows) => {
   if (rows.length > 0 && globalThis.feegaSay) globalThis.feegaSay('talk', rows)
 }
+
+const notice = (text) => emit([`notice\t${clean(text)}`])
 
 const chipOf = (ctx) => {
   if (!ctx) return null
@@ -41,43 +77,92 @@ const chipOf = (ctx) => {
 
 const splitPaste = (text) => {
   const pasted = []
-  const re = /<<<pasted-text lines=(\d+) kind=(text|code)>>>\n([\s\S]*?)\n<<<end-pasted-text>>>/g
-  const words = String(text ?? '').replace(re, (_, lines, kind, body) => {
+  const re = new RegExp(PASTE_BLOCK.source, 'g')
+  const words = String(text ?? '').replace(re, (_, body) => {
     const all = body.split('\n')
     const first = (all.find((line) => line.trim()) ?? '').trim().slice(0, 60)
-    pasted.push({ first, lines: Number(lines) || all.length, kind })
+    pasted.push({ first, lines: all.length, kind: pasteKind(all) })
     return ''
   }).trim()
   return { words, pasted }
 }
 
+const pasteKind = (lines) => {
+  const filled = lines.filter((line) => line.trim() !== '')
+  const code = filled.filter((line) => CODE_LINE.test(line))
+  return filled.length > 0 && code.length / filled.length >= 0.4 ? 'code' : 'text'
+}
+
+const pasteSummary = (text) => {
+  const lines = String(text ?? '').split('\n')
+  const first = ((lines.find((line) => line.trim()) ?? '').trim())
+  return { first: first.length > 60 ? `${first.slice(0, 60).trimEnd()}…` : first, lines: lines.length, kind: pasteKind(lines) }
+}
+
+const composed = (question, pasted) => [question, ...pasted.map((text) => {
+  const view = pasteSummary(text)
+  return `${PASTE_OPEN} lines=${view.lines} kind=${view.kind}>>>\n${text.replace(PASTE_MARK, '<<\u200b<')}\n${PASTE_CLOSE}`
+})].filter((part) => part !== '').join('\n\n')
+
+const lineDiff = (before, after) => {
+  const next = String(after ?? '').split('\n')
+  const added = (lines) => lines.map((text) => ({ kind: 'added', text }))
+  if (before === null || before === undefined) return added(next)
+  const prev = String(before).split('\n')
+  let head = 0
+  while (head < prev.length && head < next.length && prev[head] === next[head]) head++
+  let tail = 0
+  while (tail < prev.length - head && tail < next.length - head && prev[prev.length - 1 - tail] === next[next.length - 1 - tail]) tail++
+  const same = (lines) => lines.map((text) => ({ kind: 'same', text }))
+  return [
+    ...same(prev.slice(0, head)),
+    ...prev.slice(head, prev.length - tail).map((text) => ({ kind: 'removed', text })),
+    ...next.slice(head, next.length - tail).map((text) => ({ kind: 'added', text })),
+    ...same(prev.slice(prev.length - tail))
+  ]
+}
+
 const pathsOf = (tool) => (tool?.diffs ?? []).map((diff) => clean(diff.path)).filter(Boolean).join(' | ')
 
-const toolRow = (tool) => `item\ttool\t${clean(tool.id)}\t${clean(tool.title)}\t${clean(tool.kind)}\t${clean(tool.status)}\t${clean(tool.command)}\t${pathsOf(tool)}\t${(tool.images ?? []).length}\t${clean(tool.subagent)}\t${clean(tool.parent)}`
+const diffRows = (tag, owner, diffs) => {
+  const rows = []
+  for (const diff of diffs ?? []) {
+    rows.push(`${tag}\t${clean(owner)}\t${enc(diff.path)}`)
+    for (const row of lineDiff(diff.before ?? null, diff.after ?? '')) rows.push(`${tag}l\t${clean(owner)}\t${row.kind}\t${enc(row.text)}`)
+  }
+  return rows
+}
+
+const toolRow = (tool) => `item\ttool\t${clean(tool.id)}\t${enc(tool.title)}\t${clean(tool.kind)}\t${clean(tool.status)}\t${enc(tool.command ?? '')}\t${pathsOf(tool)}\t${(tool.images ?? []).length}\t${enc(tool.subagent ?? '')}\t${clean(tool.parent ?? '')}`
+
+const toolRows = (tool) => [toolRow(tool), ...diffRows('tdiff', tool.id, tool.diffs)]
+
+const permissionRows = (id, tool, options, reason) => {
+  const own = tool ?? {}
+  const rows = [`item\tpermission\t${clean(id)}\t${clean(own.id)}\t${enc(own.title ?? '')}\t${clean(own.kind)}\t${clean(own.status)}\t${enc(own.command ?? '')}\t${pathsOf(own)}\t${enc(reason ?? '')}`]
+  for (const option of options ?? []) rows.push(`option\t${clean(option.id)}\t${enc(option.name)}\t${flag(option.allows)}`)
+  rows.push(...diffRows('pdiff', id, own.diffs))
+  return rows
+}
 
 const itemRows = (item) => {
   if (!item || typeof item !== 'object') return []
   if (item.kind === 'user') {
     const chip = chipOf(item.context)
     const { words, pasted } = splitPaste(item.text)
-    const rows = [`item\tuser\t${clean(words)}\t${chip ? clean(chip.name) : ''}\t${chip ? clean(chip.place) : ''}\t${(item.images ?? []).length}`]
-    for (const one of pasted) rows.push(`pasted\t${clean(one.first)}\t${one.lines}\t${clean(one.kind)}`)
+    const rows = [`item\tuser\t${enc(words)}\t${chip ? enc(chip.name) : ''}\t${chip ? enc(chip.place) : ''}\t${(item.images ?? []).length}`]
+    for (const one of pasted) rows.push(`pasted\t${enc(one.first)}\t${one.lines}\t${clean(one.kind)}`)
     return rows
   }
-  if (item.kind === 'agent' || item.kind === 'thought' || item.kind === 'error' || item.kind === 'note') return [`item\t${item.kind}\t${clean(item.text)}`]
-  if (item.kind === 'tool') return [toolRow(item.tool)]
+  if (item.kind === 'agent' || item.kind === 'thought' || item.kind === 'error' || item.kind === 'note') return [`item\t${item.kind}\t${enc(item.text)}`]
+  if (item.kind === 'tool') return toolRows(item.tool ?? {})
   if (item.kind === 'plan') {
     const rows = ['item\tplan']
-    for (const entry of item.entries ?? []) rows.push(`planentry\t${clean(entry.status)}\t${clean(entry.content)}`)
+    for (const entry of item.entries ?? []) rows.push(`planentry\t${clean(entry.status)}\t${enc(entry.content)}`)
     return rows
   }
-  if (item.kind === 'permission') {
-    const tool = item.tool ?? {}
-    const rows = [`item\tpermission\t${clean(item.id)}\t${clean(tool.id)}\t${clean(tool.title)}\t${clean(tool.kind)}\t${clean(tool.status)}\t${clean(tool.command)}\t${pathsOf(tool)}\t${clean(item.reason)}`]
-    for (const option of item.options ?? []) rows.push(`option\t${clean(option.id)}\t${clean(option.name)}\t${flag(option.allows)}`)
-    return rows
-  }
-  if (item.kind === 'peer') return [`item\tpeer\t${clean(item.from?.name ?? item.from?.slug ?? '')}\t${clean(item.peer)}\t${clean(item.text)}`]
+  if (item.kind === 'permission') return permissionRows(item.id, item.tool, item.options, item.reason)
+  if (item.kind === 'peer') return [`item\tpeer\t${enc(item.from?.name ?? item.from?.slug ?? '')}\t${clean(item.peer)}\t${enc(item.text)}`]
   return []
 }
 
@@ -86,7 +171,7 @@ const configRows = (configs) => {
   const rows = [`configs\t${list.length}`]
   for (const config of list) {
     rows.push(`config\t${clean(config.id)}\t${clean(config.name)}\t${clean(config.category)}\t${clean(config.current)}`)
-    for (const value of config.values ?? []) rows.push(`cvalue\t${clean(value.id)}\t${clean(value.name)}\t${clean(value.description)}`)
+    for (const value of config.values ?? []) rows.push(`cvalue\t${clean(value.id)}\t${enc(value.name)}\t${enc(value.description ?? '')}`)
   }
   return rows
 }
@@ -101,11 +186,29 @@ const modeRows = (modes, current) => {
 const queueRows = (queue) => {
   const list = queue ?? []
   const rows = [`queue\t${list.length}`]
-  for (const one of list) rows.push(`queued\t${clean(one.id)}\t${clean(one.text)}\t${one.images ?? 0}\t${one.files ?? 0}\t${flag(one.atNextStep)}`)
+  for (const one of list) rows.push(`queued\t${clean(one.id)}\t${enc(one.text)}\t${one.images ?? 0}\t${one.files ?? 0}\t${flag(one.atNextStep)}`)
   return rows
 }
 
 const upgradeRow = (upgrade) => `upgrade\t${clean(upgrade?.phase ?? 'none')}\t${clean(upgrade?.to?.name ?? '')}\t${clean(upgrade?.reason ?? '')}`
+
+const branchRows = (view) => {
+  const branches = (view?.branches ?? []).map((row) => ({ name: clean(row.name), current: Boolean(row.current) }))
+  const trees = (view?.worktrees ?? []).map((tree) => ({ path: clean(tree.path), branch: clean(tree.branch ?? tree.name ?? ''), current: Boolean(tree.current) }))
+  const rows = [`branches\t${branches.length}`]
+  for (const row of branches) rows.push(`branchrow\t${enc(row.name)}\t${flag(row.current)}`)
+  for (const tree of trees) rows.push(`worktreerow\t${enc(tree.path)}\t${enc(tree.branch)}\t${flag(tree.current)}`)
+  return rows
+}
+
+const treeRows = (view) => {
+  const trees = (view?.trees ?? []).map((row) => ({ branch: clean(row.branch), path: clean(row.path ?? ''), current: Boolean(row.current), running: Boolean(row.running) }))
+  const rows = [`trees\t${trees.length}`]
+  for (const row of trees) rows.push(`treerow\t${enc(row.branch)}\t${enc(row.path)}\t${flag(row.current)}\t${flag(row.running)}`)
+  return rows
+}
+
+const refreshChats = () => rawSend?.(JSON.stringify({ kind: 'ai-list' }))
 
 const openChat = (chat, request) => {
   const message = { kind: 'ai-open', chat }
@@ -129,6 +232,214 @@ const asks = (m) => {
   }
 }
 
+const addPasted = (text) => {
+  if (text.length > PASTE_MAX_CHARS) {
+    notice(`That text is ${text.length.toLocaleString('en-US')} characters. Pasted text can be up to ${PASTE_MAX_CHARS.toLocaleString('en-US')}. Attach it as a file instead.`)
+    return false
+  }
+  if (pendingPasted.length >= PASTE_MAX_COUNT) {
+    notice(`A message takes up to ${PASTE_MAX_COUNT} pasted texts.`)
+    return false
+  }
+  pendingPasted.push(text)
+  const view = pasteSummary(text)
+  emit([`pastechip\t${enc(view.first)}\t${view.lines}\t${view.kind}`])
+  return true
+}
+
+const kindOf = (file) => {
+  const mime = file.type || mimeOfName(file.name)
+  if (IMAGE_MIMES.has(mime)) return 'picture'
+  const ext = String(file.name ?? '').split('.').pop()?.toLowerCase() ?? ''
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return 'picture'
+  return 'file'
+}
+
+const admit = (file) => {
+  const kind = kindOf(file)
+  const size = file.size ?? 0
+  if (kind === 'picture' && !takesImages) return `${file.name} left out: this agent can't read images`
+  if (kind === 'picture' && size > MAX_IMAGE_BYTES) return `"${file.name}" is ${(size / MB).toFixed(1)} MB. Images can be up to ${MAX_IMAGE_BYTES / MB} MB.`
+  if (kind === 'file' && size > MAX_FILE_BYTES) return `"${file.name}" is ${(size / MB).toFixed(1)} MB. Files can be up to ${MAX_FILE_BYTES / MB} MB.`
+  if (kind === 'picture' && pendingAttach.filter((one) => one.kind === 'picture').length >= LIMIT_IMAGES) return `${file.name} left out: a message takes up to ${LIMIT_IMAGES} images`
+  if (pendingAttach.length >= LIMIT_FILES) return `${file.name} left out: a message takes up to ${LIMIT_FILES} attachments`
+  return ''
+}
+
+const readBase64 = (file) => new Promise((resolve) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(String(reader.result).split(BASE64_MARKER)[1] ?? '')
+  reader.onerror = () => resolve(null)
+  reader.readAsDataURL(file)
+})
+
+const addFiles = async (files, picturesOnly) => {
+  for (const file of files) {
+    const kind = picturesOnly ? 'picture' : kindOf(file)
+    const wrapped = kind === 'picture' && file.type === '' ? new File([file], file.name, { type: mimeOfName(file.name) }) : file
+    const refusal = admit(wrapped)
+    if (refusal) { notice(refusal); continue }
+    const data = await readBase64(wrapped)
+    if (data === null) { notice(`${file.name} couldn't be read.`); continue }
+    const mimeType = wrapped.type || mimeOfName(wrapped.name)
+    pendingAttach.push({ kind, name: clean(file.name), mimeType, data })
+    emit([`attach\t${kind}\t${enc(clean(file.name))}\t${file.size ?? bytesOf(data)}`])
+  }
+}
+
+const openPicker = (what) => {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.multiple = true
+  input.accept = what === 'image' ? ACCEPT_IMAGES : what === 'file' ? '' : ACCEPT_IMAGES
+  input.style.cssText = 'position:fixed;left:-9999px;top:-9999px'
+  const done = (files) => {
+    input.remove()
+    if (files.length > 0) void addFiles(files, what === 'image')
+  }
+  input.addEventListener('cancel', () => input.remove())
+  input.addEventListener('change', () => done([...(input.files ?? [])]))
+  document.body.append(input)
+  input.click()
+}
+
+const removeAttach = (at) => {
+  const n = Number(at)
+  if (Number.isInteger(n) && n >= 0 && n < pendingAttach.length) pendingAttach.splice(n, 1)
+}
+
+const removePaste = (at) => {
+  const n = Number(at)
+  if (Number.isInteger(n) && n >= 0 && n < pendingPasted.length) pendingPasted.splice(n, 1)
+}
+
+const clearDraft = () => {
+  if (!composer) return
+  composer.value = ''
+  composerObserved = ''
+}
+
+const withDictated = (before, spoken) => {
+  if (!spoken) return before
+  if (!before || /\s$/.test(before)) return before + spoken
+  return `${before} ${spoken}`
+}
+
+const syncComposer = (text) => {
+  if (!composer) return
+  composer.value = text
+  composerObserved = text
+}
+
+const setDraft = (text) => {
+  syncComposer(text)
+  emit([`draft\t${enc(text)}`])
+}
+
+const hideBloodInput = () => {
+  if (!composer) return
+  const inputs = document.querySelectorAll('#access input')
+  for (const input of inputs) {
+    if (input.placeholder === 'ask Feego' || input.placeholder === 'Message') {
+      input.style.opacity = '0'
+      input.style.pointerEvents = 'none'
+      input.tabIndex = -1
+      input.setAttribute('aria-hidden', 'true')
+    }
+  }
+}
+
+const sendComposer = () => {
+  hideBloodInput()
+  const inputs = [...document.querySelectorAll('#access input')]
+  const input = inputs.find((one) => one.placeholder === 'ask Feego' || one.placeholder === 'Message')
+  if (!input) return
+  input.focus({ preventScroll: true })
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }))
+  composer?.focus({ preventScroll: true })
+}
+
+const pasteInto = (event) => {
+  const copied = [...(event.clipboardData?.files ?? [])]
+  if (copied.length > 0) {
+    event.preventDefault()
+    void addFiles(copied, false)
+    return
+  }
+  const text = event.clipboardData?.getData('text/plain') ?? ''
+  if (!text) return
+  const lines = text.split('\n').length
+  if (event.shiftKey || !(text.length >= PASTE_MIN_CHARS || lines >= PASTE_MIN_LINES)) return
+  event.preventDefault()
+  addPasted(text)
+}
+
+const installComposer = () => {
+  if (composer || !document.body) return
+  const style = document.createElement('style')
+  style.id = 'talk-composer-style'
+  style.textContent = '#access input[placeholder="ask Feego"] { opacity:0 !important; pointer-events:none !important; } #talk-composer { position:fixed; z-index:20; box-sizing:border-box; margin:0; padding:0; border:0; outline:none; resize:none; overflow-y:auto; background:transparent; color:#F1EFE9; caret-color:#F1EFE9; font:400 13.5px/20px "Feega Layout",system-ui,sans-serif; letter-spacing:0; } #talk-composer::placeholder { color:#8B877F; opacity:1; }'
+  document.head.append(style)
+  const ta = document.createElement('textarea')
+  ta.id = 'talk-composer'
+  ta.rows = 1
+  ta.placeholder = 'ask Feego'
+  ta.setAttribute('aria-label', 'Message')
+  ta.spellcheck = false
+  ta.style.display = 'none'
+  ta.addEventListener('input', () => {
+    composerObserved = ta.value
+    emit([`draft\t${enc(ta.value)}`])
+  })
+  ta.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      event.stopPropagation()
+      sendComposer()
+      return
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      emit(['escape'])
+    }
+  })
+  ta.addEventListener('paste', pasteInto)
+  ta.addEventListener('drop', (event) => {
+    const files = [...(event.dataTransfer?.files ?? [])]
+    if (files.length === 0) return
+    event.preventDefault()
+    void addFiles(files, false)
+  })
+  document.body.append(ta)
+  composer = ta
+  let last = ''
+  const sync = () => {
+    const input = document.querySelector('#access input')
+    const visible = input && input.offsetParent !== null && input.placeholder === 'ask Feego'
+    if (!input || !visible) {
+      if (ta.style.display !== 'none') ta.style.display = 'none'
+      requestAnimationFrame(sync)
+      return
+    }
+    bloodInput = input
+    const r = input.getBoundingClientRect()
+    const key = `${r.left},${r.top},${r.width},${r.height}`
+    if (key !== last) {
+      last = key
+      ta.style.left = `${r.left}px`
+      ta.style.top = `${r.top}px`
+      ta.style.width = `${r.width}px`
+      ta.style.height = `${r.height}px`
+    }
+    if (ta.style.display === 'none') ta.style.display = 'block'
+    if (composerObserved !== ta.value) syncComposer(composerObserved)
+    hideBloodInput()
+    requestAnimationFrame(sync)
+  }
+  requestAnimationFrame(sync)
+}
+
 const wrap = () => {
   if (wrapped || !globalThis.feegaSend) return
   rawSend = globalThis.feegaSend
@@ -136,9 +447,46 @@ const wrap = () => {
     let m
     try { m = JSON.parse(json) } catch { return rawSend(json) }
     if (m && m.kind === 'talk-asks') return asks(m)
+    if (m && m.kind === 'talk-pick') {
+      if (m.what === 'screenshot') notice('screenshot needs the native capture, not connected in this build')
+      else openPicker(m.what === 'image' ? 'image' : 'file')
+      return
+    }
+    if (m && m.kind === 'talk-remove-attach') { removeAttach(m.at); return }
+    if (m && m.kind === 'talk-remove-paste') { removePaste(m.at); return }
+    if (m && m.kind === 'talk-branches') {
+      rawSend(JSON.stringify({ kind: 'git-branches' }))
+      rawSend(JSON.stringify({ kind: 'trees' }))
+      return
+    }
+    if (m && m.kind === 'talk-chats') { refreshChats(); return }
+    if (m && m.kind === 'talk-dict') {
+      if (m.what === 'start') {
+        dictBefore = composer?.value ?? ''
+        dictWaiting = true
+        live = { text: '', final: false }
+        rawSend(JSON.stringify({ kind: 'dictate-start' }))
+      } else {
+        dictWaiting = false
+        rawSend(JSON.stringify({ kind: 'dictate-stop' }))
+      }
+      return
+    }
+    if (m && m.kind === 'talk-draft') { syncComposer(String(m.text ?? '')); return }
     if (m && m.kind === 'ai-open' && !m.request) {
       m.request = `talk-${++reqN}`
       mineReq.add(m.request)
+      return rawSend(JSON.stringify(m))
+    }
+    if (m && m.kind === 'ai-send') {
+      if (pendingPasted.length > 0) m.text = composed(String(m.text ?? ''), pendingPasted)
+      const pictures = pendingAttach.filter((one) => one.kind === 'picture').map((one) => ({ mimeType: one.mimeType, data: one.data }))
+      const files = pendingAttach.filter((one) => one.kind === 'file').map((one) => ({ name: one.name, data: one.data }))
+      m.images = pictures
+      if (files.length > 0) m.files = files
+      pendingAttach.length = 0
+      pendingPasted.length = 0
+      clearDraft()
       return rawSend(JSON.stringify(m))
     }
     rawSend(json)
@@ -151,6 +499,24 @@ const init = () => {
   inited = true
   rawSend(JSON.stringify({ kind: 'ai-list' }))
   rawSend(JSON.stringify({ kind: 'agent-defs-list' }))
+  rawSend(JSON.stringify({ kind: 'dictate-probe' }))
+  rawSend(JSON.stringify({ kind: 'settings-list' }))
+}
+
+const setTakesImages = (value) => {
+  if (typeof value === 'boolean') takesImages = value
+}
+
+const dictHeard = (m) => {
+  if (m.state !== undefined) dictState = clean(m.state)
+  emit([`dict\t${dictState}\t${clean(m.notice ?? '')}`])
+  if (m.state === 'preparing') live = { text: '', final: false }
+  if (m.final && m.text !== undefined) live = { text: String(m.text), final: true }
+  if (dictWaiting && live.text) {
+    dictWaiting = !live.final
+    setDraft(withDictated(dictBefore, live.text))
+  }
+  if (!['preparing', 'listening', 'transcribing'].includes(dictState)) dictWaiting = false
 }
 
 const hear = (m) => {
@@ -171,7 +537,7 @@ const hear = (m) => {
   if (kind === 'ai-chats') {
     const list = m.chats ?? []
     const rows = [`chats\t${clean(m.active)}`]
-    for (const chat of list) rows.push(`chat\t${clean(chat.id)}\t${clean(chat.agent)}\t${clean(chat.slug)}\t${clean(chat.title)}\t${clean(chat.last)}\t${num(chat.updatedAt)}\t${flag(chat.running)}\t${flag(chat.waiting)}\t${num(chat.queued)}`)
+    for (const chat of list) rows.push(`chat\t${clean(chat.id)}\t${clean(chat.agent)}\t${clean(chat.slug)}\t${enc(chat.title)}\t${enc(chat.last ?? '')}\t${num(chat.updatedAt)}\t${flag(chat.running)}\t${flag(chat.waiting)}\t${num(chat.queued)}`)
     emit(rows)
     const active = clean(m.active)
     if (active && openedChat === null) openChat(active, `talk-${++reqN}`)
@@ -184,6 +550,7 @@ const hear = (m) => {
     }
     if (m.chat) currentChat = m.chat
     openedChat = m.chat ?? openedChat
+    setTakesImages(m.images)
     const usage = m.usage ?? null
     const rows = [`snapshot\t${clean(m.chat)}\t${clean(m.agent)}\t${clean(m.state)}\t${clean(m.mode)}\t${flag(m.images)}\t${flag((m.configs ?? []).length > 0)}\t${flag(usage !== null)}\t${usage ? num(usage.used) : '0'}\t${usage ? num(usage.size) : '0'}\t${clean(m.upgrade?.phase ?? 'none')}\t${clean(m.upgrade?.to?.name ?? '')}\t${clean(m.upgrade?.reason ?? '')}`]
     for (const mode of m.modes ?? []) rows.push(`mode\t${clean(mode.id)}\t${clean(mode.name)}\t${clean(mode.description)}`)
@@ -193,6 +560,7 @@ const hear = (m) => {
     return emit(rows)
   }
   if (kind === 'ai-state') {
+    setTakesImages(m.images)
     if (m.chat && currentChat && m.chat !== currentChat) return
     return emit([`state\t${clean(m.state)}\t${clean(m.agent ?? '')}\t${m.images === undefined ? '' : flag(m.images)}\t${clean(m.chat ?? '')}`])
   }
@@ -201,25 +569,20 @@ const hear = (m) => {
     const event = m.event
     if (!event || typeof event !== 'object') return
     if (event.kind === 'text' || event.kind === 'thought' || event.kind === 'notice') {
-      const kind = event.kind === 'text' ? 'agent' : event.kind === 'thought' ? 'thought' : 'note'
-      return emit([`item\t${kind}\t${clean(event.text)}`])
+      const rowKind = event.kind === 'text' ? 'agent' : event.kind === 'thought' ? 'thought' : 'note'
+      return emit([`item\t${rowKind}\t${enc(event.text)}`])
     }
-    if (event.kind === 'tool') return emit([toolRow(event.tool)])
+    if (event.kind === 'tool') return emit(toolRows(event.tool ?? {}))
     if (event.kind === 'plan') {
       const rows = ['item\tplan']
-      for (const entry of event.entries ?? []) rows.push(`planentry\t${clean(entry.status)}\t${clean(entry.content)}`)
+      for (const entry of event.entries ?? []) rows.push(`planentry\t${clean(entry.status)}\t${enc(entry.content)}`)
       return emit(rows)
     }
-    if (event.kind === 'permission') {
-      const tool = event.tool ?? {}
-      const rows = [`item\tpermission\t${clean(event.id)}\t${clean(tool.id)}\t${clean(tool.title)}\t${clean(tool.kind)}\t${clean(tool.status)}\t${clean(tool.command)}\t${pathsOf(tool)}\t${clean(event.reason)}`]
-      for (const option of event.options ?? []) rows.push(`option\t${clean(option.id)}\t${clean(option.name)}\t${flag(option.allows)}`)
-      return emit(rows)
-    }
+    if (event.kind === 'permission') return emit(permissionRows(event.id, event.tool, event.options, event.reason))
     if (event.kind === 'modes') return emit(modeRows(event.available, event.current))
     if (event.kind === 'config') return emit(configRows(event.options))
     if (event.kind === 'usage') return emit([`usage\t${num(event.used)}\t${num(event.size)}`])
-    if (event.kind === 'failed') return emit([`item\terror\t${clean(event.reason)}`])
+    if (event.kind === 'failed') return emit([`item\terror\t${enc(event.reason)}`])
     if (event.kind === 'done') return emit([`done\t${clean(event.reason)}`])
     return
   }
@@ -238,11 +601,30 @@ const hear = (m) => {
     return emit([`credits\t1\t${num(credits.balance)}\t${flag(credits.enabled)}\t${clean(credits.buyUrl ?? '')}`])
   }
   if (kind === 'ai-image-picked') return emit([`picked\t${clean(m.name)}\t${clean((m.data ?? '').length)}`])
+  if (kind === 'skill-proposals') {
+    const skills = m.skills ?? []
+    const rows = [`skills\t${skills.length}`]
+    for (const skill of skills) rows.push(`skill\t${enc(skill.name)}\t${enc(skill.description ?? '')}`)
+    return emit(rows)
+  }
+  if (kind === 'settings') {
+    const detail = m.values?.['feegaInspect.chatDetail']
+    if (typeof detail === 'string') return emit([`detail\t${clean(detail)}`])
+    return
+  }
+  if (kind === 'git-branches') return emit(branchRows(m.view))
+  if (kind === 'trees') return emit(treeRows(m.view))
+  if (kind === 'partial') {
+    live = { text: String(m.text ?? ''), final: false }
+    if (dictWaiting && live.text) setDraft(withDictated(dictBefore, live.text))
+    return
+  }
+  if (kind === 'dictation') return dictHeard(m)
   if (kind === 'show-chat') {
     if (m.chat) openChat(m.chat, `talk-${++reqN}`)
     return
   }
-  if (kind === 'message-refused') return emit([`item\terror\t${clean(m.reason ?? 'the message was refused')}`])
+  if (kind === 'message-refused') return emit([`item\terror\t${enc(m.reason ?? 'the message was refused')}`])
 }
 
 addEventListener('feega-message', (event) => hear(event.detail))
@@ -266,3 +648,10 @@ addEventListener('feega-engine', () => {
   if (up) init()
   emit([`link\t${flag(up)}`])
 })
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', installComposer)
+  else installComposer()
+}
+
+setTimeout(() => { wrap() }, 200)
