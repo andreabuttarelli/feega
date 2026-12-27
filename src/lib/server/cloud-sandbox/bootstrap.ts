@@ -174,6 +174,12 @@ function appExport(appDir: string | null, hint: string | null): string[] {
   return [`echo ${folder} > ${APP_FILE}`, `export ${APP_ENV}=${folder}`];
 }
 
+const APP_SET = 'set:';
+
+export const appFileProbe = (): string => `if [ -f ${APP_FILE} ]; then echo "${APP_SET}$(cat ${APP_FILE})"; fi`;
+
+export const appFileSays = (output: string, appDir: string): boolean => output.trim() === `${APP_SET}${appDir}`;
+
 export function hostScript(appDir: string | null = null, hint: string | null = null): string {
   return [
     `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
