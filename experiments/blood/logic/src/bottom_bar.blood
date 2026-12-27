@@ -1,0 +1,127 @@
+namespace bottom_bar
+
+@derive(Copy, Eq)
+pub enum BottomItem { DesignSwitch, Compare, Undo, Redo, Talk, AskAgent, Motion, Warnings, Logs }
+
+pub fn all_tools() -> Vec<BottomItem> {
+    [.DesignSwitch, .Compare, .Undo, .Redo, .Talk, .AskAgent, .Motion, .Warnings, .Logs]
+}
+
+priv fn content_items() -> Vec<BottomItem> {
+    [.Undo, .Redo]
+}
+
+priv fn flow_items() -> Vec<BottomItem> {
+    [.Compare, .Talk, .AskAgent, .Warnings]
+}
+
+pub fn bottom_items_of(mode: editor_mode.EditorMode) -> Vec<BottomItem> {
+    match mode {
+        .Design | .DesignSystem | .Changes => all_tools()
+        .Flows | .Boards | .Data | .Designs => flow_items()
+        .Cms => content_items()
+    }
+}
+
+pub fn page_view_items() -> Vec<BottomItem> {
+    [.Talk, .AskAgent, .DesignSwitch, .Compare, .Undo, .Redo, .Motion, .Warnings, .Logs]
+}
+
+pub fn board_items() -> Vec<BottomItem> {
+    [.Talk, .AskAgent]
+}
+
+pub struct ChatNow {
+    pub open: bool
+    pub recording: bool
+}
+
+pub fn stays_beside(items: Vec<BottomItem>, chat: ChatNow) -> Vec<BottomItem> {
+    let out: Vec<BottomItem> = []
+    for item in items {
+        let leaves = match item {
+            .Talk => chat.open && !chat.recording
+            .AskAgent => chat.open
+            _ => false
+        }
+        if !leaves {
+            out.push(item)
+        }
+    }
+    out
+}
+
+@derive(Copy, Eq)
+pub enum AskTarget { Chat, Quick }
+
+pub fn ask_target_of(chat_open: bool) -> AskTarget {
+    if chat_open { .Chat } else { .Quick }
+}
+
+test "keeps the content editor to undo and redo" {
+    assert bottom_items_of(.Cms) == [BottomItem.Undo, BottomItem.Redo]
+}
+
+test "gives the CMS no terminal, motion, comments or design switch" {
+    let items = bottom_items_of(.Cms)
+    for gone in [BottomItem.Logs, BottomItem.Motion, BottomItem.DesignSwitch] {
+        assert !items.contains(gone)
+    }
+}
+
+test "offers Talk in Design, Flows and the page view, never in the CMS" {
+    assert bottom_items_of(.Design).contains(.Talk)
+    assert bottom_items_of(.Flows).contains(.Talk)
+    assert page_view_items().contains(.Talk)
+    assert !bottom_items_of(.Cms).contains(.AskAgent)
+    assert !bottom_items_of(.Cms).contains(.Talk)
+}
+
+test "leads the page view bar with Talk and Ask agent, then the mode, then the tools" {
+    assert page_view_items() == [BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Compare, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Warnings, BottomItem.Logs]
+}
+
+test "keeps every tool in Design" {
+    let items = bottom_items_of(.Design)
+    for tool in [BottomItem.Logs, BottomItem.Motion, BottomItem.Warnings, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo] {
+        assert items.contains(tool)
+    }
+}
+
+test "puts Compare with the tools in Design, Flows and the page view, never in the CMS" {
+    assert bottom_items_of(.Design).contains(.Compare)
+    assert bottom_items_of(.Flows).contains(.Compare)
+    assert page_view_items().contains(.Compare)
+    assert !bottom_items_of(.Cms).contains(.Compare)
+}
+
+test "has no session controls: they live in the top bar menu" {
+    assert all_tools() == [BottomItem.DesignSwitch, BottomItem.Compare, BottomItem.Undo, BottomItem.Redo, BottomItem.Talk, BottomItem.AskAgent, BottomItem.Motion, BottomItem.Warnings, BottomItem.Logs]
+}
+
+test "says something for every mode" {
+    for mode in editor_mode.editor_modes() {
+        assert bottom_items_of(mode).len() > 0
+    }
+}
+
+test "keeps Talk and Ask while no chat is visible" {
+    let items: Vec<BottomItem> = [.Talk, .AskAgent, .Undo]
+    assert stays_beside(items.clone(), ChatNow { open: false, recording: false }) == items
+}
+
+test "drops Talk and Ask while a chat is visible, docked or floating" {
+    let items: Vec<BottomItem> = [.Talk, .AskAgent, .Undo]
+    assert stays_beside(items, ChatNow { open: true, recording: false }) == [BottomItem.Undo]
+}
+
+test "keeps Talk while a recording runs, then drops it when it ends" {
+    let items: Vec<BottomItem> = [.Talk, .AskAgent, .Undo]
+    assert stays_beside(items.clone(), ChatNow { open: true, recording: true }) == [BottomItem.Talk, BottomItem.Undo]
+    assert !stays_beside(items, ChatNow { open: true, recording: false }).contains(.Talk)
+}
+
+test "sends the shortcut to the chat field when a chat is visible" {
+    assert ask_target_of(true) == AskTarget.Chat
+    assert ask_target_of(false) == AskTarget.Quick
+}

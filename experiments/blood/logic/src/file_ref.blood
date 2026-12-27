@@ -1,0 +1,738 @@
+namespace file_ref
+
+@derive(Eq)
+pub struct FileRef {
+    pub path: str
+    pub line: Option<u64>
+    pub end_line: Option<u64>
+}
+
+@derive(Eq)
+pub struct ProseRef {
+    pub ref: FileRef
+    pub start: u64
+    pub end: u64
+}
+
+const FILE_SCHEME: str = "file://"
+
+priv fn is_word(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn is_alpha(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+priv fn is_alnum(b: u8) -> bool {
+    is_alpha(b) || is_digit(b)
+}
+
+priv fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 11 || b == 12
+}
+
+priv fn is_segment_byte(b: u8) -> bool {
+    is_word(b) || b == '@' || b == '.' || b == '+' || b == '-' || b == '$' || b == '[' || b == ']'
+}
+
+priv fn is_bare_byte(b: u8) -> bool {
+    is_word(b) || b == '@' || b == '+' || b == '-' || b == '$' || b == '[' || b == ']'
+}
+
+priv fn is_source_extension(ext: str) -> bool {
+    match ext {
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "svelte" | "vue" | "astro" | "css" | "scss" | "html" | "json" | "md" | "mdx" | "py" | "rs" | "go" | "rb" | "php" | "java" | "kt" | "swift" | "c" | "h" | "cpp" | "sh" | "yml" | "yaml" | "toml" | "sql" | "txt" | "csv" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" | "mp4" | "webm" | "mov" | "htm" | "pdf" => true
+        _ => false
+    }
+}
+
+priv fn all_segment(s: str) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    for i in 0..s.len() {
+        if !is_segment_byte(s.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn all_bare(s: str) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    for i in 0..s.len() {
+        if !is_bare_byte(s.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn last_dot(part: str) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0..part.len() {
+        if part.byte(i) == '.' {
+            found = .Some(i)
+        }
+    }
+    found
+}
+
+priv fn absolute_test(path: str) -> bool {
+    if path.is_empty() || path.byte(0) != '/' {
+        return false
+    }
+    let parts = std.text.split(path, "/")
+    if parts.len() < 2 {
+        return false
+    }
+    for i in 1..(parts.len() - 1) {
+        if !all_segment(parts[i].clone()) {
+            return false
+        }
+    }
+    let last = parts[parts.len() - 1].clone()
+    if !all_segment(last.clone()) {
+        return false
+    }
+    match last_dot(last.clone()) {
+        .None => false
+        .Some(at) => {
+            if at == 0 {
+                return false
+            }
+            let ext = last[(at + 1)..].clone()
+            if ext.len() < 1 || ext.len() > 8 {
+                return false
+            }
+            for i in 0..ext.len() {
+                if !is_alnum(ext.byte(i)) {
+                    return false
+                }
+            }
+            true
+        }
+    }
+}
+
+priv fn path_shape_test(path: str) -> bool {
+    if path.is_empty() {
+        return false
+    }
+    for part in std.text.split(path, "/") {
+        if !all_segment(part.clone()) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn bare_file_test(name: str) -> bool {
+    if name.is_empty() || name.contains("/") {
+        return false
+    }
+    let parts = std.text.split(name, "/")
+    let only = parts[parts.len() - 1].clone()
+    let bits = std.text.split(only, ".")
+    if bits.len() < 2 {
+        return false
+    }
+    for i in 0..(bits.len() - 1) {
+        if !all_bare(bits[i].clone()) {
+            return false
+        }
+    }
+    is_source_extension(bits[bits.len() - 1].clone())
+}
+
+priv fn looks_like_file(path: str) -> bool {
+    path.contains("/") || bare_file_test(path)
+}
+
+priv fn scheme_test(s: str) -> bool {
+    let n = s.len()
+    if n == 0 || !is_alpha(s.byte(0)) {
+        return false
+    }
+    let pos: u64 = 1
+    while pos < n {
+        let b = s.byte(pos)
+        if is_alnum(b) || b == '+' || b == '.' || b == '-' {
+            pos += 1
+        } else {
+            break
+        }
+    }
+    if pos >= n || s.byte(pos) != ':' {
+        return false
+    }
+    let after = pos + 1
+    if after < n && is_digit(s.byte(after)) {
+        return false
+    }
+    true
+}
+
+priv fn windows_file_test(raw: str) -> bool {
+    if raw.len() < 4 || raw.byte(0) != '/' || !is_alpha(raw.byte(1)) || raw.byte(2) != ':' {
+        return false
+    }
+    raw.byte(3) == '/' || raw.byte(3) == '\\'
+}
+
+priv fn windows_path_test(value: str) -> bool {
+    if value.len() < 3 || !is_alpha(value.byte(0)) || value.byte(1) != ':' {
+        return false
+    }
+    value.byte(2) == '/' || value.byte(2) == '\\'
+}
+
+priv fn has_parent(path: str) -> bool {
+    for part in std.text.split(path, "/") {
+        if part == ".." {
+            return true
+        }
+    }
+    false
+}
+
+priv fn strip_dot_slash(path: str) -> str {
+    if path.starts_with("./") {
+        return path[2..].clone()
+    }
+    path.clone()
+}
+
+priv fn hex_digit(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' {
+        return .Some(b - '0')
+    }
+    if b >= 'a' && b <= 'f' {
+        return .Some(b - 'a' + 10)
+    }
+    if b >= 'A' && b <= 'F' {
+        return .Some(b - 'A' + 10)
+    }
+    .None
+}
+
+priv fn decode_uri_component(path: str) -> Option<str> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    let n = path.len()
+    while i < n {
+        let b = path.byte(i)
+        if b == '%' {
+            if i + 2 >= n {
+                return .None
+            }
+            let hi = match hex_digit(path.byte(i + 1)) {
+                .Some(v) => v
+                .None => return .None
+            }
+            let lo = match hex_digit(path.byte(i + 2)) {
+                .Some(v) => v
+                .None => return .None
+            }
+            out.push(hi * 16 + lo)
+            i += 3
+        } else {
+            out.push(b)
+            i += 1
+        }
+    }
+    let decoded = try { .Some(std.text.from_utf8(out)?) } catch { std.Malformed {} => .None }
+    decoded
+}
+
+priv fn parse_digits(s: str) -> u64 {
+    let value: u64 = 0
+    for i in 0..s.len() {
+        let d: u8 = s.byte(i) - '0'
+        value = value * 10 + d.to_u64()
+    }
+    value
+}
+
+priv fn lines_of(line: Option<u64>, end_line: Option<u64>) -> (Option<u64>, Option<u64>) {
+    match line {
+        .None => (.None, .None)
+        .Some(at) => match end_line {
+            .None => (.Some(at), .None)
+            .Some(to) => if to == at { (.Some(at), .None) } else { (.Some(at), .Some(to)) }
+        }
+    }
+}
+
+priv fn split_hash(target: str) -> (str, str) {
+    let n = target.len()
+    let first: Option<u64> = .None
+    for i in 0..n {
+        if target.byte(i) == '#' {
+            first = .Some(i)
+            break
+        }
+    }
+    match first {
+        .None => (target.clone(), "")
+        .Some(at) => {
+            let rest = target[0..at].clone()
+            let after = at + 1
+            let second: Option<u64> = .None
+            for i in after..n {
+                if target.byte(i) == '#' {
+                    second = .Some(i)
+                    break
+                }
+            }
+            let anchor = match second {
+                .Some(to) => target[after..to].clone()
+                .None => target[after..n].clone()
+            }
+            (rest, anchor)
+        }
+    }
+}
+
+priv fn parse_line_suffix(rest: str) -> Option<(str, str)> {
+    let n = rest.len()
+    for c in 0..n {
+        if rest.byte(c) != ':' {
+            continue
+        }
+        let d = c + 1
+        let k = d
+        while k < n && is_digit(rest.byte(k)) {
+            k += 1
+        }
+        if k == d {
+            continue
+        }
+        if k == n {
+            return .Some((rest[0..c].clone(), rest[d..k].clone()))
+        }
+        if rest.byte(k) == ':' {
+            let d2 = k + 1
+            let k2 = d2
+            while k2 < n && is_digit(rest.byte(k2)) {
+                k2 += 1
+            }
+            if k2 > d2 && k2 == n {
+                return .Some((rest[0..c].clone(), rest[d..k].clone()))
+            }
+        }
+    }
+    .None
+}
+
+priv fn parse_line_anchor(anchor: str) -> Option<(str, Option<str>)> {
+    let n = anchor.len()
+    if n < 2 || anchor.byte(0) != 'L' {
+        return .None
+    }
+    let from_start = 1
+    let pos = from_start
+    while pos < n && is_digit(anchor.byte(pos)) {
+        pos += 1
+    }
+    if pos == from_start {
+        return .None
+    }
+    let from = anchor[from_start..pos].clone()
+    if pos < n && anchor.byte(pos) == 'C' {
+        let d = pos + 1
+        pos = d
+        while pos < n && is_digit(anchor.byte(pos)) {
+            pos += 1
+        }
+        if pos == d {
+            return .None
+        }
+    }
+    if pos == n {
+        return .Some((from, .None))
+    }
+    if anchor.byte(pos) != '-' {
+        return .None
+    }
+    pos += 1
+    if pos < n && anchor.byte(pos) == 'L' {
+        pos += 1
+    }
+    let to_start = pos
+    while pos < n && is_digit(anchor.byte(pos)) {
+        pos += 1
+    }
+    if pos == to_start {
+        return .None
+    }
+    let to = anchor[to_start..pos].clone()
+    if pos < n && anchor.byte(pos) == 'C' {
+        let d = pos + 1
+        pos = d
+        while pos < n && is_digit(anchor.byte(pos)) {
+            pos += 1
+        }
+        if pos == d {
+            return .None
+        }
+    }
+    if pos != n {
+        return .None
+    }
+    .Some((from, .Some(to)))
+}
+
+priv fn ref_of(target: str, accepts: str -> bool) -> Option<FileRef> {
+    let (rest, anchor) = split_hash(target)
+    let parsed = parse_line_suffix(rest.clone())
+    let bare = match parsed.clone() {
+        .Some(pair) => pair.0
+        .None => rest.clone()
+    }
+    let suffix: Option<str> = match parsed {
+        .Some(pair) => .Some(pair.1)
+        .None => .None
+    }
+    let path = strip_dot_slash(bare)
+    let matched_anchor = parse_line_anchor(anchor)
+    let from: Option<str> = match matched_anchor.clone() {
+        .Some(pair) => .Some(pair.0)
+        .None => .None
+    }
+    let to: Option<str> = match matched_anchor {
+        .Some(pair) => pair.1
+        .None => .None
+    }
+    let chosen_line: Option<str> = match suffix {
+        .Some(text) => .Some(text)
+        .None => from
+    }
+    if path.is_empty() || has_parent(path.clone()) || !accepts(path.clone()) {
+        return .None
+    }
+    let line: Option<u64> = match chosen_line {
+        .Some(text) => .Some(parse_digits(text))
+        .None => .None
+    }
+    let end_line: Option<u64> = match to {
+        .Some(text) => .Some(parse_digits(text))
+        .None => .None
+    }
+    let resolved = lines_of(line, end_line)
+    .Some(FileRef { path, line: resolved.0, end_line: resolved.1 })
+}
+
+priv fn accepts_file_url(value: str) -> bool {
+    value.starts_with("/") || windows_path_test(value)
+}
+
+priv fn accepts_link(path: str) -> bool {
+    absolute_test(path.clone()) || (path_shape_test(path.clone()) && looks_like_file(path))
+}
+
+priv fn accepts_code(path: str) -> bool {
+    if absolute_test(path.clone()) {
+        return true
+    }
+    if !path_shape_test(path.clone()) {
+        return false
+    }
+    let parts = std.text.split(path, "/")
+    let last = parts[parts.len() - 1].clone()
+    bare_file_test(last)
+}
+
+pub fn link_ref(target: str) -> Option<FileRef> {
+    if target.starts_with(FILE_SCHEME) {
+        let sliced = target[FILE_SCHEME.len()..].clone()
+        let stripped = strip_leading_non_slash(sliced)
+        let decoded = decode_uri_component(stripped)
+        return match decoded {
+            .None => .None
+            .Some(raw) => {
+                let path = if windows_file_test(raw.clone()) { raw[1..].clone() } else { raw }
+                ref_of(path, accepts_file_url)
+            }
+        }
+    }
+    if scheme_test(target.clone()) {
+        return .None
+    }
+    ref_of(target, accepts_link)
+}
+
+priv fn strip_leading_non_slash(s: str) -> str {
+    for i in 0..s.len() {
+        if s.byte(i) == '/' {
+            return s[i..].clone()
+        }
+    }
+    ""
+}
+
+pub fn code_ref(code: str) -> Option<FileRef> {
+    if code.contains(" ") || scheme_test(code.clone()) {
+        return .None
+    }
+    ref_of(code, accepts_code)
+}
+
+priv fn allowed_before(text: str, at: u64) -> bool {
+    if at == 0 {
+        return true
+    }
+    let prev = text.byte(at - 1)
+    !(is_word(prev) || prev == '/' || prev == ':' || prev == '.' || prev == '@' || prev == '#' || prev == '=' || prev == '-' || prev == '\\')
+}
+
+priv fn boundary_after(text: str, at: u64) -> bool {
+    at >= text.len() || !is_word(text.byte(at))
+}
+
+priv fn run_end(text: str, from: u64) -> u64 {
+    let at = from
+    while at < text.len() {
+        let b = text.byte(at)
+        if is_segment_byte(b) || b == '/' {
+            at += 1
+        } else {
+            break
+        }
+    }
+    at
+}
+
+priv fn relative_path_ok(s: str) -> bool {
+    let parts = std.text.split(s, "/")
+    if parts.len() < 2 {
+        return false
+    }
+    for i in 0..(parts.len() - 1) {
+        if !all_segment(parts[i].clone()) {
+            return false
+        }
+    }
+    let last = parts[parts.len() - 1].clone()
+    match last_dot(last.clone()) {
+        .None => false
+        .Some(at) => {
+            let before = if at == 0 { "" } else { last[0..at].clone() }
+            if before.len() > 0 && !all_segment(before) {
+                return false
+            }
+            is_source_extension(last[(at + 1)..].clone())
+        }
+    }
+}
+
+priv fn absolute_at(text: str, i: u64) -> Option<u64> {
+    let end = run_end(text, i)
+    if end <= i + 1 {
+        return .None
+    }
+    let at = end + 1
+    while at > i + 2 {
+        at -= 1
+        if boundary_after(text, at) && absolute_test(text[i..at].clone()) {
+            return .Some(at)
+        }
+    }
+    .None
+}
+
+priv fn relative_at(text: str, i: u64) -> Option<u64> {
+    let end = run_end(text, i)
+    if end <= i + 1 {
+        return .None
+    }
+    let at = end + 1
+    while at > i + 1 {
+        at -= 1
+        if boundary_after(text, at) && relative_path_ok(text[i..at].clone()) {
+            return .Some(at)
+        }
+    }
+    .None
+}
+
+priv fn utf16_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFF { n += 2 } else { n += 1 }
+    }
+    n
+}
+
+priv fn suffix_end(text: str, at: u64) -> (u64, Option<str>) {
+    let n = text.len()
+    if at >= n || text.byte(at) != ':' {
+        return (at, .None)
+    }
+    let d = at + 1
+    let k = d
+    while k < n && is_digit(text.byte(k)) {
+        k += 1
+    }
+    if k == d {
+        return (at, .None)
+    }
+    let first = text[d..k].clone()
+    if k < n && text.byte(k) == ':' {
+        let d2 = k + 1
+        let k2 = d2
+        while k2 < n && is_digit(text.byte(k2)) {
+            k2 += 1
+        }
+        if k2 > d2 {
+            return (k2, .Some(first))
+        }
+    }
+    (k, .Some(first))
+}
+
+pub fn prose_refs(text: str) -> Vec<ProseRef> {
+    let out: Vec<ProseRef> = []
+    let n = text.len()
+    let i: u64 = 0
+    while i < n {
+        if allowed_before(text, i) {
+            let matched: Option<u64> = if text.byte(i) == '/' { absolute_at(text, i) } else { relative_at(text, i) }
+            match matched {
+                .Some(path_end) => {
+                    let (end, line_text) = suffix_end(text, path_end)
+                    let line: Option<u64> = match line_text {
+                        .Some(digits) => .Some(parse_digits(digits))
+                        .None => .None
+                    }
+                    let resolved = lines_of(line, .None)
+                    out.push(ProseRef {
+                        ref: FileRef { path: text[i..path_end].clone(), line: resolved.0, end_line: resolved.1 }
+                        start: utf16_len(text[0..i].clone())
+                        end: utf16_len(text[0..end].clone())
+                    })
+                    i = end
+                    continue
+                }
+                .None => {}
+            }
+        }
+        i += 1
+    }
+    out
+}
+
+test "reads an absolute file url with a line range" {
+    assert link_ref("file:///Users/a/app/src/routes/+page.svelte#L155-L178") == .Some(FileRef { path: "/Users/a/app/src/routes/+page.svelte", line: .Some(155), end_line: .Some(178) })
+}
+
+test "reads a Windows drive file url" {
+    assert link_ref("file:///D:/tmp/app/src/a.ts") == .Some(FileRef { path: "D:/tmp/app/src/a.ts", line: .None, end_line: .None })
+}
+
+test "reads file url variants" {
+    assert link_ref("file:///D:/tmp/app/src/a.ts#L3") == .Some(FileRef { path: "D:/tmp/app/src/a.ts", line: .Some(3), end_line: .None })
+    assert link_ref("file:///d%3A/tmp/app/a.ts") == .Some(FileRef { path: "d:/tmp/app/a.ts", line: .None, end_line: .None })
+    assert link_ref(r"file:///C:\Users\a\x.ts") == .Some(FileRef { path: r"C:\Users\a\x.ts", line: .None, end_line: .None })
+    assert link_ref("file://localhost/D:/tmp/a.ts") == .Some(FileRef { path: "D:/tmp/a.ts", line: .None, end_line: .None })
+}
+
+test "keeps reading a unix path whose folder name has a colon" {
+    assert link_ref("file:///Users/a/x:y/b.ts") == .Some(FileRef { path: "/Users/a/x:y/b.ts", line: .None, end_line: .None })
+}
+
+test "reads a relative path with a line" {
+    assert link_ref("src/lib/x.ts:42") == .Some(FileRef { path: "src/lib/x.ts", line: .Some(42), end_line: .None })
+}
+
+test "reads a single line anchor" {
+    assert link_ref("./src/x.ts#L7") == .Some(FileRef { path: "src/x.ts", line: .Some(7), end_line: .None })
+}
+
+test "decodes percent escapes in a file url" {
+    match link_ref("file:///a/my%20app/x.ts") {
+        .Some(found) => assert found.path == "/a/my app/x.ts"
+        .None => assert false
+    }
+}
+
+test "refuses parent segments" {
+    assert link_ref("../secrets/x.ts").is_none()
+    assert link_ref("file:///a/app/../x.ts").is_none()
+}
+
+test "leaves web and other schemes alone" {
+    assert link_ref("https://feega.app/a/b.ts").is_none()
+    assert link_ref("mailto:a@b.co").is_none()
+    assert link_ref("javascript:alert(1)").is_none()
+}
+
+test "refuses a target that is not path shaped" {
+    assert link_ref("#top").is_none()
+    assert link_ref("docs").is_none()
+}
+
+test "reads a path with a line" {
+    assert code_ref("src/lib/x.ts:42") == .Some(FileRef { path: "src/lib/x.ts", line: .Some(42), end_line: .None })
+}
+
+test "reads a bare file name with a known extension" {
+    assert code_ref("package.json") == .Some(FileRef { path: "package.json", line: .None, end_line: .None })
+}
+
+test "ignores commands and identifiers" {
+    assert code_ref("npm i").is_none()
+    assert code_ref("console.log").is_none()
+    assert code_ref("a/b").is_none()
+}
+
+priv fn paths(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for found in prose_refs(text) {
+        out.push(found.ref.path.clone())
+    }
+    out
+}
+
+test "finds a path with a slash and a source extension" {
+    assert paths("edit src/lib/components/ThemeToggle.svelte now") == ["src/lib/components/ThemeToggle.svelte"]
+}
+
+test "keeps the line" {
+    let found = prose_refs("see src/a.ts:12 here")
+    assert found.len() > 0
+    assert found[0].ref == FileRef { path: "src/a.ts", line: .Some(12), end_line: .None }
+}
+
+test "drops trailing punctuation" {
+    assert paths("in src/a.ts.") == ["src/a.ts"]
+    assert paths("(src/a.ts), then src/b.tsx!") == ["src/a.ts", "src/b.tsx"]
+}
+
+test "takes sveltekit route names" {
+    assert paths("open src/routes/[slug]/+page.svelte") == ["src/routes/[slug]/+page.svelte"]
+}
+
+test "never matches inside a url" {
+    assert paths("see https://example.com/src/a.ts and http://x.io/a/b.ts") == []
+}
+
+test "ignores a word without a slash" {
+    assert paths("open a.ts or README.md") == []
+}
+
+test "ignores an unknown extension" {
+    assert paths("see docs/a.xyz") == []
+}
+
+test "does not cut an extension that is a prefix of a longer one" {
+    assert paths("src/a.tsx") == ["src/a.tsx"]
+    assert paths("src/a.tsxy") == []
+}

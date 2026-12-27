@@ -1,0 +1,530 @@
+namespace product_say
+
+@derive(Copy, Eq)
+pub enum Order { More, Pick, Choose, Change, Request, Hold, Design, Source, NeedLink, Options }
+
+@derive(Copy, Eq)
+pub enum Moment { Ask, Looks, Building }
+
+@derive(Copy, Eq)
+pub enum Wait { Working, Ready, Failed }
+
+@derive(Copy, Eq)
+pub enum Source { NewLook, Figma, Penpot }
+
+pub struct State {
+    pub moment: Moment
+    pub source: Source
+    pub picked: Option<u64>
+    pub columns: Map<u64, Wait>
+}
+
+@derive(Eq)
+pub enum Said {
+    More
+    Pick { slot: u64 }
+    Choose
+    Change { slot: u64, words: str }
+    Request { text: str }
+    Hold { text: str }
+    Design { source: Source, link: str, text: str }
+    Source { source: Source }
+    NeedLink { source: Source }
+    Options
+}
+
+priv const MAX_PICK_WORDS: u64 = 4
+
+
+pub fn order_of(said: Said) -> Order {
+    match said {
+        .More => .More
+        .Pick { .. } => .Pick
+        .Choose => .Choose
+        .Change { .. } => .Change
+        .Request { .. } => .Request
+        .Hold { .. } => .Hold
+        .Design { .. } => .Design
+        .Source { .. } => .Source
+        .NeedLink { .. } => .NeedLink
+        .Options => .Options
+    }
+}
+
+priv fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 11 || b == 12
+}
+
+priv fn is_word(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn lower_byte(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+}
+
+priv fn matches_ci(s: str, at: u64, needle: str) -> bool {
+    if at + needle.len() > s.len() {
+        return false
+    }
+    for i in 0..needle.len() {
+        if lower_byte(s.byte(at + i)) != lower_byte(needle.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn equals_ci(s: str, other: str) -> bool {
+    s.len() == other.len() && matches_ci(s, 0, other)
+}
+
+priv fn skip_spaces(s: str, at: u64) -> u64 {
+    let i = at
+    while i < s.len() && is_space(s.byte(i)) {
+        i += 1
+    }
+    i
+}
+
+priv fn boundary_after(s: str, at: u64) -> bool {
+    at >= s.len() || !is_word(s.byte(at))
+}
+
+priv fn boundary_before(s: str, at: u64) -> bool {
+    at == 0 || !is_word(s.byte(at - 1))
+}
+
+priv fn word_at(s: str, at: u64, word: str) -> Option<u64> {
+    if matches_ci(s, at, word) {
+        let end = at + word.len()
+        if boundary_after(s, end) {
+            return .Some(end)
+        }
+    }
+    .None
+}
+
+priv fn spaced_word(s: str, at: u64, word: str) -> Option<u64> {
+    let pos = skip_spaces(s, at)
+    if pos == at {
+        return .None
+    }
+    word_at(s, pos, word)
+}
+
+priv fn match_more_at(s: str, at: u64) -> Option<u64> {
+    match word_at(s, at, "more") {
+        .Some(end) => return .Some(end)
+        .None => {}
+    }
+    if matches_ci(s, at, "two") {
+        if spaced_word(s, at + 3, "more") is .Some(end) {
+            return .Some(end)
+        }
+    }
+    if s.len() > at && s.byte(at) == '2' {
+        if spaced_word(s, at + 1, "more") is .Some(end) {
+            return .Some(end)
+        }
+    }
+    if matches_ci(s, at, "show") {
+        let after_show = skip_spaces(s, at + 4)
+        if after_show > at + 4 {
+            if matches_ci(s, after_show, "me") {
+                if spaced_word(s, after_show + 2, "more") is .Some(end) {
+                    return .Some(end)
+                }
+            }
+            if word_at(s, after_show, "more") is .Some(end) {
+                return .Some(end)
+            }
+        }
+    }
+    if matches_ci(s, at, "altri") {
+        let end = at + 5
+        if end < s.len() && is_space(s.byte(end)) {
+            let pos = skip_spaces(s, end)
+            if matches_ci(s, pos, "due") {
+                let due_end = pos + 3
+                if boundary_after(s, due_end) {
+                    return .Some(due_end)
+                }
+            }
+        }
+        if boundary_after(s, end) {
+            return .Some(end)
+        }
+    }
+    if word_at(s, at, "ancora") is .Some(end) {
+        return .Some(end)
+    }
+    word_at(s, at, "altre")
+}
+
+priv fn matches_more(s: str) -> bool {
+    match match_more_at(s, 0) {
+        .Some(_) => true
+        .None => false
+    }
+}
+
+priv fn match_choose_at(s: str, at: u64) -> Option<u64> {
+    if matches_ci(s, at, "this") {
+        if spaced_word(s, at + 4, "one") is .Some(end) {
+            return .Some(end)
+        }
+    }
+    if matches_ci(s, at, "use") {
+        let after = skip_spaces(s, at + 3)
+        if after > at + 3 {
+            if word_at(s, after, "this") is .Some(end) {
+                return .Some(end)
+            }
+            if word_at(s, after, "it") is .Some(end) {
+                return .Some(end)
+            }
+        }
+    }
+    if word_at(s, at, "questo") is .Some(end) {
+        return .Some(end)
+    }
+    if word_at(s, at, "questa") is .Some(end) {
+        return .Some(end)
+    }
+    if matches_ci(s, at, "usa") {
+        let after = skip_spaces(s, at + 3)
+        if after > at + 3 {
+            if word_at(s, after, "questo") is .Some(end) {
+                return .Some(end)
+            }
+            if word_at(s, after, "questa") is .Some(end) {
+                return .Some(end)
+            }
+        }
+    }
+    if matches_ci(s, at, "ok") {
+        if matches_ci(s, at + 2, "ay") && boundary_after(s, at + 4) {
+            return .Some(at + 4)
+        }
+        if boundary_after(s, at + 2) {
+            return .Some(at + 2)
+        }
+    }
+    if matches_ci(s, at, "va") {
+        if spaced_word(s, at + 2, "bene") is .Some(end) {
+            return .Some(end)
+        }
+    }
+    word_at(s, at, "perfetto")
+}
+
+priv fn matches_choose(s: str) -> bool {
+    match match_choose_at(s, 0) {
+        .Some(_) => true
+        .None => false
+    }
+}
+
+priv fn keyword_bounded(text: str, keyword: str) -> bool {
+    let n = text.len()
+    let klen = keyword.len()
+    if klen == 0 || klen > n {
+        return false
+    }
+    for i in 0..(n - klen + 1) {
+        if matches_ci(text, i, keyword) && boundary_before(text, i) && boundary_after(text, i + klen) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn ordinal(text: str) -> Option<u64> {
+    if keyword_bounded(text, "first") || keyword_bounded(text, "primo") || keyword_bounded(text, "prima") || keyword_bounded(text, "1st") {
+        return .Some(0)
+    }
+    if keyword_bounded(text, "second") || keyword_bounded(text, "secondo") || keyword_bounded(text, "seconda") || keyword_bounded(text, "2nd") {
+        return .Some(1)
+    }
+    if keyword_bounded(text, "third") || keyword_bounded(text, "terzo") || keyword_bounded(text, "terza") || keyword_bounded(text, "3rd") {
+        return .Some(2)
+    }
+    .None
+}
+
+priv fn pick_word(text: str) -> bool {
+    if keyword_bounded(text, "one") || keyword_bounded(text, "look") || keyword_bounded(text, "quello") || keyword_bounded(text, "quella") {
+        return true
+    }
+    keyword_bounded(text, "il") || keyword_bounded(text, "la")
+}
+
+priv fn word_count(text: str) -> u64 {
+    if text.is_empty() {
+        return 1
+    }
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < text.len() {
+        while i < text.len() && is_space(text.byte(i)) {
+            i += 1
+        }
+        if i < text.len() {
+            count += 1
+        }
+        while i < text.len() && !is_space(text.byte(i)) {
+            i += 1
+        }
+    }
+    count
+}
+
+priv fn ready_slot(state: State, wanted: u64) -> bool {
+    match state.columns.lookup(wanted) {
+        .Some(.Ready) => true
+        _ => false
+    }
+}
+
+priv fn in_view(state: State) -> Option<u64> {
+    if state.picked is .Some(slot) && ready_slot(state, slot) {
+        return .Some(slot)
+    }
+    for slot in 0..3 {
+        if ready_slot(state, slot) {
+            return .Some(slot)
+        }
+    }
+    .None
+}
+
+priv fn scan_link(text: str, figma: bool) -> Option<(u64, u64)> {
+    let n = text.len()
+    if n < 10 {
+        return .None
+    }
+    for i in 0..n {
+        if !matches_ci(text, i, "http") {
+            continue
+        }
+        let after = i + 4
+        if after < n && lower_byte(text.byte(after)) == 's' {
+            after += 1
+        }
+        if !matches_ci(text, after, "://") {
+            continue
+        }
+        after += 3
+        if figma {
+            let host_at = after
+            if matches_ci(text, host_at, "www.") {
+                host_at += 4
+            }
+            if matches_ci(text, host_at, "figma.com/") {
+                let start = host_at + 10
+                let end = start
+                while end < n && !is_space(text.byte(end)) {
+                    end += 1
+                }
+                if end > start {
+                    return .Some((i, end))
+                }
+            }
+        } else {
+            let host_at = after
+            if !matches_ci(text, host_at, "penpot.app/") {
+                let label = after
+                while label < n && (is_word(text.byte(label)) || text.byte(label) == '-') {
+                    label += 1
+                }
+                if label == after || label >= n || text.byte(label) != '.' {
+                    continue
+                }
+                if !matches_ci(text, label + 1, "penpot.app/") {
+                    continue
+                }
+                host_at = label + 1
+            }
+            let start = host_at + 11
+            let end = start
+            while end < n && !is_space(text.byte(end)) {
+                end += 1
+            }
+            if end > start {
+                return .Some((i, end))
+            }
+        }
+    }
+    .None
+}
+
+priv fn collapse_spaces(s: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    let n = s.len()
+    while i < n {
+        if is_space(s.byte(i)) {
+            while i < n && is_space(s.byte(i)) {
+                i += 1
+            }
+            out.push(" ")
+        } else {
+            let start = i
+            while i < n && !is_space(s.byte(i)) {
+                i += 1
+            }
+            out.push(s[start..i].clone())
+        }
+    }
+    out
+}
+
+priv fn cut(text: str, start: u64, end: u64) -> str {
+    let out = ""
+    if start > 0 {
+        out.push(text[0..start].clone())
+    }
+    if end < text.len() {
+        out.push(text[end..].clone())
+    }
+    out
+}
+
+priv fn design_in(text: str) -> Option<Said> {
+    if scan_link(text, true) is .Some(span) {
+        let link = text[span.0..span.1].clone()
+        let cleaned = std.text.trim(collapse_spaces(cut(text, span.0, span.1)))
+        return .Some(.Design { source: .Figma, link, text: cleaned })
+    }
+    if scan_link(text, false) is .Some(span) {
+        let link = text[span.0..span.1].clone()
+        let cleaned = std.text.trim(collapse_spaces(cut(text, span.0, span.1)))
+        return .Some(.Design { source: .Penpot, link, text: cleaned })
+    }
+    .None
+}
+
+priv fn options_word(text: str) -> bool {
+    equals_ci(text, "option") || equals_ci(text, "options")
+}
+
+priv fn asked_of(state: State, text: str) -> Said {
+    match design_in(text) {
+        .Some(design) => return design
+        .None => {}
+    }
+    if equals_ci(text, "figma") {
+        return .Source { source: .Figma }
+    }
+    if equals_ci(text, "penpot") {
+        return .Source { source: .Penpot }
+    }
+    if options_word(text) {
+        return .Options
+    }
+    if state.source == .NewLook {
+        .Request { text: text.clone() }
+    } else {
+        .NeedLink { source: state.source }
+    }
+}
+
+pub fn said_of(state: State, raw: str) -> Said {
+    let text = std.text.trim(raw)
+    if state.moment == .Building {
+        return .Hold { text }
+    }
+    if state.moment == .Ask {
+        return asked_of(state, text)
+    }
+    if matches_more(text) {
+        return .More
+    }
+    if matches_choose(text) {
+        return .Choose
+    }
+    match ordinal(text) {
+        .Some(slot) => {
+            if ready_slot(state, slot) && word_count(text) <= MAX_PICK_WORDS && pick_word(text) {
+                return .Pick { slot }
+            }
+        }
+        .None => {}
+    }
+    match in_view(state) {
+        .None => .Hold { text }
+        .Some(slot) => .Change { slot, words: text }
+    }
+}
+
+priv fn columns(waits: [Wait]) -> Map<u64, Wait> {
+    let map: Map<u64, Wait> = Map.new()
+    for i in 0..waits.len() {
+        map.insert(i, waits[i])
+    }
+    map
+}
+
+priv fn base() -> State {
+    State { moment: .Ask, source: .NewLook, picked: .None, columns: Map.new() }
+}
+
+priv fn looks(picked: Option<u64>) -> State {
+    State { moment: .Looks, source: .NewLook, picked, columns: columns([.Ready, .Ready, .Working]) }
+}
+
+test "asks for two more" {
+    assert said_of(looks(.None), "two more") == Said.More
+}
+
+test "picks the second one" {
+    assert said_of(looks(.None), "the second one") == Said.Pick { slot: 1 }
+}
+
+test "chooses the look in view" {
+    assert said_of(looks(.Some(1)), "this one") == Said.Choose
+}
+
+test "changes the look in view with the words" {
+    assert said_of(looks(.Some(1)), "warmer, like a trattoria") == Said.Change { slot: 1, words: "warmer, like a trattoria" }
+}
+
+test "changes the first ready look when none is picked" {
+    assert said_of(looks(.None), "bigger title") == Said.Change { slot: 0, words: "bigger title" }
+}
+
+test "holds what is written during the build" {
+    let state = State { moment: .Building, source: .NewLook, picked: .Some(1), columns: columns([.Ready, .Ready, .Working]) }
+    assert said_of(state, "add a menu page") == Said.Hold { text: "add a menu page" }
+}
+
+test "reads an idea as a request" {
+    assert said_of(base(), "a site for my bakery") == Said.Request { text: "a site for my bakery" }
+}
+
+test "reads a Figma link as a design to bring in" {
+    assert said_of(base(), "https://www.figma.com/design/abc/Shop") == Said.Design { source: .Figma, link: "https://www.figma.com/design/abc/Shop", text: "" }
+}
+
+test "keeps the words around a Penpot link as the idea" {
+    assert said_of(base(), "a shop from https://design.penpot.app/#/workspace?file-id=1 please") == Said.Design { source: .Penpot, link: "https://design.penpot.app/#/workspace?file-id=1", text: "a shop from please" }
+}
+
+test "takes the name of a tool as choosing it" {
+    assert said_of(base(), "Figma") == Said.Source { source: .Figma }
+    assert said_of(base(), "penpot") == Said.Source { source: .Penpot }
+}
+
+test "asks again for the link when a tool is chosen and none arrives" {
+    let state = State { moment: .Ask, source: .Figma, picked: .None, columns: Map.new() }
+    assert said_of(state, "a site for my bakery") == Said.NeedLink { source: .Figma }
+}
+
+test "opens the options by the word" {
+    assert said_of(base(), "options") == Said.Options
+}
+
+test "does not take options as a word for the looks" {
+    assert order_of(said_of(looks(.Some(1)), "options")) == Order.Change
+}

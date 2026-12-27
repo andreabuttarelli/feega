@@ -1,0 +1,478 @@
+namespace editor_mode
+
+@derive(Copy, Eq)
+pub enum EditorMode { Design, Flows, Boards, DesignSystem, Data, Cms, Changes, Designs }
+
+pub const DEFAULT_EDITOR_MODE: EditorMode = .Design
+
+pub fn editor_key(mode: EditorMode) -> str {
+    match mode {
+        .Design => "design"
+        .Flows => "flows"
+        .Boards => "boards"
+        .DesignSystem => "design-system"
+        .Data => "data"
+        .Cms => "cms"
+        .Changes => "changes"
+        .Designs => "designs"
+    }
+}
+
+pub fn editor_modes() -> Vec<EditorMode> {
+    [.Design, .Flows, .Boards, .DesignSystem, .Data, .Cms, .Changes, .Designs]
+}
+
+pub fn editor_mode_of(saved: Option<str>) -> EditorMode {
+    if saved is .Some(value) {
+        if value == "content" {
+            return .Cms
+        }
+        match value {
+            "design" => return .Design
+            "flows" => return .Flows
+            "boards" => return .Boards
+            "design-system" => return .DesignSystem
+            "data" => return .Data
+            "cms" => return .Cms
+            "changes" => return .Changes
+            "designs" => return .Designs
+            _ => {}
+        }
+    }
+    DEFAULT_EDITOR_MODE
+}
+
+@derive(Copy, Eq)
+pub enum SwitchMode { Design, Flows, Boards, DesignSystem, Data, Cms, Changes, Designs }
+
+@derive(Copy, Eq)
+pub enum RailIcon { Design, Flows, Boards, DesignSystem, Data, Cms, Changes, Designs }
+
+@derive(Copy, Eq)
+pub enum LeftPanel { Editor, Collections, Tables, Flows, Boards, Changes, None }
+
+@derive(Copy, Eq)
+pub enum RightPanel { Style, Preview, None }
+
+@derive(Copy, Eq)
+pub enum Centre { Page, Cms, Data, DesignSystem, Designs }
+
+@derive(Copy, Eq)
+pub enum ViewRole { Main, Preview, Hidden }
+
+@derive(Copy, Eq)
+pub enum WhereField { Page, Collection, Entry, Frame, Device, Persona }
+
+@derive(Copy, Eq)
+pub enum TopBar { Full, Git }
+
+pub struct ModeSpec {
+    pub top_bar: TopBar
+    pub where: Vec<WhereField>
+    pub label: str
+    pub icon: RailIcon
+    pub lands: views.ViewKind
+    pub left: LeftPanel
+    pub centre: Centre
+    pub view: ViewRole
+    pub right: RightPanel
+    pub right_aside: bool
+    pub tabs: Vec<tabs.Tab>
+    pub boards: bool
+    pub shortcut: Option<str>
+    pub tip: Option<str>
+    pub released: bool
+}
+
+pub fn mode_spec(mode: SwitchMode) -> ModeSpec {
+    match mode {
+        .Design => ModeSpec {
+            top_bar: .Full, where: [.Page], label: "Editor", icon: .Design, lands: views.ViewKind.PagesCanvas,
+            left: .Editor, centre: .Page, view: .Main, right: .Style, right_aside: true,
+            tabs: [tabs.Tab.Properties], boards: false, shortcut: .None, tip: .None, released: true
+        }
+        .Flows => ModeSpec {
+            top_bar: .Full, where: [.Frame, .Device], label: "Flows", icon: .Flows, lands: views.ViewKind.PagesCanvas,
+            left: .Flows, centre: .Page, view: .Main, right: .Style, right_aside: true,
+            tabs: [tabs.Tab.Properties], boards: false, shortcut: .Some("G"), tip: .Some("Flows"), released: true
+        }
+        .Boards => ModeSpec {
+            top_bar: .Full, where: [.Frame], label: "Boards", icon: .Boards, lands: views.ViewKind.PagesCanvas,
+            left: .Boards, centre: .Page, view: .Main, right: .Style, right_aside: true,
+            tabs: [tabs.Tab.Properties], boards: true, shortcut: .None, tip: .Some("Boards"), released: true
+        }
+        .DesignSystem => ModeSpec {
+            top_bar: .Git, where: [], label: "Design system", icon: .DesignSystem, lands: views.ViewKind.Editor,
+            left: .None, centre: .DesignSystem, view: .Hidden, right: .None, right_aside: false,
+            tabs: [], boards: false, shortcut: .None, tip: .None, released: true
+        }
+        .Data => ModeSpec {
+            top_bar: .Git, where: [.Collection], label: "Data", icon: .Data, lands: views.ViewKind.Editor,
+            left: .Tables, centre: .Data, view: .Hidden, right: .None, right_aside: false,
+            tabs: [], boards: false, shortcut: .None, tip: .None, released: true
+        }
+        .Cms => ModeSpec {
+            top_bar: .Full, where: [.Collection, .Entry], label: "CMS", icon: .Cms, lands: views.ViewKind.Editor,
+            left: .Collections, centre: .Cms, view: .Preview, right: .Preview, right_aside: false,
+            tabs: [], boards: false, shortcut: .None, tip: .None, released: false
+        }
+        .Changes => ModeSpec {
+            top_bar: .Full, where: [.Page], label: "Changes", icon: .Changes, lands: views.ViewKind.Editor,
+            left: .Changes, centre: .Page, view: .Main, right: .Style, right_aside: true,
+            tabs: [tabs.Tab.Properties], boards: false, shortcut: .None, tip: .None, released: false
+        }
+        .Designs => ModeSpec {
+            top_bar: .Git, where: [], label: "Designs", icon: .Designs, lands: views.ViewKind.Editor,
+            left: .None, centre: .Designs, view: .Hidden, right: .None, right_aside: false,
+            tabs: [], boards: false, shortcut: .None, tip: .None, released: false
+        }
+    }
+}
+
+pub fn switch_key(mode: SwitchMode) -> str {
+    match mode {
+        .Design => "design"
+        .Flows => "flows"
+        .Boards => "boards"
+        .DesignSystem => "design-system"
+        .Data => "data"
+        .Cms => "cms"
+        .Changes => "changes"
+        .Designs => "designs"
+    }
+}
+
+pub fn switch_modes() -> Vec<SwitchMode> {
+    [.Design, .Flows, .Boards, .DesignSystem, .Data, .Cms, .Changes, .Designs]
+}
+
+pub fn tip_of(mode: SwitchMode) -> str {
+    let spec = mode_spec(mode)
+    match spec.tip {
+        .Some(text) => text
+        .None => spec.label
+    }
+}
+
+pub fn switch_label(mode: SwitchMode) -> str {
+    mode_spec(mode).label
+}
+
+pub fn switch_shown() -> Vec<SwitchMode> {
+    let out: Vec<SwitchMode> = []
+    for mode in switch_modes() {
+        if mode_spec(mode).released {
+            out.push(mode)
+        }
+    }
+    out
+}
+
+pub fn switch_of(mode: EditorMode) -> SwitchMode {
+    match mode {
+        .Design => .Design
+        .DesignSystem => .DesignSystem
+        .Flows => .Flows
+        .Boards => .Boards
+        .Data => .Data
+        .Cms => .Cms
+        .Changes => .Changes
+        .Designs => .Designs
+    }
+}
+
+pub fn editor_of(mode: SwitchMode) -> EditorMode {
+    match mode {
+        .Design => .Design
+        .DesignSystem => .DesignSystem
+        .Flows => .Flows
+        .Boards => .Boards
+        .Data => .Data
+        .Cms => .Cms
+        .Changes => .Changes
+        .Designs => .Designs
+    }
+}
+
+pub fn shows_board(mode: EditorMode) -> bool {
+    mode_spec(switch_of(mode)).boards
+}
+
+pub fn board_up_at(mode: EditorMode, open: Option<str>) -> bool {
+    open.is_some() && shows_board(mode)
+}
+
+pub fn landing_of_pick(next: SwitchMode, paged: Option<str>, current: str) -> Option<str> {
+    if next == .Design {
+        return match paged {
+            .Some(page) => .Some(page.clone())
+            .None => .Some(current.clone())
+        }
+    }
+    .None
+}
+
+pub fn mode_after_view(view: views.ViewKind, mode: EditorMode, paged: bool = false) -> EditorMode {
+    match view {
+        .Editor => if mode == .Flows { .Design } else { mode }
+        .PagesCanvas => if paged {
+            .Design
+        } else if mode == .Boards {
+            .Boards
+        } else {
+            .Flows
+        }
+        .ComponentsCanvas => .Design
+        .Focus => .Design
+    }
+}
+
+pub fn tabs_of_switch(mode: EditorMode) -> Vec<tabs.Tab> {
+    mode_spec(switch_of(mode)).tabs
+}
+
+@derive(Copy, Eq)
+pub enum Door { Editor, Flows, Boards, Board, Flow, DesignSystem, Data }
+
+pub struct Here {
+    pub place: EditorMode
+    pub board: Option<str>
+}
+
+pub fn place_after(entry: Door, _here: Here) -> EditorMode {
+    match entry {
+        .Editor => .Design
+        .Flows => .Flows
+        .Boards => .Boards
+        .Board => .Boards
+        .Flow => .Flows
+        .DesignSystem => .DesignSystem
+        .Data => .Data
+    }
+}
+
+pub fn saved_place(saved: EditorMode, board: Option<str>) -> EditorMode {
+    if saved == .Flows && board.is_some() {
+        return .Boards
+    }
+    saved
+}
+
+pub fn frameless_in_chat(mode: SwitchMode) -> bool {
+    match mode {
+        .Changes | .Data | .Designs => true
+        _ => false
+    }
+}
+
+test "opens on the page editor" {
+    assert DEFAULT_EDITOR_MODE == EditorMode.Design
+}
+
+test "restores a saved mode" {
+    for mode in editor_modes() {
+        assert editor_mode_of(.Some(editor_key(mode))) == mode
+    }
+}
+
+test "opens a content mode saved before CMS in CMS" {
+    assert editor_mode_of(.Some("content")) == EditorMode.Cms
+}
+
+test "falls back to the page editor for unknown values" {
+    assert editor_mode_of(.None) == EditorMode.Design
+    assert editor_mode_of(.Some("")) == EditorMode.Design
+    assert editor_mode_of(.Some("navigate")) == EditorMode.Design
+    assert editor_mode_of(.Some("Content")) == EditorMode.Design
+}
+
+test "has one row per mode" {
+    assert switch_modes().len() == 8
+    for mode in switch_modes() {
+        assert !mode_spec(mode).label.is_empty()
+    }
+}
+
+test "shows the modes in the order of the rail" {
+    let labels: Vec<str> = []
+    for mode in switch_shown() {
+        labels.push(switch_label(mode))
+    }
+    assert labels == ["Editor", "Flows", "Boards", "Design system", "Data"]
+}
+
+test "gives every mode its own icon" {
+    let icons: Vec<RailIcon> = []
+    let modes = switch_modes()
+    for mode in modes {
+        icons.push(mode_spec(mode).icon)
+    }
+    assert icons.len() == 8
+    for i in 0..icons.len() {
+        for j in 0..icons.len() {
+            if i != j {
+                assert icons[i] != icons[j]
+            }
+        }
+    }
+}
+
+test "says which panels each mode shows" {
+    assert (mode_spec(.Design).left, mode_spec(.Design).right) == (LeftPanel.Editor, RightPanel.Style)
+    assert (mode_spec(.Flows).left, mode_spec(.Flows).right) == (LeftPanel.Flows, RightPanel.Style)
+    assert (mode_spec(.Boards).left, mode_spec(.Boards).right) == (LeftPanel.Boards, RightPanel.Style)
+    assert (mode_spec(.Cms).left, mode_spec(.Cms).right) == (LeftPanel.Collections, RightPanel.Preview)
+    assert (mode_spec(.DesignSystem).left, mode_spec(.DesignSystem).right) == (LeftPanel.None, RightPanel.None)
+    assert (mode_spec(.Data).left, mode_spec(.Data).right) == (LeftPanel.Tables, RightPanel.None)
+    assert (mode_spec(.Changes).left, mode_spec(.Changes).right) == (LeftPanel.Changes, RightPanel.Style)
+}
+
+test "shows each editor mode on the rail under its own name" {
+    for mode in editor_modes() {
+        assert switch_key(switch_of(mode)) == editor_key(mode)
+    }
+}
+
+test "maps every switch back to its editor mode" {
+    for mode in switch_modes() {
+        assert editor_key(editor_of(mode)) == switch_key(mode)
+    }
+}
+
+test "turns Flows on when the canvas is shown from any place but Boards" {
+    let others: Vec<EditorMode> = [.Design, .Flows, .DesignSystem, .Data, .Cms, .Changes, .Designs]
+    for mode in others {
+        assert mode_after_view(.PagesCanvas, mode) == .Flows
+    }
+}
+
+test "keeps Boards while the canvas is shown" {
+    assert mode_after_view(.PagesCanvas, .Boards) == .Boards
+}
+
+test "turns Design on when the canvas is focused on one page" {
+    for mode in editor_modes() {
+        assert mode_after_view(.PagesCanvas, mode, true) == .Design
+    }
+}
+
+test "lands the Design mode on the canvas" {
+    assert mode_spec(.Design).lands == views.ViewKind.PagesCanvas
+}
+
+test "puts the components canvas and the focus view under Design" {
+    for view in [views.ViewKind.ComponentsCanvas, views.ViewKind.Focus] {
+        for mode in editor_modes() {
+            assert mode_after_view(view, mode) == .Design
+        }
+    }
+}
+
+test "keeps the mode the user picked while the editor page is shown" {
+    assert mode_after_view(.Editor, .Cms) == .Cms
+}
+
+test "leaves Flows for Design when the editor page comes back" {
+    assert mode_after_view(.Editor, .Flows) == .Design
+}
+
+test "says the centre, the web view role and the right aside of every mode" {
+    assert (mode_spec(.Design).centre, mode_spec(.Design).view, mode_spec(.Design).right_aside) == (Centre.Page, ViewRole.Main, true)
+    assert (mode_spec(.Flows).centre, mode_spec(.Flows).view, mode_spec(.Flows).right_aside) == (Centre.Page, ViewRole.Main, true)
+    assert (mode_spec(.Cms).centre, mode_spec(.Cms).view, mode_spec(.Cms).right_aside) == (Centre.Cms, ViewRole.Preview, false)
+    assert (mode_spec(.DesignSystem).centre, mode_spec(.DesignSystem).view, mode_spec(.DesignSystem).right_aside) == (Centre.DesignSystem, ViewRole.Hidden, false)
+    assert (mode_spec(.Data).centre, mode_spec(.Data).view, mode_spec(.Data).right_aside) == (Centre.Data, ViewRole.Hidden, false)
+}
+
+test "keeps only Style in the right bar of Design and Changes" {
+    assert tabs_of_switch(.Design) == [tabs.Tab.Properties]
+    assert tabs_of_switch(.Changes) == [tabs.Tab.Properties]
+}
+
+test "shows no tab in Cms and Data" {
+    assert tabs_of_switch(.Cms).len() == 0
+    assert tabs_of_switch(.Data).len() == 0
+}
+
+test "is full on every mode and git-only on the design system, data and designs pages" {
+    let slim: Vec<SwitchMode> = []
+    for mode in switch_modes() {
+        if mode_spec(mode).top_bar == .Git {
+            slim.push(mode)
+        }
+        assert mode_spec(mode).top_bar == .Full || mode_spec(mode).top_bar == .Git
+    }
+    assert slim == [SwitchMode.DesignSystem, SwitchMode.Data, SwitchMode.Designs]
+}
+
+test "keeps Design on the page the preview shows when no route is listed" {
+    assert landing_of_pick(.Design, .None, "/") == .Some("/")
+}
+
+test "focuses the page of Design when its route is already known" {
+    assert landing_of_pick(.Design, .Some("/about"), "/") == .Some("/about")
+}
+
+test "says in each tooltip where it leads" {
+    assert tip_of(.Flows) == "Flows"
+    assert tip_of(.Boards) == "Boards"
+    assert tip_of(.Data) == "Data"
+}
+
+test "shows the Flows map with no page focused" {
+    assert landing_of_pick(.Flows, .Some("/about"), "/").is_none()
+    assert landing_of_pick(.Data, .None, "/").is_none()
+}
+
+test "shows a board only in Boards" {
+    for mode in editor_modes() {
+        assert shows_board(mode) == (mode == .Boards)
+    }
+}
+
+test "shows no board when none is open" {
+    for mode in editor_modes() {
+        assert !board_up_at(mode, .None)
+    }
+}
+
+test "opens Flows, not the editor, when Flows is picked with a page focused" {
+    let others: Vec<EditorMode> = [.Design, .Flows, .DesignSystem, .Data, .Cms, .Changes, .Designs]
+    for from in others {
+        for page in [Option<str>.None, Option<str>.Some("/pricing")] {
+            let focused = landing_of_pick(.Flows, page, "/")
+            let place = mode_after_view(mode_spec(.Flows).lands, from, focused.is_some())
+            assert place == .Flows
+            assert !board_up_at(place, .None)
+        }
+    }
+}
+
+test "from any mode to any other a board open stays up only in Boards" {
+    for _from in editor_modes() {
+        for to in editor_modes() {
+            assert board_up_at(to, .Some("box")) == (to == .Boards)
+        }
+    }
+}
+
+test "every entry leads where it says" {
+    for from in editor_modes() {
+        for open in [true, false] {
+            let here = Here { place: from, board: if open { .Some("box") } else { .None } }
+            assert place_after(.Editor, here) == .Design
+            assert place_after(.Flows, here) == .Flows
+            assert place_after(.Boards, here) == .Boards
+            assert place_after(.Board, here) == .Boards
+            assert place_after(.Flow, here) == .Flows
+            assert place_after(.DesignSystem, here) == .DesignSystem
+            assert place_after(.Data, here) == .Data
+        }
+    }
+}
+
+test "opens an old saved Flows place with a board on Boards" {
+    assert saved_place(.Flows, .Some("box")) == .Boards
+    assert saved_place(.Flows, .None) == .Flows
+    assert saved_place(.Design, .Some("box")) == .Design
+}

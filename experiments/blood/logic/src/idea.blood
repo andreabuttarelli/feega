@@ -1,0 +1,343 @@
+namespace idea
+
+@derive(Copy, Eq)
+pub enum Moment { Ask, Looks, Building }
+
+@derive(Copy, Eq)
+pub enum Wait { Working, Ready, Failed }
+
+@derive(Copy, Eq)
+pub enum Source { NewLook, Figma, Penpot }
+
+@derive(Copy, Eq)
+pub enum ImportProblem { SignedOut, NotConnected, Unreadable, Unsupported }
+
+pub struct State {
+    pub moment: Moment
+    pub request: str
+    pub source: Source
+    pub imported: bool
+    pub columns: Map<u64, Wait>
+    pub done: bool
+    pub failure: bool
+}
+
+const MAX_IDEA: u64 = 48
+const CONNECT: str = "connect Figma"
+
+priv fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 11 || b == 12
+}
+
+priv fn skip_spaces(s: str, at: u64) -> u64 {
+    let i = at
+    while i < s.len() && is_space(s.byte(i)) {
+        i += 1
+    }
+    i
+}
+
+priv fn matches_at(s: str, at: u64, needle: str) -> bool {
+    if at + needle.len() > s.len() {
+        return false
+    }
+    for i in 0..needle.len() {
+        if s.byte(at + i) != needle.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn word_at(s: str, at: u64, word: str) -> Option<u64> {
+    if matches_at(s, at, word) {
+        .Some(at + word.len())
+    } else {
+        .None
+    }
+}
+
+priv fn match_keyword(lower: str, keywords: [str]) -> Option<u64> {
+    for word in keywords {
+        if lower.starts_with(word) {
+            return .Some(word.len())
+        }
+    }
+    .None
+}
+
+priv fn lead_in_end(lower: str) -> Option<u64> {
+    if match_keyword(lower, ["voglio", "vorrei", "vorremmo", "facciamo", "fammi", "creami", "crea", "costruisci", "costruiamo"]) is .Some(start) {
+        let pos = start
+        loop {
+            let sp = skip_spaces(lower, pos)
+            if sp > pos {
+                let action: Option<u64> = match match_keyword(lower[sp..].clone(), ["fare", "creare", "costruire", "farmi"]) {
+                    .Some(len) => .Some(sp + len)
+                    .None => .None
+                }
+                match action {
+                    .Some(end) => {
+                        pos = end
+                        continue
+                    }
+                    .None => break
+                }
+            }
+            break
+        }
+        return .Some(skip_spaces(lower, pos))
+    }
+    let after_prefix: Option<u64> = .None
+    for prefix in ["i want to", "i'd like to", "let's", "please"] {
+        if lower.starts_with(prefix) {
+            after_prefix = .Some(prefix.len())
+            break
+        }
+    }
+    let before_verb = match after_prefix {
+        .Some(at) => skip_spaces(lower, at)
+        .None => skip_spaces(lower, 0)
+    }
+    if match_keyword(lower[before_verb..].clone(), ["build", "make", "create"]) is .Some(verb_len) {
+        let after_verb = before_verb + verb_len
+        let sp = skip_spaces(lower, after_verb)
+        let after_me = if sp > after_verb && matches_at(lower, sp, "me") {
+            sp + 2
+        } else {
+            after_verb
+        }
+        return .Some(skip_spaces(lower, after_me))
+    }
+    if matches_at(lower, 0, "new") {
+        let after_new = skip_spaces(lower, 3)
+        if after_new > 3 && matches_at(lower, after_new, "product") {
+            let end = after_new + 7
+            let with_colon = if end < lower.len() && lower.byte(end) == ':' { end + 1 } else { end }
+            return .Some(skip_spaces(lower, with_colon))
+        }
+        if after_new > 3 && matches_at(lower, after_new, "app") {
+            let end = after_new + 3
+            let with_colon = if end < lower.len() && lower.byte(end) == ':' { end + 1 } else { end }
+            return .Some(skip_spaces(lower, with_colon))
+        }
+    }
+    if matches_at(lower, 0, "nuovo") {
+        let after_nuovo = skip_spaces(lower, 5)
+        if after_nuovo > 5 && matches_at(lower, after_nuovo, "prodotto") {
+            let end = after_nuovo + 8
+            let with_colon = if end < lower.len() && lower.byte(end) == ':' { end + 1 } else { end }
+            return .Some(skip_spaces(lower, with_colon))
+        }
+    }
+    .None
+}
+
+priv fn utf16_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFF { n += 2 } else { n += 1 }
+    }
+    n
+}
+
+priv fn slice_prefix(s: str, max: u64) -> str {
+    if utf16_len(s) <= max {
+        return s.clone()
+    }
+    let out = ""
+    let used: u64 = 0
+    for c in s.chars() {
+        let w: u64 = if c > 0xFFFF { 2 } else { 1 }
+        if used + w > max {
+            break
+        }
+        out.push(std.text.from_scalar(c))
+        used += w
+    }
+    out
+}
+
+pub fn idea_of(request: str) -> str {
+    let trimmed = std.text.trim(request.clone())
+    let lower = std.text.lower(trimmed.clone())
+    let after_lead = match lead_in_end(lower) {
+        .Some(end) => trimmed[end..].clone()
+        .None => trimmed.clone()
+    }
+    let start: u64 = 0
+    while start < after_lead.len() && (after_lead.byte(start) == ':' || is_space(after_lead.byte(start))) {
+        start += 1
+    }
+    let end = after_lead.len()
+    while end > start && (after_lead.byte(end - 1) == '.' || after_lead.byte(end - 1) == '!' || after_lead.byte(end - 1) == '?') {
+        end -= 1
+    }
+    let cleaned = after_lead[start..end].clone()
+    let idea = if cleaned.len() > 0 { cleaned } else { trimmed.clone() }
+    if utf16_len(idea.clone()) > MAX_IDEA {
+        let cut = slice_prefix(idea, MAX_IDEA)
+        "${std.text.trim_end(cut)}..."
+    } else {
+        idea
+    }
+}
+
+priv fn source_name(source: Source) -> str {
+    match source {
+        .NewLook => ""
+        .Figma => "Figma"
+        .Penpot => "Penpot"
+    }
+}
+
+priv fn ready_slot(state: State, slot: u64) -> bool {
+    match state.columns.lookup(slot) {
+        .Some(.Ready) => true
+        _ => false
+    }
+}
+
+priv fn all_ready(state: State) -> bool {
+    for slot in 0..3 {
+        if !ready_slot(state, slot) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn slot_settled(state: State, slot: u64) -> bool {
+    match state.columns.lookup(slot) {
+        .Some(.Ready) => true
+        .Some(.Failed) => true
+        _ => false
+    }
+}
+
+priv fn settled(state: State) -> bool {
+    for slot in 0..3 {
+        if !slot_settled(state, slot) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn any_ready(state: State) -> bool {
+    for slot in 0..3 {
+        if ready_slot(state, slot) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn ask_line(state: State) -> str {
+    if state.source == .NewLook {
+        "what are we making?"
+    } else {
+        "send me the ${source_name(state.source)} link."
+    }
+}
+
+priv fn looks_line(state: State) -> str {
+    if state.source != .NewLook {
+        let name = source_name(state.source)
+        if state.imported {
+            return "here is the design system from ${name}. use it if it looks right."
+        }
+        return "reading your ${name} file."
+    }
+    let idea = idea_of(state.request.clone())
+    if all_ready(state) {
+        return "three looks for ${idea}. pick the one you like."
+    }
+    if settled(state) && any_ready(state) {
+        return "some looks for ${idea} did not come out. use one of the others."
+    }
+    "drawing three looks for ${idea}."
+}
+
+priv fn build_line(state: State) -> str {
+    if state.failure {
+        return "it did not build. you can try again or go back to the looks."
+    }
+    if state.done {
+        return "it is ready. opening it."
+    }
+    "building ${idea_of(state.request.clone())}."
+}
+
+pub fn say_of(state: State) -> str {
+    if state.moment == .Ask {
+        ask_line(state)
+    } else if state.moment == .Looks {
+        looks_line(state)
+    } else {
+        build_line(state)
+    }
+}
+
+@derive(Eq)
+pub struct ProblemSay {
+    pub text: str
+    pub button: Option<str>
+}
+
+pub fn problem_say(problem: ImportProblem) -> ProblemSay {
+    match problem {
+        .SignedOut => ProblemSay { text: "Figma is read through your Feega account, and you are not signed in.", button: .Some(CONNECT) }
+        .NotConnected => ProblemSay { text: "Figma is not connected to your team yet.", button: .Some(CONNECT) }
+        .Unreadable => ProblemSay { text: "I could not read that file. check the link and send it again.", button: .None }
+        .Unsupported => ProblemSay { text: "I cannot read Penpot files from here yet. tell me the idea instead, or bring the file in once the project is open.", button: .None }
+    }
+}
+
+priv fn asking() -> State {
+    State { moment: .Ask, request: "", source: .NewLook, imported: false, columns: Map.new(), done: false, failure: false }
+}
+
+test "voglio fare un'app per i tavoli" {
+    assert idea_of("voglio fare un'app per i tavoli") == "un'app per i tavoli"
+}
+
+test "I want to build a landing for my bakery" {
+    assert idea_of("I want to build a landing for my bakery") == "a landing for my bakery"
+}
+
+test "new product: a habit tracker" {
+    assert idea_of("new product: a habit tracker") == "a habit tracker"
+}
+
+test "make a dashboard for my sales." {
+    assert idea_of("make a dashboard for my sales.") == "a dashboard for my sales"
+}
+
+test "a recipe book" {
+    assert idea_of("a recipe book") == "a recipe book"
+}
+
+test "asks what we are making" {
+    assert say_of(asking()) == "what are we making?"
+}
+
+test "asks for the link of the chosen tool and never for pasting" {
+    let figma = State { moment: .Ask, request: "", source: .Figma, imported: false, columns: Map.new(), done: false, failure: false }
+    let penpot = State { moment: .Ask, request: "", source: .Penpot, imported: false, columns: Map.new(), done: false, failure: false }
+    assert say_of(figma) == "send me the Figma link."
+    assert say_of(penpot) == "send me the Penpot link."
+}
+
+test "offers to connect Figma when the person is signed out or not connected" {
+    assert problem_say(.SignedOut).button == .Some("connect Figma")
+    assert problem_say(.NotConnected).button == .Some("connect Figma")
+}
+
+test "says so plainly, with no button, when the file cannot be read" {
+    assert problem_say(.Unreadable) == ProblemSay { text: "I could not read that file. check the link and send it again.", button: .None }
+}
+
+test "does not pretend to read Penpot" {
+    assert problem_say(.Unsupported).button.is_none()
+}

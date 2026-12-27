@@ -1,0 +1,528 @@
+namespace structure_menu
+
+@derive(Copy, Eq)
+pub enum AddKind { Text, Heading, Button, Link, Image, Container }
+
+pub fn add_kind_key(kind: AddKind) -> str {
+    match kind {
+        .Text => "text"
+        .Heading => "heading"
+        .Button => "button"
+        .Link => "link"
+        .Image => "image"
+        .Container => "container"
+    }
+}
+
+priv fn add_kind_of(key: str) -> Option<AddKind> {
+    match key {
+        "text" => .Some(.Text)
+        "heading" => .Some(.Heading)
+        "button" => .Some(.Button)
+        "link" => .Some(.Link)
+        "image" => .Some(.Image)
+        "container" => .Some(.Container)
+        _ => .None
+    }
+}
+
+@derive(Copy, Eq)
+pub enum AddPlace { Auto, Child, Before, After }
+
+@derive(Copy, Eq)
+pub enum StructureOp { Delete, Duplicate, MoveInto, MoveUsage, MoveLoopItem, AddItem, Add, Wrap, Unwrap }
+
+pub fn structure_op_key(op: StructureOp) -> str {
+    match op {
+        .Delete => "delete"
+        .Duplicate => "duplicate"
+        .MoveInto => "move-into"
+        .MoveUsage => "move-usage"
+        .MoveLoopItem => "move-loop-item"
+        .AddItem => "add-item"
+        .Add => "add"
+        .Wrap => "wrap"
+        .Unwrap => "unwrap"
+    }
+}
+
+priv fn structure_op_of(key: str) -> Option<StructureOp> {
+    match key {
+        "delete" => .Some(.Delete)
+        "duplicate" => .Some(.Duplicate)
+        "move-into" => .Some(.MoveInto)
+        "move-usage" => .Some(.MoveUsage)
+        "move-loop-item" => .Some(.MoveLoopItem)
+        "add-item" => .Some(.AddItem)
+        "add" => .Some(.Add)
+        "wrap" => .Some(.Wrap)
+        "unwrap" => .Some(.Unwrap)
+        _ => .None
+    }
+}
+
+@derive(Copy, Eq)
+pub enum WrapTag { Div, Section, Article, Nav, Header, Footer, Link, Button }
+
+pub fn wrap_tag_key(tag: WrapTag) -> str {
+    match tag {
+        .Div => "div"
+        .Section => "section"
+        .Article => "article"
+        .Nav => "nav"
+        .Header => "header"
+        .Footer => "footer"
+        .Link => "a"
+        .Button => "button"
+    }
+}
+
+priv fn wrap_tag_of(key: str) -> Option<WrapTag> {
+    match key {
+        "div" => .Some(.Div)
+        "section" => .Some(.Section)
+        "article" => .Some(.Article)
+        "nav" => .Some(.Nav)
+        "header" => .Some(.Header)
+        "footer" => .Some(.Footer)
+        "a" => .Some(.Link)
+        "button" => .Some(.Button)
+        _ => .None
+    }
+}
+
+pub struct DetachState {
+    pub show: bool = false
+    pub reason: Option<str> = .None
+}
+
+pub struct AgentSeed {
+    pub seed: str
+    pub provider: str
+}
+
+pub struct MenuItem {
+    pub id: str
+    pub label: str
+    pub heading: bool = false
+    pub shortcut: Option<str> = .None
+    pub items: Vec<MenuItem> = []
+    pub single: bool = false
+    pub disabled: Option<str> = .None
+    pub detach: bool = false
+    pub component: bool = false
+    pub agent: Option<AgentSeed> = .None
+}
+
+pub const COPY_FOR_AGENT: str = "copy-for-agent"
+pub const DETACH_ID: str = "detach"
+pub const FOCUS_ID: str = "focus"
+pub const COMPARE_COMPONENT_ID: str = "compare-component"
+pub const ADD_TO_CONTENT: str = "add-to-content"
+pub const SHOW_IN_FLOWS: str = "show-in-flows"
+pub const ADD_CHILD_PREFIX: str = "add-child:"
+pub const WRAP_PREFIX: str = "wrap:"
+pub const ASK_AGENT_ID: str = "ask-agent"
+pub const ASK_PREFIX: str = "ask-agent:"
+
+@derive(Copy, Eq)
+pub enum Command { Copy, Structure, Add, Wrap, Detach, Focus, CompareComponent, Content, Flows, Ask }
+
+@derive(Eq)
+pub enum Picked {
+    Copy
+    Structure { op: StructureOp }
+    Add { kind: AddKind, place: AddPlace }
+    Wrap { tag: WrapTag }
+    Detach
+    Focus
+    CompareComponent
+    Content
+    Flows
+    Ask { slug: str }
+}
+
+priv fn entry(id: str, label: str) -> MenuItem {
+    MenuItem { id: id.clone(), label: label.clone() }
+}
+
+pub fn add_items() -> Vec<MenuItem> {
+    [entry("text", "Text"), entry("heading", "Heading"), entry("button", "Button"), entry("link", "Link"), entry("image", "Image"), entry("container", "Container")]
+}
+
+pub fn wrap_items() -> Vec<MenuItem> {
+    let out: Vec<MenuItem> = []
+    out.push(MenuItem { id: "div", label: "Div", shortcut: .Some("⌘G") })
+    out.push(entry("section", "Section"))
+    out.push(entry("article", "Article"))
+    out.push(entry("nav", "Nav"))
+    out.push(entry("header", "Header"))
+    out.push(entry("footer", "Footer"))
+    out.push(entry("a", "Link"))
+    out.push(entry("button", "Button"))
+    out
+}
+
+priv fn prefixed(prefix: str, items: Vec<MenuItem>) -> Vec<MenuItem> {
+    let out: Vec<MenuItem> = []
+    for item in items {
+        out.push(MenuItem {
+            id: "${prefix}${item.id}",
+            label: item.label.clone(),
+            heading: item.heading,
+            shortcut: item.shortcut.clone(),
+            items: item.items.clone(),
+            single: item.single,
+            disabled: item.disabled.clone(),
+            detach: item.detach,
+            component: item.component,
+            agent: item.agent.clone()
+        })
+    }
+    out
+}
+
+pub fn menu_items() -> Vec<MenuItem> {
+    let out: Vec<MenuItem> = []
+    out.push(entry(COPY_FOR_AGENT, "Copy for agent"))
+    out.push(MenuItem { id: SHOW_IN_FLOWS, label: "Show in flows", single: true })
+    out.push(MenuItem { id: "duplicate", label: "Duplicate", shortcut: .Some("⌘D") })
+    out.push(MenuItem { id: ADD_TO_CONTENT, label: "Add to CMS", single: true })
+    out.push(MenuItem { id: "add-child", label: "Add as child", items: prefixed(ADD_CHILD_PREFIX, add_items()), single: true })
+    out.push(MenuItem { id: "wrap-with", label: "Wrap with", items: prefixed(WRAP_PREFIX, wrap_items()) })
+    out.push(MenuItem { id: "unwrap", label: "Unwrap", shortcut: .Some("⇧⌘G") })
+    out.push(MenuItem { id: FOCUS_ID, label: "Focus component", shortcut: .Some("F"), single: true, component: true })
+    out.push(MenuItem { id: COMPARE_COMPONENT_ID, label: "Compare component", single: true, component: true })
+    out.push(MenuItem { id: DETACH_ID, label: "Detach instance", single: true, detach: true })
+    out.push(MenuItem { id: "delete", label: "Delete", shortcut: .Some("⌫") })
+    out
+}
+
+pub fn menu_for(selected: u64, detach: DetachState = DetachState {}) -> Vec<MenuItem> {
+    let out: Vec<MenuItem> = []
+    for item in menu_items() {
+        if item.single && selected != 1 {
+            continue
+        }
+        if item.detach && !detach.show {
+            continue
+        }
+        if item.component && !detach.show {
+            continue
+        }
+        if item.detach {
+            out.push(MenuItem {
+                id: item.id.clone(),
+                label: item.label.clone(),
+                heading: item.heading,
+                shortcut: item.shortcut.clone(),
+                items: item.items.clone(),
+                single: item.single,
+                disabled: detach.reason.clone(),
+                detach: item.detach,
+                component: item.component,
+                agent: item.agent.clone()
+            })
+        } else {
+            out.push(item.clone())
+        }
+    }
+    out
+}
+
+pub struct AskDef {
+    pub slug: str
+    pub name: str
+    pub provider: str
+}
+
+pub fn ask_item(defs: Vec<AskDef>) -> Vec<MenuItem> {
+    if defs.len() == 0 {
+        return []
+    }
+    let sub: Vec<MenuItem> = []
+    for def in defs {
+        sub.push(MenuItem {
+            id: "${ASK_PREFIX}${def.slug}",
+            label: def.name.clone(),
+            agent: .Some(AgentSeed { seed: def.slug.clone(), provider: def.provider.clone() })
+        })
+    }
+    [MenuItem { id: ASK_AGENT_ID, label: "Ask agent", items: sub }]
+}
+
+pub fn add_loop_item() -> MenuItem {
+    MenuItem { id: "add-item", label: "Add item" }
+}
+
+priv fn starts_with(s: str, prefix: str) -> bool {
+    s.starts_with(prefix)
+}
+
+pub fn picked_of(id: str) -> Picked {
+    if id == DETACH_ID {
+        return .Detach
+    }
+    if id == FOCUS_ID {
+        return .Focus
+    }
+    if id == COMPARE_COMPONENT_ID {
+        return .CompareComponent
+    }
+    if id == ADD_TO_CONTENT {
+        return .Content
+    }
+    if id == SHOW_IN_FLOWS {
+        return .Flows
+    }
+    if id == COPY_FOR_AGENT {
+        return .Copy
+    }
+    if starts_with(id, ASK_PREFIX) {
+        return .Ask { slug: id[ASK_PREFIX.len()..].clone() }
+    }
+    if starts_with(id, ADD_CHILD_PREFIX) {
+        let kind = add_kind_of(id[ADD_CHILD_PREFIX.len()..].clone()) ?? .Text
+        return .Add { kind, place: .Child }
+    }
+    if starts_with(id, WRAP_PREFIX) {
+        let tag = wrap_tag_of(id[WRAP_PREFIX.len()..].clone()) ?? .Div
+        return .Wrap { tag }
+    }
+    let op = structure_op_of(id.clone()) ?? .Delete
+    .Structure { op }
+}
+
+@derive(Copy, Eq)
+pub struct Point {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Copy, Eq)
+pub struct Size {
+    pub width: f64
+    pub height: f64
+}
+
+@derive(Copy, Eq)
+pub struct MenuRow {
+    pub left: f64
+    pub right: f64
+    pub top: f64
+}
+
+priv const EDGE_GAP: f64 = 8.0
+
+pub fn fit_menu(at: Point, menu: Size, view: Size) -> Point {
+    Point {
+        x: std.num.max(0.0, std.num.min(at.x, view.width - menu.width - EDGE_GAP)),
+        y: std.num.max(0.0, std.num.min(at.y, view.height - menu.height - EDGE_GAP))
+    }
+}
+
+pub fn submenu_spot(row: MenuRow, menu: Size, view: Size) -> Point {
+    let flips = row.right + menu.width + EDGE_GAP > view.width
+    let x = if flips { row.left - menu.width } else { row.right }
+    fit_menu(Point { x, y: row.top }, menu, view)
+}
+
+priv fn view() -> Size {
+    Size { width: 1000.0, height: 900.0 }
+}
+
+priv fn ids(items: [MenuItem]) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in items {
+        out.push(item.id.clone())
+    }
+    out
+}
+
+priv fn leaves(items: [MenuItem]) -> Vec<MenuItem> {
+    let out: Vec<MenuItem> = []
+    for item in items {
+        if item.items.len() > 0 {
+            for child in item.items {
+                out.push(child.clone())
+            }
+        } else {
+            out.push(item.clone())
+        }
+    }
+    out
+}
+
+priv fn find_label(items: [MenuItem], label: str) -> Option<MenuItem> {
+    for item in items {
+        if item.label == label {
+            return .Some(item.clone())
+        }
+    }
+    .None
+}
+
+test "keeps a menu that fits where it was opened" {
+    assert fit_menu(Point { x: 100.0, y: 100.0 }, Size { width: 160.0, height: 120.0 }, view()) == Point { x: 100.0, y: 100.0 }
+}
+
+test "lifts a menu that would leave the bottom of the view" {
+    assert fit_menu(Point { x: 100.0, y: 877.0 }, Size { width: 160.0, height: 120.0 }, view()) == Point { x: 100.0, y: 772.0 }
+}
+
+test "pulls a menu back from the right edge" {
+    assert fit_menu(Point { x: 980.0, y: 10.0 }, Size { width: 160.0, height: 120.0 }, view()) == Point { x: 832.0, y: 10.0 }
+}
+
+test "opens to the right of the row" {
+    assert submenu_spot(MenuRow { left: 100.0, right: 260.0, top: 50.0 }, Size { width: 160.0, height: 200.0 }, view()) == Point { x: 260.0, y: 50.0 }
+}
+
+test "opens to the left when the right side is out of view" {
+    assert submenu_spot(MenuRow { left: 700.0, right: 860.0, top: 50.0 }, Size { width: 160.0, height: 200.0 }, view()) == Point { x: 540.0, y: 50.0 }
+}
+
+test "is lifted when it would leave the bottom" {
+    assert submenu_spot(MenuRow { left: 100.0, right: 260.0, top: 800.0 }, Size { width: 160.0, height: 200.0 }, view()) == Point { x: 260.0, y: 692.0 }
+}
+
+test "offers Add as child with every element kind the Add button offers" {
+    let add = find_label(menu_items(), "Add as child")
+    let found: Vec<Picked> = []
+    if add is .Some(menu) {
+        for item in menu.items {
+            found.push(picked_of(item.id.clone()))
+        }
+    }
+    let expected: Vec<Picked> = []
+    for kind in [AddKind.Text, AddKind.Heading, AddKind.Button, AddKind.Link, AddKind.Image, AddKind.Container] {
+        expected.push(Picked.Add { kind, place: AddPlace.Child })
+    }
+    assert found == expected
+}
+
+test "offers Wrap with every wrapper tag live-edit supports" {
+    let wrap = find_label(menu_items(), "Wrap with")
+    let labels: Vec<str> = []
+    let tags: Vec<WrapTag> = []
+    if wrap is .Some(menu) {
+        for item in menu.items {
+            labels.push(item.label.clone())
+            match picked_of(item.id.clone()) {
+                .Wrap { tag } => tags.push(tag)
+                _ => {}
+            }
+        }
+    }
+    let expected_labels: Vec<str> = []
+    for item in wrap_items() {
+        expected_labels.push(item.label.clone())
+    }
+    assert labels == expected_labels
+    for tag in [WrapTag.Div, WrapTag.Section, WrapTag.Article, WrapTag.Nav, WrapTag.Header, WrapTag.Footer, WrapTag.Link, WrapTag.Button] {
+        assert tags.contains(tag)
+    }
+    assert tags.len() == 8
+}
+
+test "keeps duplicate, unwrap, delete and copy in the same menu" {
+    let all = ids(menu_items())
+    assert all.contains(COPY_FOR_AGENT)
+    assert all.contains(structure_op_key(.Duplicate))
+    assert all.contains(structure_op_key(.Unwrap))
+    assert all.contains(structure_op_key(.Delete))
+}
+
+test "has no two entries with the same id" {
+    let items = leaves(menu_items())
+    let all = ids(items)
+    assert all.len() > 0
+    for i in 0..all.len() {
+        for j in 0..all.len() {
+            if i != j {
+                assert all[i] != all[j]
+            }
+        }
+    }
+}
+
+test "turns an id into a command" {
+    assert picked_of(structure_op_key(.Delete)) == Picked.Structure { op: .Delete }
+    assert picked_of(COPY_FOR_AGENT) == Picked.Copy
+    assert picked_of("wrap:section") == Picked.Wrap { tag: .Section }
+}
+
+test "keeps the whole menu for one element" {
+    let expected: Vec<str> = []
+    for item in menu_items() {
+        if !item.detach && !item.component {
+            expected.push(item.id.clone())
+        }
+    }
+    assert ids(menu_for(1)) == expected
+}
+
+test "drops what only makes sense for one element when several are selected" {
+    let all = ids(menu_for(3))
+    assert !all.contains("add-child")
+    assert all.contains(COPY_FOR_AGENT)
+    assert all.contains(structure_op_key(.Duplicate))
+    assert all.contains("wrap-with")
+    assert all.contains(structure_op_key(.Unwrap))
+    assert all.contains(structure_op_key(.Delete))
+}
+
+test "shows Focus component only for an element inside a component" {
+    assert !ids(menu_for(1)).contains(FOCUS_ID)
+    assert ids(menu_for(1, DetachState { show: true })).contains(FOCUS_ID)
+}
+
+test "Focus component is not offered for several elements" {
+    assert !ids(menu_for(2, DetachState { show: true })).contains(FOCUS_ID)
+}
+
+test "turns its id into the focus command" {
+    assert picked_of(FOCUS_ID) == Picked.Focus
+}
+
+test "is offered for one element" {
+    assert ids(menu_for(1)).contains(ADD_TO_CONTENT)
+    assert picked_of(ADD_TO_CONTENT) == Picked.Content
+}
+
+test "Add to CMS is not offered for several elements" {
+    assert !ids(menu_for(2)).contains(ADD_TO_CONTENT)
+}
+
+test "is offered for a single element, between the agent and the structure items" {
+    assert ids(menu_for(1)).contains(SHOW_IN_FLOWS)
+}
+
+test "is left out when several elements are selected" {
+    assert !ids(menu_for(3)).contains(SHOW_IN_FLOWS)
+}
+
+test "is its own command" {
+    assert picked_of(SHOW_IN_FLOWS) == Picked.Flows
+}
+
+test "lists the agents under one submenu, in the order given" {
+    let asks = ask_item([
+        AskDef { slug: "ui-polisher", name: "UI Polisher", provider: "claude" },
+        AskDef { slug: "copy-editor", name: "Copy Editor", provider: "gemini" }
+    ])
+    assert asks.len() == 1
+    let first = asks[0]
+    assert first.label == "Ask agent"
+    let labels: Vec<str> = []
+    for item in first.items {
+        labels.push(item.label.clone())
+    }
+    assert labels == ["UI Polisher", "Copy Editor"]
+    assert picked_of(first.items[1].id.clone()) == Picked.Ask { slug: "copy-editor" }
+}
+
+test "is absent without agents" {
+    let none: Vec<AskDef> = []
+    assert ask_item(none).len() == 0
+}

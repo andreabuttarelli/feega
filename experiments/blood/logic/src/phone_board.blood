@@ -1,0 +1,311 @@
+namespace phone_board
+
+@derive(Copy, Eq)
+pub enum ItemKind { Text, Image, Link, Doc, Frame, View, Component }
+
+@derive(Copy, Eq)
+pub enum Edit { Text, None }
+
+@derive(Copy, Eq)
+pub enum AddStep { Choose, Link, Page }
+
+pub struct SheetItem {
+    pub name: str
+    pub edit: Edit
+}
+
+pub fn item_sheet(kind: ItemKind) -> SheetItem {
+    match kind {
+        .Text => SheetItem { name: "note", edit: .Text }
+        .Image => SheetItem { name: "picture", edit: .None }
+        .Link => SheetItem { name: "link", edit: .None }
+        .Doc => SheetItem { name: "doc", edit: .Text }
+        .Frame => SheetItem { name: "frame", edit: .None }
+        .View => SheetItem { name: "page", edit: .None }
+        .Component => SheetItem { name: "component", edit: .None }
+    }
+}
+
+pub const READABLE_SHARE: f64 = 0.6
+
+priv const REAL_SIZE: f64 = 1.0
+
+pub fn phone_fit_insets() -> canvas_view.Insets {
+    canvas_view.Insets { top: 24.0, right: 24.0, bottom: 124.0, left: 24.0 }
+}
+
+pub fn phone_item_insets() -> canvas_view.Insets {
+    canvas_view.Insets { top: 24.0, right: 24.0, bottom: 330.0, left: 24.0 }
+}
+
+pub fn close_up(view: canvas_view.CanvasView, viewport: canvas_view.Viewport, box: canvas_view.Bounds, insets: canvas_view.Insets) -> canvas_view.CanvasView {
+    let room_w = viewport.w - insets.left - insets.right
+    let room_h = viewport.h - insets.top - insets.bottom
+    if room_w <= 0.0 || room_h <= 0.0 || box.width <= 0.0 || box.height <= 0.0 {
+        return view
+    }
+    let fits = std.num.min(room_w / box.width, room_h / box.height)
+    let wanted = std.num.max((READABLE_SHARE * viewport.w) / box.width, REAL_SIZE)
+    let scale = std.num.min(std.num.min(std.num.max(view.scale, wanted), fits), canvas_view.CANVAS_MAX_ZOOM)
+    if scale == view.scale && canvas_view.is_whole(view, viewport, box, insets) {
+        return view
+    }
+    canvas_view.CanvasView {
+        scale
+        x: insets.left + (room_w - box.width * scale) / 2.0 - box.x * scale
+        y: insets.top + (room_h - box.height * scale) / 2.0 - box.y * scale
+    }
+}
+
+priv fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 11 || b == 12
+}
+
+priv fn matches_ci(s: str, at: u64, needle: str) -> bool {
+    if at + needle.len() > s.len() {
+        return false
+    }
+    for i in 0..needle.len() {
+        let a = s.byte(at + i)
+        let b = needle.byte(i)
+        let la = if a >= 'A' && a <= 'Z' { a + 32 } else { a }
+        let lb = if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+        if la != lb {
+            return false
+        }
+    }
+    true
+}
+
+priv fn has_space(s: str) -> bool {
+    for i in 0..s.len() {
+        if is_space(s.byte(i)) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn valid_url(full: str) -> bool {
+    let after: u64 = if matches_ci(full, 0, "https://") {
+        8
+    } else if matches_ci(full, 0, "http://") {
+        7
+    } else {
+        return false
+    }
+    let n = full.len()
+    if after >= n {
+        return false
+    }
+    let end = after
+    while end < n && full.byte(end) != '/' && full.byte(end) != '?' && full.byte(end) != '#' {
+        end += 1
+    }
+    if end == after {
+        return false
+    }
+    let authority_start = after
+    for i in after..end {
+        if full.byte(i) == '@' {
+            authority_start = i + 1
+        }
+    }
+    if authority_start >= end {
+        return false
+    }
+    if full.byte(authority_start) == '[' {
+        let closing: Option<u64> = .None
+        for i in authority_start..end {
+            if full.byte(i) == ']' {
+                closing = .Some(i)
+                break
+            }
+        }
+        let closed = match closing {
+            .None => return false
+            .Some(at) => at
+        }
+        if closed + 1 < end {
+            if full.byte(closed + 1) != ':' {
+                return false
+            }
+            if closed + 2 >= end {
+                return false
+            }
+            for i in (closed + 2)..end {
+                if !std.text.is_ascii_digit(full.byte(i)) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+    let host_end = end
+    for i in authority_start..end {
+        if full.byte(i) == ':' {
+            host_end = i
+            if host_end + 1 >= end {
+                return false
+            }
+            for j in (host_end + 1)..end {
+                if !std.text.is_ascii_digit(full.byte(j)) {
+                    return false
+                }
+            }
+        }
+    }
+    if host_end == authority_start {
+        return false
+    }
+    for i in authority_start..host_end {
+        let b = full.byte(i)
+        if is_space(b) || b == '<' || b == '>' || b == '"' || b == '`' || b == '{' || b == '}' || b == '|' || b == '\\' || b == '^' {
+            return false
+        }
+    }
+    true
+}
+
+pub fn address_of(typed: str) -> Option<str> {
+    let text = std.text.trim(typed)
+    if text.is_empty() {
+        return .None
+    }
+    let full = if matches_ci(text, 0, "http://") || matches_ci(text, 0, "https://") {
+        text.clone()
+    } else {
+        "https://${text}"
+    }
+    if has_space(text.clone()) {
+        return .None
+    }
+    if valid_url(full.clone()) {
+        return .Some(full)
+    }
+    .None
+}
+
+pub struct BoardTitle {
+    pub id: str
+    pub title: str
+}
+
+pub fn board_title(list: [BoardTitle], open: Option<str>) -> str {
+    if open is .Some(id) {
+        for board in list {
+            if board.id == id {
+                return board.title.clone()
+            }
+        }
+    }
+    "boards"
+}
+
+priv fn kinds() -> Vec<ItemKind> {
+    [.Text, .Image, .Link, .Doc, .Frame, .View, .Component]
+}
+
+test "names every kind of item a board holds" {
+    for kind in kinds() {
+        assert !item_sheet(kind).name.is_empty()
+    }
+}
+
+test "lets a note and a doc be typed over, and nothing else" {
+    let typed: Vec<ItemKind> = []
+    for kind in kinds() {
+        if item_sheet(kind).edit == .Text {
+            typed.push(kind)
+        }
+    }
+    assert typed == [ItemKind.Text, ItemKind.Doc]
+}
+
+test "adds https to what was typed" {
+    assert address_of("feega.app") == .Some("https://feega.app")
+}
+
+test "keeps an address that has its scheme" {
+    assert address_of("http://localhost:3000") == .Some("http://localhost:3000")
+}
+
+test "gives nothing for an empty field" {
+    assert address_of("   ").is_none()
+}
+
+test "gives nothing for what is not an address" {
+    assert address_of("not an address").is_none()
+}
+
+test "shows the name of the open board" {
+    let list = [BoardTitle { id: "b1", title: "Launch post" }]
+    assert board_title(list, .Some("b1")) == "Launch post"
+}
+
+test "falls back to boards when none is open" {
+    let list: Vec<BoardTitle> = []
+    assert board_title(list, .None) == "boards"
+}
+
+test "opens a board with its content inside the screen, clear of the bars" {
+    let viewport = canvas_view.Viewport { w: 390.0, h: 740.0 }
+    let content = canvas_view.Bounds { x: -3000.0, y: -400.0, width: 6400.0, height: 900.0 }
+    let insets = phone_fit_insets()
+    let view = canvas_view.fit_view(content, viewport, .Some(insets))
+    let left = view.x + content.x * view.scale
+    let right = left + content.width * view.scale
+    let bottom = view.y + (content.y + content.height) * view.scale
+    assert left >= insets.left - 0.5
+    assert right <= viewport.w - insets.right + 0.5
+    assert bottom <= viewport.h - insets.bottom + 0.5
+}
+
+priv fn note() -> canvas_view.Bounds {
+    canvas_view.Bounds { x: 100.0, y: 100.0, width: 220.0, height: 120.0 }
+}
+
+priv fn far_out() -> canvas_view.CanvasView {
+    canvas_view.CanvasView { scale: 0.1, x: 0.0, y: 0.0 }
+}
+
+priv fn phone() -> canvas_view.Viewport {
+    canvas_view.Viewport { w: 390.0, h: 740.0 }
+}
+
+test "brings a tiny item to at least the share of the screen width" {
+    let view = close_up(far_out(), phone(), note(), phone_item_insets())
+    assert 220.0 * view.scale >= 390.0 * READABLE_SHARE - 0.5
+}
+
+test "centres the item in the room left above the card" {
+    let insets = phone_item_insets()
+    let view = close_up(far_out(), phone(), note(), insets)
+    let middle = view.y + (100.0 + 120.0 / 2.0) * view.scale
+    let expected = insets.top + (740.0 - insets.top - insets.bottom) / 2.0
+    assert (middle - expected).abs() < 0.5
+}
+
+test "keeps a view that already shows the item big enough and whole" {
+    let view = close_up(far_out(), phone(), note(), phone_item_insets())
+    assert close_up(view, phone(), note(), phone_item_insets()) == view
+}
+
+test "never zooms out an item that is already large" {
+    let wide = canvas_view.Bounds { x: 0.0, y: 0.0, width: 300.0, height: 100.0 }
+    let start = canvas_view.CanvasView { scale: 1.0, x: 20.0, y: 150.0 }
+    let view = close_up(start, phone(), wide, phone_item_insets())
+    assert view.scale >= 1.0
+}
+
+test "fits an item taller than the room instead of cutting it off" {
+    let insets = phone_item_insets()
+    let tall = canvas_view.Bounds { x: 0.0, y: 0.0, width: 200.0, height: 2000.0 }
+    let view = close_up(far_out(), phone(), tall, insets)
+    assert 2000.0 * view.scale <= 740.0 - insets.top - insets.bottom + 0.5
+}
+
+test "reads a small note at real size at least" {
+    let small = canvas_view.Bounds { x: 0.0, y: 0.0, width: 100.0, height: 40.0 }
+    assert close_up(far_out(), phone(), small, phone_item_insets()).scale >= 1.0
+}

@@ -1,0 +1,159 @@
+namespace phone_flow
+
+@derive(Copy, Eq)
+pub enum StepKind { Click, Submit, Navigate, Input, Open, Scroll, Tool, Api }
+
+pub fn is_headless_step(kind: StepKind) -> bool {
+    kind == .Tool || kind == .Api
+}
+
+pub struct Step {
+    pub url: str
+    pub kind: StepKind
+    pub label: str
+    pub image: str
+}
+
+pub struct Flow {
+    pub name: str
+    pub slug: str
+    pub start: str
+    pub steps: Vec<Step>
+}
+
+pub struct LoadedFlow {
+    pub flow: Flow
+    pub images: Map<str, str>
+}
+
+@derive(Eq)
+pub struct PathStep {
+    pub number: Option<u64>
+    pub label: str
+    pub route: str
+    pub image: Option<str>
+}
+
+const START_LABEL: str = "start"
+
+pub fn path_of(loaded: LoadedFlow) -> Vec<PathStep> {
+    let out: Vec<PathStep> = []
+    out.push(PathStep { number: .None, label: START_LABEL, route: loaded.flow.start.clone(), image: .None })
+    let at: u64 = 0
+    for step in loaded.flow.steps {
+        if !is_headless_step(step.kind) {
+            at += 1
+            let image: Option<str> = match loaded.images.lookup(step.image.clone()) {
+                .Some(value) => .Some(value.clone())
+                .None => .None
+            }
+            out.push(PathStep { number: .Some(at), label: step.label.clone(), route: step.url.clone(), image })
+        }
+    }
+    out
+}
+
+pub fn pick_flow(all: [LoadedFlow], slug: Option<str>) -> Option<LoadedFlow> {
+    if slug is .Some(wanted) {
+        for one in all {
+            if one.flow.slug == wanted {
+                return .Some(one.clone())
+            }
+        }
+    }
+    if all.len() > 0 {
+        return .Some(all[0].clone())
+    }
+    .None
+}
+
+priv fn step() -> Step {
+    Step { url: "/", kind: .Click, label: "Click Get started", image: "a.png" }
+}
+
+priv fn step_of(kind: StepKind, label: str, url: str, image: str) -> Step {
+    Step { url: url.clone(), kind, label: label.clone(), image: image.clone() }
+}
+
+priv fn loaded(slug: str, steps: Vec<Step>, images: Map<str, str>) -> LoadedFlow {
+    LoadedFlow {
+        flow: Flow { name: std.text.upper(slug.clone()), slug: slug.clone(), start: "/", steps: steps.clone() }
+        images: images.clone()
+    }
+}
+
+priv fn one_image(key: str, value: str) -> Map<str, str> {
+    let map: Map<str, str> = Map.new()
+    map.insert(key.clone(), value.clone())
+    map
+}
+
+test "starts at the page the flow starts on and lists each step after it" {
+    let path = path_of(loaded("signup", [
+        step_of(.Click, "Click Pricing", "/pricing", "a.png"),
+        step_of(.Navigate, "Go to /signup", "/signup", "a.png")
+    ], one_image("a.png", "data:a")))
+    let labels: Vec<str> = []
+    let routes: Vec<str> = []
+    for one in path {
+        labels.push(one.label.clone())
+        routes.push(one.route.clone())
+    }
+    assert labels == ["start", "Click Pricing", "Go to /signup"]
+    assert routes == ["/", "/pricing", "/signup"]
+}
+
+test "numbers the steps from one and leaves the start without a number" {
+    let path = path_of(loaded("signup", [step(), step()], one_image("a.png", "data:a")))
+    let numbers: Vec<Option<u64>> = []
+    for one in path {
+        numbers.push(one.number)
+    }
+    assert numbers == [Option<u64>.None, Option<u64>.Some(1), Option<u64>.Some(2)]
+}
+
+test "gives each step its picture when the flow has one" {
+    let path = path_of(loaded("signup", [step(), step_of(.Click, "Click Get started", "/", "missing.png")], one_image("a.png", "data:a")))
+    let images: Vec<Option<str>> = []
+    for one in path {
+        images.push(one.image.clone())
+    }
+    assert images == [Option<str>.None, Option<str>.Some("data:a"), Option<str>.None]
+}
+
+test "leaves out steps a person never sees" {
+    let path = path_of(loaded("signup", [
+        step_of(.Api, "POST /x", "/", "a.png"),
+        step_of(.Click, "Click Go", "/", "a.png")
+    ], one_image("a.png", "data:a")))
+    let labels: Vec<str> = []
+    for one in path {
+        labels.push(one.label.clone())
+    }
+    assert labels == ["start", "Click Go"]
+}
+
+test "takes the flow asked for" {
+    let all = [loaded("a", [step()], one_image("a.png", "data:a")), loaded("b", [step()], one_image("a.png", "data:a"))]
+    match pick_flow(all, .Some("b")) {
+        .Some(one) => assert one.flow.slug == "b"
+        .None => assert false
+    }
+}
+
+test "takes the first when none is asked for or it is gone" {
+    let all = [loaded("a", [step()], one_image("a.png", "data:a")), loaded("b", [step()], one_image("a.png", "data:a"))]
+    match pick_flow(all.clone(), .None) {
+        .Some(one) => assert one.flow.slug == "a"
+        .None => assert false
+    }
+    match pick_flow(all, .Some("zzz")) {
+        .Some(one) => assert one.flow.slug == "a"
+        .None => assert false
+    }
+}
+
+test "gives nothing when there are no flows" {
+    let all: Vec<LoadedFlow> = []
+    assert pick_flow(all, .None).is_none()
+}

@@ -1,0 +1,402 @@
+namespace views
+
+@derive(Copy, Eq)
+pub enum ViewKind { Editor, PagesCanvas, ComponentsCanvas, Focus }
+
+@derive(Copy, Eq)
+pub enum ViewIcon { House, Grid, Boxes, Component }
+
+@derive(Copy, Eq)
+pub enum Chrome { Full, Bare }
+
+@derive(Copy, Eq)
+pub enum HostKind { Browser, Desktop, VsCode }
+
+@derive(Copy, Eq)
+pub enum Presentation { TopRow, ShellTabs }
+
+@derive(Copy, Eq)
+pub enum Embedding { Standalone, Cloud }
+
+@derive(Copy, Eq)
+pub enum FocusControl { Zoom, Transparent }
+
+@derive(Copy, Eq)
+pub enum TabRow { Shown, Hidden }
+
+@derive(Copy, Eq)
+pub enum SettingsRoute { Submenus, DesktopPage }
+
+pub struct ViewSpec {
+    pub icon: ViewIcon
+    pub closable: bool
+    pub controls: Vec<FocusControl>
+    pub chrome: Chrome
+    pub beside: bool
+}
+
+pub fn view_spec(kind: ViewKind) -> ViewSpec {
+    match kind {
+        .Editor => ViewSpec { icon: .House, closable: false, controls: [], chrome: .Full, beside: false }
+        .PagesCanvas => ViewSpec { icon: .Grid, closable: false, controls: [], chrome: .Bare, beside: true }
+        .ComponentsCanvas => ViewSpec { icon: .Boxes, closable: true, controls: [], chrome: .Bare, beside: false }
+        .Focus => ViewSpec { icon: .Component, closable: true, controls: [.Zoom, .Transparent], chrome: .Full, beside: false }
+    }
+}
+
+pub fn view_title(kind: ViewKind, name: str) -> str {
+    match kind {
+        .Editor => "Page"
+        .PagesCanvas => "Flows"
+        .ComponentsCanvas => "Components canvas"
+        .Focus => name.clone()
+    }
+}
+
+pub fn presentation_of(host: HostKind) -> Presentation {
+    match host {
+        .Browser => .TopRow
+        .Desktop => .ShellTabs
+        .VsCode => .TopRow
+    }
+}
+
+pub fn settings_route_of(host: HostKind) -> SettingsRoute {
+    match host {
+        .Browser => .Submenus
+        .Desktop => .DesktopPage
+        .VsCode => .Submenus
+    }
+}
+
+pub struct ViewTab {
+    pub id: ViewKind
+    pub kind: ViewKind
+    pub title: str
+    pub icon: ViewIcon
+    pub closable: bool
+    pub active: bool
+}
+
+pub struct OpenViews {
+    pub focus: Option<str> = .None
+    pub components: bool = false
+}
+
+priv fn tab_of(kind: ViewKind, name: str, active: ViewKind) -> ViewTab {
+    let spec = view_spec(kind)
+    ViewTab {
+        id: kind
+        kind
+        title: view_title(kind, name)
+        icon: spec.icon
+        closable: spec.closable
+        active: kind == active
+    }
+}
+
+pub fn in_editor_tab(kind: ViewKind) -> bool {
+    match kind {
+        .Editor | .Focus => true
+        _ => false
+    }
+}
+
+pub fn project_tab_on(tab_active: bool, _view: ViewKind) -> bool {
+    tab_active
+}
+
+pub fn tabs_of(open: OpenViews, active: ViewKind) -> Vec<ViewTab> {
+    let editor = tab_of(.Editor, "", active)
+    let tabs: Vec<ViewTab> = [ViewTab {
+        id: editor.id
+        kind: editor.kind
+        title: editor.title.clone()
+        icon: editor.icon
+        closable: editor.closable
+        active: in_editor_tab(active)
+    }]
+    if open.components {
+        tabs.push(tab_of(.ComponentsCanvas, "", active))
+    }
+    tabs
+}
+
+pub fn row_tabs_of(project: str, tabs: Vec<ViewTab>) -> Vec<ViewTab> {
+    let out: Vec<ViewTab> = []
+    for tab in tabs {
+        let renamed = if tab.kind == .Editor {
+            ViewTab { id: tab.id, kind: tab.kind, title: project.clone(), icon: tab.icon, closable: tab.closable, active: tab.active }
+        } else {
+            tab.clone()
+        }
+        out.push(renamed)
+    }
+    out
+}
+
+pub fn row_shown_of(presentation: Presentation, row: TabRow, tabs: Vec<ViewTab>, embedding: Embedding) -> bool {
+    presentation == .TopRow && row == .Shown && embedding == .Standalone && tabs.len() > 1
+}
+
+pub fn shell_tabs_of(tabs: Vec<ViewTab>) -> Vec<ViewTab> {
+    let out: Vec<ViewTab> = []
+    for tab in tabs {
+        if tab.kind != .Editor {
+            out.push(tab.clone())
+        }
+    }
+    out
+}
+
+pub fn shell_title_of(project: str, title: str) -> str {
+    "${project} · ${title}"
+}
+
+pub fn bar_controls_of(kind: ViewKind) -> Vec<FocusControl> {
+    view_spec(kind).controls
+}
+
+pub fn beside_of(kind: ViewKind) -> bool {
+    view_spec(kind).beside
+}
+
+pub fn chrome_of(kind: ViewKind) -> Chrome {
+    view_spec(kind).chrome
+}
+
+pub struct KeyPress {
+    pub key: str
+    pub meta_key: bool
+    pub ctrl_key: bool
+    pub alt_key: bool
+    pub shift_key: bool
+}
+
+pub fn is_flows_key(e: KeyPress) -> bool {
+    std.text.lower(e.key.clone()) == "g" && !e.meta_key && !e.ctrl_key && !e.alt_key && !e.shift_key
+}
+
+priv fn none_views() -> OpenViews {
+    OpenViews { focus: .None, components: false }
+}
+
+priv fn press(over: str) -> KeyPress {
+    match over {
+        "meta" => KeyPress { key: "g", meta_key: true, ctrl_key: false, alt_key: false, shift_key: false }
+        "ctrl" => KeyPress { key: "g", meta_key: false, ctrl_key: true, alt_key: false, shift_key: false }
+        "shift-meta" => KeyPress { key: "g", meta_key: true, ctrl_key: false, alt_key: false, shift_key: true }
+        "f" => KeyPress { key: "f", meta_key: false, ctrl_key: false, alt_key: false, shift_key: false }
+        _ => KeyPress { key: over.clone(), meta_key: false, ctrl_key: false, alt_key: false, shift_key: false }
+    }
+}
+
+test "describes every view with a title, an icon and whether it closes" {
+    let kinds: Vec<ViewKind> = [.Editor, .PagesCanvas, .ComponentsCanvas, .Focus]
+    let icons: Vec<ViewIcon> = [.House, .Grid, .Boxes, .Component]
+    for i in 0..kinds.len() {
+        assert view_spec(kinds[i]).icon == icons[i]
+        assert !view_title(kinds[i], "Card").is_empty()
+    }
+}
+
+test "never closes the editor" {
+    assert !view_spec(.Editor).closable
+}
+
+test "titles a focus view after its component" {
+    assert view_title(.Focus, "Card") == "Card"
+}
+
+test "is only the editor when nothing else is open" {
+    let kinds: Vec<ViewKind> = []
+    for tab in tabs_of(none_views(), .Editor) {
+        kinds.push(tab.kind)
+    }
+    assert kinds == [ViewKind.Editor]
+}
+
+test "has no tab for Flows, which the mode switch holds" {
+    for tab in tabs_of(none_views(), .PagesCanvas) {
+        assert tab.kind != .PagesCanvas
+    }
+}
+
+test "opens a focused component in the editor tab, not a tab of its own" {
+    let kinds: Vec<ViewKind> = []
+    for tab in tabs_of(OpenViews { focus: .Some("Card"), components: false }, .Focus) {
+        kinds.push(tab.kind)
+    }
+    assert kinds == [ViewKind.Editor]
+}
+
+test "lists the components canvas after the editor" {
+    let kinds: Vec<ViewKind> = []
+    for tab in tabs_of(OpenViews { focus: .Some("Card"), components: true }, .Editor) {
+        kinds.push(tab.kind)
+    }
+    assert kinds == [ViewKind.Editor, ViewKind.ComponentsCanvas]
+}
+
+test "titles the components canvas" {
+    let tabs = tabs_of(OpenViews { focus: .None, components: true }, .ComponentsCanvas)
+    let tab = tabs[1]
+    assert tab.title == "Components canvas"
+    assert tab.closable
+    assert tab.active
+}
+
+test "marks exactly the shown view as active" {
+    let active_kinds: Vec<ViewKind> = []
+    for tab in tabs_of(OpenViews { focus: .Some("Card"), components: true }, .ComponentsCanvas) {
+        if tab.active {
+            active_kinds.push(tab.kind)
+        }
+    }
+    assert active_kinds == [ViewKind.ComponentsCanvas]
+}
+
+test "keeps the editor tab active while a component is focused in it" {
+    let rows: Vec<(ViewKind, bool)> = []
+    for tab in tabs_of(OpenViews { focus: .Some("Card"), components: false }, .Focus) {
+        rows.push((tab.kind, tab.active))
+    }
+    assert rows == [(ViewKind.Editor, true)]
+}
+
+test "draws a tab row above the editor in the browser" {
+    assert presentation_of(.Browser) == Presentation.TopRow
+}
+
+test "hands the tabs to the window of the desktop app" {
+    assert presentation_of(.Desktop) == Presentation.ShellTabs
+}
+
+test "draws a tab row above the editor in VS Code until each view gets its own panel" {
+    assert presentation_of(.VsCode) == Presentation.TopRow
+}
+
+test "names the first tab after the project, like the desktop window" {
+    let titles: Vec<str> = []
+    for tab in row_tabs_of("react-css", tabs_of(OpenViews { focus: .Some("Card"), components: true }, .Editor)) {
+        titles.push(tab.title.clone())
+    }
+    assert titles == ["react-css", "Components canvas"]
+}
+
+test "is one tab for a project with nothing else open" {
+    assert row_tabs_of("react-css", tabs_of(none_views(), .Editor)).len() == 1
+}
+
+test "keeps the active flag and the closable flag" {
+    let rows: Vec<(bool, bool)> = []
+    for tab in row_tabs_of("react-css", tabs_of(OpenViews { focus: .None, components: true }, .ComponentsCanvas)) {
+        rows.push((tab.active, tab.closable))
+    }
+    assert rows == [(false, false), (true, true)]
+}
+
+test "leaves the editor to the project tab" {
+    let ids: Vec<ViewKind> = []
+    for tab in shell_tabs_of(tabs_of(OpenViews { focus: .Some("Card"), components: true }, .Editor)) {
+        ids.push(tab.id)
+    }
+    assert ids == [ViewKind.ComponentsCanvas]
+}
+
+test "names a view after its project" {
+    assert shell_title_of("traidue.com", "Flows") == "traidue.com · Flows"
+}
+
+test "puts zoom, scheme and the transparent canvas on the bottom bar of a focus view" {
+    assert bar_controls_of(.Focus) == [FocusControl.Zoom, FocusControl.Transparent]
+}
+
+test "adds nothing to the bottom bar of the other views" {
+    let kinds: Vec<ViewKind> = [.Editor, .PagesCanvas, .ComponentsCanvas]
+    for kind in kinds {
+        assert bar_controls_of(kind).len() == 0
+    }
+}
+
+test "leaves only the canvas in the canvas views" {
+    for kind in [ViewKind.PagesCanvas, ViewKind.ComponentsCanvas] {
+        assert chrome_of(kind) == Chrome.Bare
+    }
+}
+
+test "keeps every panel in the editor and focus views" {
+    for kind in [ViewKind.Editor, ViewKind.Focus] {
+        assert chrome_of(kind) == Chrome.Full
+    }
+}
+
+test "says the chrome for every view" {
+    for kind in [ViewKind.Editor, ViewKind.PagesCanvas, ViewKind.ComponentsCanvas, ViewKind.Focus] {
+        let spec = view_spec(kind)
+        assert spec.chrome == Chrome.Bare || spec.chrome == Chrome.Full
+    }
+}
+
+test "sends the Desktop host to its own Settings page and keeps submenus elsewhere" {
+    assert settings_route_of(.Desktop) == SettingsRoute.DesktopPage
+    assert settings_route_of(.Browser) == SettingsRoute.Submenus
+    assert settings_route_of(.VsCode) == SettingsRoute.Submenus
+}
+
+test "keeps the project tab on while a component is in focus" {
+    assert in_editor_tab(.Editor)
+    assert in_editor_tab(.Focus)
+    assert !in_editor_tab(.PagesCanvas)
+}
+
+test "never draws a row holding the editor tab alone" {
+    assert !row_shown_of(.TopRow, .Shown, tabs_of(none_views(), .Editor), .Standalone)
+}
+
+test "draws the row once another view is there" {
+    assert row_shown_of(.TopRow, .Shown, tabs_of(OpenViews { focus: .None, components: true }, .Editor), .Standalone)
+}
+
+test "stays hidden when the host hides it" {
+    assert !row_shown_of(.TopRow, .Hidden, tabs_of(OpenViews { focus: .None, components: true }, .Editor), .Standalone)
+}
+
+test "stays hidden when the shell draws the tabs" {
+    assert !row_shown_of(.ShellTabs, .Shown, tabs_of(OpenViews { focus: .None, components: true }, .Editor), .Standalone)
+}
+
+test "stays hidden inside Cloud, which draws its own bar" {
+    assert !row_shown_of(.TopRow, .Shown, tabs_of(OpenViews { focus: .None, components: true }, .Editor), .Cloud)
+}
+
+test "is the plain letter G" {
+    assert is_flows_key(press("g"))
+    assert is_flows_key(press("G"))
+}
+
+test "leaves the shortcuts that use G with a modifier alone" {
+    assert !is_flows_key(press("meta"))
+    assert !is_flows_key(press("ctrl"))
+    assert !is_flows_key(press("shift-meta"))
+    assert !is_flows_key(press("f"))
+}
+
+test "keeps the side bars next to Flows only" {
+    assert beside_of(.PagesCanvas)
+    assert !beside_of(.Editor)
+    assert !beside_of(.ComponentsCanvas)
+    assert !beside_of(.Focus)
+}
+
+test "keeps the active project tab on in every view" {
+    for kind in [ViewKind.Editor, ViewKind.PagesCanvas, ViewKind.ComponentsCanvas, ViewKind.Focus] {
+        assert project_tab_on(true, kind)
+    }
+}
+
+test "leaves an inactive project tab off" {
+    for kind in [ViewKind.Editor, ViewKind.PagesCanvas, ViewKind.ComponentsCanvas, ViewKind.Focus] {
+        assert !project_tab_on(false, kind)
+    }
+}

@@ -1,0 +1,833 @@
+namespace board_tree
+
+@derive(Copy, Eq)
+pub enum Load { Loading, Ready, Failed }
+
+@derive(Copy, Eq)
+pub enum ItemKind { Text, Image, Link, Doc, Frame, View, Component }
+
+@derive(Copy, Eq)
+pub enum RowState { Loading, Failed }
+
+@derive(Eq)
+pub struct Source {
+    pub file: str
+    pub line: u64
+    pub col: u64
+}
+
+@derive(Eq)
+pub struct Item {
+    pub id: str
+    pub kind: ItemKind
+    pub source: str
+    pub content: str
+}
+
+@derive(Eq)
+pub struct LayerNode {
+    pub name: str
+    pub tag: str
+    pub display: str
+    pub direction: str
+    pub position: str
+    pub source: Option<Source>
+    pub component: bool
+    pub count: u64
+    pub instance: u64
+    pub children: Vec<LayerNode>
+    pub state: Option<RowState> = .None
+    pub note: Option<str> = .None
+    pub rename_id: Option<str> = .None
+    pub retry_id: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct ItemTree {
+    pub load: Load
+    pub rows: Vec<LayerNode>
+    pub stamp: str
+    pub reason: str
+    pub misses: Option<u64> = .None
+}
+
+@derive(Eq)
+pub struct LiveRows {
+    pub item: str
+    pub rows: Vec<LayerNode>
+}
+
+pub struct Described {
+    pub name: str
+    pub tag: str
+}
+
+pub struct Board {
+    pub id: str
+    pub items: Vec<Item>
+}
+
+pub struct TreeRead {
+    pub ok: bool
+    pub rows: Vec<LayerNode> = []
+    pub reason: str = ""
+    pub stamp: str = ""
+}
+
+pub struct Reply {
+    pub ok: bool
+    pub reason: str = ""
+    pub tree: Option<TreeRead> = .None
+}
+
+@derive(Eq)
+pub struct VariantOf {
+    pub item: str
+    pub variant: u64
+}
+
+pub struct InnerPart {
+    pub children: Vec<LayerNode>
+    pub state: Option<RowState>
+    pub note: Option<str>
+    pub retry_id: Option<str>
+}
+
+const BOARDS_DIR: str = ".feega/boards"
+const FIRST_LINE: u64 = 1
+const FIRST_COL: u64 = 1
+const FIRST_VARIANT_LINE: u64 = 2
+const MAX_MISSES: u64 = 3
+const NO_ANSWER: str = "The page did not answer"
+
+pub fn item_source(board: str, item: Item) -> Source {
+    Source { file: "${BOARDS_DIR}/${board}/${item.source}", line: FIRST_LINE, col: FIRST_COL }
+}
+
+priv fn is_page_file(file: str) -> bool {
+    file == "(html)" || file == "(page)"
+}
+
+pub fn unwrapped(nodes: [LayerNode]) -> Vec<LayerNode> {
+    let out: Vec<LayerNode> = []
+    for node in nodes {
+        if node.source is .Some(src) {
+            if is_page_file(src.file.clone()) {
+                let inner = unwrapped(node.children)
+                for child in inner {
+                    out.push(child.clone())
+                }
+            } else {
+                out.push(node.clone())
+            }
+        }
+    }
+    out
+}
+
+priv fn mentions(nodes: [LayerNode], file: str) -> bool {
+    for node in nodes {
+        if node.source is .Some(src) && src.file == file {
+            return true
+        }
+        if mentions(node.children, file) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn frame_rows_of(live: [LayerNode], file: str) -> Option<Vec<LayerNode>> {
+    let rows = unwrapped(live)
+    if mentions(rows, file) { .Some(rows) } else { .None }
+}
+
+pub fn inner_file_of(board: str, item: Item) -> str {
+    if item.kind == .Component {
+        match parse_component(item.content) {
+            .Some(spec) => spec.file
+            .None => item_source(board, item).file
+        }
+    } else {
+        item_source(board, item).file
+    }
+}
+
+priv fn flatten(nodes: [LayerNode]) -> Vec<LayerNode> {
+    let out: Vec<LayerNode> = []
+    for node in nodes {
+        if node.source is .None {
+            let inner = flatten(node.children)
+            for child in inner {
+                out.push(child.clone())
+            }
+        } else {
+            out.push(node.clone())
+        }
+    }
+    out
+}
+
+pub fn component_rows_of(live: [LayerNode], file: str) -> Option<Vec<LayerNode>> {
+    let rows = flatten(live)
+    if mentions(rows, file) { .Some(rows) } else { .None }
+}
+
+pub fn variant_of_source(board: str, items: [Item], source: Source) -> Option<VariantOf> {
+    for item in items {
+        if item.kind == .Component && item_source(board, item).file == source.file {
+            if source.line >= FIRST_VARIANT_LINE {
+                return .Some(VariantOf { item: item.id.clone(), variant: source.line - FIRST_VARIANT_LINE })
+            }
+            return .None
+        }
+    }
+    .None
+}
+
+pub fn loading() -> ItemTree {
+    ItemTree { load: .Loading, rows: [], stamp: "", reason: "", misses: .None }
+}
+
+priv fn inner_of(item: Item, tree: ItemTree, live: Option<LiveRows>) -> InnerPart {
+    let rows = match live {
+        .Some(l) => if l.item == item.id && l.rows.len() > 0 { l.rows.clone() } else { tree.rows.clone() }
+        .None => tree.rows.clone()
+    }
+    match tree.load {
+        .Loading => InnerPart { children: rows, state: .Some(.Loading), note: .None, retry_id: .None }
+        .Ready => InnerPart { children: rows, state: .None, note: .None, retry_id: .None }
+        .Failed => InnerPart { children: rows, state: .Some(.Failed), note: .Some(tree.reason.clone()), retry_id: .Some(item.id.clone()) }
+    }
+}
+
+priv fn has_inner(item: Item) -> bool {
+    match item.kind {
+        .Frame | .View | .Component => true
+        _ => false
+    }
+}
+
+priv fn renaming(item: Item) -> bool {
+    match item.kind {
+        .Frame | .View | .Component => true
+        _ => false
+    }
+}
+
+priv fn variant_nodes(board_id: str, item: Item, roots: Vec<LayerNode>) -> Vec<LayerNode> {
+    let spec = parse_component(item.content)
+    let own = item_source(board_id, item)
+    match spec {
+        .None => []
+        .Some(component) => {
+            let split = roots.len() == component.variants.len() && roots.len() > 1
+            let out: Vec<LayerNode> = []
+            for at in 0..component.variants.len() {
+                let children: Vec<LayerNode> = if split { [roots[at].clone()] } else { roots.clone() }
+                out.push(LayerNode {
+                    name: component.variants[at].clone()
+                    tag: "variant"
+                    display: "block"
+                    direction: ""
+                    position: "static"
+                    source: .Some(Source { file: own.file.clone(), line: FIRST_VARIANT_LINE + at, col: own.col })
+                    component: false
+                    count: 1
+                    instance: 0
+                    children
+                })
+            }
+            out
+        }
+    }
+}
+
+pub fn board_nodes(board: Board, trees: Map<str, ItemTree>, live: Option<LiveRows>, describe: Item -> Described) -> Vec<LayerNode> {
+    let items = board.items.clone()
+    items.reverse()
+    let out: Vec<LayerNode> = []
+    for item in items {
+        let described = describe(item)
+        let tree = match trees.lookup(item.id.clone()) {
+            .Some(found) => found
+            .None => loading()
+        }
+        let inner = if has_inner(item) {
+            inner_of(item, tree, live)
+        } else {
+            InnerPart { children: [], state: .None, note: .None, retry_id: .None }
+        }
+        let state = inner.state
+        let note = inner.note.clone()
+        let retry_id = inner.retry_id.clone()
+        let children = if item.kind == .Component {
+            variant_nodes(board.id, item, inner.children)
+        } else {
+            inner.children
+        }
+        let rename_id: Option<str> = if renaming(item) { .Some(item.id.clone()) } else { .None }
+        out.push(LayerNode {
+            name: described.name
+            tag: described.tag
+            display: "block"
+            direction: ""
+            position: "static"
+            source: .Some(item_source(board.id, item))
+            component: false
+            count: 1
+            instance: 0
+            children
+            state
+            note
+            rename_id
+            retry_id
+        })
+    }
+    out
+}
+
+pub fn settled(reply: Reply, before: ItemTree) -> ItemTree {
+    if !reply.ok {
+        return ItemTree { load: .Failed, rows: before.rows.clone(), stamp: before.stamp.clone(), reason: reply.reason.clone(), misses: before.misses }
+    }
+    match reply.tree.clone() {
+        .None => ItemTree { load: .Failed, rows: before.rows.clone(), stamp: before.stamp.clone(), reason: "No tree", misses: before.misses }
+        .Some(tree) => {
+            if !tree.ok {
+                return ItemTree { load: .Failed, rows: before.rows.clone(), stamp: tree.stamp, reason: tree.reason, misses: before.misses }
+            }
+            if before.load == .Ready && before.stamp == tree.stamp {
+                return before.clone()
+            }
+            ItemTree { load: .Ready, rows: tree.rows, stamp: tree.stamp, reason: "", misses: .None }
+        }
+    }
+}
+
+pub fn unanswered(before: Option<ItemTree>) -> ItemTree {
+    let copy = before.clone()
+    let misses: u64 = match copy {
+        .None => 1
+        .Some(tree) => match tree.misses {
+            .Some(count) => count + 1
+            .None => 1
+        }
+    }
+    let rows = match before.clone() {
+        .None => []
+        .Some(tree) => tree.rows
+    }
+    let load: Load = if misses >= MAX_MISSES { .Failed } else { .Loading }
+    ItemTree { load, rows, stamp: "", reason: NO_ANSWER, misses: .Some(misses) }
+}
+
+pub fn answered<T>(ask: () -> Option<T>, attempts: u64) -> Option<T> {
+    let left = attempts
+    while left > 0 {
+        match ask() {
+            .Some(value) => return .Some(value)
+            .None => {}
+        }
+        left -= 1
+    }
+    .None
+}
+
+struct ComponentSpec {
+    file: str
+    variants: Vec<str>
+}
+
+priv fn utf16_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFF { n += 2 } else { n += 1 }
+    }
+    n
+}
+
+priv fn slice_prefix(s: str, max: u64) -> str {
+    if utf16_len(s) <= max {
+        return s.clone()
+    }
+    let out = ""
+    let used: u64 = 0
+    for c in s.chars() {
+        let w: u64 = if c > 0xFFFF { 2 } else { 1 }
+        if used + w > max {
+            break
+        }
+        out.push(std.text.from_scalar(c))
+        used += w
+    }
+    out
+}
+
+priv fn inside_project(file: str) -> bool {
+    if file.is_empty() || file.starts_with("/") {
+        return false
+    }
+    for part in std.text.split(file, "/") {
+        if part == ".." {
+            return false
+        }
+    }
+    true
+}
+
+priv fn parse_component(text: str) -> Option<ComponentSpec> {
+    let parsed = try { parse_component_raw(text)? } catch { std.json.Bad { .. } => .None }
+    parsed
+}
+
+priv fn parse_component_raw(text: str) -> Option<ComponentSpec> fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes)
+    if root.kind()? != .Object {
+        return .None
+    }
+    let file_cursor = match root.get_field("file")? {
+        .Some(found) => found
+        .None => return .None
+    }
+    if file_cursor.kind()? != .Str {
+        return .None
+    }
+    let file = file_cursor.as_str()?
+    if !inside_project(file.clone()) {
+        return .None
+    }
+    let variants_cursor = match root.get_field("variants")? {
+        .Some(found) => found
+        .None => return .None
+    }
+    if variants_cursor.kind()? != .Array {
+        return .None
+    }
+    let names: Vec<str> = []
+    if variants_cursor.kind()? == .Array {
+        let mut_cursor = variants_cursor
+        loop {
+            let next = mut_cursor.next_elem()?
+            match next {
+                .None => break
+                .Some(elem) => {
+                    if elem.kind()? != .Object {
+                        return .None
+                    }
+                    let name_cursor = match elem.get_field("name")? {
+                        .Some(found) => found
+                        .None => return .None
+                    }
+                    if name_cursor.kind()? != .Str {
+                        return .None
+                    }
+                    let name = name_cursor.as_str()?
+                    let props_cursor = match elem.get_field("props")? {
+                        .Some(found) => found
+                        .None => return .None
+                    }
+                    if props_cursor.kind()? != .Object {
+                        return .None
+                    }
+                    let trimmed = slice_prefix(std.text.trim(name), 60)
+                    if trimmed.is_empty() {
+                        names.push("Variant")
+                    } else {
+                        names.push(trimmed)
+                    }
+                }
+            }
+        }
+    }
+    if names.len() == 0 {
+        return .None
+    }
+    .Some(ComponentSpec { file, variants: names })
+}
+
+priv fn describe_item(one: Item) -> Described {
+    Described { name: one.id.clone(), tag: "section" }
+}
+
+priv fn item(id: str, kind: ItemKind) -> Item {
+    Item { id: id.clone(), kind, source: "${id}.tsx", content: "" }
+}
+
+priv fn item_with(id: str, kind: ItemKind, source: str) -> Item {
+    Item { id: id.clone(), kind, source: source.clone(), content: "" }
+}
+
+priv fn owned_nodes(nodes: [LayerNode]) -> Vec<LayerNode> {
+    let out: Vec<LayerNode> = []
+    for node in nodes {
+        out.push(node.clone())
+    }
+    out
+}
+
+priv fn row(name: str, file: str, line: u64, col: u64, children: [LayerNode]) -> LayerNode {
+    LayerNode {
+        name: name.clone(), tag: "div", display: "block", direction: "row", position: "static",
+        source: .Some(Source { file: file.clone(), line, col }), component: false, count: 1, instance: 0, children: owned_nodes(children)
+    }
+}
+
+priv fn row_instance(name: str, file: str, line: u64, col: u64, instance: u64) -> LayerNode {
+    LayerNode {
+        name: name.clone(), tag: "div", display: "block", direction: "row", position: "static",
+        source: .Some(Source { file: file.clone(), line, col }), component: false, count: 1, instance, children: []
+    }
+}
+
+priv fn bare_row(name: str, file: str, children: [LayerNode]) -> LayerNode {
+    LayerNode {
+        name: name.clone(), tag: "div", display: "block", direction: "row", position: "static",
+        source: .None, component: false, count: 1, instance: 0, children: owned_nodes(children)
+    }
+}
+
+priv fn ready(rows: [LayerNode]) -> ItemTree {
+    ItemTree { load: .Ready, rows: owned_nodes(rows), stamp: "a", reason: "" }
+}
+
+priv fn board_of(items: [Item]) -> Board {
+    let owned: Vec<Item> = []
+    for item in items {
+        owned.push(item.clone())
+    }
+    Board { id: "launch", items: owned }
+}
+
+priv fn keys(nodes: [LayerNode]) -> Vec<str> {
+    let out: Vec<str> = []
+    for node in nodes {
+        if node.source is .Some(src) {
+            out.push("${src.file}:${src.line}:${src.col}")
+        }
+        for child_key in keys(node.children) {
+            out.push(child_key.clone())
+        }
+    }
+    out
+}
+
+priv fn page(children: [LayerNode]) -> Vec<LayerNode> {
+    let head = bare_row("Head", "(head)", [])
+    let body = row("body", "(page)", 0, 0, children)
+    let out: Vec<LayerNode> = []
+    out.push(row("html", "(html)", 0, 0, [head, body]))
+    out
+}
+
+priv fn post_board() -> Board {
+    board_of([item("post", .Frame)])
+}
+
+priv fn live_rows(item: str, rows: [LayerNode]) -> LiveRows {
+    LiveRows { item: item.clone(), rows: owned_nodes(rows) }
+}
+
+priv fn trees_with(key: str, tree: ItemTree) -> Map<str, ItemTree> {
+    let map: Map<str, ItemTree> = Map.new()
+    map.insert(key.clone(), tree.clone())
+    map
+}
+
+priv fn tree_reply(ok: bool, rows: [LayerNode], reason: str, stamp: str) -> Reply {
+    Reply { ok: true, tree: .Some(TreeRead { ok, rows: owned_nodes(rows), reason: reason.clone(), stamp: stamp.clone() }) }
+}
+
+const CONTENT: str = r#"{"file":"src/Button.tsx","export":"Button","variants":[{"name":"Primary","props":{}},{"name":"Ghost","props":{}}]}"#
+
+priv fn button_item() -> Item {
+    Item { id: "button", kind: .Component, source: "button.json", content: CONTENT }
+}
+
+const BOARD_FILE: str = ".feega/boards/launch/button.json"
+const FILE: str = ".feega/boards/launch/post.tsx"
+
+test "lets a frame and an app view be renamed in the tree, not a note" {
+    let items = [item("f", .Frame), item_with("v", .View, "v.json"), item_with("t", .Text, "t.txt")]
+    let nodes = board_nodes(board_of(items), Map.new(), .None, describe_item)
+    let renamed: Vec<Option<str>> = []
+    for node in nodes {
+        renamed.push(node.rename_id.clone())
+    }
+    assert renamed == [Option<str>.None, Option<str>.Some("v"), Option<str>.Some("f")]
+}
+
+test "lists the topmost item first and keeps native items as leaves" {
+    let items = [item_with("a", .Text, "a.txt"), item_with("b", .Doc, "b.md")]
+    let nodes = board_nodes(board_of(items), Map.new(), .None, describe_item)
+    let names: Vec<str> = []
+    for node in nodes {
+        names.push(node.name.clone())
+        assert node.children.len() == 0 && node.state.is_none()
+    }
+    assert names == ["b", "a"]
+}
+
+test "shows the elements of a frame under its row" {
+    let rows = [row("Stack", FILE, 3, 5, [row("Headline", FILE, 4, 7, [])])]
+    let nodes = board_nodes(post_board(), trees_with("post", ready(rows)), .None, describe_item)
+    let frame = nodes[0]
+    let children: Vec<str> = []
+    for child in frame.children {
+        children.push(child.name.clone())
+    }
+    assert children == ["Stack"]
+    assert frame.children[0].children[0].name == "Headline"
+}
+
+test "shows a frame that is still reading and one that cannot be read on their own rows" {
+    let items = [item("slow", .Frame), item("bad", .Frame), item("fine", .Frame)]
+    let trees: Map<str, ItemTree> = Map.new()
+    trees.insert("slow", ItemTree { load: .Loading, rows: [], stamp: "", reason: "" })
+    trees.insert("bad", ItemTree { load: .Failed, rows: [], stamp: "", reason: "Unexpected token" })
+    trees.insert("fine", ready([row("Stack", FILE, 2, 3, [])]))
+    let nodes = board_nodes(board_of(items), trees, .None, describe_item)
+    let names: Vec<str> = []
+    let states: Vec<Option<RowState>> = []
+    let notes: Vec<Option<str>> = []
+    for node in nodes {
+        names.push(node.name.clone())
+        states.push(node.state)
+        notes.push(node.note.clone())
+    }
+    assert names == ["fine", "bad", "slow"]
+    assert states == [Option<RowState>.None, Option<RowState>.Some(.Failed), Option<RowState>.Some(.Loading)]
+    assert notes == [Option<str>.None, Option<str>.Some("Unexpected token"), Option<str>.None]
+    assert nodes[0].children.len() == 1
+}
+
+test "treats a frame that was never asked about as still reading" {
+    let nodes = board_nodes(post_board(), Map.new(), .None, describe_item)
+    assert nodes[0].state == .Some(.Loading)
+}
+
+test "replaces the file tree with the live one for the same elements without moving a row" {
+    let file = [row("Stack", FILE, 3, 5, [row("Headline", FILE, 4, 7, []), row("Support", FILE, 5, 7, [])])]
+    let live = [row("Row", FILE, 3, 5, [row("Headline", FILE, 4, 7, []), row("Support", FILE, 5, 7, [])])]
+    let before = board_nodes(post_board(), trees_with("post", ready(file.clone())), .None, describe_item)
+    let after = board_nodes(post_board(), trees_with("post", ready(file)), .Some(live_rows("post", live)), describe_item)
+    assert keys(after[0].children) == keys(before[0].children)
+    assert after[0].children[0].name == "Row"
+}
+
+test "shows the live elements the file did not predict, and drops the ones the page does not render" {
+    let file = [row("Stack", FILE, 3, 5, [row("Hidden", FILE, 9, 9, [])])]
+    let live = [row("Stack", FILE, 3, 5, [row("Looped", FILE, 6, 7, [])])]
+    let nodes = board_nodes(post_board(), trees_with("post", ready(file)), .Some(live_rows("post", live)), describe_item)
+    let frame = nodes[0]
+    let names: Vec<str> = []
+    for child in frame.children[0].children {
+        names.push(child.name.clone())
+    }
+    assert names == ["Looped"]
+}
+
+test "keeps the file tree for a frame whose live tree is still empty" {
+    let file = [row("Stack", FILE, 3, 5, [])]
+    let nodes = board_nodes(post_board(), trees_with("post", ready(file)), .Some(live_rows("post", [])), describe_item)
+    let names: Vec<str> = []
+    for child in nodes[0].children {
+        names.push(child.name.clone())
+    }
+    assert names == ["Stack"]
+}
+
+test "applies the live tree to its own frame only" {
+    let items = [item_with("one", .Frame, "one.tsx"), item_with("two", .Frame, "two.tsx")]
+    let trees: Map<str, ItemTree> = Map.new()
+    trees.insert("one", ready([row("One", ".feega/boards/launch/one.tsx", 2, 3, [])]))
+    trees.insert("two", ready([row("Two", ".feega/boards/launch/two.tsx", 2, 3, [])]))
+    let live = LiveRows { item: "one", rows: [row("Live", ".feega/boards/launch/one.tsx", 2, 3, [])] }
+    let nodes = board_nodes(board_of(items), trees, .Some(live), describe_item)
+    let names: Vec<str> = []
+    for node in nodes {
+        names.push(node.children[0].name.clone())
+    }
+    assert names == ["Two", "Live"]
+}
+
+test "drops the html and body wrappers and the head group" {
+    let rows = frame_rows_of(page([row("Stack", FILE, 3, 5, [])]), FILE)
+    let names: Vec<str> = []
+    if rows is .Some(items) {
+        for node in items {
+            names.push(node.name.clone())
+        }
+    }
+    assert names == ["Stack"]
+}
+
+test "ignores a tree that belongs to another frame" {
+    let rows = frame_rows_of(page([row("Stack", ".feega/boards/launch/other.tsx", 3, 5, [])]), FILE)
+    assert rows.is_none()
+}
+
+test "reads an unwrapped tree" {
+    let rows = frame_rows_of([row("Stack", FILE, 3, 5, [])], FILE)
+    assert rows is .Some(items) && items.len() == 1
+}
+
+test "has nothing to show for an empty page" {
+    assert frame_rows_of(page([]), FILE).is_none()
+}
+
+test "keeps the very same tree when the file did not change" {
+    let rows = [row("Stack", FILE, 3, 5, [])]
+    let first = settled(tree_reply(true, rows.clone(), "", "a"), loading())
+    let again = settled(tree_reply(true, rows, "", "a"), first.clone())
+    assert again == first
+    assert first.load == Load.Ready
+}
+
+test "takes the new rows when the file changed" {
+    let first = settled(tree_reply(true, [row("Stack", FILE, 3, 5, [])], "", "a"), loading())
+    let next = settled(tree_reply(true, [], "", "b"), first)
+    assert next.load == Load.Ready
+    assert next.rows.len() == 0
+    assert next.stamp == "b"
+}
+
+test "fails with the reason and keeps the last good rows when the file breaks" {
+    let rows = [row("Stack", FILE, 3, 5, [])]
+    let first = settled(tree_reply(true, rows.clone(), "", "a"), loading())
+    let broken = settled(tree_reply(false, [], "Unexpected token", "b"), first)
+    assert broken.load == Load.Failed
+    assert broken.reason == "Unexpected token"
+    assert broken.rows == rows
+}
+
+test "fails with the reason of a refused ask" {
+    let broken = settled(Reply { ok: false, reason: "This item does not exist", tree: .None }, loading())
+    assert broken.load == Load.Failed
+    assert broken.reason == "This item does not exist"
+}
+
+test "shows the variants under the component and the elements under each variant" {
+    let element = row("Button", "src/Button.tsx", 3, 10, [row("Label", "src/Button.tsx", 4, 12, [])])
+    let nodes = board_nodes(board_of([button_item()]), trees_with("button", ready([element])), .None, describe_item)
+    let node = nodes[0]
+    let names: Vec<str> = []
+    let child_names: Vec<Vec<str>> = []
+    for variant in node.children {
+        names.push(variant.name.clone())
+        let inner: Vec<str> = []
+        for child in variant.children {
+            inner.push(child.name.clone())
+        }
+        child_names.push(inner)
+    }
+    assert names == ["Primary", "Ghost"]
+    assert child_names == [["Button"], ["Button"]]
+}
+
+test "shows the variants as soon as the board opens, before the source has been read" {
+    let nodes = board_nodes(board_of([button_item()]), Map.new(), .None, describe_item)
+    let names: Vec<str> = []
+    for variant in nodes[0].children {
+        names.push(variant.name.clone())
+    }
+    assert names == ["Primary", "Ghost"]
+}
+
+test "gives each variant a row of its own in the board file" {
+    let nodes = board_nodes(board_of([button_item()]), Map.new(), .None, describe_item)
+    let node = nodes[0]
+    assert node.source == .Some(Source { file: BOARD_FILE, line: 1, col: 1 })
+    let sources: Vec<Option<Source>> = []
+    for variant in node.children {
+        sources.push(variant.source.clone())
+    }
+    assert sources == [Option<Source>.Some(Source { file: BOARD_FILE, line: 2, col: 1 }), Option<Source>.Some(Source { file: BOARD_FILE, line: 3, col: 1 })]
+}
+
+test "tells which variant a row stands for, and none for the component row" {
+    let items = [button_item()]
+    assert variant_of_source("launch", items.clone(), Source { file: BOARD_FILE, line: 3, col: 1 }) == .Some(VariantOf { item: "button", variant: 1 })
+    assert variant_of_source("launch", items.clone(), Source { file: BOARD_FILE, line: 1, col: 1 }).is_none()
+    assert variant_of_source("launch", items, Source { file: "src/Button.tsx", line: 3, col: 10 }).is_none()
+}
+
+test "puts the live root of each variant under its own row when the counts match" {
+    let live = [row_instance("Button", "src/Button.tsx", 3, 10, 0), row_instance("Button", "src/Button.tsx", 3, 10, 1)]
+    let element = row("Button", "src/Button.tsx", 3, 10, [row("Label", "src/Button.tsx", 4, 12, [])])
+    let nodes = board_nodes(board_of([button_item()]), trees_with("button", ready([element])), .Some(live_rows("button", live)), describe_item)
+    let node = nodes[0]
+    let instances: Vec<Vec<u64>> = []
+    for variant in node.children {
+        let one: Vec<u64> = []
+        for child in variant.children {
+            one.push(child.instance)
+        }
+        instances.push(one)
+    }
+    assert instances == [[0], [1]]
+}
+
+test "reads the elements from the app file of the component, not from the board file" {
+    assert inner_file_of("launch", button_item()) == "src/Button.tsx"
+    assert inner_file_of("launch", item("post", .Frame)) == FILE
+}
+
+test "finds the live rows through the wrappers the page puts around each variant" {
+    let inner = bare_row("div", "(html)", [row("Button", "src/Button.tsx", 3, 10, []), row("Button", "src/Button.tsx", 3, 10, [])])
+    let wrapped = bare_row("div", "(html)", [inner])
+    let rows = component_rows_of([wrapped], "src/Button.tsx")
+    let names: Vec<str> = []
+    if rows is .Some(items) {
+        for node in items {
+            names.push(node.name.clone())
+        }
+    }
+    assert names == ["Button", "Button"]
+    assert component_rows_of([bare_row("div", "(html)", [])], "src/Other.tsx").is_none()
+}
+
+test "retries a view that does not answer the first time" {
+    let replies: Vec<Option<Vec<str>>> = [.None, .None, .Some(["row"])]
+    let got: Option<Vec<str>> = answered({ =>
+        let maybe: Option<Vec<str>> = try { replies.pop()? } catch { std.NotFound {} => .None }
+        maybe
+    }, 3)
+    assert got == .Some(["row"])
+}
+
+test "stops after the attempts it was given" {
+    let calls: u64 = 0
+    let got: Option<str> = answered({ =>
+        calls += 1
+        .None
+    }, 3)
+    assert got.is_none()
+    assert calls == 3
+}
+
+test "shows a calm loading row for a page that has not answered yet" {
+    let next = unanswered(.None)
+    assert next.load == Load.Loading
+    let nodes = board_nodes(post_board(), trees_with("post", next), .None, describe_item)
+    assert nodes[0].state == .Some(.Loading)
+}
+
+test "keeps the rows it already had" {
+    let rows = [row("h1", FILE, 3, 5, [])]
+    let kept = unanswered(.Some(ready(rows.clone())))
+    assert kept.rows == rows
+}
+
+test "turns red only after the page stayed silent several times" {
+    let tree: Option<ItemTree> = .None
+    let loads: Vec<Load> = []
+    for _ in 0..3 {
+        let next = unanswered(tree)
+        let load = next.load
+        tree = .Some(next)
+        loads.push(load)
+    }
+    assert loads == [Load.Loading, Load.Loading, Load.Failed]
+}
