@@ -43,6 +43,7 @@ function stage(dir, target) {
   }
   for (const f of bloodFiles(from)) copyFileSync(join(from, f), join(src, `host_${f}`))
   copyFileSync(join(from, 'package.blood'), join(pkg, 'package.blood'))
+  for (const f of readdirSync(from).filter((f) => f.endsWith('.m'))) copyFileSync(join(from, f), join(pkg, f))
   if (target === 'web') {
     cpSync(join(from, 'uiweb'), join(out, 'uiweb'), { recursive: true })
     writeFileSync(join(out, 'workspace.blood'), 'Workspace { members: ["app", "uiweb"] }\n')

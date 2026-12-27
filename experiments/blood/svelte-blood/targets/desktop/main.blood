@@ -1,20 +1,41 @@
 /// Desktop entry: one `pkg/ui` window over the shared app.
 namespace app.desktop
 
+extern service Pages {
+    fn place(slot: u32, x: f32, y: f32, w: f32, h: f32, cx: f32, cy: f32, cw: f32, ch: f32, visible: u32) = "feega_place"
+    fn input(mut out: [u8]) -> u32 = "feega_input"
+    fn ask(text: [u8]) = "feega_ask"
+    fn begin() = "feega_begin"
+    fn hole(x: f32, y: f32, w: f32, h: f32) = "feega_hole"
+    fn end() = "feega_end"
+}
+
 fn draw(s: app.State, mut v: ui.View<app.Msg>) { app.draw(s, mut v) }
-fn on(mut s: app.State, move msg: app.Msg, mut _cmds: ui.Cmds<app.Msg>) { app.on(mut s, move msg) }
+fn on(mut s: app.State, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>) { app.on(mut s, move msg, mut cmds) }
 
 /// `ui.app.run` is fixed to the dark theme, so this is its loop with the theme read from `State.dark`.
-fn serve() -> u8 needs { ui.WindowHost } {
+fn serve() -> u8 needs { ui.WindowHost, Pages } {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
     defer r.close()
     let s = app.State {}
     let opened = false
     let clean = true
+    let moved = false
+    let buffer = [0u8; 512]
     defer { if !clean { r.abort_turn() } }
     while !r.should_exit() {
         clean = false
         r.sh.clear()
+        loop {
+            let n = Pages.input(mut buffer)
+            if n == 0u32 { break }
+            s.hear(std.text.from_utf8_lossy(buffer[0u64..n.to_u64()]))
+            moved = true
+        }
+        if moved {
+            moved = false
+            r.invalidate_all()
+        }
         let spec = ui.app.WindowSpec.standard(960.0, 680.0)
         spec.theme = if s.dark { ui.tokens.Theme.Dark } else { ui.tokens.Theme.Light }
         r.sh.window_with(ui.app.MAIN, "App", spec)
@@ -55,10 +76,27 @@ fn serve() -> u8 needs { ui.WindowHost } {
             }
         }
         clean = true
+        let shown = r.take_slot(0u64)
+        if move shown is .Some(lw) {
+            defer r.restore_slot(0u64, move lw)
+            Pages.begin()
+            for p in lw.session.scene.surfaces() {
+                if p.slot_id >= app.PANEL_SLOT && p.slot_id < 300u32 && p.visible {
+                    Pages.hole(p.rect.x, p.rect.y, p.rect.w, p.rect.h)
+                }
+                if p.slot_id < 4u32 {
+                    Pages.place(p.slot_id, p.rect.x, p.rect.y, p.rect.w, p.rect.h, p.clip.x, p.clip.y, p.clip.w, p.clip.h, if p.visible { 1u32 } else { 0u32 })
+                }
+            }
+            Pages.end()
+        }
+        let asking = "${s.mode == 2}|${s.ask}"
+        let bytes = std.bytes.of_str(asking)
+        Pages.ask(bytes.view_of())
     }
     0u8
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { serve() }
+    provide { ui.WindowHost, Pages } { serve() }
 }

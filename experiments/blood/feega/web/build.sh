@@ -2,3 +2,4 @@
 set -e; H=$(cd "$(dirname "$0")" && pwd); D=$H/../build/web/dist
 cp "$H/font.woff2" "$H/embeds.js" "$H/engine.js" "$H"/area-*.js "$D/"
 node "$H/patch.mjs" "$D"
+node "$H/bridge.mjs" "$D"
