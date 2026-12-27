@@ -4713,7 +4713,9 @@ import { canvasSurface } from './canvas-surface';
       return Promise.resolve();
     }
 
-    return bridge.again(picked.source, picked.instanceIndex).then((p) => void (picked = p ?? picked));
+    const asked = picked;
+
+    return bridge.again(asked.source, asked.instanceIndex).then((p) => void (p && picked === asked && (picked = p)));
   }
 
   $effect(() => {
