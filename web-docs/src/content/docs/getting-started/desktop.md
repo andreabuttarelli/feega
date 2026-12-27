@@ -28,6 +28,8 @@ Download the dmg for your Mac from the [download page](https://www.feega.app/dow
 
 Open it and drag Feega to Applications.
 
+The first time you open a project in Documents, Desktop or Downloads, macOS asks if Feega can open that folder. The Tauri build waits for your answer and says so. If you answered no, allow it in **System Settings > Privacy & Security > Files and Folders**, then try again.
+
 ## Install on Windows
 
 Download `Feega-win-x64.exe` from the [download page](https://www.feega.app/download) and run it. Windows may show "Windows protected your PC": click **More info**, then **Run anyway**.

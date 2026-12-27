@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { corepackWanted } from './corepack-bin';
 import { childEnvOf } from './child-env';
 import { LAUNCHER_DIR, freePort, stopGroup } from './dev-server';
+import { endWithEngine } from './process-tree';
 import { launchableOf } from './manager-run';
 import { readyBudgetMs } from './ready-budget';
 import { syncOverlay, removeOverlay } from './variant-overlay';
@@ -79,6 +80,7 @@ export async function nextPreview(root: string, plan: RunPlan, id: string): Prom
   }
   const [bin, ...args] = run.argv;
   const child = spawn(bin, args, { cwd: join(overlay, plan.appDir), env: { ...base, ...run.env, NODE_OPTIONS: `${base.NODE_OPTIONS ?? ''} --require ${preload}`.trim() }, shell: process.platform === 'win32', detached: process.platform !== 'win32' });
+  endWithEngine(child);
   let tail = '';
   const keep = (chunk: Buffer) => void (tail = (tail + String(chunk)).slice(-TAIL_CHARS));
   child.stdout?.on('data', keep);

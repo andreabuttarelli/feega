@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { DICTATE_SOURCE } from './dictate-source';
+import { pipeLines } from './pipe-lines';
 import type { Helper } from './dictation';
 import type { Transcript } from './whisper';
 import { EngineFailure, FailureKind } from './engine-order';
@@ -93,7 +92,6 @@ async function launch(port: MacPort, args: string[], on: (event: HelperEvent) =>
   await build(port);
   const fifo = join(port.dir, `out-${process.pid}-${Date.now()}.fifo`);
   await port.exec('mkfifo', [fifo]);
-  const stream = createReadStream(fifo, { flags: 'r+' });
   let pid = 0;
   let alive: NodeJS.Timeout | null = null;
   let first: NodeJS.Timeout | null = null;
@@ -106,7 +104,7 @@ async function launch(port: MacPort, args: string[], on: (event: HelperEvent) =>
     over = true;
     first && clearTimeout(first);
     alive && clearInterval(alive);
-    stream.destroy();
+    closePipe();
     void rm(fifo, { force: true });
     on({ kind: HelperEventKind.Exit });
   };
@@ -129,12 +127,12 @@ async function launch(port: MacPort, args: string[], on: (event: HelperEvent) =>
     on(event);
   };
 
-  first = setTimeout(fail, FIRST_SIGN_OF_LIFE_MS);
-  createInterface({ input: stream }).on('line', (line) => {
+  const closePipe = pipeLines(fifo, (line) => {
     const event = helperEventOf(line);
     event && heard(event);
   });
-  await port.exec('open', ['-n', '-a', await appOf(port), '--stdout', fifo, '--args', ...args]).catch(fail);
+  first = setTimeout(fail, FIRST_SIGN_OF_LIFE_MS);
+  await port.exec('open', ['-n', '-a', await appOf(port), '--stdout', fifo, '--args', ...args, HOST_PID_FLAG, String(process.pid)]).catch(fail);
   return { stop: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGINT'), wake: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGUSR1') };
 }
 
@@ -145,7 +143,7 @@ export const macWarm = (port: MacPort, locale: string) => async (on: (event: Hel
     throw new Error('the shipped helper cannot be prepared ahead');
   }
 
-  return launch(port, [locale, '--record', recordTo, WARM_FLAG, HOST_PID_FLAG, String(process.pid)], on);
+  return launch(port, [locale, '--record', recordTo, WARM_FLAG], on);
 };
 
 function modelWork(port: MacPort, locale: string, flag: string, fallback: ModelState): Promise<ModelState> {

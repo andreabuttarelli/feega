@@ -58,3 +58,5 @@ export function workOf(raw: unknown): WorkMemory | null {
 }
 
 export const draftOf = (work: WorkMemory | null, chat: string | null): string => (work && (work.chat === null || chat === null || work.chat === chat) ? work.draft : '');
+
+export const withDraft = (raw: unknown, draft: string): WorkMemory => ({ ...(workOf(raw) ?? EMPTY_WORK), draft });

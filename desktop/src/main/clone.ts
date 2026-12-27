@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { killTree } from '../../../inspect/src/host/process-tree';
+import { endWithEngine, killTree } from '../../../inspect/src/host/process-tree';
 import { addressOf } from '../../../inspect/src/webview/home/repo-address';
 import { Taken, type Brought } from '../../../inspect/src/webview/home/bring';
 
@@ -55,6 +55,7 @@ export const cloneRepo = async (typed: string, base: string, taken: Taken, run: 
 export const runGit: RunGit = (args, signal, onLine) =>
   new Promise((done, fail) => {
     const child = spawn('git', args, { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, detached: process.platform !== 'win32' });
+    endWithEngine(child);
     let fatal = FAILED;
     const stop = () => {
       if (child.pid) {
