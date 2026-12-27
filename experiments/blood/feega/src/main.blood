@@ -522,7 +522,13 @@ fn app_body(s: State, mut v: ui.View<Msg>) {
             if s.start.open {
                 start_pane(s, mut v)
             } else {
-                if s.chat { talk_pane(s, mut v) }
+                if s.chat {
+                    v.stack("left", ui.Box { w: .Fixed(360.0), h: .Fill }) { mut v =>
+                        talk_pane(s, mut v)
+                        if s.mode == EDIT { inspector_pane(s, mut v) }
+                        sheet_pane(s, mut v)
+                    }
+                }
                 right_pane(s, mut v)
             }
         }

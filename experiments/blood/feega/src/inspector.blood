@@ -182,11 +182,11 @@ fn Inspector.hear(mut a: Inspector, rows: Vec<str>) {
     }
 }
 
-priv fn jesc(s: str) -> str {
+priv fn insp_jesc(s: str) -> str {
     s.replace("\t", " ").replace("\n", " ").replace("\\", "\\\\").replace("\"", "\\\"")
 }
 
-priv fn q(s: str) -> str { "\"${jesc(s)}\"" }
+priv fn q(s: str) -> str { "\"${insp_jesc(s)}\"" }
 
 priv fn style_of(a: Inspector, name: str) -> str {
     for i in 0..a.styles.len() {
