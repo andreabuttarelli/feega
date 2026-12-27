@@ -21,6 +21,7 @@ const ARRIVAL_MS = 3000;
 const PICKED_NAME = /[^\\/]+$/;
 const STARTING = 'setting up the project';
 const CLONING = 'cloning the repository';
+const PROGRESS = /\d%/;
 const CANCELLING = 'cancelling';
 
 const bridge = desktopShell?.home;
@@ -104,7 +105,7 @@ export async function begin(sent: FirstMessage | null, landed: () => boolean): P
   const control = new AbortController();
   typed.typed = first?.text ?? '';
   Object.assign(start, { running: control, problem: '', line: ask.kind === BringKind.Clone ? CLONING : STARTING, held: first ? { images: first.images, files: first.files } : start.held, turn: start.turn + 1 });
-  const made = await hostPorts(bridge.product).bringer.bring(ask, (line) => (start.line = control.signal.aborted ? CANCELLING : line), control.signal);
+  const made = await hostPorts(bridge.product).bringer.bring(ask, (line) => PROGRESS.test(line) && !control.signal.aborted && (start.line = line), control.signal);
   if (!made.ok) {
     Object.assign(start, { running: null, problem: control.signal.aborted ? '' : made.reason });
     return;

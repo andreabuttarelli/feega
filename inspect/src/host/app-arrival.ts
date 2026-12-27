@@ -16,6 +16,9 @@ export type ArrivalDeps = {
 export const answersPage = (status: number | null): boolean => status !== null && status < SERVER_ERROR && status !== NOT_FOUND;
 
 const NO_ANSWER = 'the new app does not answer with a page yet.';
+const NOT_INSTALLED = 'the packages of the app are not installed yet.';
+
+const whyOf = ({ cause, refused }: Refused) => (cause === StartCause.InstallSkipped ? NOT_INSTALLED : refused);
 
 export function appArrival({ start, statusOf, arrived, making }: ArrivalDeps) {
   let candidate: Running | null = null;
@@ -38,7 +41,7 @@ export function appArrival({ start, statusOf, arrived, making }: ArrivalDeps) {
         found.cause === StartCause.NoPackage || making();
         later();
 
-        return found.refused;
+        return whyOf(found);
       }
       candidate = found;
       found.exited(() => void (candidate === found && (candidate = null)));
