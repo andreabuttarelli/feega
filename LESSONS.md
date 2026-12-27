@@ -2731,3 +2731,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A killed engine leaves the dev server when it is not Vite
 **Signal:** after `kill -9` of the engine, or of the `npx` that started it, `npm run dev` keeps its port; a Vite project looks clean. **Cause:** only the Vite launcher watches its parent, and killing `npx` does not reach its child. **Move:** a group started by the engine gets `endWithEngine`, whose shell waits for the pipe to close and kills the group; the engine under npm watches its parent (`parent-gone.ts`).
+
+## Nothing answers while macOS asks for a folder
+**Signal:** first opening of a project in Documents, the window says "starting your site" or stays closed, no window answers, `sample` shows the main thread in `open` (2026-12-27). **Cause:** a synchronous file call in a protected folder blocks until the person answers, and the home screen read every recent project that way. **Move:** the first touch of a chosen folder goes through `folderAccess`, which lists it off the main thread; a recent folder is read with promises (`folder-repos.ts`). To reproduce it, leave the privacy settings alone: a FIFO in place of a file blocks the same way, or a `DYLD_INSERT_LIBRARIES` library that holds `open`.

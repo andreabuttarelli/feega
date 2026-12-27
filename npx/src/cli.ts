@@ -59,6 +59,7 @@ import { accountStoreOf, callerTokenOf, cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
+import { Asker, askingLine, deniedLine, FolderAccess, folderAccess } from '../../inspect/src/host/folder-access';
 import { StartCause, factsOf, stopSpawned } from '../../inspect/src/host/dev-server';
 import { LAYOUT_ENV, settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
@@ -193,6 +194,16 @@ async function openable(dir: string): Promise<Opened> {
 
 
 type EditorArgs = Extract<Args, { run: Run.Editor }>;
+
+async function mayRead(dir: string): Promise<boolean> {
+  const who = process.env[STOP_ON_STDIN_END] ? Asker.Feega : Asker.Terminal;
+  const access = await folderAccess(dir, () => say(`feega: ${askingLine(who)}`));
+  if (access === FolderAccess.Denied) {
+    say(deniedLine(who));
+  }
+
+  return access === FolderAccess.Open;
+}
 
 async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | NoProject.Home | NoProject.Dashboard | null> {
   const route = routeOf({ entry: entry ?? Entry.Ask, interactive: interactive() });
@@ -482,7 +493,12 @@ async function main(): Promise<number> {
   await offerCommand();
   args.layout && (process.env[LAYOUT_ENV] = args.layout);
 
-  const found = args.url || args.waits ? args.dir : await appRoot(args);
+  const given = args.url || args.waits;
+  if (!given && !(await mayRead(args.dir))) {
+    return 1;
+  }
+
+  const found = given ? args.dir : await appRoot(args);
   if (!found) {
     return 1;
   }
