@@ -84,6 +84,7 @@ import { Challenges } from '../../inspect/src/host/phone/proof';
 import { PHONE_QR_SWITCH, phoneQrOn } from '../../packages/share-protocol/src/phone-link';
 import { terminalCode } from './host/terminal-code';
 import { presenceTo } from './host/presence';
+import { whenParentGone } from './parent-gone';
 import { attachLimitsOf } from '../../inspect/src/host/share/attach-limits';
 import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
 import { hostNotifier } from './host/host-notifier';
@@ -229,6 +230,8 @@ async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | No
 
 const KEEP_RUNNING = -1;
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
+const STARTED_BY_NPM = 'npm_command';
+const STOP_WITHIN_MS = 10_000;
 
 const say = markingPrint({ print: (line: string) => console.log(line), file: process.env.FEEGA_MARKS_FILE });
 
@@ -561,6 +564,7 @@ async function main(): Promise<number> {
   }
 
   const stop = async () => {
+    setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     await waitingAi?.stop();
     await session?.stop();
     await editor.close();
@@ -570,6 +574,9 @@ async function main(): Promise<number> {
   process.once('SIGTERM', stop);
   process.once('SIGHUP', stop);
   process.once('exit', stopSpawned);
+  if (process.env[STARTED_BY_NPM]) {
+    whenParentGone(stop);
+  }
   if (process.env[STOP_ON_STDIN_END]) {
     process.stdin.once('end', stop).resume();
   }

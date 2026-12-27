@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 
 export type RunCommand = (command: string, args: string[]) => unknown;
 
@@ -26,3 +26,18 @@ export const commandLineOf = (pid: number, platform: NodeJS.Platform = process.p
   platform === 'win32'
     ? ['powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`]]
     : ['ps', ['-o', 'command=', '-p', String(pid)]];
+
+const KILL_GROUP_ON_EOF = 'read -r _; kill -9 -"$0"';
+
+export function endWithEngine(child: ChildProcess): ChildProcess | null {
+  if (!child.pid || process.platform === 'win32') {
+    return null;
+  }
+
+  const guard = spawn('/bin/sh', ['-c', KILL_GROUP_ON_EOF, String(child.pid)], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env: {} });
+  guard.on('error', () => undefined);
+  guard.unref();
+  child.once('exit', () => guard.kill('SIGKILL'));
+
+  return guard;
+}
