@@ -14,9 +14,8 @@ import { MONOREPO_FILES, SIBLING_FILES, fixture } from './workspace-fixtures';
 
 const dev = vi.hoisted(() => ({ started: [] as (string | null)[], stopped: [] as string[], upstreams: new Map<string, string>() }));
 
-vi.mock('./dev-server', async (original) => ({
-  ...(await original<typeof import('./dev-server')>()),
-  startDev: async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
+vi.mock('./dev-server', async (original) => {
+  const fakeStart = async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
     const name = app ?? '';
     dev.started.push(app);
     const upstream = dev.upstreams.get(name)!;
@@ -32,8 +31,10 @@ vi.mock('./dev-server', async (original) => ({
       stop: () => void dev.stopped.push(name),
       exited: () => undefined
     };
-  }
-}));
+  };
+
+  return { ...(await original<typeof import('./dev-server')>()), startDev: fakeStart, startDevNow: fakeStart };
+});
 
 const { inspectSession } = await import('./session');
 

@@ -85,7 +85,7 @@ import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
 import { startRouteOf, statusOf, type StartRoute } from './start-route';
-import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, startDev, type Refused, type Running } from './dev-server';
+import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, startDev, startDevNow, type Refused, type Running } from './dev-server';
 import { treesHost } from './parallel/trees-host';
 import { gitRefs } from './git-refs/git-refs';
 import { previews } from './parallel/previews';
@@ -2740,7 +2740,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       install: install === Install.Yes ? InstallPolicy.Auto : installPolicyOf(process.env, platform.settings()[SettingKey.AutoInstall]),
       signal
     };
-    const started = await startDev(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
+    const started = await startDevNow(workspace, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), attach, app, port);
     if (!current()) {
       if (!('refused' in started)) {
         started.stop();
@@ -2759,10 +2759,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       if ((await recovered(started)) === Recovered.Yes) {
         return startServer(attach, install, port);
       }
-      phases.finish();
-      startFailed(started);
-      const refusal = refusedReason(friendlyReason(started), lastOutput);
-      post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
+      showRefusal(started);
       if (started.apps?.length) {
         await offerApps();
       }
@@ -2778,8 +2775,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
     adopt(started, current);
     phases.show(COMPILING_FIRST_PAGE);
+    void started.verdict?.then((refused) => refused && current() && running === started && notWeb(started, refused));
     await showApp();
     return started;
+  }
+
+  function showRefusal(refused: Refused) {
+    phases.finish();
+    startFailed(refused);
+    const refusal = refusedReason(friendlyReason(refused), lastOutput);
+    post({ kind: ToView.Server, state: ServerState.Stopped, reason: refusal, problem: problemOf(refusal) });
+  }
+
+  function notWeb(started: Running, refused: Refused) {
+    started.stop();
+    running = null;
+    showRefusal(refused);
   }
 
   const RECOVERIES: Record<Recovery, (refused: Refused) => Promise<Recovered>> = {
