@@ -1,6 +1,7 @@
 import { router, usePathname } from 'expo-router';
 import { Folder, Layers, MessageSquare, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../app-state';
 import { Reach } from '../account';
 import { dash } from '../dashboard';
@@ -21,9 +22,10 @@ export function Sidebar() {
   const path = usePathname();
   const { openChat, setOpenChat, account } = useApp();
   const who = account?.reach === Reach.Ok ? account.account.name : 'account';
+  const insets = useSafeAreaInsets();
 
   return (
-    <View style={styles.side}>
+    <View style={[styles.side, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.brand}>
         <Mark size={dash.markSize} />
         <Text style={styles.wordmark}>feega</Text>
