@@ -1,39 +1,38 @@
 ---
 title: Start a new project
-description: Create a project from the desktop app with a framework and a template.
+description: Say what you want to make in the desktop app. Feega opens a folder for it and your agent starts.
 sidebar:
   order: 6
 ---
 
-The [desktop app](/getting-started/desktop/) can create a project for you. Open it and press **New project**, or the plus in the tab bar and then **New project**.
+The first screen of the [desktop app](/getting-started/desktop/) has two buttons: **open a folder** and **new project**. The plus in the rail has the same two.
 
-## Options
+## Open a folder
 
-| Option | Choices |
-|---|---|
-| Framework | React (Vite), Next.js, SvelteKit, Vue (Vite), Astro, Nuxt |
-| Template | Blank, Landing, Portfolio, Dashboard |
-| Name | Becomes the folder and package name |
-| Folder | Where the project folder is created. Defaults to Documents |
+Any folder opens, also an empty one or one with only pictures. Without an app you get [boards](/editing/boards/), graphic frames, images and the chat. Pages, flows, share and publish are not shown. They appear by themselves when an app in the folder answers.
 
-Templates are built from free [library](/getting-started/library/) sections. The folder must be new or empty.
+Feega writes only in `.feega/`, and only when you make something.
 
-## What happens
+## New project
 
-1. Feega writes the project files.
-2. For React (Vite), Next.js, SvelteKit and Vue (Vite) it adds the Feega source-map plugin. Astro and Nuxt need no plugin, Feega starts their dev server.
-3. `npm install` runs. Progress shows in the tab.
-4. The project opens as a tab with its dev server and the editor.
+Write what you want to make and send it. Feega makes a folder, opens it in the rail and gives your message to your agent. Pictures and files you attach go with it. Your agent chooses the stack, and can start from a template or from zero. What you name in the message wins.
 
-Installing needs the network and Node.js. If Node.js is missing or too old, the app says so and links to nodejs.org.
+The line below the message says where the work goes:
 
-## In the chat layout
+- **new folder**: in Documents, named after your message. Click it to choose another place. A name that is taken gets a number.
+- **use a repository**: paste an address and press Enter, or **pick a folder** that is already a repository. The message can be empty: press **open it**.
 
-The home screen has **new product**, where you tell the idea and your agent designs it, and **start from a template**, which needs no agent: pick the template, framework, name and folder, then **create**. While either one works you can **cancel**: nothing is left on disk, and a folder that was there before is kept.
+`Esc` goes back and keeps what you wrote. If something fails, one line says why and your message stays.
 
 ## Clone a repository
 
-In the chat layout, choose **clone a repository** on the home screen; **+** in the rail leads there, or lists **Clone a repository** in its menu. Paste a git address (`https`, `ssh`, `git@host:owner/repo`) or pick one of your cloud projects, choose the folder, then **clone**. Git's progress is shown and you can cancel it. It uses your own git credentials and never asks for a password, so set up access first for a private repository. If the folder already exists, it is opened as it is.
+Feega takes `https` and `ssh` addresses, also `git@host:owner/repo`. It uses your own git sign-in and never asks for a password: an address with a password in it is refused. **cancel** stops the copy and removes only the folder it made. Opening a copy runs nothing from it except what Feega always does to start an app.
+
+The plus in the rail also lists **Clone a repository**, with your cloud projects.
+
+## When the app is made
+
+While your agent works, one line says that pages show up when the app runs. If yours is ready and nothing appeared, press **my app is ready**: Feega looks again and says what it found.
 
 ## Account
 

@@ -70,7 +70,7 @@ export function lifecycle({ open, focus, say, recents, clone }: LifecyclePorts) 
       link(url);
       return;
     }
-    const given = launchCandidates({ argv, cwd, packaged: true, nowhere: [cwd] }).map((path) => resolve(path));
+    const given = launchCandidates({ argv, cwd, packaged: true }).map((path) => resolve(path));
     const dir = given.find(isFolder);
     dir && open(dir);
   };

@@ -797,8 +797,8 @@ app.whenReady().then(() => {
       return;
     }
 
-    const candidates = launchCandidates({ argv: process.argv, cwd: process.cwd(), packaged: app.isPackaged, nowhere: [parse(process.cwd()).root, homedir()] });
-    const plan = await launchPlan(candidates, diskTree);
+    const candidates = launchCandidates({ argv: process.argv, cwd: process.cwd(), packaged: app.isPackaged });
+    const plan = await launchPlan(candidates, process.cwd(), [parse(process.cwd()).root, homedir()], diskTree);
     if (plan.step === Launch.Project) {
       openDir(plan.dir);
     }
