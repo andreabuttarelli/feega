@@ -1,4 +1,4 @@
-import { flushSync, mount, tick, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Palette, Pick } from '../messages';
@@ -109,5 +109,21 @@ describe('writeInSheet', () => {
 
     field.remove();
     expect(writeInSheet('button')).toBe(false);
+  });
+});
+
+describe('the controls sheet in the chat column', () => {
+  it('paints its frame before it fills the controls', async () => {
+    const bar = createRawSnippet(() => ({ render: () => '<p data-testid="heavy-controls"></p>' }));
+    mounted = mount(PhoneElement, { target: document.body, props: { pick: PICK, palette: PALETTE, editing: false, advanced: undefined as never, images: [], previews: {}, onpreview: noop, onchange: noop, canUndo: false, canRedo: false, onundo: noop, onredo: noop, ontext: noop, onask: noop, onclose: noop, ondone: noop, onheight: noop, onlift: noop, onfont: noop, onstructure: noop, place: 'column' as never, bar } });
+    flushSync();
+
+    expect(document.querySelector('[data-testid="phone-element"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="heavy-controls"]')).toBeNull();
+
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    flushSync();
+
+    expect(document.querySelector('[data-testid="heavy-controls"]')).not.toBeNull();
   });
 });

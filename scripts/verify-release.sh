@@ -9,6 +9,7 @@ POLL_ROUNDS=60
 BUDGET_SECONDS=1200
 LANDING_URL="https://www.feega.app/download"
 MAC_FEED="https://github.com/${GITHUB_REPOSITORY}/releases/download/desktop-latest/latest-mac.json"
+TAURI_FEED="https://github.com/${GITHUB_REPOSITORY}/releases/download/desktop-latest/latest-tauri.json"
 MARKETPLACE_QUERY='{"filters":[{"criteria":[{"filterType":7,"value":"'"$PUBLISHER.$EXTENSION"'"}]}],"flags":914}'
 
 summary() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
@@ -47,6 +48,7 @@ marketplace() {
   [[ "$body" == *"\"version\":\"$VERSION\""* ]]
 }
 mac_feed() { has_version "$MAC_FEED"; }
+tauri_feed() { has_version "$TAURI_FEED"; }
 landing() { has_version "$LANDING_URL"; }
 
 kill_tree() {
@@ -101,6 +103,7 @@ fi
 if [ "$mode" = "desktop-feed" ]; then
   summary "### Desktop $VERSION: where it is live"
   poll "latest-mac.json" mac_feed
+  poll "latest-tauri.json" tauri_feed
   exit 0
 fi
 

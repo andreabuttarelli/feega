@@ -55,6 +55,21 @@ describe('the feed installed Electron apps read', () => {
     expect(feed).toEqual({ ...current, next: { minimumSystemVersion: '13.0', version: '0.5.0', files: { arm64: { url: 'https://example.com/tauri.zip', sha512: 'def' } } } });
     await rm(dir, { recursive: true, force: true });
   });
+
+  it('keeps the last Electron download where the Tauri build cannot replace it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'feega-bridge-'));
+    const downloads = 'https://github.com/andreabuttarelli/feega/releases/download';
+    const current = { version: '0.4.0', files: { arm64: { url: `${downloads}/desktop-latest/Feega-mac-arm64.zip`, sha512: 'abc' } } };
+    await writeFile(join(dir, 'current.json'), JSON.stringify(current));
+    await writeFile(join(dir, 'latest-mac-arm64.json'), JSON.stringify({ version: '0.5.0', arch: 'arm64', url: `${downloads}/desktop-latest/Feega-mac-arm64.zip`, sha512: 'def' }));
+
+    execFileSync(process.execPath, ['desktop/scripts/mac-manifest.cjs', 'bridge', dir, join(dir, 'current.json')]);
+
+    const feed = JSON.parse(await readFile(join(dir, 'latest-mac.json'), 'utf8'));
+    expect(feed.files.arm64).toEqual({ url: `${downloads}/desktop-v0.4.0/Feega-mac-arm64.zip`, sha512: 'abc' });
+    expect(feed.next.files.arm64.url).toBe(`${downloads}/desktop-latest/Feega-mac-arm64.zip`);
+    await rm(dir, { recursive: true, force: true });
+  });
 });
 
 describe('the update manifest', () => {

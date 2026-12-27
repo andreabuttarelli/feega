@@ -26,6 +26,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
+  import { slideOutSheet } from './sheet-exit';
   import { NO_ANSWER_NOTE, Restore, refusalText, restoreFor } from './edit-refusal';
   import { textAnswer } from './text-answer';
   import { centerFor, followFor, scrollFor, writeInSheet } from './phone-element';
@@ -2140,6 +2141,14 @@ import { canvasSurface } from './canvas-surface';
   });
   const controlsPanel = $derived(controlsKindOf(pointerOf(coarse)) === ControlsKind.Panel);
   const panelUp = $derived(controlsPanel && picked !== null && mode === Mode.Design && column.face === Face.Controls);
+  let panelWasUp = false;
+  $effect.pre(() => {
+    const now = panelUp;
+    untrack(() => {
+      panelWasUp && !now && slideOutSheet();
+      panelWasUp = now;
+    });
+  });
   const panelPx = savedWidth();
   const columnWidth = $derived(mode === Mode.Design ? ColumnWidth.Editing : ColumnWidth.Wanted);
 
