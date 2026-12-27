@@ -5,6 +5,7 @@ const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
 const dots = document.createElement('div'); box.append(dots)
+dots.append(document.createElement('div'))
 const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const B = () => globalThis.blood
@@ -379,7 +380,7 @@ globalThis.placeSurfaces = list => {
   }
   if (!list.some(s => s.slotId === 100)) dots.style.display = 'none'
   for (const s of list) {
-    if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; stage = { l, t, w, h }; dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) ${x - l - z / 2}px ${y - t - z / 2}px/${z}px ${z}px;border-radius:24px;clip-path:${panelHoles(l, t, w, h) || 'none'}`; continue }
+    if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; stage = { l, t, w, h }; placeDots(x, y, z, l, t, w, h); continue }
     if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
@@ -396,11 +397,29 @@ globalThis.placeSurfaces = list => {
     e.w.style.width = r - l + 'px'; e.w.style.height = b - t + 'px'; e.w.style.transform = `translate(${l}px,${t}px)`
     const cut = panelHoles(l, t, r - l, b - t)
     if (e.cut !== cut) { e.cut = cut; e.w.style.clipPath = cut }
-    if (e.h !== ph / z) { e.f.style.width = W[s.slotId] + 'px'; e.f.style.height = ph / z + 'px'; e.h = ph / z }
+    const tall = Math.round(ph / z)
+    if (e.h !== tall) { e.f.style.width = W[s.slotId] + 'px'; e.f.style.height = tall + 'px'; e.h = tall }
+    if (e.z && e.z !== z) { hold(e.f) }
+    e.z = z
     e.f.style.transform = `translate(${x - l}px,${y - t}px) scale(${z})`
   }
   for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) e.w.style.visibility = 'hidden' }
   if (!pending) { pending = true; queueMicrotask(pump) }
+}
+let dotSize = 0
+function placeDots(x, y, z, l, t, w, h) {
+  const size = Math.max(8, z)
+  if (size !== dotSize) { dotSize = size; dots.firstChild.style.cssText = `position:absolute;left:0;top:0;right:${-size}px;bottom:${-size}px;will-change:transform;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) 0 0/${size}px ${size}px` }
+  const shift = (v) => ((v % size) + size) % size - size
+  dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;overflow:hidden;border-radius:24px;clip-path:${panelHoles(l, t, w, h) || 'none'}`
+  dots.firstChild.style.transform = `translate3d(${shift(x - l - z / 2)}px,${shift(y - t - z / 2)}px,0)`
+}
+const SHARPEN_AFTER_MS = 180
+const held = new Map()
+function hold(f) {
+  clearTimeout(held.get(f))
+  f.style.willChange = 'transform'
+  held.set(f, setTimeout(() => { f.style.willChange = ''; held.delete(f) }, SHARPEN_AFTER_MS))
 }
 function overDock(x, y) {
   const cs = globalThis.lastF?.controls || []
