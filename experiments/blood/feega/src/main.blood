@@ -48,7 +48,7 @@ const LAYERS: u64 = 3
     page: u64 = 0
     layers: Vec<Layer> = []
     folded: Vec<str> = []
-    devices: Vec<Device> = [Device { slot: 0, w: 1440.0, h: 900.0 }, Device { slot: 1, w: 393.0, h: 844.0 }]
+    devices: Vec<Device> = [Device { slot: 0, w: 1440.0, h: 900.0 }, Device { slot: 1, w: 390.0, h: 844.0 }]
     pan_x: f32 = 17.0
     pan_y: f32 = 135.0
     zoom: f32 = 0.39
@@ -148,7 +148,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .SheetArea(m) => { s.send(s.sheet.update(move m)) }
         .AddArea(m) => { s.send(s.add.update(move m)) }
         .ShareArea(m) => { s.send(s.share.update(move m)) }
-        .ViewsArea(m) => { s.send(s.views.update(move m)) }
+        .ViewsArea(m) => { views_apply(mut s, move m) }
         .FlowsArea(m) => { s.send(s.flows.update(move m)) }
         .DocArea(m) => { s.send(s.doc.update(move m)) }
         .RailArea(m) => { s.send(s.rail.update(move m)) }
@@ -177,13 +177,12 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
                 s.project.route = s.project.routes[i].clone()
                 s.page = i
                 s.request("page\t${s.project.route}")
+                views_route(mut s)
             }
         }
         .Layer(id) => { s.typing = ""; s.request("select\t${id}") }
         .Fold(id) => { if s.folded.contains(id) { s.folded.retain { x => x != id } } else { s.folded.push(move id) } }
-        .AddDevice(i) => {
-            if i == 2 { s.devices.push(Device { slot: 2, w: 820.0, h: 1180.0 }) } else { s.devices.push(Device { slot: 3, w: 1920.0, h: 1080.0 }) }
-        }
+        .AddDevice(i) => { views_add(mut s, i) }
         .DropPick => { s.typing = ""; s.pick = .None; s.send(s.share.update(.Close)) }
         .Zoom { by, x, y } => { s.zoom_at(by, x, y) }
         .Pan { dx, dy } => { s.pan_x -= dx; s.pan_y -= dy }

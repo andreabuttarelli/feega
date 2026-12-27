@@ -1,4 +1,4 @@
-const W = { 0: 1440, 1: 393, 2: 820, 3: 1920 }
+const W = { 0: 1440, 1: 390, 2: 768, 3: 1920 }
 const PANEL_FIRST = 200, PANEL_LAST = 299
 const PLAY_SLOT = 300
 const box = document.createElement('div')
