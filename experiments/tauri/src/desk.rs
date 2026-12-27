@@ -26,6 +26,7 @@ const LAUNCH: &str = "launch";
 const LAUNCH_URL: &str = "launch://localhost/";
 const DOWNLOADING: &str = "Downloading the editor. This happens once.";
 const HOST_RETRY: &str = "host";
+const LINK_SCHEME: &str = "feega://";
 const LAUNCH_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost";
 const STATE_EVENT: &str = "desk:state";
 const SERVICE_ENV: &str = "FEEGA_DESK";
@@ -38,6 +39,8 @@ pub struct Desk {
     service: Mutex<Option<Child>>,
     states: Mutex<HashMap<String, Value>>,
     filled: Mutex<HashSet<String>>,
+    #[cfg(target_os = "windows")]
+    editors: Mutex<HashMap<String, String>>,
     again: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
@@ -157,10 +160,17 @@ fn navigate(app: &AppHandle, label: &str, url: Url) -> tauri::Result<()> {
         return Ok(());
     };
     app.add_capability(capability)?;
+    #[cfg(target_os = "windows")]
+    app.state::<Desk>().editors.lock().unwrap().insert(label.to_string(), url.to_string());
     match app.get_webview_window(label) {
         Some(window) => window.navigate(url),
         None => Ok(()),
     }
+}
+
+#[cfg(target_os = "windows")]
+pub fn editor_of(app: &AppHandle, label: &str) -> String {
+    app.state::<Desk>().editors.lock().unwrap().get(label).cloned().unwrap_or_default()
 }
 
 pub fn picked(at: Option<&str>) -> Option<PathBuf> {
@@ -293,6 +303,9 @@ fn start(app: &AppHandle, host: &Path) -> Result<(), Box<dyn Error>> {
     *desk.input.lock().unwrap() = service.stdin.take();
     *desk.service.lock().unwrap() = Some(service);
     desk.tell(json!({ "say": "start", "dir": asked_folder() }));
+    if let Some(url) = env::args().find(|arg| arg.starts_with(LINK_SCHEME)) {
+        desk.tell(json!({ "say": "link", "url": url }));
+    }
     links::flush(app);
 
     #[cfg(feature = "bench")]

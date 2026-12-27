@@ -13,6 +13,7 @@
     "resources": { "target/stage/host": "host" }
   },
   "plugins": {
+    "deep-link": { "desktop": { "schemes": ["feega"] } },
     "updater": {
       "pubkey": "",
       "endpoints": ["https://github.com/andreabuttarelli/feega/releases/download/desktop-latest/latest-tauri.json"]

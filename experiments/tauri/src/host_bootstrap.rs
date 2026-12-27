@@ -111,7 +111,7 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
     #[cfg(target_os = "macos")]
     let (tool, args) = ("shasum", vec!["-a", "256"]);
     #[cfg(target_os = "linux")]
-    let (tool, args) = ("sha256sum", vec![]);
+    let (tool, args) = ("sha256sum", Vec::<&str>::new());
     #[cfg(target_os = "windows")]
     let (tool, args) = ("certutil", vec!["-hashfile"]);
 
