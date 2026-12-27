@@ -1010,13 +1010,13 @@ import { canvasSurface } from './canvas-surface';
   let drop = $state<Drop | null>(null);
 
   let tab = $state<string>(DEFAULT_TAB);
-  let design = $state<DesignItem[] | null>(null);
-  let drift = $state<DriftView | null>(null);
+  let design = $state.raw<DesignItem[] | null>(null);
+  let drift = $state.raw<DriftView | null>(null);
   let ignoredEntries = $state<Ignored[]>([]);
   let stageEl = $state<HTMLElement | null>(null);
   let typography = $state<TypeRow[]>([]);
-  let textDrift = $state<TextDriftView | null>(null);
-  let buttons = $state<ButtonReport | null>(null);
+  let textDrift = $state.raw<TextDriftView | null>(null);
+  let buttons = $state.raw<ButtonReport | null>(null);
   let figma = $state<FigmaView | null>(null);
   let figmaOpen = $state(false);
   let figmaStart = $state<ImportSource | null>(null);
