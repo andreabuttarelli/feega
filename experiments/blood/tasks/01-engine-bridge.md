@@ -13,3 +13,6 @@ Protocol: WebSocket, path /feega-host, one JSON object per message. Types: ../..
 7. When the engine is not reachable the top bar and stage say "engine not connected"; no project name is invented.
 
 Build after each step: sh feega/build.sh. Write tasks/REPORT-01.md, max 25 lines: done, not done, last build passed or not, and every line you need changed in main.blood. Claim only what you checked.
+
+State now: a git merge of the bridge is in progress, with conflict markers. Points 1, 2, 3 are written (branch side) and the live page of tasks/04 is done (HEAD side). First resolve every conflict keeping both: the live page must load, and its src comes from the engine (no page.html, delete that file). Do not commit. Then do points 4 to 7. Point 4 change: keep the agent card code, only do not show it; it returns with the chat piece.
+You may use headless Playwright with shot.mjs or your own script: serve with feega/web/serve.mjs on a free port and stop it after. Compare your picture with ref/real-engine.png.
