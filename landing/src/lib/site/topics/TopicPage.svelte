@@ -46,7 +46,7 @@
       <h2 id={slugify(section.heading)}>{lower(section.heading)}</h2>
       <div class="body">{@html section.html}</div>
       {#if section.figure}<TopicFigure figure={section.figure} />{/if}
-      {#if section.editor}<figure class="topic-figure"><EditorPicture id={section.editor} /></figure>{/if}
+      {#if section.editor}<figure class="topic-figure"><EditorPicture id={section.editor} />{#if section.editorNote}<figcaption>{section.editorNote}</figcaption>{/if}</figure>{/if}
     </section>
   {/each}
 

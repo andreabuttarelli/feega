@@ -21,7 +21,8 @@ export const CURSOR: Topic = {
       html: `<p>Cursor's agent is good at work that needs reading: wiring a form, writing a hook, refactoring a component. It is a slow way to move a button eight pixels. You describe the change, wait for a plan and a diff, look at the page, and often go round again because "a bit more space" means different things to you and to the model. Each round costs tokens.</p>
 <p>Feega handles that last part by hand. You click the button in the running app, drag the padding until it looks right, and the class or CSS rule changes in the file. No prompt and no request to a model, so it costs nothing per edit. You keep the agent for the work it is good at and stop paying it to nudge spacing.</p>
 <p>A common pattern is to let the agent build a page from a description, then open Feega and do the design pass yourself: spacing, type sizes, colours, radius, alignment at phone width.</p>`,
-      editor: EditorShotId.Overview
+      editor: EditorShotId.Overview,
+      editorNote: "Feega's own window on a sample project, not Cursor. Feega runs the same inside Cursor."
     },
     {
       heading: 'How Feega and the agent share files',

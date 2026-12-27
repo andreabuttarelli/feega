@@ -56,7 +56,7 @@ const richOf = (c: Competitor): Rich => {
     snapshotHeading: `Feega and ${c.name} side by side`,
     snapshot: snapshotOf(c),
     highlights: [
-      { ...one, visual: PROPERTIES_VISUAL, caption: 'Feega as a panel in your editor, with the Properties bar for the selected element.' },
+      { ...one, visual: PROPERTIES_VISUAL, caption: 'Feega with the Properties panel for the selected element.' },
       { ...two, visual: TAILWIND_DIFF, caption: 'What Feega hands you: a plain diff in your files.' },
       {
         ...three,
