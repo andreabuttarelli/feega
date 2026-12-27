@@ -1,0 +1,8 @@
+namespace app
+
+@derive(Eq, std.Json) pub struct Project {
+    connected: bool = false
+}
+
+fn Project.hear(mut p: Project, rows: Vec<str>) {
+}

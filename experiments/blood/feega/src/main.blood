@@ -59,6 +59,7 @@ const LAYERS: u64 = 3
     /// What the page host should do next; `seq` makes every request new.
     ask: str = ""
     seq: u64 = 0
+    project: Project = Project {}
 }
 
 const PAGES: [str; 2] = ["/", "/settings"]
@@ -78,6 +79,7 @@ fn State.hear(mut s: State, text: str) {
     let rows = std.text.split(text, "\n")
     if rows.len() == 0 { return }
     let head = std.text.split(rows[0], "\t")
+    if head[0] == "engine" { s.project.hear(rows) }
     if head[0] == "layers" {
         s.layers = []
         for i in 1..rows.len() {
