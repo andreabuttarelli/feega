@@ -34,7 +34,7 @@ pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     system_pane(s, mut v)
     data_pane(s, mut v)
     imports_pane(s, mut v)
-    if !s.flows.open && !s.page_area.playing { checks_pane(s, mut v) }
+    if !s.flows.open && !s.page_area.playing && s.mode != LAYERS { checks_pane(s, mut v) }
 }
 
 pub fn app_panels(s: State, mut v: ui.View<Msg>) {
