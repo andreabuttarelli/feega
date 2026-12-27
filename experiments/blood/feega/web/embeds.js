@@ -1,10 +1,6 @@
 const W = { 0: 1440, 1: 390, 2: 768, 3: 1920 }
 const PANEL_FIRST = 200, PANEL_LAST = 299
 const PLAY_SLOT = 300
-const LIVE_CAP = 6, MIN_LIVE_WIDTH = 240, VISIBLE_MARGIN = 200, STICKY_MARGIN = 300, STICKY_PULL = 400
-const SETTLE_MS = 250, FIRST_SHOT_DELAY_MS = 800, RECAPTURE_DELAY_MS = 600, PICTURES_AT_ONCE = 2, PICTURE_LIMIT_MS = 5000
-const HOLD_QUIET_MS = 120, HOLD_REDRAW_MS = 100, HOLD_RENEW_MS = 1500, HOLD_REDRAW_RATIO = 1.8
-const SHOT_MAX_SCALE = 4, SHOT_MAX_PIXELS = 16000000, BEHIND_THE_REST = 1e9
 const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
@@ -16,9 +12,6 @@ world.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform
 sheet.append(world); box.append(sheet)
 let camera = ''
 const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
-let liveSlots = [], movingNow = false, settleTimer = 0, lastScale = null
-const shotJobs = new Map(), shotQueue = []
-let shotSeq = 0, shotsActive = 0
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const B = () => globalThis.blood
 const engine = () => globalThis.feegaEngine ?? { linked: false, url: '', route: '/' }
@@ -53,8 +46,8 @@ function sync() {
     one.p.style.background = src ? '' : '#fff'
     one.f.style.display = src ? 'block' : 'none'
     if (src) {
-      if (one.f.getAttribute('src') !== src) { pageHeights.delete(slot); dropPicture(slot); one.f.src = src }
-    } else if (one.f.hasAttribute('src')) { pageHeights.delete(slot); dropPicture(slot); one.f.removeAttribute('src') }
+      if (one.f.getAttribute('src') !== src) { pageHeights.delete(slot); one.f.src = src }
+    } else if (one.f.hasAttribute('src')) { pageHeights.delete(slot); one.f.removeAttribute('src') }
   }
 }
 addEventListener('feega-engine', sync)
@@ -74,182 +67,7 @@ function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try 
 function say(t) { const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake() }
 function sayPage(rows) { say(['page', ...rows].join('\n')) }
 function ask() { return buffer(65536, p => { const n = B().e.host_ask(B().handle, p, 65536) >>> 0; return dec.decode(new Uint8Array(B().e.memory.buffer, p, n)) }) }
-function makeZoomHold() {
-  let turn = Date.now()
-  let held = null
-  let last = null
-  let quiet = 0
-  let again = 0
-  const outgrown = scale => held !== null && (Math.max(scale / held.scale, held.scale / scale) > HOLD_REDRAW_RATIO || Date.now() - held.since > HOLD_RENEW_MS)
-  const release = () => {
-    if (!held) return
-    held = null
-    freeZoom(turn)
-  }
-  const stop = () => {
-    clearTimeout(quiet)
-    clearTimeout(again)
-    again = 0
-    release()
-  }
-  const start = scale => {
-    turn = Math.max(turn + 1, Date.now())
-    held = { scale, since: Date.now() }
-    holdZoom(turn)
-  }
-  function zoomed(scale) {
-    clearTimeout(quiet)
-    quiet = setTimeout(stop, HOLD_QUIET_MS)
-    if (again) return
-    if (outgrown(scale)) {
-      release()
-      again = setTimeout(() => { again = 0; start(last) }, HOLD_REDRAW_MS)
-      return
-    }
-    if (!held) start(scale)
-  }
-  return {
-    seen(scale, holds) {
-      const changed = last !== null && last !== scale
-      last = scale
-      if (!holds) {
-        stop()
-        return
-      }
-      if (changed) {
-        zoomed(scale)
-      }
-    },
-    stop
-  }
-}
-function holdZoom(turn) {
-  for (const slot of liveSlots) {
-    const f = all.get(slot)?.f
-    if (f) {
-      tellPage(f, { type: 'feega:page-hold', turn })
-    }
-  }
-}
-function freeZoom(turn) { globalThis.feegaSend?.(JSON.stringify({ kind: 'free-pages', turn })) }
-const zoomHold = makeZoomHold()
-function cancelShot(slot) {
-  const e = all.get(slot)
-  if (!e) return
-  clearTimeout(e.shotTimer)
-  e.shotTimer = 0
-  e.queued = false
-  e.again = false
-  e.shooting = false
-  for (const [id, job] of shotJobs) {
-    if (job.slot !== slot) continue
-    clearTimeout(job.timer)
-    shotJobs.delete(id)
-    shotsActive = Math.max(0, shotsActive - 1)
-  }
-}
-function dropPicture(slot) {
-  const e = all.get(slot)
-  if (!e) return
-  cancelShot(slot)
-  e.pic = undefined
-  e.failedShot = false
-  e.sizeH = undefined
-  e.gen = (e.gen || 0) + 1
-  if (e.img) {
-    e.img.removeAttribute('src')
-    e.img.style.display = 'none'
-  }
-  applyLive()
-}
-function shotScale(e, slot) {
-  const wanted = Math.min(SHOT_MAX_SCALE, Math.max(1, Math.ceil((e.geo?.z ?? 1) * (globalThis.devicePixelRatio || 1))))
-  const h = e.sizeH || pageHeights.get(slot) || W[slot]
-  const room = Math.floor(Math.sqrt(SHOT_MAX_PIXELS / Math.max(1, W[slot] * h)))
-  return Math.max(1, Math.min(wanted, room))
-}
-function scheduleShot(slot, delay) {
-  const e = all.get(slot)
-  if (!e || slot === PLAY_SLOT || !e.f.getAttribute('src')) return
-  clearTimeout(e.shotTimer)
-  e.shotTimer = setTimeout(() => { e.shotTimer = 0; enqueueShot(slot) }, delay)
-}
-function enqueueShot(slot) {
-  const e = all.get(slot)
-  if (!e || !e.f.getAttribute('src')) return
-  if (e.shooting || e.queued) {
-    e.again = true
-    return
-  }
-  e.queued = true
-  shotQueue.push(slot)
-  pokeShots()
-}
-function pokeShots() {
-  while (shotsActive < PICTURES_AT_ONCE && shotQueue.length > 0) {
-    const slot = shotQueue.shift()
-    const e = all.get(slot)
-    if (!e || !e.queued) continue
-    e.queued = false
-    if (!e.f.getAttribute('src')) continue
-    e.shooting = true
-    const id = ++shotSeq
-    const job = { slot, gen: e.gen || 0, timer: 0 }
-    job.timer = setTimeout(() => {
-      if (!shotJobs.delete(id)) return
-      shotsActive = Math.max(0, shotsActive - 1)
-      e.shooting = false
-      e.failedShot = true
-      if (e.again) {
-        e.again = false
-        scheduleShot(slot, RECAPTURE_DELAY_MS)
-      }
-      refreshLive()
-      pokeShots()
-    }, PICTURE_LIMIT_MS)
-    shotJobs.set(id, job)
-    shotsActive += 1
-    tellPage(e.f, { type: 'feega:capture', id, scale: shotScale(e, slot) })
-  }
-}
-function frameTouches(geo, margin) {
-  const left = geo.x - stage.l, top = geo.y - stage.t
-  return left < stage.w + margin && left + geo.w > -margin && top < stage.h + margin && top + geo.h > -margin
-}
-function gapToCentre(geo) { return Math.hypot(geo.x + geo.w / 2 - (stage.l + stage.w / 2), geo.y + geo.h / 2 - (stage.t + stage.h / 2)) }
-function applyLive() {
-  for (const [slot, e] of all) {
-    if (slot === PLAY_SLOT || slot >= PANEL_FIRST) continue
-    const pic = Boolean(e.pic)
-    if (e.shotShown !== pic) {
-      e.shotShown = pic
-      if (e.img) {
-        e.img.style.display = pic ? 'block' : 'none'
-      }
-    }
-    const show = liveSlots.includes(slot) || !pic
-    if (e.shown === show) continue
-    e.shown = show
-    e.f.style.visibility = show ? 'visible' : 'hidden'
-    e.f.style.opacity = show ? '1' : '0'
-  }
-}
-function refreshLive() {
-  if (movingNow) return
-  const held = new Set(liveSlots)
-  const next = []
-  for (const [slot, e] of all) {
-    if (slot === PLAY_SLOT || slot >= PANEL_FIRST || !e.geo || !e.f.getAttribute('src')) continue
-    if (e.geo.w < MIN_LIVE_WIDTH && e.pic) continue
-    if (!frameTouches(e.geo, VISIBLE_MARGIN + (held.has(slot) ? STICKY_MARGIN : 0))) continue
-    next.push({ slot, rank: gapToCentre(e.geo) - (held.has(slot) ? STICKY_PULL : 0) + (e.failedShot ? BEHIND_THE_REST : 0) })
-  }
-  next.sort((a, b) => a.rank - b.rank)
-  liveSlots = next.slice(0, LIVE_CAP).map(one => one.slot)
-  applyLive()
-}
-const sameSource = f => { const src = f.getAttribute('src'); if (!src) return false; try { return new URL(src, location.href).origin === location.origin } catch { return false } }
-const doc = s => { const f = all.get(s)?.f; if (!f || !sameSource(f)) return null; return f.contentDocument }
+const doc = s => all.get(s)?.f.contentDocument
 const idOf = el => (el.dataset.bid ||= 'b' + ++ids)
 const own = el => [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ').trim()
 const name = el => { const t = own(el).slice(0, 22); const n = el.tagName.toLowerCase(); return t || ({ nav: 'Nav', main: 'Main', form: 'Form', ul: 'List', li: 'Row', input: 'Input', button: 'Button' }[n] || n) }
@@ -575,22 +393,14 @@ globalThis.placeSurfaces = list => {
     if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
-      const w = document.createElement('div'), p = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div'), img = document.createElement('img')
+      const w = document.createElement('div'), p = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
       w.style.cssText = 'position:absolute;left:0;top:0'
       p.className = 'page'; p.style.cssText = 'position:absolute;left:0;top:0;contain:layout style'
       f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0;width:100%;height:100%;background:#fff'
-      img.alt = ''; img.draggable = false
-      img.style.cssText = 'position:absolute;inset:0;display:none;width:100%;height:100%;object-fit:cover;object-position:left top;pointer-events:none'
       note.textContent = 'engine not connected'
       note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'
-      f.onload = () => {
-        if (s.slotId === 0) setTimeout(layers, 150)
-        wireFrame(f)
-        scheduleShot(s.slotId, FIRST_SHOT_DELAY_MS)
-        setTimeout(() => tellPage(f, { type: 'feega:height-ask' }), FIRST_SHOT_DELAY_MS)
-        setTimeout(() => tellPage(f, { type: 'feega:freeze' }), FREEZE_AFTER_MS)
-      }
-      p.append(img, f, note); world.append(p); w.append(shield(s.slotId)); box.append(w); all.set(s.slotId, e = { w, p, f, note, img }); sync()
+      f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f); setTimeout(() => { tellPage(f, { type: 'feega:freeze' }); tellPage(f, { type: 'feega:height-ask' }) }, FREEZE_AFTER_MS) }
+      p.append(f, note); world.append(p); w.append(shield(s.slotId)); box.append(w); all.set(s.slotId, e = { w, p, f, note }); sync()
     }
   }
   placeWorld(list.filter(s => seen.has(s.slotId)))
@@ -608,12 +418,7 @@ function placeWorld(slots) {
   if (sheet.cut !== cut) { sheet.cut = cut; sheet.style.clipPath = cut }
   const at = `translate3d(${ax - cx}px,${ay - cy}px,0) scale(${z})`
   if (camera !== at) {
-    if (camera) {
-      for (const s of slots) { hold(all.get(s.slotId).f) }
-      movingNow = true
-      clearTimeout(settleTimer)
-      settleTimer = setTimeout(() => { movingNow = false; refreshLive() }, SETTLE_MS)
-    }
+    if (camera) { for (const s of slots) { hold(all.get(s.slotId).f) } }
     camera = at
     world.style.transform = at
   }
@@ -621,31 +426,15 @@ function placeWorld(slots) {
     const e = all.get(s.slotId), [x, y, pw, ph] = s.rect
     const [sx, sy, sw, sh] = s.clip, l = Math.max(x, sx), t = Math.max(y, sy), r = Math.min(x + pw, sx + sw), b = Math.min(y + ph, sy + sh)
     const show = s.visible && r > l && b > t
-    e.geo = { x, y, w: pw, h: ph, z }
     e.w.style.visibility = show ? '' : 'hidden'
     e.p.style.visibility = show ? '' : 'hidden'
     const left = (x - ax) / z, top = (y - ay) / z, width = W[s.slotId], height = ph / z
     if (moved(e.left, left, z) || moved(e.top, top, z)) { e.left = left; e.top = top; e.p.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)` }
-    if (moved(e.height, height, z)) {
-      e.height = height; e.p.style.width = width + 'px'; e.p.style.height = Math.round(height) + 'px'
-      const nextH = Math.round(height)
-      if (e.sizeH !== undefined && e.sizeH !== nextH) {
-        if (e.pic) {
-          scheduleShot(s.slotId, RECAPTURE_DELAY_MS)
-        } else if (e.shooting) {
-          e.again = true
-        }
-      }
-      e.sizeH = nextH
-    }
+    if (moved(e.height, height, z)) { e.height = height; e.p.style.width = width + 'px'; e.p.style.height = Math.round(height) + 'px' }
     if (!show) continue
     e.w.style.width = r - l + 'px'; e.w.style.height = b - t + 'px'; e.w.style.transform = `translate(${l}px,${t}px)`
     const holes = panelHoles(l, t, r - l, b - t)
     if (e.cut !== holes) { e.cut = holes; e.w.style.clipPath = holes }
-  }
-  refreshLive()
-  if (z > 0) {
-    zoomHold.seen(z, true)
   }
 }
 let dotSize = 0
@@ -752,7 +541,6 @@ function pinchOn(doc, map) {
 }
 const wired = new WeakSet()
 function wireFrame(f) {
-  if (!sameSource(f)) return
   const doc = f.contentDocument, win = f.contentWindow
   if (!doc || !win || wired.has(doc)) return
   wired.add(doc)
@@ -776,28 +564,6 @@ function wireFrame(f) {
 addEventListener('message', event => {
   const data = event.data
   if (!data || typeof data !== 'object') return
-  if (data.type === 'feega:captured') {
-    const job = shotJobs.get(data.id)
-    if (!job) return
-    shotJobs.delete(data.id)
-    clearTimeout(job.timer)
-    shotsActive = Math.max(0, shotsActive - 1)
-    const e = all.get(job.slot)
-    if (e && (e.gen || 0) === job.gen) {
-      e.shooting = false
-      if (data.png) {
-        e.failedShot = false
-        const png = String(data.png)
-        e.pic = png.startsWith('data:') ? png : 'data:image/png;base64,' + png
-        if (e.img) { e.img.src = e.pic; e.img.style.display = 'block' }
-      } else { e.failedShot = true }
-      if (e.again) { e.again = false; scheduleShot(job.slot, RECAPTURE_DELAY_MS) }
-      applyLive()
-      refreshLive()
-    }
-    pokeShots()
-    return
-  }
   if (data.type === 'feega:inspect:result') {
     const job = inspections.get(data.id)
     if (!job) return
