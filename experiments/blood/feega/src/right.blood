@@ -62,8 +62,8 @@ priv fn right_top(s: State, mut v: ui.View<Msg>) {
         }
         kit.grow(mut v, "g")
         // Right actions: share, orange publish, widen/fullscreen
-        right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .Nothing)
-        right_pill(mut v, "pu", "publish", WARM, WARM_HOVER, kit.rgb(0xFFFFFF), .Medium, .Nothing)
+        right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .ShareArea(.ToggleShare))
+        right_pill(mut v, "pu", "publish", WARM, RAISED_BG, kit.rgb(0xFFFFFF), .Medium, .ShareArea(.TogglePublish))
         right_knob(mut v, "wide", .Maximize2, ICON, kit.NONE, CARD, TEXT_2, .ToggleChat)
     }
 }

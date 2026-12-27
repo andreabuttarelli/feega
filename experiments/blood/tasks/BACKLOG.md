@@ -12,7 +12,7 @@ Asked for, beyond MAP.md. Everything 1:1 with the chat-first app.
 | 42b | tree | layers panel over the stage; panels visible above the live page | next |
 | 50 | page | hover and selection on the user's page, play mode, undo and redo, dock | next |
 | 52 | add | add panel | done; cards do not insert yet |
-| 53 | share | share and publish menus | next |
+| 53 | share | share and publish menus | done; signed-in and live states untried |
 | 58 | rail | logo menu, user pill menu, download | next |
 | 59 | git | worktree and branch menus | queued |
 | 54 | views | multiple views, custom views | queued |

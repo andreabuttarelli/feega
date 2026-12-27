@@ -184,7 +184,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .AddDevice(i) => {
             if i == 2 { s.devices.push(Device { slot: 2, w: 820.0, h: 1180.0 }) } else { s.devices.push(Device { slot: 3, w: 1920.0, h: 1080.0 }) }
         }
-        .DropPick => { s.typing = ""; s.pick = .None }
+        .DropPick => { s.typing = ""; s.pick = .None; s.send(s.share.update(.Close)) }
         .Zoom { by, x, y } => { s.zoom_at(by, x, y) }
         .Pan { dx, dy } => { s.pan_x -= dx; s.pan_y -= dy }
         .Grab { x, y } => { s.grab = .Some(Spot { x, y }); s.pick = .None }

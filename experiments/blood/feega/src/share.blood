@@ -1,17 +1,922 @@
 namespace app
 
-@derive(Eq) pub enum ShareAreaMsg { Idle }
+const SHARE_CARD_W: f32 = 320.0
+const SHARE_CARD_R: f32 = 14.0
+const SHARE_PAD: f32 = 10.0
+const SHARE_BODY: f32 = 13.0
+const SHARE_TITLE: f32 = 15.0
+const SHARE_SMALL: f32 = 12.0
+const SHARE_TINY: f32 = 11.0
+const SHARE_LINE: f32 = 17.0
+const PUB_CARD_W: f32 = 332.0
+const PUB_PAD: f32 = 16.0
+const SHARE_RED: kit.Color = kit.rgb(0xFF453A)
+const SHARE_WARN: kit.Color = kit.rgb(0xFFB199)
+const SHARE_GREEN: kit.Color = kit.rgb(0x30D158)
+const SHARE_GREEN_INK: kit.Color = kit.rgb(0x04210E)
+const SHARE_HOVER_ROW: kit.Color = kit.rgb(0x2E2E2E)
+const HOVER_ROW_DARK: kit.Color = kit.rgb(0x242424)
+const HANDOFF_DOCS: str = "https://docs.feega.app/more/invite-client/"
+const HANDOFF_INTRO: str = "let your client edit this site's text and images. no code, no access to your repo."
+const SHARE_DOCS_W: f32 = 101.63
+const PUBLISH_LINK_W: f32 = 131.31
+const IC_ARROW: u64 = 1
+const IC_GLOBE: u64 = 2
+const IC_CLOCK: u64 = 3
+const IC_COMMIT: u64 = 4
+
+@derive(Eq, std.Json) pub struct ShareVisitor {
+    user_id: str = ""
+    name: str = ""
+    role: str = ""
+    guest: bool = false
+}
+
+@derive(Eq, std.Json) pub struct ShareTeam {
+    id: str = ""
+    name: str = ""
+    role: str = ""
+    active: bool = false
+}
+
+@derive(Eq, std.Json) pub struct SharePhone {
+    id: str = ""
+    name: str = ""
+    seen: str = ""
+}
+
+@derive(Eq, std.Json) pub struct ShareSite {
+    origin: str = ""
+    source: str = ""
+}
+
+@derive(Eq, std.Json) pub struct InvitedRow {
+    email: str = ""
+    line: str = ""
+    ok: bool = false
+}
+
+@derive(Eq, std.Json) pub struct PubTarget {
+    target: str = ""
+    ready: bool = false
+    url: str = ""
+    at: str = ""
+    ago: str = ""
+    by: str = ""
+    changes: str = ""
+    prompt: str = ""
+}
+
+@derive(Copy, Eq) priv enum ShareOn { Off, On }
+
+@derive(Eq) pub enum ShareAreaMsg {
+    Idle,
+    ToggleShare,
+    TogglePublish,
+    Close,
+    Page(u64),
+    Back,
+    Handoff,
+    SignIn,
+    Create,
+    Stop,
+    CopyLink,
+    OpenLink,
+    PublishTab(u64),
+    PublishSecond(bool),
+    PublishDeploy,
+    PublishCopy,
+    PublishAgent,
+    PublishFix,
+    PublishOpen,
+    HandoffDocs,
+    HandoffCopyPrompt,
+    HandoffAgent,
+    HandoffStudio,
+    HandoffRecheck,
+    HandoffCopyLink,
+    TeamInviteOpen,
+    TeamInviteQuery(str),
+    TeamInviteSend,
+    TeamRight(u64),
+    TeamPick(str),
+    TeamManage,
+    PersonRole(str, str),
+    PersonKick(str),
+    PairRemove(str),
+}
 
 @derive(Eq, std.Json) pub struct ShareArea {
-    open: bool = false
+    open: u64 = 0
+    page: u64 = 0
+    loaded: bool = false
+    state: str = "idle"
+    available: bool = false
+    name: str = ""
+    visibility: str = "link"
+    org_sharing: bool = false
+    link_sharing: bool = false
+    team_url: str = ""
+    upgrade_url: str = ""
+    url: str = ""
+    expires_at: str = ""
+    notice: bool = false
+    error: str = ""
+    cloud_project: str = ""
+    visitors: Vec<ShareVisitor> = []
+    account_state: str = "signed-out"
+    account_email: str = ""
+    can_invite: bool = false
+    roles: Vec<str> = []
+    teams: Vec<ShareTeam> = []
+    manage_url: str = ""
+    pair_state: str = ""
+    pair_link: str = ""
+    phones: Vec<SharePhone> = []
+    hf_loaded: bool = false
+    hf_site: str = ""
+    hf_sites: Vec<ShareSite> = []
+    hf_code: str = ""
+    hf_keys: Vec<str> = []
+    hf_framework: str = ""
+    hf_headers: str = ""
+    hf_feega: str = ""
+    hf_studio: str = ""
+    hf_role: str = ""
+    pub_loaded: bool = false
+    pub_running: str = ""
+    pub_failed_target: str = ""
+    pub_failed_log: Vec<str> = []
+    pub_targets: Vec<PubTarget> = []
+    pub_tab: u64 = 1
+    pub_second: bool = false
+    confirming: bool = false
+    busy: bool = false
+    team_inviting: bool = false
+    emails: str = ""
+    team_right: u64 = 0
+    invited: Vec<InvitedRow> = []
+}
+
+@derive(Eq, std.Json) priv struct ShareAskKind { kind: str }
+
+@derive(Eq, std.Json) priv struct ShareAskStart { kind: str, name: str, visibility: str }
+
+@derive(Eq, std.Json) priv struct ShareAskPublish { kind: str, target: str }
+
+@derive(Eq, std.Json) priv struct ShareAskCopy { kind: str, text: str }
+
+@derive(Eq, std.Json) priv struct ShareAskOpen { kind: str, url: str }
+
+@derive(Eq, std.Json) priv struct ShareAskInvite { kind: str, emails: str, role: str }
+
+@derive(Eq, std.Json) priv struct ShareAskAgent {
+    kind: str
+    text: str
+    context: Option<str>
+    images: Vec<str>
+}
+
+priv fn share_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn share_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, share_ink(c))
+}
+
+priv fn sline(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32) {
+    c.line(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, st)
+}
+
+priv fn scurve(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, x3: f32, y3: f32) {
+    c.cubic_bezier(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, ui.canvas.Pt { x: x2 * k, y: y2 * k }, ui.canvas.Pt { x: x3 * k, y: y3 * k }, st)
+}
+
+priv fn scircle(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, cx: f32, cy: f32, r: f32) {
+    let m = r * 0.5523
+    scurve(mut c, k, st, cx, cy - r, cx + m, cy - r, cx + r, cy - m, cx + r, cy)
+    scurve(mut c, k, st, cx + r, cy, cx + r, cy + m, cx + m, cy + r, cx, cy + r)
+    scurve(mut c, k, st, cx, cy + r, cx - m, cy + r, cx - r, cy + m, cx - r, cy)
+    scurve(mut c, k, st, cx - r, cy, cx - r, cy - m, cx - m, cy - r, cx, cy - r)
+}
+
+priv fn share_glyph(mut v: ui.View<Msg>, key: str, kind: u64, size: f32, c: kit.Color) {
+    let st = ui.canvas.StrokeStyle { width: size * 2.0 / 24.0, ink: share_ink(c) }
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 24.0
+        if kind == IC_ARROW {
+            sline(mut cv, k, st, 12.0, 5.0, 5.0, 12.0)
+            sline(mut cv, k, st, 5.0, 12.0, 12.0, 19.0)
+            sline(mut cv, k, st, 19.0, 12.0, 5.0, 12.0)
+        } else if kind == IC_GLOBE {
+            scircle(mut cv, k, st, 12.0, 12.0, 10.0)
+            sline(mut cv, k, st, 2.0, 12.0, 22.0, 12.0)
+            scurve(mut cv, k, st, 12.0, 2.0, 14.5, 4.5, 16.0, 8.0, 16.0, 12.0)
+            scurve(mut cv, k, st, 16.0, 12.0, 16.0, 16.0, 14.5, 19.5, 12.0, 22.0)
+            scurve(mut cv, k, st, 12.0, 22.0, 9.5, 19.5, 8.0, 16.0, 8.0, 12.0)
+            scurve(mut cv, k, st, 8.0, 12.0, 8.0, 8.0, 9.5, 4.5, 12.0, 2.0)
+        } else if kind == IC_CLOCK {
+            scircle(mut cv, k, st, 12.0, 12.0, 10.0)
+            sline(mut cv, k, st, 12.0, 6.0, 12.0, 12.0)
+            sline(mut cv, k, st, 12.0, 12.0, 16.0, 14.0)
+        } else if kind == IC_COMMIT {
+            scircle(mut cv, k, st, 12.0, 12.0, 3.0)
+            sline(mut cv, k, st, 3.0, 12.0, 9.0, 12.0)
+            sline(mut cv, k, st, 15.0, 12.0, 21.0, 12.0)
+        }
+    }
+}
+
+priv fn share_num(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x <= 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn share_host(url: str) -> str {
+    let u = std.text.replace(std.text.replace(url, "https://", ""), "http://", "")
+    let t = u.trim()
+    if t.ends_with("/") { return t[0..t.len() - 1].clone() }
+    t.clone()
+}
+
+priv fn share_changes(t: str) -> str {
+    if t == "1" { return "1 change".clone() }
+    "${t} changes"
 }
 
 fn ShareArea.hear(mut a: ShareArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "share" && f.len() >= 15 {
+            a.loaded = true
+            a.busy = false
+            a.confirming = false
+            a.state = f[1].clone()
+            a.available = f[2] == "1"
+            a.name = f[3].clone()
+            a.visibility = f[4].clone()
+            a.org_sharing = f[5] == "1"
+            a.link_sharing = f[6] == "1"
+            a.team_url = f[7].clone()
+            a.upgrade_url = f[8].clone()
+            a.url = f[9].clone()
+            a.expires_at = f[10].clone()
+            a.notice = f[11] == "1"
+            a.error = f[12].clone()
+            a.cloud_project = f[13].clone()
+            a.visitors = []
+        } else if f[0] == "visitor" && f.len() >= 6 {
+            a.visitors.push(ShareVisitor { user_id: f[1].clone(), name: f[2].clone(), role: f[3].clone(), guest: f[4] == "1" })
+        } else if f[0] == "publish" && f.len() >= 4 {
+            a.pub_loaded = true
+            a.pub_running = f[1].clone()
+            a.pub_failed_target = f[2].clone()
+            a.pub_targets = []
+            a.pub_failed_log = []
+        } else if f[0] == "target" && f.len() >= 10 {
+            a.pub_targets.push(PubTarget { target: f[1].clone(), ready: f[2] == "1", url: f[3].clone(), at: f[4].clone(), ago: f[5].clone(), by: f[6].clone(), changes: f[7].clone(), prompt: f[8].clone() })
+        } else if f[0] == "log" && f.len() >= 3 {
+            a.pub_failed_log.push(f[1].clone())
+        } else if f[0] == "account" && f.len() >= 4 {
+            a.account_state = f[1].clone()
+            a.account_email = f[2].clone()
+        } else if f[0] == "profile" && f.len() >= 4 {
+            a.can_invite = f[1] == "1"
+            a.roles = []
+            for j in 2..f.len() - 1 { a.roles.push(f[j].clone()) }
+        } else if f[0] == "teams" && f.len() >= 3 {
+            a.manage_url = f[1].clone()
+            a.teams = []
+        } else if f[0] == "team" && f.len() >= 6 {
+            a.teams.push(ShareTeam { id: f[1].clone(), name: f[2].clone(), role: f[3].clone(), active: f[4] == "1" })
+        } else if f[0] == "pair" && f.len() >= 4 {
+            a.pair_state = f[1].clone()
+            a.pair_link = f[2].clone()
+            a.phones = []
+        } else if f[0] == "phone" && f.len() >= 5 {
+            a.phones.push(SharePhone { id: f[1].clone(), name: f[2].clone(), seen: if f[3].len() > 0 { "seen before" } else { "" } })
+        } else if f[0] == "handoff" && f.len() >= 9 {
+            a.hf_loaded = true
+            a.hf_site = f[1].clone()
+            a.hf_code = f[2].clone()
+            a.hf_framework = f[3].clone()
+            a.hf_headers = f[4].clone()
+            a.hf_feega = f[5].clone()
+            a.hf_studio = f[6].clone()
+            a.hf_role = f[7].clone()
+            a.hf_sites = []
+            a.hf_keys = []
+        } else if f[0] == "hsite" && f.len() >= 4 {
+            a.hf_sites.push(ShareSite { origin: f[1].clone(), source: f[2].clone() })
+        } else if f[0] == "hkey" && f.len() >= 3 {
+            a.hf_keys.push(f[1].clone())
+        } else if f[0] == "invited" && f.len() >= 5 {
+            a.invited.push(InvitedRow { email: f[1].clone(), line: f[2].clone(), ok: f[3] == "1" })
+        }
+    }
+}
+
+priv fn share_ask_kind(kind: str) -> str { std.json.encode(ShareAskKind { kind: kind.clone() }) }
+
+priv fn share_ask_user(kind: str, id: str) -> str {
+    "{\"kind\":\"${kind}\",\"userId\":\"${id}\"}"
+}
+
+priv fn share_ask_role(id: str, role: str) -> str {
+    "{\"kind\":\"share-role\",\"userId\":\"${id}\",\"role\":\"${role}\"}"
+}
+
+priv fn share_ask_pair_remove(id: str) -> str {
+    "{\"kind\":\"pair-remove\",\"id\":\"${id}\"}"
+}
+
+priv fn share_ask_team_pick(id: str) -> str {
+    "{\"kind\":\"choose-team\",\"id\":\"${id}\"}"
+}
+
+priv fn share_team_role(right: u64) -> str { if right == 1u64 { "content_editor".clone() } else { "viewer".clone() } }
+
+priv fn pub_name(a: ShareArea) -> str { if a.pub_tab == 0u64 { "staging".clone() } else { "production".clone() } }
+
+priv fn pub_at(a: ShareArea) -> Option<u64> {
+    let n = pub_name(a)
+    for i in 0..a.pub_targets.len() {
+        if a.pub_targets[i].target == n { return .Some(i) }
+    }
+    .None
+}
+
+priv fn share_other_role(r: str) -> str { if r == "editor" { "viewer".clone() } else { "editor".clone() } }
+
+priv fn share_role_word(r: str) -> str { if r == "editor" { "edit".clone() } else { "look".clone() } }
+
+priv fn share_active_team(a: ShareArea) -> Option<u64> {
+    for i in 0..a.teams.len() {
+        if a.teams[i].active { return .Some(i) }
+    }
+    if a.teams.len() > 0 { return .Some(0u64) }
+    .None
+}
+
+priv fn share_fix(a: ShareArea, t: PubTarget) -> str {
+    let lines = std.text.join(a.pub_failed_log, "\n")
+    "The Feega Publish panel ran the ${t.target} deploy script and it failed. Last lines:\n\n${lines}\n\nFix the script or tell me what I need to do. ${t.prompt}"
 }
 
 fn ShareArea.update(mut a: ShareArea, move m: ShareAreaMsg) -> str {
-    ""
+    match move m {
+        .Idle => ""
+        .ToggleShare => if a.open == 1u64 { a.open = 0; a.page = 0; "" } else { a.open = 1; a.page = 0; a.busy = false; a.confirming = false; share_ask_kind("share-show") }
+        .TogglePublish => if a.open == 2u64 { a.open = 0; a.pub_second = false; "" } else { a.open = 2; a.pub_second = false; share_ask_kind("publish-info") }
+        .Close => { a.open = 0; a.page = 0; a.confirming = false; "" }
+        .Page(p) => { a.page = p; "" }
+        .Back => { a.page = 0; "" }
+        .Handoff => { a.open = 3; share_ask_kind("handoff-facts") }
+        .SignIn => share_ask_kind("sign-in")
+        .Create => if a.notice && !a.confirming {
+            a.confirming = true
+            ""
+        } else {
+            a.confirming = false
+            a.busy = true
+            let n = if a.name.len() > 0 { a.name.clone() } else { "project".clone() }
+            std.json.encode(ShareAskStart { kind: "share-start", name: n, visibility: "link" })
+        }
+        .Stop => { a.busy = true; share_ask_kind("share-stop") }
+        .CopyLink => if a.url.len() > 0 { std.json.encode(ShareAskCopy { kind: "copy", text: a.url.clone() }) } else { "" }
+        .OpenLink => if a.url.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: a.url.clone() }) } else { "" }
+        .PublishTab(t) => { a.pub_tab = t; "" }
+        .PublishSecond(b) => { a.pub_second = b; "" }
+        .PublishDeploy => std.json.encode(ShareAskPublish { kind: "publish", target: pub_name(a) })
+        .PublishCopy => if pub_at(a) is .Some(i) {
+            std.json.encode(ShareAskCopy { kind: "copy", text: a.pub_targets[i].prompt.clone() })
+        } else { "" }
+        .PublishAgent => if pub_at(a) is .Some(i) {
+            std.json.encode(ShareAskAgent { kind: "ai-send", text: a.pub_targets[i].prompt.clone(), context: .None, images: [] })
+        } else { "" }
+        .PublishFix => if pub_at(a) is .Some(i) {
+            let t = a.pub_targets[i]
+            std.json.encode(ShareAskAgent { kind: "ai-send", text: share_fix(a, t), context: .None, images: [] })
+        } else { "" }
+        .PublishOpen => if pub_at(a) is .Some(i) {
+            let u = a.pub_targets[i].url.clone()
+            if u.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: u }) } else { "" }
+        } else { "" }
+        .HandoffDocs => std.json.encode(ShareAskOpen { kind: "external", url: HANDOFF_DOCS.clone() })
+        .HandoffCopyPrompt => share_ask_kind("handoff-facts")
+        .HandoffAgent => share_ask_kind("handoff-facts")
+        .HandoffStudio => if a.hf_studio.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: a.hf_studio.clone() }) } else { "" }
+        .HandoffRecheck => share_ask_kind("handoff-facts")
+        .HandoffCopyLink => if a.hf_studio.len() > 0 { std.json.encode(ShareAskCopy { kind: "copy", text: a.hf_studio.clone() }) } else { "" }
+        .TeamInviteOpen => { a.team_inviting = true; "" }
+        .TeamInviteQuery(t) => { a.emails = move t; "" }
+        .TeamInviteSend => {
+            let e = a.emails.trim()
+            if e.len() > 0 {
+                let out = std.json.encode(ShareAskInvite { kind: "team-invite", emails: std.text.replace(e, " ", ", "), role: share_team_role(a.team_right) })
+                a.emails = ""
+                out
+            } else { "" }
+        }
+        .TeamRight(r) => { a.team_right = r; "" }
+        .TeamPick(id) => share_ask_team_pick(id)
+        .TeamManage => if a.manage_url.len() > 0 { std.json.encode(ShareAskOpen { kind: "external", url: a.manage_url.clone() }) } else { "" }
+        .PersonRole(id, r) => share_ask_role(id, share_other_role(r))
+        .PersonKick(id) => share_ask_user("share-kick", id)
+        .PairRemove(id) => share_ask_pair_remove(id)
+    }
+}
+
+priv fn share_card(mut v: ui.View<Msg>, key: str, w: f32, pad: f32, gap: f32, body: |mut ui.View<Msg>| -> ()) {
+    let st = v.style(ui.Style { bg: .Some(share_ink(CARD)), radius: SHARE_CARD_R, shadow_blur: 60.0, shadow_dy: 20.0, shadow_alpha: 0.5 })
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: w }, gap, pad: ui.Insets { left: pad, top: pad, right: pad, bottom: pad }, style: st }) { mut v => body(mut v) }
+    v.on_click(.ShareArea(.Idle))
+}
+
+priv fn share_place(mut v: ui.View<Msg>, key: str, top: f32, right: f32, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Fill, align: .End, justify: .Start, pt: top, pr: right }) { mut v => body(mut v) }
+}
+
+priv fn share_scrim(mut v: ui.View<Msg>) {
+    kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill }, true, .ShareArea(.Close)) { _v => }
+}
+
+priv fn share_over(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack(key, ui.Box { w: .Fill, h: .Fill, style: over }) { mut v => body(mut v) }
+}
+
+priv fn share_close(mut v: ui.View<Msg>, key: str) {
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 16.0, align: .Center, justify: .Center }, true, .ShareArea(.Close)) { mut v =>
+        share_icon(mut v, "i", .X, 16.0, TEXT_3)
+    }
+}
+
+priv fn share_back(mut v: ui.View<Msg>, key: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 18.0, align: .Center, justify: .Center, bg: INPUT }, true, msg) { mut v =>
+        share_glyph(mut v, "i", IC_ARROW, 18.0, TEXT_1)
+    }
+}
+
+priv fn share_line(mut v: ui.View<Msg>, key: str, text: str, c: kit.Color) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(16.9), align: .Start }) { mut v =>
+        kit.text(mut v, "t", text, kit.Style { w: .Fill, size: SHARE_BODY, fg: c, pl: 8.0, pr: 8.0 })
+    }
+}
+
+priv fn share_para(mut v: ui.View<Msg>, key: str, text: str, size: f32, h: f32, w: kit.Weight, c: kit.Color) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(h), align: .Start }) { mut v =>
+        kit.text(mut v, "t", text, kit.Style { w: .Fill, size, weight: w, fg: c, pt: 1.0 })
+    }
+}
+
+priv fn share_two(mut v: ui.View<Msg>, key: str, one: str, two: str, size: f32, w: kit.Weight, c: kit.Color) {
+    kit.col(mut v, key, kit.Style { w: .Fill }) { mut v =>
+        kit.row(mut v, "a", kit.Style { w: .Fill, h: .Px(17.39), align: .Start }) { mut v =>
+            kit.text(mut v, "t", one, kit.Style { w: .Fill, size, weight: w, fg: c })
+        }
+        kit.row(mut v, "b", kit.Style { w: .Fill, h: .Px(17.39), align: .Start }) { mut v =>
+            kit.text(mut v, "t", two, kit.Style { w: .Fill, size, weight: w, fg: c })
+        }
+    }
+}
+
+priv fn share_gap(mut v: ui.View<Msg>, key: str, h: f32) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(h) }) { _v => }
+}
+
+priv fn share_btn(mut v: ui.View<Msg>, key: str, label: str, on: ShareOn, move msg: Msg) {
+    if on is .On {
+        kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(28.0), radius: 21.0, bg: WARM, fg: WHITE, hover_bg: WARM, size: SHARE_BODY, weight: .Medium }, msg)
+    } else {
+        kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(28.0), radius: 21.0, bg: WARM, align: .Center, justify: .Center, opacity: 0.4 }) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { size: SHARE_BODY, weight: .Medium, fg: WHITE })
+        }
+    }
+}
+
+priv fn share_primary(mut v: ui.View<Msg>, key: str, label: str, on: ShareOn, move msg: Msg) {
+    if on is .On {
+        kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: WARM, fg: WHITE, hover_bg: WARM, size: SHARE_SMALL, weight: .Semibold }, msg)
+    } else {
+        kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: WARM, align: .Center, justify: .Center, opacity: 0.5 }) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { size: SHARE_SMALL, weight: .Semibold, fg: WHITE })
+        }
+    }
+}
+
+priv fn share_link(mut v: ui.View<Msg>, key: str, label: str, size: f32, h: f32, w: f32, c: kit.Color, op: f32, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(h), align: .Center, justify: .Center, opacity: op }, true, msg) { mut v =>
+        v.stack("st", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v =>
+            kit.row(mut v, "row", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "t", label, kit.Style { size, line: h, fg: c, text: .Center })
+            }
+            kit.col(mut v, "ul", kit.Style { w: .Fill, h: .Fill, justify: .End }) { mut v =>
+                kit.col(mut v, "l", kit.Style { w: .Fill, h: .Px(1.0), bg: c, opacity: op }) { _v => }
+            }
+        }
+    }
+}
+
+priv fn share_row(mut v: ui.View<Msg>, key: str, label: str, hint: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: INPUT }, true, msg) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
+        kit.text(mut v, "h", hint, kit.Style { size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_3 })
+        share_icon(mut v, "c", .ChevronRight, 18.0, TEXT_3)
+    }
+}
+
+priv fn share_initial(t: str) -> str {
+    let s = t.trim()
+    if s.len() == 0 { return "?".clone() }
+    let cut = s.floor_char_boundary(1u64)
+    if cut == 0 { return "?".clone() }
+    std.text.upper(s[0..cut].clone())
+}
+
+priv fn share_face(mut v: ui.View<Msg>, key: str, name: str) {
+    kit.row(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, bg: INPUT, align: .Center, justify: .Center }) { mut v =>
+        kit.text(mut v, "i", share_initial(name), kit.Style { size: SHARE_BODY, weight: .Semibold, fg: TEXT_1 })
+    }
+}
+
+priv fn share_row_people(a: ShareArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "rows", kit.Style { w: .Fill }) { mut v =>
+        if a.pair_state.len() > 0 {
+            share_row(mut v, "rphone", "open on my phone", "", .ShareArea(.Page(1)))
+        }
+        share_row(mut v, "rpeople", "people", "${a.visitors.len()}", .ShareArea(.Page(2)))
+        let hint = if share_active_team(a) is .Some(i) { a.teams[i].name.clone() } else { "".clone() }
+        share_row(mut v, "rteam", "team", hint, .ShareArea(.Page(3)))
+        share_row(mut v, "rhand", "hand off to client", "", .ShareArea(.Handoff))
+    }
+}
+
+priv fn share_main(s: State, a: ShareArea, mut v: ui.View<Msg>) {
+    let hide = !a.available
+    let live = !hide && a.state == "live"
+    let signed_out = !hide && !live && a.account_state != "signed-in"
+    let waiting = a.account_state == "waiting"
+    kit.row(mut v, "sh", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
+        kit.text(mut v, "t", "share", kit.Style { w: .Fill, size: SHARE_TITLE, weight: .Medium, line: 21.0, fg: TEXT_1, pl: 8.0 })
+        share_close(mut v, "x")
+    }
+    share_gap(mut v, "g0", 3.0)
+    if hide {
+        share_line(mut v, "unavail", "sharing works from the feega extension and from npx feega", TEXT_2)
+        share_gap(mut v, "g1", 6.0)
+    } else if signed_out {
+        share_line(mut v, "signline", "sign in to Feega to share", TEXT_2)
+        share_gap(mut v, "g1", 6.0)
+        share_btn(mut v, "signin", if waiting { "waiting for the browser" } else { "sign in" }, if waiting { .Off } else { .On }, .ShareArea(.SignIn))
+        share_gap(mut v, "g2", 6.0)
+    } else if live && a.url.len() > 0 {
+        kit.col(mut v, "qr", kit.Style { w: .Hug, h: .Px(180.0), center: true, bg: kit.rgb(0xFFFFFF), radius: 16.0 }) { _v => }
+        share_gap(mut v, "g1", 6.0)
+        share_btn(mut v, "copy", "copy the link", .On, .ShareArea(.CopyLink))
+        share_gap(mut v, "g2", 6.0)
+        kit.row(mut v, "under", kit.Style { w: .Fill, h: .Px(28.0), align: .Center, gap: 8.0 }) { mut v =>
+            kit.text(mut v, "m", "anyone with the link can look", kit.Style { w: .Fill, size: SHARE_BODY, line: 16.9, fg: TEXT_2, pl: 8.0 })
+            kit.tap(mut v, "stop", kit.Style { h: .Px(28.0), radius: 16.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .ShareArea(.Stop)) { mut v =>
+                kit.text(mut v, "t", "stop sharing", kit.Style { size: SHARE_BODY, fg: TEXT_3 })
+            }
+        }
+        share_gap(mut v, "g3", 6.0)
+    } else {
+        share_line(mut v, "meaning", "nobody can see this site yet", TEXT_2)
+        if a.confirming && a.notice {
+            share_gap(mut v, "gn", 6.0)
+            share_line(mut v, "notice", "sharing puts your dev server on the internet. everyone with the link sees the whole running site", SHARE_WARN)
+        }
+        if a.error.len() > 0 {
+            share_gap(mut v, "ge", 6.0)
+            share_line(mut v, "error", a.error, SHARE_WARN)
+        }
+        share_gap(mut v, "g1", 6.0)
+        share_btn(mut v, "switch", if a.confirming { "i understand, create" } else { "create a link" }, if !a.busy && a.state != "starting" { .On } else { .Off }, .ShareArea(.Create))
+        share_gap(mut v, "g2", 6.0)
+    }
+    share_row_people(a, mut v)
+}
+
+priv fn share_head(mut v: ui.View<Msg>, title: str) {
+    kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), align: .Center, gap: 6.0 }) { mut v =>
+        share_back(mut v, "back", .ShareArea(.Back))
+        kit.text(mut v, "t", title, kit.Style { w: .Fill, size: SHARE_TITLE, weight: .Medium, line: 21.0, fg: TEXT_1 })
+        share_close(mut v, "x")
+    }
+}
+
+priv fn share_people(a: ShareArea, mut v: ui.View<Msg>) {
+    share_head(mut v, "people")
+    share_gap(mut v, "g0", 6.0)
+    if a.visitors.len() == 0 {
+        kit.row(mut v, "empty", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 8.0, pr: 8.0 }) { mut v =>
+            kit.text(mut v, "t", "nobody is here now", kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_3 })
+        }
+    } else {
+        for i in 0..a.visitors.len() {
+            let p = a.visitors[i]
+            kit.row(mut v, "p${i}", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+                share_face(mut v, "f", p.name)
+                kit.text(mut v, "n", "${p.name}${if p.guest { " (guest)" } else { "" }}", kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
+                kit.tap(mut v, "role", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.PersonRole(p.user_id.clone(), p.role.clone()))) { mut v =>
+                    kit.text(mut v, "t", share_role_word(p.role), kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+                }
+                kit.tap(mut v, "rm", kit.Style { h: .Px(28.0), radius: 14.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center }, true, .ShareArea(.PersonKick(p.user_id.clone()))) { mut v =>
+                    kit.text(mut v, "t", "remove", kit.Style { size: SHARE_SMALL, fg: TEXT_3 })
+                }
+            }
+        }
+    }
+}
+
+priv fn share_team(s: State, a: ShareArea, mut v: ui.View<Msg>) {
+    share_head(mut v, "team")
+    share_gap(mut v, "g0", 6.0)
+    let active = share_active_team(a)
+    if active is .Some(i) {
+        share_line(mut v, "teamline", "${a.teams[i].name}, your role: ${a.teams[i].role}", TEXT_2)
+    } else {
+        share_line(mut v, "noteam", "you are not in a team yet", TEXT_2)
+    }
+    if a.teams.len() > 1 {
+        share_gap(mut v, "g1", 6.0)
+        for i in 0..a.teams.len() {
+            let t = a.teams[i]
+            kit.row(mut v, "tm${i}", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+                share_face(mut v, "f", t.name)
+                kit.text(mut v, "n", "${t.name} ${t.role}", kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
+                if t.active {
+                    kit.text(mut v, "cur", "current", kit.Style { size: SHARE_BODY, fg: TEXT_3 })
+                } else {
+                    kit.tap(mut v, "sw", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.TeamPick(t.id.clone()))) { mut v =>
+                        kit.text(mut v, "t", "switch", kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+    }
+    share_gap(mut v, "g2", 6.0)
+    if a.account_state != "signed-in" {
+        share_line(mut v, "tsign", "sign in to Feega to invite people", TEXT_2)
+    } else if a.can_invite && a.roles.len() > 0 {
+        if a.team_inviting {
+            kit.row(mut v, "inv", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.field(mut v, "em", "emails, comma or space", a.emails, kit.Style { w: .Fill, h: .Px(30.0), size: SHARE_BODY, fg: TEXT_1, bg: INPUT, radius: 16.0, pl: 16.0, pr: 16.0 }, { move t => .ShareArea(.TeamInviteQuery(move t)) })
+                kit.tap(mut v, "go", kit.Style { h: .Px(28.0), radius: 14.0, pl: 18.0, pr: 18.0, align: .Center, justify: .Center, bg: WARM }, true, .ShareArea(.TeamInviteSend)) { mut v =>
+                    kit.text(mut v, "t", "invite", kit.Style { size: SHARE_BODY, weight: .Medium, fg: WHITE })
+                }
+            }
+            share_gap(mut v, "gi", 6.0)
+            share_line(mut v, "tsees", "they will see every project of the team", TEXT_2)
+        } else {
+            share_btn(mut v, "invite", "invite to the team", .On, .ShareArea(.TeamInviteOpen))
+        }
+    } else {
+        share_line(mut v, "noinv", "only owners and admins of your team can invite", TEXT_2)
+    }
+    if a.invited.len() > 0 {
+        share_gap(mut v, "g3", 6.0)
+        for i in 0..a.invited.len() {
+            let r = a.invited[i]
+            kit.row(mut v, "iv${i}", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+                share_face(mut v, "f", r.email)
+                kit.text(mut v, "n", "${r.email} ${r.line}", kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: if r.ok { TEXT_1 } else { SHARE_WARN } })
+            }
+        }
+    }
+    share_gap(mut v, "g4", 6.0)
+    share_row(mut v, "manage", "members, plan, billing", "oh.feega.app", .ShareArea(.TeamManage))
+}
+
+priv fn share_phone(a: ShareArea, mut v: ui.View<Msg>) {
+    share_head(mut v, "open on my phone")
+    share_gap(mut v, "g0", 6.0)
+    let code = a.pair_state == "ready" && a.pair_link.len() > 0
+    if code {
+        kit.col(mut v, "qr", kit.Style { w: .Hug, h: .Px(180.0), center: true, bg: kit.rgb(0xFFFFFF), radius: 16.0 }) { _v => }
+        share_gap(mut v, "g1", 6.0)
+        share_line(mut v, "phonecode", "works once, ${a.pair_link}", TEXT_2)
+        share_gap(mut v, "g2", 6.0)
+        share_line(mut v, "phonenote", "your phone connects while feega is open here. nobody else can reach this project", TEXT_2)
+    } else if a.pair_state == "signin" {
+        share_btn(mut v, "psign", "sign in", .On, .ShareArea(.SignIn))
+        share_gap(mut v, "g1", 6.0)
+        share_line(mut v, "unreach", "this computer is not reachable from outside, so your phone cannot connect", TEXT_2)
+    } else if a.pair_state == "off" || a.pair_state == "unavailable" {
+        share_btn(mut v, "pon", "turn on", .On, .ShareArea(.Idle))
+        share_gap(mut v, "g1", 6.0)
+        share_line(mut v, "unreach", "this computer is not reachable from outside, so your phone cannot connect", TEXT_2)
+    } else {
+        kit.col(mut v, "qroff", kit.Style { w: .Hug, h: .Px(180.0), center: true, bg: INPUT, radius: 16.0, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "w", "getting your code", kit.Style { size: SHARE_BODY, fg: TEXT_3 })
+        }
+    }
+    share_gap(mut v, "g3", 6.0)
+    kit.row(mut v, "devhead", kit.Style { w: .Fill, h: .Px(28.0), align: .Center, pl: 8.0 }) { mut v =>
+        kit.text(mut v, "t", "your devices", kit.Style { size: 13.0, weight: .Medium, fg: TEXT_3 })
+    }
+    if a.phones.len() == 0 {
+        kit.row(mut v, "nodev", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 8.0 }) { mut v =>
+            kit.text(mut v, "t", "no phone paired yet", kit.Style { size: SHARE_BODY, fg: TEXT_3 })
+        }
+    } else {
+        for i in 0..a.phones.len() {
+            let p = a.phones[i]
+            kit.row(mut v, "ph${i}", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: 4.0, pr: 4.0, gap: 10.0 }) { mut v =>
+                share_face(mut v, "f", p.name)
+                kit.text(mut v, "n", p.name, kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
+                kit.tap(mut v, "rm", kit.Style { h: .Px(28.0), radius: 14.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.PairRemove(p.id.clone()))) { mut v =>
+                    kit.text(mut v, "t", "remove", kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+                }
+            }
+        }
+    }
+}
+
+priv fn share_float(s: State, a: ShareArea, mut v: ui.View<Msg>) {
+    share_place(mut v, "sharepos", 8.0, 4.0) { mut v =>
+        share_card(mut v, "sharecard", SHARE_CARD_W, SHARE_PAD, 0.0) { mut v =>
+            if !s.project.connected {
+                kit.row(mut v, "off", kit.Style { w: .Fill, h: .Px(28.0), align: .Center, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "t", "engine not connected", kit.Style { w: .Fill, size: SHARE_BODY, fg: TEXT_2, pl: 8.0 })
+                    share_close(mut v, "x")
+                }
+            } else if !a.loaded {
+                kit.row(mut v, "wait", kit.Style { w: .Fill, h: .Px(28.0), align: .Center, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "t", "Loading…", kit.Style { w: .Fill, size: SHARE_BODY, fg: TEXT_2, pl: 8.0 })
+                    share_close(mut v, "x")
+                }
+            } else if a.page == 1u64 {
+                share_phone(a, mut v)
+            } else if a.page == 2u64 {
+                share_people(a, mut v)
+            } else if a.page == 3u64 {
+                share_team(s, a, mut v)
+            } else {
+                share_main(s, a, mut v)
+            }
+        }
+    }
+}
+
+priv fn pub_head_row(a: ShareArea) -> str {
+    if pub_at(a) is .Some(i) {
+        let t = a.pub_targets[i]
+        if !t.ready { return "first time: Feego prepares it once".clone() }
+        let parts: Vec<str> = []
+        if t.url.len() > 0 { parts.push(share_host(t.url)) }
+        if t.at.len() > 0 && t.at != "0" {
+            parts.push(if t.ago.len() > 0 { t.ago.clone() } else { "just now".clone() })
+        } else {
+            parts.push("never published".clone())
+        }
+        if t.changes.len() > 0 { parts.push(share_changes(t.changes)) }
+        return std.text.join(parts, " · ")
+    }
+    "first time: Feego prepares it once".clone()
+}
+
+priv fn share_pub_dots(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 16.0, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+    }
+}
+
+priv fn pub_tabs(a: ShareArea, mut v: ui.View<Msg>) {
+    let names: [str; 2] = ["staging", "production"]
+    for i in 0..2u64 {
+        let on = a.pub_tab == i
+        kit.tap(mut v, "pt${i}", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, pl: 14.0, pr: 14.0, align: .Center, bg: if on { INPUT } else { kit.NONE }, hover_bg: if on { INPUT } else { SHARE_HOVER_ROW } }, true, .ShareArea(.PublishTab(i))) { mut v =>
+            kit.text(mut v, "t", names[i], kit.Style { w: .Fill, size: SHARE_BODY, line: SHARE_LINE, fg: TEXT_1 })
+        }
+    }
+}
+
+priv fn publish_full(a: ShareArea, mut v: ui.View<Msg>) {
+    if a.pub_second {
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
+            share_pub_dots(mut v, "back", "←", .ShareArea(.PublishSecond(false)))
+            kit.text(mut v, "t", "where to publish", kit.Style { w: .Fill, size: SHARE_BODY, weight: .Bold, line: SHARE_LINE, fg: TEXT_1, text: .End })
+        }
+        kit.col(mut v, "tabs", kit.Style { w: .Fill }) { mut v => pub_tabs(a, mut v) }
+        if pub_at(a) is .Some(_) {
+            share_link(mut v, "copy", "copy for another agent", SHARE_SMALL, 17.0, PUBLISH_LINK_W, TEXT_1, 0.65, .ShareArea(.PublishCopy))
+        }
+    } else {
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(28.0), align: .Center }) { mut v =>
+            kit.text(mut v, "t", pub_head_row(a), kit.Style { w: .Fill, size: SHARE_BODY, weight: .Bold, line: SHARE_LINE, fg: TEXT_1 })
+            share_pub_dots(mut v, "more", "…", .ShareArea(.PublishSecond(true)))
+        }
+        if pub_at(a) is .Some(i) {
+            let t = a.pub_targets[i]
+            let running = a.pub_running == t.target
+            let failed = a.pub_failed_target == t.target
+            if t.ready {
+                if failed {
+                    share_link(mut v, "fix", "Ask your agent to fix it", SHARE_SMALL, 17.0, 160.0, TEXT_1, 1.0, .ShareArea(.PublishFix))
+                }
+                share_primary(mut v, "deploy", if running { "publishing…" } else { "publish" }, if running { .Off } else { .On }, .ShareArea(.PublishDeploy))
+            } else {
+                share_primary(mut v, "agent", "prepare it", .On, .ShareArea(.PublishAgent))
+            }
+        }
+    }
+}
+
+priv fn handoff_status(a: ShareArea) -> str {
+    if a.account_state != "signed-in" { return "signed out".clone() }
+    if a.hf_studio.len() == 0 { return "not set up".clone() }
+    if a.hf_code == "installed" { return "ready".clone() }
+    "waiting for deploy".clone()
+}
+
+priv fn handoff_note(a: ShareArea) -> str {
+    if a.account_state != "signed-in" { return "sign in to hand this site off to a client.".clone() }
+    let manages = a.hf_role.len() == 0 || a.hf_role == "owner" || a.hf_role == "admin"
+    if !manages { return "ask a team admin to hand this site off.".clone() }
+    if a.hf_studio.len() == 0 { return "".clone() }
+    if a.hf_code == "installed" { return "your client can edit this site".clone() }
+    "almost there: deploy your site so the change goes live.".clone()
+}
+
+priv fn handoff_body(a: ShareArea, mut v: ui.View<Msg>) {
+    let signed = a.account_state == "signed-in"
+    let manages = signed && (a.hf_role.len() == 0 || a.hf_role == "owner" || a.hf_role == "admin")
+    let not_setup = a.hf_studio.len() == 0
+    let agent_open = manages && (not_setup || a.hf_code != "installed")
+    let status = handoff_status(a)
+    kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(17.0), align: .Center, justify: .Between }) { mut v =>
+        kit.text(mut v, "t", "handoff", kit.Style { size: SHARE_SMALL, weight: .Semibold, fg: TEXT_1 })
+        kit.text(mut v, "s", status, kit.Style { size: SHARE_TINY, weight: .Semibold, fg: if status == "ready" { SHARE_GREEN_INK } else { TEXT_2 }, bg: if status == "ready" { SHARE_GREEN } else { INPUT }, radius: 9.0, pt: 1.0, pb: 1.0, pl: 8.0, pr: 8.0, line: 15.0 })
+    }
+    if agent_open {
+        share_two(mut v, "steps", "1. your site online gets a small script.", "2. your client opens it, edits text and images, and you get a commit.", SHARE_SMALL, .Regular, TEXT_2)
+    } else {
+        share_two(mut v, "intro", "let your client edit this site's text and images. no", "code, no access to your repo.", SHARE_SMALL, .Regular, TEXT_2)
+    }
+    let note = handoff_note(a)
+    if note.len() > 0 {
+        share_para(mut v, "note", note, SHARE_SMALL, 17.39, .Medium, TEXT_1)
+    }
+    if !signed {
+        share_primary(mut v, "signin", "sign in", .On, .ShareArea(.SignIn))
+    }
+    if agent_open {
+        share_primary(mut v, "agent", "ask your agent to set it up", .On, .ShareArea(.HandoffAgent))
+        share_link(mut v, "copyp", "copy prompt for your external agent", SHARE_SMALL, 17.0, 210.0, TEXT_2, 1.0, .ShareArea(.HandoffCopyPrompt))
+    }
+    if a.hf_studio.len() > 0 && a.hf_code == "installed" {
+        kit.row(mut v, "linkrow", kit.Style { w: .Fill, gap: 8.0, align: .Center, bg: kit.rgba(0xFFFFFF, 0.05), radius: 18.0, pl: 8.0, pr: 8.0, pt: 8.0, pb: 8.0 }) { mut v =>
+            kit.text(mut v, "url", a.hf_studio, kit.Style { w: .Fill, size: SHARE_SMALL, line: SHARE_LINE, fg: TEXT_1 })
+            kit.tap(mut v, "copy", kit.Style { h: .Px(28.0), radius: 16.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Center, bg: INPUT }, true, .ShareArea(.HandoffCopyLink)) { mut v =>
+                kit.text(mut v, "t", "copy link", kit.Style { size: SHARE_BODY, fg: TEXT_1 })
+            }
+        }
+    }
+    if manages && a.hf_code != "installed" && a.hf_studio.len() > 0 {
+        kit.button(mut v, "recheck", "check again", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: SHARE_SMALL, weight: .Medium }, .ShareArea(.HandoffRecheck))
+    }
+    if signed && a.hf_studio.len() > 0 && a.hf_code == "installed" && (a.hf_role.len() == 0 || a.hf_role == "owner" || a.hf_role == "admin") {
+        kit.button(mut v, "studio", "open in studio", kit.Style { w: .Fill, h: .Px(30.0), radius: 16.0, bg: INPUT, fg: TEXT_1, hover_bg: RAISED_BG, size: SHARE_SMALL, weight: .Medium }, .ShareArea(.HandoffStudio))
+    }
+    share_link(mut v, "docs", "how handoff works", SHARE_TINY, 15.0, SHARE_DOCS_W, TEXT_2, 1.0, .ShareArea(.HandoffDocs))
+}
+
+priv fn pub_card(s: State, a: ShareArea, mut v: ui.View<Msg>) {
+    share_place(mut v, "pubpos", 0.0, 40.0) { mut v =>
+        share_card(mut v, "pubcard", PUB_CARD_W, PUB_PAD, 8.0) { mut v =>
+            if !s.project.connected {
+                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: TEXT_2 })
+            } else if !a.pub_loaded {
+                kit.text(mut v, "wait", "Loading…", kit.Style { w: .Fill, size: SHARE_SMALL, line: 17.4, fg: TEXT_2 })
+            } else {
+                publish_full(a, mut v)
+            }
+        }
+    }
+}
+
+priv fn handoff_card(s: State, a: ShareArea, mut v: ui.View<Msg>) {
+    share_place(mut v, "hpos", 8.0, 4.0) { mut v =>
+        share_card(mut v, "hcard", SHARE_CARD_W, 16.0, 8.0) { mut v =>
+            if !s.project.connected {
+                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: SHARE_SMALL, fg: TEXT_2 })
+            } else {
+                handoff_body(a, mut v)
+            }
+        }
+    }
 }
 
 pub fn share_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.share
+    if a.open == 0u64 { return }
+    share_over(mut v, "shareover") { mut v =>
+        share_scrim(mut v)
+        if a.open == 1u64 { share_float(s, a, mut v) }
+        if a.open == 2u64 { pub_card(s, a, mut v) }
+        if a.open == 3u64 { handoff_card(s, a, mut v) }
+    }
 }
