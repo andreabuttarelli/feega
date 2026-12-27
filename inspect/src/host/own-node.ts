@@ -2,21 +2,23 @@ import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { release as systemRelease } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { plain } from './dev-output';
 import type { Refused } from './dev-server';
-import { NODE_NOT_GOT } from './start-problem';
+import { NODE_NOT_GOT, nodeNeedsMacOS } from './start-problem';
 
 export const OWN_NODE_ENV = 'FEEGA_OWN_NODE';
 
-export type Release = { version: string; url: string; sum: string; bytes: number };
+export type Release = { version: string; url: string; sum: string; bytes: number; macOS: string; darwin: string };
 
 export enum Trouble {
   Offline = 'offline',
   Cut = 'cut',
-  Damaged = 'damaged'
+  Damaged = 'damaged',
+  TooOld = 'too-old'
 }
 
 export class NodeTrouble extends Error {
@@ -27,11 +29,12 @@ export class NodeTrouble extends Error {
 
 type Say = (text: string) => void;
 
-type Wanted = { home: string; release: Release; say?: Say; decide?: () => Promise<string | null> };
+type Wanted = { home: string; release: Release; system?: string; asked?: boolean; say?: Say; decide?: () => Promise<string | null> };
 
 const VERSION = 'v26.15.1';
+const RUNS_ON = { macOS: '13.5', darwin: '22.6' };
 
-const releaseOf = (target: string, sum: string, bytes: number): Release => ({ version: VERSION, url: `https://nodejs.org/dist/${VERSION}/node-${VERSION}-${target}.tar.xz`, sum, bytes });
+const releaseOf = (target: string, sum: string, bytes: number): Release => ({ version: VERSION, url: `https://nodejs.org/dist/${VERSION}/node-${VERSION}-${target}.tar.xz`, sum, bytes, ...RUNS_ON });
 
 export const RELEASES: Partial<Record<string, Release>> = {
   'darwin-arm64': releaseOf('darwin-arm64', '6c0bb15defe2f5ce840456c1fbb47a9e53a5783ae6a6da0014b73bb81f0d2d20', 30_760_312),
@@ -45,6 +48,7 @@ const TAR = '/usr/bin/tar';
 const NOT_NEEDED = ['*/include', '*/share'].flatMap((path) => ['--exclude', path]);
 export const GETTING = 'getting';
 export const THEIRS = 'theirs';
+const DAMAGED = 'damaged';
 const ARCHIVE = 'node.tar.xz';
 const PID = 'pid';
 const LOOK_MS = 500;
@@ -66,6 +70,8 @@ const theirBin = (home: string): string => {
 };
 
 export const nodeBin = (home: string, release: Release): string | null => [theirBin(home), ownBin(home, release)].find((bin) => bin && holdsNode(bin)) ?? null;
+
+const tooOld = (system: string, { darwin }: Release) => system.localeCompare(darwin, undefined, { numeric: true }) < 0;
 
 const runs = (pid: number) => {
   try {
@@ -158,17 +164,32 @@ async function unpack(getting: string, release: Release): Promise<string> {
   return fresh;
 }
 
-async function fetchNode(getting: string, home: string, release: Release, say: Say): Promise<string> {
-  await download(release, join(getting, ARCHIVE), say);
-  const fresh = await unpack(getting, release).catch((error) => {
-    throw new NodeTrouble(Trouble.Damaged, error);
-  });
-  await rename(fresh, join(home, release.version));
+async function fetchNode(getting: string, { home, release, asked = false, say = () => undefined, system = systemRelease() }: Wanted): Promise<string> {
+  const damaged = join(home, DAMAGED);
+  if (tooOld(system, release)) {
+    throw new NodeTrouble(Trouble.TooOld, `needs macOS ${release.macOS}`);
+  }
+  if (!asked && (await readFile(damaged, 'utf8').catch(() => '')) === release.sum) {
+    throw new NodeTrouble(Trouble.Damaged, 'already tried');
+  }
+  try {
+    await download(release, join(getting, ARCHIVE), say);
+    const fresh = await unpack(getting, release).catch((error) => {
+      throw new NodeTrouble(Trouble.Damaged, error);
+    });
+    await rename(fresh, join(home, release.version));
+  } catch (error) {
+    if (error instanceof NodeTrouble && error.trouble === Trouble.Damaged) {
+      await writeFile(damaged, release.sum);
+    }
+    throw error;
+  }
 
   return ownBin(home, release);
 }
 
-export async function getNode({ home, release, say = () => undefined, decide = async () => null }: Wanted): Promise<string> {
+export async function getNode(wanted: Wanted): Promise<string> {
+  const { home, release, say, decide = async () => null } = wanted;
   const getting = join(home, GETTING);
   await mkdir(home, { recursive: true });
 
@@ -178,13 +199,13 @@ export async function getNode({ home, release, say = () => undefined, decide = a
     }
     if (await claim(getting)) {
       try {
-        return nodeBin(home, release) ?? (await decide()) ?? (await fetchNode(getting, home, release, say));
+        return nodeBin(home, release) ?? (await decide()) ?? (await fetchNode(getting, wanted));
       } finally {
         await rm(getting, { recursive: true, force: true });
       }
     }
     const { size } = await stat(join(getting, ARCHIVE)).catch(() => ({ size: 0 }));
-    say(progress(size, release));
+    say?.(progress(size, release));
     await sleep(LOOK_MS);
   }
 }
@@ -194,6 +215,7 @@ type SiteNode = { home?: string; release?: Release; env?: NodeJS.ProcessEnv; get
 export function siteNode({ env = process.env, home = env[OWN_NODE_ENV], release = releaseHere(), get = getNode }: SiteNode = {}) {
   let standIn = false;
   let wanted = false;
+  let asked = false;
   let watch: NodeJS.Timeout | undefined;
 
   const look = () => {
@@ -221,7 +243,8 @@ export function siteNode({ env = process.env, home = env[OWN_NODE_ENV], release 
         return null;
       }
       say(GETTING_NODE);
-      const failed = await get({ home, release, say }).then(() => null, () => ({ refused: NODE_NOT_GOT }));
+      const failed = await get({ home, release, say, asked }).then(() => null, (error) => ({ refused: error instanceof NodeTrouble && error.trouble === Trouble.TooOld ? nodeNeedsMacOS(release.macOS) : NODE_NOT_GOT }));
+      asked = failed !== null;
       look();
       wanted = standIn;
 

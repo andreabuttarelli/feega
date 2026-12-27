@@ -24,7 +24,8 @@ const VERSIONS_IN: [folder: string, bin: string][] = [
 const RETRY_MS: Record<Trouble, number | null> = {
   [Trouble.Offline]: 30_000,
   [Trouble.Cut]: 300_000,
-  [Trouble.Damaged]: null
+  [Trouble.Damaged]: null,
+  [Trouble.TooOld]: 30_000
 };
 
 const LOOK_AT_MOST_MS = 1000;
@@ -114,11 +115,14 @@ export function nodeKeeper({ data, standIn, fresh, env = process.env, release = 
       await decide();
       return;
     }
+    let last: Trouble | null = null;
     for (;;) {
-      const trouble = await get({ home, release, decide }).then(() => null, (error) => (log('node-not-got', { why: String(error) }), error instanceof NodeTrouble ? error.trouble : Trouble.Cut));
+      const trouble = await get({ home, release, decide }).then(() => null, (error) => (error instanceof NodeTrouble ? error.trouble : Trouble.Cut));
       if (trouble === null) {
         break;
       }
+      trouble !== last && log('node-not-got', { trouble });
+      last = trouble;
       const wait = retry[trouble];
       if (wait === null) {
         return;

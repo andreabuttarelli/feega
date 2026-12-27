@@ -7,7 +7,7 @@ import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
 import { NodeTrouble, Trouble, getNode, type Release } from '../../../inspect/src/host/own-node';
 import { nodeKeeper } from './own-node';
 
-const release: Release = { version: 'v26.0.0', url: '', sum: '', bytes: 1 };
+const release: Release = { version: 'v26.0.0', url: '', sum: '', bytes: 1, macOS: '13.5', darwin: '22.6' };
 const HOUR = 3_600_000;
 
 let data: string;
@@ -121,13 +121,28 @@ describe('keeping it', () => {
   it('tries again when the network was away, and not after a wrong sum', async () => {
     let turns = 0;
     const away: typeof getNode = async (wanted) => (++turns < 3 ? Promise.reject(new NodeTrouble(Trouble.Offline, 'away')) : get(wanted));
-    await keep([], { get: away, retry: { [Trouble.Offline]: 1, [Trouble.Cut]: HOUR, [Trouble.Damaged]: null } });
+    await keep([], { get: away, retry: { [Trouble.Offline]: 1, [Trouble.Cut]: HOUR, [Trouble.Damaged]: null, [Trouble.TooOld]: 1 } });
     expect(turns).toBe(3);
 
     const damaged = vi.fn(async () => Promise.reject(new NodeTrouble(Trouble.Damaged, 'sum')));
     data = mkdtempSync(join(tmpdir(), 'feega-keeper-'));
     await keep([], { get: damaged });
     expect(damaged).toHaveBeenCalledTimes(1);
+  });
+
+  it('notices the Node a person installs by hand on a macOS too old for ours', async () => {
+    const theirs = join(home, 'bin');
+    let turns = 0;
+    const tooOld: typeof getNode = async ({ decide }) => {
+      if (++turns === 2) {
+        fakeNode(theirs, 'echo v22.0.0');
+      }
+      return (await decide?.()) ?? Promise.reject(new NodeTrouble(Trouble.TooOld, '13.4'));
+    };
+    await keep([theirs], { get: tooOld, retry: { [Trouble.Offline]: null, [Trouble.Cut]: null, [Trouble.Damaged]: null, [Trouble.TooOld]: 1 } });
+
+    expect(turns).toBe(2);
+    expect(readFileSync(join(data, 'node/theirs'), 'utf8')).toBe(theirs);
   });
 
   it.skipIf(process.platform !== 'darwin')('removes the old version, unless something runs from it', async () => {

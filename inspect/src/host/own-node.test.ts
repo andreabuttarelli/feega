@@ -6,7 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { GETTING, Trouble, getNode, nodeBin, siteNode, type Release } from './own-node';
+import { GETTING, NodeTrouble, Trouble, getNode, nodeBin, siteNode, type Release } from './own-node';
+import { NODE_NOT_GOT, ProblemAction, problemOf } from './start-problem';
 
 const VERSION = 'v26.0.0';
 const DEAD_PID = '999999';
@@ -29,7 +30,7 @@ async function served(answer: (reply: ServerResponse) => void = (reply) => void 
   server = createServer((_, reply) => (asked++, answer(reply)));
   await new Promise<void>((done) => server?.listen(0, '127.0.0.1', done));
 
-  return { version: VERSION, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/node`, sum: createHash('sha256').update(archive).digest('hex'), bytes: archive.length };
+  return { version: VERSION, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/node`, sum: createHash('sha256').update(archive).digest('hex'), bytes: archive.length, macOS: '13.5', darwin: '22.6' };
 }
 
 beforeAll(() => {
@@ -55,7 +56,32 @@ describe.skipIf(process.platform !== 'darwin')('getting Node', () => {
     const release = { ...(await served()), sum: '0'.repeat(64) };
 
     await expect(getNode({ home, release })).rejects.toMatchObject({ trouble: Trouble.Damaged });
-    expect(readdirSync(home)).toEqual([]);
+    expect(readdirSync(home)).toEqual(['damaged']);
+  });
+
+  it('downloads a damaged release again only when the person asks, or the release changes', async () => {
+    const home = homeOf();
+    const good = await served();
+    const release = { ...good, sum: '0'.repeat(64) };
+    const get = (more = {}) => getNode({ home, release, ...more });
+
+    await expect(get()).rejects.toMatchObject({ trouble: Trouble.Damaged });
+    await expect(get()).rejects.toMatchObject({ trouble: Trouble.Damaged });
+    expect(asked).toBe(1);
+    await expect(get({ asked: true })).rejects.toMatchObject({ trouble: Trouble.Damaged });
+    expect(asked).toBe(2);
+    await getNode({ home, release: good });
+    expect(asked).toBe(3);
+  });
+
+  it('downloads nothing on a macOS that cannot run it, and still takes the Node of the person', async () => {
+    const release = await served();
+
+    await expect(getNode({ home: homeOf(), release, system: '22.5.0' })).rejects.toMatchObject({ trouble: Trouble.TooOld });
+    expect(await getNode({ home: homeOf(), release, system: '22.5.0', decide: async () => '/theirs/bin' })).toBe('/theirs/bin');
+    expect(asked).toBe(0);
+    await getNode({ home: homeOf(), release, system: '22.6.0' });
+    expect(asked).toBe(1);
   });
 
   it('never keeps a download that was cut, and gets it the next time', async () => {
@@ -103,7 +129,7 @@ describe.skipIf(process.platform !== 'darwin')('getting Node', () => {
 });
 
 describe('a site on the stand-in', () => {
-  const release: Release = { version: VERSION, url: '', sum: '', bytes: 1 };
+  const release: Release = { version: VERSION, url: '', sum: '', bytes: 1, macOS: '13.5', darwin: '22.6' };
 
   it('waits for Node only after Bun refused it, then runs on it', async () => {
     const home = homeOf();
@@ -126,11 +152,31 @@ describe('a site on the stand-in', () => {
     await site.ready(() => undefined);
     site.heard(BUN_FAILURE);
 
-    expect(await site.ready(() => undefined)).toEqual({ refused: 'Feega could not download Node.' });
+    expect(await site.ready(() => undefined)).toEqual({ refused: NODE_NOT_GOT });
     const again = new Promise<void>((done) => site.later(done));
     fakeNode(join(home, VERSION, 'bin'));
     await again;
     expect(await site.ready(() => undefined)).toBeNull();
+  });
+
+  it('says which macOS is needed instead of blaming the network', async () => {
+    const site = siteNode({ home: homeOf(), release, env: {}, get: async () => Promise.reject(new NodeTrouble(Trouble.TooOld, '13.4')) });
+    await site.ready(() => undefined);
+    site.heard(BUN_FAILURE);
+    const refusal = await site.ready(() => undefined);
+
+    expect(problemOf(refusal?.refused ?? '')).toMatchObject({ sentence: 'this site needs Node. Feega can get it on macOS 13.5 or newer.', action: { do: ProblemAction.Link } });
+  });
+
+  it('counts as asked only from the second try', async () => {
+    const tries: unknown[] = [];
+    const site = siteNode({ home: homeOf(), release, env: {}, get: async ({ asked }) => (tries.push(asked), Promise.reject(new Error('damaged'))) });
+    await site.ready(() => undefined);
+    site.heard(BUN_FAILURE);
+    await site.ready(() => undefined);
+    await site.ready(() => undefined);
+
+    expect(tries).toEqual([false, true]);
   });
 
   it('does nothing outside the desktop app', async () => {
