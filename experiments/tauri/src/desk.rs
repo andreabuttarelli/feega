@@ -1,10 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::error::Error;
+#[cfg(target_os = "macos")]
+use std::ffi::{c_char, CStr};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::Mutex;
+#[cfg(target_os = "macos")]
+use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,6 +22,22 @@ use feega_tauri_experiment::update;
 
 use crate::quiet::command;
 use crate::{build_window, draw_when_covered, home, host_bootstrap, lifecycle, links, pieces, say};
+
+#[cfg(target_os = "macos")]
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn feega_drop_listen(heard: extern "C" fn(*const c_char));
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn folders_dropped(said: *const c_char) {
+    let dirs = serde_json::from_slice::<Value>(unsafe { CStr::from_ptr(said) }.to_bytes());
+    if let (Some(app), Ok(dirs)) = (APP.get(), dirs) {
+        app.state::<Desk>().tell(json!({ "say": "drop", "dirs": dirs }));
+    }
+}
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
@@ -367,6 +387,11 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .register_uri_scheme_protocol(LAUNCH, |_, request| launch_page(request.uri().path()))
         .setup(|app, _| {
             app.manage(Desk::default());
+            #[cfg(target_os = "macos")]
+            {
+                let _ = APP.set(app.clone());
+                unsafe { feega_drop_listen(folders_dropped) };
+            }
             let heard = app.clone();
             app.listen_any(update::CHANGED, move |_| {
                 let ready = update::info(&heard).state == update::State::Ready;

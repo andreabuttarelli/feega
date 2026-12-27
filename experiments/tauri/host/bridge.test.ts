@@ -4,8 +4,8 @@ import type { HomeBridge } from '../../../inspect/src/webview/home/home-bridge';
 
 const SOURCE = readFileSync(new URL('../src/bridge.js', import.meta.url), 'utf8');
 
-type Shell = { home: HomeBridge; immersive: (on: boolean) => void; pathOf: (file: { name: string; size: number; lastModified: number }) => string | undefined };
-type Dropped = { name: string; size: number; modified: number; path: string };
+type Shell = { home: HomeBridge; immersive: (on: boolean) => void; pathOf: (file: { name: string; size: number; lastModified: number }) => string | undefined; opensFolder: (file: { name: string; size: number; lastModified: number }) => boolean };
+type Dropped = { name: string; size: number; modified: number; path: string; folder?: boolean };
 
 const page = (label = 'home-1') => {
   const handlers: ((heard: { payload: unknown }) => void)[] = [];
@@ -16,6 +16,7 @@ const page = (label = 'home-1') => {
     feegaDesktop: undefined as Shell | undefined,
     feegaDropped: undefined as ((files: Dropped[]) => void) | undefined,
     top: null as unknown,
+    addEventListener: () => undefined,
     __TAURI_INTERNALS__: {
       metadata: { currentWindow: { label } },
       transformCallback: (handle: (heard: { payload: unknown }) => void) => handlers.push(handle) - 1,
@@ -95,6 +96,16 @@ describe('a file dropped on the window', () => {
     drop([{ name: 'src', size: -1, modified: 5000, path: '/shop/src' }]);
 
     expect(shell.pathOf({ name: 'src', size: 64, lastModified: 5000 })).toBe('/shop/src');
+  });
+});
+
+describe('a folder dropped on the window', () => {
+  it('is opened by the app, so the page leaves it alone', () => {
+    const { shell, drop } = page('project-1');
+    drop([{ name: 'src', size: -1, modified: 5000, path: '/shop/src', folder: true }, { name: 'a.png', size: 1, modified: 5000, path: '/a.png' }]);
+
+    expect(shell.opensFolder({ name: 'src', size: 64, lastModified: 5000 })).toBe(true);
+    expect(shell.opensFolder({ name: 'a.png', size: 1, lastModified: 5000 })).toBe(false);
   });
 });
 

@@ -13,8 +13,16 @@
   let dropped = [];
   window.feegaDropped = (files) => (dropped = files);
   const came = (file) => (one) => one.name.normalize() === file.name.normalize() && (one.size < 0 || one.size === file.size) && Math.abs(one.modified - file.lastModified) < SAME_MOMENT_MS;
+  const takeDrop = (event) => {
+    if (event.dataTransfer?.types.includes('Files')) {
+      event.preventDefault();
+    }
+  };
+  window.addEventListener('dragover', takeDrop);
+  window.addEventListener('drop', takeDrop);
   const shell = (window.feegaDesktop = Object.assign(window.feegaDesktop ?? {}, {
     pathOf: (file) => dropped.find(came(file))?.path,
+    opensFolder: (file) => dropped.find(came(file))?.folder === true,
     immersive: (on) => void invoke('immersive', { on }),
     desk: {
       shell: 'tauri',
