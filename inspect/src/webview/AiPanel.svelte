@@ -103,7 +103,7 @@
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
 
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-  import { ItemKind, STOPPED } from '../host/ai/transcript';
+  import { cutOffAsk, ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
   import { fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
   import Artifacts from './Artifacts.svelte';
@@ -140,6 +140,7 @@
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
   const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch, ToHost.AiWake]);
+  const TRY_AGAIN = 'Try again';
   const PICKER_LOGO_PX = 18;
   const HEADER_LOGO_PX = 16;
   const HEADER_CHEVRON_PX = 10;
@@ -1127,9 +1128,9 @@
         {@const view = errorView(item.text)}
         <div class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && !column && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : view.short}</span>{#if view.details && !(phone && !column)}<details class="error-details"><summary>details</summary><pre>{view.details}</pre></details>{/if}</div>
         {/if}
-        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{phone ? PHONE_RETRY : 'Retry'}</button>{/if}
+        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{cutOffAsk(store.items) ? TRY_AGAIN : phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
-        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{column ? noteView(item.text).shown && noteView(item.text).text : item.text}</p>{/if}
+        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{column ? noteView(item.text).shown && noteView(item.text).text : item.text}</p>{#if item === store.items.at(-1) && cutOffAsk(store.items)}<button type="button" class="retry" data-testid="ai-retry" disabled={busy} onclick={retry}>{TRY_AGAIN}</button>{/if}{/if}
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
       {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}
@@ -2215,6 +2216,11 @@
 
   .retry:hover {
     background: var(--ui-hover);
+  }
+
+  .retry:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .reply {

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { endWithEngine } from '../process-tree';
 
 export type FnCall = { root: string; file: string; fn: string; args: unknown[]; env: Record<string, string>; timeoutMs?: number; maxBytes?: number };
 export type FnOutcome = { ok: true; value: unknown; ms: number } | { ok: false; message: string; ms: number; detail?: string };
@@ -71,6 +72,7 @@ export async function realFnRunner({ root, file, fn, args, env, timeoutMs = FN_T
 
   return new Promise<FnOutcome>((settle) => {
     const child = spawn(runtime[0], [...runtime.slice(1), runner], { cwd: root, env, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+    endWithEngine(child);
     let out = Buffer.alloc(0);
     let err = '';
     let verdict: string | null = null;

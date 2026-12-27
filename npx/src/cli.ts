@@ -59,6 +59,7 @@ import { accountStoreOf, callerTokenOf, cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
+import { Asker, askingLine, deniedLine, FolderAccess, folderAccess } from '../../inspect/src/host/folder-access';
 import { StartCause, factsOf, stopSpawned } from '../../inspect/src/host/dev-server';
 import { LAYOUT_ENV, settingsWith } from '../../inspect/src/settings';
 import { pluginsRoot } from '../../packages/plugin-store/src/registry';
@@ -84,6 +85,7 @@ import { Challenges } from '../../inspect/src/host/phone/proof';
 import { PHONE_QR_SWITCH, phoneQrOn } from '../../packages/share-protocol/src/phone-link';
 import { terminalCode } from './host/terminal-code';
 import { presenceTo } from './host/presence';
+import { whenParentGone } from './parent-gone';
 import { attachLimitsOf } from '../../inspect/src/host/share/attach-limits';
 import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
 import { hostNotifier } from './host/host-notifier';
@@ -193,6 +195,16 @@ async function openable(dir: string): Promise<Opened> {
 
 type EditorArgs = Extract<Args, { run: Run.Editor }>;
 
+async function mayRead(dir: string): Promise<boolean> {
+  const who = process.env[STOP_ON_STDIN_END] ? Asker.Feega : Asker.Terminal;
+  const access = await folderAccess(dir, () => say(`feega: ${askingLine(who)}`));
+  if (access === FolderAccess.Denied) {
+    say(deniedLine(who));
+  }
+
+  return access === FolderAccess.Open;
+}
+
 async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | NoProject.Home | NoProject.Dashboard | null> {
   const route = routeOf({ entry: entry ?? Entry.Ask, interactive: interactive() });
   if (route === Route.Dashboard) {
@@ -229,6 +241,8 @@ async function appRoot({ dir, browser, entry }: EditorArgs): Promise<string | No
 
 const KEEP_RUNNING = -1;
 const STOP_ON_STDIN_END = 'FEEGA_STOP_ON_STDIN_END';
+const STARTED_BY_NPM = 'npm_command';
+const STOP_WITHIN_MS = 10_000;
 
 const say = markingPrint({ print: (line: string) => console.log(line), file: process.env.FEEGA_MARKS_FILE });
 
@@ -479,7 +493,12 @@ async function main(): Promise<number> {
   await offerCommand();
   args.layout && (process.env[LAYOUT_ENV] = args.layout);
 
-  const found = args.url || args.waits ? args.dir : await appRoot(args);
+  const given = args.url || args.waits;
+  if (!given && !(await mayRead(args.dir))) {
+    return 1;
+  }
+
+  const found = given ? args.dir : await appRoot(args);
   if (!found) {
     return 1;
   }
@@ -561,6 +580,7 @@ async function main(): Promise<number> {
   }
 
   const stop = async () => {
+    setTimeout(() => process.exit(0), STOP_WITHIN_MS).unref();
     await waitingAi?.stop();
     await session?.stop();
     await editor.close();
@@ -570,6 +590,9 @@ async function main(): Promise<number> {
   process.once('SIGTERM', stop);
   process.once('SIGHUP', stop);
   process.once('exit', stopSpawned);
+  if (process.env[STARTED_BY_NPM]) {
+    whenParentGone(stop);
+  }
   if (process.env[STOP_ON_STDIN_END]) {
     process.stdin.once('end', stop).resume();
   }

@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { realPorts, withToolBins, mergePaths, type ListDir } from '../../../packages/dev-run/src/tool-path';
 
 const SHELL_TIMEOUT_MS = 15000;
-const PATH_LIST = /^[^\s:][^\s]*$/;
+const PATH_LIST = /^[/~.]/;
+const ASK_PATH = 'printenv PATH';
 const UNIX_PLATFORMS = new Set(['darwin', 'linux']);
 
 export type RunShell = (shell: string, args: string[]) => Promise<string>;
@@ -13,7 +14,7 @@ export type LoginPathPorts = { platform: string; env: NodeJS.ProcessEnv; run: Ru
 
 export const pathFromShellOutput = (output: string): string | null => {
   const last = output.trim().split('\n').at(-1)?.trim() ?? '';
-  return PATH_LIST.test(last) && last.includes('/') ? last : null;
+  return PATH_LIST.test(last) ? last : null;
 };
 
 export const runShell: RunShell = (shell, args) =>
@@ -27,7 +28,7 @@ export async function readLoginPath({ platform, env, run, list = realPorts.list,
     return;
   }
 
-  const output = await run(shell, ['-ilc', 'echo $PATH']).catch(() => '');
+  const output = await run(shell, ['-ilc', ASK_PATH]).catch(() => '');
   const login = pathFromShellOutput(output);
   if (login) {
     env.PATH = mergePaths(login, env.PATH ?? '');

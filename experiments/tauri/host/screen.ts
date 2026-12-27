@@ -4,13 +4,12 @@ import type { sharedAccount } from '../../../desktop/src/main/account-session';
 import type { RunGit } from '../../../desktop/src/main/clone';
 import { homeView } from '../../../desktop/src/main/desk';
 import { homeRows, type AccountProject } from '../../../desktop/src/main/home-projects';
-import { repoOfDir } from '../../../desktop/src/main/local-repo';
-import { frameworkOf } from '../../../desktop/src/main/project-info';
 import type { Recent, settingsStore } from '../../../desktop/src/main/store';
 import { TabStatus } from '../../../desktop/src/main/types';
 import type { Arrival, HomeView, Line, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { DeskAct, type CloudProject } from '../../../inspect/src/webview/project-menu';
 import { Order, type OrderOf, type deskService } from './desk';
+import { folderRepos } from './folder-repos';
 import { Pane, type SystemOrder } from './system';
 
 export type Call = { label: string; id: number; method: string; args: unknown[] };
@@ -59,8 +58,10 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
 
   const push = (label: string, event: string, payload: unknown) => send({ do: Order.Push, label, event, payload });
 
+  const repoOf = folderRepos(() => publish());
+
   const rows = () => {
-    const local = recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), repo: repoOfDir(dir) }));
+    const local = recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: '', repo: repoOf(dir) }));
 
     return homeRows({ recents: local, projects: listed, now: Date.now() });
   };
@@ -68,7 +69,7 @@ export function homeService({ store, desk, account, cloudProjects, documents, we
   const view = async (): Promise<HomeView> =>
     homeView({
       tabs: desk.projects().map(({ label, dir }) => ({ id: label, dir, name: basename(dir), status: TabStatus.Ready, message: '', log: [], url: '', views: [], view: '' })),
-      recents: recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: frameworkOf(dir), exists: existsSync(dir) })),
+      recents: recents().map(({ dir, at }) => ({ dir, at, name: basename(dir), framework: '', exists: existsSync(dir) })),
       home: rows(),
       email: account.email(),
       signingIn: account.waiting(),

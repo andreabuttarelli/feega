@@ -15,7 +15,7 @@ const dev = vi.hoisted(() => ({ upstreams: new Map<string, string>() }));
 
 vi.mock('./dev-server', async (original) => ({
   ...(await original<typeof import('./dev-server')>()),
-  startDev: async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
+  startDevNow: async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
     const upstream = dev.upstreams.get(app ?? '')!;
 
     return { url: upstream, upstream, plan: { framework: 'sveltekit', appDir: app ?? '' }, launch: 'vite', attached: false, pid: null, command: 'vite', stop: () => undefined, exited: () => undefined };

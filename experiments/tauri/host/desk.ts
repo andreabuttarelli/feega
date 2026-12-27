@@ -3,6 +3,7 @@ import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
 import { chosenApp } from '../../../inspect/src/host/app-root';
+import { Asker, askingLine, deniedLine, FolderAccess, folderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { diskTree } from '../../../desktop/src/main/app-tree';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
@@ -49,7 +50,7 @@ export type OrderOf =
   | { do: Order.State; label: string; state: DeskState }
   | { do: Order.Pick | Order.Install | Order.Check }
   | { do: Order.External; target: string }
-  | { do: Order.Launch; why: string; retry: string | null; back: string | null }
+  | { do: Order.Launch; why: string; retry: string | null; back: string | null; waits?: boolean }
   | { do: Order.Push; label: string; event: string; payload: unknown }
   | { do: Order.Quit }
   | { do: Order.Focus }
@@ -79,6 +80,7 @@ export type Ports = {
   closed?: (label: string) => void;
   log?: (event: string, data: unknown) => void;
   home?: HomePorts;
+  access?: FolderDoor;
 };
 
 export type HomePorts = {
@@ -114,7 +116,7 @@ const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
 
-export function deskService({ store, platform, send, closed, start, home, usedBy = () => null, log = () => undefined }: Ports) {
+export function deskService({ store, platform, send, closed, start, home, access, usedBy = () => null, log = () => undefined }: Ports) {
   let projects: Project[] = [];
   let spare: Project | null = null;
   let made = 0;
@@ -171,6 +173,13 @@ export function deskService({ store, platform, send, closed, start, home, usedBy
     send({ do: Order.Launch, why, retry, back });
     show(LAUNCH);
   };
+
+  const waitWith = (why: string) => {
+    send({ do: Order.Launch, why, retry: null, back: null, waits: true });
+    show(LAUNCH);
+  };
+
+  const waitForMacOS = () => waitWith(askingLine(Asker.Feega));
 
   const drop = (project: Project) => {
     if (project.windowed) {
@@ -286,6 +295,26 @@ export function deskService({ store, platform, send, closed, start, home, usedBy
 
   const wake = (project: Project) => {
     project.status = TabStatus.Starting;
+    if (!access || !project.dir) {
+      seat(project);
+      return;
+    }
+
+    const turn = ++project.turn;
+    void access(project.dir, () => wanted === project.label && waitForMacOS()).then((answer) => {
+      if (gone(project, turn)) {
+        return;
+      }
+      if (answer === FolderAccess.Denied) {
+        fail(project, deniedLine(Asker.Feega));
+        return;
+      }
+      wanted === project.label && current === LAUNCH && waitWith(`Opening ${basename(project.dir)}…`);
+      seat(project);
+    });
+  };
+
+  const seat = (project: Project) => {
     project.windowed = true;
     send({ do: Order.Window, label: project.label });
     run(project, store.get().preferences.editorPort);
@@ -304,6 +333,12 @@ export function deskService({ store, platform, send, closed, start, home, usedBy
   };
 
   const sit = async (dir: string): Promise<OpenAnswer> => {
+    const from = current;
+    const answer = await access?.(dir, waitForMacOS);
+    from && current === LAUNCH && show(from);
+    if (answer === FolderAccess.Denied) {
+      return { ok: false, reason: deniedLine(Asker.Feega) };
+    }
     const root = await chosenApp(dir, dir, diskTree);
     const project = spare;
     if (!root) {
@@ -344,7 +379,7 @@ export function deskService({ store, platform, send, closed, start, home, usedBy
     return OPENED;
   };
 
-  const openDropped = async (dirs: string[]) => {
+  const openAll = async (dirs: string[]) => {
     for (const dir of dirs) {
       const answer = await open(dir);
       if (!answer.ok) {
@@ -448,7 +483,7 @@ export function deskService({ store, platform, send, closed, start, home, usedBy
   };
 
   const life = lifecycle({
-    open,
+    open: (dir) => void openAll([dir]),
     focus: () => send({ do: Order.Focus }),
     say: (why) => send({ do: Order.Say, why }),
     recents: () => repoRecents(store.get().recents),
@@ -496,14 +531,14 @@ export function deskService({ store, platform, send, closed, start, home, usedBy
   };
 
   const HEARD: { [Say in Heard['say']]: (heard: Extract<Heard, { say: Say }>) => void } = {
-    link: ({ url }) => life.link(url),
+    link: ({ url }) => void life.link(url),
     launched: ({ argv, cwd }) => life.launched(argv, cwd),
     crashed: ({ label }) => crashed(label),
     stuck: ({ label }) => log('editor-stuck', { label }),
     start: ({ dir }) => begin(dir),
     quit: () => void quit(),
-    open: ({ dir }) => open(dir),
-    drop: ({ dirs }) => void openDropped(dirs),
+    open: ({ dir }) => void openAll([dir]),
+    drop: ({ dirs }) => void openAll(dirs),
     update: ({ ready }) => {
       update = ready ? UpdateState.Ready : UpdateState.Idle;
       tell();
@@ -642,6 +677,7 @@ export async function serve(data: string) {
     send,
     home: screen.home,
     closed: (label) => system.closed(label),
+    access: folderAccess,
     start: (dir, port, events) => startCli(dir, pids, { editorPort: port, cloud: store.get().preferences.cloud }, events, shell)
   });
   void screen.refresh();
