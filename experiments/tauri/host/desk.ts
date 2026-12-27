@@ -11,6 +11,7 @@ import { deskState } from '../../../desktop/src/main/desk';
 import { reopenPlan } from '../../../desktop/src/main/last-session';
 import { readLoginPath, runShell } from '../../../desktop/src/main/login-path';
 import { pidFile } from '../../../desktop/src/main/pid-file';
+import { endElectronLeftovers } from './electron-leftovers';
 import { Retry, retries } from '../../../desktop/src/main/retries';
 import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
@@ -397,6 +398,11 @@ export function deskService({ store, platform, send, closed, start, home, access
     }
   };
 
+  const reload = async () => {
+    await Promise.all(projects.map(saveWork));
+    projects.filter((project) => project.url).forEach(({ label, url }) => send({ do: Order.Navigate, label, url }));
+  };
+
   const busy = ({ summary }: Project) => summary.working || summary.editing;
 
   const ease = async (project: Project, weight: Weight) => {
@@ -585,6 +591,7 @@ export function deskService({ store, platform, send, closed, start, home, access
 
   return {
     open,
+    reload,
     weigh,
     rest,
     spare: () => spare?.label ?? null,
@@ -667,7 +674,7 @@ export async function serve(data: string) {
   const store = settingsStore(data);
   const pids = pidFile(data);
   const log = lifelog();
-  const swept = pids.sweep();
+  const swept = [...pids.sweep(), ...endElectronLeftovers(data)];
   swept.length > 0 && log('orphans-swept', { count: swept.length });
   const host = process.execPath;
   process.execPath = join(dirname(host), 'bin', 'node');
@@ -694,7 +701,7 @@ export async function serve(data: string) {
   });
   void screen.refresh();
 
-  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), projects: desk.projects, current: desk.current, now: Date.now });
+  const system = systemService({ data, store, send, open: (dir) => (send({ do: Order.Focus }), desk.open(dir)), switchTo: desk.switchTo, quit: () => desk.hear({ say: 'quit' }), reload: () => void desk.reload(), projects: desk.projects, current: desk.current, now: Date.now });
   send({ do: 'menu', cloud: store.get().preferences.cloud });
   setInterval(() => void system.tick().catch(console.error), SYSTEM_TICK_MS).unref();
   setInterval(desk.weigh, WEIGH_MS).unref();

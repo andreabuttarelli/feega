@@ -13,6 +13,8 @@
   import { NO_PUBLISH } from '../../../../../../inspect/src/webview/publish-button';
   import { ProjectKind, ProjectStatus } from '../../../../../../inspect/src/webview/project-menu';
   import { ColumnWidth, SideTab } from '../../../../../../inspect/src/webview/chat-layout';
+  import { freshLayout, loneView } from '../../../../../../inspect/src/webview/pane-layout';
+  import { ChatSide } from '../../../../../../inspect/src/view-places';
   import { Piece, SHELL, Zone } from '../../../../../../inspect/src/webview/shell-plan';
   import { LogoPlace } from '../../../../../../inspect/src/webview/logo-menu';
   import { AccountState, Mode } from '../../../../../../inspect/src/messages';
@@ -27,6 +29,8 @@
   const RAIL_PROJECTS = [{ key: PROJECT, kind: ProjectKind.Open, name: PROJECT, status: ProjectStatus.Ready, working: false, waiting: 0, current: true, at: 0, icon: null }];
 
   const tabs = $derived((titles.length ? titles : [tab]).map((title) => ({ id: title, kind, arg: title, title, pinned: false })));
+
+  const views = $derived({ layout: freshLayout(tab), views: loneView(tab), keeps: [], lead: tab, headed: false, holds: () => true, strip: workTabs, head: empty, body: empty, onlayout: NOOP, onfocus: NOOP, onplace: NOOP, canplace: () => false });
 
   presence.me = selfAvatar('you@feega.app');
   presence.peers = [
@@ -60,10 +64,10 @@
   <ActionPill pieces={SHELL.zones[Zone.Pill]} canUndo={false} canRedo={false} groups={[]} language={null} onundo={NOOP} onredo={NOOP} onpreview={NOOP} oncomments={NOOP} {mode} onmode={NOOP} />
 {/snippet}
 
-{#snippet dialogs()}{/snippet}
+{#snippet empty()}{/snippet}
 
 <Skin>
-  <ChatShell plan={SHELL} width={ColumnWidth.Wanted} dragged={chatPx} resumed={chatPx} widthKey={null} panel={false} panelPx={0} pageHidden={false} thumbing={false} split={false} floating={false} floatKey={PROJECT} onback={NOOP} pieces={{ [Piece.Projects]: rail, [Piece.Chat]: column }} {page} tabs={workTabs} {pill} {dialogs} />
+  <ChatShell plan={SHELL} width={ColumnWidth.Wanted} dragged={chatPx} resumed={chatPx} widthKey={null} panel={false} panelPx={0} pageHidden={false} thumbing={false} side={ChatSide.Left} onside={NOOP} room={{ w: 0, h: 0 }} {views} floating={false} floatKey={PROJECT} onback={NOOP} pieces={{ [Piece.Projects]: rail, [Piece.Chat]: column }} {page} {pill} over={empty} dialogs={empty} />
 </Skin>
 
 <style>
