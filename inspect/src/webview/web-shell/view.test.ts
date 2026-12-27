@@ -38,6 +38,8 @@ describe('web shell view', () => {
 
   it('keeps every old page reachable from the account menu', () => {
     expect(deskOf(state).pages?.map((one) => one.label)).toEqual(['settings', 'team', 'billing', 'studios', 'machines', 'env']);
+    expect(deskOf(state).pages?.at(-1)?.href).toBe('/app/env/acme--northwind');
+    expect(deskOf({ ...state, projects: [] }).pages?.map((one) => one.label)).toEqual(['settings', 'team', 'billing', 'studios', 'machines']);
   });
 
   it('lists no recents in the rail', () => {

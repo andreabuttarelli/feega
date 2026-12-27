@@ -53,12 +53,10 @@ describe('POST /mobile/session', () => {
     expect((await call(tokens)).response.status).toBe(204);
   });
 
-  it('makes the session cookies HttpOnly, Secure and SameSite Lax', async () => {
+  it('leaves the cookie options to the site sign-in, which old pages read in the browser', async () => {
     const { jar } = await call(tokens);
 
-    expect(jar.set).toHaveBeenCalledTimes(2);
-    expect(jar.set).toHaveBeenCalledWith('sb-abc-auth-token', 'v', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
-    expect(jar.set).toHaveBeenCalledWith('sb-abc-auth-token.1', 'w', { path: '/', httpOnly: true, secure: true, sameSite: 'lax' });
+    expect(jar.set).not.toHaveBeenCalled();
   });
 
   it('refuses a body without both tokens', async () => {

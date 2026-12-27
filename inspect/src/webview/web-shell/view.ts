@@ -25,9 +25,14 @@ const ACCOUNT_PAGES: AccountPage[] = [
   { label: 'team', href: '/app/team' },
   { label: 'billing', href: '/app/settings/billing' },
   { label: 'studios', href: '/app/studios' },
-  { label: 'machines', href: '/app/machines' },
-  { label: 'env', href: '/app/env' }
+  { label: 'machines', href: '/app/machines' }
 ];
+
+const envPageOf = (projects: WebProject[]): AccountPage[] => {
+  const path = projects.find((one) => one.path)?.path;
+
+  return path ? [{ label: 'env', href: `/app/env/${path.slice(path.lastIndexOf('/') + 1)}` }] : [];
+};
 
 export const homeViewOf = (state: WebState): HomeView => ({
   recents: state.projects.map((one) => ({ dir: one.id, name: one.name, at: Date.parse(one.at), exists: true })),
@@ -49,5 +54,5 @@ export const deskOf = (state: WebState): DeskState => ({
   fullScreen: false,
   platform: 'web',
   updateReady: false,
-  pages: ACCOUNT_PAGES
+  pages: [...ACCOUNT_PAGES, ...envPageOf(state.projects)]
 });

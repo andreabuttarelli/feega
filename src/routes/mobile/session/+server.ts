@@ -4,13 +4,12 @@ const NO_CONTENT = 204;
 const BAD_REQUEST = 400;
 const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
-const SESSION_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;
 
 type Tokens = { access_token?: unknown; refresh_token?: unknown };
 
 const reply = (status: number): Response => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
 
-export const POST: RequestHandler = async ({ request, url, cookies, locals: { supabase } }) => {
+export const POST: RequestHandler = async ({ request, url, locals: { supabase } }) => {
   const origin = request.headers.get('origin');
   if (origin !== null && origin !== url.origin) {
     return reply(FORBIDDEN);
@@ -31,8 +30,6 @@ export const POST: RequestHandler = async ({ request, url, cookies, locals: { su
   if (error) {
     return reply(UNAUTHORIZED);
   }
-
-  cookies.getAll().filter(({ name }) => SESSION_COOKIE.test(name)).forEach(({ name, value }) => cookies.set(name, value, { path: '/', httpOnly: true, secure: true, sameSite: 'lax' }));
 
   return reply(NO_CONTENT);
 };
