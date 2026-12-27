@@ -1,9 +1,52 @@
 namespace app
 
-@derive(Eq) pub enum ViewsAreaMsg { Idle }
+const VIEWS_GAP: f32 = 80.0
+const VIEWS_DESKTOP: u64 = 0
+const VIEWS_PHONE: u64 = 1
+const VIEWS_TABLET: u64 = 2
+const VIEWS_XL: u64 = 3
+const VIEWS_DESKTOP_W: f32 = 1440.0
+const VIEWS_DESKTOP_H: f32 = 900.0
+const VIEWS_PHONE_W: f32 = 390.0
+const VIEWS_PHONE_H: f32 = 844.0
+const VIEWS_TABLET_W: f32 = 768.0
+const VIEWS_TABLET_H: f32 = 1024.0
+const VIEWS_XL_W: f32 = 1920.0
+const VIEWS_XL_H: f32 = 1080.0
+const VIEWS_ORDER: [u64; 4] = [VIEWS_DESKTOP, VIEWS_XL, VIEWS_TABLET, VIEWS_PHONE]
+const VIEWS_PANEL: kit.Color = kit.rgb(0x141414)
+const VIEWS_TEXT: kit.Color = kit.rgb(0xF1EFE9)
+const VIEWS_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const VIEWS_ACCENT: kit.Color = kit.rgb(0x1F5EFF)
+const VIEWS_BORDER: kit.Color = kit.rgba(0xF1EFE9, 0.16)
+const VIEWS_DASH: kit.Color = kit.rgba(0xF1EFE9, 0.2)
+const VIEWS_SHADE: kit.Color = kit.rgba(0x141414, 0.45)
+const VIEWS_DASH_W: f32 = 1.5
+const VIEWS_DASH_PERIOD: f32 = 9.0
+const VIEWS_DASH_CAPS: u32 = 16u32
+const VIEWS_RADIUS: f32 = 10.0
+const VIEWS_PILL_H: f32 = 35.0
+const VIEWS_PILL_PX: f32 = 16.0
+const VIEWS_PILL_MAX: f32 = 140.0
+const VIEWS_CLOSE_PX: f32 = 28.0
+const VIEWS_CLOSE_GAP: f32 = 16.0
+const VIEWS_CLOSE_ICON: f32 = 14.0
+const VIEWS_STAGE_RADIUS: f32 = 22.0
+
+@derive(Copy, Eq) priv enum ViewsToggle { Off, On }
+
+@derive(Copy, Eq) pub enum ViewsAreaMsg {
+    Idle, Remove(u64)
+}
+
+@derive(Eq, std.Json) pub struct RouteViews {
+    route: str = "",
+    extra: Vec<u64> = [],
+}
 
 @derive(Eq, std.Json) pub struct ViewsArea {
     open: bool = false
+    routes: Vec<RouteViews> = []
 }
 
 fn ViewsArea.hear(mut a: ViewsArea, rows: Vec<str>) {
@@ -13,5 +56,247 @@ fn ViewsArea.update(mut a: ViewsArea, move m: ViewsAreaMsg) -> str {
     ""
 }
 
+priv fn views_extra(a: ViewsArea, route: str) -> Vec<u64> {
+    for i in 0..a.routes.len() {
+        if a.routes[i].route == route { return a.routes[i].extra.clone() }
+    }
+    []
+}
+
+priv fn views_set(mut a: ViewsArea, route: str, slot: u64, mode: ViewsToggle) {
+    for i in 0..a.routes.len() {
+        if a.routes[i].route == route {
+            let has = a.routes[i].extra.contains(slot)
+            if mode is .On && !has { a.routes[i].extra.push(slot) }
+            if mode is .Off { a.routes[i].extra.retain { x => x != slot } }
+            return
+        }
+    }
+    if mode is .Off { return }
+    let extra: Vec<u64> = []
+    extra.push(slot)
+    a.routes.push(RouteViews { route: route.clone(), extra })
+}
+
+priv fn views_sync(mut s: State, route: str) {
+    let extra = views_extra(s.views, route)
+    let next: Vec<Device> = []
+    for order in 0..VIEWS_ORDER.len() {
+        let want = VIEWS_ORDER[order]
+        if want == VIEWS_DESKTOP {
+            next.push(Device { slot: VIEWS_DESKTOP, w: VIEWS_DESKTOP_W, h: VIEWS_DESKTOP_H })
+        } else if want == VIEWS_PHONE {
+            next.push(Device { slot: VIEWS_PHONE, w: VIEWS_PHONE_W, h: VIEWS_PHONE_H })
+        } else if extra.contains(want) {
+            if want == VIEWS_TABLET {
+                next.push(Device { slot: VIEWS_TABLET, w: VIEWS_TABLET_W, h: VIEWS_TABLET_H })
+            } else {
+                next.push(Device { slot: VIEWS_XL, w: VIEWS_XL_W, h: VIEWS_XL_H })
+            }
+        }
+    }
+    s.devices = next
+}
+
+pub fn views_apply(mut s: State, move m: ViewsAreaMsg) {
+    match move m {
+        .Idle => {}
+        .Remove(slot) => {
+            let route = s.project.route.clone()
+            views_set(mut s.views, route.clone(), slot, .Off)
+            views_sync(mut s, route)
+        }
+    }
+}
+
+pub fn views_add(mut s: State, slot: u64) {
+    if slot != VIEWS_TABLET && slot != VIEWS_XL { return }
+    let route = s.project.route.clone()
+    views_set(mut s.views, route.clone(), slot, .On)
+    views_sync(mut s, route)
+}
+
+pub fn views_route(mut s: State) {
+    let route = s.project.route.clone()
+    views_sync(mut s, route)
+}
+
+priv fn views_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+priv fn views_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, views_ink(c))
+}
+
+priv fn views_tall(s: State, d: Device) -> f32 {
+    if d.slot == VIEWS_DESKTOP && s.project.page_h > 0.0 { s.project.page_h } else { d.h }
+}
+
+priv fn views_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn views_dash(mut c: ui.canvas.Ctx, w: f32, h: f32, r: f32) {
+    let st = ui.canvas.StrokeStyle { width: VIEWS_DASH_W, ink: views_ink(VIEWS_DASH), dash_period: VIEWS_DASH_PERIOD, dash_duty: 0.5, caps: VIEWS_DASH_CAPS }
+    let k = VIEWS_DASH_W / 2.0
+    let rr = std.f32.max(r - k, 0.0)
+    let l = k
+    let t = k
+    let rt = w - k
+    let b = h - k
+    if rt <= l || b <= t { return }
+    c.line(ui.canvas.Pt { x: l + rr, y: t }, ui.canvas.Pt { x: rt - rr, y: t }, st)
+    c.line(ui.canvas.Pt { x: rt, y: t + rr }, ui.canvas.Pt { x: rt, y: b - rr }, st)
+    c.line(ui.canvas.Pt { x: rt - rr, y: b }, ui.canvas.Pt { x: l + rr, y: b }, st)
+    c.line(ui.canvas.Pt { x: l, y: b - rr }, ui.canvas.Pt { x: l, y: t + rr }, st)
+    if rr > 0.0 {
+        c.arc(ui.canvas.Pt { x: rt - rr, y: t + rr }, rr, -std.f32.HALF_PI, 0.0, st)
+        c.arc(ui.canvas.Pt { x: rt - rr, y: b - rr }, rr, 0.0, std.f32.HALF_PI, st)
+        c.arc(ui.canvas.Pt { x: l + rr, y: b - rr }, rr, std.f32.HALF_PI, std.f32.PI, st)
+        c.arc(ui.canvas.Pt { x: l + rr, y: t + rr }, rr, std.f32.PI, std.f32.PI + std.f32.HALF_PI, st)
+    }
+}
+
+priv fn views_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    let text = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM) })
+    let look = v.style(ui.Style {
+        bg: .Some(views_ink(VIEWS_PANEL))
+        hover_bg: .Some(views_ink(VIEWS_ACCENT))
+        border: .Some(views_ink(VIEWS_BORDER))
+        hover_border: .Some(views_ink(VIEWS_ACCENT))
+        border_w: 1.0
+        radius: VIEWS_PILL_H / 2.0
+        color: .Some(views_ink(VIEWS_TEXT))
+        hover_color: .Some(views_ink(VIEWS_WHITE))
+        font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: VIEWS_PILL_H }, align: .Center, justify: .Center, pad: ui.Insets { left: VIEWS_PILL_PX, top: 0.0, right: VIEWS_PILL_PX, bottom: 0.0 }, style: look }) { mut v =>
+        v.text_box("label", label, .Hug, .Hug, text)
+    }
+    v.on_click(move msg)
+}
+
+priv fn views_close(mut v: ui.View<Msg>, key: str, slot: u64) {
+    let look = v.style(ui.Style {
+        bg: .Some(views_ink(VIEWS_PANEL))
+        hover_bg: .Some(views_ink(VIEWS_ACCENT))
+        border: .Some(views_ink(VIEWS_BORDER))
+        hover_border: .Some(views_ink(VIEWS_ACCENT))
+        border_w: 1.0
+        radius: VIEWS_CLOSE_PX / 2.0
+    })
+    v.col(key, ui.Box { w: .Fixed { pt: VIEWS_CLOSE_PX }, h: .Fixed { pt: VIEWS_CLOSE_PX }, align: .Center, justify: .Center, style: look }) { mut v =>
+        views_icon(mut v, "x", .X, VIEWS_CLOSE_ICON, VIEWS_TEXT)
+    }
+    v.on_click(.ViewsArea(.Remove(slot)))
+}
+
+priv fn views_placeholder(s: State, mut v: ui.View<Msg>, slot: u64, x: f32, y: f32, w: f32, h: f32, label: str) {
+    let z = s.zoom
+    views_place(mut v, "ph${slot}", x, y, w, h) { mut v =>
+        let shade = v.style(ui.Style { bg: .Some(views_ink(VIEWS_SHADE)), radius: VIEWS_RADIUS * z, blocks_input: false })
+        v.col("shade", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: shade }) { _v => }
+        let clear = v.style(ui.Style { blocks_input: false })
+        v.canvas_static_styled("dash", ui.Size { w, h }, clear) { mut c => views_dash(mut c, w, h, VIEWS_RADIUS * z) }
+    }
+    let mw = std.f32.max(w, VIEWS_PILL_MAX)
+    views_place(mut v, "phb${slot}", x + w / 2.0 - mw / 2.0, y + h / 2.0 - VIEWS_PILL_H / 2.0, mw, VIEWS_PILL_H) { mut v =>
+        let clear = v.style(ui.Style { blocks_input: false })
+        v.col("mid", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, style: clear }) { mut v =>
+            views_button(mut v, "add", label, .AddDevice(slot))
+        }
+    }
+}
+
+priv fn views_placeholders(s: State, mut v: ui.View<Msg>) {
+    if s.devices.len() == 0 { return }
+    let z = s.zoom
+    let x = s.pan_x
+    for d in s.devices { x += (d.w + VIEWS_GAP) * z }
+    for slot in VIEWS_TABLET..VIEWS_XL + 1 {
+        if s.devices.any({ d => d.slot == slot }) { continue }
+        let w = if slot == VIEWS_TABLET { VIEWS_TABLET_W } else { VIEWS_XL_W }
+        let h = if slot == VIEWS_TABLET { VIEWS_TABLET_H } else { VIEWS_XL_H }
+        let label = if slot == VIEWS_TABLET { "+ Tablet" } else { "+ Desktop XL" }
+        views_placeholder(s, mut v, slot, x, s.pan_y, w * z, h * z, label)
+        x += (w + VIEWS_GAP) * z
+    }
+}
+
+priv fn views_extras(s: State, mut v: ui.View<Msg>) {
+    let z = s.zoom
+    let x = s.pan_x
+    for d in s.devices {
+        let w = d.w * z
+        if d.slot == VIEWS_TABLET || d.slot == VIEWS_XL {
+            let h = views_tall(s, d) * z
+            let top = s.pan_y + h + VIEWS_CLOSE_GAP * z
+            let left = x + w / 2.0 - VIEWS_CLOSE_PX / 2.0
+            views_place(mut v, "cl${d.slot}", left, top, VIEWS_CLOSE_PX, VIEWS_CLOSE_PX) { mut v =>
+                views_close(mut v, "x", d.slot)
+            }
+        }
+        x += w + VIEWS_GAP * z
+    }
+}
+
 pub fn views_pane(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: VIEWS_STAGE_RADIUS })
+    v.stack("views", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        views_placeholders(s, mut v)
+        views_extras(s, mut v)
+    }
+}
+
+test "views add puts Tablet between Desktop and Phone" {
+    let s = State {}
+    views_add(mut s, VIEWS_TABLET)
+    assert s.devices.len() == 3u64
+    assert s.devices[0].slot == 0u64
+    assert s.devices[1].slot == 2u64
+    assert s.devices[1].w == 768.0
+    assert s.devices[1].h == 1024.0
+    assert s.devices[2].slot == 1u64
+    assert s.devices[2].w == 390.0
+}
+
+test "views add puts Desktop XL right after Desktop" {
+    let s = State {}
+    views_add(mut s, VIEWS_TABLET)
+    views_add(mut s, VIEWS_XL)
+    assert s.devices.len() == 4u64
+    assert s.devices[1].slot == 3u64
+    assert s.devices[1].w == 1920.0
+    assert s.devices[2].slot == 2u64
+    assert s.devices[3].slot == 1u64
+}
+
+test "views remove drops the extra view" {
+    let s = State {}
+    views_add(mut s, VIEWS_TABLET)
+    views_add(mut s, VIEWS_XL)
+    views_apply(mut s, .Remove(VIEWS_TABLET))
+    assert s.devices.len() == 3u64
+    assert s.devices[1].slot == 3u64
+    views_apply(mut s, .Remove(VIEWS_XL))
+    assert s.devices.len() == 2u64
+    assert s.devices[1].slot == 1u64
+}
+
+test "views are remembered per route" {
+    let s = State {}
+    s.project.route = "/"
+    views_add(mut s, VIEWS_TABLET)
+    assert s.devices.len() == 3u64
+    s.project.route = "/about"
+    views_route(mut s)
+    assert s.devices.len() == 2u64
+    s.project.route = "/"
+    views_route(mut s)
+    assert s.devices.len() == 3u64
+    assert s.devices[1].slot == 2u64
 }
