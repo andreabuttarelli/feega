@@ -6,6 +6,11 @@ box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
 const dots = document.createElement('div'); box.append(dots)
 dots.append(document.createElement('div'))
+const sheet = document.createElement('div'), world = document.createElement('div')
+sheet.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;pointer-events:none'
+world.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform'
+sheet.append(world); box.append(sheet)
+let camera = ''
 const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ').trim()
 const B = () => globalThis.blood
@@ -38,6 +43,7 @@ function sync() {
   for (const [slot, one] of all) {
     if (slot === PLAY_SLOT) continue
     one.note.style.display = src ? 'none' : 'flex'
+    one.p.style.background = src ? '' : '#fff'
     one.f.style.display = src ? 'block' : 'none'
     if (src) {
       if (one.f.getAttribute('src') !== src) { pageHeights.delete(slot); one.f.src = src }
@@ -306,6 +312,7 @@ function updatePlay(surf) {
   const one = ensurePlay()
   applyPlayGeometry(one, surf)
   for (const [k, other] of all) { if (k !== PLAY_SLOT) other.w.style.visibility = 'hidden' }
+  sheet.style.visibility = 'hidden'
 }
 function stopPlay() {
   if (!play.active) return
@@ -362,6 +369,7 @@ globalThis.placeSurfaces = list => {
   }
   if (play.active) stopPlay()
   const seen = new Set()
+  sheet.style.visibility = ''
   panels = []
   for (const s of list) {
     if (s.slotId < PANEL_FIRST || s.slotId > PANEL_LAST || !s.visible) continue
@@ -384,28 +392,49 @@ globalThis.placeSurfaces = list => {
     if (s.slotId >= PANEL_FIRST && s.slotId <= PANEL_LAST) continue
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
-      const w = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
-      w.className = 'page'; w.style.cssText = 'position:absolute;left:0;top:0'
-      f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0'
+      const w = document.createElement('div'), p = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
+      w.style.cssText = 'position:absolute;left:0;top:0'
+      p.className = 'page'; p.style.cssText = 'position:absolute;left:0;top:0;contain:layout style'
+      f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0;width:100%;height:100%;background:#fff'
       note.textContent = 'engine not connected'
       note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'
       f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150); wireFrame(f); setTimeout(() => { tellPage(f, { type: 'feega:freeze' }); tellPage(f, { type: 'feega:height-ask' }) }, FREEZE_AFTER_MS) }
-      w.append(f, note, shield(s.slotId)); box.append(w); all.set(s.slotId, e = { w, f, note }); sync()
+      p.append(f, note); world.append(p); w.append(shield(s.slotId)); box.append(w); all.set(s.slotId, e = { w, p, f, note }); sync()
     }
-    const [x, y, pw, ph] = s.rect, [cx, cy, cw, ch] = s.clip, l = Math.max(x, cx), t = Math.max(y, cy), r = Math.min(x + pw, cx + cw), b = Math.min(y + ph, cy + ch), z = pw / W[s.slotId]
-    const show = s.visible && r > l && b > t; e.w.style.visibility = show ? '' : 'hidden'; if (!show) continue
-    e.w.style.width = r - l + 'px'; e.w.style.height = b - t + 'px'; e.w.style.transform = `translate(${l}px,${t}px)`
-    const cut = panelHoles(l, t, r - l, b - t)
-    if (e.cut !== cut) { e.cut = cut; e.w.style.clipPath = cut }
-    const tall = Math.round(ph / z)
-    if (e.h !== tall) { e.f.style.width = W[s.slotId] + 'px'; e.f.style.height = tall + 'px'; e.h = tall }
-    const at = `${x},${y},${z}`
-    if (e.at && e.at !== at) { hold(e.f) }
-    e.at = at
-    e.f.style.transform = `translate(${x - l}px,${y - t}px) scale(${z})`
   }
-  for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) e.w.style.visibility = 'hidden' }
+  placeWorld(list.filter(s => seen.has(s.slotId)))
+  for (const [k, e] of all) { if (k !== PLAY_SLOT && !seen.has(k)) { e.w.style.visibility = 'hidden'; e.p.style.visibility = 'hidden' } }
   if (!pending) { pending = true; queueMicrotask(pump) }
+}
+const SLACK_PX = 1.5
+const moved = (was, now, z) => was === undefined || Math.abs(now - was) > SLACK_PX / z
+function placeWorld(slots) {
+  if (!slots.length) return
+  const [ax, ay, aw] = slots[0].rect, { l: cx, t: cy, w: cw, h: ch } = stage, z = aw / W[slots[0].slotId]
+  const size = `${cx},${cy},${cw},${ch}`
+  if (sheet.size !== size) { sheet.size = size; sheet.style.width = cw + 'px'; sheet.style.height = ch + 'px'; sheet.style.transform = `translate(${cx}px,${cy}px)` }
+  const cut = panelHoles(cx, cy, cw, ch)
+  if (sheet.cut !== cut) { sheet.cut = cut; sheet.style.clipPath = cut }
+  const at = `translate3d(${ax - cx}px,${ay - cy}px,0) scale(${z})`
+  if (camera !== at) {
+    if (camera) { for (const s of slots) { hold(all.get(s.slotId).f) } }
+    camera = at
+    world.style.transform = at
+  }
+  for (const s of slots) {
+    const e = all.get(s.slotId), [x, y, pw, ph] = s.rect
+    const [sx, sy, sw, sh] = s.clip, l = Math.max(x, sx), t = Math.max(y, sy), r = Math.min(x + pw, sx + sw), b = Math.min(y + ph, sy + sh)
+    const show = s.visible && r > l && b > t
+    e.w.style.visibility = show ? '' : 'hidden'
+    e.p.style.visibility = show ? '' : 'hidden'
+    const left = (x - ax) / z, top = (y - ay) / z, width = W[s.slotId], height = ph / z
+    if (moved(e.left, left, z) || moved(e.top, top, z)) { e.left = left; e.top = top; e.p.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)` }
+    if (moved(e.height, height, z)) { e.height = height; e.p.style.width = width + 'px'; e.p.style.height = Math.round(height) + 'px' }
+    if (!show) continue
+    e.w.style.width = r - l + 'px'; e.w.style.height = b - t + 'px'; e.w.style.transform = `translate(${l}px,${t}px)`
+    const holes = panelHoles(l, t, r - l, b - t)
+    if (e.cut !== holes) { e.cut = holes; e.w.style.clipPath = holes }
+  }
 }
 let dotSize = 0
 function placeDots(x, y, z, l, t, w, h) {
