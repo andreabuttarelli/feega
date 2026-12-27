@@ -1,3 +1,5 @@
+#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+
 mod chrome;
 mod desk;
 mod dialog;
@@ -10,6 +12,7 @@ mod menu;
 mod notify;
 mod tray;
 mod pieces;
+mod quiet;
 #[cfg(feature = "bench")]
 mod bench;
 

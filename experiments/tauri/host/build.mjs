@@ -14,7 +14,6 @@ if (!OUT) {
 const ARCH = process.argv[3] || (process.arch === 'arm64' ? 'arm64' : 'x64');
 const OS = process.argv[4] || (process.platform === 'win32' ? 'win32' : process.platform === 'linux' ? 'linux' : 'darwin');
 const BUN_OS = OS === 'win32' ? 'windows' : OS;
-const JS_ONLY = process.env.FEEGA_HOST_JS === '1';
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, 'bin'), { recursive: true });
@@ -23,14 +22,13 @@ rmSync(join(OUT, 'cli.cjs'), { force: true });
 
 const { version } = JSON.parse(readFileSync(join(BUILT, 'package.json'), 'utf8'));
 const binName = OS === 'win32' ? 'feega-host.exe' : 'feega-host';
-const outfile = join(OUT, JS_ONLY ? 'feega-host.js' : binName);
-const target = JS_ONLY ? 'node' : `bun-${BUN_OS}-${ARCH}`;
+const outfile = join(OUT, binName);
 
 const bunArgs = [
   'build',
-  ...(JS_ONLY ? [] : ['--compile']),
+  '--compile',
   '--minify',
-  `--target=${target}`,
+  `--target=bun-${BUN_OS}-${ARCH}`,
   '--define', '__dirname=globalThis.feegaHome',
   '--define', `FEEGA_VERSION=${JSON.stringify(version)}`,
   '--external', '@babel/preset-*',
@@ -55,7 +53,7 @@ if (OS === 'win32') {
   for (const name of ['node', 'npm', 'npx']) {
     chmodSync(join(OUT, 'bin', name), 0o755);
   }
-  if (!JS_ONLY && OS === 'darwin') {
+  if (OS === 'darwin') {
     execFileSync('codesign', ['--force', '--sign', '-', outfile], { stdio: 'inherit' });
   }
 }

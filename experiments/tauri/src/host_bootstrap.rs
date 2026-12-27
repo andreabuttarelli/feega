@@ -1,21 +1,19 @@
 use std::env;
-use std::ffi::{OsStr, OsString};
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::quiet::command;
 
 pub const BASE_URL_ENV: &str = "FEEGA_HOST_BASE_URL";
 pub const DEFAULT_BASE_URL: &str = "https://github.com/andreabuttarelli/feega/releases/download";
+pub const COMPILED_SHA256: Option<&str> = option_env!("FEEGA_HOST_SHA256");
 #[cfg(target_os = "windows")]
 pub const HOST_BIN: &str = "feega-host.exe";
 #[cfg(not(target_os = "windows"))]
 pub const HOST_BIN: &str = "feega-host";
-pub const HOST_JS: &str = "feega-host.js";
-pub const HOME_ENV: &str = "FEEGA_HOST_DIR";
-pub const SHA256_EXT: &str = ".sha256";
 #[cfg(target_os = "macos")]
 const BUNDLED_RELATIVE: &str = "../Resources/host/feega-host";
 #[cfg(target_os = "windows")]
@@ -23,17 +21,13 @@ const BUNDLED_RELATIVE: &str = "host/feega-host.exe";
 #[cfg(all(unix, not(target_os = "macos")))]
 const BUNDLED_RELATIVE: &str = "resources/host/feega-host";
 const CACHE_ROOT_NAME: &str = "host";
-const RUNTIMES: [&str; 2] = ["bun", "node"];
 const SHA256_HEX_LEN: usize = 64;
+const HTTPS_ONLY: [&str; 12] = ["-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "60"];
+const NO_DIGEST: &str = "This build has no editor inside and no way to check a downloaded one. Reinstall Feega.";
+const NOT_DOWNLOADED: &str = "The editor could not be downloaded. Check your connection, then try again.";
+const NOT_THE_EDITOR: &str = "The downloaded editor is not the one this version of Feega was built with. Nothing was installed.";
 #[cfg(unix)]
 const EXEC_BIT: u32 = 0o111;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HostLaunch {
-    pub program: PathBuf,
-    pub args: Vec<String>,
-    pub home: Option<PathBuf>,
-}
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -43,7 +37,7 @@ pub struct Config {
     pub os: String,
     pub arch: String,
     pub base_url: String,
-    pub path_env: Option<OsString>,
+    pub sha256: Option<String>,
 }
 
 struct TempDir(PathBuf);
@@ -92,10 +86,6 @@ pub fn base_url(override_url: Option<&str>, version: &str) -> String {
     format!("{DEFAULT_BASE_URL}/desktop-v{version}")
 }
 
-pub fn js_asset(os: &str, arch: &str, version: &str) -> String {
-    format!("feega-host-js-{os}-{arch}-{version}.tar.gz")
-}
-
 pub fn standalone_asset(os: &str, arch: &str, version: &str) -> String {
     format!("feega-host-standalone-{os}-{arch}-{version}.tar.gz")
 }
@@ -113,53 +103,8 @@ fn is_executable(path: &Path) -> bool {
     path.is_file()
 }
 
-pub fn find_runtime(path_env: Option<&OsStr>) -> Option<PathBuf> {
-    let paths = path_env?;
-    #[cfg(target_os = "windows")]
-    let exts: &[&str] = &[".exe", ".cmd", ""];
-    #[cfg(not(target_os = "windows"))]
-    let exts: &[&str] = &[""];
-    for name in RUNTIMES {
-        for dir in env::split_paths(paths) {
-            if dir.as_os_str().is_empty() {
-                continue;
-            }
-            for ext in exts {
-                let candidate = dir.join(format!("{name}{ext}"));
-                if is_executable(&candidate) {
-                    return Some(candidate);
-                }
-            }
-        }
-    }
-    None
-}
-
 fn is_hex_digest(value: &str) -> bool {
     value.len() == SHA256_HEX_LEN && value.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
-pub fn parse_sha256(manifest: &str, asset: &str) -> Option<String> {
-    for raw in manifest.lines() {
-        let line = raw.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        let Some(hash) = parts.next() else {
-            continue;
-        };
-        if !is_hex_digest(hash) {
-            continue;
-        }
-        let Some(name) = parts.next() else {
-            return Some(hash.to_ascii_lowercase());
-        };
-        if name.trim_start_matches('*') == asset {
-            return Some(hash.to_ascii_lowercase());
-        }
-    }
-    None
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {
@@ -170,7 +115,7 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     let (tool, args) = ("certutil", vec!["-hashfile"]);
 
-    let mut command = Command::new(tool);
+    let mut command = command(tool);
     command.args(&args).arg(path);
     #[cfg(target_os = "windows")]
     command.arg("SHA256");
@@ -196,30 +141,9 @@ pub fn verify_sha256(archive: &Path, expected: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn launch_for(dir: &Path, runtime: Option<&Path>) -> Option<HostLaunch> {
-    let bin = dir.join(HOST_BIN);
-    if is_executable(&bin) {
-        return Some(HostLaunch { program: bin, args: vec![], home: None });
-    }
-    let runtime = runtime?;
-    let entry = dir.join(HOST_JS);
-    if !entry.is_file() {
-        return None;
-    }
-    Some(HostLaunch {
-        program: runtime.to_path_buf(),
-        args: vec![entry.to_string_lossy().into_owned()],
-        home: Some(dir.to_path_buf()),
-    })
-}
-
-pub fn cached_launch(cache_dir: &Path, runtime: Option<&Path>) -> Option<HostLaunch> {
-    launch_for(cache_dir, runtime)
-}
-
 fn extract_tar_gz(archive: &Path, dest: &Path) -> Result<(), String> {
     fs::create_dir_all(dest).map_err(|err| err.to_string())?;
-    let status = Command::new("tar")
+    let status = command("tar")
         .args(["-xzf"])
         .arg(archive)
         .args(["-C"])
@@ -233,68 +157,57 @@ fn extract_tar_gz(archive: &Path, dest: &Path) -> Result<(), String> {
 }
 
 fn download_file(url: &str, dest: &Path) -> Result<(), String> {
-    let status = Command::new("curl")
-        .args(["-fsSL", "-o"])
+    let status = command("curl")
+        .args(HTTPS_ONLY)
+        .arg("-o")
         .arg(dest)
         .arg(url)
         .status()
         .map_err(|err| format!("curl failed: {err}"))?;
     if !status.success() {
-        return Err(format!("download failed for {url}: {status}"));
+        return Err(format!("{url}: {status}"));
     }
     Ok(())
 }
 
-fn install_atomic(
-    config: &Config,
-    cache_dir: &Path,
-    asset: &str,
-    runtime: Option<&Path>,
-    fetch: &impl Fn(&str, &Path) -> Result<(), String>,
-) -> Result<HostLaunch, String> {
-    let cache_root = cache_dir.parent().ok_or("invalid cache dir")?;
-    let temp = TempDir::create(cache_root)?;
-    let archive = temp.path().join(asset);
-    let manifest_path = temp.path().join(format!("{asset}{SHA256_EXT}"));
-    let archive_url = format!("{}/{asset}", config.base_url);
-    let manifest_url = format!("{archive_url}{SHA256_EXT}");
+fn expected(config: &Config) -> Option<String> {
+    config.sha256.as_deref().filter(|digest| is_hex_digest(digest)).map(str::to_ascii_lowercase)
+}
 
-    fetch(&archive_url, &archive)?;
-    fetch(&manifest_url, &manifest_path)?;
+fn cache_dir(config: &Config) -> Option<PathBuf> {
+    Some(config.data_dir.join(CACHE_ROOT_NAME).join(expected(config)?))
+}
 
-    let manifest = fs::read_to_string(&manifest_path).map_err(|err| err.to_string())?;
-    let expected = parse_sha256(&manifest, asset).ok_or_else(|| format!("missing sha256 for {asset}"))?;
-    verify_sha256(&archive, &expected)?;
+pub fn installed(config: &Config) -> Option<PathBuf> {
+    let cached = cache_dir(config).map(|dir| dir.join(HOST_BIN));
+    [Some(config.bundled.clone()), cached].into_iter().flatten().find(|path| is_executable(path))
+}
+
+pub fn resolve_with(config: &Config, fetch: impl Fn(&str, &Path) -> Result<(), String>) -> Result<PathBuf, String> {
+    if let Some(host) = installed(config) {
+        return Ok(host);
+    }
+
+    let (Some(digest), Some(cache_dir)) = (expected(config), cache_dir(config)) else {
+        return Err(NO_DIGEST.into());
+    };
+    let asset = standalone_asset(&config.os, &config.arch, &config.version);
+    let temp = TempDir::create(&config.data_dir.join(CACHE_ROOT_NAME))?;
+    let archive = temp.path().join(&asset);
+    fetch(&format!("{}/{asset}", config.base_url), &archive).map_err(|err| format!("{NOT_DOWNLOADED} ({err})"))?;
+    verify_sha256(&archive, &digest).map_err(|err| format!("{NOT_THE_EDITOR} ({err})"))?;
 
     let extracted = temp.path().join("extracted");
     extract_tar_gz(&archive, &extracted)?;
-    if launch_for(&extracted, runtime).is_none() {
+    if !is_executable(&extracted.join(HOST_BIN)) {
         return Err(format!("extracted host archive {asset} is missing its entry point"));
     }
 
     if cache_dir.exists() {
-        fs::remove_dir_all(cache_dir).map_err(|err| err.to_string())?;
+        fs::remove_dir_all(&cache_dir).map_err(|err| err.to_string())?;
     }
-    fs::rename(&extracted, cache_dir).map_err(|err| err.to_string())?;
-    launch_for(cache_dir, runtime).ok_or_else(|| "installed host is not launchable".into())
-}
-
-pub fn resolve_with(config: &Config, fetch: impl Fn(&str, &Path) -> Result<(), String>) -> Result<HostLaunch, String> {
-    if is_executable(&config.bundled) {
-        return Ok(HostLaunch { program: config.bundled.clone(), args: vec![], home: None });
-    }
-
-    let runtime = find_runtime(config.path_env.as_deref());
-    let cache_dir = config.data_dir.join(CACHE_ROOT_NAME).join(&config.version);
-    if let Some(launch) = cached_launch(&cache_dir, runtime.as_deref()) {
-        return Ok(launch);
-    }
-
-    let asset = match runtime {
-        Some(_) => js_asset(&config.os, &config.arch, &config.version),
-        None => standalone_asset(&config.os, &config.arch, &config.version),
-    };
-    install_atomic(config, &cache_dir, &asset, runtime.as_deref(), &fetch)
+    fs::rename(&extracted, &cache_dir).map_err(|err| err.to_string())?;
+    Ok(cache_dir.join(HOST_BIN))
 }
 
 pub fn bundled_path(exe: &Path, resource_dir: Option<&Path>) -> PathBuf {
@@ -304,31 +217,32 @@ pub fn bundled_path(exe: &Path, resource_dir: Option<&Path>) -> PathBuf {
     exe.with_file_name(BUNDLED_RELATIVE)
 }
 
-pub fn resolve(exe: &Path, resource_dir: Option<&Path>, data_dir: &Path, version: &str) -> Result<HostLaunch, String> {
-    let version = version.to_string();
+pub fn config(exe: &Path, resource_dir: Option<&Path>, data_dir: &Path, version: &str) -> Config {
     let override_url = env::var(BASE_URL_ENV).ok();
-    let config = Config {
+    Config {
         bundled: bundled_path(exe, resource_dir),
         data_dir: data_dir.to_path_buf(),
-        base_url: base_url(override_url.as_deref(), &version),
-        version,
+        base_url: base_url(override_url.as_deref(), version),
+        version: version.to_string(),
         os: host_os().to_string(),
         arch: host_arch().to_string(),
-        path_env: env::var_os("PATH"),
-    };
-    resolve_with(&config, download_file)
+        sha256: COMPILED_SHA256.map(str::to_string),
+    }
+}
+
+pub fn resolve(config: &Config) -> Result<PathBuf, String> {
+    resolve_with(config, download_file)
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::fs;
-    #[cfg(unix)]
-    use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::*;
+
+    const VERSION: &str = "0.3.0";
 
     static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -340,265 +254,131 @@ mod tests {
         dir
     }
 
-    fn write_exec(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        fs::write(&path, body).unwrap();
+    fn write_exec(path: &Path, body: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
         #[cfg(unix)]
         {
-            let mut perms = fs::metadata(&path).unwrap().permissions();
+            let mut perms = fs::metadata(path).unwrap().permissions();
             perms.set_mode(0o755);
-            fs::set_permissions(&path, perms).unwrap();
+            fs::set_permissions(path, perms).unwrap();
         }
-        path
     }
 
-    fn make_tar_gz(archive: &Path, entries: &[(&str, &str, bool)]) {
-        let stage = archive.with_extension("stage");
-        let _ = fs::remove_dir_all(&stage);
-        fs::create_dir_all(&stage).unwrap();
-        for (rel, body, _exec) in entries {
-            let full = stage.join(rel);
-            if let Some(parent) = full.parent() {
-                fs::create_dir_all(parent).unwrap();
-            }
-            fs::write(&full, body).unwrap();
-            #[cfg(unix)]
-            if *_exec {
-                let mut perms = fs::metadata(&full).unwrap().permissions();
-                perms.set_mode(0o755);
-                fs::set_permissions(&full, perms).unwrap();
-            }
-        }
-        let status = Command::new("tar")
-            .args(["-czf"])
-            .arg(archive)
-            .args(["-C"])
-            .arg(&stage)
-            .arg(".")
-            .status()
-            .unwrap();
+    fn archive(root: &Path, name: &str, body: &str) -> (PathBuf, String) {
+        let stage = root.join(format!("{name}.stage"));
+        write_exec(&stage.join(HOST_BIN), body);
+        let archive = root.join(name);
+        let status = Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(&stage).arg(".").status().unwrap();
         assert!(status.success());
-        let _ = fs::remove_dir_all(&stage);
+        let digest = sha256_file(&archive).unwrap();
+        (archive, digest)
     }
 
-    fn base_config(root: &Path, path_env: Option<OsString>) -> Config {
+    fn built_for(root: &Path, digest: Option<&str>) -> Config {
         Config {
-            bundled: root.join("Resources/host/feega-host"),
+            bundled: root.join("Resources/host").join(HOST_BIN),
             data_dir: root.join("data"),
-            version: "0.3.0".into(),
+            version: VERSION.into(),
             os: "darwin".into(),
             arch: "arm64".into(),
             base_url: "https://example.test/releases".into(),
-            path_env,
+            sha256: digest.map(str::to_string),
         }
+    }
+
+    fn serve(file: &Path) -> impl Fn(&str, &Path) -> Result<(), String> + '_ {
+        move |_, dest| fs::copy(file, dest).map(|_| ()).map_err(|err| err.to_string())
     }
 
     #[test]
     fn base_url_uses_override_or_github_release() {
-        assert_eq!(
-            base_url(Some("https://mirror.example/host/"), "0.3.0"),
-            "https://mirror.example/host"
-        );
-        assert_eq!(
-            base_url(Some(""), "0.3.0"),
-            format!("{DEFAULT_BASE_URL}/desktop-v0.3.0")
-        );
-        assert_eq!(
-            base_url(None, "0.3.0"),
-            format!("{DEFAULT_BASE_URL}/desktop-v0.3.0")
-        );
+        assert_eq!(base_url(Some("https://mirror.example/host/"), VERSION), "https://mirror.example/host");
+        assert_eq!(base_url(Some(""), VERSION), format!("{DEFAULT_BASE_URL}/desktop-v{VERSION}"));
+        assert_eq!(base_url(None, VERSION), format!("{DEFAULT_BASE_URL}/desktop-v{VERSION}"));
     }
 
     #[test]
-    fn asset_names_match_release_layout() {
-        assert_eq!(js_asset("darwin", "arm64", "0.3.0"), "feega-host-js-darwin-arm64-0.3.0.tar.gz");
-        assert_eq!(js_asset("darwin", "x64", "0.3.0"), "feega-host-js-darwin-x64-0.3.0.tar.gz");
-        assert_eq!(js_asset("win32", "x64", "0.3.0"), "feega-host-js-win32-x64-0.3.0.tar.gz");
-        assert_eq!(js_asset("linux", "x64", "0.3.0"), "feega-host-js-linux-x64-0.3.0.tar.gz");
-        assert_eq!(standalone_asset("darwin", "arm64", "0.3.0"), "feega-host-standalone-darwin-arm64-0.3.0.tar.gz");
-        assert_eq!(standalone_asset("darwin", "x64", "0.3.0"), "feega-host-standalone-darwin-x64-0.3.0.tar.gz");
-        assert_eq!(standalone_asset("win32", "x64", "0.3.0"), "feega-host-standalone-win32-x64-0.3.0.tar.gz");
-        assert_eq!(standalone_asset("linux", "x64", "0.3.0"), "feega-host-standalone-linux-x64-0.3.0.tar.gz");
-    }
-
-    #[test]
-    fn find_runtime_prefers_bun_over_node() {
-        let dir = temp_dir("runtime-pref");
-        let bun = write_exec(&dir, "bun", "#!/bin/sh\n");
-        let _node = write_exec(&dir, "node", "#!/bin/sh\n");
-
-        let found = find_runtime(Some(dir.as_os_str()));
-        assert_eq!(found, Some(bun));
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn find_runtime_falls_back_to_node_and_ignores_non_executable() {
-        let dir = temp_dir("runtime-node");
-        fs::write(dir.join("bun"), "not executable").unwrap();
-        let node = write_exec(&dir, "node", "#!/bin/sh\n");
-
-        assert_eq!(find_runtime(Some(dir.as_os_str())), Some(node));
-        assert_eq!(find_runtime(Some(OsStr::new(""))), None);
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn parse_sha256_reads_matching_or_bare_manifest() {
-        let digest = "a".repeat(64);
-        let other = "b".repeat(64);
-        let manifest = format!("{other}  other.tar.gz\n{digest}  feega-host-js-0.3.0.tar.gz\n");
-        assert_eq!(parse_sha256(&manifest, "feega-host-js-0.3.0.tar.gz"), Some(digest.clone()));
-        assert_eq!(parse_sha256(&format!("{digest}\n"), "feega-host-js-0.3.0.tar.gz"), Some(digest));
-        assert_eq!(parse_sha256("not-a-hash  feega-host-js-0.3.0.tar.gz\n", "feega-host-js-0.3.0.tar.gz"), None);
-        assert_eq!(parse_sha256(&format!("{other}  other.tar.gz\n"), "feega-host-js-0.3.0.tar.gz"), None);
-    }
-
-    #[test]
-    fn verify_sha256_accepts_match_and_rejects_mismatch() {
-        let dir = temp_dir("sha256");
-        let file = dir.join("payload.bin");
-        fs::write(&file, b"feega").unwrap();
-        let actual = sha256_file(&file).unwrap();
-
-        assert!(verify_sha256(&file, &actual).is_ok());
-        assert!(verify_sha256(&file, &"0".repeat(64)).is_err());
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn prefers_bundled_host_without_downloading() {
+    fn a_bundled_host_is_never_downloaded() {
         let root = temp_dir("bundled");
-        let bundled = root.join("Resources/host");
-        fs::create_dir_all(&bundled).unwrap();
-        let bin = write_exec(&bundled, HOST_BIN, "#!/bin/sh\n");
-        let config = base_config(&root, None);
-        let fetched = RefCell::new(false);
+        let config = built_for(&root, None);
+        write_exec(&config.bundled, "#!/bin/sh\n");
 
-        let launch = resolve_with(&config, |_url, _dest| {
-            *fetched.borrow_mut() = true;
-            Err("should not fetch".into())
-        })
-        .unwrap();
+        let host = resolve_with(&config, |_, _| Err("should not fetch".into()));
 
-        assert!(!*fetched.borrow());
-        assert_eq!(launch, HostLaunch { program: bin, args: vec![], home: None });
-
+        assert_eq!(host, Ok(config.bundled.clone()));
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn reuses_cached_standalone_host_without_downloading() {
-        let root = temp_dir("cache-standalone");
-        let cache = root.join("data/host/0.3.0");
-        fs::create_dir_all(&cache).unwrap();
-        let bin = write_exec(&cache, HOST_BIN, "#!/bin/sh\n");
-        let config = base_config(&root, None);
+    fn a_build_without_a_digest_downloads_nothing() {
+        let root = temp_dir("no-digest");
+        let asked = RefCell::new(false);
 
-        let launch = resolve_with(&config, |_url, _dest| Err("should not fetch".into())).unwrap();
+        let host = resolve_with(&built_for(&root, None), |_, _| {
+            *asked.borrow_mut() = true;
+            Ok(())
+        });
 
-        assert_eq!(launch, HostLaunch { program: bin, args: vec![], home: None });
-
+        assert_eq!(host, Err(NO_DIGEST.to_string()));
+        assert!(!*asked.borrow());
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn reuses_cached_js_host_when_runtime_present() {
-        let root = temp_dir("cache-js");
-        let bin_dir = root.join("bin");
-        fs::create_dir_all(&bin_dir).unwrap();
-        let node = write_exec(&bin_dir, "node", "#!/bin/sh\n");
-        let cache = root.join("data/host/0.3.0");
-        fs::create_dir_all(&cache).unwrap();
-        let entry = cache.join(HOST_JS);
-        fs::write(&entry, "console.log('ok');").unwrap();
-        let config = base_config(&root, Some(bin_dir.into_os_string()));
+    fn the_archive_the_app_was_built_with_is_installed_once() {
+        let root = temp_dir("download");
+        let (file, digest) = archive(&root, "host.tar.gz", "#!/bin/sh\n");
+        let config = built_for(&root, Some(&digest));
+        let urls = RefCell::new(Vec::new());
 
-        let launch = resolve_with(&config, |_url, _dest| Err("should not fetch".into())).unwrap();
-
-        assert_eq!(
-            launch,
-            HostLaunch {
-                program: node,
-                args: vec![entry.to_string_lossy().into_owned()],
-                home: Some(cache),
-            }
-        );
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn downloads_verifies_and_extracts_js_bundle_when_runtime_exists() {
-        let root = temp_dir("download-js");
-        let bin_dir = root.join("bin");
-        fs::create_dir_all(&bin_dir).unwrap();
-        let bun = write_exec(&bin_dir, "bun", "#!/bin/sh\n");
-
-        let fixture = root.join("fixture");
-        fs::create_dir_all(&fixture).unwrap();
-        let asset = js_asset("darwin", "arm64", "0.3.0");
-        let archive = fixture.join(&asset);
-        make_tar_gz(&archive, &[(HOST_JS, "console.log('hi');", false)]);
-        let digest = sha256_file(&archive).unwrap();
-        let manifest = format!("{digest}  {asset}\n");
-        let urls = RefCell::new(Vec::<String>::new());
-
-        let config = base_config(&root, Some(bin_dir.into_os_string()));
-        let launch = resolve_with(&config, |url, dest| {
+        let host = resolve_with(&config, |url, dest| {
             urls.borrow_mut().push(url.to_string());
-            if url.ends_with(SHA256_EXT) {
-                fs::write(dest, &manifest).map_err(|err| err.to_string())
-            } else {
-                fs::copy(&archive, dest).map(|_| ()).map_err(|err| err.to_string())
-            }
+            serve(&file)(url, dest)
         })
         .unwrap();
 
-        let cache = root.join("data/host/0.3.0");
-        assert_eq!(
-            launch,
-            HostLaunch {
-                program: bun,
-                args: vec![cache.join(HOST_JS).to_string_lossy().into_owned()],
-                home: Some(cache.clone()),
-            }
-        );
-        assert!(urls.borrow().iter().any(|url| url == "https://example.test/releases/feega-host-js-darwin-arm64-0.3.0.tar.gz"));
-        assert!(urls.borrow().iter().any(|url| url == "https://example.test/releases/feega-host-js-darwin-arm64-0.3.0.tar.gz.sha256"));
-        assert!(cache.join(HOST_JS).is_file());
-
+        assert_eq!(host, root.join("data/host").join(&digest).join(HOST_BIN));
+        assert_eq!(*urls.borrow(), ["https://example.test/releases/feega-host-standalone-darwin-arm64-0.3.0.tar.gz"]);
+        assert_eq!(resolve_with(&config, |_, _| Err("should not fetch".into())), Ok(host));
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn downloads_standalone_bundle_when_no_runtime_exists() {
-        let root = temp_dir("download-standalone");
-        let fixture = root.join("fixture");
-        fs::create_dir_all(&fixture).unwrap();
-        let asset = standalone_asset("darwin", "arm64", "0.3.0");
-        let archive = fixture.join(&asset);
-        make_tar_gz(&archive, &[(HOST_BIN, "#!/bin/sh\n", true)]);
-        let digest = sha256_file(&archive).unwrap();
-        let manifest = format!("{digest}  {asset}\n");
+    fn a_swapped_archive_is_refused_and_nothing_stays() {
+        let root = temp_dir("swapped");
+        let (_, built) = archive(&root, "built.tar.gz", "#!/bin/sh\n");
+        let (swapped, _) = archive(&root, "swapped.tar.gz", "#!/bin/sh\nexit 1\n");
 
-        let config = base_config(&root, Some(OsString::new()));
-        let launch = resolve_with(&config, |url, dest| {
-            if url.ends_with(SHA256_EXT) {
-                fs::write(dest, &manifest).map_err(|err| err.to_string())
-            } else {
-                fs::copy(&archive, dest).map(|_| ()).map_err(|err| err.to_string())
-            }
-        })
-        .unwrap();
+        let host = resolve_with(&built_for(&root, Some(&built)), serve(&swapped));
 
-        let bin = root.join("data/host/0.3.0").join(HOST_BIN);
-        assert_eq!(launch, HostLaunch { program: bin.clone(), args: vec![], home: None });
-        assert!(bin.is_file());
+        assert!(host.unwrap_err().starts_with(NOT_THE_EDITOR));
+        assert_eq!(fs::read_dir(root.join("data/host")).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&root);
+    }
 
+    #[test]
+    fn no_network_says_so_and_a_retry_succeeds() {
+        let root = temp_dir("offline");
+        let (file, digest) = archive(&root, "host.tar.gz", "#!/bin/sh\n");
+        let config = built_for(&root, Some(&digest));
+
+        let offline = resolve_with(&config, |_, _| Err("could not resolve host".into()));
+
+        assert!(offline.unwrap_err().starts_with(NOT_DOWNLOADED));
+        assert!(resolve_with(&config, serve(&file)).is_ok());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_plain_http_address_is_never_contacted() {
+        let root = temp_dir("plain-http");
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/host.tar.gz", server.local_addr().unwrap());
+        server.set_nonblocking(true).unwrap();
+
+        assert!(download_file(&url, &root.join("out")).is_err());
+        assert!(server.accept().is_err());
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -608,30 +388,5 @@ mod tests {
         let res = Path::new("/app/resources");
         assert_eq!(bundled_path(exe, Some(res)), res.join(CACHE_ROOT_NAME).join(HOST_BIN));
         assert_eq!(bundled_path(exe, None), exe.with_file_name(BUNDLED_RELATIVE));
-    }
-
-    #[test]
-    fn rejects_corrupted_download_without_leaving_partial_cache() {
-        let root = temp_dir("bad-sha");
-        let fixture = root.join("fixture");
-        fs::create_dir_all(&fixture).unwrap();
-        let asset = standalone_asset("darwin", "arm64", "0.3.0");
-        let archive = fixture.join(&asset);
-        make_tar_gz(&archive, &[(HOST_BIN, "#!/bin/sh\n", true)]);
-        let manifest = format!("{}  {asset}\n", "0".repeat(64));
-
-        let config = base_config(&root, Some(OsString::new()));
-        let result = resolve_with(&config, |url, dest| {
-            if url.ends_with(SHA256_EXT) {
-                fs::write(dest, &manifest).map_err(|err| err.to_string())
-            } else {
-                fs::copy(&archive, dest).map(|_| ()).map_err(|err| err.to_string())
-            }
-        });
-
-        assert!(result.is_err());
-        assert!(!root.join("data/host/0.3.0").exists());
-
-        let _ = fs::remove_dir_all(&root);
     }
 }

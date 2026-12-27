@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::env;
 use std::error::Error;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,13 +16,16 @@ use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtim
 
 use feega_tauri_experiment::update;
 
-use crate::{build_window, draw_when_covered, home, host_bootstrap, lifecycle, pieces, say};
+use crate::quiet::command;
+use crate::{build_window, draw_when_covered, home, host_bootstrap, lifecycle, links, pieces, say};
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
 const LOOPBACK: [&str; 2] = ["127.0.0.1", "localhost"];
 const LAUNCH: &str = "launch";
 const LAUNCH_URL: &str = "launch://localhost/";
+const DOWNLOADING: &str = "Downloading the editor. This happens once.";
+const HOST_RETRY: &str = "host";
 const LAUNCH_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost";
 const STATE_EVENT: &str = "desk:state";
 const SERVICE_ENV: &str = "FEEGA_DESK";
@@ -35,6 +38,7 @@ pub struct Desk {
     service: Mutex<Option<Child>>,
     states: Mutex<HashMap<String, Value>>,
     filled: Mutex<HashSet<String>>,
+    again: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Desk {
@@ -81,6 +85,11 @@ pub fn desk_state<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>) -> Opt
 
 #[tauri::command]
 pub fn desk_act<R: Runtime>(webview: Webview<R>, desk: State<'_, Desk>, act: String, key: String) {
+    let again = desk.again.lock().unwrap().take();
+    if let Some(again) = again {
+        again();
+        return;
+    }
     desk.tell(json!({ "say": "act", "label": webview.label(), "act": act, "key": key }));
 }
 
@@ -130,7 +139,7 @@ fn show(app: &AppHandle, label: &str, from: Option<&str>) {
     let Some(to) = app.get_webview_window(label) else {
         return;
     };
-    let old = from.and_then(|from| app.get_webview_window(from));
+    let old = Some(from.unwrap_or(LAUNCH)).filter(|from| *from != label).and_then(|from| app.get_webview_window(from));
     if let Some((Ok(at), Ok(size))) = old.as_ref().map(|old| (old.outer_position(), old.inner_size())) {
         let _ = to.set_size(size);
         let _ = to.set_position(at);
@@ -163,6 +172,19 @@ pub fn picked(at: Option<&str>) -> Option<PathBuf> {
     crate::dialog::pick_folder(at)
 }
 
+fn screen(app: &AppHandle, said: Value) -> tauri::Result<()> {
+    if app.get_webview_window(LAUNCH).is_none() {
+        launch_window(app)?;
+    }
+    let mut state = json!({ "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": host_bootstrap::host_os(), "updateReady": false });
+    if let (Some(state), Value::Object(said)) = (state.as_object_mut(), said) {
+        state.extend(said);
+    }
+    hand(app, LAUNCH, state);
+
+    Ok(())
+}
+
 fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
     match order {
         Order::Window { label } => drop(build_window(app, &label, &data_dir(app)?)?),
@@ -185,12 +207,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
         Order::External { target } => open_external(&target),
         Order::Focus => lifecycle::reveal(app),
         Order::Say { why } => lifecycle::say(why),
-        Order::Launch { why, retry, back } => {
-            if app.get_webview_window(LAUNCH).is_none() {
-                launch_window(app)?;
-            }
-            hand(app, LAUNCH, json!({ "why": why, "retry": retry, "back": back, "projects": [], "cloud": [], "signedIn": false, "fullScreen": false, "platform": "darwin", "updateReady": false }));
-        }
+        Order::Launch { why, retry, back } => screen(app, json!({ "why": why, "retry": retry, "back": back }))?,
     }
 
     Ok(())
@@ -198,11 +215,11 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
 
 fn open_external(target: &str) {
     #[cfg(target_os = "macos")]
-    let _ = Command::new("open").arg(target).spawn();
+    let _ = command("open").arg(target).spawn();
     #[cfg(target_os = "windows")]
-    let _ = Command::new("cmd").args(["/C", "start", "", target]).spawn();
+    let _ = command("cmd").args(["/C", "start", "", target]).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = Command::new("xdg-open").arg(target).spawn();
+    let _ = command("xdg-open").arg(target).spawn();
 }
 
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
@@ -216,27 +233,63 @@ fn asked_folder() -> Option<PathBuf> {
     env::args_os().skip(1).map(PathBuf::from).find(|path| path.is_dir())?.canonicalize().ok()
 }
 
-fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
-    let data = data_dir(app)?;
+fn begin(app: &AppHandle) {
+    if let Err(why) = fetch_and_start(app) {
+        failed(app, why.to_string());
+    }
+}
+
+fn fetch_and_start(app: &AppHandle) -> Result<(), Box<dyn Error>> {
     let version = app.package_info().version.to_string();
     let resource_dir = app.path().resource_dir().ok();
-    let launch = host_bootstrap::resolve(&env::current_exe()?, resource_dir.as_deref(), &data, &version)?;
-    let mut command = Command::new(&launch.program);
-    command
-        .args(&launch.args)
-        .env(SERVICE_ENV, &data)
+    let config = host_bootstrap::config(&env::current_exe()?, resource_dir.as_deref(), &data_dir(app)?, &version);
+    if host_bootstrap::installed(&config).is_none() {
+        screen(app, json!({ "why": DOWNLOADING, "starting": true }))?;
+        show(app, LAUNCH, None);
+    }
+
+    let app = app.clone();
+    thread::spawn(move || {
+        let found = host_bootstrap::resolve(&config);
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Err(why) = found.and_then(|host| start(&handle, &host).map_err(|err| err.to_string())) {
+                failed(&handle, why);
+            }
+        });
+    });
+
+    Ok(())
+}
+
+fn failed(app: &AppHandle, why: String) {
+    say("desk failed", &why);
+    let handle = app.clone();
+    *app.state::<Desk>().again.lock().unwrap() = Some(Box::new(move || {
+        let app = handle.clone();
+        let _ = handle.run_on_main_thread(move || begin(&app));
+    }));
+    if let Err(problem) = screen(app, json!({ "why": why, "retry": HOST_RETRY, "starting": true })) {
+        say("desk failed", &problem.to_string());
+        app.exit(1);
+        return;
+    }
+    show(app, LAUNCH, None);
+}
+
+fn start(app: &AppHandle, host: &Path) -> Result<(), Box<dyn Error>> {
+    let mut service = command(host)
+        .env(SERVICE_ENV, data_dir(app)?)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit());
-    if let Some(home) = &launch.home {
-        command.env(host_bootstrap::HOME_ENV, home);
-    }
-    let mut service = command.spawn()?;
+        .stderr(Stdio::inherit())
+        .spawn()?;
     let lines = BufReader::new(service.stdout.take().ok_or("no service output")?).lines();
     let desk = app.state::<Desk>();
     *desk.input.lock().unwrap() = service.stdin.take();
     *desk.service.lock().unwrap() = Some(service);
     desk.tell(json!({ "say": "start", "dir": asked_folder() }));
+    links::flush(app);
 
     #[cfg(feature = "bench")]
     crate::bench::follow_scenes(app.clone());
@@ -305,12 +358,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
             Ok(())
         })
         .on_event(|app, event| match event {
-            RunEvent::Ready => {
-                if let Err(problem) = begin(app) {
-                    say("desk failed", &problem.to_string());
-                    app.exit(1);
-                }
-            }
+            RunEvent::Ready => begin(app),
             RunEvent::Exit => end(app),
             RunEvent::WindowEvent { label, event: WindowEvent::Resized(_), .. } => resized(app, label),
             _ => {}
@@ -320,6 +368,10 @@ pub fn plugin() -> TauriPlugin<Wry> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+
+    use serde_json::json;
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY};
     use tauri::webview::InvokeRequest;
@@ -417,5 +469,24 @@ mod tests {
         let app = app();
 
         assert!(allowed(&window(&app, "launch"), "launch://localhost/"));
+    }
+
+    #[test]
+    fn a_failed_start_is_tried_again_once_from_its_screen() {
+        let app = app();
+        let launch = window(&app, "launch");
+        let tries = Arc::new(AtomicU32::new(0));
+        let counted = tries.clone();
+        *app.state::<Desk>().again.lock().unwrap() = Some(Box::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        }));
+
+        for _ in 0..2 {
+            let body = InvokeBody::Json(json!({ "act": "switch", "key": "host" }));
+            let request = InvokeRequest { cmd: "desk_act".into(), callback: CallbackFn(0), error: CallbackFn(1), url: Url::parse("launch://localhost/").unwrap(), body, headers: Default::default(), invoke_key: INVOKE_KEY.to_string() };
+            get_ipc_response(&launch, request).unwrap();
+        }
+
+        assert_eq!(tries.load(Ordering::SeqCst), 1);
     }
 }
