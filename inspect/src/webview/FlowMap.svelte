@@ -455,7 +455,7 @@
     height: 100%;
     overflow: hidden;
     container-type: inline-size;
-    background: #0e0e0e;
+    background: var(--sh-stage);
     background-image: radial-gradient(#222 1.2px, transparent 1.3px);
     background-size: 28px 28px;
     color: #f1efe9;
@@ -478,7 +478,7 @@
     font-size: 13px;
     font-weight: 500;
     letter-spacing: -0.01em;
-    background: #0e0e0e;
+    background: var(--sh-stage);
   }
   .sub {
     position: absolute;
@@ -488,7 +488,7 @@
     margin: 0;
     color: #a09b92;
     font-size: 12px;
-    background: #0e0e0e;
+    background: var(--sh-stage);
   }
   svg {
     position: absolute;
@@ -519,7 +519,7 @@
     pointer-events: none;
   }
   .hollow {
-    fill: #0e0e0e;
+    fill: var(--sh-stage);
     stroke: #6f6c66;
     stroke-width: 1.2;
   }
@@ -586,7 +586,7 @@
   }
   .head .title {
     margin: 0;
-    background: #0e0e0e;
+    background: var(--sh-stage);
     padding-right: 4px;
     font-weight: 500;
     flex: 0 1 auto;
@@ -595,7 +595,7 @@
     text-overflow: ellipsis;
   }
   .head .path {
-    background: #0e0e0e;
+    background: var(--sh-stage);
     color: #8a8a86;
     flex: 0 100 auto;
     min-width: 0;
@@ -704,7 +704,7 @@
   .col {
     position: absolute;
     z-index: 2;
-    background: #0e0e0e;
+    background: var(--sh-stage);
     padding: 0 6px 0 0;
     top: 94px;
     font-size: 22px;
@@ -751,7 +751,7 @@
     padding: 2px 8px;
     border: 1px solid #2b5cff;
     border-radius: 999px;
-    background: #0e0e0e;
+    background: var(--sh-stage);
     color: #f1efe9;
     font-size: 12px;
     cursor: pointer;
