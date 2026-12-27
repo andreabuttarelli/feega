@@ -20,6 +20,7 @@ describe('isNewer', () => {
     expect(isNewer('1.2.3', '1.2.3')).toBe(false);
     expect(isNewer('1.2.3', 'latest')).toBe(false);
     expect(isNewer('nope', '1.2.3')).toBe(false);
+    expect(isNewer('1.2.3', '1.2.4+/../old')).toBe(false);
   });
 
   it('puts a prerelease before its release', () => {
