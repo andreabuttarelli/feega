@@ -4,6 +4,8 @@ namespace app
 const DOCK_BG: kit.Color = kit.rgb(0x0A0A0A)
 const DOCK_BORDER: kit.Color = kit.rgb(0x262626)
 const DEVICE_GAP: f32 = 80.0
+priv const PAGE_MENU: str = "__page_menu"
+priv const MENU_ROW_H: f32 = 30.0
 
 priv fn right_ink(c: kit.Color) -> ui.Color {
     ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
@@ -30,19 +32,34 @@ priv fn right_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f3
     }
 }
 
+priv fn route_title(route: str) -> str {
+    let r = route.trim()
+    if r.len() == 0 || r == "/" { return "home" }
+    let last = ""
+    for part in std.text.split(r, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    if last.len() == 0 { return "home" }
+    let spaced = std.text.replace(std.text.replace(last, "-", " "), "_", " ")
+    std.text.lower(spaced)
+}
+
 priv fn right_top(s: State, mut v: ui.View<Msg>) {
     kit.row(mut v, "top", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, gap: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
-        // Active page tab: 'home' with file icon and chevron
-        let on = s.page == 0
-        kit.tap(mut v, "tab_home", kit.Style { min_w: 92.0, h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 8.0, gap: 7.0, bg: if on { HOVER_BG } else { kit.NONE }, hover_bg: if on { HOVER_BG } else { CARD }, align: .Center }, true, .Page(0)) { mut v =>
-            right_icon(mut v, "ico", .File, ICON_S, if on { TEXT_1 } else { TEXT_2 })
-            kit.text(mut v, "name", "home", kit.Style { size: TEXT_BASE, fg: if on { TEXT_1 } else { TEXT_2 } })
-            kit.row(mut v, "chev", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
-                right_icon(mut v, "c", .ChevronDown, 12.0, TEXT_3)
+        if !s.project.connected {
+            kit.text(mut v, "off", "engine not connected", kit.Style { size: TEXT_BASE, fg: TEXT_3, pl: 8.0 })
+        } else {
+            let title = route_title(s.project.route)
+            let open = s.folded.contains(PAGE_MENU)
+            kit.tap(mut v, "tab_home", kit.Style { min_w: 92.0, h: .Px(KNOB), radius: 16.0, pl: 12.0, pr: 8.0, gap: 7.0, bg: HOVER_BG, hover_bg: HOVER_BG, align: .Center }, true, .Fold(PAGE_MENU.clone())) { mut v =>
+                right_icon(mut v, "ico", .File, ICON_S, TEXT_1)
+                kit.text(mut v, "name", title, kit.Style { size: TEXT_BASE, fg: TEXT_1 })
+                kit.row(mut v, "chev", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                    right_icon(mut v, "c", .ChevronDown, 12.0, if open { TEXT_1 } else { TEXT_3 })
+                }
             }
+            right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, .Nothing)
         }
-        // Plus button
-        right_knob(mut v, "add", .Plus, ICON, kit.NONE, CARD, TEXT_2, .Nothing)
         kit.grow(mut v, "g")
         // Right actions: share, orange publish, widen/fullscreen
         right_pill(mut v, "sh", "share", INPUT, RAISED_BG, TEXT_1, .Regular, .Nothing)
@@ -153,6 +170,25 @@ priv fn right_dock(s: State, mut v: ui.View<Msg>) {
     }
 }
 
+priv fn right_menu(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("menuwrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over }) { mut v =>
+        kit.col(mut v, "pages", kit.Style { w: .Px(MENU_W), bg: CARD, radius: R_MENU, border: LINE, border_w: 1.0, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, gap: 0.0 }) { mut v =>
+            for i in 0..s.project.routes.len() {
+                let route = s.project.routes[i]
+                let on = route == s.project.route
+                kit.tap(mut v, "r${i}", kit.Style { w: .Fill, h: .Px(MENU_ROW_H), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: ROW_PAD, align: .Center, bg: if on { HOVER_BG } else { kit.NONE }, hover_bg: HOVER_BG }, true, .Page(i)) { mut v =>
+                    right_icon(mut v, "i", .File, ICON_S, TEXT_2)
+                    kit.text(mut v, "t", route_title(route), kit.Style { w: .Fill, size: TEXT_BASE, fg: if on { TEXT_1 } else { TEXT_2 } })
+                    if on {
+                        kit.col(mut v, "d", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: ACCENT_BLUE }) { _v => }
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn right_pane(s: State, mut v: ui.View<Msg>) {
     kit.col(mut v, "work", kit.Style { w: .Fill, h: .Fill }) { mut v =>
         right_top(s, mut v)
@@ -162,6 +198,7 @@ pub fn right_pane(s: State, mut v: ui.View<Msg>) {
                 let marks = v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true, radius: 22.0 })
                 v.stack("marks", ui.Box { w: .Fill, h: .Fill, style: marks }) { mut v => right_select(s, p, mut v) }
             }
+            if s.project.connected && s.folded.contains(PAGE_MENU) { right_menu(s, mut v) }
             right_dock(s, mut v)
         }
     }

@@ -4,10 +4,26 @@ const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
 const dots = document.createElement('div'); box.append(dots)
-const all = new Map(); let route = '/', live = false, last = '', ids = 0, pending = false
-const url = r => r === '/' ? 'page.html' : 'site' + r
+const all = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s).replace(/[\t\n]+/g, ' ').trim()
 const B = () => globalThis.blood
+const engine = () => globalThis.feegaEngine ?? { linked: false, url: '', route: '/' }
+function pageSrc() {
+  const e = engine()
+  if (!e.linked || !e.url) return ''
+  try { return new URL(route || e.route || '/', e.url).href } catch { return '' }
+}
+function sync() {
+  const e = engine()
+  if (e.route && e.route !== lastApp) { lastApp = e.route; route = e.route }
+  const src = pageSrc()
+  for (const [, one] of all) {
+    one.note.style.display = src ? 'none' : 'flex'
+    one.f.style.display = src ? 'block' : 'none'
+    if (src) { if (one.f.getAttribute('src') !== src) one.f.src = src } else if (one.f.hasAttribute('src')) one.f.removeAttribute('src')
+  }
+}
+addEventListener('feega-engine', sync)
 function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) } }
 function say(t) { const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake() }
 function ask() { return buffer(512, p => { const n = B().e.host_ask(B().handle, p, 512) >>> 0; return dec.decode(new Uint8Array(B().e.memory.buffer, p, n)) }) }
@@ -32,7 +48,7 @@ function layers() {
 function twins(id) { const [slot, el] = find(id); if (!el) return []; const path = []; for (let p = el; p.parentElement; p = p.parentElement) path.unshift([...p.parentElement.children].indexOf(p)); return [...all.keys()].map(s => path.reduce((n, i) => n?.children[i], doc(s)?.documentElement)).filter(Boolean) }
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
-  if (verb === 'page') { route = a; for (const [, e] of all) e.f.src = url(a); return }
+  if (verb === 'page') { route = a; sync(); return }
   if (verb === 'at') { const el = doc(+a)?.elementFromPoint(+b, +c); if (el) pick(+a, el); return }
   if (verb === 'select') { const [s, el] = find(a); if (el) pick(s, el); return }
   const els = twins(a), [slot, me] = find(a); if (!me) return
@@ -51,9 +67,13 @@ globalThis.placeSurfaces = list => {
     if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) ${x - l - z / 2}px ${y - t - z / 2}px/${z}px ${z}px;border-radius:24px`; continue }
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
-      const w = document.createElement('div'), f = document.createElement('iframe'); w.className = 'page'; f.title = 'Live page'; f.src = url(route); f.tabIndex = -1
+      const w = document.createElement('div'), f = document.createElement('iframe'), note = document.createElement('div')
+      w.className = 'page'; w.style.cssText = 'position:absolute;left:0;top:0'
+      f.title = 'Live page'; f.tabIndex = -1; f.style.cssText = 'display:none;border:0'
+      note.textContent = 'engine not connected'
+      note.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#6f6c66;font:13px "Feega Layout",system-ui,sans-serif'
       f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150) }
-      w.append(f); box.append(w); all.set(s.slotId, e = { w, f })
+      w.append(f, note); box.append(w); all.set(s.slotId, e = { w, f, note }); sync()
     }
     const [x, y, pw, ph] = s.rect, [cx, cy, cw, ch] = s.clip, l = Math.max(x, cx), t = Math.max(y, cy), r = Math.min(x + pw, cx + cw), b = Math.min(y + ph, cy + ch), z = pw / W[s.slotId]
     const show = s.visible && r > l && b > t; e.w.style.visibility = show ? '' : 'hidden'; if (!show) continue

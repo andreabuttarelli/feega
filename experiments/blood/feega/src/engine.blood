@@ -1,0 +1,40 @@
+namespace app
+
+@derive(Eq, std.Json) pub struct Project {
+    connected: bool = false
+    name: str = ""
+    branch: str = ""
+    route: str = ""
+    routes: Vec<str> = []
+    url: str = ""
+}
+
+fn Project.reset(mut p: Project) {
+    p.name = ""
+    p.branch = ""
+    p.route = ""
+    p.routes = []
+    p.url = ""
+}
+
+fn Project.hear(mut p: Project, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "link" {
+            p.connected = f.len() > 1 && f[1] == "open"
+            if !p.connected { p.reset() }
+        } else if f[0] == "app" {
+            p.url = if f.len() > 1 { f[1].clone() } else { "" }
+            p.name = if f.len() > 2 { f[2].clone() } else { "" }
+            p.route = if f.len() > 3 { f[3].clone() } else { "" }
+        } else if f[0] == "branch" {
+            p.branch = if f.len() > 1 { f[1].clone() } else { "" }
+        } else if f[0] == "routes" {
+            p.routes = []
+            for j in 1..f.len() {
+                if f[j].len() > 0 { p.routes.push(f[j].clone()) }
+            }
+        }
+    }
+}

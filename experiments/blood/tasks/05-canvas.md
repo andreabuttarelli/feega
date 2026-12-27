@@ -1,0 +1,9 @@
+Work ONLY in experiments/blood. No external network, no installs, no git commit or push. Never start a server you do not stop yourself. Headless Playwright is allowed (chromium and webkit). Do not edit feega/src/main.blood: report the lines you need. No code comments.
+
+Two reported problems of the canvas.
+
+A. Zoom (pinch, ctrl+wheel, cmd+wheel) often zooms the whole page instead of the canvas. It must never zoom the browser page: over the stage it zooms the canvas around the pointer; anywhere else it does nothing. First reproduce every path that still zooms the page and write a failing script check for each: over the live page in every tool mode (the iframe swallows the event), over labels, dock, top bar, chat, the input field; WebKit gesturestart/gesturechange; cmd +/-/0 keys; touch pinch. Then fix, in feega/web. Compare with how ../../inspect/src/webview handles the same (canvas-pinch.ts, pinch.ts, page-wheel.ts).
+
+B. Performance. TOP PRIORITY, reported by the owner: pan and zoom are very laggy in Safari. Measure and fix in webkit first, then check chromium did not get worse. Check which renderer Safari really uses (WebGPU or the Canvas 2D fallback), and the cost of each DOM style change in placeSurfaces (the dot background, iframe size and transform). First measure, in headed-size 1024x720 and 1920x1080 at scale 2, during 3 s of continuous pan and of zoom: frame time p50 and p95, dropped frames, time inside the wasm step, inside paint and inside placeSurfaces. Do the same on the original at http://127.0.0.1:4791. Find the largest cost with a profile, fix it, measure again. One cause at a time. Do not claim a speedup you did not measure. If headless numbers are not representative, say so.
+
+Write tasks/REPORT-05.md, max 25 lines: a before / after / original table, cause of each problem, done, not done, last build.

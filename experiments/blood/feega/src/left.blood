@@ -5,6 +5,34 @@ priv const RAIL_DIM: kit.Color = kit.rgb(0x6B675F)
 priv const FEEGO_BLUE: kit.Color = kit.rgb(0x2A5CFF)
 priv const FEEGA_CARD_BG: kit.Color = kit.rgb(0x171A20)
 priv const FEEGA_REC: kit.Color = kit.rgb(0x4C82FF)
+priv const FIGMA_RED: kit.Color = kit.rgb(0xF24E1E)
+priv const FIGMA_SALMON: kit.Color = kit.rgb(0xFF7262)
+priv const FIGMA_PURPLE: kit.Color = kit.rgb(0xA259FF)
+priv const FIGMA_BLUE: kit.Color = kit.rgb(0x1ABCFE)
+priv const FIGMA_GREEN: kit.Color = kit.rgb(0x0ACF83)
+priv const PENPOT_GREEN: kit.Color = kit.rgb(0x31EFB8)
+priv const GHOST_HALO_1: kit.Color = kit.rgb(0x13224D)
+priv const GHOST_HALO_2: kit.Color = kit.rgb(0x1C3B94)
+priv const GHOST_HALO_3: kit.Color = kit.rgb(0x2A5BE0)
+priv const GHOST_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+priv const GHOST_BLUE_TOP: kit.Color = kit.rgb(0x4C80FF)
+priv const GHOST_BLUE_LOW: kit.Color = kit.rgb(0x1747C9)
+priv const GHOST_ORANGE_TOP: kit.Color = kit.rgb(0xFF7A3D)
+priv const GHOST_ORANGE: kit.Color = kit.rgb(0xFF5100)
+priv const GHOST_ORANGE_LOW: kit.Color = kit.rgb(0xC93F00)
+priv const GHOST_ORANGE_EDGE_TOP: kit.Color = kit.rgb(0xE65F20)
+priv const GHOST_ORANGE_EDGE: kit.Color = kit.rgb(0xD94500)
+priv const GHOST_GLOW: kit.Color = kit.rgb(0xFFB48F)
+priv const GHOST_SHOULDER_TOP: kit.Color = kit.rgb(0xE64900)
+priv const GHOST_SHOULDER_BOTTOM: kit.Color = kit.rgb(0xB83A00)
+priv const GHOST_SHADOW: kit.Color = kit.rgb(0x191919)
+priv const BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+priv const GHOST_COLS: u64 = 50
+priv const GHOST_ROWS: u64 = 45
+priv const GHOST_CELL: f32 = 2.5
+priv const GHOST_DOT: f32 = 1.5
+priv const GHOST_BAND_ROWS: u64 = 3
+priv const GHOST_BANDS: u64 = 15
 
 priv fn left_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
 
@@ -25,14 +53,27 @@ priv fn feega_mark(mut v: ui.View<Msg>, key: str, dot: f32, gap: f32, rad: f32, 
     }
 }
 
+priv fn project_initials(name: str) -> str {
+    let t = name.trim()
+    if t.len() == 0 { return "" }
+    let cut = std.num.min(t.floor_char_boundary(2u64), t.len())
+    std.text.ascii_upper_str(t[0..cut].clone())
+}
+
 /// Global left rail (52 px): Feega logo, project letter, plus, phone icon, avatar.
 pub fn left_rail(mut v: ui.View<Msg>) {
+    left_rail_of(Project {}, mut v)
+}
+
+pub fn left_rail_of(p: Project, mut v: ui.View<Msg>) {
     kit.col(mut v, "rail", kit.Style { w: .Px(52.0), h: .Fill, bg: BG, pt: 16.0, pb: 12.0, align: .Center }) { mut v =>
         kit.col(mut v, "logo", kit.Style { w: .Px(36.0), h: .Px(36.0), mb: 6.0, align: .Center, justify: .Center }) { mut v =>
             feega_mark(mut v, "m", 6.8, 0.8, 3.0, WARM, WARM)
         }
         kit.col(mut v, "tiles", kit.Style { w: .Fill, h: .Fill, gap: 6.0, align: .Center }) { mut v =>
-            kit.button(mut v, "p", "a", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, size: 14.5, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: RAISED_BG }, .Fit)
+            if p.name.len() > 0 {
+                kit.button(mut v, "p", project_initials(p.name), kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, size: 14.5, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: RAISED_BG }, .Fit)
+            }
             kit.tap(mut v, "add", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
                 left_icon(mut v, "i", .Plus, 16.0, RAIL_DIM)
             }
@@ -41,7 +82,9 @@ pub fn left_rail(mut v: ui.View<Msg>) {
             kit.tap(mut v, "phone", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
                 left_icon(mut v, "i", .Smartphone, 18.0, RAIL_DIM)
             }
-            kit.button(mut v, "me", "F", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, size: 12.0, weight: .Medium, bg: HOVER_BG, fg: TEXT_1, hover_bg: RAISED_BG }, .Nothing)
+            kit.tap(mut v, "me", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Nothing) { mut v =>
+                left_icon(mut v, "i", .CircleUserRound, 20.0, RAIL_DIM)
+            }
         }
     }
 }
@@ -94,36 +137,143 @@ priv fn agent_card(mut v: ui.View<Msg>, idx: u64, name: str, cmd: str) {
     }
 }
 
-/// Chat body: shows the "hi from history" + "who should I think with?" onboarding list, or messages once sent.
+priv fn halo_dots(i: u64, j: u64) -> u64 {
+    if j >= 36u64 { return 0 }
+    let dx = i.to_f32() - 24.5
+    let dy = j.to_f32() - 24.0
+    let r = std.f32.hypot(dx, dy * 1.05)
+    if r <= 11.0 { return 0 }
+    let a = std.f32.atan2(dy, dx)
+    let w = std.f32.max(0.0, std.f32.cos(r / 2.6 + std.f32.sin(a * 2.0) * 0.8))
+    let wave = w * w * std.f32.max(0.0, 1.0 - (r - 9.0) / 15.0)
+    let b = BAYER[(j % 4u64) * 4u64 + (i % 4u64)]
+    let n = std.f32.floor(wave * 2.6 + (b.to_f32() + 0.5) / 16.0)
+    if n < 1.0 { return 0 }
+    std.num.min(n.to_u64(), 3u64)
+}
+
+priv fn ghost_color(i: u64, j: u64) -> kit.Color {
+    if j == 42u64 && i >= 13u64 && i < 37u64 && (i + 42u64) % 2u64 != 0u64 { return GHOST_SHADOW }
+    for q in 0..5u64 {
+        let x = if i == 10u64 - q { true } else { i == 39u64 + q }
+        if x {
+            if j == 26u64 + q / 2u64 { return GHOST_SHOULDER_TOP }
+            if j == 27u64 + q / 2u64 { return GHOST_SHOULDER_BOTTOM }
+        }
+    }
+    if j >= 27u64 && j < 41u64 && i >= 11u64 && i < 39u64 {
+        if i >= 23u64 && i <= 26u64 && j > 28u64 && j < 35u64 { return GHOST_GLOW }
+        let top = j < 29u64
+        let base = if j > 38u64 { GHOST_ORANGE_LOW } else if top { GHOST_ORANGE_TOP } else { GHOST_ORANGE }
+        if i > 35u64 { return if top { GHOST_ORANGE_EDGE_TOP } else { GHOST_ORANGE_EDGE } }
+        return base
+    }
+    if j >= 17u64 && j <= 21u64 && ((i >= 21u64 && i <= 22u64) || (i >= 26u64 && i <= 27u64)) { return WHITE }
+    if j >= 8u64 && j <= 33u64 && i >= 12u64 && i <= 37u64 {
+        let dx = i.to_f32() - 24.5
+        let dy = j.to_f32() - 20.0
+        let r = std.f32.hypot(dx, dy)
+        if r < 9.6 {
+            if r > 8.7 && j > 20u64 { return GHOST_BLUE_LOW }
+            if dx + dy < -9.5 { return GHOST_BLUE_TOP }
+            return GHOST_BLUE
+        }
+    }
+    let n = halo_dots(i, j)
+    if n == 1u64 { return GHOST_HALO_1 }
+    if n == 2u64 { return GHOST_HALO_2 }
+    if n == 3u64 { return GHOST_HALO_3 }
+    kit.NONE
+}
+
+priv fn left_ghost(mut v: ui.View<Msg>) {
+    v.stack("ghost", ui.Box { w: ui.Sizing.Fixed { pt: 125.0 }, h: ui.Sizing.Fixed { pt: 112.5 } }) { mut v =>
+        for band in 0..GHOST_BANDS {
+            v.canvas_static("g${band}", ui.Size { w: 125.0, h: 112.5 }) { mut c =>
+                let first = band * GHOST_BAND_ROWS
+                for r in first..std.num.min(first + GHOST_BAND_ROWS, GHOST_ROWS) {
+                    for col in 0..GHOST_COLS {
+                        let color = ghost_color(col, r)
+                        if color.argb == 0 { continue }
+                        let x = col.to_f32() * GHOST_CELL
+                        let y = r.to_f32() * GHOST_CELL
+                        c.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + GHOST_DOT, y }, ui.canvas.StrokeStyle { width: GHOST_DOT, ink: left_ink(color) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn figma_mark(mut v: ui.View<Msg>) {
+    kit.col(mut v, "figma", kit.Style { gap: 0.0 }) { mut v =>
+        kit.row(mut v, "r0", kit.Style { gap: 0.0 }) { mut v =>
+            kit.col(mut v, "a", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: FIGMA_RED }) { _v => }
+            kit.col(mut v, "b", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: FIGMA_SALMON }) { _v => }
+        }
+        kit.row(mut v, "r1", kit.Style { gap: 0.0 }) { mut v =>
+            kit.col(mut v, "a", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: FIGMA_PURPLE }) { _v => }
+            kit.col(mut v, "b", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: FIGMA_BLUE }) { _v => }
+        }
+        kit.row(mut v, "r2", kit.Style { gap: 0.0 }) { mut v =>
+            kit.col(mut v, "a", kit.Style { w: .Px(5.3), h: .Px(5.3), radius: 2.65, bg: FIGMA_GREEN }) { _v => }
+        }
+    }
+}
+
+priv fn penpot_mark(mut v: ui.View<Msg>) {
+    v.canvas_static("penpot", ui.Size { w: 16.0, h: 16.0 }) { mut c =>
+        let st = ui.canvas.StrokeStyle { width: 1.15, ink: left_ink(PENPOT_GREEN) }
+        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 4.2, y: 2.8 }, st)
+        c.line(ui.canvas.Pt { x: 4.2, y: 2.8 }, ui.canvas.Pt { x: 5.6, y: 5.8 }, st)
+        c.line(ui.canvas.Pt { x: 5.6, y: 5.8 }, ui.canvas.Pt { x: 7.2, y: 1.4 }, st)
+        c.line(ui.canvas.Pt { x: 7.2, y: 1.4 }, ui.canvas.Pt { x: 8.8, y: 5.8 }, st)
+        c.line(ui.canvas.Pt { x: 8.8, y: 5.8 }, ui.canvas.Pt { x: 10.2, y: 2.8 }, st)
+        c.line(ui.canvas.Pt { x: 10.2, y: 2.8 }, ui.canvas.Pt { x: 11.8, y: 6.6 }, st)
+        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 7.8, y: 8.9 }, st)
+        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 13.0, y: 6.6 }, st)
+        c.line(ui.canvas.Pt { x: 2.6, y: 6.6 }, ui.canvas.Pt { x: 2.6, y: 11.8 }, st)
+        c.line(ui.canvas.Pt { x: 13.0, y: 6.6 }, ui.canvas.Pt { x: 13.0, y: 11.8 }, st)
+        c.line(ui.canvas.Pt { x: 2.6, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
+        c.line(ui.canvas.Pt { x: 13.0, y: 11.8 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
+        c.line(ui.canvas.Pt { x: 7.8, y: 8.9 }, ui.canvas.Pt { x: 7.8, y: 14.4 }, st)
+    }
+}
+
+priv fn left_pill(mut v: ui.View<Msg>, key: str, kind: u64, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 16.0, gap: 8.0, bg: INPUT, hover_bg: RAISED_BG, align: .Center }, true, move msg) { mut v =>
+        if kind == 0u64 { figma_mark(mut v) } else { penpot_mark(mut v) }
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: TEXT_1 })
+    }
+}
+
+priv fn left_empty(mut v: ui.View<Msg>) {
+    kit.col(mut v, "empty", kit.Style { w: .Fill, h: .Fill, pt: 11.0, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+        left_ghost(mut v)
+        kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
+        kit.row(mut v, "from", kit.Style { w: .Fill, gap: 8.0, justify: .Center, mt: 8.0 }) { mut v =>
+            left_pill(mut v, "f", 0u64, "Figma", .Import(0))
+            left_pill(mut v, "p", 1u64, "Penpot", .Import(1))
+        }
+    }
+}
+
+/// Chat body: empty state, or the sent messages once there are any.
 priv fn left_thread(s: State, mut v: ui.View<Msg>) {
+    if s.lines.len() == 0 {
+        left_empty(mut v)
+        return
+    }
     kit.scroll(mut v, "log", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, pt: 6.0, pb: 12.0, gap: 8.0 }) { mut v =>
-        if s.lines.len() == 0 {
-            kit.text(mut v, "hist", "hi from history", kit.Style { size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1 })
-            kit.text(mut v, "ask_who", "who should I think with?", kit.Style { size: 18.0, weight: .Semibold, fg: TEXT_1, mt: 2.0, mb: 2.0 })
-            feega_card(mut v)
-            kit.text(mut v, "ni", "not installed", kit.Style { size: 12.0, fg: TEXT_3, mt: 11.5 })
-            kit.col(mut v, "agents", kit.Style { w: .Fill, gap: 7.0 }) { mut v =>
-                agent_card(mut v, 0, "Claude Code", "npm i -g @anthropic-ai/claude…")
-                agent_card(mut v, 1, "Codex", "npm i -g @openai/codex")
-                agent_card(mut v, 2, "Gemini CLI", "npm i -g @google/gemini-cli")
-                agent_card(mut v, 3, "Cursor Agent", "curl https://cursor.com/install…")
-                agent_card(mut v, 4, "GitHub Copilot", "npm i -g @github/copilot")
-            }
-            kit.row(mut v, "more_row", kit.Style { w: .Fill, gap: 8.0, mt: 4.0 }) { mut v =>
-                kit.button(mut v, "more", "more (14)", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, .Nothing)
-                kit.button(mut v, "check", "check again", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, .Nothing)
-            }
-        } else {
-            for i in 0..s.lines.len() {
-                if s.lines[i].me {
-                    kit.row(mut v, "m${i}", kit.Style { w: .Fill, justify: .End }) { mut v =>
-                        kit.text(mut v, "t", s.lines[i].text, kit.Style { size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1, bg: HOVER_BG, radius: R_ROW_L, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0 })
-                    }
-                } else {
-                    kit.row(mut v, "m${i}", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
-                        left_face(mut v, "f", 20.0)
-                        kit.text(mut v, "t", if s.lines[i].text.len() == 0 { "…" } else { s.lines[i].text }, kit.Style { w: .Fill, size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1 })
-                    }
+        for i in 0..s.lines.len() {
+            if s.lines[i].me {
+                kit.row(mut v, "m${i}", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                    kit.text(mut v, "t", s.lines[i].text, kit.Style { size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1, bg: HOVER_BG, radius: R_ROW_L, pt: 7.0, pb: 7.0, pl: 11.0, pr: 11.0 })
+                }
+            } else {
+                kit.row(mut v, "m${i}", kit.Style { w: .Fill, gap: 10.0 }) { mut v =>
+                    left_face(mut v, "f", 20.0)
+                    kit.text(mut v, "t", "no agent is connected", kit.Style { w: .Fill, size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1 })
                 }
             }
         }
@@ -152,10 +302,14 @@ priv fn left_composer(s: State, mut v: ui.View<Msg>) {
 pub fn left_chat(s: State, mut v: ui.View<Msg>) {
     kit.col(mut v, "chat", kit.Style { w: .Px(s.width()), h: .Fill, bg: PANEL, radius: 22.0, clip: true }) { mut v =>
         kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, pl: 16.0, pr: 10.0, gap: 8.0, opacity: if s.sheet() { 0.35 } else { 1.0 } }) { mut v =>
-            kit.text(mut v, "n", "a", kit.Style { size: TEXT_BASE, weight: .Medium, fg: TEXT_2 })
-            kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0 }) { mut v =>
-                left_icon(mut v, "i", .GitBranch, 12.0, TEXT_2)
-                kit.text(mut v, "t", "main", kit.Style { size: TEXT_SMALL, fg: TEXT_2 })
+            if s.project.name.len() > 0 {
+                kit.text(mut v, "n", s.project.name, kit.Style { size: TEXT_BASE, weight: .Medium, fg: TEXT_2 })
+            }
+            if s.project.branch.len() > 0 {
+                kit.row(mut v, "br", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, bg: CARD, align: .Center, justify: .Center, pl: 8.0, pr: 10.0, gap: 5.0 }) { mut v =>
+                    left_icon(mut v, "i", .GitBranch, 12.0, TEXT_2)
+                    kit.text(mut v, "t", s.project.branch, kit.Style { size: TEXT_SMALL, fg: TEXT_2 })
+                }
             }
             kit.grow(mut v, "g")
             kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ToggleChat) { mut v =>
