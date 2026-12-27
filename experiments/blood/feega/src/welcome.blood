@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum WelcomeAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct WelcomeArea {
+    open: bool = false
+}
+
+fn WelcomeArea.hear(mut a: WelcomeArea, rows: Vec<str>) {
+}
+
+fn WelcomeArea.update(mut a: WelcomeArea, move m: WelcomeAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn welcome_pane(s: State, mut v: ui.View<Msg>) {
+}

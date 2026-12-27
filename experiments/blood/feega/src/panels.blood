@@ -21,6 +21,7 @@ pub fn stage_panels(s: State, mut v: ui.View<Msg>) {
     flows_pane(s, mut v)
     doc_pane(s, mut v)
     history_pane(s, mut v)
+    welcome_pane(s, mut v)
     collab_pane(s, mut v)
     crew_pane(s, mut v)
     pagelist_pane(s, mut v)
