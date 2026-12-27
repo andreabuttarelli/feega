@@ -1,17 +1,647 @@
 namespace app
 
-@derive(Eq) pub enum ChecksAreaMsg { Idle }
+const CK_DANGER: kit.Color = kit.rgb(0xE5484D)
+const CK_THUMB: kit.Color = kit.rgb(0x575757)
+const CK_DIV: kit.Color = kit.rgb(0x2A2A2A)
+const CK_GAP: f32 = 80.0
+
+@derive(Eq, std.Json) pub struct CkPin {
+    slot: u64,
+    n: u64,
+    tone: u64,
+    vw: f32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    kind: str,
+    label: str,
+    message: str,
+    src: str,
+}
+
+@derive(Eq, std.Json) pub struct CkIssue {
+    slot: u64,
+    severity: str,
+    kind: str,
+    label: str,
+    message: str,
+    src: str,
+}
+
+@derive(Eq, std.Json) pub struct CkFinding {
+    severity: str,
+    check: str,
+    label: str,
+    fix: bool,
+}
 
 @derive(Eq, std.Json) pub struct ChecksArea {
-    open: bool = false
+    open: bool = false,
+    pane: u64 = 0,
+    connected: bool = false,
+    checked: bool = false,
+    findings_ready: bool = false,
+    route: str = "",
+    total: u64 = 0,
+    worst: str = "",
+    pins: Vec<CkPin> = [],
+    loose: Vec<CkIssue> = [],
+    findings: Vec<CkFinding> = [],
+    open_pin_slot: u64 = 0,
+    open_pin_n: u64 = 0,
+    open_loose: bool = false,
+    loose_slot: u64 = 0,
+    sources_mask: u64 = 31u64,
+    height_mode: u64 = 0,
+    frame_sel: u64 = 0,
+    frame_menu: bool = false,
+    note: str = "",
+}
+
+@derive(Eq) pub enum ChecksAreaMsg {
+    Idle,
+    Open,
+    Close,
+    Seo,
+    Back,
+    Refresh,
+    Pin(u64, u64),
+    Loose(u64),
+    Fix,
+    Ignore(str),
+    Source(u64),
+    SourcesAll,
+    FrameSel(u64),
+    FrameMenu,
+    FrameAct(u64),
+    Height(u64),
+    Note(str),
+    ClearNote,
+}
+
+@derive(Copy, Eq) priv struct CkFrame {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    z: f32,
+    nat: f32,
+}
+
+@derive(Eq, std.Json) priv struct CkOp {
+    kind: str,
+    op: str,
+}
+
+@derive(Eq, std.Json) priv struct CkOpKey {
+    kind: str,
+    op: str,
+    key: str,
+}
+
+@derive(Eq, std.Json) priv struct CkOpMode {
+    kind: str,
+    op: str,
+    mode: str,
+}
+
+priv fn ck_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0)
+}
+
+priv fn ck_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, ck_ink(c))
+}
+
+priv fn ck_f(v: Vec<str>, i: u64) -> str {
+    if i < v.len() { v[i].clone() } else { "" }
+}
+
+priv fn ck_n(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn ck_u(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn ck_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if w <= 0.0 || h <= 0.0 || x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.col("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn ck_tone(t: u64) -> kit.Color {
+    if t == 2u64 { CK_DANGER } else { WARM }
+}
+
+priv fn ck_lines(text: str) -> f32 {
+    let n = (text.len().to_f32() / 44.0).ceil()
+    std.f32.max(1.0, n)
+}
+
+
+
+priv fn ck_frame(s: State, slot: u64) -> CkFrame {
+    let z = s.zoom
+    let x = s.pan_x
+    for d in s.devices {
+        if d.slot == slot {
+            let nat = if slot == 0u64 && s.project.page_h > 0.0 { s.project.page_h } else { d.h }
+            return CkFrame { x, y: s.pan_y, w: d.w * z, h: nat * z, z, nat }
+        }
+        x += (d.w + CK_GAP) * z
+    }
+    CkFrame { x: 0.0, y: 0.0, w: 0.0, h: 0.0, z: s.zoom, nat: 0.0 }
+}
+
+priv fn ck_dev_w(s: State, slot: u64) -> f32 {
+    for d in s.devices {
+        if d.slot == slot { return d.w }
+    }
+    0.0
+}
+
+priv fn ck_loose_count(a: ChecksArea, slot: u64) -> u64 {
+    let n = 0u64
+    for i in 0..a.loose.len() {
+        if a.loose[i].slot == slot { n += 1u64 }
+    }
+    n
+}
+
+priv fn ck_loose_tone(a: ChecksArea, slot: u64) -> u64 {
+    let t = 1u64
+    for i in 0..a.loose.len() {
+        if a.loose[i].slot == slot && a.loose[i].severity == "error" { t = 2u64 }
+    }
+    t
+}
+
+priv fn ck_find_count(a: ChecksArea, sev: str) -> u64 {
+    let n = 0u64
+    for i in 0..a.findings.len() {
+        if a.findings[i].severity == sev { n += 1u64 }
+    }
+    n
+}
+
+priv fn ck_trigger_color(a: ChecksArea) -> kit.Color {
+    if ck_find_count(a, "error") > 0u64 || ck_find_count(a, "warning") > 0u64 { return WARM }
+    if ck_find_count(a, "suggestion") > 0u64 { return ACCENT_BLUE }
+    TEXT_3
 }
 
 fn ChecksArea.hear(mut a: ChecksArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "snapshot" && f.len() >= 6u64 {
+            a.connected = ck_f(f, 1u64) == "1"
+            a.checked = ck_f(f, 2u64) == "1"
+            a.findings_ready = ck_f(f, 3u64) == "1"
+            a.route = ck_f(f, 4u64)
+            a.total = ck_u(ck_f(f, 5u64))
+            a.worst = ck_f(f, 6u64)
+            a.pins = []
+            a.loose = []
+        } else if f[0] == "pin" && f.len() >= 12u64 {
+            a.pins.push(CkPin {
+                slot: ck_u(ck_f(f, 1u64)),
+                n: ck_u(ck_f(f, 2u64)),
+                tone: if ck_f(f, 3u64) == "error" { 2u64 } else { 1u64 },
+                vw: ck_n(ck_f(f, 4u64)),
+                x: ck_n(ck_f(f, 5u64)),
+                y: ck_n(ck_f(f, 6u64)),
+                w: ck_n(ck_f(f, 7u64)),
+                h: ck_n(ck_f(f, 8u64)),
+                kind: ck_f(f, 9u64),
+                label: ck_f(f, 10u64),
+                message: ck_f(f, 11u64),
+                src: ck_f(f, 12u64),
+            })
+        } else if f[0] == "loose" && f.len() >= 6u64 {
+            a.loose.push(CkIssue {
+                slot: ck_u(ck_f(f, 1u64)),
+                severity: ck_f(f, 2u64),
+                kind: ck_f(f, 3u64),
+                label: ck_f(f, 4u64),
+                message: ck_f(f, 5u64),
+                src: ck_f(f, 6u64),
+            })
+        } else if f[0] == "findings" {
+            a.findings = []
+        } else if f[0] == "finding" && f.len() >= 4u64 {
+            a.findings.push(CkFinding {
+                severity: ck_f(f, 1u64),
+                check: ck_f(f, 2u64),
+                label: ck_f(f, 3u64),
+                fix: ck_f(f, 4u64) == "1",
+            })
+        }
+    }
 }
 
 fn ChecksArea.update(mut a: ChecksArea, move m: ChecksAreaMsg) -> str {
-    ""
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Open => {
+            a.open = true
+            a.pane = 0
+            a.open_pin_n = 0
+            a.open_loose = false
+            a.frame_menu = false
+            a.note = ""
+            out = std.json.encode(CkOp { kind: "blood-checks", op: "open" })
+        }
+        .Close => {
+            a.open = false
+            a.pane = 0
+            a.note = ""
+        }
+        .Seo => { a.pane = 1u64; a.note = "" }
+        .Back => { a.pane = 0; a.note = "" }
+        .Refresh => { out = std.json.encode(CkOp { kind: "blood-checks", op: "refresh" }) }
+        .Pin(slot, n) => {
+            if a.open_pin_n == n && a.open_pin_slot == slot {
+                a.open_pin_n = 0
+            } else {
+                a.open_pin_slot = slot
+                a.open_pin_n = n
+                a.open_loose = false
+            }
+            a.note = ""
+        }
+        .Loose(slot) => {
+            if a.open_loose && a.loose_slot == slot {
+                a.open_loose = false
+            } else {
+                a.open_loose = true
+                a.loose_slot = slot
+                a.open_pin_n = 0
+            }
+            a.note = ""
+        }
+        .Fix => { a.note = "no agent is connected" }
+        .Ignore(key) => {
+            a.open_pin_n = 0
+            a.open_loose = false
+            a.note = ""
+            out = std.json.encode(CkOpKey { kind: "blood-checks", op: "ignore", key: move key })
+        }
+        .Source(i) => { if i < 5u64 { a.sources_mask = a.sources_mask ^ (1u64 << i) } }
+        .SourcesAll => {
+            if a.sources_mask == 31u64 { a.sources_mask = 0u64 } else { a.sources_mask = 31u64 }
+        }
+        .FrameSel(slot) => {
+            if a.frame_sel == slot + 1u64 {
+                a.frame_sel = 0
+            } else {
+                a.frame_sel = slot + 1u64
+            }
+            a.frame_menu = false
+            a.note = ""
+        }
+        .FrameMenu => { if a.frame_sel > 0u64 { a.frame_menu = !a.frame_menu }; a.note = "" }
+        .FrameAct(which) => {
+            a.frame_menu = false
+            if which == 3u64 {
+                a.note = "delete is not connected in this version"
+            } else {
+                a.note = "frame views are not connected in this version"
+            }
+        }
+        .Height(mode) => {
+            a.height_mode = mode
+            a.frame_menu = false
+            a.note = ""
+            let name = if mode == 1u64 { "classic" } else if mode == 2u64 { "device" } else { "full" }
+            out = std.json.encode(CkOpMode { kind: "blood-checks", op: "height", mode: name })
+        }
+        .Note(text) => { a.note = move text }
+        .ClearNote => { a.note = "" }
+    }
+    out
+}
+
+priv fn ck_chip(label: str, on: bool, move msg: Msg, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "cc${label}", kit.Style { h: .Px(22.0), radius: 11.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: if on { CK_THUMB } else { INPUT }, hover_bg: if on { CK_THUMB } else { HOVER_BG } }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: if on { WHITE } else { TEXT_2 } })
+    }
+}
+
+priv fn ck_btn(label: str, primary: bool, move msg: Msg, mut v: ui.View<Msg>) {
+    let bg = if primary { ACCENT_BLUE } else { INPUT }
+    let fg = if primary { WHITE } else { TEXT_2 }
+    let hov = if primary { WARM } else { HOVER_BG }
+    kit.tap(mut v, "cb${label}", kit.Style { h: .Px(22.0), radius: 6.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg, hover_bg: hov }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg })
+    }
+}
+
+priv fn ck_line(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: CK_DIV }) { _v => }
+}
+
+priv fn ck_section_btn(label: str, move msg: Msg, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "sb${label}", kit.Style { w: .Fill, h: .Px(38.0), pl: 16.0, pr: 16.0, gap: 6.0, align: .Center, justify: .Start, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: TEXT_2 })
+    }
+}
+
+priv fn ck_group(a: ChecksArea, sev: str, heading: str, mut v: ui.View<Msg>) {
+    if ck_find_count(a, sev) == 0u64 { return }
+    kit.col(mut v, "g${sev}", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        kit.text(mut v, "h", heading, kit.Style { w: .Fill, size: 11.0, weight: .Bold, fg: TEXT_2, mb: 6.0 })
+        for i in 0..a.findings.len() {
+            let f = a.findings[i]
+            if f.severity != sev { continue }
+            kit.row(mut v, "r${i}", kit.Style { w: .Fill, h: .Px(28.0), gap: 8.0, align: .Center }) { mut v =>
+                kit.col(mut v, "d", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: if sev == "suggestion" { ACCENT_BLUE } else { WARM } }) { _v => }
+                kit.text(mut v, "l", f.label, kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                if f.fix {
+                    kit.tap(mut v, "f", kit.Style { h: .Px(24.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, bg: INPUT, hover_bg: HOVER_BG }, true, .ChecksArea(.Seo)) { mut v =>
+                        kit.text(mut v, "t", "Fix", kit.Style { size: 12.0, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn ck_checks(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    let count = a.findings.len()
+    let summary = if !a.connected { "Not checked yet" } else if !a.findings_ready { "Not checked yet" } else if count == 0u64 { "Nothing to improve" } else if count == 1u64 { "1 thing to improve" } else { "${count} things to improve" }
+    kit.col(mut v, "cp", kit.Style { w: .Fill, h: .Fill, pt: 24.0, pl: 12.0, pr: 12.0, pb: 8.0 }) { mut v =>
+        kit.text(mut v, "title", "checks", kit.Style { w: .Fill, ml: 12.0, mr: 12.0, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+        kit.col(mut v, "cbody", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pt: 4.0 }) { mut v =>
+            kit.text(mut v, "sum", summary, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: TEXT_1, mb: 10.0 })
+            if !a.connected {
+                kit.text(mut v, "off", "engine not connected", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+            } else if a.findings_ready {
+                kit.col(mut v, "groups", kit.Style { w: .Fill, pl: 12.0 }) { mut v =>
+                    kit.col(mut v, "gwrap", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                        ck_group(a, "error", "ERRORS", mut v)
+                        ck_group(a, "warning", "WARNINGS", mut v)
+                        ck_group(a, "suggestion", "SUGGESTIONS", mut v)
+                    }
+                }
+            }
+        }
+        ck_line(mut v, "l1")
+        ck_section_btn("Install Impeccable for design checks", .ChecksArea(.Note("design checks are not connected in this version")), mut v)
+        ck_line(mut v, "l2")
+        kit.col(mut v, "badges", kit.Style { w: .Fill, pl: 16.0, pr: 16.0, pt: 10.0, pb: 10.0, gap: 4.0 }) { mut v =>
+            kit.text(mut v, "bt", "Badges", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+            kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                ck_chip("Checks", a.sources_mask & 1u64 != 0u64, .ChecksArea(.Source(0)), mut v)
+                ck_chip("Personas", a.sources_mask & 2u64 != 0u64, .ChecksArea(.Source(1)), mut v)
+                ck_chip("Impeccable", a.sources_mask & 4u64 != 0u64, .ChecksArea(.Source(2)), mut v)
+                ck_chip("Copy", a.sources_mask & 8u64 != 0u64, .ChecksArea(.Source(3)), mut v)
+                ck_chip("Design system", a.sources_mask & 16u64 != 0u64, .ChecksArea(.Source(4)), mut v)
+                ck_chip(if a.sources_mask == 31u64 { "Hide all" } else { "Show all" }, false, .ChecksArea(.SourcesAll), mut v)
+            }
+        }
+        ck_line(mut v, "l3")
+        ck_section_btn("Edit page SEO", .ChecksArea(.Seo), mut v)
+    }
+}
+
+priv fn ck_seo(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "seo", kit.Style { w: .Fill, h: .Fill, pt: 10.0 }) { mut v =>
+        kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(38.0), pl: 16.0, pr: 16.0, align: .Center, justify: .Start, hover_bg: HOVER_BG }, true, .ChecksArea(.Back)) { mut v =>
+            kit.text(mut v, "t", "Page checks", kit.Style { size: 12.0, fg: TEXT_2 })
+        }
+        ck_line(mut v, "lb")
+        kit.text(mut v, "off", "The SEO editor is not connected in this version.", kit.Style { w: .Fill, pl: 16.0, pr: 16.0, pt: 12.0, size: 12.0, fg: TEXT_3 })
+    }
+}
+
+priv fn ck_close(mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("ckclosewrap", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, style: over, pad: ui.Insets { left: 0.0, top: 10.0, right: 10.0, bottom: 0.0 } }) { mut v =>
+        kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ChecksArea(.Close)) { mut v =>
+            ck_icon(mut v, "i", .X, 15.0, TEXT_3)
+        }
+    }
+}
+
+priv fn ck_panel(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("ckpanel", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.col(mut v, "panel", kit.Style { w: .Fill, h: .Fill, bg: STAGE, radius: 22.0, clip: true }) { mut v =>
+            if a.pane == 1u64 { ck_seo(s, a, mut v) } else { ck_checks(s, a, mut v) }
+        }
+        ck_close(mut v)
+    }
+}
+
+priv fn ck_label_taps(s: State, mut v: ui.View<Msg>) {
+    for d in s.devices {
+        let f = ck_frame(s, d.slot)
+        if f.w <= 0.0 { continue }
+        let lw = std.f32.min(f.w, 200.0)
+        ck_place(mut v, "cklt${d.slot}", f.x, f.y - 24.0, lw, 20.0) { mut v =>
+            kit.tap(mut v, "t", kit.Style { w: .Fill, h: .Fill }, true, .ChecksArea(.FrameSel(d.slot))) { mut v => kit.grow(mut v, "g") }
+        }
+    }
+}
+
+priv fn ck_markers(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    for i in 0..a.pins.len() {
+        let p = a.pins[i]
+        let f = ck_frame(s, p.slot)
+        if f.w <= 0.0 || f.nat <= 0.0 { continue }
+        let dw = ck_dev_w(s, p.slot)
+        if p.vw > 0.0 && (p.vw - dw).abs() > 1.0 { continue }
+        if p.y >= f.nat { continue }
+        let ox = f.x + p.x * f.z
+        let oy = f.y + p.y * f.z
+        let ow = std.f32.min(p.w * f.z, f.x + f.w - ox)
+        let oh = std.f32.min(p.h * f.z, f.y + f.h - oy)
+        if ow <= 0.0 || oh <= 0.0 { continue }
+        let tone = if p.tone == 2u64 { CK_DANGER } else { WARM }
+        let tint = if p.tone == 2u64 { kit.rgba(0xE5484D, 0.08) } else { kit.rgba(0xFF5100, 0.08) }
+        ck_place(mut v, "cko${i}", ox, oy, ow, oh) { mut v =>
+            kit.col(mut v, "o", kit.Style { w: .Px(ow), h: .Px(oh), border: tone, border_w: 1.2, radius: 3.0, bg: tint }) { _v => }
+        }
+    }
+    for i in 0..a.pins.len() {
+        let p = a.pins[i]
+        let f = ck_frame(s, p.slot)
+        if f.w <= 0.0 || f.nat <= 0.0 { continue }
+        let dw = ck_dev_w(s, p.slot)
+        if p.vw > 0.0 && (p.vw - dw).abs() > 1.0 { continue }
+        if p.y >= f.nat { continue }
+        let ox = f.x + p.x * f.z - 8.0
+        let oy = f.y + p.y * f.z - 8.0
+        let tone = if p.tone == 2u64 { CK_DANGER } else { WARM }
+        ck_place(mut v, "ckd${i}", ox, oy, 18.0, 18.0) { mut v =>
+            kit.tap(mut v, "d", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 9.0, bg: tone, align: .Center, justify: .Center }, true, .ChecksArea(.Pin(p.slot, p.n))) { mut v =>
+                kit.text(mut v, "n", "${p.n}", kit.Style { size: 11.0, weight: .Bold, fg: WHITE })
+            }
+        }
+    }
+}
+
+priv fn ck_chips(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    for d in s.devices {
+        let n = ck_loose_count(a, d.slot)
+        if n == 0u64 { continue }
+        let f = ck_frame(s, d.slot)
+        if f.w <= 0.0 { continue }
+        let cw = if n > 9u64 { 26.0 } else { 20.0 }
+        let tone = ck_tone(ck_loose_tone(a, d.slot))
+        ck_place(mut v, "ckc${d.slot}", f.x + f.w - cw, f.y - 26.0, cw, 18.0) { mut v =>
+            kit.tap(mut v, "c", kit.Style { w: .Px(cw), h: .Px(18.0), radius: 9.0, bg: tone, align: .Center, justify: .Center }, true, .ChecksArea(.Loose(d.slot))) { mut v =>
+                kit.text(mut v, "n", "${n}", kit.Style { size: 11.0, weight: .Bold, fg: WHITE })
+            }
+        }
+    }
+}
+
+priv fn ck_pin_pop(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    if a.open_pin_n == 0u64 { return }
+    for i in 0..a.pins.len() {
+        let p = a.pins[i]
+        if p.slot != a.open_pin_slot || p.n != a.open_pin_n { continue }
+        let f = ck_frame(s, p.slot)
+        if f.w <= 0.0 { continue }
+        let dx = f.x + p.x * f.z - 8.0
+        let dy = f.y + p.y * f.z - 8.0
+        let px = dx
+        if px > 300.0 { px = 300.0 }
+        if px < 8.0 { px = 8.0 }
+        let h = 70.0 + ck_lines(p.message) * 17.0
+        let key = "${p.kind}|${p.message}|${p.src}"
+        ck_place(mut v, "ckpp", px, dy + 22.0, 280.0, h) { mut v =>
+            kit.col(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 4.0 }) { mut v =>
+                kit.text(mut v, "t", p.label, kit.Style { w: .Fill, size: 12.0, weight: .Bold, fg: TEXT_1 })
+                kit.text(mut v, "m", p.message, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
+                kit.row(mut v, "act", kit.Style { w: .Fill, gap: 6.0, align: .Center, mt: 4.0 }) { mut v =>
+                    ck_btn("Fix with agent", true, .ChecksArea(.Fix), mut v)
+                    ck_btn("Ignore", false, .ChecksArea(.Ignore(key.clone())), mut v)
+                }
+            }
+        }
+        return
+    }
+}
+
+priv fn ck_loose_pop(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    if !a.open_loose { return }
+    let n = ck_loose_count(a, a.loose_slot)
+    if n == 0u64 { return }
+    let f = ck_frame(s, a.loose_slot)
+    if f.w <= 0.0 { return }
+    let lines = 0.0
+    for i in 0..a.loose.len() {
+        if a.loose[i].slot == a.loose_slot { lines += ck_lines(a.loose[i].message) }
+    }
+    let h = 20.0 + n.to_f32() * 50.0 + (n - 1u64).to_f32() * 10.0 + lines * 17.0
+    let px = f.x + f.w - 298.0
+    if px < 8.0 { px = 8.0 }
+    let py = f.y - 21.0
+    ck_place(mut v, "cklp", px, py, 280.0, h) { mut v =>
+        kit.col(mut v, "p", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 10.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0, gap: 10.0 }) { mut v =>
+            for i in 0..a.loose.len() {
+                let issue = a.loose[i]
+                if issue.slot != a.loose_slot { continue }
+                let key = "${issue.kind}|${issue.message}|${issue.src}"
+                kit.col(mut v, "it${i}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    kit.text(mut v, "t", issue.label, kit.Style { w: .Fill, size: 12.0, weight: .Bold, fg: TEXT_1 })
+                    kit.text(mut v, "m", issue.message, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
+                    kit.row(mut v, "act", kit.Style { w: .Fill, gap: 6.0, align: .Center, mt: 2.0 }) { mut v =>
+                        ck_btn("Fix with agent", true, .ChecksArea(.Fix), mut v)
+                        ck_btn("Ignore", false, .ChecksArea(.Ignore(key.clone())), mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn ck_menu_item(label: str, danger: bool, move msg: Msg, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "mi${label}", kit.Style { w: .Fill, h: .Px(26.0), radius: 6.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Start, hover_bg: INPUT }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: if danger { CK_DANGER } else { TEXT_1 } })
+    }
+}
+
+priv fn ck_frame_ui(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    if a.frame_sel == 0u64 { return }
+    let slot = a.frame_sel - 1u64
+    let f = ck_frame(s, slot)
+    if f.w <= 0.0 { return }
+    ck_place(mut v, "cksel", f.x - 2.0, f.y - 2.0, f.w + 4.0, f.h + 4.0) { mut v =>
+        kit.col(mut v, "o", kit.Style { w: .Px(f.w + 4.0), h: .Px(f.h + 4.0), border: ACCENT_BLUE, border_w: 2.0, radius: 4.0 }) { _v => }
+    }
+    let bx = f.x + f.w - 36.0
+    let by = f.y + f.h * 0.5 - 14.0
+    ck_place(mut v, "ckplus", bx, by, 26.0, 26.0) { mut v =>
+        kit.tap(mut v, "p", kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 13.0, bg: ACCENT_BLUE, align: .Center, justify: .Center }, true, .ChecksArea(.FrameMenu)) { mut v =>
+            ck_icon(mut v, "i", .Plus, 14.0, WHITE)
+        }
+    }
+    if !a.frame_menu { return }
+    let mx = bx - 8.0 - 168.0
+    let my = std.f32.max(8.0, by + 13.0 - 61.0)
+    let full_label = if a.height_mode == 0u64 { "Viewport height" } else { "Full height" }
+    let other_view = if slot == 0u64 { "Phone view" } else { "Desktop view" }
+    let mode = a.height_mode
+    ck_place(mut v, "ckmenu", mx, my, 168.0, 130.0) { mut v =>
+        kit.col(mut v, "m", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 0.0 }) { mut v =>
+            ck_menu_item(full_label.clone(), false, if mode == 0u64 { .ChecksArea(.Height(2)) } else { .ChecksArea(.Height(0)) }, mut v)
+            ck_menu_item("Tablet view", false, .ChecksArea(.FrameAct(1)), mut v)
+            ck_menu_item(other_view.clone(), false, .ChecksArea(.FrameAct(2)), mut v)
+            kit.col(mut v, "sep", kit.Style { w: .Fill, h: .Px(1.0), bg: CK_DIV, mt: 4.0, mb: 4.0 }) { _v => }
+            ck_menu_item("Delete", true, .ChecksArea(.FrameAct(3)), mut v)
+        }
+    }
+}
+
+priv fn ck_trigger(s: State, a: ChecksArea, mut v: ui.View<Msg>) {
+    let count = if a.findings_ready { a.findings.len() } else { 0u64 }
+    let label = if count > 99u64 { "99+" } else if count > 0u64 { "${count}" } else { "" }
+    let w = if count > 0u64 { 42.0 } else { 26.0 }
+    let c = ck_trigger_color(a)
+    ck_place(mut v, "cktrig", 12.0, 12.0, w, 22.0) { mut v =>
+        kit.tap(mut v, "t", kit.Style { w: .Px(w), h: .Px(22.0), radius: 11.0, pl: 6.0, pr: 6.0, gap: 3.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .ChecksArea(.Open)) { mut v =>
+            ck_icon(mut v, "i", .ListChecks, 12.0, c)
+            if label.len() > 0 {
+                kit.text(mut v, "n", label, kit.Style { size: 11.0, weight: .Semibold, fg: c })
+            }
+        }
+    }
+}
+
+priv fn ck_toast(a: ChecksArea, mut v: ui.View<Msg>) {
+    ck_place(mut v, "cktoast", 120.0, 10.0, 340.0, 28.0) { mut v =>
+        kit.tap(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CARD, border: LINE, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Start }, true, .ChecksArea(.ClearNote)) { mut v =>
+            kit.text(mut v, "m", a.note, kit.Style { size: 11.0, fg: TEXT_2 })
+        }
+    }
 }
 
 pub fn checks_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.checks
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("checkslayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        if a.open {
+            ck_panel(s, a, mut v)
+        } else {
+            ck_label_taps(s, mut v)
+            ck_markers(s, a, mut v)
+            ck_chips(s, a, mut v)
+            ck_frame_ui(s, a, mut v)
+            ck_pin_pop(s, a, mut v)
+            ck_loose_pop(s, a, mut v)
+            ck_trigger(s, a, mut v)
+        }
+        if a.note.len() > 0 { ck_toast(a, mut v) }
+    }
 }
