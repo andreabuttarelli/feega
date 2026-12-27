@@ -1,0 +1,18 @@
+namespace app
+
+@derive(Eq) pub enum InspectorMsg { Idle }
+
+@derive(Eq, std.Json) pub struct Inspector {
+    loaded: bool = false
+}
+
+fn Inspector.hear(mut a: Inspector, rows: Vec<str>) {
+}
+
+fn Inspector.update(mut a: Inspector, move m: InspectorMsg) -> str {
+    ""
+}
+
+pub fn inspector_pane(s: State, mut v: ui.View<Msg>) {
+    left_chat(s, mut v)
+}

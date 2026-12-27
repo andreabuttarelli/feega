@@ -1,0 +1,18 @@
+namespace app
+
+@derive(Eq) pub enum TreeMsg { Idle }
+
+@derive(Eq, std.Json) pub struct Tree {
+    loaded: bool = false
+}
+
+fn Tree.hear(mut a: Tree, rows: Vec<str>) {
+}
+
+fn Tree.update(mut a: Tree, move m: TreeMsg) -> str {
+    ""
+}
+
+pub fn tree_pane(s: State, mut v: ui.View<Msg>) {
+    left_chat(s, mut v)
+}

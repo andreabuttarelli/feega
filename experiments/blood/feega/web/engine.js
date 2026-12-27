@@ -51,6 +51,7 @@ function hear(text) {
   let message
   try { message = JSON.parse(text) } catch { return }
   if (!message || typeof message !== 'object') return
+  dispatchEvent(new CustomEvent('feega-message', { detail: message }))
   if (message.kind === 'app') {
     state.url = clean(message.url)
     state.name = clean(message.project)
@@ -72,6 +73,8 @@ function hear(text) {
 }
 
 let socket = null
+globalThis.feegaSay = (head, rows) => say([head, ...rows].join('\n'))
+globalThis.feegaSend = (json) => { if (socket?.readyState === WebSocket.OPEN) socket.send(json) }
 let attempt = 0
 let retry = 0
 

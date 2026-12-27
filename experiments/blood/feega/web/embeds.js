@@ -26,7 +26,7 @@ function sync() {
 addEventListener('feega-engine', sync)
 function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) } }
 function say(t) { const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake() }
-function ask() { return buffer(512, p => { const n = B().e.host_ask(B().handle, p, 512) >>> 0; return dec.decode(new Uint8Array(B().e.memory.buffer, p, n)) }) }
+function ask() { return buffer(65536, p => { const n = B().e.host_ask(B().handle, p, 65536) >>> 0; return dec.decode(new Uint8Array(B().e.memory.buffer, p, n)) }) }
 const doc = s => all.get(s)?.f.contentDocument
 const idOf = el => (el.dataset.bid ||= 'b' + ++ids)
 const own = el => [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' ').trim()
@@ -49,6 +49,7 @@ function twins(id) { const [slot, el] = find(id); if (!el) return []; const path
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
   if (verb === 'page') { route = a; sync(); return }
+  if (verb === 'send') { globalThis.feegaSend?.(what.slice(5)); return }
   if (verb === 'at') { const el = doc(+a)?.elementFromPoint(+b, +c); if (el) pick(+a, el); return }
   if (verb === 'select') { const [s, el] = find(a); if (el) pick(s, el); return }
   const els = twins(a), [slot, me] = find(a); if (!me) return

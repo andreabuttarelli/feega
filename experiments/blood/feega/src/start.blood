@@ -1,0 +1,17 @@
+namespace app
+
+@derive(Eq) pub enum StartMsg { Idle }
+
+@derive(Eq, std.Json) pub struct Start {
+    open: bool = false
+}
+
+fn Start.hear(mut a: Start, rows: Vec<str>) {
+}
+
+fn Start.update(mut a: Start, move m: StartMsg) -> str {
+    ""
+}
+
+pub fn start_pane(s: State, mut v: ui.View<Msg>) {
+}

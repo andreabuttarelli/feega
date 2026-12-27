@@ -1,0 +1,18 @@
+namespace app
+
+@derive(Eq) pub enum TalkMsg { Idle }
+
+@derive(Eq, std.Json) pub struct Talk {
+    loaded: bool = false
+}
+
+fn Talk.hear(mut a: Talk, rows: Vec<str>) {
+}
+
+fn Talk.update(mut a: Talk, move m: TalkMsg) -> str {
+    ""
+}
+
+pub fn talk_pane(s: State, mut v: ui.View<Msg>) {
+    left_chat(s, mut v)
+}
