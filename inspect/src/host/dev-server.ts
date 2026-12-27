@@ -67,7 +67,7 @@ const WARMUPS: Partial<Record<Framework, (url: string) => Promise<void>>> = {
   [Framework.Expo]: firstBundle
 };
 
-export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: (path: string) => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
+export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: (path: string) => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void; verdict?: Promise<Refused | null> };
 
 export enum Attach {
   IfRunning = 'if-running',
@@ -370,7 +370,17 @@ async function plannedFor(root: string, asked: string | null, command: string, p
   return runPlan(facts, asked, listen, scriptOfCommand(command, plan.scripts ?? []), PortPolicy.Respect);
 }
 
-export async function startDev(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null, port: number | null = null): Promise<Running | Refused> {
+export async function startDev(...args: Parameters<typeof startDevNow>): Promise<Running | Refused> {
+  const started = await startDevNow(...args);
+  const refusal = 'refused' in started ? null : await started.verdict;
+  if (refusal && !('refused' in started)) {
+    started.stop();
+  }
+
+  return refusal ?? started;
+}
+
+export async function startDevNow(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null, port: number | null = null): Promise<Running | Refused> {
   const first = await attempt(root, launcherSource, hooks, command, attach, asked, port);
   if (!('refused' in first) || !first.install || hooks.install === InstallPolicy.Skip) {
     return first;
@@ -472,19 +482,23 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }
   const opened = await reachableLoopback(ready);
+  time.mark('loopback');
   hooks.log(`feega: started the dev server on ${opened}\n`);
   await WARMUPS[planned.framework]?.(opened);
-  const reply = await replyOf(opened);
-  if (reply && answersAsApi(reply.status, reply.type)) {
-    stopGroup(child);
-    return { refused: apiMessage(ANSWERS_JSON), cause: StartCause.NotWeb, framework: planned.framework };
-  }
-  if (reply && isServerError(reply.status)) {
-    hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
-  }
+  const verdict = replyOf(opened).then((reply): Refused | null => {
+    if (reply && answersAsApi(reply.status, reply.type)) {
+      return { refused: apiMessage(ANSWERS_JSON), cause: StartCause.NotWeb, framework: planned.framework };
+    }
+    if (reply && isServerError(reply.status)) {
+      hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
+    }
+
+    return null;
+  });
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);
   const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge, stable: appRoot });
+  time.mark('proxy');
   const stop = () => (proxy.close(), stopGroup(child));
   time.done('started');
-  return { url: proxy.url, upstream: opened, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
+  return { url: proxy.url, upstream: opened, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child), verdict };
 }

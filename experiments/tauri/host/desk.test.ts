@@ -6,6 +6,7 @@ import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
+import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
 import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
 
 type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[] };
@@ -47,6 +48,7 @@ const service = (ports: Partial<Ports> = {}) =>
       hosts.push(host);
 
       return {
+        pid: hosts.length,
         give: (root: string) => void host.given.push(root),
         stop: async () => {
           host.stopped = true;
@@ -105,9 +107,8 @@ describe('the desk', () => {
     desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
 
     desk.hear({ say: 'drop', dirs: [shop] });
-    await settled();
 
-    expect(last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
+    await expect.poll(() => last(Order.Say)).toMatchObject({ why: expect.stringContaining('package.json') });
   });
 
   it('shows the empty state on a first launch and starts no editor', () => {
@@ -222,6 +223,77 @@ describe('the desk', () => {
     await settled();
 
     expect(hosts.map((host) => host.dir)).toEqual([shop, blog]);
+  });
+
+  describe('an engine that uses too much memory', () => {
+    const LIGHT = SOFT_LIMIT_BYTES - 1;
+    let used: number | null;
+    let fat: number | null;
+    let steps: string[];
+
+    const heavy = async (turn: { working: boolean }) => {
+      steps = [];
+      fat = null;
+      used = LIGHT;
+      const desk = service({ usedBy: (pid) => (fat === null || fat === pid ? used : LIGHT), home: { ...home, flush: async () => void steps.push(hosts[0].stopped ? 'late' : 'saved') } });
+      await opened(desk, shop);
+      desk.hear({ say: 'summary', label: 'project-1', waiting: 0, ...turn });
+
+      return desk;
+    };
+    const weighed = async (desk: ReturnType<typeof service>, bytes: number | null) => {
+      used = bytes;
+      desk.weigh();
+      await settled();
+    };
+
+    it('is left alone below the limit, and where its memory cannot be read', async () => {
+      const desk = await heavy({ working: false });
+      await weighed(desk, LIGHT);
+      await weighed(desk, null);
+
+      expect(hosts).toHaveLength(1);
+    });
+
+    it('starts again on the same port once the page saved its work, and the page says so once', async () => {
+      const desk = await heavy({ working: false });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+
+      expect(steps).toEqual(['saved']);
+      expect(hosts[1]).toMatchObject({ dir: shop, port: 4101 });
+      used = LIGHT;
+      await up(1, 4101);
+      desk.hear({ say: 'loaded', label: 'project-1' });
+      desk.hear({ say: 'loaded', label: 'project-1' });
+      expect(orders.filter((order) => order.do === Order.Push && order.event === 'notice')).toHaveLength(1);
+    });
+
+    it('waits for the running turn, but not past the hard limit', async () => {
+      const desk = await heavy({ working: true });
+      await weighed(desk, HARD_LIMIT_BYTES - 1);
+      expect(hosts).toHaveLength(1);
+
+      await weighed(desk, HARD_LIMIT_BYTES);
+      expect(hosts).toHaveLength(2);
+    });
+
+    it('restarts once the turn ends', async () => {
+      const desk = await heavy({ working: true });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+      desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0 });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+
+      expect(hosts).toHaveLength(2);
+    });
+
+    it('leaves the other projects running', async () => {
+      const desk = await heavy({ working: false });
+      await opened(desk, blog);
+      fat = 1;
+      await weighed(desk, SOFT_LIMIT_BYTES);
+
+      expect(hosts.map((host) => host.stopped)).toEqual([true, false, false]);
+    });
   });
 
   it('logs how a host ended', async () => {

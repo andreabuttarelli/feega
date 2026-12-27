@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -121,5 +122,14 @@ describe('the update manifest', () => {
     await writeFile(join(dir, 'Feega-mac-arm64.app.tar.gz'), 'app');
 
     await expect(tauriManifest({ dir, version: '1.2.3', base: 'https://example.com/get/' })).rejects.toThrow('no signed update');
+  });
+});
+
+describe('the Tauri build on Windows', () => {
+  it('stamps the version in bash, since PowerShell cannot strip the tag prefix', () => {
+    const windows = readFileSync(new URL('../.github/workflows/tauri-build.yml', import.meta.url), 'utf8').split('\n  build-windows:\n')[1].split('\n  build-linux:\n')[0];
+    const step = windows.split('- name: Version\n')[1].split('\n      - ')[0];
+
+    expect(step).toMatch(/^ +shell: bash$/m);
   });
 });

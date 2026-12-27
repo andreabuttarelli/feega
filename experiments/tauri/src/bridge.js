@@ -57,6 +57,17 @@
     heldArrival = land ? null : arrival;
     land?.(arrival);
   });
+  let heldNotice = null;
+  let showNotice = null;
+  on('notice')((text) => {
+    heldNotice = showNotice ? null : text;
+    showNotice?.(text);
+  });
+  shell.onNotice = (handle) => {
+    showNotice = handle;
+    heldNotice && handle(heldNotice);
+    heldNotice = null;
+  };
   shell.home = {
     landing: () => {
       const arrival = JSON.parse(sessionStorage.getItem(ARRIVAL) ?? 'null');

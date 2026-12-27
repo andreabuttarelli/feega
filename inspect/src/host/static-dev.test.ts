@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request as httpRequest } from 'node:http';
+import { connect } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serveStatic, staticFolderOf, type Served } from './static-dev';
 
@@ -152,4 +153,20 @@ describe('a plain site and a link that leads out of its folder', () => {
     expect(await (await fetch(`${served.url}alias.txt`)).text()).toBe('fine');
     served.close();
   });
+});
+
+it('does not hold a large film in memory while a page has paused it', async () => {
+  const FILM_BYTES = 200 * 1024 * 1024;
+  const dir = site({ 'index.html': 'x', 'film.mp4': '' });
+  truncateSync(join(dir, 'film.mp4'), FILM_BYTES);
+  const served = await serveStatic(dir);
+  const before = process.memoryUsage().arrayBuffers;
+  const page = connect(served.port, '127.0.0.1');
+  page.write(`GET /film.mp4 HTTP/1.1\r\nHost: 127.0.0.1:${served.port}\r\n\r\n`);
+  await new Promise<void>((done) => page.once('data', () => (page.pause(), done())));
+
+  expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(FILM_BYTES / 4);
+  page.destroy();
+  served.close();
+  rmSync(dir, { recursive: true });
 });
