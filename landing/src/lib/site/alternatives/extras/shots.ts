@@ -35,8 +35,8 @@ export const SELECTED_SHOT: Shot = {
 
 export const CHANGES_SHOT: Shot = {
   src: '/img/editor/changes.webp',
-  alt: 'The Changes tab of Feega on a home goods shop after one edit: a radius of 14px with its before and now preview, and Open, Diff and undo buttons',
+  alt: 'The Changes tab of Feega on an analytics dashboard with three heading edits, padding, letter spacing and font size, each with a before and now preview and Open, Diff and undo buttons',
   width: 1440,
   height: 900,
-  caption: 'The Changes tab after one edit: the change with a before and now preview, Open, Diff and undo.'
+  caption: 'The Changes tab after three edits: each change with a before and now preview, Open, Diff and undo.'
 };

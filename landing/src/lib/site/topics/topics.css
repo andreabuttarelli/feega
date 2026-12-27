@@ -41,3 +41,9 @@
   color: var(--sx-accent-soft);
   font-size: 0.85em;
 }
+
+.topic .topic-figure figcaption {
+  margin-top: var(--sx-s3);
+  color: var(--sx-ink-3);
+  font-size: 0.875rem;
+}

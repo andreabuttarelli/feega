@@ -26,8 +26,9 @@ export const VSCODIUM: Topic = {
     {
       heading: 'What you get after install',
       html: `<p>Run <strong>Feega: Open from current workspace</strong>, or right-click a folder or a page file and choose the Feega item. Feega works out the framework from <code>package.json</code>, installs missing dependencies if you let it, starts the dev server and opens the app beside your code.</p>
-<p>From there it is the same editor as in VS Code. Click an element to select it, use the breadcrumb and the layers tree to move around, and change size, spacing, layout, type, colour, borders, radius and shadows in the right bar. Switch the preview between desktop, tablet and phone widths. Each edit is written to the file and line that rendered the element, listed in Changes, and undoable as long as nobody changed the file since.</p>`,
-      editor: EditorShotId.Changes
+<p>From there it is the same editor as in VS Code. Click an element to select it, use the breadcrumb and the Layers panel to move around, and change size, spacing, layout, type, colour, borders, radius and shadows in the Properties panel. Switch the preview between desktop, tablet and phone widths. Each edit is written to the file and line that rendered the element, listed in Changes, and undoable as long as nobody changed the file since.</p>`,
+      editor: EditorShotId.Changes,
+      editorNote: "Feega's own window on a sample project, not VSCodium. Feega runs the same inside VSCodium."
     },
     {
       heading: 'What gets written',

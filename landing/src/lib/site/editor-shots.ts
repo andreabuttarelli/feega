@@ -36,7 +36,7 @@ export const EDITOR_SHOTS: Readonly<Record<EditorShotId, EditorShot>> = {
   },
   [EditorShotId.Changes]: {
     ...full(EditorShotId.Changes),
-    alt: 'The Changes tab of Feega on a home goods shop after one edit: a radius of 14px with its before and now preview, and Open, Diff and undo buttons'
+    alt: 'The Changes tab of Feega on an analytics dashboard with three heading edits, padding, letter spacing and font size, each with a before and now preview and Open, Diff and undo buttons'
   },
   [EditorShotId.LayersMenu]: {
     ...full(EditorShotId.LayersMenu),

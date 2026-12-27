@@ -6,7 +6,7 @@ export type Question = { readonly q: string; readonly a: string };
 
 export type Source = { readonly label: string; readonly href: string };
 
-export type Section = { readonly heading: string; readonly html: string; readonly figure?: Figure; readonly editor?: EditorShotId };
+export type Section = { readonly heading: string; readonly html: string; readonly figure?: Figure; readonly editor?: EditorShotId; readonly editorNote?: string };
 
 
 export type Topic = {
