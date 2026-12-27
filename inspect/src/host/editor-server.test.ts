@@ -245,12 +245,12 @@ describe('the editor page and the Host header', () => {
 describe('the editor page and framing', () => {
   const headersOf = async (url: string) => (await fetch(url)).headers;
 
-  it('cannot be framed when it runs on this machine', async () => {
+  it('is framed only by itself when it runs on this machine', async () => {
     server = await editorServer('.', 0, SocketOrigin.Own);
     const headers = await headersOf(server.url);
 
-    expect(headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
-    expect(headers.get('x-frame-options')).toBe('DENY');
+    expect(headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
+    expect(headers.get('x-frame-options')).toBe('SAMEORIGIN');
   });
 
   it('asks for its own agent cluster, apart from the app', async () => {

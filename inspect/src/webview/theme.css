@@ -94,6 +94,13 @@ body.vscode-high-contrast {
   background: var(--ui-scroll-thumb-hover);
 }
 
+html.page-pane,
+html.page-pane body,
+html.page-pane .shell,
+html.page-pane .chat-shell {
+  background: none !important;
+}
+
 html,
 body {
   margin: 0;

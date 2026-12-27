@@ -30,6 +30,8 @@
     side: ChatSide;
     onside: (side: ChatSide) => void;
     room: Room;
+    chatPx?: number;
+    left?: number;
     views: Omit<ComponentProps<typeof ViewArea>, 'stage' | 'over'>;
     pill: Snippet;
     over: Snippet;
@@ -39,7 +41,7 @@
     onback: () => void;
   };
 
-  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, room = $bindable(), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
+  let { plan, pieces, width, dragged = $bindable(), resumed, widthKey, panel, panelPx, page, pageHidden, thumbing, side, onside, room = $bindable(), chatPx = $bindable(0), left = $bindable(0), views, pill, over, dialogs, floating, floatKey, onback }: Props = $props();
 
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
@@ -50,7 +52,9 @@
   const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plannedWidth(plan.widths[width], shellPx))));
 
   $effect(() => {
-    room = { w: shellPx - Math.min(columnPx, shellPx * CHAT_SHELL_SHARE), h: shellH };
+    chatPx = Math.min(columnPx, shellPx * CHAT_SHELL_SHARE);
+    left = shell?.getBoundingClientRect().left ?? 0;
+    room = { w: shellPx - chatPx, h: shellH };
   });
 
   function grab(event: PointerEvent) {

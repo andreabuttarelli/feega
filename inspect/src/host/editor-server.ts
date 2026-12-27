@@ -55,7 +55,7 @@ const ORIGINS: Record<SocketOrigin, (port: number) => (string | undefined)[]> = 
 };
 
 const FRAMING: Record<SocketOrigin, Record<string, string>> = {
-  [SocketOrigin.Own]: { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' },
+  [SocketOrigin.Own]: { 'content-security-policy': "frame-ancestors 'self'", 'x-frame-options': 'SAMEORIGIN' },
   [SocketOrigin.Tunneled]: { 'content-security-policy': "frame-ancestors 'self' https://oh.feega.app" }
 };
 
