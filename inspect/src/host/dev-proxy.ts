@@ -5,6 +5,7 @@ import { request as httpsRequest } from 'node:https';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import bridgeFiles from './bridge-files.json';
+import { relayBody } from './body-relay';
 import { FeegaServer, SHARE_LANE, feegaHeaders } from './feega-server';
 import { CookieJar } from './chrome-session/jar';
 import { isLoopback, locationInProxy, pageInProxy, sharedOrigins, type ExternalOrigins } from './external-origins';
@@ -690,7 +691,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     }
     if (!HTML.test(String(reply.headers['content-type'] ?? ''))) {
       res.writeHead(reply.statusCode ?? 502, { ...replyHeaders, ...feegaHeaders(FeegaServer.Proxy) });
-      reply.pipe(res);
+      relayBody(reply, res);
       return;
     }
     const chunks: Buffer[] = [];
