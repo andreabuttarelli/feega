@@ -6,10 +6,12 @@ const WATCHED = ['class', 'id', 'style', 'hidden', 'aria-label', 'aria-hidden', 
 const ELEMENT_NODE = 1;
 const SHEETS = new Set(['STYLE', 'LINK']);
 const REREAD_EACH_TIME = 60;
-const TOO_MANY_RECORDS = 5000;
+const TOO_MANY_CHANGED = 5000;
 
 const isElement = (node) => node.nodeType === ELEMENT_NODE;
 const isSheet = (node) => SHEETS.has(node.nodeName);
+const onPage = (elements) => new Set([...elements].filter((element) => element.isConnected));
+const noChanges = () => ({ near: new Set(), under: new Set(), styled: new Set(), all: false });
 const restyles = ({ target, addedNodes, removedNodes }) => isSheet(target) || [...addedNodes, ...removedNodes].some(isSheet) || (target.parentNode !== null && isSheet(target.parentNode));
 
 export function treeMemo(win, options) {
@@ -17,7 +19,7 @@ export function treeMemo(win, options) {
   let family = null;
   let facts = new WeakMap();
   let shown = new WeakMap();
-  let records = [];
+  let changed = noChanges();
   let turn = 0;
   let changes = null;
 
@@ -51,24 +53,35 @@ export function treeMemo(win, options) {
     return before === now;
   }
 
-  function forget() {
-    const heard = [...records, ...changes.takeRecords()];
-    records = [];
-    if (heard.some(movesSource)) {
+  function hear(records) {
+    if (records.some(movesSource)) {
       family = null;
     }
-    if (heard.length > TOO_MANY_RECORDS || heard.some(restyles)) {
-      forgetAll();
+    if (changed.all || records.some(restyles)) {
+      changed = { ...noChanges(), all: true };
       return;
     }
-    const near = new Set();
-    const under = new Set();
-    const styled = new Set();
-    for (const { type, target, attributeName, addedNodes } of heard) {
+    for (const { type, target, attributeName, addedNodes } of records) {
       const element = isElement(target) ? target : target.parentElement;
-      element && near.add(element);
-      type === 'attributes' && (attributeName === 'style' ? styled : under).add(target);
-      addedNodes.forEach((node) => isElement(node) && under.add(node));
+      element && changed.near.add(element);
+      type === 'attributes' && (attributeName === 'style' ? changed.styled : changed.under).add(target);
+      addedNodes.forEach((node) => isElement(node) && changed.under.add(node));
+    }
+    if (records.some(({ removedNodes }) => removedNodes.length > 0)) {
+      changed = { near: onPage(changed.near), under: onPage(changed.under), styled: onPage(changed.styled), all: false };
+    }
+    if (changed.near.size + changed.under.size + changed.styled.size > TOO_MANY_CHANGED) {
+      changed = { ...noChanges(), all: true };
+    }
+  }
+
+  function forget() {
+    hear(changes.takeRecords());
+    const { near, under, styled, all } = changed;
+    changed = noChanges();
+    if (all) {
+      forgetAll();
+      return;
     }
     forgetAbove(near);
     styled.forEach((element) => showsAsBefore(element) || under.add(element));
@@ -95,9 +108,7 @@ export function treeMemo(win, options) {
   }
 
   function watch() {
-    changes = new win.MutationObserver((heard) => {
-      records = records.length > TOO_MANY_RECORDS ? records : [...records, ...heard];
-    });
+    changes = new win.MutationObserver(hear);
     changes.observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: WATCHED });
   }
 

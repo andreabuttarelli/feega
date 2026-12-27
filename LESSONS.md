@@ -2752,3 +2752,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A login shell with a time limit runs past it
 **Signal:** `execFile('/bin/zsh', ['-ilc', ...], { timeout })` returns when the shell ends by itself, not at the limit, and the desktop app waits with it (2026-12-27). **Cause:** an interactive shell ignores `SIGTERM`, which is what `timeout` sends. **Move:** pass `killSignal: 'SIGKILL'`.
+
+## The site page grows at every navigation and a forced GC does not help
+**Signal:** renderer memory and DOM nodes climb per page while the JS heap stays flat (2026-12-27). **Cause:** a kept `MutationRecord` holds every removed node, videos included. **Move:** never store records: note what they mean when they arrive and drop elements that left the page.

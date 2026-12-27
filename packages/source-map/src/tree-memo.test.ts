@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { treeOf } from './runtime.js';
@@ -77,5 +79,28 @@ describe('the page tree read again after a change', () => {
     }
 
     expect(memo.build()).toEqual(whole());
+  });
+
+  it('lets go of what left the page when nobody reads the tree again', async () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const { doc, memo } = crowded();
+    memo.build();
+    const gone: WeakRef<Element>[] = [];
+
+    for (let round = 0; round < 5; round++) {
+      const page = doc.createElement('article');
+      page.innerHTML = '<video></video>';
+      doc.body.append(page);
+      gone.push(new WeakRef(page));
+      await new Promise((done) => setTimeout(done));
+      doc.body.lastElementChild!.remove();
+      await new Promise((done) => setTimeout(done));
+    }
+    collect();
+    await new Promise((done) => setTimeout(done));
+    collect();
+
+    expect(gone.slice(0, -1).filter((one) => one.deref()).length).toBe(0);
   });
 });
