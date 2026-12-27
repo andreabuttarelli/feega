@@ -167,6 +167,21 @@ describe('the desk', () => {
     expect(hosts.map((host) => host.dir)).toEqual([shop]);
   });
 
+  it('reloads every open editor without restarting it', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    orders = [];
+
+    await desk.reload();
+
+    expect(orders.filter((order) => order.do === Order.Navigate)).toMatchObject([
+      { label: 'project-1', url: 'http://127.0.0.1:4101/' },
+      { label: 'project-2', url: 'http://127.0.0.1:4102/' }
+    ]);
+    expect(hosts.some((host) => host.stopped)).toBe(false);
+  });
+
   it('starts a crashed editor again on the same port', async () => {
     const desk = service();
     await opened(desk, shop);
