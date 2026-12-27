@@ -2,6 +2,8 @@ import { ElementMode, Outcome, Seen, ShowAction, ShowKind, ShowSource, type Reac
 import { FileKind, fileKindOf } from '../file-kind';
 import { ToHost, ToView } from '../messages';
 import { nameOf } from './artifact-view';
+import { boardTitleOf, frameKey } from './board-tab';
+import { boards, whenRead } from './boards-state.svelte';
 import { SideTab } from './chat-layout';
 import { DataKind } from './data-mode';
 import { light } from './flow-light.svelte';
@@ -140,6 +142,23 @@ export function seeing(): Seeing | null {
   };
 }
 
+const boardKeyOf = ({ target, frame }: ShowStep): string | null => (target ? (frame ? frameKey(target, frame) : target) : null);
+
+async function boardProblem(step: ShowStep): Promise<string | null> {
+  const key = boardKeyOf(step);
+  if (step.frame && !key) {
+    return 'give the board id in target, with frame';
+  }
+  if (step.frame && step.action === ShowAction.Side) {
+    return 'one frame of a board does not go beside another tab, use open';
+  }
+  if (key === null || (await whenRead(() => boardTitleOf(boards.list, key))) !== null) {
+    return null;
+  }
+
+  return step.frame ? `no frame ${step.frame} on the board ${step.target}: give the id of a frame, image, app view or component` : `no board ${step.target} in this project`;
+}
+
 function entryOf(step: ShowStep): Entry | null {
   const target = step.target;
   if (!step.kind || !target) {
@@ -147,6 +166,11 @@ function entryOf(step: ShowStep): Entry | null {
   }
   if (step.kind === ShowKind.Document) {
     return { key: target, label: nameOf(target) };
+  }
+  if (step.kind === ShowKind.Board) {
+    const key = boardKeyOf(step)!;
+
+    return { key, label: boardTitleOf(boards.list, key) ?? target };
   }
   const own = OWN_KIND[step.kind];
 
@@ -196,6 +220,10 @@ async function run(step: ShowStep): Promise<StepResult> {
   }
   if (missing && step.kind === ShowKind.Page && step.target && driver.known && !driver.known(step.target)) {
     return no(action, `no page ${step.target} in this project`);
+  }
+  const noBoard = missing && step.kind === ShowKind.Board ? await boardProblem(step) : null;
+  if (noBoard) {
+    return no(action, noBoard);
   }
   const actions: Record<ShowAction, () => Promise<StepResult> | StepResult> = {
     [ShowAction.Open]: async () => {
@@ -297,11 +325,16 @@ export const dismissOffer = () => (view.offer = null);
 
 export function wordsOf(request: ShowRequest): string {
   const first = request.steps.find((step) => step.target || step.value || step.kind);
+  const frame = first?.frame ? boardTitleOf(boards.list, boardKeyOf(first)) : null;
 
-  return request.why || [first?.kind, first?.target ?? first?.value].filter(Boolean).join(' ') || 'something';
+  return request.why || frame || [first?.kind, first?.target ?? first?.value].filter(Boolean).join(' ') || 'something';
 }
 
-const offered = (request: ShowRequest): StepResult[] => request.steps.map((step) => ({ action: step.action, outcome: Outcome.Offered, note: 'offered with a button, not shown: the person is busy or the move needs their ok' }));
+async function offerOf(step: ShowStep): Promise<StepResult> {
+  const problem = step.frame ? await boardProblem(step) : null;
+
+  return problem ? no(step.action, problem) : { action: step.action, outcome: Outcome.Offered, note: 'offered with a button, not shown: the person is busy or the move needs their ok' };
+}
 
 async function heard(request: ShowRequest) {
   if (!driver) {
@@ -312,8 +345,9 @@ async function heard(request: ShowRequest) {
     toHost({ kind: ToHost.ShowResult, id: request.id, results: await apply(request) });
     return;
   }
-  view.offer = { text: wordsOf(request), request };
-  toHost({ kind: ToHost.ShowResult, id: request.id, results: offered(request) });
+  const results = await Promise.all(request.steps.map(offerOf));
+  results.some((one) => one.outcome === Outcome.Offered) && (view.offer = { text: wordsOf(request), request });
+  toHost({ kind: ToHost.ShowResult, id: request.id, results });
 }
 
 export function mountShow(next: ViewDriver) {

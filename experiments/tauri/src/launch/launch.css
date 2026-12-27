@@ -1,4 +1,4 @@
-html { color-scheme: dark; background: #0e0e0e; color: #ededed; font: 14px/1.5 -apple-system, system-ui, sans-serif; }
+html { color-scheme: dark; background: #080808; color: #ededed; font: 14px/1.5 -apple-system, system-ui, sans-serif; }
 main { min-height: 90vh; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; }
 h1 { font-size: 22px; margin: 0; }
 p { margin: 0; color: #a0a0a0; }

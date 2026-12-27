@@ -3,9 +3,9 @@ import type { Tab } from './tab-bar';
 
 export const work = $state<{ tabs: Tab[]; active: string; wide: boolean }>({ tabs: [], active: '', wide: false });
 
-type Handlers = { go: (kind: SideTab) => void; page: (route: string) => void; widen: () => void };
+type Handlers = { go: (kind: SideTab) => void; page: (route: string) => void; board: (id: string, item: string | null) => void; widen: () => void };
 
-let handlers: Handlers = { go: () => undefined, page: () => undefined, widen: () => undefined };
+let handlers: Handlers = { go: () => undefined, page: () => undefined, board: () => undefined, widen: () => undefined };
 
 export const bindWork = (next: Handlers) => {
   handlers = next;
@@ -18,5 +18,7 @@ export const pinnedKinds = (): SideTab[] => work.tabs.filter((tab) => tab.pinned
 export const goKind = (kind: SideTab) => handlers.go(kind);
 
 export const goPage = (route: string) => handlers.page(route);
+
+export const goBoard = (id: string, item: string | null) => handlers.board(id, item);
 
 export const toggleWide = () => handlers.widen();

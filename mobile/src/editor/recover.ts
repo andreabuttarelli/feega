@@ -84,14 +84,18 @@ export function afterEnded(canReopen: boolean): Decision {
   return canReopen ? { move: Move.Reopen, line: '' } : { move: Move.Fail, line: ENDED_LINE };
 }
 
+export const REOPEN_REST_MS = 60_000;
+
+export const afterReady = (reopenedAt: number | null, now: number): Decision => afterEnded(reopenedAt === null || now - reopenedAt >= REOPEN_REST_MS);
+
 const LOGIN_PATHS = new Set(['/', '/login']);
 const OLD_SESSION_PREFIXES = ['/app/sandbox/', '/s/'];
 
-export function leftForLogin(target: string, origins: readonly string[]): boolean {
+export function leftForLogin(target: string, site: string): boolean {
   try {
     const url = new URL(target);
 
-    return origins.includes(url.origin) && (LOGIN_PATHS.has(url.pathname) || OLD_SESSION_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)));
+    return url.origin === site && (LOGIN_PATHS.has(url.pathname) || OLD_SESSION_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)));
   } catch {
     return false;
   }

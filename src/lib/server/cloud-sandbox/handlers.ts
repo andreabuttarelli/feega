@@ -15,6 +15,7 @@ import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { limitReplyOf } from './limit-reply';
 import { githubFactsOf } from './github-facts';
+import { appsOfRepo, type RepoPort } from './repo-apps';
 import { savedViewOf } from '$lib/cloud/client/saved-view';
 import { saveOrCopy } from './backstop';
 import { Few } from './collect';
@@ -95,6 +96,11 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     return reject('project_has_no_repo', Http.BadRequest);
   }
 
+  const appDir = typeof body.app === 'string' ? chosenAppOf(body.app) : null;
+  if (body.app !== undefined && appDir === null) {
+    return reject('invalid_app', Http.BadRequest);
+  }
+
   const { state } = await planOf(supabase, project.orgId);
   if (state === PlanState.TeamPaid && creditsSwitchOf(env) === CreditsSwitch.On) {
     await grantProTry(supabase, project.orgId, deps.nowMs());
@@ -112,13 +118,31 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     sha: facts?.sha ?? saved?.baseSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
-    allowance
+    allowance,
+    appDir
   });
   const limit = await limitReplyOf({ db: supabase, opened, orgId: project.orgId, userId, current: allowance, ladder: TIER_LADDER });
 
   const { recap: _recap, ...reply } = (await withNames(supabase, opened)) as Opened & { recap?: unknown };
 
   return json({ ...reply, ...(limit && { limit }) });
+}
+
+export async function appsHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const found = await known(call, body, OrgAction.View);
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const { project } = found;
+  const facts = project.repo ? await githubFactsOf(call.hub, project.repo, project.branch).catch(() => null) : null;
+  if (!project.repo || !facts?.sha) {
+    return json({ apps: [] });
+  }
+
+  const apps = await appsOfRepo(call.hub as unknown as RepoPort, project.repo, facts.sha).catch(() => []);
+
+  return json({ apps });
 }
 
 export async function appHandler(call: Call, body: Record<string, unknown>): Promise<Response> {

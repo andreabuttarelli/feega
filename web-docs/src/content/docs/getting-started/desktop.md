@@ -61,7 +61,7 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 - **Start screen.** With no tab open you see **New project**, **Open folder** and your recent projects. An account is optional. See [Start a new project](/getting-started/new-project/).
 - **Node.js.** The app needs Node.js 20 or newer and npm. At launch it reads your shell's `PATH` and adds the usual tool folders (Homebrew, nvm, Volta, `PNPM_HOME`, bun and others), so tools are found even when you open the app from the Dock. If Node.js is missing it shows an **Install Node.js** link and **Check again**.
 - **AI agents.** The AI chat starts the agents installed on your machine, and downloads their adapters into the app's data folder.
-- **Tabs per folder.** Add a folder with the plus button. Each folder gets its own tab with its own dev server and editor.
+- **Tabs per folder.** Add a folder with the plus button, or drag folders from your file manager onto the window (macOS only in the Tauri build). Each folder gets its own tab with its own dev server and editor.
 - **Monorepos.** If a folder holds several apps, the tab asks which one to open.
 - **Sign in.** Sign in from the account chip to use your Feega account, or continue without one.
 - **Updates.** When a new version is downloaded, a panel says "Feega <version> is ready". Press **restart now**, or **later** to hide it until the next launch. The "update ready, restart" button stays at the top of the chat, or next to publish when the canvas is widened. With automatic updates off, the panel offers **update** instead. If an update fails, a small row offers **retry**.

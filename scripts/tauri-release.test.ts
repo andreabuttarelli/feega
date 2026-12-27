@@ -16,6 +16,16 @@ describe('the Tauri app replaces the Electron app', () => {
   });
 });
 
+describe('a release build', () => {
+  it('can update itself on every system', async () => {
+    for (const file of ['tauri.release.conf.json', 'tauri.release.windows.conf.json', 'tauri.release.linux.conf.json']) {
+      const config = JSON.parse(await readFile(new URL(`../experiments/tauri/${file}`, import.meta.url), 'utf8'));
+
+      expect(config.build?.features, file).toContain('updater');
+    }
+  });
+});
+
 describe('the feega:// scheme', () => {
   const tauri = (file: string) => readFile(new URL(`../experiments/tauri/${file}`, import.meta.url), 'utf8');
   const schemesOf = (plist: string) => [...(plist.match(/<key>CFBundleURLSchemes<\/key>\s*<array>(.*?)<\/array>/s)?.[1] ?? '').matchAll(/<string>(.*?)<\/string>/g)].map((found) => found[1]);
@@ -45,6 +55,21 @@ describe('the feed installed Electron apps read', () => {
     expect(feed).toEqual({ ...current, next: { minimumSystemVersion: '13.0', version: '0.5.0', files: { arm64: { url: 'https://example.com/tauri.zip', sha512: 'def' } } } });
     await rm(dir, { recursive: true, force: true });
   });
+
+  it('keeps the last Electron download where the Tauri build cannot replace it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'feega-bridge-'));
+    const downloads = 'https://github.com/andreabuttarelli/feega/releases/download';
+    const current = { version: '0.4.0', files: { arm64: { url: `${downloads}/desktop-latest/Feega-mac-arm64.zip`, sha512: 'abc' } } };
+    await writeFile(join(dir, 'current.json'), JSON.stringify(current));
+    await writeFile(join(dir, 'latest-mac-arm64.json'), JSON.stringify({ version: '0.5.0', arch: 'arm64', url: `${downloads}/desktop-latest/Feega-mac-arm64.zip`, sha512: 'def' }));
+
+    execFileSync(process.execPath, ['desktop/scripts/mac-manifest.cjs', 'bridge', dir, join(dir, 'current.json')]);
+
+    const feed = JSON.parse(await readFile(join(dir, 'latest-mac.json'), 'utf8'));
+    expect(feed.files.arm64).toEqual({ url: `${downloads}/desktop-v0.4.0/Feega-mac-arm64.zip`, sha512: 'abc' });
+    expect(feed.next.files.arm64.url).toBe(`${downloads}/desktop-latest/Feega-mac-arm64.zip`);
+    await rm(dir, { recursive: true, force: true });
+  });
 });
 
 describe('the update manifest', () => {
@@ -72,6 +97,23 @@ describe('the update manifest', () => {
         'darwin-aarch64': { signature: 'arm-signature', url: 'https://example.com/get/Feega-mac-arm64.app.tar.gz' },
         'darwin-x86_64': { signature: 'intel-signature', url: 'https://example.com/get/Feega-mac-x64.app.tar.gz' }
       }
+    });
+  });
+
+  it('lists the Windows installer and both Linux packages beside the Macs', async () => {
+    for (const name of ['Feega-mac-arm64.app.tar.gz', 'Feega-win-x64.exe', 'Feega-linux-x64.AppImage', 'Feega-linux-x64.deb']) {
+      await writeFile(join(dir, name), 'app');
+      await writeFile(join(dir, `${name}.sig`), `${name} signature`);
+    }
+
+    const manifest = await tauriManifest({ dir, version: '1.2.3', base: 'https://example.com/get/' });
+    const listed = Object.entries(manifest.platforms).map(([target, one]) => [target, (one as { url: string }).url.replace('https://example.com/get/', '')]);
+
+    expect(Object.fromEntries(listed)).toEqual({
+      'darwin-aarch64': 'Feega-mac-arm64.app.tar.gz',
+      'windows-x86_64': 'Feega-win-x64.exe',
+      'linux-x86_64': 'Feega-linux-x64.AppImage',
+      'linux-x86_64-deb': 'Feega-linux-x64.deb'
     });
   });
 

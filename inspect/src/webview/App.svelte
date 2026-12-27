@@ -26,6 +26,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import { Layout, SaveLine, SheetKind, NavTab, closeTop, layoutOf, openSheet, pageNameOf, saveLineOf } from './phone';
   import { sheetBack } from './sheet-back';
+  import { slideOutSheet } from './sheet-exit';
   import { NO_ANSWER_NOTE, Restore, refusalText, restoreFor } from './edit-refusal';
   import { textAnswer } from './text-answer';
   import { centerFor, followFor, scrollFor, writeInSheet } from './phone-element';
@@ -419,6 +420,7 @@ import { canvasSurface } from './canvas-surface';
   import { noteOf, viewName } from './board-view';
   import { adoptViews, viewImage, views } from './board-view.svelte';
   import { boardContextOf } from './board-context';
+  import { ALL_BOARDS, Gone, NEW_BOARD, boardAt, boardEntries, boardTitleOf, frameKey, goneOf, loneFrameOf, siblingFrames } from './board-tab';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
   import { addToBoard, duplicate as duplicateItems, removeItems, writeContent, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
   import { parseBoardsAt } from './board-resume';
@@ -1010,13 +1012,13 @@ import { canvasSurface } from './canvas-surface';
   let drop = $state<Drop | null>(null);
 
   let tab = $state<string>(DEFAULT_TAB);
-  let design = $state<DesignItem[] | null>(null);
-  let drift = $state<DriftView | null>(null);
+  let design = $state.raw<DesignItem[] | null>(null);
+  let drift = $state.raw<DriftView | null>(null);
   let ignoredEntries = $state<Ignored[]>([]);
   let stageEl = $state<HTMLElement | null>(null);
   let typography = $state<TypeRow[]>([]);
-  let textDrift = $state<TextDriftView | null>(null);
-  let buttons = $state<ButtonReport | null>(null);
+  let textDrift = $state.raw<TextDriftView | null>(null);
+  let buttons = $state.raw<ButtonReport | null>(null);
   let figma = $state<FigmaView | null>(null);
   let figmaOpen = $state(false);
   let figmaStart = $state<ImportSource | null>(null);
@@ -1391,10 +1393,12 @@ import { canvasSurface } from './canvas-surface';
     arrived = order;
   });
   let changes = $state<ChangeRow[]>([]);
+  let designAsked = false;
+  const readDesign = () => ((designAsked = true), toHost({ kind: ToHost.DesignRead }));
   $effect(() => {
     changes.length;
     if (row.centre === Centre.DesignSystem || splitKind === SideTab.DesignSystem) {
-      toHost({ kind: ToHost.DesignRead });
+      readDesign();
       toHost({ kind: ToHost.Components });
     }
   });
@@ -1543,14 +1547,13 @@ import { canvasSurface } from './canvas-surface';
   const activeWorkKind = $derived(workTabs.find((tab) => tab.id === workTab)?.kind ?? null);
   const RIGHT_KINDS = [SideTab.Map, SideTab.Data, SideTab.DesignSystem, SideTab.Changes, SideTab.Boards, SideTab.Document, SideTab.Plugin];
   const LEFT_KINDS = [SideTab.Page, SideTab.Boards, SideTab.Changes];
-  const canSplit = (tab: WorkTab) => tab.id !== workTab && RIGHT_KINDS.includes(tab.kind) && activeWorkKind !== null && activeWorkKind !== tab.kind && LEFT_KINDS.includes(activeWorkKind);
+  const canSplit = (tab: WorkTab) => tab.id !== workTab && !(tab.kind === SideTab.Boards && boardAt(tab.arg)?.frame) && RIGHT_KINDS.includes(tab.kind) && activeWorkKind !== null && activeWorkKind !== tab.kind && LEFT_KINDS.includes(activeWorkKind);
   const splitKind = $derived(workTabs.find((tab) => tab.id === splitTab)?.kind ?? null);
   const documentOf = (id: string | null) => workTabs.find((tab) => tab.id === id && tab.kind === SideTab.Document)?.arg ?? null;
   const SplitView = $derived((splitKind && TABS[splitKind].view) || null);
   let tabsLoaded = $state(false);
 
   const TABS_RESTORE_MS = 600;
-  const NEW_BOARD = 'new-board';
   const TABS_KEY = 'feega.tabs.v1';
   const tabsKey = $derived(`${TABS_KEY}.${project}`);
 
@@ -1576,7 +1579,7 @@ import { canvasSurface } from './canvas-surface';
       return own.length === 0 ? null : [...own, { key: NEW_VIEW, label: 'New view' }];
     }
     if (kind === SideTab.Boards) {
-      return chatLayout ? null : [{ key: NEW_BOARD, label: 'New board' }, ...boards.list.map((one) => ({ key: one.id, label: one.title }))];
+      return boardEntries(boards.list);
     }
 
     return null;
@@ -1605,7 +1608,11 @@ import { canvasSurface } from './canvas-surface';
     extra: { key: NEW_VIEW, label: 'new view' }
   });
 
-  const boardsList = (): TabList => ({ name: 'boards', items: boards.list.map((one) => ({ key: one.id, label: one.title })), typed: false, extra: { key: NEW_BOARD, label: 'new board' } });
+  const boardsList = (tab: WorkTab): TabList | null => {
+    const at = boardAt(tab.arg);
+
+    return at?.frame ? siblingFrames(boards.list, at) : { name: 'boards', items: boards.list.map((one) => ({ key: one.id, label: one.title })), typed: false, extra: { key: NEW_BOARD, label: 'new board' } };
+  };
 
   const TAB_LISTS: Record<SideTab, (tab: WorkTab) => TabList | null> = {
     [SideTab.Page]: slugList,
@@ -1655,7 +1662,7 @@ import { canvasSurface } from './canvas-surface';
     (tab.id === splitTab || !LEFT_KINDS.includes(tab.kind) || tab.kind === splitKind) && (splitTab = null);
     pickSideTab(tab.kind);
     tab.kind === SideTab.Page && tab.arg && workOpenIn(tab);
-    tab.kind === SideTab.Boards && openBoard(tab.arg);
+    tab.kind === SideTab.Boards && openBoard(boardAt(tab.arg)?.board ?? null);
     const own = tab.kind === SideTab.Data && tab.arg ? viewOfKey(tab.arg) : null;
     own && pickData(own);
   }
@@ -1668,6 +1675,12 @@ import { canvasSurface } from './canvas-surface';
   }
 
   async function openWork(kind: SideTab, entry: TabEntry | null) {
+    if (entry?.key === ALL_BOARDS) {
+      const grid = workTabs.find((tab) => tab.kind === kind && tab.arg === null) ?? newTab(kind, null, TABS[kind].label);
+      workTabs.some((tab) => tab.id === grid.id) || (workTabs = [...workTabs, grid]);
+      activateWork(grid);
+      return;
+    }
     const open = entry === null ? workTabs.find((tab) => tab.kind === kind) : entry.key !== NEW_VIEW && entry.key !== NEW_BOARD ? workTabs.find((tab) => tab.kind === kind && tab.arg === entry.key) : null;
     if (open) {
       activateWork(open);
@@ -1705,6 +1718,39 @@ import { canvasSurface } from './canvas-surface';
     workTabs = workTabs.map((tab) => (tab.id === workTab ? { ...tab, arg: null, title: TABS[SideTab.Boards].label } : tab));
     openBoard(null);
   }
+
+  const boardTab = $derived(chatLayout && sideTab === SideTab.Boards ? boardAt(workTabs.find((tab) => tab.id === workTab)?.arg ?? null) : null);
+  const soloFrame = $derived(boardTab?.frame ?? null);
+  const boardGone = $derived(boardTab && boards.loaded ? goneOf(boards.list, boardTab) : null);
+  const GONE: Record<Gone, { line: string; action: string; run: () => void }> = {
+    [Gone.Frame]: { line: 'this frame was deleted.', action: 'open the board', run: () => boardTab && wholeBoard(boardTab.board) },
+    [Gone.Board]: { line: 'this board was deleted.', action: 'all boards', run: boardsBack }
+  };
+
+  function wholeBoard(id: string) {
+    const here = workTabs.find((tab) => tab.id === workTab);
+    const open = workTabs.some((tab) => tab.kind === SideTab.Boards && tab.arg === id);
+    if (!open && here?.kind === SideTab.Boards && (here.arg === null || boardAt(here.arg)?.board === id)) {
+      boardInTab(id);
+      return;
+    }
+    void openWork(SideTab.Boards, { key: id, label: boardOf(id)?.title ?? 'board' });
+  }
+
+  function openFrame(board: string, frame: string) {
+    const key = frameKey(board, frame);
+    void openWork(SideTab.Boards, { key, label: boardTitleOf(boards.list, key) ?? 'frame' });
+  }
+
+  function duplicateOnBoard(board: string, id: string) {
+    duplicateItems(board, [id]);
+    soloFrame && boards.selected[0] && openFrame(board, boards.selected[0]);
+  }
+
+  $effect(() => {
+    const named = workTabs.map((tab) => (tab.kind === SideTab.Boards ? { ...tab, title: boardTitleOf(boards.list, tab.arg) ?? tab.title } : tab));
+    named.some((tab, at) => tab.title !== workTabs[at].title) && untrack(() => (workTabs = named));
+  });
 
   function closeWork(id: string) {
     if (treesState.compare && workTabs.find((tab) => tab.id === id)?.kind === SideTab.Compare) {
@@ -1817,6 +1863,11 @@ import { canvasSurface } from './canvas-surface';
       closedTabs = saved.closed;
       workTab = saved.active;
       const here = saved.tabs.find((tab) => tab.id === saved.active);
+      if (here?.kind === SideTab.Boards) {
+        sideTab = here.kind;
+        workBack = here;
+        return;
+      }
       here && setTimeout(() => activateWork(here), TABS_RESTORE_MS);
     });
   });
@@ -1906,6 +1957,7 @@ import { canvasSurface } from './canvas-surface';
       open ? activateWork(open) : void openWork(kind, null);
     },
     page: pageInTab,
+    board: (id, item) => (chatLayout && item && loneFrameOf(boards.list, id, item) ? openFrame(id, item) : openBoard(id, item)),
     widen: () => toggleWide()
   });
 
@@ -2089,6 +2141,14 @@ import { canvasSurface } from './canvas-surface';
   });
   const controlsPanel = $derived(controlsKindOf(pointerOf(coarse)) === ControlsKind.Panel);
   const panelUp = $derived(controlsPanel && picked !== null && mode === Mode.Design && column.face === Face.Controls);
+  let panelWasUp = false;
+  $effect.pre(() => {
+    const now = panelUp;
+    untrack(() => {
+      panelWasUp && !now && slideOutSheet();
+      panelWasUp = now;
+    });
+  });
   const panelPx = savedWidth();
   const columnWidth = $derived(mode === Mode.Design ? ColumnWidth.Editing : ColumnWidth.Wanted);
 
@@ -2129,7 +2189,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(() => {
-    if (!url || !workBack || !prefsHeard) {
+    const siteReady = url && prefsHeard;
+    const boardReady = workBack?.kind === SideTab.Boards && (prefsHeard || server === ServerState.Stopped);
+    if (!workBack || !(siteReady || boardReady)) {
       return;
     }
     const back = workBack;
@@ -2831,18 +2893,19 @@ import { canvasSurface } from './canvas-surface';
   const placeNow = $derived((Object.keys(MODE_OF_PLACE) as WorkPlace[]).find((place) => MODE_OF_PLACE[place] === active));
 
   const onBoardNow = (id: string | undefined): boolean => active === SwitchMode.Boards && boards.open !== null && (id === undefined || boards.open === id);
+  const seesOnBoard = (id: string, item: string | null | undefined): boolean => onBoardNow(id) && (soloFrame === null || soloFrame === item);
 
   const HERE: Record<WorkPlace, (point: AgentPoint) => boolean> = {
     [WorkPlace.Design]: () => active === SwitchMode.Design || active === SwitchMode.Flows,
     [WorkPlace.Flows]: () => active === SwitchMode.Flows,
-    [WorkPlace.Board]: ({ id }) => onBoardNow(id),
+    [WorkPlace.Board]: ({ id, item }) => (id !== undefined && item !== undefined ? seesOnBoard(id, item) : onBoardNow(id)),
     [WorkPlace.Data]: ({ id }) => active === SwitchMode.Data && (id === undefined || dataAt?.id === id)
   };
 
   const GO: Record<WorkPlace, (point: AgentPoint) => void> = {
     [WorkPlace.Design]: ({ route: next }) => (active === SwitchMode.Design ? next && next !== shownRoute && go(next) : pickSwitch(SwitchMode.Design)),
     [WorkPlace.Flows]: () => pickSwitch(SwitchMode.Flows),
-    [WorkPlace.Board]: ({ id, item }) => (onBoardNow(id) ? item && revealHidden(id, item) : id && showBoardItem(id, boards.shown?.board === id ? undefined : item)),
+    [WorkPlace.Board]: ({ id, item }) => ((id === undefined ? onBoardNow(id) : seesOnBoard(id, item ?? soloFrame)) ? item && revealHidden(id, item) : id && showBoardItem(id, boards.shown?.board === id ? undefined : item)),
     [WorkPlace.Data]: ({ id }) => (active !== SwitchMode.Data && pickSwitch(SwitchMode.Data), id && (loadData(), pickData({ kind: DataKind.Dashboard, id })))
   };
 
@@ -2866,12 +2929,12 @@ import { canvasSurface } from './canvas-surface';
 
   function showBoardItem(board: string, item: string | undefined) {
     pickSwitch(SwitchMode.Boards);
-    openBoard(board);
+    chatLayout ? wholeBoard(board) : openBoard(board);
     item && void tick().then(() => revealItem(item));
   }
 
   function showAgentBoard(board: string, item: string | null) {
-    if (follows.state.mode === Following.On && !onBoardNow(board)) {
+    if (follows.state.mode === Following.On && !seesOnBoard(board, item)) {
       showBoardItem(board, item ?? undefined);
     }
   }
@@ -4051,7 +4114,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const audit = setTimeout(() => toHost({ kind: ToHost.DesignAudit, scope: AuditScope.Source }), DESIGN_SCAN_DEBOUNCE_MS);
-    const read = setTimeout(() => toHost({ kind: ToHost.DesignRead }), DESIGN_READ_DEBOUNCE_MS);
+    const read = filesChanged || !designAsked ? setTimeout(readDesign, DESIGN_READ_DEBOUNCE_MS) : undefined;
 
     return () => (clearTimeout(audit), clearTimeout(read));
   });
@@ -4843,8 +4906,17 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => {
       editorMode === placeAfter(Door.Board, here()) || pickSwitch(SwitchMode.Boards);
       pageFocus = null;
+      showOpenBoard(boards.open!, boards.item);
     });
   });
+
+  function showOpenBoard(board: string, item: string | null) {
+    if (!chatLayout || (boardTab?.board === board && (soloFrame === null || item === null || item === soloFrame))) {
+      return;
+    }
+    wholeBoard(board);
+    item && openBoard(board, item);
+  }
 
   $effect(() => {
     const target = linkNav.tick === 0 ? null : linkNav.data;
@@ -7578,7 +7650,7 @@ import { canvasSurface } from './canvas-surface';
     {@const boardId = boards.open}
     <div class="board-item-column" data-testid="board-item-column">
       {@render above()}
-      <PhoneBoardItem item={chatItem} onwrite={(content) => writeContent(boardId, chatItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateItems(boardId, [chatItem.id])} onremove={() => removeItems(boardId, [chatItem.id])} onclose={() => (boards.selected = [])} />
+      <PhoneBoardItem item={chatItem} onwrite={(content) => writeContent(boardId, chatItem.id, content)} onask={askBoardItem} onduplicate={() => duplicateOnBoard(boardId, chatItem.id)} onremove={() => removeItems(boardId, [chatItem.id])} onclose={() => (boards.selected = [])} />
     </div>
   {/if}
 {/snippet}
@@ -7737,7 +7809,7 @@ import { canvasSurface } from './canvas-surface';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if boardUp}{#key `${boards.open}|${boards.tick}`}<BoardCanvas {phone} pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{/if}
+    {#if boardUp && !boardGone}{#key `${boards.open}|${boards.tick}`}<BoardCanvas {phone} only={soloFrame} onalone={chatLayout ? (id) => openFrame(boards.open!, id) : null} pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} generation={previewGeneration} />{/key}{:else if active === SwitchMode.Boards}{#if boards.loaded && boards.list.length === 0}<BoardsEmpty />{/if}{/if}
     {#if (canvasUp || canvasStowed) && url && !phoneFlowsOn}<div class="canvas-hold" class:stowed={canvasStowed} inert={canvasStowed}>{#key project}<AreaBoundary><PagesCanvas {speak} stowed={canvasStowed} onwantedit={() => chooseTool(Mode.Design)} bind:this={flowsCanvas} generation={previewGeneration} flash={canvasFlash} warm={warmRoute} focus={canvasStowed ? heldFocus : pageFocus} lead={opensOf(shell) === Opens.Phone ? Size.Phone : Size.Desktop} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} company={several ? Company.Others : Company.Alone} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => (setSingle(null), toHost(DROP_MESSAGES[done.kind](pick, done)))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} cacheStale={flowsCacheStale} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} {activePin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} onwander={(path) => visited(routeOf(path, url))} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} /></AreaBoundary>{/key}</div>{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
@@ -8022,7 +8094,7 @@ import { canvasSurface } from './canvas-surface';
   <ChatColumn update={deskNow.state?.updateReady && !(wide && home.place === HomePlace.Project) ? updatePill : undefined} branch={branchChip} apps={workspaceView?.projects.length ? appChoice : undefined} sheet={controlsPanel} home={homeChat} scroll={landed?.first?.scroll ?? null} controls={elementColumn} comments={commentsList} oncloseface={closeComments} logo={headerLogo} project={atHome ? (product.flow ? PRODUCT_TITLE : HOME_TITLE) : projectName} folders={workFolders} def={chatLead ?? LEAD} store={wins.store(QUICK_ASK_SLUG) ?? firstStore} offer={chatOfferHere} {opening} greeting={welcome.phase === WelcomePhase.New} context={chatContext} focusTick={chatFocus} onclearcontext={clearProposalContext} tohost={chatToHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 {/snippet}
 
-{#snippet boardLead()}<BoardTools room={boardRoom} />{/snippet}
+{#snippet boardLead()}<BoardTools room={boardRoom} adds={soloFrame === null} />{/snippet}
 
 {#snippet homeHead()}
   {#if atHome && !product.flow}<HomeList view={home.view} talk={greeter} talked={home.talked} />{/if}
@@ -8053,10 +8125,13 @@ import { canvasSurface } from './canvas-surface';
       {@const TabView = TABS[sideTab].view!}
       <div class="tab-view" data-testid="tab-view"><AreaBoundary><TabView /></AreaBoundary></div>
     {/if}
-    {#if sideTab === SideTab.Boards && boards.open === null}
+    {#if boardGone}
+      <div class="tab-view" data-testid="tab-view"><EmptyState testid="board-gone" line={GONE[boardGone].line} action={GONE[boardGone].action} onaction={GONE[boardGone].run} /></div>
+    {:else if sideTab === SideTab.Boards && boards.open === null && !workBack}
       <div class="tab-view" data-testid="tab-view"><BoardsGrid boards={boards.list} onopen={boardInTab} onnew={async () => { const id = await newBoard(); id && boardInTab(id); }} /></div>
-    {/if}
-    {#if sideTab === SideTab.Boards && boards.open !== null}
+    {:else if soloFrame && boards.open !== null}
+      <button type="button" class="boards-back" title="back to the whole board" data-testid="frame-back" onclick={() => wholeBoard(boards.open!)}><ArrowLeft size={16} /><span>{boardOf(boards.open)?.title ?? 'board'}</span></button>
+    {:else if sideTab === SideTab.Boards && boards.open !== null}
       <button type="button" class="boards-back" data-testid="boards-back" onclick={boardsBack}><ArrowLeft size={16} />boards</button>
     {/if}
     {#if sideTab === SideTab.Changes}
@@ -8477,6 +8552,13 @@ import { canvasSurface } from './canvas-surface';
     font: inherit;
     font-size: 15px;
     cursor: pointer;
+  }
+
+  .boards-back span {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .split-pane {

@@ -218,7 +218,7 @@
     flex: none;
     width: var(--rail-now, 0px);
     overflow: hidden;
-    background: var(--ui-bg, #0e0e0e);
+    background: var(--ui-bg, #080808);
   }
 
   .inner {
@@ -304,7 +304,7 @@
     width: 8px;
     height: 8px;
     box-sizing: content-box;
-    border: 2px solid #0e0e0e;
+    border: 2px solid #080808;
     border-radius: 50%;
   }
 

@@ -20,8 +20,9 @@ const POSITIVE: { kind: StateKind; pattern: RegExp }[] = [
 const ERROR_CALL = /\berror\(\s*(\d{3})\s*,\s*(['"`])((?:(?!\2).)+)\2/g;
 const RETURNED = /\breturn\s*\{[^}]*?\b(?:error|message)\s*:\s*(['"`])((?:(?!\1).)+)\1/g;
 const MAX_LABEL = 70;
+const CODE_BLOCKS = /<(script|style)\b[\s\S]*?<\/\1>/g;
 
-export const firstText = (source: string): string | null => TEXT_NODE.exec(source)?.[1].replace(/\s+/g, ' ') ?? null;
+export const firstText = (source: string): string | null => TEXT_NODE.exec(source.replace(CODE_BLOCKS, ''))?.[1].replace(/\s+/g, ' ') ?? null;
 
 const lineAt =(text: string, index: number): number => text.slice(0, index).split('\n').length;
 

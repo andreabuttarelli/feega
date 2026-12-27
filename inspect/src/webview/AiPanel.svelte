@@ -109,7 +109,7 @@
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
-  import { activityOf, changesAt, stepsAt, stepsLine } from './chat-activity';
+  import { activityOf, changesAt, connectsAt, stepsAt, stepsLine } from './chat-activity';
   import { swipe } from './swipe-state.svelte';
   import { runLine } from './run-card';
   import WorkingDot from './WorkingDot.svelte';
@@ -199,11 +199,7 @@
     host(PER_CHAT.has(message.kind) && store.chat ? ({ ...message, chat: store.chat } as HostMessage) : message);
   }
 
-  const opensAt = (task: number): number => {
-    const reply = store.items.findIndex((item, at) => at > task && item.kind === ItemKind.Agent);
-
-    return reply === -1 ? task : reply;
-  };
+  const connects = $derived(connectsAt(store.items));
 
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
@@ -746,7 +742,7 @@
       return;
     }
     e.preventDefault();
-    void receive(intakesOfDrop({ types: transfer.types, getData: (type) => transfer.getData(type), files: [...transfer.files] }, desktopShell?.pathOf));
+    void receive(intakesOfDrop({ types: transfer.types, getData: (type) => transfer.getData(type), files: [...transfer.files].filter((file) => !desktopShell?.opensFolder?.(file)) }, desktopShell?.pathOf));
   }
 
   const asked = new Set<string>();
@@ -1048,7 +1044,7 @@
     {#each store.items as item, i (i)}
       {#if 'imported' in item || (greeting && item.kind === ItemKind.Error) || (column && ((item.kind === ItemKind.Note && !noteView(item.text).shown) || (item.kind === ItemKind.Agent && isOffer(item.text))))}
       {:else if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
-        {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
+        {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
         <div class="user" role="presentation" onclick={openRefChip}>
@@ -1087,7 +1083,7 @@
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
           <Artifacts {column} refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
         </div>
-        {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
+        {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.Thought}
         {#if rules.thoughts}<details class="thought"><summary>Thinking</summary><div>{item.text}</div></details>{/if}
       {:else if item.kind === ItemKind.Tool}

@@ -57,6 +57,7 @@ export type OrderOf =
 export type Heard =
   | { say: 'start'; dir: string | null }
   | { say: 'open'; dir: string }
+  | { say: 'drop'; dirs: string[] }
   | { say: 'act'; label: string; act: DeskAct; key: string }
   | { say: 'loaded'; label: string }
   | { say: 'link'; url: string }
@@ -331,6 +332,15 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     return OPENED;
   };
 
+  const openDropped = async (dirs: string[]) => {
+    for (const dir of dirs) {
+      const answer = await open(dir);
+      if (!answer.ok) {
+        send({ do: Order.Say, why: answer.reason });
+      }
+    }
+  };
+
   const saveWork = async (project: Project) => {
     if (home && project.loaded && project.dir) {
       await home.flush(project.label);
@@ -447,6 +457,7 @@ export function deskService({ store, platform, send, closed, start, home, log = 
     start: ({ dir }) => begin(dir),
     quit: () => void quit(),
     open: ({ dir }) => open(dir),
+    drop: ({ dirs }) => void openDropped(dirs),
     update: ({ ready }) => {
       update = ready ? UpdateState.Ready : UpdateState.Idle;
       tell();

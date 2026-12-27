@@ -4,7 +4,7 @@
   import Minus from '@lucide/svelte/icons/minus';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
-  import { CHAT_SHELL_SHARE, clampChat, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
+  import { CHAT_SHELL_SHARE, clampChat, plannedWidth, saveChatWidth, savedChatWidth, type ColumnWidth } from './chat-layout';
   import { Piece, Zone, type ShellPlan } from './shell-plan';
   import { FLOAT_MIN, defaultFloat, raisedRect, saveFloat, savedFloat, shownRect, type Float } from './chat-float';
   import { Edge, moveBy, resizeRect, type Rect } from './window-geometry';
@@ -37,7 +37,8 @@
   let shell = $state<HTMLElement | null>(null);
   let dragging = $state(false);
 
-  const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plan.widths[width])));
+  let shellPx = $state(window.innerWidth);
+  const columnPx = $derived(floating ? 0 : (dragged ?? (panel ? panelPx : plannedWidth(plan.widths[width], shellPx))));
 
   function grab(event: PointerEvent) {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -253,7 +254,7 @@
 {/snippet}
 
 {@render zone(Zone.Rail)}
-<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
+<main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} bind:clientWidth={shellPx} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {@render zone(Zone.Column)}
   {#if floating}
     <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
@@ -298,7 +299,7 @@
     grid-column: 2;
     grid-row: 1 / -1;
     width: 14px;
-    margin-left: -9px;
+    margin-left: -3px;
     border-radius: 7px;
     cursor: col-resize;
     touch-action: none;
@@ -317,9 +318,9 @@
     grid-row: 2;
     min-width: 0;
     min-height: 0;
-    margin: 0 12px 12px;
+    margin: 0 var(--sh-gap) var(--sh-gap);
     overflow: hidden;
-    border-radius: 22px;
+    border-radius: var(--sh-r-pane);
     background: var(--cl-stage);
   }
 

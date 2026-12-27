@@ -3,7 +3,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer, request as httpRequest, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect } from 'node:net';
-import { connect as tlsConnect } from 'node:tls';
 import { join } from 'node:path';
 import bridgeFiles from './bridge-files.json';
 import { FeegaServer, SHARE_LANE, feegaHeaders } from './feega-server';
@@ -18,6 +17,7 @@ import type { OriginPorts } from './preview-origin';
 import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
 import { heldPages } from './page-holds';
+import { relaySocket } from './socket-relay';
 
 export const BRIDGE_PATH = '/__feega/';
 
@@ -199,9 +199,6 @@ async function serveBridge(dir: string, name: string, req: IncomingMessage, res:
 const portOf = (target: URL) => Number(target.port) || (target.protocol === 'https:' ? HTTPS_PORT : HTTP_PORT);
 
 const requestOf = (target: URL) => (target.protocol === 'https:' ? httpsRequest : httpRequest);
-
-const dial = (target: URL, onOpen: () => void) =>
-  target.protocol === 'https:' ? tlsConnect({ port: portOf(target), host: target.hostname, servername: target.hostname }, onOpen) : connect(portOf(target), target.hostname, onOpen);
 
 const SEEN_ELSEWHERE = ['location', 'content-location'];
 
@@ -821,19 +818,10 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
       socket.end(`HTTP/1.1 ${HTTP_FORBIDDEN} Forbidden\r\nconnection: close\r\n\r\n`);
       return;
     }
-    const upstream = dial(target, () => {
-      const remote = remoteVisitor(req.headers);
-      const headers = withoutLane(req.headers);
-      const cookie = remote ? undefined : jar.header(typeof headers.cookie === 'string' ? headers.cookie : undefined, new URL(req.url ?? '/', target).pathname);
-      const sent = cookie ? { ...headers, cookie } : headers;
-      const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`, ...Object.entries(sent).map(([k, v]) => `${k}: ${k === 'host' ? target.host : v}`)];
-      upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
-      upstream.write(head);
-      upstream.pipe(socket);
-      socket.pipe(upstream);
-    });
-    upstream.on('error', () => socket.destroy());
-    socket.on('error', () => upstream.destroy());
+    const remote = remoteVisitor(req.headers);
+    const headers = withoutLane(req.headers);
+    const cookie = remote ? undefined : jar.header(typeof headers.cookie === 'string' ? headers.cookie : undefined, new URL(req.url ?? '/', target).pathname);
+    relaySocket(target, cookie ? { ...headers, cookie } : headers, req, socket, head);
   });
 
   await listenOn(server, options.stable && originPorts ? await originPorts.portFor(options.stable) : null);

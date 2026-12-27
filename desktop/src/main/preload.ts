@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { hearFolderDrops } from './folder-drop';
 import { Channel, type Link, type Preferences, type ShellState } from './types';
 import type { SettingKey, SettingValue } from '../../../inspect/src/settings';
 import type { MenuState } from './menu-layer';
@@ -14,6 +15,8 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 const call = (channel: Channel, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
+
+hearFolderDrops(window, { pathOf: (file) => webUtils.getPathForFile(file), open: (paths) => ipcRenderer.send(Channel.FoldersDropped, paths) });
 
 contextBridge.exposeInMainWorld('feega', {
   platform: process.platform,

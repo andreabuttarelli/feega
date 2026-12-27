@@ -13,7 +13,7 @@
   import { Align, Axis, Layer } from './board-arrange';
   import { floatAt, type Rect, type Size } from './board-float';
 
-  type Props = { count: number; box: Rect; canvas: Size; named: boolean; shown: boolean; onalign: (to: Align) => void; ondistribute: (axis: Axis) => void; onstack: (to: Layer) => void; actions?: Snippet };
+  type Props = { count: number; box: Rect; canvas: Size; named: boolean; shown: boolean; onalign: (to: Align) => void; ondistribute: (axis: Axis) => void; onstack?: (to: Layer) => void; actions?: Snippet };
 
   let { count, box, canvas, named, shown, onalign, ondistribute, onstack, actions }: Props = $props();
 
@@ -51,10 +51,12 @@
     {/if}
     <span class="sep" aria-hidden="true"></span>
   {/if}
-  <button type="button" class="tip" aria-label="Bring to front" data-tip="Bring to front (⌘])" data-testid="board-front" onclick={() => onstack(Layer.Front)}><BringToFront size={15} /></button>
-  <button type="button" class="tip" aria-label="Send to back" data-tip="Send to back (⌘[)" data-testid="board-back" onclick={() => onstack(Layer.Back)}><SendToBack size={15} /></button>
+  {#if onstack}
+    <button type="button" class="tip" aria-label="Bring to front" data-tip="Bring to front (⌘])" data-testid="board-front" onclick={() => onstack(Layer.Front)}><BringToFront size={15} /></button>
+    <button type="button" class="tip" aria-label="Send to back" data-tip="Send to back (⌘[)" data-testid="board-back" onclick={() => onstack(Layer.Back)}><SendToBack size={15} /></button>
+  {/if}
   {#if actions}
-    <span class="sep" aria-hidden="true"></span>
+    {#if onstack}<span class="sep" aria-hidden="true"></span>{/if}
     {@render actions()}
   {/if}
 </div>

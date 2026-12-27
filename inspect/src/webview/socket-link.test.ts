@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CloseCode } from '../../../packages/share-protocol/src/close';
-import { RECONNECT_BASE_MS, RECONNECT_MAX_MS, backoffMs, reconnectingLink, type Receipts, type SocketLike } from './socket-link';
+import { CONNECT_LIMIT_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, backoffMs, reconnectingLink, type Receipts, type SocketLike } from './socket-link';
 
 class FakeSocket implements SocketLike {
   static readonly CONNECTING = 0;
@@ -20,6 +20,10 @@ class FakeSocket implements SocketLike {
   open() {
     this.readyState = FakeSocket.OPEN;
     this.fire('open');
+  }
+  closed = false;
+  close() {
+    this.closed = true;
   }
   drop(code?: number) {
     this.readyState = 3;
@@ -47,6 +51,49 @@ function setup(receipts?: Receipts<{ n: number }, { kind: string }>) {
 
   return { sockets, timers, states, heard, link };
 }
+
+describe('a connection attempt that hangs', () => {
+  const hanging = () => {
+    vi.useFakeTimers();
+    const made = setup();
+    onTestFinished(() => void vi.useRealTimers());
+
+    return made;
+  };
+
+  it('is given up, closed and tried again', () => {
+    const { sockets, timers, states, link } = hanging();
+    link.send({ n: 1 });
+
+    vi.advanceTimersByTime(CONNECT_LIMIT_MS);
+    timers[0].run();
+    sockets[1].open();
+
+    expect(states).toEqual(['closed', 'open']);
+    expect(sockets[0].closed).toBe(true);
+    expect(sockets[1].sent).toEqual(['{"n":1}']);
+  });
+
+  it('cannot come back once another one took its place', () => {
+    const { sockets, timers, states, heard } = hanging();
+    vi.advanceTimersByTime(CONNECT_LIMIT_MS);
+
+    sockets[0].open();
+    sockets[0].fire('message', '{"kind":"late"}');
+    sockets[0].drop();
+
+    expect([states, heard, timers.length]).toEqual([['closed'], [], 1]);
+  });
+
+  it('leaves an open connection alone', () => {
+    const { sockets, timers, states } = hanging();
+    sockets[0].open();
+
+    vi.advanceTimersByTime(CONNECT_LIMIT_MS * 3);
+
+    expect([states, timers.length]).toEqual([['open'], 0]);
+  });
+});
 
 describe('the editor socket link', () => {
   it('holds what is sent before the socket opens, then sends it in order', () => {

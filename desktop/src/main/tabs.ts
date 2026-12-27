@@ -22,7 +22,7 @@ import { type Arrival, type Landing, type OpenAnswer } from '../../../inspect/sr
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
 const VIEW_PRELOAD = join(__dirname, 'view-preload.cjs');
-const OPAQUE_BACKGROUND = '#0e0e0e';
+const OPAQUE_BACKGROUND = '#080808';
 const PAINT_TIMEOUT_MS = 250;
 const AFTER_TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
 const HOST_STOPPED = 'Feega stopped. Starting it again';

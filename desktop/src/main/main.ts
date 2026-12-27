@@ -13,7 +13,7 @@ import { changeSettings, discardProposal, wakeView } from './wake-data';
 import { desktopReport, fileNudgeRecords } from './desktop-report';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { SettingKey } from '../../../inspect/src/settings';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, parse, resolve } from 'node:path';
@@ -358,6 +358,16 @@ app.whenReady().then(() => {
 
     return answer;
   };
+
+  const openDropped = async (paths: string[]) => {
+    for (const dir of paths.filter((path) => statSync(path, { throwIfNoEntry: false })?.isDirectory())) {
+      const answer = await openDir(dir);
+      if (!answer.ok && !tabs.idOf(dir)) {
+        dialog.showErrorBox(basename(dir), answer.reason);
+      }
+    }
+  };
+  ipcMain.on(Channel.FoldersDropped, (_event, paths: string[]) => void openDropped(paths));
 
   const wakeDirs = () => tabs.list().map((info) => info.dir);
   const showWakeSettings = wakeSettingsWindow(Date.now);
