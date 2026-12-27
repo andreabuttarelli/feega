@@ -137,13 +137,6 @@ fn st_f(f: Vec<str>, i: u64) -> str { if i < f.len() { f[i].clone() } else { "" 
 fn st_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0) }
 fn st_m(m: StartMsg) -> Msg { Msg.Start(m.clone()) }
 
-fn st_cut(t: str, n: u64) -> str {
-    if t.len() <= n { return t.clone() }
-    let cut = std.num.min(t.floor_char_boundary(n), t.len())
-    let head = t[0..cut].clone()
-    "${head}…"
-}
-
 fn st_ic(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
     app.icons.draw(mut v, key, i, size, st_ink(c))
 }
@@ -152,6 +145,35 @@ fn st_split(t: str, sep: str) -> Vec<str> {
     let out: Vec<str> = []
     for p in std.text.split(t, sep) { out.push(p.clone()) }
     out
+}
+
+const ST_ADV: [u16; 95] = [246, 288, 468, 725, 654, 873, 718, 265, 308, 308, 490, 606, 202, 477, 202, 455, 659, 507, 584, 636, 641, 631, 641, 596, 627, 642, 225, 225, 606, 606, 606, 586, 998, 735, 744, 746, 781, 715, 652, 775, 816, 310, 647, 742, 606, 957, 837, 770, 717, 770, 753, 674, 656, 800, 735, 936, 674, 690, 719, 357, 455, 358, 516, 377, 332, 613, 665, 593, 663, 601, 326, 635, 646, 275, 275, 607, 274, 977, 646, 629, 665, 663, 381, 558, 314, 640, 550, 788, 518, 521, 538, 356, 449, 356, 606]
+
+fn st_w(t: str, size: f32) -> f32 {
+    let w = 0.0
+    for i in 0..t.len() {
+        let c = t.byte(i)
+        if c >= 0x80u8 && (c & 0xC0u8) == 0x80u8 { continue }
+        let base = if c >= 32u8 && c < 127u8 { ST_ADV[(c - 32u8).to_u64()].to_f32() / 1000.0 } else if c >= 0xE3u8 { 1.0 } else { 0.62 }
+        w += base * size
+    }
+    w
+}
+
+fn st_fit(t: str, max: f32) -> str {
+    if st_w(t, 13.0) <= max { return t.clone() }
+    let limit = std.f32.max(0.0, max - 5.4)
+    let best = ""
+    let i = 0u64
+    while i < t.len() {
+        let end = i + 1u64
+        while end < t.len() && (t.byte(end) & 0xC0u8) == 0x80u8 { end += 1u64 }
+        let part = t[0..end].clone()
+        if st_w(part, 13.0) > limit { break }
+        best = part
+        i = end
+    }
+    "${best}…"
 }
 
 fn st_part(t: str, ix: u64, sep: str) -> str {
@@ -172,11 +194,30 @@ fn Start.hear(mut a: Start, rows: Vec<str>) {
         let f = std.text.split(rows[i], "\t")
         if f.len() == 0 { continue }
         let tag = f[0].clone()
-        if tag == "open" { a.open = true; a.view = 0; a.menu = false; a.projects_open = false }
+        if tag == "open" { a.open = true; a.view = 0; a.menu = false; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = ""; a.projects_open = false }
         else if tag == "close" { a.close() }
-        else if tag == "menu" { a.menu = true; a.menu_page = 0; a.projects_open = false }
-        else if tag == "first" { a.open = true; a.view = 2; a.menu = false; a.first_step = 0; a.first_want = 0 }
-        else if tag == "show-profile" { a.open = true; a.view = 2; a.menu = false; a.first_step = 4 }
+        else if tag == "menu" { a.open = true; a.menu = true; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = ""; a.projects_open = false }
+        else if tag == "menu-toggle" {
+            if a.menu {
+                a.menu = false
+                a.menu_page = 0
+                a.menu_edit = 0
+                a.menu_draft = ""
+            } else {
+                a.open = true
+                a.menu = true
+                a.menu_page = 0
+                a.menu_edit = 0
+                a.menu_draft = ""
+                a.projects_open = false
+            }
+        }
+        else if tag == "menu-close" { a.menu = false; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = "" }
+        else if tag == "first" { a.open = true; a.view = 2; a.menu = false; a.first_step = 0; a.first_want = 0; a.line = "" }
+        else if tag == "show-profile" {
+            a.open = true; a.view = 2; a.menu = false; a.first_step = 4; a.line = ""
+            a.profile_step = 0; a.profile_role = ""; a.profile_setting = ""; a.profile_team = ""; a.profile_found = ""
+        }
         else if tag == "app" { a.app_heard = true; a.project = st_f(f, 1); a.project_url = st_f(f, 2) }
         else if tag == "account" {
             let state = st_f(f, 1)
@@ -196,6 +237,7 @@ fn Start.hear(mut a: Start, rows: Vec<str>) {
         else if tag == "profile" {
             a.profile_heard = true; a.profile_ask = st_yes(st_f(f, 1)); a.profile_answered = st_yes(st_f(f, 2)); a.profile_pending = st_yes(st_f(f, 3)); a.profile_can_invite = st_yes(st_f(f, 4))
             a.profile_title = st_f(f, 5); a.profile_body = st_f(f, 6); a.profile_link_label = st_f(f, 7); a.profile_link_href = st_f(f, 8)
+            if (!a.profile_ask || a.profile_answered) && a.open && a.view == 2u64 && a.first_step == 4u64 { a.close() }
         }
         else if tag == "notice" {
             a.update = st_f(f, 1); a.news_version = st_f(f, 2); a.update_how = st_f(f, 3); a.ask_email = st_yes(st_f(f, 4)); a.news_lines = []
@@ -299,15 +341,24 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
         .FirstHow(h) => {
             a.first_how = h
             a.first_done = true
-            a.line = "no agent is connected: the first run was skipped"
-            a.view = 0
+            a.close()
             a.first_step = 0
+            let p = if a.project.len() > 0 { a.project.clone() } else { "project".clone() }
+            out = "{\"kind\":\"first-run-done\",\"project\":\"${p}\"}"
         }
-        .FirstFinding(_) => { a.line = "no agent is connected: the first run was skipped"; a.view = 0; a.first_step = 0 }
+        .FirstFinding(_) => {
+            a.first_done = true
+            a.close()
+            a.first_step = 0
+            let p = if a.project.len() > 0 { a.project.clone() } else { "project".clone() }
+            out = "{\"kind\":\"first-run-done\",\"project\":\"${p}\"}"
+        }
         .FirstSkip => {
-            a.first_done = true; a.view = 0; a.first_step = 0
-            if a.profile_ask && !a.profile_answered { a.view = 2; a.first_step = 4 }
-            else { a.line = "first run skipped" }
+            a.first_done = true
+            a.close()
+            a.first_step = 0
+            let p = if a.project.len() > 0 { a.project.clone() } else { "project".clone() }
+            out = "{\"kind\":\"first-run-done\",\"project\":\"${p}\"}"
         }
         .ProfileStart(i) => { a.first_step = 4; a.profile_step = i }
         .ProfileRole(v) => { a.profile_role = move v; a.profile_step = 1 }
@@ -320,9 +371,9 @@ fn Start.action(mut a: Start, move m: StartMsg) -> str {
         .ProfileBack => { if a.profile_step == 1 { a.profile_step = 0 } else if a.profile_step == 2 { a.profile_step = 1 } else if a.profile_step == 3 { a.profile_step = 2 } }
         .ProfileDone => {
             out = "{\"kind\":\"profile-answer\",\"role\":\"${a.profile_role}\",\"setting\":\"${a.profile_setting}\",\"teamSize\":\"${a.profile_team}\",\"foundVia\":\"${a.profile_found}\"}"
-            a.profile_answered = true; a.view = 0; a.first_step = 0
+            a.profile_answered = true; a.first_step = 0; a.close()
         }
-        .ProfileSkip => { out = "{\"kind\":\"profile-skip\"}"; a.profile_answered = true; a.view = 0; a.first_step = 0 }
+        .ProfileSkip => { out = "{\"kind\":\"profile-skip\"}"; a.profile_answered = true; a.first_step = 0; a.close() }
         .Goal(id) => {
             let have = a.picked.find_index { x => x == id }
             if have is .Some(_) { a.picked.retain { x => x != id } } else { a.picked.push(move id) }
@@ -534,16 +585,24 @@ fn st_menu_icon(mut v: ui.View<Msg>, key: str, id: u64, c: kit.Color) {
 fn st_menu_row(mut v: ui.View<Msg>, key: str, icon: u64, label: str, value: str, chevron: bool, move msg: Msg) {
     kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
         st_menu_icon(mut v, "i", icon, TEXT_2)
-        kit.text(mut v, "n", st_cut(label, if value.len() > 0 { 15 } else { 22 }), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
-        if value.len() > 0 { kit.text(mut v, "v", st_cut(value, 12), kit.Style { size: 13.0, fg: TEXT_3 }) }
+        let shown = if st_w(value, 13.0) > 112.0 { st_fit(value, 112.0) } else { value.clone() }
+        let used_v = if value.len() > 0 { st_w(shown, 13.0) + 10.0 } else { 0.0 }
+        let used_c = if chevron { 26.0 } else { 0.0 }
+        let avail = 230.0 - 26.0 - used_v - used_c
+        kit.text(mut v, "n", st_fit(label, std.f32.max(0.0, avail)), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", shown, kit.Style { size: 13.0, fg: TEXT_3 }) }
         if chevron { st_ic(mut v, "c", .ChevronRight, 16.0, TEXT_3) }
     }
 }
 
 fn st_menu_plain(mut v: ui.View<Msg>, key: str, label: str, value: str, chevron: bool, move msg: Msg) {
     kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
-        kit.text(mut v, "n", st_cut(label, if value.len() > 0 { 16 } else { 25 }), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
-        if value.len() > 0 { kit.text(mut v, "v", st_cut(value, 10), kit.Style { size: 13.0, fg: TEXT_3 }) }
+        let shown = if st_w(value, 13.0) > 112.0 { st_fit(value, 112.0) } else { value.clone() }
+        let used_v = if value.len() > 0 { st_w(shown, 13.0) + 10.0 } else { 0.0 }
+        let used_c = if chevron { 26.0 } else { 0.0 }
+        let avail = 230.0 - used_v - used_c
+        kit.text(mut v, "n", st_fit(label, std.f32.max(0.0, avail)), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", shown, kit.Style { size: 13.0, fg: TEXT_3 }) }
         if chevron { st_ic(mut v, "c", .ChevronRight, 16.0, TEXT_3) }
     }
 }
@@ -581,9 +640,9 @@ fn st_menu_group(s: State, mut v: ui.View<Msg>) {
             if row.group != a.menu_group { continue }
             if row.kind == 2u64 {
                 kit.row(mut v, "tx${i}", kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, align: .Center, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0 }) { mut v =>
-                    kit.text(mut v, "n", st_cut(row.label, 15), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                    kit.text(mut v, "n", st_fit(row.label, 81.0), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
                     let shown = if a.menu_edit == 1 && a.menu_row == i { a.menu_draft } else { row.raw }
-                    kit.field(mut v, "f", "auto", shown, kit.Style { w: .Px(112.0), h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: HOVER_BG, radius: 12.0, pl: 10.0, pr: 10.0 }, { move t => st_m(StartMsg.MenuText(i, move t)) })
+                    kit.field(mut v, "f", "auto", shown, kit.Style { w: .Px(139.0), h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: HOVER_BG, radius: 12.0, pl: 10.0, pr: 10.0 }, { move t => st_m(StartMsg.MenuText(i, move t)) })
                     v.on_key(.Enter, ui.Mods {}, st_m(StartMsg.MenuSubmit))
                 }
             } else {
@@ -657,7 +716,7 @@ fn st_menu_account(s: State, mut v: ui.View<Msg>) {
 
 fn st_menu(s: State, mut v: ui.View<Msg>) {
     let a = s.start
-    kit.col(mut v, "st_menu_layer", kit.Style { w: .Fill, h: .Fill, align: .Start, justify: .Start, pt: 6.0, pl: 4.0 }) { mut v =>
+    kit.col(mut v, "st_menu_layer", kit.Style { w: .Fill, h: .Fill, align: .Start, justify: .Start, pt: 8.0, pl: 4.0 }) { mut v =>
         kit.col(mut v, "st_menu", kit.Style { w: .Px(MENU_W), bg: CARD, radius: R_MENU, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, gap: MENU_PAD }) { mut v =>
             if a.menu_page == 0 {
                 let acct = if a.account_state == 1 { if a.email.len() > 0 { a.email.clone() } else { "signed in" } } else if a.account_state == 2 { "waiting for the browser" } else { "not signed in" }
@@ -665,17 +724,17 @@ fn st_menu(s: State, mut v: ui.View<Msg>) {
                     st_menu_row(mut v, "settings", 0u64, "settings", "", true, st_m(StartMsg.MenuAct(0)))
                     st_menu_row(mut v, "plan", 1u64, "plan", "", false, st_m(StartMsg.MenuAct(1)))
                 }
-                kit.col(mut v, "g2", kit.Style { w: .Fill }) { mut v =>
+                kit.col(mut v, "g2", kit.Style { w: .Fill, pt: 5.0 }) { mut v =>
                     st_menu_row(mut v, "agent", 2u64, "connect your agent", "", false, st_m(StartMsg.MenuAct(2)))
                     st_menu_row(mut v, "signin", 3u64, "app sign-in", acct, false, st_m(StartMsg.MenuAct(3)))
                     st_menu_row(mut v, "plugins", 4u64, "plugins", "", true, st_m(StartMsg.MenuAct(4)))
                 }
-                kit.col(mut v, "g3", kit.Style { w: .Fill }) { mut v =>
+                kit.col(mut v, "g3", kit.Style { w: .Fill, pt: 5.0 }) { mut v =>
                     st_menu_row(mut v, "memory", 5u64, "agent memory", "", false, st_m(StartMsg.MenuAct(5)))
                     st_menu_row(mut v, "apps", 6u64, "connect apps", "", false, st_m(StartMsg.MenuAct(6)))
                     st_menu_row(mut v, "routines", 7u64, "routines", "", false, st_m(StartMsg.MenuAct(7)))
                 }
-                kit.col(mut v, "g4", kit.Style { w: .Fill }) { mut v =>
+                kit.col(mut v, "g4", kit.Style { w: .Fill, pt: 5.0 }) { mut v =>
                     st_menu_row(mut v, "new", 8u64, "what's new", "", false, st_m(StartMsg.MenuAct(8)))
                     st_menu_row(mut v, "help", 9u64, "help", "", false, st_m(StartMsg.MenuAct(9)))
                     st_menu_row(mut v, "keys", 10u64, "shortcuts", "", true, st_m(StartMsg.MenuAct(10)))
@@ -690,6 +749,7 @@ fn st_menu(s: State, mut v: ui.View<Msg>) {
             else if a.menu_page == 7 { st_menu_account(s, mut v) }
         }
     }
+    v.on_click(st_m(StartMsg.MenuClose))
 }
 
 fn st_btn(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, fg: kit.Color, move msg: Msg) {
@@ -780,7 +840,6 @@ fn st_home(s: State, mut v: ui.View<Msg>) {
                 else if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_2 }) }
             }
             st_notice(s, mut v)
-            if a.menu { st_menu(s, mut v) }
         }
     }
 }
@@ -1030,16 +1089,19 @@ pub fn start_menu(s: State, mut v: ui.View<Msg>) {
 }
 
 pub fn start_pane(s: State, mut v: ui.View<Msg>) {
-    if s.start.view == 1u64 {
-        st_new_project(s, mut v)
-    } else if s.start.view == 2u64 {
-        kit.col(mut v, "st_first_bg", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 26.0, clip: true }) { mut v =>
-            v.stack("st_first_stack", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
-                st_dots_off(mut v)
-                if s.start.welcome_phase == "new" { st_onboarding(s, mut v) } else { st_first_run(s, mut v) }
+    v.stack("st_root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+        if s.start.view == 1u64 {
+            st_new_project(s, mut v)
+        } else if s.start.view == 2u64 {
+            kit.col(mut v, "st_first_bg", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 26.0, clip: true }) { mut v =>
+                v.stack("st_first_stack", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+                    st_dots_off(mut v)
+                    if s.start.welcome_phase == "new" { st_onboarding(s, mut v) } else { st_first_run(s, mut v) }
+                }
             }
+        } else {
+            st_home(s, mut v)
         }
-    } else {
-        st_home(s, mut v)
+        if s.start.menu { st_menu(s, mut v) }
     }
 }
