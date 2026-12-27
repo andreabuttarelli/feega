@@ -18,9 +18,9 @@
   import { boards } from './boards-state.svelte';
   import ComponentPicker from './ComponentPicker.svelte';
 
-  type Props = { room: number };
+  type Props = { room: number; adds?: boolean };
 
-  let { room }: Props = $props();
+  let { room, adds = true }: Props = $props();
 
   const MORE = 'more';
   const EDGE_PX = 8;
@@ -195,6 +195,7 @@
 
 <svelte:window onpointerdown={away} onkeydowncapture={keys} />
 
+{#if adds}
 <span class="sep" aria-hidden="true"></span>
 <div class="group" role="toolbar" aria-label="Add to board" data-testid="board-adder" bind:this={group} onkeydown={arrows}>
   {#each split.shown as tool (tool)}
@@ -215,6 +216,7 @@
   {/if}
 </div>
 <span class="sep" aria-hidden="true"></span>
+{/if}
 <button type="button" class="tip" aria-label="Undo" data-tip="Undo (⌘Z)" data-testid="board-undo" onclick={() => api?.undo()}><Undo2 size={15} /></button>
 <button type="button" class="tip" aria-label="Redo" data-tip="Redo (⇧⌘Z)" data-testid="board-redo" onclick={() => api?.redo()}><Redo2 size={15} /></button>
 <button type="button" class="tip" aria-label="Zoom to fit" data-tip="Zoom to fit" data-testid="board-fit" onclick={() => api?.fit()}><Maximize size={15} /></button>

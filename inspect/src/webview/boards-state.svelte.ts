@@ -243,6 +243,19 @@ function take(remote: Board[], frames: FrameSupport | undefined) {
   merged.resend && unsavedNow();
 }
 
+const READ_WAIT_MS = 1500;
+const READ_POLL_MS = 100;
+
+export async function whenRead<T>(find: () => T | null): Promise<T | null> {
+  const end = Date.now() + READ_WAIT_MS;
+  while (find() === null && Date.now() < end) {
+    void refresh();
+    await new Promise((resolve) => setTimeout(resolve, READ_POLL_MS));
+  }
+
+  return find();
+}
+
 export const boardsChanged = () => void refresh();
 
 export const boardOf = (id: string | null): Board | null => boards.list.find((one) => one.id === id) ?? null;

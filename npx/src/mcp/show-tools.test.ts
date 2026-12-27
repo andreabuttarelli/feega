@@ -16,3 +16,9 @@ it('shows the shape of a call, for agents that see the description before the sc
 
   expect(z.object(input).safeParse(example).success).toBe(true);
 });
+
+it('takes one frame of a board to open', () => {
+  const { input } = showTools(async () => ({ ok: true })).feega_show;
+
+  expect(z.object(input).safeParse({ steps: [{ action: 'open', kind: 'board', target: 'posters', frame: 'launch' }] }).success).toBe(true);
+});

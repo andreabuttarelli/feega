@@ -39,6 +39,7 @@ export type ShowStep = {
   action: ShowAction;
   kind?: ShowKind;
   target?: string;
+  frame?: string;
   language?: string;
   route?: string;
   selector?: string;

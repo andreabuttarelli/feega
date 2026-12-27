@@ -47,6 +47,17 @@ With the frame selected, `1x` and `2x` next to it export a PNG. The button shows
 
 Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
 
+## One frame in its own tab
+
+In the layout with the chat on the left, one item of a board can have a tab of its own, named after it: a graphic frame, an image, an app view or a component. It is fitted to the free area and shows every change at once, whoever makes it.
+
+- From the `+` menu of the tabs, choose **boards**, open the list next to a board and choose the frame. The search of the menu finds it by name.
+- On the board, select the frame and choose **Open in a tab** in the small bar near it.
+- In the chat, click the link an agent gives to a frame.
+- An agent opens it with `feega_show`: `{"action":"open","kind":"board","target":"posters","frame":"launch"}`.
+
+Editing works as on the board, except for what needs the other items: moving, stacking and adding. The arrow with the board's name, top left, goes back to the whole board. The arrow on the tab lists the other frames of the board. If the frame is deleted, the tab says so and offers the board. Graphic frames need your app running, as on the board.
+
 ## Components
 
 A component item shows one component of your app on its own, with its variants in a row and each variant's name under it. It is rendered by your dev server, in its own frame, so it uses your styles. Without a dev server the item says "Start the app". A component that cannot render on its own shows its name and what it needs on that item only. When its props cannot be read from the source, the right bar takes them as JSON.
