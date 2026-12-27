@@ -165,7 +165,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
       return;
     }
     const outcome = matchIntent(text, candidatesOf(view));
-    if (outcome.kind === 'do') {
+    if (outcome.kind === 'do' && possible(outcome.step.action, capabilitiesOf(bridge))) {
       run(outcome.step);
       return;
     }
@@ -221,7 +221,7 @@ export function homeTalk(store: ChatState, arrived: (arrival: Arrival) => void) 
     home.place === Place.Project && void FRAMES().then(() => bridge.arrived());
   };
 
-  return { listen, maker, converse, choose, run, offerAgents, ports, can: capabilitiesOf(bridge), install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
+  return { listen, maker, converse, choose, run, offerAgents, ports, can: capabilitiesOf(bridge), engines: !capabilitiesOf(bridge).folders, install: () => ((home.asking = Asking.Install), say('install one in a terminal and I will find it by myself. these work with me:')) };
 }
 
 export type HomeTalk = ReturnType<typeof homeTalk>;
