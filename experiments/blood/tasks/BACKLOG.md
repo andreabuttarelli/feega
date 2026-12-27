@@ -9,8 +9,8 @@ Asked for, beyond MAP.md. Everything 1:1 with the chat-first app.
 | 43 | start | home, projects, first run | done, not yet reachable from the rail |
 | 06 | - | page cut off in Chromium | done |
 | 10-logic 4-7 | logic/ | UI logic with dependencies | running |
-| 42b | tree | layers panel over the stage; panels visible above the live page | next |
-| 50 | page | hover and selection on the user's page, play mode, undo and redo, dock | next |
+| 42b | tree | layers panel over the stage; panels visible above the live page | done |
+| 50 | page | hover and selection on the user's page, play mode, undo and redo, dock | done; play device menu missing |
 | 52 | add | add panel | done; cards do not insert yet |
 | 53 | share | share and publish menus | done; signed-in and live states untried |
 | 58 | rail | logo menu, user pill menu, download | next |
