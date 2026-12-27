@@ -167,6 +167,8 @@
   let playing = $state<string | null>(null);
   let failed = $state<string[]>([]);
   let refreshing = $state<string[]>([]);
+  const overtaken = new Set<string>();
+  const outOfDate = () => [...new Set([...queue.stale(), ...overtaken])];
   let view = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
   let viewport = $state<Viewport>({ w: 0, h: 0 });
 
@@ -194,7 +196,7 @@
 
   function publish() {
     snaps = Object.fromEntries(queue.snaps);
-    refreshing = queue.stale();
+    refreshing = outOfDate();
     failed = [...queue.failed];
     clearTimeout(snapTimer);
     snapTimer = setTimeout(sendSnaps, SAVE_QUIET_MS);
@@ -312,6 +314,7 @@
 
   const scheduleInvalidate = (keys: string[]) => {
     keys.forEach((key) => pendingInvalid.add(key));
+    drawnInPage && keys.forEach((key) => overtaken.add(key));
     if (pendingInvalid.size === 0) {
       return;
     }
@@ -319,8 +322,9 @@
     invalidTimer = setTimeout(() => {
       const next = [...pendingInvalid].filter((key) => (drawnInPage ? readyIframe(key) : shownIframe(key)) === null);
       drawnInPage ? next.forEach((key) => pendingInvalid.delete(key)) : pendingInvalid.clear();
+      next.forEach((key) => overtaken.delete(key));
       queue.invalidate(next);
-      refreshing = queue.stale();
+      refreshing = outOfDate();
     }, INVALIDATE_DEBOUNCE_MS);
   };
 
@@ -378,7 +382,7 @@
       return;
     }
     queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...(roaming ? [] : nearby.filter((f) => wanted(f) && !(drawnInPage && snaps[f.key])))].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, extraByRoute));
-    refreshing = queue.stale();
+    refreshing = outOfDate();
   });
 
   let seen = untrack(() => changed);
