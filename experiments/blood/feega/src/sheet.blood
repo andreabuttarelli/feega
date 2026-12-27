@@ -1,17 +1,420 @@
 namespace app
 
-@derive(Eq) pub enum SheetAreaMsg { Idle }
-
-@derive(Eq, std.Json) pub struct SheetArea {
-    open: bool = false
+@derive(Eq, std.Json) pub struct IssueRow {
+    id: str = "",
+    severity: str = "",
+    from: str = "",
+    label: str = "",
+    text: str = "",
+    src: str = "",
 }
 
+@derive(Eq) pub enum SheetAreaMsg {
+    Idle,
+    IgnoreProblem { id: str, text: str },
+    OpenSource { file: str, line: str, col: str },
+    Duplicate { at: str, instance: u64, viewport: f32, selector: str, route: str },
+    Delete { at: str, instance: u64, viewport: f32, selector: str, route: str },
+}
+
+@derive(Eq, std.Json) pub struct SheetArea {
+    open: bool = false,
+    issues: Vec<IssueRow> = [],
+    ignored: Vec<str> = [],
+    instances: u64 = 0,
+    class_count: u64 = 0,
+}
+
+priv const SHEET_CARD: kit.Color = kit.rgb(0x1C1C1C)
+priv const SHEET_FIELD_BG: kit.Color = kit.rgb(0x141414)
+priv const SHEET_WHAT_BG: kit.Color = kit.rgba(0x141414, 0.45)
+priv const SHEET_SCRIM: kit.Color = kit.rgba(0x000000, 0.45)
+priv const SHEET_LINE: kit.Color = kit.rgba(0xFFFFFF, 0.08)
+priv const SHEET_EDGE: kit.Color = kit.rgba(0xFFFFFF, 0.12)
+priv const SHEET_FIELD_LINE: kit.Color = kit.rgba(0xFFFFFF, 0.11)
+priv const SHEET_HOVER: kit.Color = kit.rgba(0xFFFFFF, 0.08)
+priv const SHEET_CLOSE_BG: kit.Color = kit.rgba(0xFFFFFF, 0.07)
+priv const SHEET_CLOSE_HOVER: kit.Color = kit.rgba(0xFFFFFF, 0.14)
+priv const SHEET_DANGER: kit.Color = kit.rgb(0xE5484D)
+priv const SHEET_FACE: kit.Color = kit.rgb(0x2A5CFF)
+priv const SHEET_CODE_BG: kit.Color = kit.rgba(0x141414, 0.8)
+priv const SHEET_INSET_TOP: f32 = 70.4
+
+priv fn sheet_un(t: str) -> str { if t == "~" { "" } else { t.clone() } }
+
 fn SheetArea.hear(mut a: SheetArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "issuesreset" {
+            a.issues = []
+        } else if f[0] == "info" && f.len() >= 3 {
+            a.instances = sheet_num(sheet_un(f[1])).to_u64()
+            a.class_count = sheet_num(sheet_un(f[2])).to_u64()
+        } else if f[0] == "issue" && f.len() >= 7 {
+            a.issues.push(IssueRow {
+                id: sheet_un(f[1]),
+                severity: sheet_un(f[2]),
+                from: sheet_un(f[3]),
+                label: sheet_un(f[4]),
+                text: sheet_un(f[5]),
+                src: sheet_un(f[6]),
+            })
+        }
+    }
+}
+
+priv fn sheet_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn sheet_jesc(s: str) -> str {
+    s.replace("\t", " ").replace("\n", " ").replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
+priv fn sheet_q(s: str) -> str { "\"${sheet_jesc(s)}\"" }
+
+priv fn structure_json(op: str, at: str, instance: u64, viewport: f32, selector: str, route: str) -> str {
+    "{\"kind\":\"structure\",\"op\":${sheet_q(op)},\"at\":${sheet_q(at)},\"instance\":${instance},\"route\":${sheet_q(route)},\"viewport\":${kit.num(viewport.to_f64())},\"selector\":${sheet_q(selector)}}"
 }
 
 fn SheetArea.update(mut a: SheetArea, move m: SheetAreaMsg) -> str {
-    ""
+    match move m {
+        .Idle => ""
+        .IgnoreProblem { id, text } => {
+            a.ignored.push(id.clone())
+            let eid = sheet_q(id)
+            let etext = sheet_q(text)
+            "{\"kind\":\"ignore-problems\",\"op\":\"add\",\"entries\":[{\"id\":${eid},\"text\":${etext}}]}"
+        }
+        .OpenSource { file, line, col } => {
+            let l = kit.num(kit.parse(line))
+            let c = kit.num(kit.parse(col))
+            "{\"kind\":\"open\",\"at\":{\"file\":${sheet_q(file)},\"line\":${l},\"col\":${c}}}"
+        }
+        .Duplicate { at, instance, viewport, selector, route } => structure_json("duplicate", at, instance, viewport, selector, route),
+        .Delete { at, instance, viewport, selector, route } => structure_json("delete", at, instance, viewport, selector, route),
+    }
+}
+
+priv fn sheet_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn sheet_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, sheet_ink(c))
+}
+
+priv fn cap_first(s: str) -> str {
+    if s.len() == 0 { return "" }
+    let first = s[0..1].clone()
+    let head = std.text.ascii_upper_str(first)
+    let rest = s[1..].clone()
+    "${head}${rest}"
+}
+
+priv fn elem_kind(a: Inspector) -> str {
+    let t = std.text.lower(a.tag.trim())
+    if t == "h1" || t == "h2" || t == "h3" || t == "h4" || t == "h5" || t == "h6" { return "heading" }
+    if t == "button" { return "button" }
+    if t == "a" { return "link" }
+    if t == "ul" || t == "ol" { return "list" }
+    if t == "img" || t == "picture" || t == "video" || t == "canvas" || t == "iframe" { return "image" }
+    if t == "svg" { return "icon" }
+    if t == "input" || t == "select" || t == "textarea" { return "field" }
+    if t == "p" || t == "span" || t == "strong" || t == "em" || t == "label" || t == "li" || t == "blockquote" || t == "small" || t == "code" || t == "pre" || t == "figcaption" { return "text" }
+    "section"
+}
+
+priv fn selector_of(a: Inspector) -> str {
+    let cls = a.classes.trim()
+    if cls.len() == 0 { return a.tag.clone() }
+    "${a.tag}.${cls.replace(" ", ".")}"
+}
+
+priv fn base_file(path: str) -> str {
+    let parts = std.text.split(path, "/")
+    if parts.len() > 0 { parts[parts.len() - 1].clone() } else { path.clone() }
+}
+
+priv fn route_or_home(s: State) -> str {
+    if s.project.route.len() > 0 { s.project.route.clone() } else { "/".clone() }
+}
+
+priv fn agent_prompt(a: Inspector, route: str) -> str {
+    let text = if a.text.len() > 0 { "\ntext: \"${a.text}\"" } else { "" }
+    "Feega selection\nsource: ${a.source}\nselector: ${selector_of(a)}${text}\npage: ${route}\nscope: this element only, unless the message speaks of several"
+}
+
+priv fn split_crumbs(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if text.len() == 0 { return out }
+    for part in std.text.split(text, "›") {
+        let t = part.trim()
+        if t.len() > 0 { out.push(t.clone()) }
+    }
+    out
+}
+
+priv fn pill_file(a: Inspector) -> str {
+    let full = "${base_file(a.file)}:${a.line}"
+    if full.len() > 14 { return "${full[0..12]}..." }
+    full
+}
+
+priv fn short_src(src: str) -> str {
+    if src.len() <= 17 { return src.clone() }
+    "${src[0..14]}..."
+}
+
+priv fn divider_line(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, "dv_${key}", kit.Style { w: .Fill, h: .Px(1.0), bg: SHEET_LINE }) { _v => }
+}
+
+priv fn title_icon(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, bg: kit.Color, hover: kit.Color, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 7.0, align: .Center, justify: .Center, bg, hover_bg: hover }, true, move msg) { mut v =>
+        sheet_icon(mut v, "i", icon, 16.0, c)
+    }
+}
+
+priv fn title_row(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    kit.row(mut v, "title_row", kit.Style { w: .Fill, h: .Px(46.0), pl: 12.0, pr: 12.0, pt: 8.0, pb: 8.0, gap: 6.0, align: .Center }) { mut v =>
+        kit.text(mut v, "title", cap_first(elem_kind(a)), kit.Style { w: .Fill, size: 13.5, weight: .Semibold, fg: TEXT_1 })
+        title_icon(mut v, "dup", .Copy, kit.NONE, SHEET_HOVER, TEXT_2, .SheetArea(SheetAreaMsg.Duplicate { at: a.source.clone(), instance: a.instance, viewport: a.viewport, selector: selector_of(a), route: route_or_home(s) }))
+        title_icon(mut v, "del", .Trash2, kit.NONE, SHEET_HOVER, TEXT_2, .SheetArea(SheetAreaMsg.Delete { at: a.source.clone(), instance: a.instance, viewport: a.viewport, selector: selector_of(a), route: route_or_home(s) }))
+        title_icon(mut v, "close", .X, SHEET_CLOSE_BG, SHEET_CLOSE_HOVER, TEXT_2, .DropPick)
+    }
+}
+
+priv fn text_field(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    if !a.own_text { return }
+    let shown = if a.typing == "content" { a.typed.clone() } else { a.text.clone() }
+    kit.field(mut v, "text", "Text", shown, kit.Style { w: .Fill, h: .Px(32.0), ml: 12.0, mr: 12.0, mb: 10.0, bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, size: 13.0, fg: TEXT_1 }, { move t => .Inspector(InspectorMsg.Type { name: "content".clone(), value: move t }) })
+    v.on_key(.Enter, ui.Mods {}, .Inspector(InspectorMsg.Commit("content".clone())))
+}
+
+priv fn issue_sev_label(sev: str) -> str {
+    if sev == "error" { "Error" } else if sev == "info" { "Note" } else { "Warning" }
+}
+
+priv fn issue_sev_color(sev: str) -> kit.Color {
+    if sev == "error" { SHEET_DANGER } else if sev == "info" { ACCENT_BLUE } else { WARM }
+}
+
+priv fn fix_prompt(s: State, it: IssueRow) -> str {
+    let route = route_or_home(s)
+    let where = if it.src.len() > 0 { "\nWhere: ${it.src}" } else { "" }
+    "Fix a problem on the page ${route}.\nProblem: ${it.label}. ${it.text}${where}\nFind the cause in the code and fix it."
+}
+
+priv fn issue_action(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(24.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: TEXT_1 })
+    }
+}
+
+priv fn issue_card(s: State, mut v: ui.View<Msg>, index: u64, it: IssueRow) {
+    kit.col(mut v, "issue${index}", kit.Style { w: .Fill, bg: PANEL, radius: 6.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
+        kit.row(mut v, "h", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: issue_sev_color(it.severity.clone()) }) { _v => }
+            kit.text(mut v, "sev", issue_sev_label(it.severity.clone()), kit.Style { size: 11.0, weight: .Bold, fg: TEXT_1 })
+            kit.text(mut v, "from", "${it.from} · ${it.label}", kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_3 })
+        }
+        kit.text(mut v, "p", it.text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_1 })
+        kit.row(mut v, "f", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.text(mut v, "src", short_src(it.src), kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+            issue_action(mut v, "ask", "Ask agent to fix", .Talk(.Suggest(fix_prompt(s, it))))
+            issue_action(mut v, "ign", "Ignore", .SheetArea(SheetAreaMsg.IgnoreProblem { id: it.id.clone(), text: it.text.clone() }))
+        }
+    }
+}
+
+priv fn issues_block(s: State, mut v: ui.View<Msg>) {
+    let count = 0u64
+    for i in 0..s.sheet.issues.len() {
+        if !s.sheet.ignored.contains(s.sheet.issues[i].id) { count += 1 }
+    }
+    if count == 0 { return }
+    kit.col(mut v, "issues", kit.Style { w: .Fill, pt: 12.0, pl: 12.0, pr: 12.0, pb: 12.0, gap: 8.0 }) { mut v =>
+        for i in 0..s.sheet.issues.len() {
+            if s.sheet.ignored.contains(s.sheet.issues[i].id) { continue }
+            issue_card(s, mut v, i, s.sheet.issues[i].clone())
+        }
+    }
+}
+
+priv fn breadcrumb(s: State, mut v: ui.View<Msg>) {
+    let all = split_crumbs(s.inspector.crumbs)
+    if all.len() == 0 { return }
+    let shown: Vec<str> = if all.len() > 3 {
+        let tail: Vec<str> = ["…".clone()]
+        tail.push(all[all.len() - 3].clone())
+        tail.push(all[all.len() - 2].clone())
+        tail.push(all[all.len() - 1].clone())
+        tail
+    } else {
+        all
+    }
+    kit.row(mut v, "crumbs", kit.Style { w: .Fill, h: .Px(17.0), gap: 3.0, align: .Center, clip: true }) { mut v =>
+        for i in 0..shown.len() {
+            if i > 0 { kit.text(mut v, "sep${i}", "›", kit.Style { size: 11.0, fg: TEXT_3 }) }
+            let part = shown[i].clone()
+            if i == shown.len() - 1 {
+                kit.text(mut v, "cur", part, kit.Style { size: 11.0, weight: .Semibold, fg: TEXT_1 })
+            } else if part == "…" {
+                kit.text(mut v, "ell", part, kit.Style { size: 11.0, fg: TEXT_1 })
+            } else {
+                kit.tap(mut v, "cr${i}", kit.Style { h: .Px(17.0), radius: 4.0, pl: 4.0, pr: 4.0, align: .Center, hover_bg: SHEET_HOVER }, true, .Nothing) { mut v =>
+                    kit.text(mut v, "t", part, kit.Style { size: 11.0, fg: TEXT_2 })
+                }
+            }
+        }
+    }
+}
+
+priv fn meta_act(mut v: ui.View<Msg>, key: str, icon: app.icons.Icon, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: SHEET_HOVER }, true, move msg) { mut v =>
+        sheet_icon(mut v, "i", icon, 13.0, c)
+    }
+}
+
+priv fn target_icon(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut ctx =>
+        let st = ui.canvas.StrokeStyle { width: 1.2, ink: sheet_ink(c) }
+        let m = size / 2.0
+        ctx.arc(ui.canvas.Pt { x: m, y: m }, m * 0.8, 0.0, 6.2832, st)
+        ctx.arc(ui.canvas.Pt { x: m, y: m }, m * 0.45, 0.0, 6.2832, st)
+        ctx.arc(ui.canvas.Pt { x: m, y: m }, m * 0.14, 0.0, 6.2832, st)
+    }
+}
+
+priv fn meta_row(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    let route = route_or_home(s)
+    kit.row(mut v, "meta", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+        kit.row(mut v, "msrc", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "src", kit.Style { w: .Px(108.0), h: .Px(24.0), radius: 6.0, bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, pl: 7.0, pr: 7.0, gap: 4.0, align: .Center, hover_bg: HOVER_BG }, true, .SheetArea(SheetAreaMsg.OpenSource { file: a.file.clone(), line: a.line.clone(), col: a.col.clone() })) { mut v =>
+                sheet_icon(mut v, "i", .File, 11.0, TEXT_2)
+                kit.text(mut v, "t", pill_file(a), kit.Style { size: 11.0, fg: TEXT_2 })
+            }
+            if a.classes.len() > 0 {
+                let short = if a.classes.len() > 3 { "${a.classes[0..3]}..." } else { a.classes.clone() }
+                kit.col(mut v, "cls", kit.Style { w: .Px(41.0), h: .Px(20.0), bg: SHEET_CODE_BG, radius: 2.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", short, kit.Style { size: 11.0, mono: true, fg: TEXT_3 })
+                }
+            }
+        }
+        kit.row(mut v, "mact", kit.Style { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
+            meta_act(mut v, "ask", .Sparkles, ACCENT_BLUE, .Talk(.Suggest(agent_prompt(a, route))))
+            meta_act(mut v, "cp", .Copy, TEXT_2, .Nothing)
+            meta_act(mut v, "cms", .Database, TEXT_2, .Nothing)
+            meta_act(mut v, "cm", .MessageCircle, TEXT_2, .Nothing)
+        }
+    }
+}
+
+priv fn impact_row(s: State, mut v: ui.View<Msg>) {
+    let label = if s.sheet.instances > 1 { "This file only · ×${s.sheet.instances} on this page" } else { "This element only" }
+    kit.row(mut v, "impact", kit.Style { w: .Fill, h: .Px(20.0), gap: 4.0, align: .Center }) { mut v =>
+        target_icon(mut v, "ic", 12.0, TEXT_2)
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: TEXT_2 })
+    }
+}
+
+priv fn what_block(s: State, mut v: ui.View<Msg>) {
+    kit.col(mut v, "what", kit.Style { w: .Fill, bg: SHEET_WHAT_BG, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+        breadcrumb(s, mut v)
+        meta_row(s, mut v)
+        impact_row(s, mut v)
+    }
+    divider_line(mut v, "what")
+}
+
+priv fn scope_button(mut v: ui.View<Msg>, key: str, label: str, width: f32, active: bool, can: bool, move msg: Msg) {
+    let fg = if active { kit.rgb(0xFFFFFF) } else if can { TEXT_2 } else { TEXT_3 }
+    kit.tap(mut v, key, kit.Style { w: .Px(width), min_w: width, h: .Px(23.0), radius: 5.0, pl: 6.0, pr: 6.0, bg: if active { RAISED_BG } else { kit.NONE }, hover_bg: if active { RAISED_BG } else { HOVER_BG }, align: .Center, justify: .Center }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.5, weight: .Medium, fg })
+    }
+}
+
+priv fn scope_bar(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    let reach = "editing: ${a.viewport.round().to_i64()}px · all sizes"
+    let cls_label = if a.own_classes.len() > 0 { ".${a.own_classes[0].name}" } else { "class" }
+    let n = if s.sheet.class_count > 0 { s.sheet.class_count } else if a.own_classes.len() > 0 { sheet_num(a.own_classes[0].elements).to_u64() } else { 0 }
+    let can_class = a.own_classes.len() > 0 && a.own_classes[0].home.len() > 0
+    let cls_text = if a.own_classes.len() > 0 {
+        if n > 0 { "All ${cls_label} (${n})" } else { "All ${cls_label}" }
+    } else {
+        cls_label
+    }
+    kit.row(mut v, "scope_bar", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "bp", kit.Style { h: .Px(29.0), radius: 7.0, bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, pl: 7.0, pr: 6.0, gap: 4.0, align: .Center, hover_bg: HOVER_BG }, true, .SheetArea(SheetAreaMsg.Idle)) { mut v =>
+            kit.text(mut v, "b", reach, kit.Style { size: 11.5, weight: .Semibold, fg: ACCENT_BLUE })
+            sheet_icon(mut v, "c", .ChevronDown, 12.0, TEXT_1)
+        }
+        kit.row(mut v, "scope", kit.Style { w: .Fill, h: .Px(29.0), bg: PANEL, border: SHEET_FIELD_LINE, border_w: 1.0, radius: 7.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+            scope_button(mut v, "el", "This element", 85.0, a.scope == "element", true, .Inspector(InspectorMsg.ElemScope))
+            if a.own_classes.len() > 0 {
+                scope_button(mut v, "cl", cls_text.clone(), 66.0, a.scope == "class", can_class, .Inspector(InspectorMsg.PickClass { name: a.own_classes[0].name.clone(), home: a.own_classes[0].home.clone() }))
+            } else {
+                scope_button(mut v, "cl", cls_text.clone(), 66.0, a.scope == "class", can_class, .Inspector(InspectorMsg.Idle))
+            }
+        }
+    }
+    divider_line(mut v, "scope")
+}
+
+priv fn sheet_face(mut v: ui.View<Msg>, key: str, size: f32) {
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: SHEET_FACE, align: .Center, justify: .Center, gap: size * 0.17 }) { mut v =>
+        for i in 0..2u64 { kit.col(mut v, "e${i}", kit.Style { w: .Px(size * 0.12), h: .Px(size * 0.2), radius: 1.5, bg: kit.rgb(0xFFFFFF) }) { _v => } }
+    }
+}
+
+priv fn pillbar(s: State, mut v: ui.View<Msg>) {
+    let chip = elem_kind(s.inspector)
+    kit.col(mut v, "pillbar", kit.Style { w: .Fill, gap: 0.0, bg: PANEL }) { mut v =>
+        divider_line(mut v, "pill")
+        kit.col(mut v, "pad", kit.Style { w: .Fill, pt: 10.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
+            kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, bg: PANEL, align: .Center, pl: 6.0, pr: 6.0, gap: 10.0 }) { mut v =>
+                sheet_face(mut v, "f", 24.0)
+                kit.text(mut v, "chip", chip, kit.Style { size: 12.0, line: 20.0, fg: TEXT_2, bg: BG, border: SHEET_FIELD_LINE, border_w: 1.0, radius: 12.0, pt: 4.0, pb: 4.0, pl: 10.0, pr: 10.0 })
+                kit.field(mut v, "i", "ask Feego about this", s.talk.draft.clone(), kit.Style { w: .Fill, h: .Px(30.0), size: 12.0, fg: TEXT_1 }, { move t => .Talk(.Draft(move t)) })
+                v.on_key(.Enter, ui.Mods {}, .Talk(.Send))
+                kit.tap(mut v, "go", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: WARM, hover_bg: WARM_HOVER }, true, .Talk(.Send)) { mut v =>
+                    sheet_icon(mut v, "i", .ArrowUp, 16.0, kit.rgb(0xFFFFFF))
+                }
+            }
+        }
+    }
 }
 
 pub fn sheet_pane(s: State, mut v: ui.View<Msg>) {
+    if s.mode != EDIT || !(s.pick is .Some(_)) || !s.inspector.loaded { return }
+    v.stack("sheet_root", ui.Box { w: .Fixed(320.0), h: .Fill }) { mut v =>
+        kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: SHEET_SCRIM }, true, .DropPick) { _v => }
+        v.col("sheet_place", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, top: SHEET_INSET_TOP, right: 0.0, bottom: 0.0 } }) { mut v =>
+            kit.col(mut v, "sheet", kit.Style { w: .Fill, h: .Fill, bg: SHEET_CARD, radius: 16.0, clip: true }) { mut v =>
+                kit.col(mut v, "edge", kit.Style { w: .Fill, h: .Px(1.0), bg: SHEET_EDGE }) { _v => }
+                kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: 12.0, pr: 12.0, gap: 0.0 }) { mut v =>
+                    title_row(s, mut v)
+                    text_field(s, mut v)
+                    if s.inspector.notice.len() > 0 {
+                        kit.col(mut v, "notice", kit.Style { w: .Fill, bg: kit.rgb(0x3A1F12), radius: 8.0, mb: 8.0, pt: 7.0, pb: 7.0, pl: 9.0, pr: 9.0 }) { mut v =>
+                            kit.text(mut v, "t", s.inspector.notice, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: kit.rgb(0xFFD8C2) })
+                        }
+                    }
+                    divider_line(mut v, "panel")
+                    kit.scroll(mut v, "panel", kit.Style { w: .Fill, h: .Fill, pb: 12.0, gap: 0.0 }) { mut v =>
+                        issues_block(s, mut v)
+                        what_block(s, mut v)
+                        scope_bar(s, mut v)
+                        inspector_props(s, mut v)
+                    }
+                }
+                pillbar(s, mut v)
+            }
+        }
+    }
 }
