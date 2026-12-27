@@ -21,7 +21,7 @@ jobs:
           - { os: ubuntu-24.04, asset: blood-0.0.23-linux-x86_64.tar.gz }
           - { os: windows-2025, asset: blood-0.0.23-windows-x86_64.zip }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
