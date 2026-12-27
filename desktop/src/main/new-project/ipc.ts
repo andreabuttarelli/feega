@@ -12,11 +12,12 @@ export type NewProjectDeps = {
   agents: () => DetectedAgent[];
   bring: (ask: BringAsk, onLine: (line: string) => void, signal: AbortSignal) => Promise<Brought>;
   push: (message: NewProjectPush, from: unknown) => void;
+  freeFolder: (parent: string, text: string) => string;
 };
 
 type Handle = (channel: Channel, handler: (event: unknown, ...args: never[]) => unknown) => void;
 
-export function registerNewProject(handle: Handle, { maker, builder, agents, bring, push }: NewProjectDeps) {
+export function registerNewProject(handle: Handle, { maker, builder, agents, bring, push, freeFolder }: NewProjectDeps) {
   const running = new Map<number, AbortController>();
 
   const within = async <T>(from: unknown, id: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> => {
@@ -31,6 +32,7 @@ export function registerNewProject(handle: Handle, { maker, builder, agents, bri
     }
   };
 
+  handle(Channel.NewProjectFolder, (_event, parent: string, text: string) => freeFolder(parent, text));
   handle(Channel.NewProjectAgents, () => agents());
   handle(Channel.NewProjectMake, (from, id: number, request: LookRequest, round: number, slots: number[]) =>
     within(from, id, (signal) => maker.make(request, round, slots, (event) => push({ id, event }, from), signal))

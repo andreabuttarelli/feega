@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -64,7 +64,7 @@ async function subframeFail(frames: FrameLookup | undefined) {
     opened: () => undefined,
     closed: () => undefined
   });
-  await host.open(mkdtempSync(join(tmpdir(), 'feega-frame-')));
+  await host.open(join(tmpdir(), 'feega-frame-gone'));
   const fail = electron.listeners.get('did-fail-load');
   if (!fail) {
     throw new Error('did-fail-load was not registered');

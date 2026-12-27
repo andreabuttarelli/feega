@@ -42,7 +42,7 @@ Found my-app (Next.js) in ./apps/web
 
 With several projects found, each one is listed, then the dashboard. The dashboard is the same home that opens where there is no project. Feega waits as long as you take. It does not ask without a terminal (CI, pipes, agents), or when you give a `dir`, `--open` or `--yes`.
 
-Run it in a terminal where there is no web project (your home folder, Desktop, an empty folder) and it opens the Feega home in the browser: your recent projects, web apps found in common code folders, a path field, and New project. Pick one and the same `npx feega` switches to editing it. The scan stays on your machine. Feega prints why it found no app (a Python project, nothing) and the address. Without a terminal it prints that reason instead. An invalid `package.json` or an API project stops with its message. A folder of plain pages (an `index.html` and no `package.json`, or a project with no dev script and a page in `public`, `src` or `docs`) is served as a static site, so you can open and edit it without a dev server.
+Run it in a terminal in your home folder, Desktop or another crowded folder without a web project and it opens the Feega home in the browser: your recent projects, web apps found in common code folders, a path field, and New project. Pick one and the same `npx feega` switches to editing it. The scan stays on your machine. Feega prints why it found no app (a Python project, nothing) and the address. Without a terminal it prints that reason instead. An invalid `package.json` or an API project stops with its message. A folder of plain pages (an `index.html` and no `package.json`, or a project with no dev script and a page in `public`, `src` or `docs`) is served as a static site, so you can open and edit it without a dev server.
 
 Options:
 
@@ -82,18 +82,7 @@ FEEGA_NO_UPDATE=1 npx feega@0.5.9
 
 ### No app in the folder
 
-In a terminal, if the folder has no app, Feega asks:
-
-```
-No app found in this folder.
-  1. Open another folder
-  2. Make a new app here
-```
-
-- **1** asks for a folder path and starts Feega there.
-- **2** asks for a framework and a template, the same choices as [New project](/getting-started/new-project/) in the desktop app. Feega writes the app into the current folder, installs its dependencies and opens the editor.
-
-Without a terminal (CI, a pipe), Feega prints the same text and exits.
+The folder opens anyway, also an empty one: you have [boards](/editing/boards/), graphic frames and the chat. Pages and flows appear by themselves when an app in the folder answers. If it does not, press **my app is ready** and Feega says what it found.
 
 ### The `feega` command
 

@@ -101,6 +101,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Pick]: Show.Everyone,
   [ToView.Change]: Show.Everyone,
   [ToView.Phase]: Show.Everyone,
+  [ToView.Presence]: Show.Everyone,
   [ToView.IconResults]: Show.Everyone,
   [ToView.IconPreview]: Show.Everyone,
   [ToView.Wiring]: Show.Everyone,

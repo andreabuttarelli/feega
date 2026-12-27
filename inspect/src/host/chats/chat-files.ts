@@ -102,6 +102,9 @@ export function chatFiles(root: string) {
   const save = (meta: ChatMeta, items: Item[]): Promise<void> =>
     serial(async () => {
       safe(meta.id);
+      if (items.length === 0 && !(meta.id in (await index()))) {
+        return;
+      }
       await writeTranscript(meta.id, items);
       await remember([meta], null);
     });
