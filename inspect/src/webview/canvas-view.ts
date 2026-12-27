@@ -60,11 +60,19 @@ export const panBy = (view: CanvasView, dx: number, dy: number): CanvasView => (
 
 export type Insets = { top: number; right: number; bottom: number; left: number };
 
-const PADDED: Insets = { top: FIT_PADDING, right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING };
+const NARROW_PX = 640;
+const NARROW_SHARE = 0.05;
+const NARROW_EDGE = 14;
+
+const padded = ({ w }: Viewport): Insets => {
+  const side = w < NARROW_PX ? w * NARROW_SHARE + NARROW_EDGE : FIT_PADDING;
+
+  return { top: FIT_PADDING, right: side, bottom: FIT_PADDING, left: side };
+};
 
 const measured = (viewport: Viewport): boolean => viewport.w > 0 && viewport.h > 0;
 
-export function fitView(bounds: Bounds, viewport: Viewport, insets: Insets = PADDED): CanvasView {
+export function fitView(bounds: Bounds, viewport: Viewport, insets: Insets = padded(viewport)): CanvasView {
   if (bounds.width === 0 || bounds.height === 0 || !measured(viewport)) {
     return { scale: 1, x: 0, y: 0 };
   }
@@ -83,7 +91,7 @@ export const isWhole = (view: CanvasView, viewport: Viewport, box: Bounds, inset
 
 export const WORKABLE_ZOOM = 0.25;
 
-export function revealView(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets = PADDED, floor = 0): CanvasView {
+export function revealView(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets = padded(viewport), floor = 0): CanvasView {
   if (!measured(viewport) || (isWhole(view, viewport, box, insets) && view.scale >= floor)) {
     return view;
   }

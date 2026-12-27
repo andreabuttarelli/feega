@@ -62,6 +62,15 @@ describe('fitView', () => {
   });
 });
 
+it('fits the page alone, nearly edge to edge, in a narrow pane', () => {
+  const page = { x: 0, y: 0, width: 1440 * 0.9, height: 900 };
+  const wide = 1440 * fitView(page, { w: 425, h: 776 }).scale;
+
+  expect(wide).toBeGreaterThan(380);
+  expect(wide).toBeLessThan(400);
+});
+
+
 describe('fitView with bars over the canvas', () => {
   const viewport = { w: 1000, h: 600 };
   const insets = { top: 120, right: 40, bottom: 100, left: 40 };

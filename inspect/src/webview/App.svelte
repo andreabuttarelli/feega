@@ -2056,7 +2056,7 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     const frame = window.frameElement as HTMLElement | null;
     const all = panelsUp > 0;
-    const withPanel = panelUp;
+    const withPanel = panelUp && !editing;
     if (paneId === null || !frame || !paneNow.state) {
       return;
     }
@@ -8471,7 +8471,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet overViews()}
-    <div class="over-pill" hidden={!inUse}>{#if noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}{#if !pillMenu}<ViewLine />{/if}</div>
+    <div class="over-pill">{#if inUse && noticeLine && !pillMenu && !playNav.active}<NoticeLine line={noticeLine} />{/if}{#if !pillMenu}<ViewLine />{/if}</div>
 {/snippet}
 
 {#snippet pill()}
