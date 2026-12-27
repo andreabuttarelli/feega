@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum SystemAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct SystemArea {
+    open: bool = false
+}
+
+fn SystemArea.hear(mut a: SystemArea, rows: Vec<str>) {
+}
+
+fn SystemArea.update(mut a: SystemArea, move m: SystemAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn system_pane(s: State, mut v: ui.View<Msg>) {
+}

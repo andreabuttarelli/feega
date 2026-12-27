@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum BoardsAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct BoardsArea {
+    open: bool = false
+}
+
+fn BoardsArea.hear(mut a: BoardsArea, rows: Vec<str>) {
+}
+
+fn BoardsArea.update(mut a: BoardsArea, move m: BoardsAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn boards_pane(s: State, mut v: ui.View<Msg>) {
+}

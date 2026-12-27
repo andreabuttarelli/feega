@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum ChangesAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct ChangesArea {
+    open: bool = false
+}
+
+fn ChangesArea.hear(mut a: ChangesArea, rows: Vec<str>) {
+}
+
+fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn changes_pane(s: State, mut v: ui.View<Msg>) {
+}

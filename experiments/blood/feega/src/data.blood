@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum DataAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct DataArea {
+    open: bool = false
+}
+
+fn DataArea.hear(mut a: DataArea, rows: Vec<str>) {
+}
+
+fn DataArea.update(mut a: DataArea, move m: DataAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn data_pane(s: State, mut v: ui.View<Msg>) {
+}

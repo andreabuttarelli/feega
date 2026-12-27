@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum CommentsAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct CommentsArea {
+    open: bool = false
+}
+
+fn CommentsArea.hear(mut a: CommentsArea, rows: Vec<str>) {
+}
+
+fn CommentsArea.update(mut a: CommentsArea, move m: CommentsAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn comments_pane(s: State, mut v: ui.View<Msg>) {
+}

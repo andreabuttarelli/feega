@@ -36,6 +36,7 @@ const LAYERS: u64 = 3
     Zoom { by: f32, x: f32, y: f32 }, Pan { dx: f32, dy: f32 }, Grab { x: f32, y: f32 }, Drag { x: f32, y: f32 }, Drop
     Inspector(InspectorMsg), Talk(TalkMsg), Tree(TreeMsg), Start(StartMsg),
     PageArea(PageAreaMsg), SheetArea(SheetAreaMsg), AddArea(AddAreaMsg), ShareArea(ShareAreaMsg), ViewsArea(ViewsAreaMsg), FlowsArea(FlowsAreaMsg), DocArea(DocAreaMsg), RailArea(RailAreaMsg), GitArea(GitAreaMsg), HistoryArea(HistoryAreaMsg), ChecksArea(ChecksAreaMsg),
+    PlusArea(PlusAreaMsg), BoardsArea(BoardsAreaMsg), CommentsArea(CommentsAreaMsg), ChangesArea(ChangesAreaMsg), SystemArea(SystemAreaMsg), DataArea(DataAreaMsg), ImportsArea(ImportsAreaMsg)
     Probe { slot: u64, x: f32, y: f32 }, Fit, Set { prop: str, value: str }, Remove, Grow
 }
 
@@ -75,6 +76,13 @@ const LAYERS: u64 = 3
     rail: RailArea = RailArea {}
     git: GitArea = GitArea {}
     history: HistoryArea = HistoryArea {}
+    plus: PlusArea = PlusArea {}
+    boards: BoardsArea = BoardsArea {}
+    comments: CommentsArea = CommentsArea {}
+    changes: ChangesArea = ChangesArea {}
+    system: SystemArea = SystemArea {}
+    data: DataArea = DataArea {}
+    imports: ImportsArea = ImportsArea {}
     checks: ChecksArea = ChecksArea {}
 }
 
@@ -111,6 +119,13 @@ fn State.hear(mut s: State, text: str) {
     if head[0] == "rail" { s.rail.hear(rows) }
     if head[0] == "git" { s.git.hear(rows) }
     if head[0] == "history" { s.history.hear(rows) }
+    if head[0] == "plus" { s.plus.hear(rows) }
+    if head[0] == "boards" { s.boards.hear(rows) }
+    if head[0] == "comments" { s.comments.hear(rows) }
+    if head[0] == "changes" { s.changes.hear(rows) }
+    if head[0] == "system" { s.system.hear(rows) }
+    if head[0] == "data" { s.data.hear(rows) }
+    if head[0] == "imports" { s.imports.hear(rows) }
     if head[0] == "checks" { s.checks.hear(rows) }
     if head[0] == "pan" && head.len() >= 3 { s.pan_x += number(head[1]); s.pan_y += number(head[2]) }
     if head[0] == "fit" { s.pan_x = 17.0 + 360.0 - s.width(); s.pan_y = 135.0; s.zoom = 0.39 }
@@ -154,6 +169,13 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
         .RailArea(m) => { s.send(s.rail.update(move m)) }
         .GitArea(m) => { s.send(s.git.update(move m)) }
         .HistoryArea(m) => { s.send(s.history.update(move m)) }
+        .PlusArea(m) => { s.send(s.plus.update(move m)) }
+        .BoardsArea(m) => { s.send(s.boards.update(move m)) }
+        .CommentsArea(m) => { s.send(s.comments.update(move m)) }
+        .ChangesArea(m) => { s.send(s.changes.update(move m)) }
+        .SystemArea(m) => { s.send(s.system.update(move m)) }
+        .DataArea(m) => { s.send(s.data.update(move m)) }
+        .ImportsArea(m) => { s.send(s.imports.update(move m)) }
         .ChecksArea(m) => { s.send(s.checks.update(move m)) }
         .Mode(m) => {
             // The chat gets narrower beside the element sheet; the devices stay where they are on screen.

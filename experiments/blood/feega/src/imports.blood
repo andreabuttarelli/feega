@@ -1,0 +1,22 @@
+namespace app
+
+@derive(Eq) pub enum ImportsAreaMsg { Idle, Open, Close }
+
+@derive(Eq, std.Json) pub struct ImportsArea {
+    open: bool = false
+}
+
+fn ImportsArea.hear(mut a: ImportsArea, rows: Vec<str>) {
+}
+
+fn ImportsArea.update(mut a: ImportsArea, move m: ImportsAreaMsg) -> str {
+    match m {
+        .Idle => {}
+        .Open => { a.open = true }
+        .Close => { a.open = false }
+    }
+    ""
+}
+
+pub fn imports_pane(s: State, mut v: ui.View<Msg>) {
+}
