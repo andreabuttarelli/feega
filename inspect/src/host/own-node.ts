@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { plain } from './dev-output';
+import type { Refused } from './dev-server';
 import { NODE_NOT_GOT } from './start-problem';
 
 export const OWN_NODE_ENV = 'FEEGA_OWN_NODE';
@@ -213,7 +214,7 @@ export function siteNode({ env = process.env, home = env[OWN_NODE_ENV], release 
 
       return true;
     },
-    ready: async (say: Say): Promise<{ refused: string } | null> => {
+    ready: async (say: Say): Promise<Refused | null> => {
       clearInterval(watch);
       look();
       if (!home || !release || !standIn || !wanted) {
