@@ -350,7 +350,7 @@ function setVeil(on) {
   document.body.classList.toggle('rail-veil', on)
 }
 
-function forward(json) {
+function forward(json, next) {
   try {
     const message = JSON.parse(json)
     if (message && message.kind === 'rail-copy') {
@@ -361,23 +361,23 @@ function forward(json) {
       return
     }
   } catch {}
-  rawSend?.(json)
+  next(json)
 }
 
-const intercept = (json) => {
+const intercept = (next) => (json) => {
   try {
     const message = JSON.parse(json)
     if (message && message.kind === 'rail-cmd') {
       setVeil(Boolean(message.veil))
-      if (message.send) forward(String(message.send))
+      if (message.send) forward(String(message.send), next)
       return
     }
   } catch {}
-  forward(json)
+  forward(json, next)
 }
 
 Object.defineProperty(globalThis, 'feegaSend', {
   configurable: true,
-  get: () => (rawSend ? intercept : undefined),
+  get: () => (rawSend ? intercept(rawSend) : undefined),
   set: (fn) => { rawSend = fn },
 })

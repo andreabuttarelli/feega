@@ -1,6 +1,6 @@
 namespace app
 
-const RAIL_W: f32 = 260.0
+const RAIL_RAIL_W: f32 = 260.0
 const RAIL_X: f32 = 56.0
 const RAIL_TOP: f32 = 16.0
 const RAIL_BOTTOM: f32 = 20.0
@@ -321,7 +321,7 @@ priv fn rail_shell(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()
         pad: ui.Insets { left: RAIL_PAD, top: RAIL_PAD, right: RAIL_PAD, bottom: RAIL_PAD },
         shadow_blur: 60.0, shadow_dy: 20.0, shadow_alpha: 0.5,
     })
-    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: RAIL_W }, h: .Hug, max_h: RAIL_MAX_H, gap: 5.0, style: st }) { mut v =>
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: RAIL_RAIL_W }, h: .Hug, max_h: RAIL_MAX_H, gap: 5.0, style: st }) { mut v =>
         body(mut v)
     }
 }
