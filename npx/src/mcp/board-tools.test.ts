@@ -33,7 +33,8 @@ describe('board tools', () => {
     const { board } = (await tools.feega_board_create.run({ title: 'B' })) as { board: { id: string } };
     const item = (await tools.feega_board_item_add.run({ board: board.id, kind: 'text', content: 'a' })) as { id: string };
 
-    const changed = (await tools.feega_board_item_update.run({ board: board.id, id: item.id, content: 'b', x: 10 })) as { content: string; x: number };
+    const changed = (await tools.feega_board_item_update.run({ board: board.id, id: item.id, content: 'b', x: 10 })) as { content: string; x: number; link: string };
+    expect(changed.link).toContain(`(feega:element/${board.id}/${item.id})`);
     await tools.feega_board_item_remove.run({ board: board.id, ids: [item.id] });
 
     expect(changed).toMatchObject({ content: 'b', x: 10 });

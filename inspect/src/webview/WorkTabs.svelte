@@ -5,6 +5,7 @@
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Focus from '@lucide/svelte/icons/component';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
@@ -17,7 +18,8 @@
   import { TABS } from './chat-registry.svelte';
   import { holdOpen } from './open-panels';
   import { view } from './view-actions.svelte';
-  import { pageMatches, pageMenu, type MenuPage } from './page-menu';
+  import { boardAt, boardMenu } from './board-tab';
+  import { pageMatches, pageMenu, type MenuPage, type MenuRow } from './page-menu';
   import { Piece } from './shell-plan';
   import { studio } from './studio-state.svelte';
   import { ordered, Pick, type Entry, type TabList, type Tab } from './tab-bar';
@@ -82,9 +84,10 @@
 
     return needle ? list.filter((one) => `${one.label} ${one.hint ?? ''}`.toLowerCase().includes(needle)) : list;
   });
-  const pageRows = $derived(kind === SideTab.Page ? pageMenu(entries(kind) ?? []) : []);
-  const matches = $derived(query.trim() ? pageMatches(pageRows, query) : null);
-  const openPaths = $derived(new Set(tabs.filter((tab) => tab.kind === SideTab.Page).map((tab) => tab.arg)));
+  const GROUPED: Partial<Record<SideTab, (list: Entry[]) => MenuRow[]>> = { [SideTab.Page]: pageMenu, [SideTab.Boards]: boardMenu };
+  const groups = $derived(kind ? (GROUPED[kind]?.(entries(kind) ?? []) ?? null) : null);
+  const matches = $derived(groups && query.trim() ? pageMatches(groups, query) : null);
+  const openKeys = $derived(new Set(tabs.filter((tab) => tab.kind === kind).map((tab) => tab.arg)));
   const RECENT_SHOWN = 5;
   const MENU_EDGE = 12;
   const ACTIVE_TAB = '[aria-selected="true"]';
@@ -202,6 +205,14 @@
   });
 
   const actionsOf = (tab: Tab) => (tab.kind === SideTab.Page ? pageActions.filter((one) => !one.rows || tab.id === active) : []);
+  function iconOf(tab: Tab) {
+    if (tab.kind === SideTab.Boards && boardAt(tab.arg)?.frame) {
+      return LayoutTemplate;
+    }
+
+    return tab.kind === SideTab.Data ? iconOfOwnTab(tab.arg, TABS[tab.kind].icon) : TABS[tab.kind].icon;
+  }
+
   const shownNow = (tab: Tab) => tab.id === active && !focus?.on;
 
   function aux(event: MouseEvent, id: string) {
@@ -221,13 +232,13 @@
 <svelte:window onkeydown={keys} />
 
 {#snippet pageRow(one: MenuPage, group: string | null, child: boolean)}
-  <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openPaths.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
+  <button type="button" class="fm-row" class:child title={`${one.name}\n${one.entry.key}`} data-testid="tab-entry" onclick={() => pick(one.entry)}><span class="fm-name">{one.name}</span>{#if group}<small class="fm-value">{group}</small>{/if}{#if openKeys.has(one.entry.key)}<span class="opened" data-testid="tab-entry-open"><Check size={13} /></span>{/if}</button>
 {/snippet}
 
 <div class="bar" data-testid="tab-bar">
   <div class="wt-strip" role="group" aria-label="Open views" bind:this={strip}>
     {#each ordered(tabs) as tab (tab.id)}
-      {@const Icon = tab.kind === SideTab.Data ? iconOfOwnTab(tab.arg, TABS[tab.kind].icon) : TABS[tab.kind].icon}
+      {@const Icon = iconOf(tab)}
       {@const slug = lists(tab)}
       <div
         class="tab"
@@ -303,7 +314,7 @@
             {#if recent.length > 0}
               <p class="fm-sub">recently closed</p>
               {#each recent.slice(-RECENT_SHOWN).reverse() as old (old.id)}
-                {@const Icon = TABS[old.kind].icon}
+                {@const Icon = iconOf(old)}
                 <button type="button" class="fm-row" data-testid="tab-recent" onclick={() => (onrestore(old.id), close())}><Icon size={15} />{old.title}</button>
               {/each}
             {/if}
@@ -313,7 +324,7 @@
           <!-- svelte-ignore a11y_autofocus -->
           <input class="fm-search" placeholder="Search {TABS[kind].label}" autofocus bind:value={query} data-testid="tab-search" />
           <div class="fm-scroll list">
-            {#if kind !== SideTab.Page}
+            {#if !groups}
               {#each shown as entry (entry.key)}
                 <button type="button" class="fm-row" title={entry.label} data-testid="tab-entry" onclick={() => pick(entry)}><span class="fm-name">{entry.label}</span>{#if entry.hint}<small class="fm-value">{entry.hint}</small>{/if}</button>
               {/each}
@@ -322,13 +333,13 @@
                 {@render pageRow(one, one.group, false)}
               {/each}
             {:else}
-              {#each pageRows as row (row.id)}
+              {#each groups as row (row.id)}
                 {#if 'page' in row}
                   {@render pageRow(row.page, null, false)}
                 {:else}
                   {@const open = expanded.includes(row.id)}
                   <div class="group">
-                    <button type="button" class="fm-row name-of" title={row.own ? `${row.own.name}\n${row.id}` : row.id} aria-expanded={row.own ? undefined : open} data-testid="tab-group" onclick={() => (row.own ? pick(row.own.entry) : toggle(row.id))}><span class="fm-name">{row.group}</span>{#if row.own && openPaths.has(row.own.entry.key)}<Check size={13} />{/if}</button>
+                    <button type="button" class="fm-row name-of" title={row.own ? `${row.own.name}\n${row.id}` : row.id} aria-expanded={row.own ? undefined : open} data-testid="tab-group" onclick={() => (row.own ? pick(row.own.entry) : toggle(row.id))}><span class="fm-name">{row.group}</span>{#if row.own && openKeys.has(row.own.entry.key)}<Check size={13} />{/if}</button>
                     <button type="button" class="fm-row more-of" aria-label="{open ? 'Collapse' : 'Expand'} {row.group}" aria-expanded={open} data-testid="tab-group-toggle" onclick={() => toggle(row.id)}><small>{row.pages.length}</small>{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</button>
                   </div>
                   {#if open}
@@ -339,7 +350,7 @@
                 {/if}
               {/each}
             {/if}
-            {#if (matches ?? (kind === SideTab.Page ? pageRows : shown)).length === 0}<p class="fm-note">Nothing found</p>{/if}
+            {#if (matches ?? groups ?? shown).length === 0}<p class="fm-note">Nothing found</p>{/if}
           </div>
         {/if}
       </div>

@@ -4,7 +4,7 @@ import { teamRoster, type Teammate } from './team-roster';
 
 export type AgentDef = { slug: string; name: string; role: string; provider: string; instructions: string; face?: AvatarFace; color?: string; source?: string; synced?: string; note?: string; state?: AgentState };
 
-export const SHOW_RULE = 'When showing beats describing, call feega_show: open the page, board, view or flow you mean, beside what the user has open, and outline the element. At the end of a job, open what changed, one thing at a time. Call it with now first to see what the user has open. If the user is busy the editor only offers the move: do not repeat the call.';
+export const SHOW_RULE = 'When showing beats describing, call feega_show: open the page, board, view or flow you mean, beside what the user has open, and outline the element. At the end of a job, open what changed, one thing at a time: for one graphic of a board, open that frame (kind board, target the board id, frame the item id). Call it with now first to see what the user has open. If the user is busy the editor only offers the move: do not repeat the call.';
 
 export const POINT_RULE = 'Before you work on a page or element, call feega_point with its route and selector (or file and line) and a few words.';
 
