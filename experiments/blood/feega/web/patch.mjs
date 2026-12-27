@@ -6,4 +6,4 @@ edit('host.js', s => s.replace(/^      paint\(frame\)$/m, '      paint(frame); g
 edit('render.js', s => s.replaceAll('system-ui,sans-serif', '"Feega Layout",system-ui,sans-serif'))
 edit('index.html', s => s.replace('<title>App</title>', '<title>Feega in Blood</title>')
   .replace('</style>', () => "  @font-face { font-family:'Feega Layout'; src:url(font.woff2); font-weight:300 900 }\n  body { background:#080808 } input { color:#f2f2f2 !important; font-family:'Feega Layout',system-ui !important }\n</style>")
-  .replace('<script type="module" src="host.js"></script>', () => `<script type="module">await document.fonts.load('14px "Feega Layout"'); await import('./host.js')</script>`))
+  .replace('<script type="module" src="host.js"></script>', () => `<script type="module">await document.fonts.load('14px "Feega Layout"'); await import('./host.js'); await import('./engine.js')</script>`))
