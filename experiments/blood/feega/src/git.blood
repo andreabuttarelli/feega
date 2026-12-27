@@ -1,17 +1,927 @@
 namespace app
 
-@derive(Eq) pub enum GitAreaMsg { Idle }
+const G_PANEL: kit.Color = kit.rgb(0x0E0E0E)
+const G_TEXT: kit.Color = kit.rgb(0xCCCCCC)
+const G_DIM: kit.Color = kit.rgb(0x878787)
+const G_FAINT: kit.Color = kit.rgb(0x555555)
+const G_ICON: kit.Color = kit.rgb(0x828282)
+const G_INPUT: kit.Color = kit.rgb(0x181818)
+const G_HOVER: kit.Color = kit.rgb(0x252525)
+const G_BLUE: kit.Color = kit.rgb(0x0A84FF)
+const G_GREEN: kit.Color = kit.rgb(0x30D158)
+const G_PR: kit.Color = kit.rgb(0x2A9D4A)
+const G_ORANGE: kit.Color = kit.rgb(0xFF9F0A)
+
+const SW_BG: kit.Color = kit.rgb(0x1C1C1C)
+const SW_TEXT: kit.Color = kit.rgb(0xF1EFE9)
+const SW_MUTED: kit.Color = kit.rgb(0xB9B4AA)
+const SW_FAINT: kit.Color = kit.rgb(0x8B877F)
+const SW_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+const SW_HOVER: kit.Color = kit.rgb(0x262626)
+const SW_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+
+const BM_BG: kit.Color = kit.rgb(0x161616)
+const BM_LINE: kit.Color = kit.rgb(0x2B2B2B)
+
+const RAIL_W: f32 = 52.0
+const SW_X: f32 = 64.0
+const SW_Y: f32 = 50.0
+const SW_W: f32 = 280.0
+const SW_PAD: f32 = 8.0
+const SW_HEAD_H: f32 = 25.0
+const SW_SEARCH_H: f32 = 30.0
+const SW_ROW_H: f32 = 72.0
+const SW_THUMB_W: f32 = 96.0
+const SW_THUMB_H: f32 = 60.0
+const SW_MANAGE_H: f32 = 39.0
+const SW_MAX_ROWS: f32 = 395.0
+const SW_MAX_SHOWN: u64 = 40
+const PANEL_W: f32 = 320.0
+const PANEL_ROW_H: f32 = 28.0
+const PANEL_CHAT_H: f32 = 26.0
+const BM_W: f32 = 360.0
+const BM_X: f32 = 64.0
+const BM_Y: f32 = 48.0
+const BM_BRANCH_H: f32 = 25.0
+const BM_COMMIT_H: f32 = 38.0
+const BM_LIST_MAX: f32 = 150.0
+
+@derive(Eq, std.Json) pub struct GitChat {
+    tree: u64,
+    id: str,
+    title: str,
+    running: bool,
+    ago: str,
+}
+
+@derive(Eq, std.Json) pub struct GitTree {
+    has_path: bool,
+    path: str,
+    branch: str,
+    current: bool,
+    primary: bool,
+    running: bool,
+    pr: u64,
+    pr_url: str,
+    run: str,
+}
+
+@derive(Eq, std.Json) pub struct GitClosed {
+    name: str,
+    reason: str,
+}
+
+@derive(Eq, std.Json) pub struct GitBranch {
+    name: str,
+    current: bool,
+}
+
+@derive(Eq, std.Json) pub struct GitWorktree {
+    path: str,
+    branch: str,
+    current: bool,
+}
+
+@derive(Eq, std.Json) pub struct GitCommit {
+    sha: str,
+    short: str,
+    subject: str,
+    meta: str,
+}
 
 @derive(Eq, std.Json) pub struct GitArea {
-    open: bool = false
+    chip_x: f32 = 0.0,
+    chip_y: f32 = 0.0,
+    chip_w: f32 = 0.0,
+    chip_h: f32 = 0.0,
+    switcher: bool = false,
+    sw_query: str = "",
+    trees_loaded: bool = false,
+    trees_state: str = "off",
+    trees_base: str = "",
+    trees_gh: bool = false,
+    trees_peek: bool = false,
+    trees: Vec<GitTree> = [],
+    chats: Vec<GitChat> = [],
+    closed: Vec<GitClosed> = [],
+    panel: bool = false,
+    panel_composing: bool = false,
+    panel_prompt: str = "",
+    panel_sending: bool = false,
+    panel_expanded: Vec<str> = [],
+    panel_closed_open: bool = false,
+    note_outcome: str = "",
+    note_text: str = "",
+    branches_loaded: bool = false,
+    branches_state: str = "off",
+    has_branch: bool = false,
+    branch_text: str = "",
+    detached: bool = false,
+    dirty: u64 = 0,
+    can_open_worktree: bool = false,
+    branches: Vec<GitBranch> = [],
+    worktrees: Vec<GitWorktree> = [],
+    commits: Vec<GitCommit> = [],
+    branch_open: bool = false,
+    branch_query: str = "",
+    result_outcome: str = "",
+    result_text: str = "",
+    agent: str = "",
+    agent_label: str = "",
+}
+
+@derive(Eq) pub enum GitAreaMsg {
+    Idle,
+    Chip,
+    BranchToggle,
+    Escape,
+    SwitcherClose,
+    SwitcherQuery(str),
+    SwitcherRetry,
+    SwitcherManage,
+    SwitcherPick { path: str, current: bool },
+    PanelClose,
+    PanelNew,
+    PanelPrompt(str),
+    PanelStart,
+    PanelPick { branch: str, path: str, current: bool },
+    PanelOpen(str),
+    PanelFoldClosed,
+    BranchClose,
+    BranchQuery(str),
+    BranchRefresh,
+    BranchSwitch(str),
+    BranchCreate(str),
+    BranchCheckout(str),
+    BranchOpenWorktree(str),
+    BranchCommitFirst,
+    BranchCancel,
+}
+
+@derive(Eq, std.Json) priv struct GitAskKind { kind: str }
+@derive(Eq, std.Json) priv struct GitAskPath { kind: str, path: str }
+@derive(Eq, std.Json) priv struct GitAskName { kind: str, name: str }
+@derive(Eq, std.Json) priv struct GitAskSha { kind: str, sha: str }
+@derive(Eq, std.Json) priv struct GitAskOpen { kind: str, open: bool }
+@derive(Eq, std.Json) priv struct GitAskTask { kind: str, prompt: str, agent: str }
+
+priv fn git_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn git_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, git_ink(c))
+}
+
+priv fn git_count(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x <= 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn git_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn git_in(xs: Vec<str>, id: str) -> bool {
+    for x in xs {
+        if x == id { return true }
+    }
+    false
+}
+
+priv fn git_toggle(mut xs: Vec<str>, id: str) {
+    if git_in(xs.clone(), id) {
+        xs.retain { x => x != id }
+    } else {
+        xs.push(id.clone())
+    }
+}
+
+fn GitArea.reset(mut a: GitArea) {
+    a.switcher = false
+    a.sw_query = ""
+    a.trees_loaded = false
+    a.trees_state = "off"
+    a.trees_base = ""
+    a.trees_gh = false
+    a.trees_peek = false
+    a.trees = []
+    a.chats = []
+    a.closed = []
+    a.panel = false
+    a.panel_composing = false
+    a.panel_prompt = ""
+    a.panel_sending = false
+    a.panel_expanded = []
+    a.panel_closed_open = false
+    a.note_outcome = ""
+    a.note_text = ""
+    a.branches_loaded = false
+    a.branches_state = "off"
+    a.has_branch = false
+    a.branch_text = ""
+    a.detached = false
+    a.dirty = 0
+    a.can_open_worktree = false
+    a.branches = []
+    a.worktrees = []
+    a.commits = []
+    a.branch_open = false
+    a.branch_query = ""
+    a.result_outcome = ""
+    a.result_text = ""
+    a.agent = ""
+    a.agent_label = ""
 }
 
 fn GitArea.hear(mut a: GitArea, rows: Vec<str>) {
+    if rows.len() == 0 { return }
+    if rows[0] == "reset" { a.reset(); return }
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "chip" && f.len() >= 5 {
+            a.chip_x = git_num(f[1])
+            a.chip_y = git_num(f[2])
+            a.chip_w = git_num(f[3])
+            a.chip_h = git_num(f[4])
+        } else if f[0] == "trees" && f.len() >= 5 {
+            a.trees_loaded = true
+            a.trees_state = f[1].clone()
+            a.trees_base = git_at(f, 2)
+            a.trees_gh = f[3] == "1"
+            a.trees_peek = f[4] == "1"
+            a.trees = []
+            a.chats = []
+            a.closed = []
+        } else if f[0] == "tree" && f.len() >= 9 {
+            a.trees.push(GitTree { has_path: f[1].len() > 0, path: f[1].clone(), branch: f[2].clone(), current: f[3] == "1", primary: f[4] == "1", running: f[5] == "1", pr: git_count(f[6]), pr_url: f[7].clone(), run: git_at(f, 8) })
+        } else if f[0] == "chat" && f.len() >= 6 {
+            a.chats.push(GitChat { tree: git_count(f[1]), id: f[2].clone(), title: f[3].clone(), running: f[4] == "1", ago: f[5].clone() })
+        } else if f[0] == "closed" && f.len() >= 3 {
+            a.closed.push(GitClosed { name: f[1].clone(), reason: f[2].clone() })
+        } else if f[0] == "tree-result" && f.len() >= 3 {
+            a.note_outcome = f[1].clone()
+            a.note_text = f[2].clone()
+            a.panel_sending = false
+            if f[1] == "done" {
+                a.panel_composing = false
+                a.panel_prompt = ""
+            }
+        } else if f[0] == "bview" && f.len() >= 6 {
+            a.branches_loaded = true
+            a.branches_state = f[1].clone()
+            a.has_branch = f[2] == "1"
+            a.detached = f[2] != "1"
+            a.branch_text = f[3].clone()
+            a.dirty = git_count(f[4])
+            a.can_open_worktree = f[5] == "1"
+            a.branches = []
+            a.worktrees = []
+            a.commits = []
+        } else if f[0] == "branch" && f.len() >= 4 {
+            a.branches.push(GitBranch { name: f[1].clone(), current: f[2] == "1" })
+        } else if f[0] == "worktree" && f.len() >= 4 {
+            a.worktrees.push(GitWorktree { path: f[1].clone(), branch: f[2].clone(), current: f[3] == "1" })
+        } else if f[0] == "commit" && f.len() >= 5 {
+            a.commits.push(GitCommit { sha: f[1].clone(), short: f[2].clone(), subject: f[3].clone(), meta: git_at(f, 4) })
+        } else if f[0] == "branch-result" && f.len() >= 3 {
+            a.result_outcome = f[1].clone()
+            a.result_text = f[2].clone()
+            if f[1] == "done" {
+                a.branch_open = false
+                a.branch_query = ""
+            }
+        } else if f[0] == "agent" && f.len() >= 2 {
+            a.agent = f[1].clone()
+            a.agent_label = git_at(f, 2)
+        }
+    }
+}
+
+priv fn git_at(f: Vec<str>, at: u64) -> str {
+    if f.len() > at { f[at].clone() } else { "" }
 }
 
 fn GitArea.update(mut a: GitArea, move m: GitAreaMsg) -> str {
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Chip => {
+            if a.switcher {
+                a.switcher = false
+            } else {
+                a.switcher = true
+                a.branch_open = false
+                a.sw_query = ""
+                out = std.json.encode(GitAskKind { kind: "trees" })
+            }
+        }
+        .BranchToggle => {
+            if a.branch_open {
+                a.branch_open = false
+                a.branch_query = ""
+            } else {
+                a.branch_open = true
+                a.switcher = false
+                a.branch_query = ""
+                a.result_outcome = ""
+                a.result_text = ""
+                out = std.json.encode(GitAskKind { kind: "git-branches" })
+            }
+        }
+        .Escape => {
+            if a.branch_open {
+                a.branch_open = false
+                a.branch_query = ""
+            } else if a.switcher {
+                a.switcher = false
+            } else if a.panel {
+                a.panel = false
+                a.panel_composing = false
+            }
+        }
+        .SwitcherClose => { a.switcher = false }
+        .SwitcherQuery(q) => { a.sw_query = move q }
+        .SwitcherRetry => {
+            a.trees_loaded = false
+            out = std.json.encode(GitAskKind { kind: "trees" })
+        }
+        .SwitcherManage => {
+            a.switcher = false
+            a.panel = true
+            a.panel_composing = false
+            out = std.json.encode(GitAskKind { kind: "trees" })
+        }
+        .SwitcherPick { path, current } => {
+            a.switcher = false
+            if path.len() > 0 && !current {
+                out = std.json.encode(GitAskPath { kind: "tree-open", path: move path })
+            }
+        }
+        .PanelClose => {
+            a.panel = false
+            a.panel_composing = false
+        }
+        .PanelNew => { a.panel_composing = !a.panel_composing }
+        .PanelPrompt(t) => { a.panel_prompt = move t }
+        .PanelStart => {
+            let p = a.panel_prompt.trim()
+            if a.agent.len() > 0 && p.len() > 0 && !a.panel_sending {
+                a.panel_sending = true
+                out = std.json.encode(GitAskTask { kind: "tree-task", prompt: p.clone(), agent: a.agent.clone() })
+            }
+        }
+        .PanelPick { branch, path, current } => {
+            git_toggle(mut a.panel_expanded, branch.clone())
+            if path.len() > 0 && !current {
+                out = std.json.encode(GitAskPath { kind: "tree-open", path: move path })
+            }
+        }
+        .PanelOpen(path) => {
+            if path.len() > 0 {
+                out = std.json.encode(GitAskPath { kind: "tree-open", path: move path })
+            }
+        }
+        .PanelFoldClosed => { a.panel_closed_open = !a.panel_closed_open }
+        .BranchClose => {
+            a.branch_open = false
+            a.branch_query = ""
+        }
+        .BranchQuery(q) => { a.branch_query = move q }
+        .BranchRefresh => { out = std.json.encode(GitAskKind { kind: "git-branches" }) }
+        .BranchSwitch(name) => {
+            a.result_outcome = ""
+            a.result_text = ""
+            out = std.json.encode(GitAskName { kind: "git-switch", name: move name })
+        }
+        .BranchCreate(name) => {
+            a.result_outcome = ""
+            a.result_text = ""
+            out = std.json.encode(GitAskName { kind: "git-branch-new", name: move name })
+        }
+        .BranchCheckout(sha) => {
+            a.result_outcome = ""
+            a.result_text = ""
+            out = std.json.encode(GitAskSha { kind: "git-checkout-commit", sha: move sha })
+        }
+        .BranchOpenWorktree(path) => {
+            a.result_outcome = ""
+            a.result_text = ""
+            out = std.json.encode(GitAskPath { kind: "git-open-worktree", path: move path })
+        }
+        .BranchCommitFirst => {
+            a.result_outcome = ""
+            a.result_text = ""
+            a.branch_open = false
+            a.branch_query = ""
+            out = std.json.encode(GitAskOpen { kind: "git-open", open: true })
+        }
+        .BranchCancel => {
+            a.result_outcome = ""
+            a.result_text = ""
+        }
+    }
+    out
+}
+
+priv fn git_rule(mut v: ui.View<Msg>, key: str, c: kit.Color) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: c }) { _v => }
+}
+
+priv fn git_check(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 12.0
+        let st = ui.canvas.StrokeStyle { width: 1.5, ink: git_ink(c) }
+        cv.line(ui.canvas.Pt { x: 2.5 * k, y: 6.2 * k }, ui.canvas.Pt { x: 5.0 * k, y: 8.6 * k }, st)
+        cv.line(ui.canvas.Pt { x: 5.0 * k, y: 8.6 * k }, ui.canvas.Pt { x: 9.5 * k, y: 3.4 * k }, st)
+    }
+}
+
+priv fn git_folder_git(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 12.0
+        let st = ui.canvas.StrokeStyle { width: 1.15, ink: git_ink(c) }
+        cv.line(ui.canvas.Pt { x: 1.4 * k, y: 3.2 * k }, ui.canvas.Pt { x: 4.8 * k, y: 3.2 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.8 * k, y: 3.2 * k }, ui.canvas.Pt { x: 6.0 * k, y: 4.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 6.0 * k, y: 4.5 * k }, ui.canvas.Pt { x: 10.6 * k, y: 4.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.6 * k, y: 4.5 * k }, ui.canvas.Pt { x: 10.6 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.6 * k, y: 10.0 * k }, ui.canvas.Pt { x: 1.4 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 1.4 * k, y: 10.0 * k }, ui.canvas.Pt { x: 1.4 * k, y: 3.2 * k }, st)
+        cv.line(ui.canvas.Pt { x: 5.0 * k, y: 6.5 * k }, ui.canvas.Pt { x: 5.0 * k, y: 8.6 * k }, st)
+        cv.line(ui.canvas.Pt { x: 5.0 * k, y: 6.5 * k }, ui.canvas.Pt { x: 7.6 * k, y: 6.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 7.6 * k, y: 6.5 * k }, ui.canvas.Pt { x: 7.6 * k, y: 8.6 * k }, st)
+    }
+}
+
+priv fn git_commit_icon(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 12.0
+        let st = ui.canvas.StrokeStyle { width: 1.2, ink: git_ink(c) }
+        cv.line(ui.canvas.Pt { x: 1.2 * k, y: 6.0 * k }, ui.canvas.Pt { x: 3.9 * k, y: 6.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 8.1 * k, y: 6.0 * k }, ui.canvas.Pt { x: 10.8 * k, y: 6.0 * k }, st)
+        cv.cubic_bezier(ui.canvas.Pt { x: 6.0 * k, y: 3.9 * k }, ui.canvas.Pt { x: 7.16 * k, y: 3.9 * k }, ui.canvas.Pt { x: 8.1 * k, y: 4.84 * k }, ui.canvas.Pt { x: 8.1 * k, y: 6.0 * k }, st)
+        cv.cubic_bezier(ui.canvas.Pt { x: 8.1 * k, y: 6.0 * k }, ui.canvas.Pt { x: 8.1 * k, y: 7.16 * k }, ui.canvas.Pt { x: 7.16 * k, y: 8.1 * k }, ui.canvas.Pt { x: 6.0 * k, y: 8.1 * k }, st)
+        cv.cubic_bezier(ui.canvas.Pt { x: 6.0 * k, y: 8.1 * k }, ui.canvas.Pt { x: 4.84 * k, y: 8.1 * k }, ui.canvas.Pt { x: 3.9 * k, y: 7.16 * k }, ui.canvas.Pt { x: 3.9 * k, y: 6.0 * k }, st)
+        cv.cubic_bezier(ui.canvas.Pt { x: 3.9 * k, y: 6.0 * k }, ui.canvas.Pt { x: 3.9 * k, y: 4.84 * k }, ui.canvas.Pt { x: 4.84 * k, y: 3.9 * k }, ui.canvas.Pt { x: 6.0 * k, y: 3.9 * k }, st)
+    }
+}
+
+priv fn git_pr_icon(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let k = size / 14.0
+        let st = ui.canvas.StrokeStyle { width: 1.35, ink: git_ink(c) }
+        cv.line(ui.canvas.Pt { x: 4.0 * k, y: 3.5 * k }, ui.canvas.Pt { x: 4.0 * k, y: 8.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.0 * k, y: 5.5 * k }, ui.canvas.Pt { x: 10.0 * k, y: 5.5 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.0 * k, y: 5.5 * k }, ui.canvas.Pt { x: 10.0 * k, y: 9.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.8 * k, y: 3.0 * k }, ui.canvas.Pt { x: 3.4 * k, y: 3.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 3.4 * k, y: 3.8 * k }, ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 4.6 * k, y: 3.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.6 * k, y: 3.8 * k }, ui.canvas.Pt { x: 5.2 * k, y: 3.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 2.8 * k, y: 10.8 * k }, ui.canvas.Pt { x: 3.4 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 3.4 * k, y: 10.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 9.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.0 * k, y: 9.8 * k }, ui.canvas.Pt { x: 4.6 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 4.6 * k, y: 10.0 * k }, ui.canvas.Pt { x: 5.2 * k, y: 10.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 8.8 * k, y: 10.8 * k }, ui.canvas.Pt { x: 9.4 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 9.4 * k, y: 10.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 9.8 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.0 * k, y: 9.8 * k }, ui.canvas.Pt { x: 10.6 * k, y: 10.0 * k }, st)
+        cv.line(ui.canvas.Pt { x: 10.6 * k, y: 10.0 * k }, ui.canvas.Pt { x: 11.2 * k, y: 10.8 * k }, st)
+    }
+}
+
+priv fn git_dot(mut v: ui.View<Msg>, key: str, c: kit.Color) {
+    kit.col(mut v, key, kit.Style { w: .Px(7.0), h: .Px(7.0), radius: 3.5, bg: c }) { _v => }
+}
+
+priv fn git_scrim(mut v: ui.View<Msg>, left: f32, top: f32, bg: kit.Color, move msg: Msg) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("git-scrim-wrap", ui.Box { w: .Fill, h: .Fill, style: over, pad: ui.Insets { left, top, right: 0.0, bottom: 0.0 } }) { mut v =>
+        kit.tap(mut v, "git-scrim", kit.Style { w: .Fill, h: .Fill, bg }, true, msg) { _v => }
+    }
+}
+
+priv fn git_layer(mut v: ui.View<Msg>, key: str, x: f32, y: f32, body: |mut ui.View<Msg>| -> ()) {
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col(key, ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v => body(mut v) }
+}
+
+priv fn git_chip_box(mut v: ui.View<Msg>, h: f32, w: f32, move msg: GitAreaMsg) {
+    let hit = v.style(ui.Style {})
+    v.col("chip-hit", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h }, style: hit }) { _v => }
+    v.on_input({ move e => match e.kind {
+        .Down { button, .. } => if button == .Left { .Send(.GitArea(move msg)) } else if button == .Right { .Send(.GitArea(.BranchToggle)) } else { .Pass }
+        _ => .Pass
+    } })
+}
+
+priv fn git_chip(s: State, mut v: ui.View<Msg>) {
+    let a = s.git
+    if a.chip_w <= 0.0 || !s.project.connected { return }
+    if a.branches_loaded && a.branches_state == "ready" && a.dirty > 0 {
+        git_layer(mut v, "chip-dot-wrap", a.chip_x + a.chip_w - 7.5, a.chip_y + 9.0) { mut v =>
+            kit.col(mut v, "chip-dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: kit.rgb(0xFF5100) }) { _v => }
+        }
+    }
+    let first = std.f32.min(20.0, a.chip_w)
+    git_layer(mut v, "chip-icon-wrap", a.chip_x, a.chip_y) { mut v =>
+        git_chip_box(mut v, a.chip_h, first, .BranchToggle)
+    }
+    if a.chip_w > first {
+        git_layer(mut v, "chip-name-wrap", a.chip_x + first, a.chip_y) { mut v =>
+            git_chip_box(mut v, a.chip_h, a.chip_w - first, .Chip)
+        }
+    }
+}
+
+priv fn git_sw_rows(a: GitArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let q = std.text.lower(a.sw_query.trim())
+    for i in 0..a.trees.len() {
+        if !a.trees[i].has_path { continue }
+        if q.len() > 0 && !std.text.lower(a.trees[i].branch).contains(q.clone()) { continue }
+        if out.len() >= SW_MAX_SHOWN { continue }
+        out.push(i)
+    }
+    out
+}
+
+priv fn git_sw_chat(a: GitArea, tree: u64) -> str {
+    for i in 0..a.chats.len() {
+        if a.chats[i].tree == tree { return a.chats[i].title.clone() }
+    }
     ""
 }
 
+priv fn git_sw_sub(a: GitArea, idx: u64) -> str {
+    let r = a.trees[idx]
+    if r.current { return "You are here" }
+    let chat = git_sw_chat(a, idx)
+    if chat.len() > 0 { return chat }
+    if r.running { return "Agent working" }
+    "No agent"
+}
+
+priv fn git_switcher(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    git_scrim(mut v, 0.0, 0.0, kit.NONE, .GitArea(.SwitcherClose))
+    git_layer(mut v, "sw-wrap", SW_X, SW_Y) { mut v =>
+        kit.col(mut v, "switcher", kit.Style { w: .Px(SW_W), bg: SW_BG, radius: 14.0, pt: SW_PAD, pb: SW_PAD, pl: SW_PAD, pr: SW_PAD, gap: 0.0 }) { mut v =>
+            kit.row(mut v, "sw-head", kit.Style { w: .Fill, h: .Px(SW_HEAD_H), pt: 4.0, pb: 6.0, pl: 8.0, pr: 8.0, align: .Center, gap: 0.0 }) { mut v =>
+                kit.text(mut v, "t", "Worktrees", kit.Style { w: .Fill, size: 11.0, fg: SW_FAINT })
+                kit.text(mut v, "k", "⌥[ ⌥]  ⌥C", kit.Style { size: 11.0, fg: SW_FAINT })
+            }
+            kit.row(mut v, "sw-search", kit.Style { w: .Fill, h: .Px(26.0), mb: 4.0 }) { mut v =>
+                kit.field(mut v, "q", "Search branches", a.sw_query, kit.Style { w: .Fill, h: .Px(26.0), size: 13.0, fg: SW_TEXT, bg: SW_INPUT, border: kit.rgb(0x2C2C2C), border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .GitArea(.SwitcherQuery(move t)) })
+            }
+            if !a.trees_loaded {
+                kit.text(mut v, "wait", "Loading…", kit.Style { w: .Fill, size: 11.0, fg: SW_FAINT, pl: 8.0, pr: 8.0, pt: 4.0, pb: 4.0 })
+            } else if a.trees_state != "ready" && a.trees_state != "off" {
+                kit.row(mut v, "fail", kit.Style { w: .Fill, pl: 8.0, pr: 8.0, pt: 4.0, pb: 4.0, align: .Center, gap: 4.0 }) { mut v =>
+                    kit.text(mut v, "t", "Git did not answer.", kit.Style { size: 11.0, fg: SW_FAINT })
+                    kit.tap(mut v, "retry", kit.Style { h: .Px(16.0), align: .Center }, true, .GitArea(.SwitcherRetry)) { mut v =>
+                        kit.text(mut v, "r", "Retry", kit.Style { size: 11.0, fg: SW_BLUE })
+                    }
+                }
+            } else {
+                let rows = git_sw_rows(a)
+                if rows.len() > 0 {
+                    let rh = std.f32.min(rows.len().to_f32() * SW_ROW_H, SW_MAX_ROWS)
+                    kit.scroll(mut v, "sw-rows", kit.Style { w: .Fill, h: .Px(rh), gap: 0.0 }) { mut v =>
+                        for k in 0..rows.len() {
+                            let i = rows[k]
+                            let r = a.trees[i]
+                            let cur = if r.current { kit.rgba(0x1F5EFF, 0.16) } else { kit.NONE }
+                            kit.tap(mut v, "sw-row${k}", kit.Style { w: .Fill, h: .Px(SW_ROW_H), radius: 4.0, bg: cur, hover_bg: if r.current { cur } else { SW_HOVER }, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0, gap: 10.0, align: .Center }, true, .GitArea(.SwitcherPick { path: if r.has_path { r.path.clone() } else { "" }, current: r.current })) { mut v =>
+                                kit.row(mut v, "thumb", kit.Style { w: .Px(SW_THUMB_W), h: .Px(SW_THUMB_H), radius: 4.0, bg: SW_INPUT, align: .Center, justify: .Center }) { mut v =>
+                                    git_icon(mut v, "i", .GitBranch, 14.0, SW_FAINT)
+                                }
+                                kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 3.0 }) { mut v =>
+                                    kit.row(mut v, "line", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                                        kit.text(mut v, "n", r.branch, kit.Style { size: 11.0, mono: true, fg: if r.current { SW_TEXT } else { SW_MUTED } })
+                                        if r.running { git_dot(mut v, "d", G_GREEN) }
+                                    }
+                                    kit.text(mut v, "s", git_sw_sub(a, i), kit.Style { w: .Fill, size: 11.0, fg: SW_FAINT })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            kit.col(mut v, "sw-gap", kit.Style { w: .Fill, h: .Px(6.0) }) { _v => }
+            git_rule(mut v, "sw-rule", kit.rgb(0x2E2E2E))
+            kit.tap(mut v, "sw-manage", kit.Style { w: .Fill, h: .Px(32.0), align: .Center, justify: .Center, hover_bg: SW_HOVER }, true, .GitArea(.SwitcherManage)) { mut v =>
+                kit.text(mut v, "m", "Manage worktrees", kit.Style { size: 11.0, fg: SW_MUTED })
+            }
+        }
+    }
+}
+
+priv fn git_icon_btn(mut v: ui.View<Msg>, key: str, ic: app.icons.Icon, c: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(26.0), h: .Px(26.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: kit.rgba(0xFFFFFF, 0.07) }, true, move msg) { mut v =>
+        git_icon(mut v, "i", ic, 14.0, c)
+    }
+}
+
+priv fn git_tree_open(a: GitArea, branch: str) -> bool {
+    for x in a.panel_expanded {
+        if x == branch { return true }
+    }
+    false
+}
+
+priv fn git_chats_of(a: GitArea, tree: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.chats.len() {
+        if a.chats[i].tree == tree { out.push(i) }
+    }
+    out
+}
+
+priv fn git_panel_row(a: GitArea, i: u64, mut v: ui.View<Msg>) {
+    let r = a.trees[i]
+    let open = git_tree_open(a, r.branch)
+    let cur = if r.current { kit.rgba(0x0A84FF, 0.16) } else { kit.NONE }
+    let hover = if r.current { cur } else { kit.rgba(0xFFFFFF, 0.06) }
+    kit.col(mut v, "wt${i}", kit.Style { w: .Fill, gap: 1.0 }) { mut v =>
+        kit.row(mut v, "wr", kit.Style { w: .Fill, align: .Center, gap: 2.0 }) { mut v =>
+            kit.tap(mut v, "wb", kit.Style { w: .Fill, h: .Px(PANEL_ROW_H), radius: 4.0, pl: 4.0, pr: 8.0, gap: 6.0, align: .Center, bg: cur, hover_bg: hover, border: if r.current { kit.rgba(0x0A84FF, 0.55) } else { kit.NONE }, border_w: if r.current { 1.0 } else { 0.0 } }, true, .GitArea(.PanelPick { branch: r.branch.clone(), path: r.path.clone(), current: r.current })) { mut v =>
+                kit.col(mut v, "chev", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v =>
+                    git_icon(mut v, "i", if open { .ChevronDown } else { .ChevronRight }, 12.0, G_FAINT)
+                }
+                git_icon(mut v, "b", .GitBranch, 13.0, if r.current { G_TEXT } else { G_DIM })
+                kit.text(mut v, "nm", r.branch, kit.Style { w: .Fill, size: 11.0, mono: true, fg: if r.current { G_TEXT } else { G_DIM } })
+                if r.running { git_dot(mut v, "run", G_GREEN) }
+                if r.run == "review" {
+                    kit.text(mut v, "rv", "review", kit.Style { size: 10.0, fg: G_TEXT, bg: kit.rgba(0x0A84FF, 0.22), radius: 8.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
+                }
+                if r.pr > 0 {
+                    git_pr_icon(mut v, "pr", 13.0, G_PR)
+                }
+            }
+        }
+        if open {
+            let chats = git_chats_of(a, i)
+            if chats.len() == 0 {
+                kit.row(mut v, "none", kit.Style { w: .Fill, h: .Px(PANEL_CHAT_H), pl: 34.0, pr: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", "No chats here", kit.Style { size: 12.0, fg: G_FAINT })
+                }
+            }
+            for k in 0..chats.len() {
+                let c = a.chats[chats[k]]
+                kit.tap(mut v, "wc${k}", kit.Style { w: .Fill, h: .Px(PANEL_CHAT_H), radius: 4.0, pl: 34.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: kit.rgba(0xFFFFFF, 0.06) }, true, .GitArea(.PanelOpen(r.path.clone()))) { mut v =>
+                    kit.text(mut v, "ct", c.title, kit.Style { w: .Fill, size: 12.0, fg: G_DIM })
+                    if c.running {
+                        git_dot(mut v, "rd", G_GREEN)
+                    } else {
+                        kit.text(mut v, "age", c.ago, kit.Style { size: 11.0, fg: G_FAINT })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn git_panel(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    git_scrim(mut v, RAIL_W, 0.0, kit.rgba(0x000000, 0.25), .GitArea(.PanelClose))
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("panel-wrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: RAIL_W, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        kit.row(mut v, "panel", kit.Style { w: .Px(PANEL_W), h: .Fill, bg: G_PANEL }) { mut v =>
+            kit.col(mut v, "pbody", kit.Style { w: .Px(PANEL_W - 1.0), h: .Fill }, { mut v =>
+                kit.row(mut v, "phead", kit.Style { w: .Fill, pt: 10.0, pb: 6.0, pl: 14.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "title", "Worktrees", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: G_TEXT })
+                    git_icon_btn(mut v, "new", .Plus, G_ICON, .GitArea(.PanelNew))
+                    git_icon_btn(mut v, "close", .X, G_ICON, .GitArea(.PanelClose))
+                }
+                if a.panel_composing {
+                    kit.col(mut v, "task", kit.Style { w: .Fill, pl: 14.0, pr: 10.0, pb: 8.0, gap: 6.0 }) { mut v =>
+                        kit.field(mut v, "prompt", "What should the agent do? It gets its own worktree and branch.", a.panel_prompt, kit.Style { w: .Fill, h: .Px(60.0), size: 12.0, fg: G_TEXT, bg: G_INPUT, border: kit.rgb(0x3B3B3B), border_w: 1.0, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .GitArea(.PanelPrompt(move t)) })
+                        kit.row(mut v, "tgo", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                            let ready = a.agent.len() > 0 && a.panel_prompt.trim().len() > 0 && !a.panel_sending
+                            kit.button(mut v, "start", if a.panel_sending { "Starting…" } else { "Start agent" }, kit.Style { h: .Px(26.0), size: 11.0, radius: 4.0, pl: 12.0, pr: 12.0, bg: G_BLUE, fg: WHITE, hover_bg: G_BLUE, opacity: if ready { 1.0 } else { 0.5 } }, .GitArea(.PanelStart))
+                        }
+                    }
+                }
+                if a.note_outcome.len() > 0 && a.note_outcome != "done" {
+                    kit.text(mut v, "note", a.note_text, kit.Style { w: .Fill, size: 11.0, fg: G_DIM, pl: 14.0, pr: 14.0, pb: 6.0 })
+                }
+                kit.scroll(mut v, "plist", kit.Style { w: .Fill, h: .Fill, pt: 4.0, pl: 8.0, pr: 8.0, pb: 12.0, gap: 1.0 }) { mut v =>
+                    if a.trees_loaded && a.trees_state != "ready" && a.trees_state != "off" {
+                        kit.text(mut v, "norepo", "This folder is not a git repository.", kit.Style { w: .Fill, size: 12.0, fg: G_DIM, pl: 6.0, pt: 6.0 })
+                    }
+                    if !a.trees_loaded {
+                        for i in 0..4u64 {
+                            kit.col(mut v, "sk${i}", kit.Style { w: .Px(140.0), h: .Px(12.0), mt: if i == 0 { 10.0 } else { 4.0 }, mb: 6.0, border: kit.rgb(0x2B2B2B), border_w: 1.0, radius: 4.0 }) { _v => }
+                        }
+                    }
+                    for i in 0..a.trees.len() {
+                        git_panel_row(a, i, mut v)
+                    }
+                    kit.col(mut v, "closed-gap", kit.Style { w: .Fill, h: .Px(6.0) }) { _v => }
+                    kit.tap(mut v, "closed", kit.Style { w: .Fill, h: .Px(PANEL_ROW_H), radius: 4.0, pl: 4.0, pr: 8.0, gap: 6.0, align: .Center, hover_bg: kit.rgba(0xFFFFFF, 0.06) }, true, .GitArea(.PanelFoldClosed)) { mut v =>
+                        kit.col(mut v, "chev", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v =>
+                            git_icon(mut v, "i", if a.panel_closed_open { .ChevronDown } else { .ChevronRight }, 12.0, G_FAINT)
+                        }
+                        kit.text(mut v, "t", "Closed ${a.closed.len()}", kit.Style { size: 12.0, fg: G_DIM })
+                    }
+                    if a.panel_closed_open {
+                        for i in 0..a.closed.len() {
+                            kit.row(mut v, "cr${i}", kit.Style { w: .Fill, h: .Px(PANEL_CHAT_H), pl: 34.0, pr: 8.0, gap: 8.0, align: .Center }) { mut v =>
+                                kit.text(mut v, "n", a.closed[i].name, kit.Style { w: .Fill, size: 12.0, fg: G_DIM })
+                                kit.text(mut v, "r", if a.closed[i].reason == "merged" { "merged" } else { "removed" }, kit.Style { size: 11.0, fg: G_FAINT })
+                            }
+                        }
+                    }
+                }
+            })
+            kit.col(mut v, "pedge", kit.Style { w: .Px(1.0), h: .Fill, bg: kit.rgb(0x2B2B2B) }) { _v => }
+        }
+    }
+}
+
+priv fn git_bm_rows(a: GitArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let q = std.text.lower(a.branch_query.trim())
+    for i in 0..a.branches.len() {
+        if q.len() > 0 && !std.text.lower(a.branches[i].name).contains(q.clone()) { continue }
+        out.push(i)
+    }
+    out
+}
+
+priv fn git_bm_creatable(a: GitArea) -> str {
+    let name = a.branch_query.trim()
+    if name.len() == 0 { return "" }
+    for i in 0..a.branches.len() {
+        if a.branches[i].name == name { return "" }
+    }
+    name.clone()
+}
+
+priv fn git_folder_name(path: str) -> str {
+    let last = path.clone()
+    for part in std.text.split(path, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    last
+}
+
+priv fn git_bm_alert(a: GitArea, bad: bool, mut v: ui.View<Msg>) {
+    kit.col(mut v, "alert", kit.Style { w: .Fill, bg: kit.rgba(0xFF9F0A, 0.14), radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 0.0 }) { mut v =>
+        kit.text(mut v, "t", a.result_text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: G_TEXT })
+        if a.result_outcome == "dirty" {
+            kit.row(mut v, "acts", kit.Style { w: .Fill, mt: 8.0, gap: 6.0, align: .Center }) { mut v =>
+                kit.button(mut v, "first", "Commit first", kit.Style { h: .Px(24.0), size: 12.0, radius: 4.0, pl: 10.0, pr: 10.0, bg: G_BLUE, fg: WHITE, hover_bg: G_BLUE }, .GitArea(.BranchCommitFirst))
+                kit.button(mut v, "cancel", "Cancel", kit.Style { h: .Px(24.0), size: 12.0, radius: 4.0, pl: 10.0, pr: 10.0, bg: G_INPUT, fg: G_TEXT, hover_bg: G_HOVER }, .GitArea(.BranchCancel))
+            }
+        }
+    }
+}
+
+priv fn git_bm_h4(label: str, mut v: ui.View<Msg>) {
+    kit.text(mut v, "h4-${label}", label, kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: G_FAINT, mt: 8.0, mb: 2.0 })
+}
+
+priv fn git_bm_mark(a: GitArea, r: GitBranch, mut v: ui.View<Msg>) {
+    kit.col(mut v, "mark", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v =>
+        if r.current && !a.detached { git_check(mut v, "c", 12.0, G_DIM) }
+    }
+}
+
+priv fn git_bm_branch(a: GitArea, idx: u64, mut v: ui.View<Msg>) {
+    let r = a.branches[idx]
+    if r.current {
+        kit.row(mut v, "br${idx}", kit.Style { w: .Fill, h: .Px(BM_BRANCH_H), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, opacity: 0.55 }) { mut v =>
+            git_bm_mark(a, r, mut v)
+            kit.text(mut v, "n", r.name, kit.Style { w: .Fill, size: 12.0, fg: G_TEXT })
+        }
+    } else {
+        kit.tap(mut v, "br${idx}", kit.Style { w: .Fill, h: .Px(BM_BRANCH_H), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: G_INPUT }, true, .GitArea(.BranchSwitch(r.name.clone()))) { mut v =>
+            git_bm_mark(a, r, mut v)
+            kit.text(mut v, "n", r.name, kit.Style { w: .Fill, size: 12.0, fg: G_TEXT })
+        }
+    }
+}
+
+priv fn git_wt_branch(w: GitWorktree) -> str {
+    if w.branch.len() > 0 { w.branch.clone() } else { "detached HEAD" }
+}
+
+priv fn git_bm_wt_body(w: GitWorktree, mut v: ui.View<Msg>) {
+    kit.col(mut v, "mark", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v =>
+        if w.current {
+            git_check(mut v, "c", 12.0, G_DIM)
+        } else {
+            git_folder_git(mut v, "f", 12.0, G_DIM)
+        }
+    }
+    kit.text(mut v, "g", git_folder_name(w.path), kit.Style { w: .Fill, size: 12.0, fg: G_TEXT })
+    kit.text(mut v, "m", git_wt_branch(w), kit.Style { size: 11.0, fg: G_FAINT })
+}
+
+priv fn git_bm_worktree(a: GitArea, idx: u64, mut v: ui.View<Msg>) {
+    let w = a.worktrees[idx]
+    if w.current || !a.can_open_worktree {
+        kit.row(mut v, "wt${idx}", kit.Style { w: .Fill, h: .Px(BM_BRANCH_H), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, opacity: 0.55 }) { mut v => git_bm_wt_body(w, mut v) }
+    } else {
+        kit.tap(mut v, "wt${idx}", kit.Style { w: .Fill, h: .Px(BM_BRANCH_H), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: G_INPUT }, true, .GitArea(.BranchOpenWorktree(w.path.clone()))) { mut v => git_bm_wt_body(w, mut v) }
+    }
+}
+
+priv fn git_bm_commit(a: GitArea, idx: u64, mut v: ui.View<Msg>) {
+    let c = a.commits[idx]
+    kit.tap(mut v, "cm${idx}", kit.Style { w: .Fill, h: .Px(BM_COMMIT_H), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: G_INPUT }, true, .GitArea(.BranchCheckout(c.sha.clone()))) { mut v =>
+        kit.col(mut v, "mark", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v =>
+            git_commit_icon(mut v, "i", 12.0, G_DIM)
+        }
+        kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+            kit.text(mut v, "sub", c.subject, kit.Style { w: .Fill, size: 12.0, fg: G_TEXT })
+            kit.text(mut v, "meta", c.meta, kit.Style { w: .Fill, size: 11.0, fg: G_FAINT })
+        }
+    }
+}
+
+priv fn git_branch_menu(s: State, a: GitArea, mut v: ui.View<Msg>) {
+    git_scrim(mut v, 0.0, 0.0, kit.NONE, .GitArea(.BranchClose))
+    git_layer(mut v, "bm-wrap", BM_X, BM_Y) { mut v =>
+        kit.col(mut v, "bmenu", kit.Style { w: .Px(BM_W), bg: BM_BG, radius: 10.0, border: BM_LINE, border_w: 1.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
+            if !a.branches_loaded {
+                kit.text(mut v, "bm-wait", "Loading…", kit.Style { w: .Fill, size: 12.0, fg: G_DIM })
+            } else if a.branches_state != "ready" {
+                let msg = if a.branches_state == "no-git" { "Git is not installed or not on your PATH." } else if a.branches_state == "not-repo" { "This folder is not a git repository." } else { "Git is off." }
+                kit.text(mut v, "bm-off", msg, kit.Style { w: .Fill, size: 12.0, fg: G_DIM })
+            } else {
+                kit.text(mut v, "state", if a.dirty == 0 { "No uncommitted changes" } else if a.dirty == 1 { "1 uncommitted change" } else { "${a.dirty} uncommitted changes" }, kit.Style { w: .Fill, size: 12.0, fg: if a.dirty > 0 { G_ORANGE } else { G_FAINT } })
+                if a.detached {
+                    kit.col(mut v, "notice", kit.Style { w: .Fill, bg: G_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                        kit.text(mut v, "t", "HEAD is detached at ${a.branch_text}. New commits belong to no branch until you create one.", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: G_DIM })
+                    }
+                }
+                if a.result_outcome == "dirty" || a.result_outcome == "failed" {
+                    git_bm_alert(a, a.result_outcome == "failed", mut v)
+                }
+                git_bm_h4("BRANCHES", mut v)
+                kit.field(mut v, "bm-search", "Search or name a new branch", a.branch_query, kit.Style { w: .Fill, h: .Px(26.0), size: 12.0, fg: G_TEXT, bg: G_INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => .GitArea(.BranchQuery(move t)) })
+                let shown = git_bm_rows(a)
+                let creatable = git_bm_creatable(a)
+                let n = shown.len() + if creatable.len() > 0 { 1u64 } else { 0u64 }
+                if n == 0 {
+                    kit.text(mut v, "bm-none", "No branch matches.", kit.Style { w: .Fill, size: 12.0, fg: G_FAINT, pt: 4.0, pb: 4.0, pl: 6.0, pr: 6.0 })
+                } else {
+                    let bh = std.f32.min(n.to_f32() * BM_BRANCH_H, BM_LIST_MAX)
+                    kit.scroll(mut v, "bm-branches", kit.Style { w: .Fill, h: .Px(bh), gap: 0.0 }) { mut v =>
+                        for k in 0..shown.len() {
+                            git_bm_branch(a, shown[k], mut v)
+                        }
+                        if creatable.len() > 0 {
+                            kit.tap(mut v, "creatable", kit.Style { w: .Fill, h: .Px(BM_BRANCH_H), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: G_INPUT }, true, .GitArea(.BranchCreate(creatable.clone()))) { mut v =>
+                                kit.col(mut v, "mark", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v =>
+                                    git_icon(mut v, "i", .Plus, 12.0, G_DIM)
+                                }
+                                kit.text(mut v, "t", "Create ${creatable} from ${a.branch_text}", kit.Style { w: .Fill, size: 12.0, fg: G_TEXT })
+                            }
+                        }
+                    }
+                }
+                git_bm_h4("WORKTREES", mut v)
+                let wn = a.worktrees.len()
+                let wh = if wn == 0 { BM_BRANCH_H } else { std.f32.min(wn.to_f32() * BM_BRANCH_H, BM_LIST_MAX) }
+                kit.col(mut v, "bm-wts", kit.Style { w: .Fill, h: .Px(wh) }) { mut v =>
+                    if wn == 0 {
+                        kit.text(mut v, "none", "No worktrees.", kit.Style { size: 12.0, fg: G_FAINT, pt: 4.0, pb: 4.0, pl: 6.0, pr: 6.0 })
+                    } else {
+                        kit.scroll(mut v, "bm-wtlist", kit.Style { w: .Fill, h: .Px(wh), gap: 0.0 }) { mut v =>
+                            for k in 0..wn {
+                                git_bm_worktree(a, k, mut v)
+                            }
+                        }
+                    }
+                }
+                git_bm_h4("RECENT COMMITS", mut v)
+                kit.text(mut v, "hint", "Checking out a commit detaches HEAD.", kit.Style { w: .Fill, size: 11.0, fg: G_FAINT })
+                let cn = a.commits.len()
+                let ch = if cn == 0 { BM_BRANCH_H } else { std.f32.min(cn.to_f32() * BM_COMMIT_H, BM_LIST_MAX) }
+                kit.col(mut v, "bm-cms", kit.Style { w: .Fill, h: .Px(ch) }) { mut v =>
+                    if cn == 0 {
+                        kit.text(mut v, "none", "No commits yet.", kit.Style { size: 12.0, fg: G_FAINT, pt: 4.0, pb: 4.0, pl: 6.0, pr: 6.0 })
+                    } else {
+                        kit.scroll(mut v, "bm-cmlist", kit.Style { w: .Fill, h: .Px(ch), gap: 0.0 }) { mut v =>
+                            for k in 0..cn {
+                                git_bm_commit(a, k, mut v)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn git_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.git
+    let over = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack("gitpane", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        git_chip(s, mut v)
+        if a.switcher { git_switcher(s, a, mut v) }
+        if a.panel { git_panel(s, a, mut v) }
+        if a.branch_open { git_branch_menu(s, a, mut v) }
+    }
+    v.on_key(.Escape, ui.Mods {}, .GitArea(.Escape))
 }
