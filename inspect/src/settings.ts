@@ -218,12 +218,12 @@ export const SETTINGS: SettingRow[] = [
   },
   {
     key: SettingKey.Layout, group: SettingGroup.General,
-    label: 'Window layout (experimental)',
-    hint: 'Classic keeps the editor as it is. Chat puts who is working where, one chat with Feego and the live page side by side. Also npx feega --layout=chat.',
-    fallback: LayoutChoice.Classic,
+    label: 'Window layout',
+    hint: 'Chat puts one chat with Feego and the live page side by side. Classic is the editor as it was before. Also npx feega --layout=classic.',
+    fallback: LayoutChoice.Chat,
     choices: [
-      { value: LayoutChoice.Classic, label: 'Classic' },
-      { value: LayoutChoice.Chat, label: 'Chat' }
+      { value: LayoutChoice.Chat, label: 'Chat' },
+      { value: LayoutChoice.Classic, label: 'Classic' }
     ]
   }
 ];
