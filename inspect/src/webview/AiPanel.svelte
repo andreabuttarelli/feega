@@ -746,7 +746,7 @@
       return;
     }
     e.preventDefault();
-    void receive(intakesOfDrop({ types: transfer.types, getData: (type) => transfer.getData(type), files: [...transfer.files] }, desktopShell?.pathOf));
+    void receive(intakesOfDrop({ types: transfer.types, getData: (type) => transfer.getData(type), files: [...transfer.files].filter((file) => !desktopShell?.opensFolder?.(file)) }, desktopShell?.pathOf));
   }
 
   const asked = new Set<string>();

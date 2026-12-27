@@ -70,6 +70,7 @@ export enum Channel {
   Skip = 'skip',
   PickFolder = 'pick-folder',
   OpenDir = 'open-dir',
+  FoldersDropped = 'folders-dropped',
   CloseTab = 'close-tab',
   RetryTab = 'retry-tab',
   Activate = 'activate',

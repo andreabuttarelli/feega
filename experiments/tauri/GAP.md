@@ -59,6 +59,7 @@ One arm64 release build, ad-hoc signed, under a test name and identifier, on a l
 |46|Not checked|Native capture is in pages.swift|
 |47|Not checked|Flow replay stored a new step picture; the path was not traced|
 |48|Not checked|Added later the same day. `drop.swift` and `bridge.js` in a bare WKWebView, fed a stand-in drag: a dropped file and folder had their paths, a drag from a page none. A real drag needs a hand|
+|48b|Not checked|Folders dropped on the window open as projects (T:src/drop.swift, T:host/desk.ts). Tests only, a real drag needs a hand. Windows and Linux: no dropped paths, so no folder drop|
 |49|Not checked|Needs a keyboard|
 |50|Not checked|Needs a click|
 |51|Works|Not needed on WebKit|
