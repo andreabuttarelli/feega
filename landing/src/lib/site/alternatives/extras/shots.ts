@@ -19,15 +19,15 @@ export const EDITOR_PROPERTIES: Shot = {
 
 export const OVERVIEW_SHOT: Shot = {
   src: '/img/editor/overview.webp',
-  alt: 'The Feega editor: the Layers tree on the left, a release monitoring landing page in the middle with its hero button selected, and the Properties bar on the right',
+  alt: 'Feega with the chat on the left, a release monitoring landing page in the middle with its hero button selected, the Layers panel beside it, and the Properties panel over the chat',
   width: 1440,
   height: 900,
-  caption: 'The Feega editor on a running page: Layers, the page itself and Properties.'
+  caption: 'Feega on a running page: chat, Layers, the page itself and Properties.'
 };
 
 export const SELECTED_SHOT: Shot = {
   src: '/img/editor/selected.webp',
-  alt: 'The Feega editor on a photographer portfolio with the page heading selected: size, spacing, typography, fill and radius rows in the Properties bar, and the source file and line under the selection',
+  alt: 'Feega on a photographer portfolio with a heading selected: size, spacing, tag and typography rows in the Properties panel, and the source file and line under the selection',
   width: 1440,
   height: 900,
   caption: 'A selected element with its Properties and the source line under it.'
@@ -35,8 +35,8 @@ export const SELECTED_SHOT: Shot = {
 
 export const CHANGES_SHOT: Shot = {
   src: '/img/editor/changes.webp',
-  alt: 'The Changes tab of the Feega editor on a home goods shop after one edit: one file changed, a border-radius of 12px with Show diff and Revert buttons',
+  alt: 'The Changes tab of Feega on a home goods shop after one edit: a radius of 14px with its before and now preview, and Open, Diff and undo buttons',
   width: 1440,
   height: 900,
-  caption: 'The Changes tab after one edit: the file touched, with Show diff and Revert.'
+  caption: 'The Changes tab after one edit: the change with a before and now preview, Open, Diff and undo.'
 };
