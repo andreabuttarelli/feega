@@ -34,12 +34,17 @@ function heightPage(initialHeight: number) {
     }
   });
 
+  const listened: string[] = [];
+  const listen = win.addEventListener.bind(win);
+  Object.assign(win, { addEventListener: (type: string, ...rest: [EventListener, boolean?]) => (listened.push(type), listen(type, ...rest)) });
+
   const sent: Record<string, unknown>[] = [];
   installBridge(win as unknown as Window, { emit: (message: Record<string, unknown>) => sent.push(message) });
 
   return {
     win,
     sent,
+    listened,
     observed,
     intervals: () => intervals,
     disconnected: () => disconnected,
@@ -68,5 +73,9 @@ describe('bridge page height reporting', () => {
 
     page.win.dispatchEvent(new page.win.Event('pagehide'));
     expect(page.disconnected()).toBe(true);
+  });
+
+  it('adds no unload listener to the app, which Chrome refuses and which blocks the back cache', () => {
+    expect(heightPage(1200).listened).not.toContain('unload');
   });
 });

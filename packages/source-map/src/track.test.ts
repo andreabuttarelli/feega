@@ -282,7 +282,7 @@ describe('many followed elements', () => {
     expect([...page.observed].every((el) => el.isConnected)).toBe(true);
   });
 
-  it('ignores unrelated attribute mutations while reacting to layout attributes', async () => {
+  it.each(['aria-expanded', 'data-theme', 'data-open', 'inert'])('looks again when %s changes, since a style may hang on it', async (attribute) => {
     const { win, flushFrame } = pageWithLayout();
     let changes = 0;
     const tracker = trackRects(win, () => undefined, () => changes++);
@@ -290,13 +290,9 @@ describe('many followed elements', () => {
     flushFrame();
     const before = changes;
 
-    win.document.body.setAttribute('data-n', '1');
-    win.document.body.setAttribute('aria-live', 'polite');
+    win.document.body.setAttribute(attribute, 'true');
     await Promise.resolve();
-    expect(changes).toBe(before);
 
-    win.document.body.setAttribute('data-state', 'open');
-    await Promise.resolve();
     expect(changes).toBe(before + 1);
   });
 });
