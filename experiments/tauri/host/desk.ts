@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { mergePaths } from '../../../packages/dev-run/src/tool-path';
 import { chosenApp } from '../../../inspect/src/host/app-root';
 import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
 import { diskTree } from '../../../desktop/src/main/app-tree';
@@ -100,6 +101,7 @@ const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are 
 const NO_APP = 'no web app (package.json) found in this folder';
 const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
+const LOGIN_PATH_FILE = 'login-path.txt';
 
 export function deskService({ store, platform, send, closed, start, home, log = () => undefined }: Ports) {
   let projects: Project[] = [];
@@ -506,9 +508,56 @@ export function hostEnv(base: NodeJS.ProcessEnv, options: EnvOptions, data: stri
   return env;
 }
 
+const cachedPath = (file: string): string | null => {
+  try {
+    const value = readFileSync(file, 'utf8').trim();
+    return value || null;
+  } catch {
+    return null;
+  }
+};
+
+const savePath = (file: string, value: string | undefined) => {
+  if (!value) {
+    return;
+  }
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, value, 'utf8');
+  } catch {
+    return;
+  }
+};
+
+export async function loadLoginPath(
+  data: string,
+  env: NodeJS.ProcessEnv = process.env,
+  read: (target: NodeJS.ProcessEnv) => Promise<void> = (target) => readLoginPath({ platform: process.platform, env: target, run: runShell })
+): Promise<void> {
+  const file = join(data, LOGIN_PATH_FILE);
+  const refresh = async () => {
+    const fresh: NodeJS.ProcessEnv = { ...env };
+    await read(fresh);
+    if (!fresh.PATH) {
+      return;
+    }
+    savePath(file, fresh.PATH);
+    env.PATH = mergePaths(fresh.PATH, env.PATH ?? '', delimiter);
+  };
+
+  const cached = cachedPath(file);
+  if (cached) {
+    env.PATH = mergePaths(cached, env.PATH ?? '', delimiter);
+    void refresh().catch(() => undefined);
+    return;
+  }
+
+  await refresh();
+}
+
 export async function serve(data: string) {
   process.env[LAYOUT_ENV] ??= LayoutChoice.Chat;
-  await readLoginPath({ platform: process.platform, env: process.env, run: runShell });
+  await loadLoginPath(data);
 
   const store = settingsStore(data);
   const pids = pidFile(data);

@@ -352,6 +352,8 @@
   onDestroy(() => {
     retakeTimers.forEach(clearTimeout);
     clearTimeout(invalidTimer);
+    clearTimeout(snapTimer);
+    clearTimeout(saveTimer);
   });
 
   const wanted = (f: CanvasFrame) => f.target !== null && !cards.needsSignIn(f) && (f.variant === undefined || (f.variant.kind === NodeKind.State && f.variant.way !== null));
@@ -502,7 +504,7 @@
   const EXPAND_KEY = 'KeyE';
   const FOCUS_REACH = 2200;
 
-  let pointer = $state<{ x: number; y: number } | null>(null);
+  let pointer: { x: number; y: number } | null = null;
 
   const REFRESH_SETTLE_MS = 2000;
 
@@ -1015,19 +1017,38 @@
     const from = { x: start.clientX, y: start.clientY };
     const origin = boxOfFrame(frame);
     const key = frame.key;
+    let trackRaf = 0;
+    let pending: { x: number; y: number } | null = null;
     shell?.claim();
+    const flushTrack = () => {
+      trackRaf = 0;
+      if (!pending) {
+        return;
+      }
+      const { x, y } = pending;
+      pending = null;
+      const dx = (x - from.x) / view.scale;
+      const dy = (y - from.y) / view.scale;
+      gesture = { key, kind, box: handle ? resizedBox(origin, handle, dx, dy) : movedBox(origin, dx, dy) };
+    };
     const move = (e: PointerEvent) => {
       if (!gesture && Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG_THRESHOLD_PX) {
         return;
       }
-      const dx = (e.clientX - from.x) / view.scale;
-      const dy = (e.clientY - from.y) / view.scale;
-      gesture = { key, kind, box: handle ? resizedBox(origin, handle, dx, dy) : movedBox(origin, dx, dy) };
+      pending = { x: e.clientX, y: e.clientY };
+      if (!trackRaf) {
+        trackRaf = requestAnimationFrame(flushTrack);
+      }
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+      if (trackRaf) {
+        cancelAnimationFrame(trackRaf);
+        trackRaf = 0;
+      }
+      flushTrack();
       if (!gesture) {
         return;
       }
@@ -1187,6 +1208,8 @@
     addDevice(frame, id as Size);
   }
 
+  const PLUS_SETTLE_PX = 0.05;
+
   let plusEl = $state<HTMLElement | null>(null);
 
   $effect(() => {
@@ -1196,22 +1219,56 @@
     }
     let pull = { x: 0, y: 0 };
     let id = 0;
+
     const tick = () => {
-      const box = el.parentElement!.getBoundingClientRect();
+      id = 0;
+      const parent = el.parentElement;
+      if (!parent) {
+        return;
+      }
+      const box = parent.getBoundingClientRect();
       const centre = { x: box.right + PLUS_GAP_PX + PLUS_SIZE_PX / 2, y: box.top + box.height / 2 };
-      const at = untrack(() => pointer);
+      const at = pointer;
       const dx = at ? at.x - centre.x : 0;
       const dy = at ? at.y - centre.y : 0;
       const away = Math.hypot(dx, dy);
       const strength = at && away > 0 && away < PLUS_RANGE_PX ? Math.min(PLUS_PULL_PX, away * 0.25) : 0;
       const goal = strength === 0 ? { x: 0, y: 0 } : { x: (dx / away) * strength, y: (dy / away) * strength };
+      if (strength === 0 && pull.x === 0 && pull.y === 0) {
+        return;
+      }
       pull = { x: pull.x + (goal.x - pull.x) * PLUS_EASE, y: pull.y + (goal.y - pull.y) * PLUS_EASE };
+      const settled = Math.hypot(goal.x - pull.x, goal.y - pull.y) < PLUS_SETTLE_PX;
+      if (settled && strength === 0) {
+        pull = { x: 0, y: 0 };
+        el.style.transform = '';
+        return;
+      }
+      if (settled) {
+        pull = goal;
+      }
       el.style.transform = `translate(${pull.x / view.scale}px, ${pull.y / view.scale}px)`;
+      if (!settled) {
+        id = requestAnimationFrame(tick);
+      }
+    };
+
+    const onmove = (e: PointerEvent) => {
+      pointer = { x: e.clientX, y: e.clientY };
+      if (id !== 0) {
+        return;
+      }
       id = requestAnimationFrame(tick);
     };
-    id = requestAnimationFrame(tick);
 
-    return () => cancelAnimationFrame(id);
+    window.addEventListener('pointermove', onmove, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointermove', onmove);
+      if (id !== 0) {
+        cancelAnimationFrame(id);
+      }
+    };
   });
 
   function onpointerdown(e: PointerEvent) {
@@ -1295,6 +1352,28 @@
   let aimRaf = 0;
   let aimInFlight = false;
   let aimPending: { frame: CanvasFrame; x: number; y: number; rect: DOMRect } | null = null;
+  let aimRectCache: { key: string; el: HTMLElement; rect: DOMRect } | null = null;
+
+  $effect(() => {
+    void view;
+    void viewport;
+    aimRectCache = null;
+  });
+
+  $effect(() => {
+    const clearAimRect = () => (aimRectCache = null);
+    window.addEventListener('resize', clearAimRect);
+    return () => window.removeEventListener('resize', clearAimRect);
+  });
+
+  function readAimRect(key: string, el: HTMLElement): DOMRect {
+    if (aimRectCache && aimRectCache.key === key && aimRectCache.el === el) {
+      return aimRectCache.rect;
+    }
+    const rect = el.getBoundingClientRect();
+    aimRectCache = { key, el, rect };
+    return rect;
+  }
 
   async function flushAim() {
     aimRaf = 0;
@@ -1329,7 +1408,8 @@
     if (e.buttons !== 0 || !cards.isCard(frame) || cards.holdBack(frame) || !bridge.ready(frame.key)) {
       return;
     }
-    aimPending = { frame, x: e.clientX, y: e.clientY, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() };
+    const el = e.currentTarget as HTMLElement;
+    aimPending = { frame, x: e.clientX, y: e.clientY, rect: readAimRect(frame.key, el) };
     if (!aimRaf) {
       aimRaf = requestAnimationFrame(() => void flushAim());
     }
@@ -1505,6 +1585,10 @@
 
   const DRAG_SLOP_PX = 6;
   let reorder: Reorder | null = null;
+  let dragSeq = 0;
+  let dragRaf = 0;
+  let dragInFlight = false;
+  let dragPending: Point | null = null;
   let dragStart: Point = { x: 0, y: 0 };
   let heldClick = false;
   let drop = $state<{ card: string; drop: Drop; onto: Pick } | null>(null);
@@ -1527,9 +1611,31 @@
     reorder = { frame, box, pick: first.pick, active: false };
     window.addEventListener('pointermove', dragElement);
     window.addEventListener('pointerup', dropElement, { once: true });
+    window.addEventListener('pointercancel', dropElement, { once: true });
   }
 
-  async function dragElement(e: PointerEvent) {
+  async function flushDrag() {
+    dragRaf = 0;
+    if (dragInFlight || !dragPending || !reorder) {
+      return;
+    }
+    const at = dragPending;
+    dragPending = null;
+    const seq = ++dragSeq;
+    dragInFlight = true;
+    const target = await bridge.at(reorder.frame.key, at);
+    dragInFlight = false;
+    if (seq === dragSeq && reorder) {
+      const onto = isElement(target) ? target : null;
+      const found = onto ? dropOf(reorder.pick, onto, at) : null;
+      drop = found && onto ? { card: reorder.frame.key, drop: found, onto } : null;
+    }
+    if (dragPending && reorder && !dragRaf) {
+      dragRaf = requestAnimationFrame(() => void flushDrag());
+    }
+  }
+
+  function dragElement(e: PointerEvent) {
     if (!reorder) {
       return;
     }
@@ -1538,14 +1644,20 @@
       return;
     }
     reorder.active = true;
-    const target = await bridge.at(reorder.frame.key, at);
-    const onto = isElement(target) ? target : null;
-    const found = reorder && onto ? dropOf(reorder.pick, onto, at) : null;
-    drop = found && onto && reorder ? { card: reorder.frame.key, drop: found, onto } : null;
+    dragPending = at;
+    if (!dragRaf) {
+      dragRaf = requestAnimationFrame(() => void flushDrag());
+    }
   }
 
   function dropElement() {
     window.removeEventListener('pointermove', dragElement);
+    window.removeEventListener('pointerup', dropElement);
+    window.removeEventListener('pointercancel', dropElement);
+    cancelAnimationFrame(dragRaf);
+    dragRaf = 0;
+    dragPending = null;
+    dragSeq++;
     const done = reorder?.active ? drop : null;
     const dragged = reorder?.active ?? false;
     const pick = reorder?.pick;
@@ -1565,7 +1677,13 @@
   const dropCard = $derived(drop ? (cardFrames.find((f) => f.key === drop!.card) ?? null) : null);
   const dropBox = $derived(drop && dropCard ? worldRect(dropCard, { x: drop.drop.line.x, y: drop.drop.line.y, width: drop.drop.line.w, height: drop.drop.line.h }) : null);
 
-  onDestroy(() => (window.removeEventListener('pointermove', dragElement), window.removeEventListener('pointerup', dropElement)));
+  onDestroy(() => {
+    window.removeEventListener('pointermove', dragElement);
+    window.removeEventListener('pointerup', dropElement);
+    window.removeEventListener('pointercancel', dropElement);
+    cancelAnimationFrame(dragRaf);
+    cancelAnimationFrame(aimRaf);
+  });
 
   const TIDY_KEY = 'KeyT';
   const DELETE_CODES = ['Delete', 'Backspace'];
@@ -1732,7 +1850,8 @@
 
     return { x: desk.x, y: desk.y - TOP_MARGIN_PX, width, height: width * PANE_RATIO };
   };
-  const fileOf = (route: string) => rows.find((r) => r.route === route)?.file ?? null;
+  const rowByRoute = $derived(new Map(rows.map((r) => [r.route, r])));
+  const fileOf = (route: string) => rowByRoute.get(route)?.file ?? null;
   const currentRoute = $derived(rows.find((r) => r.current)?.route ?? null);
 
   const dimsOf = (f: CanvasFrame) => (f.variant ? f.variant.label : `${SIZES[sizeOfBox({ w: f.width, h: f.height }) ?? f.size].label} · ${f.width} × ${f.pageHeight}`);
@@ -1762,7 +1881,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {onpointerdown} onmessage={heardCard} onpointermove={(e) => (pointer = { x: e.clientX, y: e.clientY })} />
+<svelte:window {onkeydown} {onpointerdown} onmessage={heardCard} />
 
 <CanvasShell
   {stowed}
@@ -1831,7 +1950,8 @@
     <RecordedFlows cards={recorded.cards} rows={recorded.rows} branches={recorded.branches} {replaying} onopen={openRecorded} {onreplay} {onretake} {onbranch} viewOf={viewOfFlowStep} onfix={fixAgent} {onsignin} {signinIcon} hasAccount={account !== null} />
     <VariantBand cards={band.cards} active={pageVariants?.active ?? null} onpick={pickedVariant} />
     {#each focus === null ? layout.rows : [] as row (row.route)}
-      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${deskOf(row.route)?.x ?? row.x}px;top:${deskOf(row.route)?.y ?? row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onpointerdown={(e) => (e.target === e.currentTarget || (e.target as Element).closest('.name')) && deskOf(row.route) && pressFrame(deskOf(row.route)!, e)} onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) > 0}<ExamplePicker examples={rows.find((r) => r.route === row.route)!.examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route}>{externalLabel(row.route)}</button>{/if}{#if isExternal(row.route)}<span class="tag" data-testid="canvas-external" title="A web page from outside this project">external</span>{/if}{#if warnings && details && problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if details && chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && (rows.find((r) => r.route === row.route)?.examples.length ?? 0) === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}</h2>
+      {@const examples = rowByRoute.get(row.route)?.examples ?? []}
+      <h2 class="row-label" class:on={row.route === currentRoute} style={`left:${deskOf(row.route)?.x ?? row.x}px;top:${deskOf(row.route)?.y ?? row.y + FLOW_ROW_HEAD}px;width:${deskOf(row.route)?.width ?? 0}px`} data-testid="canvas-row" onpointerdown={(e) => (e.target === e.currentTarget || (e.target as Element).closest('.name')) && deskOf(row.route) && pressFrame(deskOf(row.route)!, e)} onmouseenter={() => hover.enter(row.route)} onmouseleave={() => hover.leave()}>{#if row.dynamic && examples.length > 0}<ExamplePicker {examples} onpick={(path) => onexample(row.route, path)} />{:else}<button type="button" class="name" data-testid="canvas-row-name" title={deskOf(row.route) ? dimsOf(deskOf(row.route)!) : row.route}>{externalLabel(row.route)}</button>{/if}{#if isExternal(row.route)}<span class="tag" data-testid="canvas-external" title="A web page from outside this project">external</span>{/if}{#if warnings && details && problemsOf[row.route]}<IssueBadge problems={problemsOf[row.route]} />{/if}{#if details && chipOf(trees[row.route]) !== null}<button type="button" class="chip" class:on={open.includes(row.route)} data-testid="canvas-chip" title="Show what this page can become" onclick={() => toggleTree(row.route)}>{chipOf(trees[row.route])}</button>{/if}{#if row.dynamic && examples.length === 0}<span class="tag" data-testid="canvas-example">dynamic</span>{/if}</h2>
     {/each}
   {/snippet}
   {#snippet overlay()}

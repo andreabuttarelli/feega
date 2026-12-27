@@ -67,18 +67,22 @@ fn end_web_process(window: &WebviewWindow) {
 fn end_web_process(_window: &WebviewWindow) {}
 
 pub fn say(why: String) {
-    thread::spawn(move || rfd::MessageDialog::new().set_title("Feega").set_description(why).show());
+    crate::dialog::alert("Feega", &why);
 }
 
 fn offer_reload(window: WebviewWindow) {
     hear(window.app_handle(), json!({ "say": "stuck", "label": window.label() }));
-    let chosen = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("The editor stopped answering")
-        .set_description("Your saved edits are in your files. Reload the editor to go on, or wait for it.")
-        .set_buttons(rfd::MessageButtons::OkCancelCustom(RELOAD.into(), WAIT.into()))
-        .show();
-    if chosen != rfd::MessageDialogResult::Custom(RELOAD.into()) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = window.app_handle().run_on_main_thread(move || {
+        let reload = crate::dialog::warn_choice(
+            "The editor stopped answering",
+            "Your saved edits are in your files. Reload the editor to go on, or wait for it.",
+            RELOAD,
+            WAIT,
+        );
+        let _ = tx.send(reload);
+    });
+    if !rx.recv().unwrap_or(false) {
         return;
     }
     end_web_process(&window);

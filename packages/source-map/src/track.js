@@ -3,6 +3,7 @@ import { nextFrame } from './rest.js';
 
 const FRAME_MS = 16;
 const ELEMENT_NODE = 1;
+const TRACKED_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'dir', 'data-state', SOURCE_ATTR];
 
 const sameRect = (a, b) => a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
@@ -118,7 +119,7 @@ export function trackRects(win, send, changed = () => undefined) {
     forget(records);
     moved();
   });
-  changes.observe(doc.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
+  changes.observe(doc.documentElement, { attributes: true, attributeFilter: TRACKED_ATTRIBUTES, childList: true, characterData: true, subtree: true });
 
   function moved() {
     changed();

@@ -1,7 +1,15 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Check from '@lucide/svelte/icons/check';
   import CircleUser from '@lucide/svelte/icons/circle-user-round';
+  import Copy from '@lucide/svelte/icons/copy';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import LogIn from '@lucide/svelte/icons/log-in';
+  import LogOut from '@lucide/svelte/icons/log-out';
   import Smartphone from '@lucide/svelte/icons/smartphone';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
+  import Users from '@lucide/svelte/icons/users';
+  import X from '@lucide/svelte/icons/x';
   import { Tooltip } from 'bits-ui';
   import PersonFace from './PersonFace.svelte';
   import { LogoPlace } from './logo-menu';
@@ -30,6 +38,7 @@
     logo: Snippet<[LogoPlace]>;
   };
 
+  const ANDROID_APP_URL = '';
   const MENU_ACTS: Array<{ act: DeskAct; label: string }> = [
     { act: DeskAct.CloseProject, label: 'close' },
     { act: DeskAct.OpenBrowser, label: 'open in browser' },
@@ -42,11 +51,15 @@
   let face = $state(false);
   let adding = $state(false);
   let phone = $state(false);
+  let phoneTab = $state<'ios' | 'android'>('ios');
   let copied = $state(false);
   let phoneButton = $state<HTMLButtonElement | null>(null);
 
   const joinLink = showsPhoneMenu(bridge) ? IPHONE_LINK : null;
   const joinQr = joinLink ? qrOf(joinLink) : null;
+  const androidQr = ANDROID_APP_URL ? qrOf(ANDROID_APP_URL) : null;
+  const activeLink = $derived(phoneTab === 'ios' ? joinLink : ANDROID_APP_URL || null);
+  const activeQr = $derived(phoneTab === 'ios' ? joinQr : androidQr);
 
   function togglePhone() {
     face = false;
@@ -60,7 +73,7 @@
   }
 
   function copyJoin() {
-    copyToClipboard(joinLink ?? '');
+    copyToClipboard(activeLink ?? '');
     copied = true;
     setTimeout(() => (copied = false), COPIED_MS);
   }
@@ -132,17 +145,30 @@
   <div class="face-panel fmenu" role="menu" data-testid="face-panel">
     <div class="fm-group">
       {#if account}
-        <div class="fm-row" data-testid="face-email"><span class="fm-name">{account}</span></div>
-        {#if team}<div class="fm-row" data-testid="face-team"><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
-        {#if oninvite}<button type="button" class="fm-row" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><span class="fm-name">invite people</span></button>{/if}
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><span class="fm-name">sign out</span></button>
+        <div class="face-account" data-testid="face-email">
+          <PersonFace name={account} />
+          <span class="fm-name">{account}</span>
+        </div>
+        {#if team}<div class="fm-row face-meta" data-testid="face-team"><Users size={15} /><span class="fm-name">team</span><span class="fm-value">{team}</span></div>{/if}
+        <div class="face-sep" aria-hidden="true"></div>
+        {#if oninvite}<button type="button" class="fm-row face-action" role="menuitem" data-testid="face-invite" onclick={() => pick(oninvite)}><UserPlus size={15} /><span class="fm-name">invite people</span></button>{/if}
+        <button type="button" class="fm-row face-action" role="menuitem" data-testid="face-signout" onclick={() => pick(onsignout)}><LogOut size={15} /><span class="fm-name">sign out</span></button>
       {:else if waiting}
-        <p class="face-note" role="status" data-testid="face-waiting">waiting for the browser</p>
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={onsignin}><span class="fm-name">open the page again</span></button>
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-cancel" onclick={oncancel}><span class="fm-name">cancel</span></button>
+        <div class="face-intro">
+          <p class="face-note" role="status" data-testid="face-waiting">waiting for the browser</p>
+        </div>
+        <div class="phone-actions">
+          <button type="button" class="phone-cta primary" role="menuitem" data-testid="face-signin" onclick={onsignin}><ExternalLink size={15} /><span>open the page again</span></button>
+          <button type="button" class="phone-cta secondary" role="menuitem" data-testid="face-cancel" onclick={oncancel}><X size={15} /><span>cancel</span></button>
+        </div>
       {:else}
-        <button type="button" class="fm-row" role="menuitem" data-testid="face-signin" onclick={onsignin}><span class="fm-name">sign in</span></button>
-        <p class="face-note">Feega works without it</p>
+        <div class="face-intro">
+          <p class="face-title">Account</p>
+          <p class="face-note">Feega works without it</p>
+        </div>
+        <div class="phone-actions">
+          <button type="button" class="phone-cta primary" role="menuitem" data-testid="face-signin" onclick={onsignin}><LogIn size={15} /><span>sign in</span></button>
+        </div>
       {/if}
     </div>
   </div>
@@ -151,14 +177,28 @@
 {#if phone && joinLink && joinQr}
   <div class="face-panel phone-panel fmenu" role="menu" data-testid="phone-panel">
     <div class="fm-group">
-      <div class="fm-row"><span class="fm-name">Feega on your iPhone</span></div>
-      <p class="face-note phone-note">TestFlight beta</p>
-      <figure class="qr" data-testid="phone-qr">
-        <svg viewBox="0 0 {joinQr.size} {joinQr.size}" shape-rendering="crispEdges" role="img" aria-label="QR code of the iPhone link"><path d={joinQr.path} /></svg>
-        <figcaption>Scan with your iPhone camera</figcaption>
-      </figure>
-      <button type="button" class="fm-row" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: joinLink }), closePhone())}><span class="fm-name">open the link</span></button>
-      <button type="button" class="fm-row" role="menuitem" data-testid="phone-copy" onclick={copyJoin}><span class="fm-name">{copied ? 'copied' : 'copy the link'}</span></button>
+      <div class="phone-tabs" role="tablist" aria-label="Platform" data-testid="phone-tabs">
+        <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'ios'} aria-selected={phoneTab === 'ios'} data-testid="phone-tab-ios" onclick={() => ((phoneTab = 'ios'), (copied = false))}>iOS</button>
+        <button type="button" role="tab" class="phone-tab" class:active={phoneTab === 'android'} aria-selected={phoneTab === 'android'} data-testid="phone-tab-android" onclick={() => ((phoneTab = 'android'), (copied = false))}>Android</button>
+      </div>
+      {#if activeLink && activeQr}
+        <div class="fm-row"><span class="fm-name">{phoneTab === 'ios' ? 'Feega on your iPhone' : 'Feega on Android'}</span></div>
+        <p class="face-note phone-note">{phoneTab === 'ios' ? 'TestFlight beta' : 'Android app'}</p>
+        <figure class="qr" data-testid="phone-qr">
+          <svg viewBox="0 0 {activeQr.size} {activeQr.size}" shape-rendering="crispEdges" role="img" aria-label={phoneTab === 'ios' ? 'QR code of the iPhone link' : 'QR code of the Android link'}><path d={activeQr.path} /></svg>
+          <figcaption>{phoneTab === 'ios' ? 'Scan with your iPhone camera' : 'Scan with your Android camera'}</figcaption>
+        </figure>
+        <div class="phone-actions">
+          <button type="button" class="phone-cta primary" role="menuitem" data-testid="phone-open" onclick={() => (toHost({ kind: ToHost.External, url: activeLink }), closePhone())}><ExternalLink size={15} /><span>open the link</span></button>
+          <button type="button" class="phone-cta secondary" class:copied role="menuitem" data-testid="phone-copy" onclick={copyJoin}>{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}<span>{copied ? 'copied' : 'copy the link'}</span></button>
+        </div>
+      {:else}
+        <div class="phone-empty" data-testid="phone-android-soon">
+          <div class="phone-empty-icon" aria-hidden="true"><Smartphone size={20} /></div>
+          <p class="phone-empty-title">coming soon</p>
+          <p class="face-note">Android build is on the way</p>
+        </div>
+      {/if}
     </div>
   </div>
 {/if}
@@ -326,10 +366,73 @@
     margin: 0;
   }
 
+  .face-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px var(--sh-row-pad) 4px;
+  }
+
+  .face-title {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--sh-t14);
+    font-weight: 500;
+  }
+
   .face-note {
-    margin: 4px 14px 10px;
+    margin: 0;
     color: var(--ui-text-3);
-    font-size: 14px;
+    font-size: var(--sh-t13);
+    line-height: 1.4;
+  }
+
+  .face-account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--sh-h38);
+    padding: 6px var(--sh-row-pad);
+    color: var(--ui-text);
+    font-size: var(--sh-t14);
+    font-weight: 500;
+  }
+
+  .face-account :global(.face) {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    background: var(--sh-raised);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .face-meta,
+  .face-action {
+    min-height: var(--sh-h38);
+    font-size: var(--sh-t14);
+  }
+
+  .face-meta :global(svg),
+  .face-action :global(svg) {
+    flex: none;
+    width: var(--sh-icon-s);
+    height: var(--sh-icon-s);
+    color: var(--ui-text-2);
+  }
+
+  .face-action {
+    transition: background var(--ui-dur-fast) ease;
+  }
+
+  .face-action:hover {
+    background: var(--sh-hover);
+  }
+
+  .face-sep {
+    height: 1px;
+    margin: 4px var(--sh-row-pad);
+    background: var(--ui-divider);
   }
 
   .me.phone {
@@ -338,9 +441,76 @@
     border-radius: 10px;
   }
 
+  .phone-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin: 2px 4px 8px;
+    padding: 2px;
+    border-radius: var(--sh-r-row);
+    background: var(--sh-hover);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+  }
+
+  .phone-tab {
+    min-height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: calc(var(--sh-r-row) - 2px);
+    background: transparent;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: var(--sh-t13);
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    transition: background var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease;
+  }
+
+  .phone-tab:hover {
+    color: var(--ui-text);
+  }
+
+  .phone-tab.active {
+    background: var(--sh-raised);
+    color: var(--ui-text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+  }
+
+  .phone-tab:focus-visible {
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+
   .phone-note {
     margin: 0 0 6px;
     padding: 0 var(--sh-row-pad);
+  }
+
+  .phone-empty {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 28px var(--sh-row-pad) 24px;
+    text-align: center;
+  }
+
+  .phone-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 4px;
+    border-radius: 12px;
+    background: var(--sh-hover);
+    color: var(--ui-text-3);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+  }
+
+  .phone-empty-title {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: var(--sh-t14);
+    font-weight: 500;
   }
 
   .qr {
@@ -363,6 +533,69 @@
   .qr figcaption {
     color: var(--ui-text-3);
     font-size: 14px;
+  }
+
+  .phone-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sh-gap);
+    padding: 6px 4px 4px;
+  }
+
+  .phone-cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--sh-h38);
+    padding: 0 var(--sh-row-pad);
+    border: 0;
+    border-radius: var(--sh-r-row);
+    font: inherit;
+    font-size: var(--sh-t14);
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    transition: background var(--ui-dur-fast) ease, transform var(--ui-dur-fast) ease;
+  }
+
+  .phone-cta:focus-visible {
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  }
+
+  .phone-cta:active {
+    transform: scale(0.99);
+  }
+
+  .phone-cta :global(svg) {
+    flex: none;
+    width: var(--sh-icon-s);
+    height: var(--sh-icon-s);
+  }
+
+  .phone-cta.primary {
+    background: var(--sh-warm);
+    color: #fff;
+  }
+
+  .phone-cta.primary:hover {
+    background: var(--sh-warm-hover);
+  }
+
+  .phone-cta.secondary {
+    background: var(--sh-hover);
+    color: var(--ui-text);
+    box-shadow: inset 0 0 0 1px var(--ui-divider);
+  }
+
+  .phone-cta.secondary:hover {
+    background: var(--sh-raised);
+  }
+
+  .phone-cta.secondary.copied :global(svg) {
+    color: #30d158;
   }
 
   .tile-menu {

@@ -1,21 +1,7 @@
-import { Column, Verdict, type Checks } from '../flow-map/state-detect';
-export enum StateKind {
-  Loading = 'loading',
-  Error = 'error',
-  NotFound = 'not-found',
-  Empty = 'empty',
-  SignedIn = 'signed-in',
-  SignedOut = 'signed-out'
-}
+import { Column, Verdict, type Checks } from '../flow-map/state-model';
+import { StateKind, StateWay, type PageState } from './route-state-types';
 
-export enum StateWay {
-  Force = 'force',
-  Visit = 'visit',
-  Data = 'data',
-  None = 'none'
-}
-
-export type PageState = { kind: StateKind; way: StateWay };
+export { StateKind, StateWay, type PageState };
 
 type Rule = { kind: StateKind; files?: RegExp; text?: RegExp };
 

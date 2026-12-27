@@ -142,20 +142,30 @@
 <style>
   .actions {
     display: flex;
-    gap: 4px;
-    padding: 4px 8px 0;
+    gap: 6px;
+    padding: 6px 12px 0;
   }
 
   .actions :global(.action),
   :global(.icon-popover) :global(.action) {
     flex: 1;
-    height: 24px;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: inherit;
+    box-sizing: border-box;
+    height: 29px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
+    background: var(--ui-input);
+    color: var(--ui-text);
     font: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
     cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .actions :global(.action:hover),
+  :global(.icon-popover) :global(.action:hover) {
+    border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 5%, var(--ui-input));
   }
 
   :global(.icon-popover) {

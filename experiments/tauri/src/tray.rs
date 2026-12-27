@@ -36,7 +36,7 @@ fn draw(app: &AppHandle, rows: &Value) -> tauri::Result<()> {
     if let Some(tray) = app.tray_by_id(TRAY) {
         return tray.set_menu(Some(menu));
     }
-    TrayIconBuilder::with_id(TRAY).icon(include_image!("icons/icon.png")).tooltip(TOOLTIP).menu(&menu).build(app)?;
+    TrayIconBuilder::with_id(TRAY).icon(include_image!("icons/tray.png")).tooltip(TOOLTIP).menu(&menu).build(app)?;
 
     Ok(())
 }

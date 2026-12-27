@@ -1,7 +1,9 @@
 use std::sync::OnceLock;
 use std::time::Duration;
 
+#[cfg(target_os = "macos")]
 use objc2::runtime::{AnyObject, Sel};
+#[cfg(target_os = "macos")]
 use objc2::{class, msg_send, sel};
 use serde_json::{json, Value};
 use tauri::http::{header, Response};
@@ -70,11 +72,20 @@ fn open_later(app: &AppHandle, pane: Pane) {
     });
 }
 
-fn send(action: Sel) {
+#[cfg(target_os = "macos")]
+fn send_delete(_app: &AppHandle) {
     let nothing: *mut AnyObject = std::ptr::null_mut();
+    let action: Sel = sel!(delete:);
     unsafe {
         let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
         let _: bool = msg_send![app, sendAction: action, to: nothing, from: nothing];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn send_delete(app: &AppHandle) {
+    if let Some(window) = app.webview_windows().values().find(|window| window.is_focused().unwrap_or(false)) {
+        let _ = window.eval("document.execCommand('delete')");
     }
 }
 
@@ -89,7 +100,7 @@ fn choose(app: &AppHandle, id: &str) {
             let on = CLOUD_ITEM.get().is_some_and(|item| item.is_checked().unwrap_or(false));
             app.state::<Desk>().tell(json!({ "say": "prefer", "change": { "cloud": on } }));
         }
-        DELETE => send(sel!(delete:)),
+        DELETE => send_delete(app),
         UPDATES => update::check_now(app),
         QUIT => quit(app),
         _ => {}

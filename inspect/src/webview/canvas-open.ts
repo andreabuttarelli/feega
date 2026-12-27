@@ -1,4 +1,4 @@
-import { StateKind, StateWay } from '../host/route-states';
+import { StateKind, StateWay } from '../host/route-state-types';
 import type { PathStep } from './branch-path';
 import type { CanvasFrame } from './canvas-layout';
 import { NodeKind } from './flow-tree';

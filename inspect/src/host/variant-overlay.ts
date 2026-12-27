@@ -1,10 +1,11 @@
 import { copyFile, link, lstat, mkdir, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { plainName } from './plain-name';
 import { overrideOf, overridesOf } from '../../../packages/source-map/src/variants-store';
 
 const PREVIEW_DIR = join('.feega', 'preview');
 const IGNORE_ALL = '*\n';
+const IO_CONCURRENCY = 32;
 const SKIPPED = new Set(['node_modules', '.next', '.git', '.feega', '.turbo', '.vercel']);
 const COPIED = /(^|\/)(tsconfig[^/]*\.json|jsconfig\.json|package\.json|next-env\.d\.ts|next\.config\.[cm]?[jt]s)$/;
 const KEPT = new Set(['.next', 'node_modules', '.gitignore']);
@@ -17,25 +18,96 @@ const same = async (from: string, to: string): Promise<boolean> => {
   return b !== null && a.ino === b.ino && a.dev === b.dev;
 };
 
-async function filesOf(root: string, dir = ''): Promise<string[]> {
-  const entries = await readdir(join(root, dir), { withFileTypes: true }).catch(() => []);
-  const nested = await Promise.all(
-    entries.map((e) => {
-      const path = dir ? `${dir}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        return SKIPPED.has(e.name) ? [] : filesOf(root, path);
-      }
+async function runPooled<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  if (items.length === 0) {
+    return;
+  }
 
-      return e.isFile() ? [path] : [];
+  let next = 0;
+  const workers = Math.min(limit, items.length);
+
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (next < items.length) {
+        await work(items[next++]);
+      }
     })
   );
-
-  return nested.flat();
 }
 
-async function present(target: string, text: string): Promise<void> {
+async function walkFiles(root: string, skipped: ReadonlySet<string>): Promise<string[]> {
+  const found: string[] = [];
+  const pending: string[] = [''];
+  let active = 0;
+
+  return new Promise((resolve) => {
+    const step = () => {
+      while (active < IO_CONCURRENCY && pending.length > 0) {
+        const dir = pending.pop()!;
+        active += 1;
+        void visit(dir);
+      }
+
+      if (active === 0 && pending.length === 0) {
+        resolve(found);
+      }
+    };
+
+    const visit = async (dir: string) => {
+      try {
+        const entries = await readdir(join(root, dir), { withFileTypes: true }).catch(() => []);
+        for (const entry of entries) {
+          if (skipped.has(entry.name)) {
+            continue;
+          }
+
+          const rel = dir ? `${dir}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            pending.push(rel);
+          } else if (entry.isFile()) {
+            found.push(rel);
+          }
+        }
+      } finally {
+        active -= 1;
+        step();
+      }
+    };
+
+    step();
+  });
+}
+
+function dirMaker(initial: string): (dir: string) => Promise<void> {
+  const ready = new Set<string>([initial]);
+  const inflight = new Map<string, Promise<void>>();
+
+  return (dir: string) => {
+    if (ready.has(dir)) {
+      return Promise.resolve();
+    }
+
+    const existing = inflight.get(dir);
+    if (existing) {
+      return existing;
+    }
+
+    const made = mkdir(dir, { recursive: true })
+      .then(() => {
+        ready.add(dir);
+      })
+      .finally(() => {
+        inflight.delete(dir);
+      });
+
+    inflight.set(dir, made);
+    return made;
+  };
+}
+
+async function present(target: string, text: string, ensureDir: (dir: string) => Promise<void>): Promise<void> {
   const info = await lstat(target).catch(() => null);
-  await mkdir(dirname(target), { recursive: true });
+  await ensureDir(dirname(target));
   if (info !== null && info.nlink > 1) {
     await unlink(target);
   }
@@ -45,8 +117,8 @@ async function present(target: string, text: string): Promise<void> {
   await writeFile(target, text);
 }
 
-async function mirror(from: string, to: string, rel: string): Promise<void> {
-  await mkdir(dirname(to), { recursive: true });
+async function mirror(from: string, to: string, rel: string, ensureDir: (dir: string) => Promise<void>): Promise<void> {
+  await ensureDir(dirname(to));
   if (COPIED.test(rel)) {
     await rm(to, { force: true });
     await copyFile(from, to);
@@ -59,34 +131,26 @@ async function mirror(from: string, to: string, rel: string): Promise<void> {
   await link(from, to).catch(() => copyFile(from, to));
 }
 
-async function overlayFiles(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true }).catch(() => []);
-
-  return entries
-    .filter((e) => e.isFile())
-    .map((e) => join(e.parentPath, e.name).slice(dir.length + 1).split(sep).join('/'))
-    .filter((rel) => !rel.split('/').some((part) => KEPT.has(part)));
-}
-
 export async function syncOverlay(root: string, id: string): Promise<string> {
   const dir = overlayDir(root, id);
   await mkdir(dir, { recursive: true });
   await writeFile(join(root, PREVIEW_DIR, '.gitignore'), IGNORE_ALL);
 
-  const [project, overrides, current] = await Promise.all([filesOf(root), overridesOf(root, id), overlayFiles(dir)]);
+  const [project, overrides, current] = await Promise.all([walkFiles(root, SKIPPED), overridesOf(root, id), walkFiles(dir, KEPT)]);
   const overridden = new Set(overrides);
   const wanted = new Set([...project, ...overrides]);
+  const ensureDir = dirMaker(dir);
 
-  await Promise.all(current.filter((rel) => !wanted.has(rel)).map((rel) => rm(join(dir, rel), { force: true })));
-  await Promise.all(
-    [...wanted].map(async (rel) => {
-      if (overridden.has(rel)) {
-        await present(join(dir, rel), (await overrideOf(root, id, rel)) ?? '');
-        return;
-      }
-      await mirror(join(root, rel), join(dir, rel), rel);
-    })
-  );
+  const stale = current.filter((rel) => !wanted.has(rel));
+  await runPooled(stale, IO_CONCURRENCY, (rel) => rm(join(dir, rel), { force: true }));
+
+  await runPooled([...wanted], IO_CONCURRENCY, async (rel) => {
+    if (overridden.has(rel)) {
+      await present(join(dir, rel), (await overrideOf(root, id, rel)) ?? '', ensureDir);
+      return;
+    }
+    await mirror(join(root, rel), join(dir, rel), rel, ensureDir);
+  });
 
   return dir;
 }

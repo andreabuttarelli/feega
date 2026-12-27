@@ -27,10 +27,7 @@
       <span class="chip" title={view.hint}><Icon size={12} />{view.label}</span>
     {/if}
     {#if detachable && (blast || view.files.length)}
-      <span class="choice" role="group" aria-label="Where this edit lands">
-        <button type="button" class="link" data-testid="scope-element" disabled={Boolean(detachReason)} title={detachReason} onclick={ondetach}>This element only</button>
-        <button type="button" class="link" data-testid="scope-everywhere" aria-pressed="true" disabled>Everywhere</button>
-      </span>
+      <button type="button" class="detach" data-testid="scope-element" disabled={Boolean(detachReason)} title={detachReason} onclick={ondetach}>Detach this element</button>
     {:else if blast}
       <span class="warning" data-testid="blast-warning">Changes all {placesOf(blast.places)}</span>
     {/if}
@@ -46,15 +43,16 @@
 
 <style>
   .impact {
-    margin: 2px 0 0;
+    margin: 0;
     font-size: var(--ui-text-xs);
   }
 
   .line {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 2px 8px;
+    gap: 4px 8px;
     min-width: 0;
   }
 
@@ -100,9 +98,29 @@
     cursor: not-allowed;
   }
 
-  .choice {
-    display: inline-flex;
-    gap: 8px;
+  .detach {
+    padding: 3px 8px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 6px;
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .detach:hover:not(:disabled) {
+    border-color: var(--ui-field-border-hover);
+    background: var(--sh-hover);
+    color: var(--ui-text);
+  }
+
+  .detach:disabled {
+    color: var(--ui-text-3);
+    cursor: not-allowed;
   }
 
   .warning {
@@ -110,12 +128,13 @@
   }
 
   .files {
-    margin: 4px 0 0;
-    padding: 4px 8px;
+    margin: 6px 0 0;
+    padding: 6px 8px;
     list-style: none;
     max-height: 120px;
     overflow: auto;
-    border-radius: var(--ui-radius-md);
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
   }
 </style>

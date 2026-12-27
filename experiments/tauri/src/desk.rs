@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, EventTarget, Listener, Manager, RunEvent, Runtim
 
 use feega_tauri_experiment::update;
 
-use crate::{build_window, draw_when_covered, home, lifecycle, pieces, say};
+use crate::{build_window, draw_when_covered, home, host_bootstrap, lifecycle, pieces, say};
 
 pub const SCRIPT: &str = include_str!("bridge.js");
 const EDITOR_CAPABILITY: &str = include_str!("editor-capability.json");
@@ -160,12 +160,7 @@ pub fn picked(at: Option<&str>) -> Option<PathBuf> {
         return Some(dir.into());
     }
 
-    let dialog = rfd::FileDialog::new();
-    match at {
-        Some(at) => dialog.set_directory(at),
-        None => dialog,
-    }
-    .pick_folder()
+    crate::dialog::pick_folder(at)
 }
 
 fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
@@ -187,7 +182,7 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
                 app.state::<Desk>().tell(json!({ "say": "open", "dir": dir }));
             }
         }
-        Order::External { target } => drop(Command::new("open").arg(target).spawn()),
+        Order::External { target } => open_external(&target),
         Order::Focus => lifecycle::reveal(app),
         Order::Say { why } => lifecycle::say(why),
         Order::Launch { why, retry, back } => {
@@ -199,6 +194,15 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
     }
 
     Ok(())
+}
+
+fn open_external(target: &str) {
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg(target).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = Command::new("cmd").args(["/C", "start", "", target]).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = Command::new("xdg-open").arg(target).spawn();
 }
 
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
@@ -213,12 +217,21 @@ fn asked_folder() -> Option<PathBuf> {
 }
 
 fn begin(app: &AppHandle) -> Result<(), Box<dyn Error>> {
-    let mut service = Command::new(env::current_exe()?.with_file_name("../Resources/host/feega-host"))
-        .env(SERVICE_ENV, data_dir(app)?)
+    let data = data_dir(app)?;
+    let version = app.package_info().version.to_string();
+    let resource_dir = app.path().resource_dir().ok();
+    let launch = host_bootstrap::resolve(&env::current_exe()?, resource_dir.as_deref(), &data, &version)?;
+    let mut command = Command::new(&launch.program);
+    command
+        .args(&launch.args)
+        .env(SERVICE_ENV, &data)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()?;
+        .stderr(Stdio::inherit());
+    if let Some(home) = &launch.home {
+        command.env(host_bootstrap::HOME_ENV, home);
+    }
+    let mut service = command.spawn()?;
     let lines = BufReader::new(service.stdout.take().ok_or("no service output")?).lines();
     let desk = app.state::<Desk>();
     *desk.input.lock().unwrap() = service.stdin.take();

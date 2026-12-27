@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import type { MapScreen } from '../flow-map/types';
-  import { Column } from '../flow-map/state-detect';
+  import { Column } from '../flow-map/state-model';
   import { ToHost } from '../messages';
   import { toHost } from './host';
   import { askFlowMap, flowMapHooks, flowMapView, mapOpened } from './flow-map-state.svelte';

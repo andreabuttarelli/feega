@@ -43,7 +43,9 @@ When it finishes, its summary arrives in the chat that started it as a message w
 
 ## Supported agents
 
-Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them.
+Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker shows each provider's logo and lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them. Providers and models also load on the Home screen before you open a project.
+
+The **model** menu includes search by model name or id, cached instant loading, and progressive pagination (30 models at a time with **show more** and scroll-to-load for long lists such as OpenCode). The **reasoning** menu stays visible even while models load; agents that do not expose a model list settle to **default** (`managed by <agent>`).
 
 | Agent | Started as |
 | --- | --- |

@@ -104,6 +104,18 @@ body {
   color: var(--ui-text);
   font-family: var(--vscode-font-family, system-ui, sans-serif);
   font-size: var(--ui-text-md);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable],
+[data-chat-scroller],
+pre,
+code {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .field,

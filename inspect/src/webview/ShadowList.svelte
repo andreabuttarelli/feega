@@ -121,11 +121,18 @@
     flex: 1;
     align-items: center;
     gap: 2px;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    padding: 0 0 0 6px;
-    border-radius: var(--ui-radius-sm);
+    height: 29px;
+    padding: 0 3px 0 5px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .layer:hover {
+    border-color: var(--ui-field-border-hover);
   }
 
   .layer.off .value,
@@ -143,19 +150,19 @@
   }
 
   .swatch {
-    width: 16px;
-    height: 16px;
-    border-radius: var(--ui-radius-xs);
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
     background: var(--ui-panel);
   }
 
   .value {
     flex: 1;
     min-width: 0;
-    margin-left: 6px;
+    margin-left: 7px;
     overflow: hidden;
     color: var(--ui-text);
-    font-size: var(--ui-text-sm);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -170,14 +177,16 @@
     height: 24px;
     padding: 0;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 5px;
     background: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .icon:hover,
   :global(.icon-trigger:hover) {
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     color: var(--ui-text);
   }
 

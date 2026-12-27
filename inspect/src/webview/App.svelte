@@ -12,6 +12,11 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import Clapperboard from '@lucide/svelte/icons/clapperboard';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Database from '@lucide/svelte/icons/database';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import Maximize2 from '@lucide/svelte/icons/maximize-2';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import TerminalIcon from '@lucide/svelte/icons/terminal';
   import SideToggle from './SideToggle.svelte';
@@ -197,6 +202,7 @@
   import { workOf, WORK_VERSION, type WorkMemory } from './home/work-memory';
   import { camerasSaved, seedCameras } from './place-cameras';
   import { Place as HomePlace, hasHome, home, homeAccount, homeAccountAct, homeTalk, landed } from './home/home.svelte';
+  import { homeAgentsFromView } from './feego-pages';
   import BringDialog from './home/BringDialog.svelte';
   import { bringing } from './home/bring.svelte';
   import type { Arrival as HomeArrival } from './home/home-bridge';
@@ -2442,6 +2448,9 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     if (home.place !== HomePlace.Project && home.view) {
       account = homeAccount(home.view);
+      if (!ai.agentsHeard && home.view.agents.length + home.view.moreAgents.length > 0) {
+        ai.agents = homeAgentsFromView(home.view);
+      }
     }
   });
 
@@ -2467,7 +2476,7 @@ import { canvasSurface } from './canvas-surface';
     atHome && untrack(() => (chatFocus += 1));
   });
 
-  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady } : undefined);
+  const homeChat = $derived<HomeChat | undefined>(hasHome ? { send: sendAtHome, face: atHome ? () => (product.flow ? greeter.maker()?.showOptions() : greeter.offerAgents(null)) : null, head: homeHead, quiet: home.place !== HomePlace.Project, settling: !chatReady, agent: home.view?.agent ?? null, onprovider: atHome ? (id) => desktopShell?.home?.chooseAgent(id) : undefined } : undefined);
 
   $effect(() => {
     if (!chatReady || home.held.length === 0) {
@@ -4155,6 +4164,15 @@ import { canvasSurface } from './canvas-surface';
     dynamic && chooseExample(target, unlocalised);
     pageFocus = target;
     pickedCard = null;
+  }
+
+  function reloadPage() {
+    if (canvasShown !== null || !frameUp) {
+      flowsCanvas?.refreshAll();
+      reloadFramesOf(route);
+      return;
+    }
+    go(route);
   }
 
   function go(path: string | null, arrival = Arrival.Followed) {
@@ -5852,24 +5870,25 @@ import { canvasSurface } from './canvas-surface';
 
   const pillGroups = $derived<MenuGroup[]>([
     [
-      { kind: RowKind.Action, id: 'browser', label: 'open in browser', run: openInBrowser },
-      { kind: RowKind.Action, id: 'refresh', label: 'refresh', run: () => go(route) },
-      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', run: () => void openWork(SideTab.DesignSystem, null) }] : []),
+      { kind: RowKind.Action, id: 'browser', label: 'open in browser', icon: ExternalLink, run: openInBrowser },
+      { kind: RowKind.Action, id: 'refresh', label: 'refresh', icon: RotateCw, run: reloadPage },
+      ...(sideTab === SideTab.Page ? [{ kind: RowKind.Action as const, id: 'review-page', label: 'ask agents to review', icon: Sparkles, run: () => askAiAbout(reviewPagePrompt(shownRoute)) }, { kind: RowKind.Action as const, id: 'checks', label: 'page checks', icon: Tick, run: () => void openWork(SideTab.DesignSystem, null) }, { kind: RowKind.Action as const, id: 'agent-tests', label: 'agent tests', icon: Play, run: () => swarmDock.open() }] : []),
       ...plugins.topBar.map((item) => ({ kind: RowKind.Action as const, id: `plugin-${item.plugin}-${item.entry.id}`, label: item.entry.title ?? item.entry.id, run: () => plugins.host.action(item.plugin, item.entry.id) })),
       ...plugins.sidePanel.map((panel) => ({ kind: RowKind.Action as const, id: `panel-${panel.plugin}-${panel.entry.id}`, label: panel.entry.title ?? panel.entry.id, run: () => void openWork(SideTab.Plugin, { key: panelKey(panel), label: pluginName(panel.plugin) }) })),
-      ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', run: askAboutProblems }] : []),
-      ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', run: openTranslations }] : [])
+      ...(allProblems.length ? [{ kind: RowKind.Action as const, id: 'problems', label: 'fix problems', icon: TriangleAlert, run: askAboutProblems }] : []),
+      ...(localeCodes.length > 1 ? [{ kind: RowKind.Action as const, id: 'translate', label: 'translate what is missing', icon: Sparkles, run: () => askAiAbout(translateMissingPrompt(localeCodes)) }, { kind: RowKind.Action as const, id: 'sides', label: 'all languages side by side', icon: Columns2, run: openTranslations }] : [])
     ],
     [
       ...(sideTab === SideTab.Page ? [{ kind: RowKind.Many as const, id: 'page-state', label: 'page state', value: pageState, options: STATE_CHOICES.map((one) => ({ value: one.id, label: one.label.toLowerCase() })), set: (value: string) => pickPageState(value as PageStateChoice) }] : []),
       ...(pageHeightShown ? [{ kind: RowKind.Many as const, id: 'page-height', label: 'page height', value: pageView.height, options: Object.values(PageHeight).map((value) => ({ value, label: PAGE_HEIGHTS[value], tag: value === RECOMMENDED ? 'recommended' : undefined })), set: (value: string) => (pageView.height = value as PageHeight) }] : []),
       ...(sideTab === SideTab.Page ? variantRows(pageVariantView, variantActs) : []),
-      { kind: RowKind.Toggle, id: 'motion', label: 'motion', on: motionOn, set: toggleMotion },
-      { kind: RowKind.Toggle, id: 'logs', label: 'logs', on: logs.open, set: (on) => openLogs(on) },
-      { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', on: warningsOn, set: (on) => (warningsOn = on) },
+      { kind: RowKind.Toggle, id: 'motion', label: 'motion', icon: Clapperboard, on: motionOn, set: toggleMotion },
+      { kind: RowKind.Toggle, id: 'logs', label: 'logs', icon: TerminalIcon, on: logs.open, set: (on) => openLogs(on) },
+      { kind: RowKind.Toggle, id: 'warnings', label: 'warnings', icon: TriangleAlert, on: warningsOn, set: (on) => (warningsOn = on) },
       { kind: RowKind.Toggle, id: 'badges', label: 'outline badges', on: badgeVisibility === BadgeVisibility.Shown, set: toggleBadges },
       serverRow({ state: server, reason: serverReason, info: serverInfo, act: serverAction }),
       { kind: RowKind.Few, id: 'theme', label: 'theme', value: shownScheme === Scheme.Light || shownScheme === Scheme.Dark ? shownScheme : Scheme.Device, options: SCHEME_CHOICES, set: (value) => switchScheme(value as Scheme) },
+      ...(extraThemesOf(themes).length ? [{ kind: RowKind.Many as const, id: 'extra-theme', label: 'project theme', value: extraChosen ? themeName : '', options: extraThemesOf(themes).map((theme) => ({ value: theme.name, label: theme.name })), set: chooseExtra }] : []),
       ...(localeCodes.length > 1 ? [{ kind: RowKind.Many as const, id: 'language', label: 'language', value: localeNow ?? '', options: localeCodes.map((code) => ({ value: code, label: languageName(code) })), set: pickLocale }] : [])
     ]
   ]);
@@ -5882,6 +5901,9 @@ import { canvasSurface } from './canvas-surface';
     }
     if (toast) {
       return { id: `t:${toast}`, text: toast, sticky: true, label: toastAction?.label ?? null, run: () => (toastAction?.run(), (toast = null)), close: () => (toast = null) };
+    }
+    if (problem) {
+      return { id: `p:${problem.text}`, text: problem.text, sticky: true, label: problem.at ? 'open it' : null, run: () => problem?.at && toHost({ kind: ToHost.Open, at: problem.at }), close: () => (problem = null) };
     }
     if (remoteWrite) {
       return { id: `r:${remoteWrite.path}`, text: `${remoteWrite.agent} changed ${remoteWrite.path}`, sticky: false, label: 'undo', run: undoRemoteWrite, close: () => (remoteWrite = null) };
@@ -7490,22 +7512,39 @@ import { canvasSurface } from './canvas-surface';
     <div class="what" data-testid="selection">
       {#if insideComponent}<span class="where" data-testid="component-inner-scope">Editing {insideComponent.file}. Every variant of {insideComponent.export || 'the component'} changes. Variant props stay as they are.</span>{/if}
       <Breadcrumb pick={picked} onselect={select} state={elementState} />
-      <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
-      <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · {#if selectedComponent}<button type="button" class="link" data-testid="compare-component" title="Compare this component with another version" onclick={compareSelected}>Compare component</button> · {/if}{#if picked.component && viewing === View.Page}<button type="button" class="link" data-testid="focus-component" title="Open this component alone (F)" onclick={() => enterFocus(focusOf(picked!))}>Focus</button> · {/if}<button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
-      {#if authored(picked.classes)}<code class="classes">{authored(picked.classes)}</code>{/if}
-    </div>
-    {#if !boardUp || boards.inside === null}<BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}
-    {#if classInfo}
-      <div class="scope editing" data-testid="class-editing">
-        <span class="editing-label">{editingLabel(classInfo)}</span>
-        <button type="button" class="on" data-action="class-stop" onclick={() => (classesState.targetKey = null)}>This element</button>
+      <div class="meta-row">
+        <div class="meta-source">
+          <button type="button" class="source-pill" title={picked.component ? `In ${picked.component.file.split('/').pop()} · Open ${picked.source.file.split('/').pop()}:${picked.source.line}` : `Open ${picked.source.file.split('/').pop()}:${picked.source.line}`} onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>
+            <FileText size={11} />
+            <span>{picked.source.file.split('/').pop()}:{picked.source.line}</span>
+          </button>
+          {#if authored(picked.classes)}<code class="classes" title={authored(picked.classes)}>{authored(picked.classes)}</code>{/if}
+        </div>
+        <div class="meta-actions" role="toolbar" aria-label="Element actions">
+          {#if selectedComponent}<button type="button" class="icon-act" data-testid="compare-component" aria-label="Compare component" title="Compare this component with another version" onclick={compareSelected}><Columns2 size={13} /></button>{/if}
+          {#if picked.component && viewing === View.Page}<button type="button" class="icon-act" data-testid="focus-component" aria-label="Focus" title="Open this component alone (F)" onclick={() => enterFocus(focusOf(picked!))}><Maximize2 size={13} /></button>{/if}
+          <button type="button" class="icon-act accent" data-testid="ask-agent" aria-label="Ask agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}><Sparkles size={13} /></button>
+          <button type="button" class="icon-act" data-testid="copy-for-agent" aria-label="Copy for agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}><Copy size={13} /></button>
+          <button type="button" class="icon-act" data-testid="add-to-content" aria-label="Add to CMS" title="Let the client edit this" onclick={addToContent}><Database size={13} /></button>
+          {#if mayComment}<button type="button" class="icon-act" data-testid="comment-start" aria-label="Comment" title="Comment on this element (C)" onclick={startComment}><MessageSquare size={13} /></button>{/if}
+        </div>
       </div>
-    {:else}
-    <div class="scope" role="radiogroup" aria-label="Edit scope" data-testid="scope">
-      <button type="button" class:on={scope === Scope.Element} onclick={() => (scope = Scope.Element)} title="Only this element (every instance of its component: {picked.instances})">This element{picked.instances > 1 ? ` ×${picked.instances}` : ''}</button>
-      <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
+      <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
     </div>
-    {/if}
+    <div class="edit-scope-bar">
+      {#if !boardUp || boards.inside === null}<BreakpointBar bare badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}
+      {#if classInfo}
+        <div class="scope editing" data-testid="class-editing">
+          <span class="editing-label">{editingLabel(classInfo)}</span>
+          <button type="button" class="on" data-action="class-stop" onclick={() => (classesState.targetKey = null)}>This element</button>
+        </div>
+      {:else}
+      <div class="scope" role="radiogroup" aria-label="Edit scope" data-testid="scope">
+        <button type="button" class:on={scope === Scope.Element} onclick={() => (scope = Scope.Element)} title="Only this element (every instance of its component: {picked.instances})">This element{picked.instances > 1 ? ` ×${picked.instances}` : ''}</button>
+        <button type="button" class:on={scope === Scope.Class} disabled={!picked.classCount || styling === Styling.Tailwind} onclick={() => (scope = Scope.Class)} title={styling === Styling.Tailwind ? 'Class scope needs CSS rules, not Tailwind' : `Every element with this class: ${picked.classCount}`}>All .{picked.classes.split(' ')[0] || 'class'}{picked.classCount ? ` (${picked.classCount})` : ''}</button>
+      </div>
+      {/if}
+    </div>
     {#if held && heldHere}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
     {#if styleLine}<p class="style-note" data-testid="style-note">{styleLine}</p>{/if}
     <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
@@ -7561,7 +7600,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet branchChip()}
   {#if treesState.view?.state !== GitState.Off}
     <button type="button" class="branch-chip" title="Switch worktree (⌥[ ⌥])" aria-label="Active branch" aria-expanded={worktrees.switcher} data-testid="worktree-indicator" onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{treesState.view ? currentBranch() : 'branch'}</span></button>
-    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} />{/if}
+    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} onmanage={() => ((worktrees.switcher = false), (worktrees.open = true))} />{/if}
   {/if}
 {/snippet}
 
@@ -7991,7 +8030,7 @@ import { canvasSurface } from './canvas-surface';
 {/snippet}
 
 {#snippet chatTabs()}
-  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} pageActions={slugActions} share={shareBlock} publish={publishBlock} update={deskNow.state?.updateReady && wide ? updatePill : undefined} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={() => go(route)} canback={canBack} canforward={canForward} />{/if}
+  {#if home.place === HomePlace.Project}<WorkTabs pieces={SHELL.zones[Zone.Tabs]} onadd={() => showAdd(true)} pageActions={slugActions} share={shareBlock} publish={publishBlock} update={deskNow.state?.updateReady && wide ? updatePill : undefined} tabs={workTabs} active={workTab} {wide} entries={tabEntries} lists={tabLists} focus={focus ? { name: focus.name, on: focusUp, show: showFocusTab, close: closeFocusTab } : null} onselect={selectWork} onclose={closeWork} onpin={(id) => (workTabs = pinToggled(workTabs, id))} onduplicate={duplicateWork} onothers={othersWork} onreopen={reopenWork} recent={closedTabs} onrestore={restoreWork} onmove={(from, onto) => (workTabs = tabMoved(workTabs, from, onto))} onopen={openWork} onlist={listWork} splitId={splitTab} cansplit={canSplit} onsplit={splitWork} onwide={toggleWide} onback={() => go(history.back())} onforward={() => go(history.forward())} onreload={reloadPage} canback={canBack} canforward={canForward} />{/if}
 {/snippet}
 
 {#snippet sideRail()}
@@ -8242,6 +8281,13 @@ import { canvasSurface } from './canvas-surface';
   <WorktreePanel onclose={() => (worktrees.open = false)} />
 {/if}
 
+{#if chatLayout && swarmDock.panel}
+  <aside class="results results-float" data-testid="swarm-results">
+    <header><span>Test results</span><button type="button" class="results-close" aria-label="Close results" data-testid="swarm-results-close" onclick={() => swarmDock.hidePanel()}><X size={14} /></button></header>
+    <div class="results-body"><SwarmTests onask={askAiAbout} fileOf={(route) => pages.find((row) => row.route === route)?.file ?? null} /></div>
+  </aside>
+{/if}
+
 {#if treesState.compare && !chatLayout}
   <CompareView {route} env={propEnv} onclose={closeCompare} />
 {/if}
@@ -8310,7 +8356,6 @@ import { canvasSurface } from './canvas-surface';
     display: grid;
     height: calc(100vh - var(--row, 0px) - var(--cloud-bar, 0px));
     overflow: hidden;
-    transition: grid-template-columns 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   main.bare:not(.flows) {
@@ -8356,7 +8401,6 @@ import { canvasSurface } from './canvas-surface';
 
   .win-gap {
     flex: none;
-    transition: width 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .shell.phone > :global(.rail) {
@@ -9834,14 +9878,24 @@ import { canvasSurface } from './canvas-surface';
     padding: 0 4px;
   }
 
+  .edit-scope-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--ui-divider);
+  }
+
   .scope {
     display: flex;
+    flex: 1;
     gap: 2px;
-    height: 28px;
+    min-width: 0;
+    height: 29px;
     box-sizing: border-box;
-    margin: 8px 12px;
     padding: 2px;
-    border-radius: var(--ui-radius-md);
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
   }
 
@@ -9865,18 +9919,25 @@ import { canvasSurface } from './canvas-surface';
     flex: 1;
     height: 100%;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 5px;
     background: none;
     color: var(--ui-text-2);
     font: inherit;
-    font-size: var(--ui-text-xs);
+    font-size: 11.5px;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .scope button:hover:not(:disabled):not(.on) {
+    color: var(--ui-text);
   }
 
   .scope button.on {
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), inset 0 0.5px 0 rgb(255 255 255 / 0.14);
   }
 
   .scope button:disabled {
@@ -9974,6 +10035,20 @@ import { canvasSurface } from './canvas-surface';
     background: var(--ui-panel);
   }
 
+  .results-float {
+    position: fixed;
+    top: 56px;
+    right: 12px;
+    bottom: 12px;
+    left: auto;
+    z-index: 65;
+    width: min(360px, calc(100vw - 24px));
+    overflow: hidden;
+    border: 1px solid var(--ui-divider);
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+  }
+
   .results header {
     display: flex;
     align-items: center;
@@ -10017,10 +10092,90 @@ import { canvasSurface } from './canvas-surface';
   .what {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: var(--ui-space-4);
+    gap: 8px;
+    padding: 10px 12px;
+    background: color-mix(in srgb, var(--ui-input) 45%, transparent);
     border-bottom: 1px solid var(--ui-divider);
     font-size: var(--ui-text-sm);
+  }
+
+  .meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .meta-source {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .source-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 24px;
+    padding: 0 7px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 6px;
+    background: var(--ui-input);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+  }
+
+  .source-pill span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .source-pill:hover {
+    border-color: var(--ui-field-border-hover);
+    color: var(--ui-text);
+  }
+
+  .meta-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+  }
+
+  .icon-act {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .icon-act:hover {
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
+    color: var(--ui-text);
+  }
+
+  .icon-act.accent {
+    color: var(--ui-accent);
+  }
+
+  .icon-act.accent:hover {
+    background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
   }
 
   .multi-actions {
@@ -10068,9 +10223,16 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .classes {
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-    word-break: break-word;
+    overflow: hidden;
+    max-width: 96px;
+    padding: 1px 5px;
+    border-radius: var(--ui-radius-xs);
+    background: color-mix(in srgb, var(--ui-input) 80%, transparent);
+    color: var(--ui-text-3);
+    font-size: 11px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .loading {

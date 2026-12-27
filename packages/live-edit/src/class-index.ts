@@ -58,8 +58,14 @@ export function duplicatesOf(index: ClassIndex): ClassEntry[][] {
   const groups = new Map<string, ClassEntry[]>();
   for (const entry of index.values()) {
     const signature = entry.home ? signatureOf(entry.home) : '';
-    if (signature) {
-      groups.set(signature, [...(groups.get(signature) ?? []), entry]);
+    if (!signature) {
+      continue;
+    }
+    const group = groups.get(signature);
+    if (group) {
+      group.push(entry);
+    } else {
+      groups.set(signature, [entry]);
     }
   }
   return [...groups.values()].filter((group) => group.length > 1);

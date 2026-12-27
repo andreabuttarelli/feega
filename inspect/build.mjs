@@ -22,7 +22,7 @@ const batchedStyles = {
     plugin.onLoad({ filter: /modern-screenshot\/dist\/index\.mjs$/ }, async ({ path }) => ({ contents: batchStyles(await readFile(path, 'utf8')), loader: 'js' }));
   }
 };
-const BUNDLED_BRIDGE_FILES = ['capture-lib.js'];
+const BUNDLED_BRIDGE_FILES = ['bridge.js', 'capture-lib.js'];
 
 const WATCH = process.argv.includes('--watch');
 
@@ -34,6 +34,7 @@ const HOST = {
   entryPoints: [here('src/host/extension.ts')],
   outfile: here('dist/extension.cjs'),
   bundle: true,
+  minify: true,
   platform: 'node',
   format: 'cjs',
   target: 'node20',
@@ -65,6 +66,7 @@ await esbuild({
   entryPoints: [`${SOURCE_MAP}vite.ts`],
   outfile: `${LAUNCHER}vite.js`,
   bundle: true,
+  minify: true,
   platform: 'node',
   format: 'esm',
   target: 'node20',
@@ -72,9 +74,10 @@ await esbuild({
   banner: { js: "import { createRequire as bundledRequire } from 'node:module'; const require = bundledRequire(import.meta.url);" }
 });
 await Promise.all(BRIDGE_FILES.filter((f) => !BUNDLED_BRIDGE_FILES.includes(f)).map((f) => cp(`${SOURCE_MAP}${f}`, `${LAUNCHER}${f}`)));
+await esbuild({ entryPoints: [`${SOURCE_MAP}bridge.js`], outfile: `${LAUNCHER}bridge.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true, external: ['./capture-lib.js'] });
 await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `${LAUNCHER}capture-lib.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true, plugins: [batchedStyles] });
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
-await esbuild({ entryPoints: [here('../packages/carry-on/src/worker-main.ts')], outfile: `${LAUNCHER}carry-worker.mjs`, bundle: true, platform: 'node', format: 'esm', target: 'node20' });
+await esbuild({ entryPoints: [here('../packages/carry-on/src/worker-main.ts')], outfile: `${LAUNCHER}carry-worker.mjs`, bundle: true, minify: true, platform: 'node', format: 'esm', target: 'node20' });
 await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`);
 await cp(here('launcher/own-plugin.mjs'), `${LAUNCHER}own-plugin.mjs`);
 await cp(here('launcher/renderer-config.mjs'), `${LAUNCHER}renderer-config.mjs`);
@@ -83,12 +86,13 @@ await cp(here('launcher/astro.mjs'), `${LAUNCHER}astro.mjs`);
 await cp(here('launcher/nuxt-layer'), `${LAUNCHER}nuxt-layer`, { recursive: true });
 await esbuild({ entryPoints: [here('src/host/playwright-launcher.ts')], outfile: `${PLAYWRIGHT_SHOT}lib/shot.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20', external: ['bufferutil', 'utf-8-validate'] });
 await Promise.all(['package.json', 'browsers.json'].map((file) => cp(join(PLAYWRIGHT_CORE, file), `${PLAYWRIGHT_SHOT}${file}`)));
-await esbuild({ entryPoints: [here('../npx/src/mcp/local-run.ts')], outfile: `${LAUNCHER}mcp.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
-await esbuild({ entryPoints: [here('src/host/agent-runs/detached/supervisor-main.ts')], outfile: `${LAUNCHER}run-supervisor.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
+await esbuild({ entryPoints: [here('../npx/src/mcp/local-run.ts')], outfile: `${LAUNCHER}mcp.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20' });
+await esbuild({ entryPoints: [here('src/host/agent-runs/detached/supervisor-main.ts')], outfile: `${LAUNCHER}run-supervisor.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20' });
 await esbuild({
   entryPoints: [`${SOURCE_MAP}next-loader.ts`],
   outfile: `${LAUNCHER}next-loader.cjs`,
   bundle: true,
+  minify: true,
   platform: 'node',
   format: 'cjs',
   target: 'node20',
@@ -97,28 +101,55 @@ await esbuild({
   banner: { js: "const importMetaUrl = require('node:url').pathToFileURL(__filename).href;" },
   footer: { js: 'module.exports = module.exports.default;' }
 });
-await esbuild({ entryPoints: [`${SOURCE_MAP}expo-babel.ts`], outfile: `${LAUNCHER}expo-babel.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20', footer: { js: 'module.exports = module.exports.default;' } });
-await esbuild({ entryPoints: [`${SOURCE_MAP}expo-preload-entry.ts`], outfile: `${LAUNCHER}expo-preload.cjs`, bundle: true, platform: 'node', format: 'cjs', target: 'node20' });
+await esbuild({ entryPoints: [`${SOURCE_MAP}expo-babel.ts`], outfile: `${LAUNCHER}expo-babel.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20', footer: { js: 'module.exports = module.exports.default;' } });
+await esbuild({ entryPoints: [`${SOURCE_MAP}expo-preload-entry.ts`], outfile: `${LAUNCHER}expo-preload.cjs`, bundle: true, minify: true, platform: 'node', format: 'cjs', target: 'node20' });
 
 const LIBRARY_ITEM = /packages\/library\/(items|pages)\/.*\?raw$/;
 
+const entryCssOf = (bundle, chunk, seenChunks = new Set(), seenCss = new Set()) => {
+  if (seenChunks.has(chunk.fileName)) {
+    return [];
+  }
+  seenChunks.add(chunk.fileName);
+
+  const files = [];
+  for (const imported of chunk.imports) {
+    const next = bundle[imported];
+    if (next?.type === 'chunk') {
+      files.push(...entryCssOf(bundle, next, seenChunks, seenCss));
+    }
+  }
+  for (const css of chunk.viteMetadata?.importedCss ?? []) {
+    if (!seenCss.has(css)) {
+      seenCss.add(css);
+      files.push(css);
+    }
+  }
+
+  return files;
+};
+
 const fixedEntry = {
   name: 'fixed-entry',
+  enforce: 'post',
   generateBundle(_options, bundle) {
-    const { fileName } = Object.values(bundle).find((chunk) => chunk.isEntry);
-    this.emitFile({ type: 'asset', fileName: 'panel.js', source: `import './${fileName}';\n` });
+    const entry = Object.values(bundle).find((chunk) => chunk.type === 'chunk' && chunk.isEntry);
+    this.emitFile({ type: 'asset', fileName: 'panel.js', source: `import './${entry.fileName}';\n` });
+    const css = entryCssOf(bundle, entry).map((file) => `@import './${file}';\n`).join('');
+    this.emitFile({ type: 'asset', fileName: 'panel.css', source: css });
   }
 };
 
 await vite({
   configFile: false,
+  base: './',
   root: here('src/webview'),
   plugins: [effectIsolation(), svelte({ configFile: false }), fixedEntry],
   build: {
     watch: WATCH ? {} : null,
     outDir: here('dist/webview'),
     emptyOutDir: true,
-    cssCodeSplit: false,
+    cssCodeSplit: true,
     modulePreload: false,
     rollupOptions: {
       input: here('src/webview/main.ts'),
@@ -126,7 +157,7 @@ await vite({
         format: 'es',
         entryFileNames: 'panel-chunks/panel-[hash].js',
         chunkFileNames: 'panel-chunks/[name]-[hash].js',
-        assetFileNames: 'panel.[ext]',
+        assetFileNames: 'panel-chunks/[name]-[hash].[ext]',
         hashCharacters: 'hex',
         manualChunks: (id) => (LIBRARY_ITEM.test(id) ? 'library-items' : undefined)
       }
@@ -144,7 +175,7 @@ const HOME_ASSETS = [
   ['../packages/home-ui/web.css', 'web.css']
 ];
 for (const entry of ['web', 'vscode']) {
-  await esbuild({ entryPoints: [here(`../packages/home-ui/src/${entry}.ts`)], outfile: `${HOME_DIR}${entry === 'web' ? 'home' : entry}.js`, bundle: true, platform: 'browser', format: 'iife', target: 'chrome111' });
+  await esbuild({ entryPoints: [here(`../packages/home-ui/src/${entry}.ts`)], outfile: `${HOME_DIR}${entry === 'web' ? 'home' : entry}.js`, bundle: true, minify: true, platform: 'browser', format: 'iife', target: 'chrome111' });
 }
 for (const [from, to] of HOME_ASSETS) {
   await cp(here(from), `${HOME_DIR}${to}`, { recursive: true });

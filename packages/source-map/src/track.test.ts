@@ -281,4 +281,22 @@ describe('many followed elements', () => {
     expect(page.observed.size).toBe(SLOTS + BODY);
     expect([...page.observed].every((el) => el.isConnected)).toBe(true);
   });
+
+  it('ignores unrelated attribute mutations while reacting to layout attributes', async () => {
+    const { win, flushFrame } = pageWithLayout();
+    let changes = 0;
+    const tracker = trackRects(win, () => undefined, () => changes++);
+    tracker.follow('selected', SOURCE);
+    flushFrame();
+    const before = changes;
+
+    win.document.body.setAttribute('data-n', '1');
+    win.document.body.setAttribute('aria-live', 'polite');
+    await Promise.resolve();
+    expect(changes).toBe(before);
+
+    win.document.body.setAttribute('data-state', 'open');
+    await Promise.resolve();
+    expect(changes).toBe(before + 1);
+  });
 });

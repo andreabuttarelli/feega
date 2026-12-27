@@ -39,7 +39,7 @@
   import FeegoBranches from './FeegoBranches.svelte';
   import { holdOpen } from './open-panels';
   import { configsAfterSwitch } from './agent-configs';
-  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchModel, modeOf, menuChats, plainModels, rememberModels } from './feego-pages';
+  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, menuChats, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
   import { isOffer, noteView, sentWords } from './feega-prompts';
   import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -139,7 +139,7 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
+  const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch, ToHost.AiWake]);
   const PICKER_LOGO_PX = 18;
   const HEADER_LOGO_PX = 16;
   const HEADER_CHEVRON_PX = 10;
@@ -174,7 +174,6 @@
   let inputWidth = $state(0);
   let fpage = $state<FeegoPage>(FeegoPage.Root);
   let rowPage = $state<string | null>(null);
-  const SEARCH_FROM_MODELS = 10;
   const AGENT_PAGE = 'model';
   const LIST_PAGES = new Set([AGENT_PAGE, 'provider', 'reasoning']);
 
@@ -372,9 +371,11 @@
     store.agent && rememberModels(store.agent, store.configs);
   });
 
+  const menuWantsModels = $derived(more || (rowPage !== null && LIST_PAGES.has(rowPage)));
+
   $effect(() => {
     modelsLate = false;
-    if (!rowPage || !LIST_PAGES.has(rowPage) || model) {
+    if (!menuWantsModels || model || store.configsHeard || !store.agent) {
       return;
     }
     const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
@@ -383,13 +384,14 @@
   });
 
   $effect(() => {
-    if (!rowPage || !LIST_PAGES.has(rowPage) || model || store.state !== AiState.Idle || !store.agent) {
-      return;
+    const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== undefined || store.configsHeard, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
+    if (req) {
+      tohost(req);
     }
-    tohost(store.items.length ? { kind: ToHost.AiSwitch, agent: store.agent as never } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
   });
 
   let early = $state<Record<string, string>>({});
+  let earlyEffort = $state<Record<string, string>>({});
   const plain = $derived(menuModel ? [] : plainModels(store.agent));
 
   $effect(() => {
@@ -402,9 +404,38 @@
     setConfig(model.id, hit.id);
   });
 
+  $effect(() => {
+    const wanted = store.agent ? earlyEffort[store.agent] : undefined;
+    const hit = wanted && effort ? matchEffort(effort.values, wanted) : undefined;
+    if (!hit || !effort || !store.agent) {
+      return;
+    }
+    earlyEffort = { ...earlyEffort, [store.agent]: '' };
+    setConfig(effort.id, hit.id);
+  });
+
+  function chooseConfig(config: NonNullable<typeof menuModel>, value: string) {
+    if (store.agent) {
+      rememberChoice(store.agent, config.category, value);
+    }
+    const live = config.category === ConfigCategory.Model ? model : effort;
+    if (!live && store.agent) {
+      if (config.category === ConfigCategory.Model) {
+        early = { ...early, [store.agent]: value };
+      } else {
+        earlyEffort = { ...earlyEffort, [store.agent]: value };
+      }
+      return;
+    }
+    setConfig(config.id, value);
+  }
+
   function retryModels() {
     modelsLate = false;
-    store.agent && tohost({ kind: ToHost.AiSwitch, agent: store.agent as never });
+    if (!store.agent) {
+      return;
+    }
+    tohost(store.chat ? { kind: ToHost.AiWake } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
   }
   const highlighted = $derived(model ? highlightModels(store.agent, model.values, model.current) : { shown: [], more: [] });
   let moreModels = $state(false);
@@ -433,18 +464,33 @@
   const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
   const feegoGroups = $derived.by<MenuGroup[]>(() => {
     const closing = (run: () => void) => () => ((more = false), run());
-    const picks = (config: NonNullable<typeof menuModel>): MenuRow[] => config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === config.current, run: closing(() => setConfig(config.id, one.id)) }));
+    const chosenEarly = (category: ConfigCategory) => (store.agent ? (category === ConfigCategory.Model ? early[store.agent] : earlyEffort[store.agent]) : undefined);
+    const picks = (config: NonNullable<typeof menuModel>): MenuRow[] => {
+      const pending = chosenEarly(config.category);
+      const active = pending || config.current;
+
+      return config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) }));
+    };
     const earlyPicks: MenuRow[] = plain.map((one) => ({ kind: RowKind.Pick, id: `early-${one.id}`, label: one.name, on: store.agent ? early[store.agent] === one.id : false, run: closing(() => store.agent && (early = { ...early, [store.agent]: one.id })) }));
     const upgrade: MenuRow[] = upgradeLine?.action === LineAction.Switch ? [{ kind: RowKind.Action, id: 'upgrade', label: `${upgradeLine.text.replace(/ ·$/, '')} · switch`, run: closing(() => tohost({ kind: ToHost.AiUpgradeSwitch })) }] : [];
     const modelPicks: MenuRow[] = [...upgrade, ...(menuModel ? picks(menuModel) : earlyPicks)];
-    const effortPicks: MenuRow[] = menuEffort ? [{ kind: RowKind.Head, id: 'thinking-head', label: 'thinking' }, ...picks(menuEffort)] : [];
+    const defaultEfforts: MenuRow[] = plainEfforts().map((one) => ({ kind: RowKind.Pick, id: `effort-${one.id}`, label: one.name, on: store.agent ? earlyEffort[store.agent] === one.id : false, run: closing(() => store.agent && (earlyEffort = { ...earlyEffort, [store.agent]: one.id })) }));
     const waiting: MenuRow[] = model
       ? []
-      : modelsLate
-        ? [{ kind: RowKind.Note, id: 'models-failed', label: `${current?.label ?? 'the agent'} did not answer`, action: { label: 'try again', run: retryModels } }]
-        : [{ kind: RowKind.Note, id: 'models-loading', label: plain.length ? 'loading the full list' : 'loading models' }];
+      : store.configsHeard
+        ? [{ kind: RowKind.Note, id: 'models-none', label: `managed by ${current?.label ?? 'the agent'}` }]
+        : modelsLate
+          ? [{ kind: RowKind.Note, id: 'models-failed', label: `${current?.label ?? 'the agent'} did not answer`, action: { label: 'try again', run: retryModels } }]
+          : [{ kind: RowKind.Note, id: 'models-loading', label: menuModel ? 'refreshing models' : plain.length ? 'loading the full list' : 'loading models' }];
+    const settled = model !== undefined || store.configsHeard;
+    const reasoningRows: MenuRow[] = menuEffort
+      ? picks(menuEffort)
+      : settled
+        ? [{ kind: RowKind.Note, id: 'reasoning-none', label: 'not configurable for this model' }]
+        : [...defaultEfforts, ...waiting];
     const agentName = current?.label ?? '';
     const modelName = menuModel ? valueName(menuModel) : '';
+    const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
     const adds: MenuRow[] = [
       ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'picture', icon: ImageIcon, run: closing(chooseImages) }]),
       { kind: RowKind.Action, id: 'file', label: 'file', icon: FileIcon, run: closing(() => fileInput?.click()) },
@@ -459,9 +505,9 @@
         { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
       ],
       [
-        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, on: one.id === store.agent, run: () => pick(one.id) }))] },
-        { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (modelsLate ? 'its own choice' : 'loading models'), search: modelPicks.length >= SEARCH_FROM_MODELS, groups: [[...modelPicks, ...waiting]] },
-        ...(menuEffort ? [{ kind: RowKind.Page as const, id: 'reasoning', label: 'reasoning', icon: Brain, value: valueName(menuEffort), groups: [effortPicks.filter((row) => row.kind === RowKind.Pick)] }] : []),
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
+        { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
+        { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
         { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
       ],
       [{ kind: RowKind.Action, id: 'history', label: 'chats', icon: History, run: () => (fpage = FeegoPage.History) }],
@@ -493,18 +539,7 @@
   });
 
   $effect(() => {
-    if (home || autoPicked || !ai.listed) {
-      return;
-    }
-
-    const known = ai.agents.some((agent) => agent.id === store.agent);
-
-    if (store.agent !== null && known) {
-      return;
-    }
-
-    const id = defaultAgent(ai.agents, ai.chats);
-
+    const id = autoPickAgent({ hasHome: home !== undefined, homeQuiet: home?.quiet === true, autoPicked, listed: ai.listed, current: store.agent, agents: ai.agents, chats: ai.chats, preferred: home?.agent });
     if (!id) {
       return;
     }
@@ -534,12 +569,15 @@
   function pick(id: string) {
     if (id !== store.agent) {
       store.configs = configsAfterSwitch({ was: store.agent, now: id, held: store.configs });
+      store.configsHeard = false;
       store.agent = id;
       onprovider?.(id);
+      home?.onprovider?.(id);
 
       if (store.items.length) {
         tohost({ kind: ToHost.AiSwitch, agent: id as never });
       } else {
+        store.chat = null;
         tohost({ kind: ToHost.AiStart, agent: id as never, slug: slug ?? undefined });
       }
     }

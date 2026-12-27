@@ -22,6 +22,16 @@ describe('the agent menus open above the chat windows', () => {
   });
 });
 
+describe('floating chat sits above the stage panels', () => {
+  it('isolates the stage stacking context below the floating chat', () => {
+    const css = readFileSync(new URL('./ChatShell.svelte', import.meta.url), 'utf8');
+    const stageBlock = css.match(/\.chat-stage\s*\{[^}]*\}/)?.[0] ?? '';
+
+    expect(stageBlock).toMatch(/z-index:\s*\d+;/);
+    expect(zOf('./ChatShell.svelte', '.chat-stage')).toBeLessThan(zOf('./ChatShell.svelte', '.chat-shell.floating :global\\(.chat-column\\)'));
+  });
+});
+
 describe('modal dialogs open above the agent chat', () => {
   it('keeps a dialog above the chat windows and the menus that float over it', () => {
     const dialog = zOf('./Dialog.svelte', '.scrim');

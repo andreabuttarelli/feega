@@ -9,11 +9,31 @@ export const ICON_ATTR = 'data-feega-icon';
 
 type Tag = { nameEnd: number; line: number; col: number; icon?: string };
 
-type Finder = (code: string) => Tag[];
+type NativeTag = { offset: number; line: number; col: number; name: string };
+
+type NativeParser = { jsxTags: (source: string, filename: string) => NativeTag[] };
+
+type Finder = (code: string, file: string) => Tag[];
 
 type AstNode = { type?: string; [key: string]: unknown };
 
 const require = createRequire(import.meta.url);
+
+const NATIVE_ADDON = '../../native/feega-native.darwin-arm64.node';
+
+let cachedNative: NativeParser | null | undefined;
+
+function loadNative(): NativeParser | null {
+  if (cachedNative !== undefined) {
+    return cachedNative;
+  }
+  try {
+    cachedNative = require(NATIVE_ADDON) as NativeParser;
+  } catch {
+    cachedNative = null;
+  }
+  return cachedNative;
+}
 
 const HOST_TAG = /^[a-z][\w-]*$/;
 
@@ -45,10 +65,10 @@ const isMotionTag = (name: AstNode, motion: Set<string>): boolean => {
 const NOT_STAMPED = new Set(['html', 'head', 'meta', 'link', 'title', 'base', 'script', 'style']);
 
 const FINDERS: Record<string, Finder> = {
-  '.jsx': (code) => jsxTags(code, ['jsx']),
-  '.js': (code) => jsxTags(code, ['jsx']),
-  '.mjs': (code) => jsxTags(code, ['jsx']),
-  '.tsx': (code) => jsxTags(code, ['jsx', 'typescript']),
+  '.jsx': (code, file) => jsxTags(code, ['jsx'], file),
+  '.js': (code, file) => jsxTags(code, ['jsx'], file),
+  '.mjs': (code, file) => jsxTags(code, ['jsx'], file),
+  '.tsx': (code, file) => jsxTags(code, ['jsx', 'typescript'], file),
   '.svelte': svelteTags,
   '.vue': vueTags,
   '.html': htmlTags,
@@ -65,7 +85,7 @@ export function injectSource(code: string, file: string): string | null {
     return null;
   }
 
-  const tags = finder(code);
+  const tags = finder(code, file);
   if (tags.length === 0) {
     return null;
   }
@@ -83,10 +103,29 @@ function extensionOf(file: string): string {
   return clean.slice(clean.lastIndexOf('.'));
 }
 
-function jsxTags(code: string, plugins: ('jsx' | 'typescript')[]): Tag[] {
-  const ast = parseJs(code, { sourceType: 'module', plugins, errorRecovery: true });
+function jsxTags(code: string, plugins: ('jsx' | 'typescript')[], file: string): Tag[] {
   const icons = iconImports(code);
   const motion = motionNames(code);
+  const native = loadNative();
+  if (native) {
+    const tags: Tag[] = [];
+    for (const tag of native.jsxTags(code, file)) {
+      const dot = tag.name.indexOf('.');
+      if (dot > 0) {
+        if (motion.has(tag.name.slice(0, dot)) && HOST_TAG.test(tag.name.slice(dot + 1))) {
+          tags.push({ nameEnd: tag.offset, line: tag.line, col: tag.col });
+        }
+        continue;
+      }
+      const icon = icons.get(tag.name);
+      if (HOST_TAG.test(tag.name) || icon) {
+        tags.push({ nameEnd: tag.offset, line: tag.line, col: tag.col, icon });
+      }
+    }
+    return tags;
+  }
+
+  const ast = parseJs(code, { sourceType: 'module', plugins, errorRecovery: true });
   const tags: Tag[] = [];
 
   walk(ast.program as unknown as AstNode, (node) => {
@@ -196,11 +235,19 @@ function rustElements(parsed: unknown): AstroElement[] {
   return elements;
 }
 
-function loadAstroParser(): ((code: string) => AstroElement[]) | null {
+type AstroElementFinder = (code: string) => AstroElement[];
+
+let cachedAstroParser: AstroElementFinder | null | undefined;
+
+function loadAstroParser(): AstroElementFinder | null {
+  if (cachedAstroParser !== undefined) {
+    return cachedAstroParser;
+  }
   for (const { module, elementsOf } of ASTRO_PARSERS) {
     try {
       const { parse } = require(module) as { parse: (src: string) => unknown };
-      return (code) => elementsOf(parse(code), code);
+      cachedAstroParser = (code) => elementsOf(parse(code), code);
+      return cachedAstroParser;
     } catch (error) {
       if ((error as { code?: string }).code !== MODULE_NOT_FOUND) {
         throw error;
@@ -208,6 +255,7 @@ function loadAstroParser(): ((code: string) => AstroElement[]) | null {
     }
   }
 
+  cachedAstroParser = null;
   return null;
 }
 
@@ -276,11 +324,17 @@ function lineStartsOf(code: string): number[] {
 }
 
 function position(lineStarts: number[], offset: number): { line: number; col: number } {
-  let line = 0;
-  while (line + 1 < lineStarts.length && lineStarts[line + 1] <= offset) {
-    line++;
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (lineStarts[mid] <= offset) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
   }
-  return { line: line + 1, col: offset - lineStarts[line] + 1 };
+  return { line: low + 1, col: offset - lineStarts[low] + 1 };
 }
 
 function walk(node: unknown, visit: (node: AstNode) => void): void {
@@ -296,10 +350,10 @@ function walk(node: unknown, visit: (node: AstNode) => void): void {
   if (typeof record.type === 'string') {
     visit(record);
   }
-  for (const [key, value] of Object.entries(record)) {
+  for (const key in record) {
     if (key === 'loc' || key === 'parent') {
       continue;
     }
-    walk(value, visit);
+    walk(record[key], visit);
   }
 }

@@ -79,36 +79,50 @@
 <style>
   .font-field {
     display: flex;
+    flex: 1;
     align-items: center;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    border-radius: var(--ui-radius-sm);
+    height: 29px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .font-field:hover {
+    border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-input));
+  }
+
+  .font-field:focus-within {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
   }
 
   .font-field :global(.font-input) {
     flex: 1;
     min-width: 0;
     height: 100%;
-    padding: 0 8px;
+    padding: 0 4px 0 9px;
     border: 0;
     background: none;
     box-shadow: none !important;
     color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-sm);
+    font-size: 12px;
     outline: none;
   }
 
   .font-field :global(.font-trigger) {
     display: grid;
     place-items: center;
-    width: 24px;
+    width: 26px;
     height: 100%;
     padding: 0;
     border: 0;
     background: none;
-    color: var(--ui-text-3);
+    color: var(--ui-text-2);
     cursor: pointer;
   }
 

@@ -51,7 +51,11 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
 
   const generationOf = (key: string) => generation.get(key) ?? 0;
   const sameDevice = (a: Viewport | undefined, b: Viewport) => a !== undefined && a.w === b.w && a.h === b.h;
-  const fresh = (job: SnapJob) => snaps.get(job.key)?.target === job.target && sameDevice(snaps.get(job.key)?.device, job.device) && !outdated.has(job.key);
+  const fresh = (job: SnapJob) => {
+    const snap = snaps.get(job.key);
+
+    return snap?.target === job.target && sameDevice(snap.device, job.device) && !outdated.has(job.key);
+  };
   const waiting = (job: SnapJob) => !fresh(job) && !failed.has(job.key) && !running.has(job.key);
   const rank = (job: SnapJob) => gapToCentre(job, view, viewport) + (touches(job, view, viewport, NO_MARGIN) ? 0 : OFF_SCREEN_PENALTY);
 

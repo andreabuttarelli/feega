@@ -1,0 +1,118 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AiState, ToHost } from '../messages';
+import { AcpId } from '../host/ai/acp-agents';
+import { ConfigCategory } from '../host/ai/agent-session';
+import AiPanel from './AiPanel.svelte';
+import { ai } from './ai-state.svelte';
+import { rememberModels } from './feego-pages';
+
+let mounted: ReturnType<typeof mount> | null = null;
+
+beforeEach(() => {
+  localStorage.clear();
+  Object.assign(ai, {
+    agents: [
+      { id: AcpId.Claude, label: 'Claude Code', installed: true, adapter: false, install: '' },
+      { id: AcpId.OpenCode, label: 'OpenCode', installed: true, adapter: false, install: '' },
+      { id: AcpId.Grok, label: 'Grok Build', installed: true, adapter: false, install: '' }
+    ],
+    agentsHeard: true,
+    listed: true,
+    agent: null,
+    chat: null,
+    state: AiState.Idle,
+    items: [],
+    configs: [],
+    configsHeard: false,
+    modes: [],
+    mode: null
+  });
+});
+
+afterEach(() => {
+  mounted && unmount(mounted);
+  mounted = null;
+  document.body.innerHTML = '';
+});
+
+const tapMore = () => {
+  const btn = document.querySelector('[data-testid="ai-more"]') as HTMLButtonElement | null;
+  expect(btn).not.toBeNull();
+  btn!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  btn!.dispatchEvent(new Event('pointerup', { bubbles: true }));
+  flushSync();
+};
+
+describe('AiPanel provider, model, and reasoning menus', () => {
+  it('auto-picks the preferred provider on the Home screen and wakes models when opening the menu', () => {
+    const tohost = vi.fn();
+    const onprovider = vi.fn();
+    const home = { send: () => true, face: null, head: (() => undefined) as never, quiet: true, settling: false, agent: AcpId.OpenCode, onprovider };
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, column: true, home, tohost, capture: async () => null } });
+    flushSync();
+
+    expect(ai.agent).toBe(AcpId.OpenCode);
+    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiStart, agent: AcpId.OpenCode }));
+  });
+
+  it('always shows the reasoning row even before live configs load and always enables search in the model page', () => {
+    Object.assign(ai, { agent: AcpId.Claude, chat: 'chat-1', state: AiState.Ready, configs: [] });
+    const tohost = vi.fn();
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+
+    tapMore();
+
+    const reasoningRow = document.querySelector('[data-testid="menu-row-reasoning"]') as HTMLButtonElement | null;
+    expect(reasoningRow).not.toBeNull();
+
+    const modelRow = document.querySelector('[data-testid="menu-row-model"]') as HTMLButtonElement | null;
+    expect(modelRow).not.toBeNull();
+    modelRow!.click();
+    flushSync();
+
+    expect(document.querySelector('[data-testid="menu-search"]')).not.toBeNull();
+  });
+
+  it('shows cached localStorage models immediately while refreshing live models in the background', () => {
+    rememberModels(AcpId.OpenCode, [
+      { id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'cached-1', values: [{ id: 'cached-1', name: 'Cached One', description: '' }, { id: 'cached-2', name: 'Cached Two', description: '' }] }
+    ]);
+    Object.assign(ai, { agent: AcpId.OpenCode, chat: 'chat-1', state: AiState.Ready, configs: [] });
+    const tohost = vi.fn();
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+
+    tapMore();
+    (document.querySelector('[data-testid="menu-row-model"]') as HTMLButtonElement).click();
+    flushSync();
+
+    expect(document.querySelector('[data-testid="menu-row-model-cached-1"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="menu-row-model-cached-2"]')).not.toBeNull();
+    expect(tohost).toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiWake, chat: 'chat-1' }));
+  });
+
+  it('shows default and managed by agent without waking when configsHeard is true and configs is empty', () => {
+    Object.assign(ai, { agent: AcpId.Grok, chat: 'chat-2', state: AiState.Ready, configs: [], configsHeard: true });
+    const tohost = vi.fn();
+
+    mounted = mount(AiPanel, { target: document.body, props: { context: null, phone: true, column: true, feegoMenu: true, tohost, capture: async () => null } });
+    flushSync();
+
+    tapMore();
+
+    const modelRow = document.querySelector('[data-testid="menu-row-model"]') as HTMLButtonElement | null;
+    expect(modelRow?.textContent).toContain('default');
+    expect(tohost).not.toHaveBeenCalledWith(expect.objectContaining({ kind: ToHost.AiWake }));
+
+    modelRow!.click();
+    flushSync();
+
+    expect(document.querySelector('[data-testid="menu-note-models-none"]')?.textContent).toContain('managed by Grok Build');
+    expect(document.querySelector('[data-testid="menu-note-models-loading"]')).toBeNull();
+  });
+});

@@ -661,7 +661,7 @@
   }
 
   .properties {
-    --label-w: 96px;
+    --label-w: 88px;
     font-size: var(--ui-text-sm);
   }
 
@@ -711,12 +711,12 @@
   }
 
   section {
-    padding: 0 0 8px;
+    padding: 4px 0 10px;
     border-bottom: 1px solid var(--ui-divider);
   }
 
   section:has(:global(> .head [aria-expanded='false'])) {
-    padding: 4px 0;
+    padding: 2px 0;
   }
 
   .tag-note {
@@ -732,12 +732,13 @@
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     gap: 8px;
     height: auto;
-    min-height: 40px;
+    min-height: 38px;
     padding: 6px 12px;
   }
 
   .properties :global(.title-inline) {
     color: var(--ui-text);
+    font-size: 11.5px;
     font-weight: 600;
   }
 
@@ -863,14 +864,15 @@
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-    min-height: 28px;
-    padding: 4px 12px;
+    min-height: 31px;
+    padding: 3px 12px;
   }
 
   .properties :global(.label) {
     overflow: hidden;
     color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
+    font-size: 11.5px;
+    font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -878,7 +880,7 @@
   .properties :global(.control) {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
   }
 
@@ -886,7 +888,7 @@
   .sides {
     display: grid;
     flex: 1;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
   }
 
@@ -916,9 +918,11 @@
     display: flex;
     flex: 1;
     gap: 2px;
-    height: 28px;
+    box-sizing: border-box;
+    height: 29px;
     padding: 2px;
-    border-radius: var(--ui-radius-sm);
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
   }
 
@@ -927,42 +931,72 @@
     flex: 1;
     place-items: center;
     border: 0;
-    border-radius: 3px;
+    border-radius: 5px;
     background: none;
     box-shadow: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .segmented button:hover:not(.on) {
+    color: var(--ui-text);
   }
 
   .segmented button.on {
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), inset 0 0.5px 0 rgb(255 255 255 / 0.14);
   }
 
   .properties :global(.select) {
     flex: 1;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
+    height: 29px;
+    padding: 0 8px 0 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
     box-shadow: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-sm);
+    font-size: 12px;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .properties :global(.select:hover) {
+    border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-input));
+  }
+
+  .properties :global(.select:focus-visible) {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    outline: none;
   }
 
   .colour {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 6px;
-    border-radius: var(--ui-radius-sm);
+    gap: 7px;
+    box-sizing: border-box;
+    height: 29px;
+    padding: 0 6px 0 5px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .colour:hover {
+    border-color: var(--ui-field-border-hover);
+  }
+
+  .colour:focus-within {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
   }
 
   .off-theme {
@@ -978,10 +1012,10 @@
 
   .swatch {
     display: block;
-    width: 16px;
-    height: 16px;
-    border-radius: var(--ui-radius-xs);
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.25);
   }
 
   .properties :global(.swatch-trigger) {
@@ -1005,21 +1039,49 @@
 
   .hex {
     flex: 1;
+    box-sizing: border-box;
     min-width: 0;
-    border: 0;
-    background: none;
-    box-shadow: none !important;
+    height: 29px;
+    padding: 0 9px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
+    background: var(--ui-input);
+    box-shadow: none;
     color: var(--ui-text);
     font: inherit;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .hex:hover {
+    border-color: var(--ui-field-border-hover);
+  }
+
+  .hex:focus {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    outline: none;
+  }
+
+  .colour .hex {
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none !important;
   }
 
   .token-name {
     flex: none;
     max-width: 45%;
+    padding: 1px 5px;
     overflow: hidden;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+    color: var(--ui-text-2);
+    font-size: 10.5px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1031,6 +1093,7 @@
 
   .none {
     flex: 1;
+    padding-left: 4px;
     color: var(--ui-text-3);
   }
 
@@ -1038,19 +1101,25 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 6px;
     background: none;
     box-shadow: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .icon:hover {
-    background: var(--ui-input);
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
     color: var(--ui-text);
+  }
+
+  .icon.on {
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
   }
 
   .properties :global(button:focus-visible),

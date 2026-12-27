@@ -1,16 +1,37 @@
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { basename, join, resolve } from 'node:path';
 
 export const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.nuxt', '.svelte-kit', '.output', 'coverage']);
 const SOURCE_FILE = /\.(tsx|jsx|ts|js|svelte|vue|astro|html)$/;
 const MAX_FILES = 200;
 const MAX_DEPTH = 6;
+const NATIVE_ADDON = '../../../packages/native/feega-native.darwin-arm64.node';
+
+type NativeScanner = { scanProject: (root: string, maxFiles: number) => string[] };
+
+let cachedNative: NativeScanner | null | undefined;
+
+function loadNative(): NativeScanner | null {
+  if (cachedNative !== undefined) {
+    return cachedNative;
+  }
+  try {
+    const req = createRequire(typeof __filename === 'string' ? __filename : import.meta.url);
+    cachedNative = req(resolve(__dirname, NATIVE_ADDON)) as NativeScanner;
+  } catch {
+    cachedNative = null;
+  }
+  return cachedNative;
+}
 
 export type Scan = { sheets: string[]; sources: string[] };
 
 const isSheet = (name: string) => name.endsWith('.css') && !name.endsWith('.min.css');
 
 const isSource = (name: string) => SOURCE_FILE.test(name) && !name.endsWith('.d.ts') && !name.endsWith('.min.js');
+
+const depthOf = (rel: string): number => rel.split('/').length - 1;
 
 async function walk(dir: string, depth: number, found: Scan, max: number): Promise<void> {
   if (depth > MAX_DEPTH) {
@@ -34,6 +55,26 @@ async function walk(dir: string, depth: number, found: Scan, max: number): Promi
 
 export async function scanProject(root: string, max = MAX_FILES): Promise<Scan> {
   const found: Scan = { sheets: [], sources: [] };
+  const native = loadNative();
+  if (native) {
+    for (const rel of native.scanProject(root, 0)) {
+      if (depthOf(rel) > MAX_DEPTH) {
+        continue;
+      }
+      const name = basename(rel);
+      const path = join(root, rel);
+      if (isSheet(name) && found.sheets.length < max) {
+        found.sheets.push(path);
+      }
+      if (isSource(name) && found.sources.length < max) {
+        found.sources.push(path);
+      }
+      if (found.sheets.length >= max && found.sources.length >= max) {
+        break;
+      }
+    }
+    return found;
+  }
   await walk(root, 0, found, max);
   return found;
 }
@@ -58,6 +99,21 @@ async function collect(dir: string, depth: number, accept: RegExp, found: string
 
 export async function listFiles(root: string, accept: RegExp, max: number): Promise<string[]> {
   const found: string[] = [];
+  const native = loadNative();
+  if (native) {
+    for (const rel of native.scanProject(root, 0)) {
+      if (found.length >= max) {
+        break;
+      }
+      if (depthOf(rel) > FILE_DEPTH) {
+        continue;
+      }
+      if (accept.test(basename(rel))) {
+        found.push(join(root, rel));
+      }
+    }
+    return found;
+  }
   await collect(root, 0, accept, found, max);
 
   return found;

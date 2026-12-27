@@ -13,7 +13,9 @@ export enum RowKind {
 
 export type RowIcon = Component<{ size?: number }>;
 
-type Base = { id: string; label: string; icon?: RowIcon };
+export type RowMark = { logo: { viewBox: string; path: string } | null; initial: string };
+
+type Base = { id: string; label: string; icon?: RowIcon; mark?: RowMark };
 
 export type Choice = { value: string; label: string; hint?: string; tag?: string };
 
@@ -28,6 +30,46 @@ export type MenuRow =
   | (Base & { kind: RowKind.Note; action?: { label: string; run: () => void } });
 
 export type MenuGroup = MenuRow[];
+
+export const PAGE_SIZE = 30;
+export const SEARCH_CAP = 50;
+
+export type PagedGroups = { groups: MenuGroup[]; remaining: number; matched: number };
+
+const matchesQuery = (row: MenuRow, needle: string): boolean => row.label.toLowerCase().includes(needle) || row.id.toLowerCase().includes(needle);
+
+export function pageGroups(groups: MenuGroup[], query: string, limit: number): PagedGroups {
+  const needle = query.trim().toLowerCase();
+  const cap = needle ? Math.max(limit, SEARCH_CAP) : limit;
+  let kept = 0;
+  let matched = 0;
+  const out: MenuGroup[] = [];
+
+  for (const group of groups) {
+    const rows: MenuRow[] = [];
+    for (const row of group) {
+      if (row.kind !== RowKind.Pick) {
+        if (!needle || row.kind !== RowKind.Head) {
+          rows.push(row);
+        }
+        continue;
+      }
+      if (needle && !matchesQuery(row, needle)) {
+        continue;
+      }
+      matched++;
+      if (kept < cap) {
+        kept++;
+        rows.push(row);
+      }
+    }
+    if (rows.length) {
+      out.push(rows);
+    }
+  }
+
+  return { groups: out, remaining: Math.max(0, matched - kept), matched };
+}
 
 export const languageName = (code: string): string => {
   try {

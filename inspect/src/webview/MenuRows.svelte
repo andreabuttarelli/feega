@@ -3,34 +3,80 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Segmented from './Segmented.svelte';
-  import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
+  import { PAGE_SIZE, RowKind, pageGroups, type MenuGroup, type MenuRow } from './menu-rows';
 
   type Many = Extract<MenuRow, { kind: RowKind.Many }>;
   type Page = Extract<MenuRow, { kind: RowKind.Page }>;
 
   type Props = { groups: MenuGroup[]; onclose: () => void; onchosen?: () => void; page?: string | null };
 
+  const SCROLL_MORE_PX = 48;
+
   let { groups, onclose, onchosen = () => undefined, page = $bindable(null) }: Props = $props();
 
   let query = $state('');
+  let shown = $state(PAGE_SIZE);
+  let searchEl = $state<HTMLInputElement | null>(null);
 
   const rows = $derived(groups.flat());
   const opened = $derived(rows.find((row): row is Many | Page => (row.kind === RowKind.Many || row.kind === RowKind.Page) && row.id === page) ?? null);
+  const paged = $derived(opened?.kind === RowKind.Page ? pageGroups(opened.groups, opened.search ? query : '', shown) : null);
+
+  $effect(() => {
+    void page;
+    query = '';
+    shown = PAGE_SIZE;
+  });
+
+  $effect(() => {
+    void query;
+    shown = PAGE_SIZE;
+  });
+
+  $effect(() => {
+    if (opened?.kind === RowKind.Page && opened.search) {
+      searchEl?.focus();
+    }
+  });
+
+  function showMore() {
+    shown += PAGE_SIZE;
+  }
+
+  function onScroll(event: Event) {
+    if (!paged?.remaining) {
+      return;
+    }
+    const el = event.currentTarget as HTMLElement;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - SCROLL_MORE_PX) {
+      showMore();
+    }
+  }
 
   function labelOf(row: Many): string {
     return row.options.find((one) => one.value === row.value)?.label ?? row.value;
   }
 </script>
 
+{#snippet leading(row: MenuRow)}
+  {@const Icon = row.icon}
+  {#if row.mark?.logo}
+    <svg class="fm-logo" data-testid="menu-mark" width="20" height="20" viewBox={row.mark.logo.viewBox} fill="currentColor" aria-hidden="true"><path d={row.mark.logo.path} /></svg>
+  {:else if row.mark}
+    <span class="fm-initial" data-testid="menu-mark-initial" aria-hidden="true">{row.mark.initial}</span>
+  {:else if Icon}
+    <Icon size={20} />
+  {/if}
+{/snippet}
+
 {#snippet list(set: MenuGroup[])}
   {#each set as group, g (g)}
     <div class="fm-group">
       {#each group as row (row.id)}
-        {@const Icon = row.icon}
         {#if row.kind === RowKind.Action}
-          <button type="button" class="fm-row" data-testid="menu-row-{row.id}" onclick={() => (onclose(), row.run())}>{#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span></button>
+          <button type="button" class="fm-row" data-testid="menu-row-{row.id}" onclick={() => (onclose(), row.run())}>{@render leading(row)}<span class="fm-name">{row.label}</span></button>
         {:else if row.kind === RowKind.Pick}
-          <button type="button" class="fm-row" role="menuitemradio" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={row.run}>{#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>{#if row.on}<Check size={16} />{/if}</button>
+          <button type="button" class="fm-row" role="menuitemradio" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={row.run}>{@render leading(row)}<span class="fm-name">{row.label}</span>{#if row.on}<Check size={16} />{/if}</button>
         {:else if row.kind === RowKind.Head}
           <p class="fm-sub">{row.label}</p>
         {:else if row.kind === RowKind.Note}
@@ -38,21 +84,21 @@
           {#if row.action}{@const action = row.action}<button type="button" class="fm-row" data-testid="menu-row-{row.id}" onclick={action.run}><span class="fm-name">{action.label}</span></button>{/if}
         {:else if row.kind === RowKind.Page}
           <button type="button" class="fm-row" aria-haspopup="menu" data-testid="menu-row-{row.id}" onclick={() => (page = row.id)}>
-            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>{#if row.value}<span class="fm-value">{row.value}</span>{/if}<ChevronRight size={16} />
+            {@render leading(row)}<span class="fm-name">{row.label}</span>{#if row.value}<span class="fm-value">{row.value}</span>{/if}<ChevronRight size={16} />
           </button>
         {:else if row.kind === RowKind.Toggle}
           <button type="button" class="fm-row" role="switch" aria-checked={row.on} data-testid="menu-row-{row.id}" onclick={() => row.set(!row.on)}>
-            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>
+            {@render leading(row)}<span class="fm-name">{row.label}</span>
             <span class="track" class:on={row.on} aria-hidden="true"><span class="thumb"></span></span>
           </button>
         {:else if row.kind === RowKind.Few}
           <div class="fm-row few" data-testid="menu-row-{row.id}">
-            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>
+            {@render leading(row)}<span class="fm-name">{row.label}</span>
             <Segmented options={row.options} value={row.value} label={row.label} testid="menu-option-{row.id}" onpick={row.set} />
           </div>
         {:else}
           <button type="button" class="fm-row" aria-haspopup="menu" data-testid="menu-row-{row.id}" onclick={() => (page = row.id)}>
-            {#if Icon}<Icon size={20} />{/if}<span class="fm-name">{row.label}</span>
+            {@render leading(row)}<span class="fm-name">{row.label}</span>
             <span class="fm-value">{labelOf(row)}</span>
             <ChevronRight size={16} />
           </button>
@@ -65,10 +111,14 @@
 {#if opened}
   <div class="fm-group" data-testid="menu-page">
     <button type="button" class="fm-row back" data-testid="menu-back" onclick={() => (page = null)}><ChevronLeft size={18} /><span class="fm-name">{opened.label}</span></button>
-    {#if opened.kind === RowKind.Page}
-      {#if opened.search}<input class="fm-search" type="search" placeholder="search" aria-label="search" data-testid="menu-search" bind:value={query} />{/if}
-      <div class="fm-scroll">{@render list(opened.search ? opened.groups.map((group) => group.filter((row) => row.kind !== RowKind.Pick || row.label.toLowerCase().includes(query.trim().toLowerCase()))) : opened.groups)}</div>
-    {:else}
+    {#if opened.kind === RowKind.Page && paged}
+      {#if opened.search}<input bind:this={searchEl} class="fm-search" type="search" placeholder="search" aria-label="search" data-testid="menu-search" bind:value={query} />{/if}
+      <div class="fm-scroll" onscroll={onScroll}>
+        {@render list(paged.groups)}
+        {#if opened.search && query.trim() !== '' && paged.matched === 0}<p class="fm-note" data-testid="menu-empty">no matches</p>{/if}
+        {#if paged.remaining > 0}<button type="button" class="fm-row fm-more" data-testid="menu-show-more" onclick={showMore}><span class="fm-name">show more ({paged.remaining})</span></button>{/if}
+      </div>
+    {:else if opened.kind === RowKind.Many}
       {#each opened.options as option (option.value)}
         <button type="button" class="fm-row" role="menuitemradio" aria-checked={option.value === opened.value} data-testid="menu-choice-{option.value}" onclick={() => (opened.set(option.value), (page = null), onchosen())}>
           <span class="fm-name">{option.label}</span>
@@ -126,7 +176,16 @@
     width: 100%;
   }
 
-  .back {
+  .fm-initial {
+    flex: none;
+    width: var(--sh-icon, 20px);
+    text-align: center;
+    font-weight: 600;
+    color: var(--ui-text-2);
+  }
+
+  .back,
+  .fm-more {
     color: var(--ui-text-2);
   }
 

@@ -66,7 +66,10 @@
   const EDGES = Object.values(Edge);
   const HEAD_DRAG = '.head-slot';
   const NOT_DRAG = 'button, a, input, textarea, [role="button"]';
+  const DragKind = { Move: 'move', Resize: 'resize' } as const;
+  type DragKind = (typeof DragKind)[keyof typeof DragKind];
   let float = $state<Float>({ ...defaultFloat({ x: 0, y: 0, w: 1200, h: 800 }) });
+  let frame = $state<HTMLElement | null>(null);
   let holding = $state(false);
   let settling = $state(false);
 
@@ -96,26 +99,98 @@
     shell?.style.setProperty('--fh', `${rect.h}px`);
   };
 
+  const columnEl = () => column ?? (column = shell?.querySelector<HTMLElement>('.chat-column') ?? null);
+
+  const paintLive = (rect: Rect, kind: DragKind) => {
+    const move = `translate3d(${rect.x}px, ${rect.y}px, 0)`;
+    for (const el of [columnEl(), frame]) {
+      if (!el) {
+        continue;
+      }
+      el.style.transform = move;
+      if (kind === DragKind.Resize) {
+        el.style.width = `${rect.w}px`;
+        el.style.height = `${rect.h}px`;
+      }
+    }
+  };
+
+  const clearLive = () => {
+    for (const el of [columnEl(), frame]) {
+      if (!el) {
+        continue;
+      }
+      el.style.transform = '';
+      el.style.width = '';
+      el.style.height = '';
+    }
+  };
+
   const commit = (rect: Rect) => {
     float = { ...rect, shrunk: float.shrunk };
     saveFloat(floatKey, float);
   };
 
-  function gesture(start: PointerEvent, move: (dx: number, dy: number) => Rect) {
+  function capturePointer(target: EventTarget | null, id: number) {
+    if (!(target instanceof Element)) {
+      return null;
+    }
+    try {
+      target.setPointerCapture(id);
+      return target;
+    } catch {
+      return null;
+    }
+  }
+
+  function releasePointer(target: Element | null, id: number) {
+    if (!target) {
+      return;
+    }
+    try {
+      if (target.hasPointerCapture(id)) {
+        target.releasePointerCapture(id);
+      }
+    } catch {
+      return;
+    }
+  }
+
+  function gesture(start: PointerEvent, move: (dx: number, dy: number) => Rect, kind: DragKind) {
     const from = { x: start.clientX, y: start.clientY };
+    const captured = capturePointer(start.target, start.pointerId);
     let last = shown;
+    let raf = 0;
     holding = true;
+
+    const flush = () => {
+      raf = 0;
+      paintLive(last, kind);
+    };
+
     const onmove = (event: PointerEvent) => {
       last = move(event.clientX - from.x, event.clientY - from.y);
-      paint(last);
+      if (raf !== 0) {
+        return;
+      }
+      raf = requestAnimationFrame(flush);
     };
+
     const onup = () => {
+      if (raf !== 0) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      releasePointer(captured, start.pointerId);
       window.removeEventListener('pointermove', onmove);
       window.removeEventListener('pointerup', onup);
       window.removeEventListener('pointercancel', onup);
       holding = false;
+      clearLive();
+      paint(last);
       commit(last);
     };
+
     window.addEventListener('pointermove', onmove);
     window.addEventListener('pointerup', onup);
     window.addEventListener('pointercancel', onup);
@@ -126,14 +201,17 @@
     if (!floating || !target.closest(HEAD_DRAG) || target.closest(NOT_DRAG)) {
       return;
     }
+    event.preventDefault();
     const start = float;
-    gesture(event, (dx, dy) => moveBy(start, dx, dy, areaOf()));
+    const area = areaOf();
+    gesture(event, (dx, dy) => moveBy(start, dx, dy, area), DragKind.Move);
   }
 
   function edgeDown(event: PointerEvent, edge: Edge) {
     event.preventDefault();
     const start = float;
-    gesture(event, (dx, dy) => resizeRect(start, edge, dx, dy, areaOf(), FLOAT_MIN));
+    const area = areaOf();
+    gesture(event, (dx, dy) => resizeRect(start, edge, dx, dy, area, FLOAT_MIN), DragKind.Resize);
   }
 
   $effect(() => {
@@ -178,7 +256,7 @@
 <main class="chat-shell" class:dragging class:floating class:shrunk={floating && float.shrunk && !raised} class:holding class:settling bind:this={shell} style:--cl-chat="{columnPx}px" style:--cl-chat-max="{CHAT_SHELL_SHARE * 100}%" data-testid="chat-shell" onpointerdown={headDown}>
   {@render zone(Zone.Column)}
   {#if floating}
-    <div class="float-frame" data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
+    <div class="float-frame" bind:this={frame} data-testid="chat-float" data-shrunk={float.shrunk && !raised ? '' : undefined}>
       {#if !float.shrunk || raised}{#each EDGES as edge (edge)}<span class={`grip ${edge}`} role="separator" data-edge={edge} onpointerdown={(event) => edgeDown(event, edge)}></span>{/each}{/if}
       {#if float.shrunk && !raised}
         <div class="float-actions">
@@ -234,6 +312,7 @@
 
   .chat-stage {
     position: relative;
+    z-index: 0;
     grid-column: 2;
     grid-row: 2;
     min-width: 0;
@@ -299,7 +378,12 @@
     justify-content: flex-end;
   }
 
+  .floating.holding {
+    cursor: grabbing;
+  }
+
   .floating.holding :global(.chat-column),
+  .floating.holding .chat-stage,
   .floating.holding .chat-page {
     pointer-events: none;
   }
@@ -313,6 +397,7 @@
     height: var(--fh);
     transform: translate3d(var(--fx), var(--fy), 0);
     pointer-events: none;
+    will-change: transform;
   }
 
   .float-actions {
@@ -382,6 +467,7 @@
     cursor: col-resize;
   }
 
+  .dragging .chat-stage,
   .dragging .chat-page {
     pointer-events: none;
   }

@@ -1,15 +1,9 @@
 import type { Component } from 'svelte';
-import { whenQuiet } from './canvas-pool';
 import LazyScreen from './LazyScreen.svelte';
 import { Frame, Screen, type Load, type ScreenProps } from './screen.svelte';
 
-const START_SETTLES_MS = 2000;
-
-const screens: Screen[] = [];
-
 function lazyScreen<P extends ScreenProps>(frame: Frame, load: Load<P>): Component<P> {
   const screen = new Screen(load);
-  screens.push(screen);
 
   return (internals, props) => LazyScreen(internals, { screen, frame, props });
 }
@@ -39,10 +33,4 @@ export const RoutinesPanel = lazyScreen(Frame.Panel, () => import('./RoutinesPan
 export const SwarmTests = lazyScreen(Frame.Panel, () => import('./SwarmTests.svelte'));
 export const OnboardingDialog = lazyScreen(Frame.Dialog, () => import('./Onboarding.svelte'));
 
-function preloadFrom(at: number) {
-  if (at < screens.length) {
-    whenQuiet(() => void screens[at].open().then(() => preloadFrom(at + 1)));
-  }
-}
-
-export const preloadScreens = () => void setTimeout(() => preloadFrom(0), START_SETTLES_MS);
+export const preloadScreens = () => {};

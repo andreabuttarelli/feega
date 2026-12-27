@@ -16,12 +16,12 @@ import { configsAfterEvent, configsAfterSwitch } from './agent-configs';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 import type { Pasted } from '../pasted-text';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; typed: string; shown: boolean; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; agentsHeard: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; pasted: Pasted[]; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; sending: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], configsHeard: false, policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, agentsHeard: false, picked: [], pictures: {}, missing: {}, draft: null, pasted: [], typed: '', shown: false, runs: [], subagents: [], entered: null, switching: IDLE, run: false, sending: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
 
-export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null; pasted: Pasted[]; typed: string; shown: boolean; queue: QueuedView[]; upgrade: Upgrade };
+export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; configsHeard: boolean; images: boolean; draft: string | null; pasted: Pasted[]; typed: string; shown: boolean; queue: QueuedView[]; upgrade: Upgrade };
 
 export function chatState(): ChatState {
-  const store = $state<ChatState>({ usage: null, chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], images: false, draft: null, pasted: [], typed: '', shown: false, queue: [], upgrade: NO_UPGRADE });
+  const store = $state<ChatState>({ usage: null, chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], configsHeard: false, images: false, draft: null, pasted: [], typed: '', shown: false, queue: [], upgrade: NO_UPGRADE });
 
   return store;
 }
@@ -56,6 +56,7 @@ function snapshotInto(store: ChatState, message: Snapshot) {
   store.modes = message.modes;
   store.mode = message.mode;
   store.configs = message.configs;
+  store.configsHeard = message.configs.length > 0;
   store.images = message.images ?? false;
   store.usage = message.usage ?? null;
   store.queue = message.queue ?? [];
@@ -70,6 +71,9 @@ function eventInto(store: ChatState, message: Extract<ViewMessage, { kind: ToVie
     store.usage = { used: message.event.used, size: message.event.size };
   } else if (message.event.kind === AgentEventKind.Config) {
     store.configs = configsAfterEvent({ shown: store.agent, from: message.agent, held: store.configs, options: message.event.options });
+    if (!message.agent || message.agent === store.agent) {
+      store.configsHeard = true;
+    }
   } else {
     store.items = heard(store.items, message.event);
   }
@@ -99,6 +103,9 @@ export function aiHeard(message: ViewMessage) {
     shown.length === 0 && snapshotInto(ai, message);
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
+      if ((message.agent ?? store.agent) !== store.agent) {
+        store.configsHeard = false;
+      }
       store.configs = configsAfterSwitch({ was: store.agent, now: message.agent ?? store.agent, held: store.configs });
       store.state = message.state;
       store.agent = message.agent ?? null;

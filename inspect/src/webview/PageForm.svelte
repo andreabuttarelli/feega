@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import ImageUp from '@lucide/svelte/icons/image-up';
   import ScanEye from '@lucide/svelte/icons/scan-eye';
   import LockIcon from '@lucide/svelte/icons/lock';
@@ -61,6 +62,42 @@
   let dropping = $state<string | null>(null);
   let pickers = $state<Record<string, HTMLInputElement | null>>({});
   let picked = $state<Record<string, { from: string; src: string }>>({});
+  const blobUrls = new Map<string, string>();
+
+  function revokeBlob(key: string) {
+    const url = blobUrls.get(key);
+    if (url === undefined) {
+      return;
+    }
+
+    URL.revokeObjectURL(url);
+    blobUrls.delete(key);
+  }
+
+  function revokeAllBlobs() {
+    for (const url of blobUrls.values()) {
+      URL.revokeObjectURL(url);
+    }
+
+    blobUrls.clear();
+  }
+
+  onDestroy(revokeAllBlobs);
+
+  $effect(() => {
+    const values = new Map<string, string>();
+    for (const section of sections) {
+      for (const item of section.items) {
+        values.set(item.key, item.value);
+      }
+    }
+
+    for (const key of [...blobUrls.keys()]) {
+      if (!values.has(key) || picked[key]?.from !== values.get(key)) {
+        revokeBlob(key);
+      }
+    }
+  });
 
   const pictureOf = (item: FormItem) => (picked[item.key]?.from === item.value ? picked[item.key].src : preview(item.value));
   const typing = (item: FormItem, value: string) => {
@@ -68,6 +105,10 @@
     item.patch === Patch.Text && ontyping(item, value);
   };
   const showPicture = (item: FormItem, src: string) => {
+    if (blobUrls.get(item.key) !== src) {
+      revokeBlob(item.key);
+    }
+
     picked[item.key] = { from: item.value, src };
     onpicture(item, src);
   };
@@ -92,7 +133,10 @@
   }
 
   function upload(item: FormItem, file: File) {
-    showPicture(item, URL.createObjectURL(file));
+    const url = URL.createObjectURL(file);
+    revokeBlob(item.key);
+    blobUrls.set(item.key, url);
+    showPicture(item, url);
     onupload(item, file);
   }
 

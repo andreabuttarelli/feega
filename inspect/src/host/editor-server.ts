@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { SOCKET_PATH, type Authored, type HostMessage, type ViewMessage } from '../messages';
 import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
@@ -99,10 +99,19 @@ export async function editorServer(webview: string, port: number, origin = Socke
     void Promise.all(handlers.map((handle) => answer(handle, message, watch.failed))).then(() => receipt(editIdOf(message)));
   };
 
+  const isOpen = (socket: Peer) => !('readyState' in socket) || (socket as unknown as WebSocket).readyState === WebSocket.OPEN;
+
+  const broadcast = (text: string) => {
+    for (const socket of sockets) {
+      if (isOpen(socket)) {
+        socket.send(text);
+      }
+    }
+  };
+
   const receipt = (editId: string | null) => {
     if (editId !== null) {
-      const text = JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt);
-      sockets.forEach((socket) => socket.send(text));
+      broadcast(JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt));
     }
   };
 
@@ -184,10 +193,13 @@ export async function editorServer(webview: string, port: number, origin = Socke
     socket.on('close', watch.socketClosed);
     adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]);
   });
-  await phoneHost.start().catch(() => undefined);
+  const phoneStarting = phoneHost.start().catch((reason) => console.error(`feega: phone host failed: ${errorOf(reason).message}`));
 
   const transport: Transport = {
-    send: (message: ViewMessage) => sockets.forEach((socket) => socket.send(JSON.stringify(message))),
+    send: (message: ViewMessage) => {
+      const text = JSON.stringify(message);
+      broadcast(text);
+    },
     receive: (handle) => {
       handlers.push(handle);
       early.splice(0).forEach(hear);
@@ -195,6 +207,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
   };
 
   const close = async () => {
+    await phoneStarting;
     await phone.close();
     await new Promise<void>((resolve) => {
       sockets.forEach((socket) => socket.terminate());

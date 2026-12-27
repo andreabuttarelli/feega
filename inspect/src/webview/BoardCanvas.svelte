@@ -79,9 +79,24 @@
   let gesturing = $state(false);
   let camera = $state<{ moving: boolean; view: CanvasView; w: number; h: number }>({ moving: false, view: { scale: 1, x: 0, y: 0 }, w: 0, h: 0 });
   let pointer: { x: number; y: number } | null = null;
+  let planeRect: DOMRect | null = null;
+  const readPlaneRect = () => (planeRect = plane ? plane.getBoundingClientRect() : null);
 
   $effect(() => {
     canvasEl = plane?.closest<HTMLElement>('[data-scale]') ?? null;
+    planeRect = null;
+  });
+
+  $effect(() => {
+    void camera.view;
+    void camera.w;
+    void camera.h;
+    planeRect = null;
+  });
+
+  $effect(() => {
+    window.addEventListener('resize', readPlaneRect);
+    return () => window.removeEventListener('resize', readPlaneRect);
   });
 
   const selected = $derived(new Set(boards.selected));
@@ -114,7 +129,7 @@
   const scaleOf = (): number => Number(canvasEl?.dataset.scale ?? 1);
 
   function worldOf(e: { clientX: number; clientY: number }): { x: number; y: number } {
-    const origin = plane!.getBoundingClientRect();
+    const origin = planeRect ?? readPlaneRect()!;
     const scale = scaleOf();
 
     return { x: (e.clientX - origin.left) / scale, y: (e.clientY - origin.top) / scale };
@@ -164,30 +179,58 @@
     }
     e.stopPropagation();
     choose(item.id, e.shiftKey && grip === Grip.Move);
+    readPlaneRect();
+    const itemById = new Map(board.items.map((one) => [one.id, one]));
     const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
-    const live = (one: Item): Item => board.items.find((it) => it.id === one.id) ?? one;
+    const live = (one: Item): Item => itemById.get(one.id) ?? one;
     const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map((one) => ({ id: one.id, ...shape(one) })) };
     const target = e.currentTarget as HTMLElement;
     const resizes = item.kind === ItemKind.Component && grip !== Grip.Move ? grip : null;
     let moved = false;
-    const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - from.x) / from.scale;
-      const dy = (ev.clientY - from.y) / from.scale;
-      if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < MOVE_THRESHOLD_PX) {
+    let grabRaf = 0;
+    let pending: { x: number; y: number; shiftKey: boolean } | null = null;
+    const flushGrab = () => {
+      grabRaf = 0;
+      if (!pending) {
         return;
       }
+      const { x, y, shiftKey } = pending;
+      pending = null;
+      const dx = (x - from.x) / from.scale;
+      const dy = (y - from.y) / from.scale;
       if (!moved) {
         checkpoint(board.id);
         moved = true;
         resizes && beginResize(item, resizes);
         gesturing = true;
       }
-      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : (resizes ? resizedBox(box, grip, dx, dy, ev.shiftKey) : resizer(box.id)(box, grip, dx, dy))));
+      for (const box of from.boxes) {
+        const entry = itemById.get(box.id);
+        if (!entry) {
+          continue;
+        }
+        const next = grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : (resizes ? resizedBox(box, grip, dx, dy, shiftKey) : resizerFor(entry)(box, grip, dx, dy));
+        Object.assign(entry, next);
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      pending = { x: ev.clientX, y: ev.clientY, shiftKey: ev.shiftKey };
+      if (!grabRaf) {
+        grabRaf = requestAnimationFrame(flushGrab);
+      }
     };
     const end = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
+      if (grabRaf) {
+        cancelAnimationFrame(grabRaf);
+        grabRaf = 0;
+      }
+      flushGrab();
       gesturing = false;
       moved && place(board.id, moving.map(live).map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
       moved && resizes && endResize(board.id, live(item), resizes);
@@ -198,29 +241,48 @@
     target.addEventListener('pointercancel', end);
   }
 
-  const resizer = (id: string) => (board.items.find((one) => one.id === id)?.kind === ItemKind.Image ? draggedKeeping : dragged);
+  const resizerFor = (item: Item) => (item.kind === ItemKind.Image ? draggedKeeping : dragged);
 
   function sweep(e: PointerEvent) {
     if ((e.target as Element).classList.contains('hit')) {
       return;
     }
+    readPlaneRect();
     const base = e.shiftKey ? boards.selected : [];
     const from = worldOf(e);
     const origin = { x: e.clientX, y: e.clientY };
     let moved = false;
+    let sweepRaf = 0;
+    let pending: { clientX: number; clientY: number } | null = null;
     editingId = null;
+    const flushSweep = () => {
+      sweepRaf = 0;
+      if (!pending) {
+        return;
+      }
+      const next = pending;
+      pending = null;
+      moved = true;
+      marquee = rectOf(from, worldOf(next));
+      boards.selected = [...new Set([...base, ...inside(board.items.map((one) => ({ id: one.id, ...shape(one) })), marquee)])];
+    };
     const move = (ev: PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
         return;
       }
-      moved = true;
-      marquee = rectOf(from, worldOf(ev));
-      boards.selected = [...new Set([...base, ...inside(board.items.map((one) => ({ id: one.id, ...shape(one) })), marquee)])];
+      pending = { clientX: ev.clientX, clientY: ev.clientY };
+      if (!sweepRaf) {
+        sweepRaf = requestAnimationFrame(flushSweep);
+      }
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+      if (sweepRaf) {
+        cancelAnimationFrame(sweepRaf);
+        sweepRaf = 0;
+      }
       marquee = null;
       moved || (boards.selected = base);
     };
@@ -452,11 +514,33 @@
     onlit({ x: pointer!.x - host.x, y: pointer!.y - host.y });
   }
 
-  function tracked(e: PointerEvent) {
-    const over = e.target as HTMLElement | null;
-    pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=strip]') ? worldOf(e) : null;
+  let trackRaf = 0;
+  let trackPending: { over: HTMLElement | null; clientX: number; clientY: number } | null = null;
+
+  function flushTrack() {
+    trackRaf = 0;
+    if (!trackPending) {
+      return;
+    }
+    const { over, clientX, clientY } = trackPending;
+    trackPending = null;
+    pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=strip]') ? worldOf({ clientX, clientY }) : null;
     boards.inside && lit(tileOf(boards.inside));
   }
+
+  function tracked(e: PointerEvent) {
+    trackPending = { over: e.target as HTMLElement | null, clientX: e.clientX, clientY: e.clientY };
+    if (!trackRaf) {
+      trackRaf = requestAnimationFrame(flushTrack);
+    }
+  }
+
+  $effect(() => () => {
+    if (trackRaf) {
+      cancelAnimationFrame(trackRaf);
+      trackRaf = 0;
+    }
+  });
 
   function copied(e: ClipboardEvent) {
     if (isTyping(e.target as HTMLElement | null) || !shelve(board.id, boards.selected)) {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settingsStore } from '../../../desktop/src/main/store';
 import type { CliEvents } from '../../../desktop/src/main/cli-process';
 import { DeskAct } from '../../../inspect/src/webview/project-menu';
-import { LAUNCH, Order, deskService, hostEnv, type HomePorts, type OrderOf, type Ports } from './desk';
+import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
 
 type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[] };
 
@@ -397,5 +397,38 @@ describe('unsaved work', () => {
     asked.forEach((one) => one.saved());
     await settled();
     expect(last(Order.Quit)).toBeDefined();
+  });
+});
+
+describe('login path cache', () => {
+  it('awaits shell resolution on a cold cache and writes login-path.txt', async () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin' };
+
+    await loadLoginPath(data, env, async (target) => {
+      target.PATH = `/opt/homebrew/bin:${target.PATH}`;
+    });
+
+    expect(env.PATH).toBe('/opt/homebrew/bin:/usr/bin');
+    expect(readFileSync(join(data, 'login-path.txt'), 'utf8')).toBe('/opt/homebrew/bin:/usr/bin');
+  });
+
+  it('applies cached PATH immediately without waiting and refreshes in the background', async () => {
+    writeFileSync(join(data, 'login-path.txt'), '/cached/bin:/usr/bin', 'utf8');
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin' };
+    let finish: () => void = () => undefined;
+    const refreshing = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+
+    await loadLoginPath(data, env, async (target) => {
+      await refreshing;
+      target.PATH = '/fresh/bin:/usr/bin';
+    });
+
+    expect(env.PATH).toBe('/cached/bin:/usr/bin');
+
+    finish();
+    await vi.waitFor(() => expect(readFileSync(join(data, 'login-path.txt'), 'utf8')).toBe('/fresh/bin:/usr/bin'));
+    expect(env.PATH).toContain('/fresh/bin');
   });
 });
