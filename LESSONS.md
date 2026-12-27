@@ -2746,3 +2746,6 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 
 ## A chat stops after a restart and says nothing
 **Signal:** the engine dies during an answer and the chat shows only the question (2026-12-27). **Cause:** only the runs of the background supervisor were surveyed; an agent that ends with the editor left no trace. **Move:** a busy chat is saved with `working`, and `reattach` marks each one that no live or finished run claims. A new way to stop a turn goes through `idle(chat)`, which saves, or the next start calls it interrupted. To reproduce it, kill the engine and the supervisor: with the engine alone the answer goes on by design.
+
+## A login shell with a time limit runs past it
+**Signal:** `execFile('/bin/zsh', ['-ilc', ...], { timeout })` returns when the shell ends by itself, not at the limit, and the desktop app waits with it (2026-12-27). **Cause:** an interactive shell ignores `SIGTERM`, which is what `timeout` sends. **Move:** pass `killSignal: 'SIGKILL'`.
