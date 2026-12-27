@@ -22,6 +22,7 @@ import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
 import { npmLatest } from '../../inspect/src/host/whats-new';
 import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
+import { dropLeftApp } from '../../inspect/src/host/left-app';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
 import { keysSend } from './keys-send-cli';
@@ -415,6 +416,7 @@ async function main(): Promise<number> {
   if (args.run === Run.DeviceId) {
     return printDeviceId({ deviceId: nodeDeviceId, say });
   }
+  void dropLeftApp(feegaHome());
   if (args.run === Run.Mcp) {
     await serveMcp({ cli: __filename, version: FEEGA_VERSION, cwd: process.cwd(), env: process.env, share: shareHost({ api: cloudApiOf(process.env, accountStoreOf(process.env)), relayUrl: relayUrlOf(process.env), send: fetch }) });
     return KEEP_RUNNING;

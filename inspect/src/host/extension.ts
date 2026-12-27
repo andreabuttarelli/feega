@@ -22,6 +22,7 @@ import { devReload } from './dev-reload';
 import { panelHtml } from './panel-html';
 import { routeOfFile } from './page-route';
 import { keptServers } from './kept-servers';
+import { dropLeftApp } from './left-app';
 import { killOrphans } from './orphans';
 import type { Running } from './dev-server';
 import { appOf, inspectSession, type Session } from './session';
@@ -260,6 +261,7 @@ function settingsChanged(e: vscode.ConfigurationChangeEvent) {
 
 export function activate(context: vscode.ExtensionContext) {
   const home = homedir();
+  void dropLeftApp(home);
   const keys = new Map<string, string>();
   let browser: Awaited<ReturnType<typeof defaultBrowser>> | undefined;
   let cookiesStopped = false;
