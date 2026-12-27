@@ -32,7 +32,7 @@ shot 1-start
 alive start
 
 for screen in login email connect; do
-  adb shell am start -W -a android.intent.action.VIEW -d "feega://$screen" "$APP" > /dev/null
+  adb shell am start -W -a android.intent.action.VIEW -d "feega-mobile://$screen" "$APP" > /dev/null
   sleep "$SCREEN_WAIT_S"
   shot "2-$screen"
   alive "$screen"
