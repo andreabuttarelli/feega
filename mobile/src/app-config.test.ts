@@ -10,8 +10,11 @@ const pkg = JSON.parse(readFileSync(`${mobileRoot}/package.json`, 'utf8'));
 const eas = JSON.parse(readFileSync(`${mobileRoot}/eas.json`, 'utf8'));
 
 describe('app.json ios', () => {
-  it('is iPhone only in version 1', () => {
-    expect(ios.supportsTablet).toBe(false);
+  it('runs on iPad and the Mac window, turning every way and resizing freely', () => {
+    expect(ios.supportsTablet).toBe(true);
+    expect(expo.orientation).toBe('default');
+    expect(ios.requireFullScreen).toBeUndefined();
+    expect(ios.infoPlist.UIRequiresFullScreen).toBeUndefined();
   });
 
   it('declares that the app uses only the encryption built into iOS', () => {

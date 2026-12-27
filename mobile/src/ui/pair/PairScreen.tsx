@@ -109,7 +109,7 @@ export function PairScreen({ link = null }: { link?: string | null }) {
         <Back />
         <View style={styles.scanBody}>
           <View style={styles.camera}>
-            {permission?.granted ? <CameraView style={StyleSheet.absoluteFill} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label={CAMERA_ASK} onPress={() => void askPermission()} />}
+            {permission?.granted ? <CameraView style={StyleSheet.absoluteFill} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} onMountError={() => setMode(Mode.Pasting)} /> : <Button label={CAMERA_ASK} onPress={() => void askPermission()} />}
           </View>
           <Text style={styles.title}>{SCAN_TITLE}</Text>
           <Text style={styles.note}>{SCAN_NOTE}</Text>

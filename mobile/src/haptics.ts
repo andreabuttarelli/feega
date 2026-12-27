@@ -15,5 +15,9 @@ const PLAY: Record<Feel, () => Promise<void>> = {
 };
 
 export const feel = (kind: Feel): void => {
-  PLAY[kind]().catch(() => undefined);
+  try {
+    PLAY[kind]().catch(() => undefined);
+  } catch {
+    return;
+  }
 };

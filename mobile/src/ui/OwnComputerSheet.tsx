@@ -5,6 +5,7 @@ import { Laptop, Server, type LucideIcon } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { API_BASE, useApp } from '../app-state';
+import { NO_CAMERA } from '../state/photos';
 import { pairHint } from '../state/pair-hint';
 import { Attempt, connectionTo, useAttach } from '../start/use-attach';
 import { Refresh, useMachines } from '../start/use-machines';
@@ -24,6 +25,7 @@ const HOSTS_PAGE = `${API_BASE}/app/hosts`;
 const ICON = 20;
 const DOT = 8;
 const CAMERA_HEIGHT = 320;
+const NO_CAMERA_LINE = `${NO_CAMERA} Paste the link instead.`;
 
 type Way = { title: string; note: string; icon: LucideIcon; help: string; paste: string };
 
@@ -86,11 +88,16 @@ export function OwnComputerSheet({ onClose }: { onClose: () => void }) {
     void attach(offer);
   };
 
+  const noCamera = () => {
+    setScanning(false);
+    say(NO_CAMERA_LINE);
+  };
+
   if (scanning) {
     return (
       <Sheet title="scan the code" size={SheetSize.Tall} onClose={onClose} onBack={() => setScanning(false)}>
         <View style={styles.column}>
-          {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label="Allow the camera" onPress={() => void askPermission()} />}
+          {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} onMountError={noCamera} /> : <Button label="Allow the camera" onPress={() => void askPermission()} />}
           <Text style={styles.help}>{WAYS[role].help}</Text>
         </View>
       </Sheet>

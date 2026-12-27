@@ -7,6 +7,8 @@ sidebar:
 
 On a screen up to 600 px wide, or a phone turned sideways, the editor is laid out for the phone. Wider screens keep the desktop editor. It is the same editor: from Feega Cloud, from a host you paired, or from the Feega app.
 
+The Feega app also runs on iPad and in a window on an Apple silicon Mac. Those windows resize freely, in Split View too, and show the desktop editor while they are wider than 600 px. Narrow the window and it switches to the phone layout, then back, on the same page and draft.
+
 ## The page
 
 Your page fills the screen at the phone's own width, live, not a shrunken canvas. It opens in **use** mode: scroll and follow links as a visitor would. The pen button at the top right switches to **edit** mode, where a tap selects an element, and the hand returns to use mode.

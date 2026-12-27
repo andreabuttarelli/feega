@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Share, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { ASK_LEAVE_SCRIPT, Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
@@ -10,6 +10,8 @@ import { LimitScreen } from '../src/cloud/LimitScreen';
 import { takeTap } from '../src/cloud/tap';
 import { useOpenCloud } from '../src/cloud/use-open';
 import { handleWeb, type Ports } from '../src/editor/handle';
+import { desktopFramePad, onDesktopFrame } from '../src/editor/frame';
+import { LeaveStrip } from '../src/editor/LeaveStrip';
 import { Page, leaving } from '../src/editor/leave';
 import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, STUCK_LIMIT_MS, failureLine } from '../src/editor/lines';
 import { OpeningScreen } from '../src/editor/OpeningScreen';
@@ -45,6 +47,9 @@ export default function Editor() {
   const [sid, setSid] = useState(firstSid);
   const [attempt, setAttempt] = useState(0);
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const tablet = Platform.OS === 'ios' && Platform.isPad;
+  const pad = desktopFramePad(width, insets, tablet);
   const [phase, setPhase] = useState(Phase.Opening);
   const [failure, setFailure] = useState('');
   const [source, setSource] = useState<Source | null>(null);
@@ -289,7 +294,8 @@ export default function Editor() {
   const showing = phase !== Phase.Ready || reopening !== null;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: pad.top, paddingRight: pad.right, paddingBottom: pad.bottom, paddingLeft: pad.left }]}>
+      {onDesktopFrame(width, tablet) ? <LeaveStrip onLeave={() => asking.press(Page.Ready)} /> : null}
       {source ? (
         <WebView
           key={round}
