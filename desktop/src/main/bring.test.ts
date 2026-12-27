@@ -53,6 +53,7 @@ const fakeNpm = (script: string) => {
 const SLOW_TO_DIE = `trap '' TERM\nsleep 10 &\ntrap 'sleep 0.3; mkdir -p node_modules; touch node_modules/late; exit 1' TERM\necho started\nwait\nwait`;
 
 const PROMPT_MS = 6000;
+const NO_SHELL_SCRIPTS = process.platform === 'win32';
 
 const cancelledAtFirstLine = async (ask: BringAsk) => {
   const control = new AbortController();
@@ -105,6 +106,7 @@ describe('cloning a repository', () => {
     let hung: Promise<unknown> | undefined;
     const server = createServer((socket: Socket) => {
       hung = new Promise((done) => socket.on('close', done));
+      socket.on('error', () => undefined);
       socket.resume();
       control.abort();
     });
@@ -132,7 +134,7 @@ describe('cloning a repository', () => {
   it('says why git failed and leaves nothing behind', async () => {
     const answer = await bringProject(clone(), deps({ git: (args, ...rest) => runGit(args.map((arg) => (arg === ADDRESS ? join(root, 'absent.git') : arg.replace('protocol.https.allow', 'protocol.file.allow'))), ...rest) }), () => undefined, new AbortController().signal);
 
-    expect(answer).toMatchObject({ ok: false, reason: expect.stringContaining('does not exist') });
+    expect(answer).toMatchObject({ ok: false, reason: expect.stringMatching(/does not (exist|appear to be a git repository)/) });
     expect(readdirSync(folder)).toEqual([]);
   });
 
@@ -213,7 +215,7 @@ describe('a project from a template', () => {
     expect(opened).toEqual([dir]);
   });
 
-  it('leaves nothing behind when cancelled while installing, even if npm is slow to stop', async () => {
+  it.skipIf(NO_SHELL_SCRIPTS)('leaves nothing behind when cancelled while installing, even if npm is slow to stop', async () => {
     fakeNpm(SLOW_TO_DIE);
     const control = new AbortController();
     const before = Date.now();
@@ -226,7 +228,7 @@ describe('a project from a template', () => {
     expect(opened).toEqual([]);
   });
 
-  it('keeps an empty folder that was there before, and empties it', async () => {
+  it.skipIf(NO_SHELL_SCRIPTS)('keeps an empty folder that was there before, and empties it', async () => {
     fakeNpm(SLOW_TO_DIE);
     mkdirSync(join(folder, 'my-shop'));
     const control = new AbortController();
