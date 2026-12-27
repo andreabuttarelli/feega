@@ -9,7 +9,7 @@ use tauri::TitleBarStyle;
 use tauri::{Builder as App, LogicalSize, Theme, Window, Wry};
 use tauri_plugin_window_state::StateFlags;
 
-const SURFACE: Color = Color(14, 14, 14, 255);
+const SURFACE: Color = Color(8, 8, 8, 255);
 const MIN_SIZE: LogicalSize<f64> = LogicalSize { width: 900.0, height: 600.0 };
 #[cfg(target_os = "macos")]
 const TITLE_HIDDEN: isize = 1;
