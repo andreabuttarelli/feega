@@ -1,3 +1,4 @@
+import { whenQuiet } from '../canvas-pool';
 import type { HomeBridge } from './home-bridge';
 import { stageSpots } from './stage-picture';
 import type { WorkMemory } from './work-memory';
@@ -30,7 +31,7 @@ export function keepWork({ ready, now, send, stage, bridge }: KeepPorts) {
       return;
     }
     clearTimeout(pictureTimer);
-    pictureTimer = setTimeout(() => requestIdleCallback(picture), PICTURE_QUIET_MS);
+    pictureTimer = setTimeout(() => whenQuiet(picture), PICTURE_QUIET_MS);
   };
 
   const save = () => {
