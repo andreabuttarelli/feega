@@ -2492,6 +2492,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       lastError = tailOf(lastError, line);
     }
     if (nodeOfSite.heard(line)) {
+      leavePage();
       void startServer(Attach.Never);
     }
   }
@@ -2507,6 +2508,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   const showDraft = () => post({ kind: ToView.Draft, text: draftOf(workOf(platform.stored(Stored.Work)), null) });
+
+  let pageShown: Extract<ViewMessage, { kind: ToView.App }> | null = null;
+
+  function leavePage() {
+    running?.stop();
+    running = null;
+    pageShown && void post({ ...pageShown, startNote: undefined, url: '' });
+  }
 
   async function showApp() {
     await showPresence();
@@ -2531,7 +2540,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     const showAt = async (start: StartRoute) => {
       route = start.route;
-      await post({ kind: ToView.App, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: projectShown(), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) });
+      const page = { kind: ToView.App as const, generation: serverStarts, startNote: start.moved ? `This app has no home page, opened ${start.route}` : undefined, url: (await pageVariantsNow.activeUrl()) ?? (await externalsFront.url()) ?? origin, project: projectShown(), styling: await stylingOf(root, stylingChoice()), prefs, route, breakpoints: await breakpointsOf(root), themes: await themesOf(root), scales: await scalesOf(root, stylingChoice()) };
+      if (running !== shown) {
+        return;
+      }
+      pageShown = page;
+      await post(page);
     };
     await showAt(early ?? { route: asked, moved: false });
     if (running !== shown) {

@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { plain } from './dev-output';
 import type { Refused } from './dev-server';
+import { processAlive } from './process-tree';
 import { NODE_NOT_GOT, nodeNeedsMacOS } from './start-problem';
 
 export const OWN_NODE_ENV = 'FEEGA_OWN_NODE';
@@ -73,18 +74,9 @@ export const nodeBin = (home: string, release: Release): string | null => [their
 
 const tooOld = (system: string, { darwin }: Release) => system.localeCompare(darwin, undefined, { numeric: true }) < 0;
 
-const runs = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 async function held(getting: string): Promise<boolean> {
   const pid = Number(await readFile(join(getting, PID), 'utf8').catch(() => ''));
-  if (pid && !runs(pid)) {
+  if (pid && !processAlive(pid)) {
     return false;
   }
   const touched = (await stat(join(getting, ARCHIVE)).catch(() => stat(getting).catch(() => null)))?.mtimeMs ?? 0;
