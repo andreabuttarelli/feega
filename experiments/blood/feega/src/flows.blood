@@ -1,17 +1,452 @@
 namespace app
 
-@derive(Eq) pub enum FlowsAreaMsg { Idle }
+pub const F_STAGE: kit.Color = kit.rgb(0x161616)
+pub const F_PANEL: kit.Color = kit.rgb(0x080808)
+pub const F_CARD: kit.Color = kit.rgb(0x1C1C1C)
+pub const F_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+pub const F_RAISED: kit.Color = kit.rgb(0x2A2A2A)
+pub const F_TEXT1: kit.Color = kit.rgb(0xF1EFE9)
+pub const F_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
+pub const F_TEXT3: kit.Color = kit.rgb(0x8B877F)
+pub const F_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+pub const F_WARM: kit.Color = kit.rgb(0xFF5100)
+pub const F_DANGER: kit.Color = kit.rgb(0xE5484D)
+pub const F_AMBER: kit.Color = kit.rgb(0xFFB020)
+pub const F_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+pub const F_BACK: kit.Color = kit.rgb(0x080808)
+pub const F_MUTED: kit.Color = kit.rgb(0x8A8A86)
+pub const F_COLHEAD: kit.Color = kit.rgb(0xCFCAC0)
+pub const F_SOFT: kit.Color = kit.rgba(0xF1EFE9, 0.6)
+pub const F_FILL: kit.Color = kit.rgba(0xF1EFE9, 0.08)
+pub const F_FAINT: kit.Color = kit.rgba(0xF1EFE9, 0.02)
+pub const F_LINE: kit.Color = kit.rgba(0xF1EFE9, 0.12)
+pub const F_RING: kit.Color = kit.rgba(0xF1EFE9, 0.25)
+pub const F_PANEL_SOFT: kit.Color = kit.rgba(0x141414, 0.5)
+pub const F_FLOATS: kit.Color = kit.rgba(0x141414, 0.92)
+pub const F_DARK_CARD: kit.Color = kit.rgb(0x1A1A19)
+pub const F_SEG: kit.Color = kit.rgb(0x4A4742)
+pub const F_DOT: kit.Color = kit.rgb(0x222222)
+pub const F_HOVER_F: kit.Color = kit.rgb(0x262626)
+pub const F_TAU: f32 = 6.283185
+pub const SCENE_W: f32 = 596.0
+pub const SCENE_H: f32 = 625.0
+pub const HEAD_SINGLE: f32 = 43.0
+pub const HEAD_WRAP: f32 = 79.0
+pub const HEAD_FIT_W: f32 = 873.0
+pub const STEP_GRID_GAP: f32 = 12.0
+
+@derive(Eq, std.Json) pub struct FlowStep {
+    kind: str = ""
+    label: str = ""
+    url: str = ""
+    has_image: bool = false
+    headless: bool = false
+    status: u64 = 0
+    reason: str = ""
+}
+
+@derive(Eq, std.Json) pub struct FlowRow {
+    id: str = ""
+    slug: str = ""
+    name: str = ""
+    audience: u64 = 0
+    vw: f32 = 0.0
+    vh: f32 = 0.0
+    findings: u64 = 0
+    mark: u64 = 0
+    steps: Vec<FlowStep> = []
+}
+
+@derive(Eq, std.Json) pub struct ScreenCell {
+    route: str = ""
+    col: str = ""
+    kind: str = ""
+    why: str = ""
+    file: str = ""
+    line: u64 = 0
+}
+
+@derive(Eq, std.Json) pub struct MapScreen {
+    route: str = ""
+    title: str = ""
+    file: str = ""
+    dynamic: bool = false
+    gated: bool = false
+    marks: str = ""
+    x: f32 = 0.0
+    y: f32 = 0.0
+    w: f32 = 0.0
+    h: f32 = 0.0
+    chip: str = ""
+    chip_hot: bool = false
+    chip_more: str = ""
+    depth: f32 = 0.0
+}
+
+@derive(Eq, std.Json) pub struct MapEntry {
+    id: str = ""
+    title: str = ""
+    note: str = ""
+    x: f32 = 0.0
+    y: f32 = 0.0
+    w: f32 = 0.0
+    h: f32 = 0.0
+}
+
+@derive(Eq, std.Json) pub struct MapColumn {
+    x: f32 = 0.0
+    w: f32 = 0.0
+    title: str = ""
+}
+
+@derive(Eq, std.Json) pub struct MapSeg {
+    x1: f32 = 0.0
+    y1: f32 = 0.0
+    x2: f32 = 0.0
+    y2: f32 = 0.0
+}
 
 @derive(Eq, std.Json) pub struct FlowsArea {
     open: bool = false
+    view: u64 = 0
+    audience: u64 = 0
+    audience_set: bool = false
+    device: u64 = 0
+    device_set: bool = false
+    jquery: str = ""
+    squery: str = ""
+    filter: u64 = 0
+    flows_loaded: bool = false
+    flows: Vec<FlowRow> = []
+    map_loaded: bool = false
+    map_project: str = ""
+    map_framework: str = ""
+    map_note: str = ""
+    map_not_found: str = ""
+    map_ways: u64 = 0
+    map_screens: u64 = 0
+    map_states: u64 = 0
+    map_unseen: u64 = 0
+    map_changed: u64 = 0
+    map_no_error: u64 = 0
+    map_missing: u64 = 0
+    map_cannot: u64 = 0
+    map_w: f32 = 0.0
+    map_h: f32 = 0.0
+    entries: Vec<MapEntry> = []
+    screens: Vec<MapScreen> = []
+    columns: Vec<MapColumn> = []
+    segs: Vec<MapSeg> = []
+    cells: Vec<ScreenCell> = []
+    view_x: f32 = 0.0
+    view_y: f32 = 0.0
+    view_scale: f32 = 1.0
+    view_ready: bool = false
+    grab: bool = false
+    grab_x: f32 = 0.0
+    grab_y: f32 = 0.0
+    mark_filter: u64 = 0
+    menu_more: bool = false
+    map_flows_open: bool = false
+    map_picked: str = ""
+    detail_route: str = ""
+    detail_col: str = ""
+    replaying: str = ""
+    notice: str = ""
+}
+
+@derive(Eq) pub enum FlowsAreaMsg {
+    Idle,
+    Toggle,
+    Close,
+    View(u64),
+    Audience(u64),
+    Device(u64),
+    JQuery(str),
+    SQuery(str),
+    Filter(u64),
+    MarkFilter(u64),
+    More,
+    MapFlows,
+    MapPick(str),
+    Replay(str),
+    Retake(str, u64),
+    Branch(str, u64),
+    Detail(str, str),
+    CloseDetail,
+    OpenMap(str),
+    Answer(str),
+    Dismiss,
+    Fit,
+    Zoom(f32),
+    ZoomAt { factor: f32, x: f32, y: f32 },
+    Pan { dx: f32, dy: f32 },
+    Grab { x: f32, y: f32 },
+    Drag { x: f32, y: f32 },
+    Drop,
+}
+
+@derive(Eq, std.Json) priv struct FlowsAskKind { kind: str }
+@derive(Eq, std.Json) priv struct FlowsAskSlug { kind: str, slug: str }
+@derive(Eq, std.Json) priv struct FlowsAskRoute { kind: str, route: str }
+
+pub fn fnum(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+pub fn fcount(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x <= 0.0 { 0u64 } else { x.to_u64() }
 }
 
 fn FlowsArea.hear(mut a: FlowsArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "flows-begin" {
+            a.flows = []
+            a.flows_loaded = true
+        } else if f[0] == "flow" && f.len() >= 10 {
+            a.flows.push(FlowRow {
+                id: f[2].clone(),
+                slug: f[3].clone(),
+                name: f[4].clone(),
+                audience: fcount(f[5]),
+                vw: fnum(f[6]),
+                vh: fnum(f[7]),
+                findings: fcount(f[8]),
+                mark: fcount(f[9]),
+                steps: []
+            })
+        } else if f[0] == "step" && f.len() >= 10 {
+            let fi = fcount(f[1])
+            if fi < a.flows.len() {
+                a.flows[fi].steps.push(FlowStep {
+                    kind: f[3].clone(),
+                    label: f[4].clone(),
+                    url: f[5].clone(),
+                    has_image: f[6] == "1",
+                    headless: f[7] == "1",
+                    status: fcount(f[8]),
+                    reason: f[9].clone()
+                })
+            }
+        } else if f[0] == "map-begin" {
+            a.map_loaded = true
+            a.entries = []
+            a.screens = []
+            a.columns = []
+            a.segs = []
+            a.cells = []
+            if f.len() > 1 && f[1] == "1" { a.view_ready = false }
+        } else if f[0] == "map-meta" && f.len() >= 13 {
+            a.map_project = f[1].clone()
+            a.map_framework = f[2].clone()
+            a.map_note = f[3].clone()
+            a.map_not_found = f[4].clone()
+            a.map_ways = fcount(f[5])
+            a.map_screens = fcount(f[6])
+            a.map_states = fcount(f[7])
+            a.map_unseen = fcount(f[8])
+            a.map_changed = fcount(f[9])
+            a.map_no_error = fcount(f[10])
+            a.map_missing = fcount(f[11])
+            a.map_cannot = fcount(f[12])
+        } else if f[0] == "map-view" && f.len() >= 4 {
+            a.view_scale = fnum(f[1])
+            a.view_x = fnum(f[2])
+            a.view_y = fnum(f[3])
+            a.view_ready = true
+        } else if f[0] == "map-entry" && f.len() >= 8 {
+            a.entries.push(MapEntry { id: f[1].clone(), x: fnum(f[2]), y: fnum(f[3]), w: fnum(f[4]), h: fnum(f[5]), title: f[6].clone(), note: f[7].clone() })
+        } else if f[0] == "map-column" && f.len() >= 4 {
+            a.columns.push(MapColumn { x: fnum(f[1]), w: fnum(f[2]), title: f[3].clone() })
+        } else if f[0] == "map-screen" && f.len() >= 15 {
+            a.screens.push(MapScreen {
+                route: f[1].clone(),
+                x: fnum(f[2]),
+                y: fnum(f[3]),
+                w: fnum(f[4]),
+                h: fnum(f[5]),
+                title: f[6].clone(),
+                file: f[7].clone(),
+                dynamic: f[8] == "1",
+                gated: f[9] == "1",
+                marks: f[10].clone(),
+                chip: f[11].clone(),
+                chip_hot: f[12] == "1",
+                chip_more: f[13].clone(),
+                depth: fnum(f[14])
+            })
+        } else if f[0] == "cell" && f.len() >= 7 {
+            a.cells.push(ScreenCell { route: f[1].clone(), col: f[2].clone(), kind: f[3].clone(), why: f[4].clone(), file: f[5].clone(), line: fcount(f[6]) })
+        } else if f[0] == "seg" && f.len() >= 5 {
+            a.segs.push(MapSeg { x1: fnum(f[1]), y1: fnum(f[2]), x2: fnum(f[3]), y2: fnum(f[4]) })
+        } else if f[0] == "map-end" && f.len() >= 1 {
+            a.map_w = 0.0
+            a.map_h = 0.0
+            for e in a.entries {
+                if e.x + e.w > a.map_w { a.map_w = e.x + e.w }
+                if e.y + e.h > a.map_h { a.map_h = e.y + e.h }
+            }
+            for s in a.screens {
+                if s.x + s.w > a.map_w { a.map_w = s.x + s.w }
+                if s.y + s.h > a.map_h { a.map_h = s.y + s.h }
+            }
+            for c in a.columns {
+                if c.x + c.w > a.map_w { a.map_w = c.x + c.w }
+            }
+            a.map_w += 40.0
+            a.map_h += 160.0
+        } else if f[0] == "replay-start" && f.len() >= 2 {
+            a.replaying = f[1].clone()
+            a.notice = ""
+        } else if f[0] == "replay-reset" && f.len() >= 2 {
+            let slug = f[1].clone()
+            for fi in 0..a.flows.len() {
+                if a.flows[fi].slug == slug {
+                    a.flows[fi].mark = 0u64
+                    for si in 0..a.flows[fi].steps.len() {
+                        a.flows[fi].steps[si].status = 0u64
+                        a.flows[fi].steps[si].reason = ""
+                    }
+                }
+            }
+        } else if f[0] == "replay-step" && f.len() >= 5 {
+            let slug = f[1].clone()
+            let ix = fcount(f[2])
+            for fi in 0..a.flows.len() {
+                if a.flows[fi].slug == slug && ix < a.flows[fi].steps.len() {
+                    a.flows[fi].steps[ix].status = fcount(f[3])
+                    a.flows[fi].steps[ix].reason = f[4].clone()
+                }
+            }
+        } else if f[0] == "replay-end" && f.len() >= 4 {
+            let slug = f[1].clone()
+            a.replaying = ""
+            for fi in 0..a.flows.len() {
+                if a.flows[fi].slug == slug {
+                    a.flows[fi].mark = fcount(f[2])
+                    if f.len() > 3 && f[3].len() > 0 { a.notice = f[3].clone() }
+                }
+            }
+        }
+    }
 }
 
 fn FlowsArea.update(mut a: FlowsArea, move m: FlowsAreaMsg) -> str {
-    ""
-}
-
-pub fn flows_pane(s: State, mut v: ui.View<Msg>) {
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Toggle => {
+            if a.open {
+                a.open = false
+                a.notice = ""
+                a.menu_more = false
+            } else {
+                a.open = true
+                a.notice = ""
+                out = std.json.encode(FlowsAskKind { kind: "flows-open" })
+            }
+        }
+        .Close => {
+            a.open = false
+            a.notice = ""
+            a.menu_more = false
+        }
+        .View(v) => {
+            a.view = v
+            a.menu_more = false
+            a.map_flows_open = false
+            a.detail_route = ""
+            if v == 1u64 || v == 2u64 { out = std.json.encode(FlowsAskKind { kind: "flows-map" }) }
+        }
+        .Audience(v) => {
+            a.audience = v
+            a.audience_set = true
+        }
+        .Device(v) => {
+            a.device = v
+            a.device_set = true
+        }
+        .JQuery(t) => { a.jquery = move t }
+        .SQuery(t) => { a.squery = move t }
+        .Filter(v) => { if a.filter == v { a.filter = 0u64 } else { a.filter = v } }
+        .MarkFilter(v) => { if a.mark_filter == v { a.mark_filter = 0u64 } else { a.mark_filter = v } }
+        .More => { a.menu_more = !a.menu_more }
+        .MapFlows => { a.map_flows_open = !a.map_flows_open }
+        .MapPick(slug) => {
+            if a.map_picked == slug { a.map_picked = "" } else { a.map_picked = move slug }
+        }
+        .Replay(slug) => {
+            if a.replaying.len() == 0 {
+                a.replaying = slug.clone()
+                a.notice = ""
+                out = std.json.encode(FlowsAskSlug { kind: "flows-replay", slug: move slug })
+            }
+        }
+        .Retake(_, _) => { a.notice = "retake is not wired in this build" }
+        .Branch(_, _) => { a.notice = "branch is not wired in this build" }
+        .Detail(route, col) => {
+            a.detail_route = move route
+            a.detail_col = move col
+        }
+        .CloseDetail => { a.detail_route = "" }
+        .OpenMap(route) => {
+            a.detail_route = ""
+            a.view = 2u64
+            out = std.json.encode(FlowsAskRoute { kind: "flows-map-opened", route: move route })
+        }
+        .Answer(t) => { a.notice = move t; a.menu_more = false }
+        .Dismiss => { a.notice = "" }
+        .Fit => {
+            if a.map_w > 0.0 && a.map_h > 0.0 {
+                let pad_x = SCENE_W * 0.05 + 14.0
+                let pad_y = 80.0
+                let room_w = SCENE_W - pad_x * 2.0
+                let room_h = SCENE_H - pad_y * 2.0
+                let scale = std.f32.clamp(std.f32.min(std.f32.min(room_w / a.map_w, room_h / a.map_h), 1.0), 0.02, 4.0)
+                a.view_scale = scale
+                a.view_x = pad_x + (room_w - a.map_w * scale) / 2.0
+                a.view_y = pad_y + (room_h - a.map_h * scale) / 2.0
+                a.view_ready = true
+            }
+        }
+        .Zoom(f) => {
+            let next = std.f32.clamp(a.view_scale * f, 0.02, 4.0)
+            let ratio = next / a.view_scale
+            let cx = SCENE_W / 2.0
+            let cy = SCENE_H / 2.0
+            a.view_x = cx - (cx - a.view_x) * ratio
+            a.view_y = cy - (cy - a.view_y) * ratio
+            a.view_scale = next
+        }
+        .ZoomAt { factor, x, y } => {
+            let next = std.f32.clamp(a.view_scale * factor, 0.02, 4.0)
+            let ratio = next / a.view_scale
+            a.view_x = x - (x - a.view_x) * ratio
+            a.view_y = y - (y - a.view_y) * ratio
+            a.view_scale = next
+        }
+        .Pan { dx, dy } => {
+            a.view_x += dx
+            a.view_y += dy
+        }
+        .Grab { x, y } => {
+            a.grab = true
+            a.grab_x = x
+            a.grab_y = y
+        }
+        .Drag { x, y } => {
+            if a.grab {
+                a.view_x += x - a.grab_x
+                a.view_y += y - a.grab_y
+                a.grab_x = x
+                a.grab_y = y
+            }
+        }
+        .Drop => { a.grab = false }
+    }
+    out
 }
