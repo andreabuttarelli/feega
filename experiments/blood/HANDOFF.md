@@ -2,6 +2,10 @@
 
 State on 27 December 2026. Goal: the complete Feega interface rewritten in Blood, looking the same as the real app and driven by the real Feega engine. It is an experiment: never merge it into `dev`, never ship it.
 
+## Scope
+
+One Blood UI for three products: the desktop app (`inspect/src/webview`), the web app oh.feega.app (`src/routes`: login, auth, editor sign-in, dashboard, settings, billing) and the phone UI (`Phone*.svelte`). Where they overlap (home, editor and so on) the desktop design wins and the web app adapts to it. Platform checks (Tauri, web, phone) come after the UI is stable.
+
 ## Where it stands
 
 One screen exists: rail, chat with the agent list, top bar, stage with one device, tool dock. It is close to the real app at 1024x720 (`ref/real-app.png`).
