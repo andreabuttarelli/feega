@@ -20,8 +20,12 @@ Asked for, beyond MAP.md. Everything 1:1 with the chat-first app.
 | 56 | doc | markdown pages | queued |
 | 60 | checks | visual checks on the user's page, full height and other frame modes | queued |
 | 51 | sheet | the bottom sheet, after 50 | queued |
+| 61 | tasks/PARITY.md | every function of the desktop app, with its state | running |
+| 62 | shell | the desktop app (Tauri) that runs the Blood UI and the engine by itself | queued |
 | 57 | talk | attachments, steps and diff views, markdown in replies | queued |
 
 Known defects: the stage dots paint over the home screen text; chat time in ai_view is UTC instead of local.
 
 Still not listed here: what MAP.md has and no row covers.
+
+The user is told the desktop app is ready only when PARITY.md has no missing or partial row and each was tried in the desktop app.
