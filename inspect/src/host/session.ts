@@ -459,7 +459,7 @@ const guessedRefusal = (server: Running | null): string | null => {
 const EDIT_ID_CHARS = 4;
 const FEEGA_FILES = '.feega/';
 const NO_APP_YET = 'there is no app in this folder yet.';
-const APP_BEING_MADE = 'a new app is being made here. its pages show when it answers.';
+const APP_BEING_MADE = 'pages show up here when the app runs.';
 const SETTING_UP = [WelcomePhase.New, WelcomePhase.Working];
 
 const NO_RUNS = 'Agent worktrees are not available in this editor.';

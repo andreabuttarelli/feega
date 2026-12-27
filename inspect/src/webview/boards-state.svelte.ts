@@ -5,7 +5,7 @@ import { withFrameSize, type FrameSize } from '../../../packages/boards/src/fram
 import type { FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
 import { serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
-import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../packages/boards/src/model';
+import { ItemKind, nextSlot, slug, type Board, type Box, type Item } from '../../../packages/boards/src/model';
 import { ToHost, type HostMessage, type Pick } from '../messages';
 import { cascade, createSteps, diffItems, type Reverted, type Steps } from './board-edit';
 import { forgetBoards, type BoardsAt } from './board-resume';
@@ -23,7 +23,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, exporting: null as string | null, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null, shown: null as Shown, unsaved: false });
+export const boards = $state({ draft: null as string | null, frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, exporting: null as string | null, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null, shown: null as Shown, unsaved: false });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -53,7 +53,28 @@ export function connectBoards(to: Send) {
   void refresh();
 }
 
+let making: Promise<Reply> | null = null;
+
+function saveDraft(request: Ask) {
+  if (!boards.draft || !WRITES.has(request.op) || !('board' in request) || request.board !== boards.draft) {
+    return;
+  }
+  const id = boards.draft;
+  boards.draft = null;
+  making = ask({ op: 'create', title: DEFAULT_TITLE }).then((reply) => {
+    making = null;
+    reply.ok || (boards.draft = id);
+
+    return reply;
+  });
+}
+
 function ask(request: Ask): Promise<Reply> {
+  saveDraft(request);
+  if (making && request.op !== 'create' && request.op !== 'list') {
+    return making.then((reply) => (reply.ok ? ask(request) : reply));
+  }
+
   const id = ++counter;
   const writing = WRITES.has(request.op);
   inflight++;
@@ -153,9 +174,9 @@ function retrySoon() {
 function unsavedAsks(): Ask[] {
   const gone = [...known.keys()].filter((id) => !boardOf(id)).map((board): Ask => ({ op: 'delete', board }));
   const edits = boards.list.flatMap((one) => {
-    const at = known.get(one.id);
+    const at = known.get(one.id)?.items ?? (one.id === boards.draft ? [] : null);
 
-    return at ? diffItems(one.id, at.items, one.items).map((one) => partial(one, at.items)) : [];
+    return at ? diffItems(one.id, at, one.items).map((one) => partial(one, at)) : [];
   });
   const titles = boards.list.flatMap((one): Ask[] => (known.has(one.id) && known.get(one.id)!.title !== one.title ? [{ op: 'rename', board: one.id, title: one.title }] : []));
 
@@ -588,6 +609,14 @@ export async function newBoard(title: string = DEFAULT_TITLE) {
   return id;
 }
 
+export function draftBoard(): string {
+  const id = slug(DEFAULT_TITLE, (one) => boardOf(one) !== null);
+  boards.list = [...boards.list, { id, title: DEFAULT_TITLE, items: [] }];
+  boards.draft = id;
+
+  return id;
+}
+
 export async function addToBoard(boardId: string | null, fresh: Fresh, landing: Landing = Landing.Open): Promise<Placed | null> {
   const target = boardId ?? (await createBoard(DEFAULT_TITLE));
   const item = target ? addItem(target, fresh) : null;
@@ -626,6 +655,10 @@ export function renameBoard(id: string, title: string) {
 export function deleteBoard(id: string) {
   boards.list = boards.list.filter((one) => one.id !== id);
   boards.open === id && openBoard(null);
+  if (boards.draft === id) {
+    boards.draft = null;
+    return;
+  }
   void ask({ op: 'delete', board: id });
 }
 

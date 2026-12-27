@@ -45,6 +45,8 @@
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
   import { missingNote } from './board-component';
   import BoardArrange from './BoardArrange.svelte';
+  import BoardStart from './BoardStart.svelte';
+  import { pagesShown } from './app-state.svelte';
   import { Place } from '../agents/agent-place-kind';
   import AgentCursors from './AgentCursors.svelte';
   import { placeSpots, whoIs, type AgentCursorView } from './agent-place';
@@ -61,6 +63,7 @@
   let { phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0, only = null, onalone = null }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
+  const HTML_FRAME = '.html';
   const APP_BACK_STEADY_MS = 2500;
   const FRAME_GAP = 120;
   const FOCUS_PAD = 220;
@@ -461,6 +464,16 @@
       const before = lastContent.get(item.id);
       lastContent.set(item.id, item.content);
       before !== undefined && before !== item.content && !ownContent.has(item.content) && untrack(() => reset(item.id));
+    }
+  });
+
+  const lastHtml = new Map<string, string>();
+
+  $effect(() => {
+    for (const item of board.items.filter((one) => one.kind === ItemKind.Frame && one.source.endsWith(HTML_FRAME))) {
+      const before = lastHtml.get(item.id);
+      lastHtml.set(item.id, item.content);
+      before !== undefined && before !== item.content && untrack(() => (views.reload[item.id] = (views.reload[item.id] ?? 0) + 1));
     }
   });
 
@@ -922,7 +935,9 @@
     {#if serverDown}
       <div class="offline" role="status" data-testid="board-app-offline"><span>{appNote(app)}</span>{#if app === ServerState.Stopped}<button type="button" data-testid="board-app-start" onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.Start })}>{ACTION_LABEL[ServerAction.Start]}</button>{/if}</div>
     {/if}
-    {#if board.items.length === 0}
+    {#if board.items.length === 0 && !pagesShown()}
+      <BoardStart onpick={addFrame} />
+    {:else if board.items.length === 0}
       <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar below.</span><span>Paste an image or a link, or add a page of your app.</span></div>
     {/if}
     {#if !phone && screenBox && selectedItems.length > 0 && (soleTile || !alone)}

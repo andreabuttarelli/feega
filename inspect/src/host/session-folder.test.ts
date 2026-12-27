@@ -64,6 +64,8 @@ describe('a folder without an app', () => {
     expect(t.last(ToView.App)).toMatchObject({ project: t.folder.split('/').pop(), url: expect.stringMatching(/^http/) });
     expect(t.sent.filter((m) => m.kind === ToView.Server && m.state !== ServerState.Running)).toEqual([]);
     expect(t.session.url()).toBeNull();
+    await t.send({ kind: ToHost.Ready });
+    await new Promise((done) => setTimeout(done, 3000));
     expect(readdirSync(t.folder)).toEqual([]);
   });
 
