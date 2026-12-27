@@ -4,12 +4,18 @@ import { askView } from './ask-view';
 import { buildView } from './build-view';
 import { defaultsFor, followRequest, projectName } from './defaults';
 import { Moment, Wait, chosenLook, reduce, start, type Action, type Column, type State } from './machine';
-import { looksView, type LooksView } from './looks-view';
+import { LooksStyle, looksView, type LooksView } from './looks-view';
 import { rememberFramework, rememberedFramework } from './flag';
 import { requestKindOf, resolveFramework } from './kinds';
-import { AUTOMATIC, FREE_SLOTS, FailReason, Framework, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
+import { AUTOMATIC, FREE_SLOTS, FailReason, Framework, ImportFailure, ImportProblem, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent, type Options } from './model';
+
+export enum AskScreen {
+  Form = 'form',
+  Calm = 'calm'
+}
 
 export type FlowDeps = {
+  askScreen: AskScreen;
   slowMs: number;
   documents: string;
   maker: LookMaker;
@@ -22,7 +28,11 @@ export type FlowDeps = {
   leave: () => void;
 };
 
-export type Flow = { view: () => View; state: () => State };
+export type LooksApi = { more: () => void; pick: (slot: number) => void; choose: () => void; change: (slot: number, words: string) => void };
+
+export type OptionsApi = { set: (change: Partial<Options>) => void; pickFolder: () => void };
+
+export type Flow = { options: OptionsApi; view: () => View; state: () => State; watch: (listener: () => void) => void; looks: LooksApi; pick: (source: Source, link?: string) => void; start: (request: string) => void; stop: () => void };
 
 const FLOW_KEY = 'new-project-flow';
 
@@ -41,6 +51,7 @@ export function createFlow(deps: FlowDeps): Flow {
   let looks: LooksView = { changing: null, opened: null };
   let link = '';
   let root: HTMLElement | null = null;
+  const listeners: Array<() => void> = [];
   let run = 0;
   let controller = new AbortController();
 
@@ -56,6 +67,7 @@ export function createFlow(deps: FlowDeps): Flow {
       root = null;
     }
     root?.replaceChildren(screen());
+    listeners.forEach((listener) => listener());
   };
 
   const apply = (action: Action) => {
@@ -109,9 +121,15 @@ export function createFlow(deps: FlowDeps): Flow {
     run += 1;
     const token = run;
     apply({ kind: 'column', slot: 0, column: { wait: Wait.Working, role: 'Read', doing: `Reading your ${state.source === Source.Figma ? 'Figma' : 'Penpot'} file`, step: 1, steps: 2 } });
-    const imported = await deps.importer.read(state.source as Source.Figma | Source.Penpot, link, state.request);
-    if (token === run) {
-      apply({ kind: 'imported', imported });
+    try {
+      const imported = await deps.importer.read(state.source as Source.Figma | Source.Penpot, link, state.request);
+      if (token === run) {
+        apply({ kind: 'imported', imported });
+      }
+    } catch (error) {
+      if (token === run) {
+        apply({ kind: 'problem', problem: error instanceof ImportFailure ? error.problem : ImportProblem.Unreadable });
+      }
     }
   };
 
@@ -134,9 +152,15 @@ export function createFlow(deps: FlowDeps): Flow {
     apply({ kind: 'choose' });
     const { options } = state;
     const plan = { request: { text: state.request, kind: requestKindOf(state.request) }, look, framework: resolveFramework(state.request, options.framework), folder: options.folder, name: options.name, source: state.source };
-    const result = await deps.builder.build(plan, (line) => apply({ kind: 'line', line }), fresh());
+    const signal = fresh();
+    const result = await deps.builder.build(plan, (line) => apply({ kind: 'line', line }), signal);
     if (result.ok) {
       apply({ kind: 'finished' });
+
+      return;
+    }
+    if (signal.aborted) {
+      apply({ kind: 'revise' });
 
       return;
     }
@@ -238,9 +262,11 @@ export function createFlow(deps: FlowDeps): Flow {
     }
   };
 
+  const askForm = () => askView(state, agents, { ...handlers, option: handlers.option, pickFolder: () => void handlers.pickFolder(), connect: (agent) => void handlers.connect(agent) });
+
   const SCREENS: Record<Moment, () => HTMLElement> = {
-    [Moment.Ask]: () => askView(state, agents, { ...handlers, option: handlers.option, pickFolder: () => void handlers.pickFolder(), connect: (agent) => void handlers.connect(agent) }),
-    [Moment.Looks]: () => looksView(state, looks, looksHandlers),
+    [Moment.Ask]: () => (deps.askScreen === AskScreen.Calm ? el('div', { class: 'np-calm' }) : askForm()),
+    [Moment.Looks]: () => looksView(state, looks, deps.askScreen === AskScreen.Calm ? { ...looksHandlers, open: (slot) => slot !== null && looksHandlers.pick(slot) } : looksHandlers, deps.askScreen === AskScreen.Calm ? LooksStyle.Chat : LooksStyle.Classic),
     [Moment.Building]: () => buildView(state, buildHandlers)
   };
 
@@ -248,6 +274,22 @@ export function createFlow(deps: FlowDeps): Flow {
 
   return {
     state: () => state,
+    watch: (listener) => void listeners.push(listener),
+    looks: looksHandlers,
+    options: { set: handlers.option, pickFolder: () => void handlers.pickFolder() },
+    pick: (source, link = '') => {
+      handlers.source(source);
+      link && handlers.link(link);
+    },
+    start: (request) => {
+      handlers.type(request);
+      handlers.submit();
+    },
+    stop: () => {
+      run += 1;
+      controller.abort();
+      SLOTS.forEach(disarm);
+    },
     view: () => ({
       key: FLOW_KEY,
       build: () => {

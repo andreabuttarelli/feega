@@ -13,12 +13,13 @@ const SCRUBS: Scrub[] = [
 ];
 
 const FILE_NAME = /^[A-Za-z0-9._-]+$/;
+const BUILD_HASH = /-[0-9a-f]{8}(?=\.js$)/;
 const FRAME = /((?:https?:\/\/|\/|[A-Za-z]:\\)[^\s()]+?):\d+:\d+/;
 
 export const anonymised = (message: string): string => SCRUBS.reduce((text, [pattern, to]) => text.replace(pattern, to), message).trim().slice(0, MAX_HINT);
 
 const basenameOf = (source: string | undefined): string | null => {
-  const name = source?.split(/[?#]/)[0].split(/[\\/]/).at(-1) ?? '';
+  const name = (source?.split(/[?#]/)[0].split(/[\\/]/).at(-1) ?? '').replace(BUILD_HASH, '');
 
   return name.length > 0 && name.length <= MAX_FILE && FILE_NAME.test(name) ? name : null;
 };

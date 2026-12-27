@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { untrack, type Snippet } from 'svelte';
   import { Popover } from 'bits-ui';
   import Eye from '@lucide/svelte/icons/eye';
@@ -13,6 +14,7 @@
   import { FillScope, fillTitle } from './fill-titles';
   import { Section } from './controls';
   import ColorPicker from './ColorPicker.svelte';
+  import { tokenNamed } from './colour-theme';
   import ColourSwatch from './ColourSwatch.svelte';
   import type { Palette } from '../messages';
 
@@ -133,8 +135,8 @@
           <span class="swatch" style={`background: ${layerCss(fill)}`}></span>
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content class="fill-popover" side="left" sideOffset={8} collisionPadding={8}>
-            <header class="pop-head"><span>Fill</span></header>
+          <Popover.Content class="fill-popover" {...beside()} sideOffset={8} collisionPadding={8}>
+            <header class="pop-head"><span>{fillTitle(scope)}</span></header>
             <select value={fill.kind} aria-label="Fill type" onchange={(e) => replace(i, newFill(e.currentTarget.value as FillKind))}>
               {#each KINDS as k (k.kind)}<option value={k.kind}>{k.label}</option>{/each}
             </select>
@@ -182,7 +184,9 @@
         </Popover.Portal>
       </Popover.Root>
       {#if fill.kind === FillKind.Solid}
+        {@const named = tokenNamed(fill.colour, palette.tokens)}
         <input type="text" class="hex" value={hexOf(fill.colour)} aria-label="Fill hex" onchange={(e) => commitTyped(e.currentTarget, (css) => replace(i, { ...fill, colour: css }))} />
+        {#if named}<span class="token-name" data-testid="token-name" title={named.value}>{named.name.replace(/^--(color-)?/, '')}</span>{/if}
       {:else}
         <span class="hex">{valueOf(fill)}</span>
       {/if}
@@ -199,11 +203,23 @@
     flex: 1;
     align-items: center;
     gap: 2px;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    padding: 0 0 0 6px;
-    border-radius: var(--ui-radius-sm);
+    height: 29px;
+    padding: 0 3px 0 5px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .layer:hover {
+    border-color: var(--ui-field-border-hover);
+  }
+
+  .layer:focus-within {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
   }
 
   .layer.off .hex,
@@ -220,11 +236,24 @@
     cursor: pointer;
   }
 
+  .token-name {
+    flex: none;
+    max-width: 40%;
+    padding: 1px 5px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+    color: var(--ui-text-2);
+    font-size: 10.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .swatch {
-    width: 16px;
-    height: 16px;
-    border-radius: var(--ui-radius-xs);
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.25);
   }
 
   :global(.hex[aria-invalid]) {
@@ -235,14 +264,14 @@
   .hex {
     flex: 1;
     min-width: 0;
-    margin-left: 6px;
+    margin-left: 7px;
     overflow: hidden;
     border: 0;
     background: none;
     box-shadow: none !important;
     color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-sm);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -255,14 +284,16 @@
     width: 24px;
     height: 24px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 5px;
     background: none;
     box-shadow: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .icon:hover {
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     color: var(--ui-text);
   }
 

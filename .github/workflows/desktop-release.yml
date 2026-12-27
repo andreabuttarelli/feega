@@ -41,13 +41,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/mac-runner.sh mac-probe
 
+  mac-tauri:
+    needs: mac-pick
+    if: ${{ github.event_name != 'pull_request' && vars.MAC_SHELL == 'tauri' }}
+    uses: ./.github/workflows/tauri-build.yml
+    with:
+      version: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+      runner: ${{ needs.mac-pick.outputs.runner }}
+      release: true
+    secrets: inherit
+
   build:
     needs: mac-pick
     if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.mac-pick.result) }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]' || '[{"os":"macos-latest","name":"mac-arm64","targets":"--mac zip dmg --arm64"},{"os":"macos-latest","name":"mac-x64","targets":"--mac zip dmg --x64"},{"os":"windows-latest","name":"win-x64","targets":"--win nsis --x64"},{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]' || vars.MAC_SHELL == 'tauri' && '[{"os":"windows-latest","name":"win-x64","targets":"--win nsis --x64"},{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]' || '[{"os":"macos-latest","name":"mac-arm64","targets":"--mac zip dmg --arm64"},{"os":"macos-latest","name":"mac-x64","targets":"--mac zip dmg --x64"},{"os":"windows-latest","name":"win-x64","targets":"--win nsis --x64"},{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]') }}
     runs-on: ${{ startsWith(matrix.name, 'mac-') && needs.mac-pick.outputs.runner || matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -138,8 +148,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
-    if: github.event_name == 'push' || inputs.publish
+    needs: [mac-tauri, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.mac-tauri.result) && (github.event_name == 'push' || inputs.publish) }}
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
@@ -147,7 +157,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
+            desktop/package.json
             desktop/scripts
+            experiments/tauri/tauri.release.conf.json
+            scripts/tauri-manifest.mjs
             scripts/verify-release.sh
       - uses: actions/download-artifact@v4
         with:
@@ -155,7 +168,20 @@ jobs:
           pattern: desktop-*
           merge-multiple: true
       - name: Merge the macOS manifest
+        if: vars.MAC_SHELL != 'tauri'
         run: node desktop/scripts/mac-manifest.cjs merge assets
+      - uses: actions/download-artifact@v4
+        if: vars.MAC_SHELL == 'tauri'
+        with:
+          path: assets
+          pattern: tauri-mac-*
+          merge-multiple: true
+      - name: Feeds for installed Electron and Tauri apps
+        if: vars.MAC_SHELL == 'tauri'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/$LATEST_TAG/latest-mac.json"
+          node desktop/scripts/mac-manifest.cjs bridge assets "$RUNNER_TEMP/current-mac.json"
+          node scripts/tauri-manifest.mjs assets "$(node -p "require('./assets/latest-mac.json').next.version")"
       - run: ls -la assets
       - name: Draft named by the tag
         if: startsWith(github.ref, 'refs/tags/')
@@ -197,4 +223,6 @@ jobs:
           gh release upload "$LATEST_TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
       - name: Check the desktop feed
         if: startsWith(github.ref, 'refs/tags/release-v')
+        env:
+          MAC_SHELL: ${{ vars.MAC_SHELL }}
         run: bash scripts/verify-release.sh "${GITHUB_REF_NAME#*-v}" desktop-feed

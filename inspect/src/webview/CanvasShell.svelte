@@ -7,15 +7,19 @@
   import type { Bounds } from './canvas-layout';
   import { calm } from './calm';
   import { pictureLane } from './picture-lane';
+  import { reportsTarget } from './page-view';
+  import { isInternalRoute } from './flows';
   import { LIVE_CAP, gapToCentre, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
-  import { labelMetrics, tagScale } from './canvas-labels';
-  import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
+  import { Zooming, labelMetrics, steppedZoom, tagScale } from './canvas-labels';
+  import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, needsQuiet, planPool, settler, whenQuiet } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
   import { needsRetake, sharpScaleOf, type Shot } from './board-sharp';
-  import { LOCATE_IN_VIEW } from './swarm-replay';
-  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, INPUT, INPUT_EVENT, INPUT_ON, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW } from '../messages';
+  import { LOCATE_IN_VIEW, LOCATE_SELECTOR } from './swarm-replay';
+  import { desktopShell, frameName, toHost } from './host';
+  import { zoomHold } from './zoom-hold';
+  import { BRIDGE_READY, FREEZE, HEIGHT_ASK, HOLD, INPUT, INPUT_EVENT, INPUT_ON, LOCATION, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, SCROLL_KEY, THAW, ToHost } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
@@ -23,7 +27,7 @@
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
-  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, revealView, stepView, WORKABLE_ZOOM, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
+  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, heldStill, isTyping, panBy, percentOf, revealView, stepView, WORKABLE_ZOOM, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
   import { escapeHeldByLayer } from './escape-layer';
   import { Crossing, ScrollPhase, Wheel, isCrossing, isScrollKey, replayOn, type PageInput } from './page-input';
   import AgentFlash, { type CanvasFlash } from './AgentFlash.svelte';
@@ -33,6 +37,7 @@
   import { guardTouch, panStartsOn } from './canvas-touch';
   import { flickStep, velocityOf, type Sample as FlickSample, type Speed } from './canvas-flick';
   import { onDestroy, onMount, untrack } from 'svelte';
+  import { camera } from './camera-policy.svelte';
 
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
 
@@ -68,6 +73,7 @@
     scrollInside?: ((dx: number, dy: number) => void) | null;
     native?: string | null;
     still?: CanvasView | null;
+    stowed?: boolean;
     onarea?: (w: number, h: number) => void;
     adaptive?: boolean;
     sampler?: () => Sample;
@@ -84,6 +90,7 @@
     startView?: CanvasView | null;
     insets?: Insets;
     keeps?: ((view: CanvasView, viewport: Viewport) => boolean) | null;
+    onwander?: (path: string) => void;
     onview?: (view: CanvasView, viewport: Viewport, touched: boolean) => void;
     onmoving?: (moving: boolean, settled: CanvasView, viewport: Viewport) => void;
     world?: Snippet;
@@ -93,6 +100,7 @@
     zoomControls?: ZoomControls;
     zoombar?: boolean;
     panMode?: boolean;
+    interactive?: boolean;
     onempty?: (event: PointerEvent) => void;
     editing?: string | null;
     onhover?: (frame: F | null) => void;
@@ -106,10 +114,11 @@
     ondrawn?: (all: boolean) => void;
     onheight?: (key: string, height: number, path?: string) => void;
     onpress?: (frame: F, event: PointerEvent) => void;
+    claims?: () => boolean;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { zoombar = true, flash = null, page = null, onglide = () => undefined, frames, bounds, startBounds, label, testid, moves = () => false, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, generation = 0, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { stowed = false, zoombar = true, flash = null, page = null, onglide = () => undefined, frames, bounds, startBounds, label, testid, moves = () => false, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, generation = 0, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onwander, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, interactive = false, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, claims = () => false, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -122,6 +131,8 @@
   const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
   let root = $state<HTMLElement | null>(null);
+  let rootRect: DOMRect | null = null;
+  const readRootRect = () => (rootRect = root ? root.getBoundingClientRect() : null);
   let viewport = $state({ w: 0, h: 0 });
   let view = $state.raw<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
   let touched = $state(untrack(() => startView) !== null);
@@ -154,7 +165,6 @@
 
   const stateOf = (key: string) => (cannotRender(key) ? CardState.Failed : mounted.has(key) ? CardState.Loading : unanswered.includes(key) ? CardState.Unanswered : CardState.Waiting);
 
-  const labels = $derived(labelMetrics(view.scale, 0));
   const imageOf = (key: string) => (snapshots ? snapshots[key]?.url : shots[key]);
   const trusted = (key: string) => imageOf(key) !== undefined && !refreshing.includes(key);
   const liveShown = (frame: F) => live.includes(frame.key) && ready.has(frame.key) && !holdBack(frame);
@@ -188,6 +198,17 @@
   export async function locate(selector: string): Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> {
     for (const [key, el] of Object.entries(frameEls)) {
       const rect = el ? (await replayOnFrame(el, LOCATE_IN_VIEW(selector))).rect : undefined;
+      if (rect) {
+        return { key, rect };
+      }
+    }
+
+    return null;
+  }
+
+  export async function whereIs(selector: string, keyPrefix: string): Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> {
+    for (const [key, el] of Object.entries(frameEls)) {
+      const rect = el && key.startsWith(keyPrefix) ? (await replayOnFrame(el, LOCATE_SELECTOR(selector))).rect : undefined;
       if (rect) {
         return { key, rect };
       }
@@ -242,6 +263,25 @@
     glideTo(goal);
   }
 
+  export const cameraNow = (): CanvasView => view;
+
+  export function glideBack(kept: CanvasView) {
+    touched = true;
+    glideTo(kept);
+  }
+
+  export function wholeInView(box: Bounds): boolean {
+    const left = view.x + box.x * view.scale;
+    const top = view.y + box.y * view.scale;
+
+    return !unmeasured() && left >= 0 && top >= 0 && left + box.width * view.scale <= viewport.w && top + box.height * view.scale <= viewport.h;
+  }
+
+  export async function scrollCard(key: string, by: number) {
+    const el = frameEls[key];
+    el && (await replayOnFrame(el, { kind: 'scroll', src: null, by }));
+  }
+
   export function glideBy(next: (view: CanvasView, size: Viewport) => CanvasView) {
     if (unmeasured()) {
       return;
@@ -255,6 +295,9 @@
   }
 
   export function follow(point: Point, scale: number) {
+    if (camera.steady) {
+      return;
+    }
     const goal = cameraFor(view, viewport, point, scale);
     if (!goal) {
       return;
@@ -264,6 +307,9 @@
   }
 
   export function track(point: Point, scale: number) {
+    if (camera.steady) {
+      return;
+    }
     cancelAnimationFrame(glide);
     touched = true;
     view = trackView(view, viewport, point, scale);
@@ -329,10 +375,37 @@
     if (touched && !fitted && keeps && !untrack(() => keeps(view, viewport))) {
       touched = false;
     }
+    if (camera.steady) {
+      const first = !touched && !fitted && bounds.width > 0 && bounds.height > 0;
+      first && (view = fitView(startBounds ?? bounds, viewport, insets));
+      fitted = fitted || first || touched;
+      return;
+    }
     if (!touched && (!fitted || snapshots)) {
       view = fitView(startBounds ?? bounds, viewport, insets);
     }
     fitted = true;
+  });
+
+  let seenViewport = { w: 0, h: 0, left: 0, top: 0 };
+  let seenDocks = untrack(() => camera.docks);
+
+  $effect(() => {
+    const box = root?.getBoundingClientRect();
+    const now = { w: viewport.w, h: viewport.h, left: box?.left ?? 0, top: box?.top ?? 0 };
+    const was = seenViewport;
+    seenViewport = now;
+    if (!camera.steady || !fitted || was.w === 0 || was.h === 0 || now.w === 0 || now.h === 0) {
+      return;
+    }
+    const docks = untrack(() => camera.docks);
+    const docked = docks !== seenDocks;
+    seenDocks = docks;
+    if (docked && !untrack(() => touched)) {
+      fitStart();
+      return;
+    }
+    untrack(() => (view = heldStill(view, was, now)));
   });
 
   const taken: Record<string, Shot> = {};
@@ -489,12 +562,24 @@
     });
   }
 
-  $effect(() => {
-    const plan = planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading });
+  const poolPlan = () => planPool({ pool: untrack(() => pool), wanted: live, settled: loaded, cap: adaptive ? cap : Math.max(POOL_CAP, liveCap), maxLoading });
+
+  function applyPlan(plan: ReturnType<typeof planPool>) {
     if (plan.pool.join() !== untrack(() => pool).join()) {
       pool = plan.pool;
     }
     plan.evicted.forEach(evict);
+  }
+
+  $effect(() => {
+    const plan = poolPlan();
+    if (!needsQuiet(untrack(() => pool), plan, loaded)) {
+      applyPlan(plan);
+
+      return;
+    }
+
+    return whenQuiet(() => untrack(() => applyPlan(poolPlan())));
   });
 
   function settled(key: string) {
@@ -514,6 +599,20 @@
   const tell = (key: string, type: string) => post(key, { type });
 
   const moving = $derived(view !== settledView);
+  const labelZoom = steppedZoom(untrack(() => view.scale));
+  const labelScale = $derived(labelZoom(view.scale, moving ? Zooming.Moving : Zooming.Settled));
+  const labels = $derived(labelMetrics(labelScale, 0));
+  const zoomHeld = zoomHold({
+    hold: (turn) => live.forEach((key) => post(key, { type: HOLD, turn })),
+    free: (turn) => toHost({ kind: ToHost.FreePages, turn })
+  });
+
+  $effect(() => {
+    const holds = desktopShell?.stretchesPages === true && relayed === null && !interactive && !stowed;
+    const { scale } = view;
+    untrack(() => zoomHeld.seen(scale, holds));
+  });
+  onDestroy(zoomHeld.stop);
   const restOf = (key: string) => rests !== null && (moving || rests(key));
   const tellRest = (key: string) => post(key, { type: REST, on: restOf(key) });
 
@@ -604,7 +703,7 @@
   let scrolling = $state(false);
   let pressed = $state(false);
   let replaying = false;
-  const nativeKey = $derived(native !== null && !panMode && editing !== native && ready.has(native) ? native : null);
+  const nativeKey = $derived(native !== null && !panMode && !interactive && editing !== native && ready.has(native) ? native : null);
   const takesInput = (key: string) => relayed === key && nativeKey === key && !pressed;
 
   $effect(() => {
@@ -689,10 +788,21 @@
     return true;
   }
 
+  function followed(key: string, path: string | undefined) {
+    const target = frames.find((frame) => frame.key === key)?.target;
+    const route = path?.split('?')[0];
+    if (path && route && target && !navigating[key] && !isInternalRoute(route) && !reportsTarget(route, target)) {
+      onwander?.(path);
+    }
+  }
+
   function onsteered(event: MessageEvent) {
     const key = keyOfWindow(frameEls, event.source);
     if (key === null) {
       return;
+    }
+    if (event.data?.type === LOCATION || (event.data?.type === BRIDGE_READY && bridged.has(key))) {
+      followed(key, event.data.path);
     }
     if (event.data?.type === BRIDGE_READY) {
       bridged.add(key);
@@ -782,13 +892,23 @@
     onpaint(key, frameEls[key]!, event.data.geometry);
   }
 
+  $effect(() => {
+    void root;
+    void viewport.w;
+    void viewport.h;
+    void camera.docks;
+    rootRect = null;
+  });
+
   onMount(() => {
+    window.addEventListener('resize', readRootRect);
     window.addEventListener('message', onpainted);
     window.addEventListener('message', onpageheight);
     window.addEventListener('message', onsteered);
     window.addEventListener('message', oninput);
 
     return () => {
+      window.removeEventListener('resize', readRootRect);
       window.removeEventListener('message', onpainted);
       window.removeEventListener('message', onpageheight);
       window.removeEventListener('message', onsteered);
@@ -832,14 +952,19 @@
   }
 
   const pointOf = (e: { clientX: number; clientY: number }): Point => {
-    const box = root!.getBoundingClientRect();
+    const box = rootRect ?? readRootRect()!;
 
     return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
 
+  const pageTook = (e: WheelEvent, kind: string) => e.target instanceof HTMLIFrameElement && (relayed !== null || kind === 'pan');
+
   function onwheel(e: WheelEvent) {
-    relayed === null && e.preventDefault();
     const action = wheelOf(e);
+    if (pageTook(e, action.kind)) {
+      return;
+    }
+    relayed === null && e.preventDefault();
     if (scrollInside) {
       action.kind === 'pan' && scrollInside(action.dx, action.dy);
       return;
@@ -903,6 +1028,7 @@
 
   function drag(start: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerId'> & { pointerType?: string }) {
     cancelAnimationFrame(coasting);
+    readRootRect();
     let last = { x: start.clientX, y: start.clientY };
     const samples: FlickSample[] = [];
     const move = (e: PointerEvent) => {
@@ -946,6 +1072,9 @@
         return;
       }
       stop();
+      if (claims()) {
+        return;
+      }
       swallowNextClick();
       drag(from);
     };
@@ -965,7 +1094,12 @@
     if (still !== null) {
       return;
     }
-    if (e.button === MIDDLE_BUTTON || ((held || panMode) && e.button === PRIMARY_BUTTON)) {
+    const overPage = (e.target as Element).closest('[data-over-page]') !== null;
+    if (panMode && camera.steady && !held && e.button === PRIMARY_BUTTON && !overPage) {
+      pendingDrag(e);
+      return;
+    }
+    if (e.button === MIDDLE_BUTTON || ((held || panMode) && e.button === PRIMARY_BUTTON && !overPage)) {
       e.preventDefault();
       e.stopPropagation();
       drag(e);
@@ -998,13 +1132,16 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (pressKey(e)) {
+    if (stowed || pressKey(e)) {
       return;
     }
     if (still !== null || isTyping(e.target as HTMLElement | null) || escapeHeldByLayer(e)) {
       return;
     }
     if (e.code === SPACE_CODE) {
+      if (keyboardOn(e.target)) {
+        return;
+      }
       e.preventDefault();
       held = true;
       return;
@@ -1015,6 +1152,8 @@
       run(key);
     }
   }
+
+  const keyboardOn = (target: EventTarget | null) => target instanceof Element && target.matches('button:focus-visible, summary:focus-visible, [role=button]:focus-visible');
 
   const onkeyup = (e: KeyboardEvent) => e.code === SPACE_CODE && (held = false);
 
@@ -1038,6 +1177,7 @@
 <div
   class="canvas"
   class:pan-mode={panMode}
+  class:interactive
   class:still={still !== null}
   class:moving
   class:scrolling
@@ -1052,7 +1192,7 @@
   use:guard
   onpointerdowncapture={press}
 >
-  <div class="world" style={`${placeOf(view)};--zoom:${view.scale};--tag-scale:${tagScale(view.scale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
+  <div class="world" style={`${placeOf(view)};--zoom:${labelScale};--tag-scale:${tagScale(labelScale)};--label:${labels.font}px;--label-pad:${labels.pad}px`}>
     {@render world?.()}
 
     {#each frames as frame (slotOf(frame))}
@@ -1064,11 +1204,11 @@
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key drawnOf(frame)}<iframe {...canvasFrame} use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} aria-label={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key || takesInput(frame.key)} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? (backdrops[frame.key] ?? PAGE_BACKING) : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key drawnOf(frame)}<iframe {...canvasFrame} use:register={frame.key} src={srcAttrOf(frame)!} name={frameName(nameOf(frame))} aria-label={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key || takesInput(frame.key)} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? (backdrops[frame.key] ?? PAGE_BACKING) : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        {#if flash?.key === frame.key}{#key flash.id}<AgentFlash rect={flash.rect} selector={flash.selector} {page} />{/key}{/if}
+        {#if flash?.key === frame.key}{#key flash.id}<AgentFlash rect={flash.rect} selector={flash.selector} show={flash.show} {page} />{/key}{/if}
         {#if !snug && still === null}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
-        <button type="button" class="hit" class:passthrough={(panMode && liveShown(frame)) || editing === frame.key || takesInput(frame.key)} disabled={!hit.enabled} aria-label={hit.label} aria-description={hit.description} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
+        <button type="button" class="hit" class:passthrough={((interactive || (panMode && !camera.steady)) && liveShown(frame)) || editing === frame.key || takesInput(frame.key)} disabled={!hit.enabled} aria-label={hit.label} aria-description={hit.description} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}
@@ -1165,6 +1305,7 @@
   }
 
   .canvas.pan-mode iframe.shown,
+  .canvas.interactive iframe.shown,
   .frame iframe.editing {
     pointer-events: auto;
   }

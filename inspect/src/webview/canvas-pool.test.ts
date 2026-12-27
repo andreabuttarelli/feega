@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
 import { LIVE_CAP, MIN_LIVE_WIDTH, STICKY_MARGIN, VISIBLE_MARGIN, liveSet, prefetchMargin } from './canvas-live';
-import { MAX_LOADING, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
+import { MAX_LOADING, POOL_CAP, SETTLE_MS, keyOfWindow, needsQuiet, planPool, settler } from './canvas-pool';
 
 const pages = Array.from({ length: 12 }, (_, i) => ({ route: `/p${i}`, dynamic: i === 11 }));
 const { frames } = layoutCanvas(pages, CANVAS_COLUMNS);
@@ -135,5 +135,31 @@ describe('the frame that painted', () => {
   it('is nothing for a window that is not a card', () => {
     expect(keyOfWindow(frames, { id: 3 } as never)).toBeNull();
     expect(keyOfWindow(frames, null)).toBeNull();
+  });
+});
+
+describe('the order frames go live', () => {
+  const wanted = ['/a', '/b', '/c'];
+
+  it('lets the first frame start at once', () => {
+    const plan = planPool({ pool: [], wanted, settled: none, cap: POOL_CAP, maxLoading: MAX_LOADING });
+
+    expect(plan.pool).toEqual(['/a']);
+    expect(needsQuiet([], plan, none)).toBe(false);
+  });
+
+  it('makes the second frame wait for a quiet moment once the first has loaded', () => {
+    const settled = new Set(['/a']);
+    const plan = planPool({ pool: ['/a'], wanted, settled, cap: POOL_CAP, maxLoading: MAX_LOADING });
+
+    expect(plan.pool).toEqual(['/a', '/b']);
+    expect(needsQuiet(['/a'], plan, settled)).toBe(true);
+  });
+
+  it('does not wait when nothing new starts', () => {
+    const settled = new Set(['/a']);
+    const plan = planPool({ pool: ['/a'], wanted: ['/a'], settled, cap: POOL_CAP, maxLoading: MAX_LOADING });
+
+    expect(needsQuiet(['/a'], plan, settled)).toBe(false);
   });
 });

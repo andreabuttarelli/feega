@@ -14,6 +14,9 @@ const GONE = 'The proposal is gone.';
 const NO_PAGE = 'This proposal changes data, not a page.';
 const NO_APP = 'The app is not running on the computer.';
 const TOO_BIG = 'The picture is too big to send.';
+const NOT_LOADED = 'The page did not finish loading in time.';
+export const LOAD_DEADLINE_MS = 8000;
+const MAX_SHOTS = 4;
 
 export type PictureMessage = { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string };
 
@@ -34,11 +37,34 @@ const messageOf = (id: string, side: PictureSide, picture: Rendered | { error: s
   return fitsOneFrame(picture.png) ? { kind: PICTURE_KIND, id, side, png: picture.png } : { kind: PICTURE_KIND, id, side, reason: TOO_BIG };
 };
 
+const sameFrame = (a: Rendered, b: Rendered): boolean => 'png' in a && 'png' in b && a.png === b.png;
+
+const failure = (error: string): Rendered => ({ error });
+
+const afterDeadline = (ms: number): Promise<Rendered> => new Promise((resolve) => setTimeout(() => resolve(failure(NOT_LOADED)), ms));
+
 export function proposalPictures(deps: PictureDeps) {
+  const settled = async (base: string, route: string): Promise<Rendered> => {
+    let last = await deps.render(base, route);
+
+    for (let shots = 1; 'png' in last && shots < MAX_SHOTS; shots++) {
+      const next = await deps.render(base, route);
+      if (sameFrame(last, next)) {
+        return next;
+      }
+      last = next;
+    }
+
+    return 'png' in last ? failure(NOT_LOADED) : last;
+  };
+
   const shoot = async (proposal: Proposal, side: PictureSide): Promise<PictureMessage> => {
     const base = side === PictureSide.Before ? deps.beforeUrl() : await deps.afterUrl(proposal.variant);
+    if (!base) {
+      return messageOf(proposal.id, side, failure(NO_APP));
+    }
 
-    return messageOf(proposal.id, side, base ? await deps.render(base, proposal.route) : { error: NO_APP });
+    return messageOf(proposal.id, side, await Promise.race([settled(base, proposal.route), afterDeadline(LOAD_DEADLINE_MS)]));
   };
 
   return async (id: string, send: (message: PictureMessage) => void): Promise<void> => {

@@ -17,6 +17,11 @@ export type LooksHandlers = {
   use: (slot: number) => void;
 };
 
+export enum LooksStyle {
+  Classic = 'classic',
+  Chat = 'chat'
+}
+
 export type LooksView = { changing: number | null; opened: number | null };
 
 const SOURCE_TITLE: Record<Source, string> = { [Source.NewLook]: 'pick a look', [Source.Figma]: 'your design system', [Source.Penpot]: 'your design system' };
@@ -46,6 +51,7 @@ const FAIL_TEXT: Record<FailReason, string> = {
   [FailReason.Timeout]: 'This took too long.',
   [FailReason.Unreadable]: 'The answer could not be used.',
   [FailReason.AgentGone]: 'Your agent stopped.',
+  [FailReason.NotSignedIn]: 'Your agent is not signed in.',
   [FailReason.Cancelled]: 'Stopped.'
 };
 
@@ -88,14 +94,14 @@ const changeBox = (slot: number, on: LooksHandlers) => {
   return el('div', { class: 'np-change' }, input, pill('Go', 'primary small', () => input.value.trim() && on.change(slot, input.value)));
 };
 
-const readyColumn = (state: State, view: LooksView, slot: number, look: Look, on: LooksHandlers) => {
+const readyColumn = (state: State, view: LooksView, slot: number, look: Look, on: LooksHandlers, style: LooksStyle) => {
   const picked = state.picked === slot;
   const column = el(
     'div',
     { class: `np-col${picked ? ' picked' : ''}`, on: () => on.open(slot) },
     el('div', { class: 'np-frame' }, sampleOf(look)),
     meta(look, picked),
-    ...(view.changing === slot ? [changeBox(slot, on)] : [el('button', { class: 'np-link-action', text: 'Change with words', on: () => on.openChange(slot) })])
+    ...(style === LooksStyle.Chat ? [] : view.changing === slot ? [changeBox(slot, on)] : [el('button', { class: 'np-link-action', text: 'Change with words', on: () => on.openChange(slot) })])
   );
   column.querySelector('.np-link-action')?.addEventListener('click', (event) => event.stopPropagation());
   column.querySelector('.np-change')?.addEventListener('click', (event) => event.stopPropagation());
@@ -103,10 +109,10 @@ const readyColumn = (state: State, view: LooksView, slot: number, look: Look, on
   return column;
 };
 
-const column = (state: State, view: LooksView, slot: number, on: LooksHandlers) => {
+const column = (state: State, view: LooksView, slot: number, on: LooksHandlers, style: LooksStyle) => {
   const entry = state.columns[slot];
   if (entry?.wait === Wait.Ready) {
-    return readyColumn(state, view, slot, entry.look, on);
+    return readyColumn(state, view, slot, entry.look, on, style);
   }
 
   if (entry?.wait === Wait.Failed) {
@@ -138,7 +144,7 @@ const opened = (state: State, slot: number, on: LooksHandlers) => {
       el('span', { class: 'np-open-hint', text: OPEN_HINT }),
       el('span', { class: 'grow' }),
       pill('Back', 'outline', () => on.open(null)),
-      pill('Use this look', 'np-cta', () => on.use(slot))
+      pill('This one', 'np-cta', () => on.use(slot))
     ),
     el('div', { class: 'np-open-stage' }, el('div', { class: 'np-desktop' }, sampleOf(look, Device.Desktop)), el('div', { class: 'np-phone' }, sampleOf(look, Device.Phone)))
   );
@@ -195,23 +201,23 @@ const importedBody = (state: State) => {
   );
 };
 
-const bar = (state: State, on: LooksHandlers) => {
+const bar = (state: State, on: LooksHandlers, style: LooksStyle) => {
   const ready = chosenLook(state) !== null;
-  const choose = pill(state.source === Source.NewLook ? 'Use this look' : 'Use this design system', 'np-cta', on.choose);
+  const choose = pill(state.source === Source.NewLook ? 'This one' : 'Use this design system', 'np-cta', on.choose);
   choose.toggleAttribute('disabled', !ready);
   const more = pill('Two more', 'outline', on.more);
   more.toggleAttribute('disabled', !settled(state));
   const working = SLOTS.some((slot) => state.columns[slot]?.wait !== Wait.Ready && state.columns[slot]?.wait !== Wait.Failed);
 
-  return el('div', { class: 'np-bar' }, el('button', { class: 'np-link-action', text: 'Change the request', on: on.back }), el('span', { class: 'grow' }), ...(working ? [pill('Stop', 'outline', on.stop)] : []), ...(state.source === Source.NewLook ? [more] : []), choose);
+  return el('div', { class: 'np-bar' }, ...(style === LooksStyle.Chat ? [] : [el('button', { class: 'np-link-action', text: 'Change the request', on: on.back })]), el('span', { class: 'grow' }), ...(working ? [pill('Stop', 'outline', on.stop)] : []), ...(state.source === Source.NewLook ? [more] : []), choose);
 };
 
-export const looksView = (state: State, view: LooksView, on: LooksHandlers) =>
+export const looksView = (state: State, view: LooksView, on: LooksHandlers, style: LooksStyle = LooksStyle.Classic) =>
   (view.opened === null ? null : opened(state, view.opened, on)) ??
   el(
     'div',
     { class: 'np-screen looks' },
     el('div', { class: 'np-head' }, el('h1', { class: 'display np-title small', text: SOURCE_TITLE[state.source] }), el('p', { class: 'np-sub', text: state.source === Source.NewLook ? `Three directions for ${state.request.trim().replace(/[.]$/, '')}.` : `What we read from your ${SOURCE_NAME[state.source]} file.` })),
-    state.source === Source.NewLook ? el('div', { class: 'np-cols' }, ...SLOTS.map((slot) => column(state, view, slot, on))) : importedBody(state),
-    bar(state, on)
+    state.source === Source.NewLook ? el('div', { class: 'np-cols' }, ...SLOTS.map((slot) => column(state, view, slot, on, style))) : importedBody(state),
+    bar(state, on, style)
   );

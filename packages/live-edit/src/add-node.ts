@@ -1,4 +1,4 @@
-import { offsetOf, type LiveAt } from './class-patch';
+import { lineCol, offsetOf, type LiveAt } from './class-patch';
 import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import { indentOf, placed, reindented, type Structured } from './move-into';
@@ -6,6 +6,8 @@ import { urlOf } from './known-values';
 import { safeSvg } from './safe-svg';
 import { hiddenOut, parentOf, repeated } from './move-node';
 import { UNTRACKED_ELEMENT } from './refusal';
+
+export { lineCol };
 
 export enum AddKind {
   Text = 'text',
@@ -57,11 +59,6 @@ function markupOf(req: AddRequest, file: string): string {
   const attrs = req.kind === AddKind.Image ? ` src="${urlOf(req.src)}" alt=""` : recipe.attrs;
   const open = `<${recipe.tag}${attrs}${styling(recipe, req.style, file)}`;
   return req.kind === AddKind.Image ? `${open} />` : `${open}>${recipe.text}</${recipe.tag}>`;
-}
-
-export function lineCol(text: string, offset: number): { line: number; col: number } {
-  const lines = text.slice(0, offset).split('\n');
-  return { line: lines.length, col: lines[lines.length - 1].length + 1 };
 }
 
 export const addNode = (read: ReadFile, at: LiveAt, req: AddRequest): Promise<Structured> => addMarkup(read, at, req.markup ?? markupOf(req, at.file), req.place);

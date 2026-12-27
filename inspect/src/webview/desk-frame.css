@@ -1,0 +1,63 @@
+@property --rail-now {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --rail-gap {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 8px;
+}
+
+.shell.chat-layout {
+  --rail-now: 0px;
+  --rail-gap: 8px;
+  --card-left: calc(var(--rail-now) + var(--rail-gap));
+  --head-left: 22px;
+  transition:
+    --rail-now 260ms cubic-bezier(0.4, 0, 0.2, 1),
+    --rail-gap 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.shell.chat-layout.rail-on {
+  --rail-now: 52px;
+  --rail-gap: 0px;
+}
+
+.shell.chat-layout [data-testid='tab-bar'] {
+  height: var(--sh-h32);
+  margin: var(--sh-gap) var(--sh-gap) 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-app-region: drag;
+}
+
+.shell.chat-layout [data-testid='tab-bar'] > * {
+  -webkit-app-region: no-drag;
+}
+
+.shell.chat-layout.desk-pc .chat-shell:not(.chat-right) .strip:has([data-testid='tab-actions']) [data-testid='tab-bar'],
+.shell.chat-layout.desk-pc .chat-right:not(.floating) [data-testid='chat-header'],
+.shell.chat-layout.desk-pc .chat-right.floating .strip:has([data-testid='tab-actions']) [data-testid='tab-bar'] {
+  padding-right: 150px;
+}
+
+.desk-update {
+  flex: none;
+  height: var(--sh-h32);
+  margin-right: 8px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sh-warm);
+  color: #fff;
+  font: inherit;
+  font-size: var(--sh-t13);
+  font-weight: 500;
+  text-transform: lowercase;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}

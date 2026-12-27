@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { Popover } from 'bits-ui';
   import { easingLabel } from '@feega/live-edit/motion-easing';
   import EasingEditor from './EasingEditor.svelte';
@@ -19,7 +20,7 @@
     <span>{easingLabel(value)}</span>
   </Popover.Trigger>
   <Popover.Portal>
-    <Popover.Content class="anim-popover" side="left" sideOffset={8} collisionPadding={8} data-testid={`${testid}-popover`}>
+    <Popover.Content class="anim-popover" {...beside()} sideOffset={8} collisionPadding={8} data-testid={`${testid}-popover`}>
       <header class="pop-head"><span>{title}</span></header>
       <EasingEditor label={title} {value} {onpreview} {oncommit} />
     </Popover.Content>

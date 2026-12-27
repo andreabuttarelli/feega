@@ -1,0 +1,44 @@
+---
+title: Views side by side
+description: See several views at once, move the chat to the other side and add your own buttons to the top bar.
+sidebar:
+  order: 12
+---
+
+In the chat layout every view opens in a tab. Put two or more together and they become one tab, a group. The icon of the group draws how its views are arranged.
+
+## Put views together
+
+Drag a tab onto an edge of the open view. A blue preview shows where it lands: left, right, above or below. You can also right click a tab and choose where to split, or press `⌥⌘\` to put the next tab beside the open one and `⇧⌥⌘\` to put it below.
+
+Drag the space between two views to resize them. Double click it to give both the same size. With the keyboard, focus it and use the arrow keys, or Enter to even them out.
+
+Click another tab to see that view alone. Click the group and its views come back as you left them. Every project remembers its own arrangement.
+
+## Take them apart
+
+Each view of a group has a slim header with its name. Drag it to the tab bar to give the view its own tab again, or open its menu and choose **move to its own tab**. **Close** closes only that view. To split up the whole group, right click its tab and choose **separate all**.
+
+## Two pages at once
+
+Two pages or boards can be live in one group. One click selects in either of them. There is always one selection: the properties, the shortcuts and the chat follow it. Undo goes back through your edits in order, wherever you made them. A third page or board waits until you choose **show it here**.
+
+In VS Code and in Feega Cloud one page or board is live at a time. Every other view can stay beside it.
+
+## Narrow windows
+
+When the window has no room for the group you see one of its views at a time, with a small switch between them. The arrangement comes back when the window is wide again.
+
+## Move the chat
+
+Drag the chat by its header to the other side of the window. The width of the chat is kept.
+
+## Your own buttons in the top bar
+
+Ask Feego for a button or a menu at the right of the tab bar, for example "add a button that opens the pricing page on the phone". A button can open pages, boards, views and flows, arrange the views, put a sentence in the chat, open an `https` link, or run undo, redo, comments, full screen or reload. It acts only when you click it.
+
+Right click a button to move it, remove it or undo the last change. When the bar is short of room, your buttons go in one menu. Share, publish and full screen always stay.
+
+## From the agent
+
+Feego arranges the views with `feega_show`: `place` joins, `separate` takes apart, `focus` brings a tab or a group forward and `chat` moves the chat. It changes the buttons with `feega_top_bar`. While you are busy it offers the move and waits for your click.

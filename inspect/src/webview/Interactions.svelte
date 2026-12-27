@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Go } from '@feega/live-edit/go-action';
   import { Opens } from '@feega/live-edit/link-edit';
-  import { ToHost, type ChangeRow, type Pick } from '../messages';
+  import { ToHost, type Pick } from '../messages';
   import { toHost } from './host';
   import { sourceText } from './page-bridge';
   import SectionHead from './SectionHead.svelte';
@@ -9,7 +9,7 @@
   import { canAddGo, clickHandler, GO_CHOICES, handlerLabel, routeChoices } from './wiring-view';
   import { wiringState } from './wiring-state.svelte';
 
-  let { pick, changes, closed, ontoggle }: { pick: Pick; changes: ChangeRow[]; closed: string[]; ontoggle: (key: string) => void } = $props();
+  let { pick, closed, ontoggle }: { pick: Pick; closed: string[]; ontoggle: (key: string) => void } = $props();
 
   const linkKey = builtInKey('Link');
   const eventsKey = builtInKey('Events');
@@ -24,11 +24,6 @@
   const suggestions = $derived(routeChoices(go, wiring?.routes ?? []));
   const linkSuggestions = $derived(wiring?.routes ?? []);
   const handled = $derived(wiring ? clickHandler(wiring) : undefined);
-
-  $effect(() => {
-    void changes;
-    toHost({ kind: ToHost.Wiring, at, instance: pick.instanceIndex });
-  });
 
   const writeHref = (value: string) => toHost({ kind: ToHost.Link, at, edit: { href: value }, instance: pick.instanceIndex });
   const writeOpens = (box: HTMLInputElement) => toHost({ kind: ToHost.Link, at, edit: { opens: box.checked ? Opens.NewTab : Opens.SameTab }, instance: pick.instanceIndex });

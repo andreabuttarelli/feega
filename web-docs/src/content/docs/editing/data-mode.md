@@ -262,6 +262,16 @@ The threat model is in the repository, in `docs/adr/0007-view-functions-threat-m
 
 The `feega_view` tool of the [Feega MCP](/more/connect-your-agent-via-mcp/) has five actions: `list`, `get`, `create`, `update` and `delete`. They check every view against the same rules as above and refuse a bad one with the reason, for example `blocks[1] needs x and y, the column names to draw`. They write files, so they work without the editor open. They document the functions contract and an example functions file, and they cannot approve, turn on or confirm anything. The same rules check a full dashboard: a funnel with one step, or a default range that the controls do not offer, is refused with the reason.
 
+## Your own tabs of cards
+
+Ask in the chat for "a tab with today's leads, the trend and a report of what changed this week". The agent builds a view and it opens as a tab of its own beside the page, with its icon and name. The **+** menu lists your tabs by name, and they come back after a restart.
+
+A tab is a grid of one to four columns. Each card is one of the blocks above, a Markdown report (headings, tables, code, project pictures, and links like `[pricing](/pricing)` that open that page in its tab), or an **interactive** card: a small piece of HTML, CSS and JavaScript that runs in an isolated frame. It cannot reach Feega, your files or the network. It reads the data of the sources the view declares, keeps a small state saved with the view, can fill the chat input to ask Feega, and can open a page or tab.
+
+By hand: drag the grip of a card to move it, drag its right edge or use **Wider** and **Narrower** in its **...** menu to size it, **Change this** puts the card in the chat input, **Delete** can be undone. The **...** of the tab renames it, changes its icon and lists earlier versions, each save keeps one. Secrets stay in `.env` by name, the tab and the agent only see the name.
+
+The agent tools `feega_view_card_update`, `_card_add`, `_card_move`, `_card_delete`, `_versions`, `_revert`, `_check` and `_screenshot` change one card without rewriting the rest, step back, say what is wrong before showing, and look at the result.
+
 ## Pin views to the sidebar
 
 `.feega/nav.json` is the navigation of the editor. It holds pinned entries, the order of the views and the order of the pages.

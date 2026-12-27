@@ -23,11 +23,12 @@
     title?: string;
     steps?: Step[] | null;
     radius?: boolean;
+    unset?: boolean;
     onchange: (value: string) => void;
     onpreview?: (value: string) => void;
   };
 
-  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, steps = null, radius = false, onchange, onpreview = () => undefined }: Props = $props();
+  let { name, prefix = '', icon, px, units, unit = '', start = null, css = '', context, min = -100000, max = 100000, title, steps = null, radius = false, unset = false, onchange, onpreview = () => undefined }: Props = $props();
 
   const COARSE = 10;
   const DRAG_PX_PER_STEP = 2;
@@ -66,7 +67,7 @@
     return convert({ value: effective, unit: Unit.Px }, chosen, context).value;
   });
   const fullText = $derived(radius && px !== MIXED && draft === null ? fullRadiusText(px) : null);
-  const text = $derived(fullText ?? (shown === MIXED || isKeyword(chosen) ? '' : String(Number((shown as number).toFixed(DECIMALS)))));
+  const text = $derived(unset && draft === null ? '' : fullText ?? (shown === MIXED || isKeyword(chosen) ? '' : String(Number((shown as number).toFixed(DECIMALS)))));
 
   const snappable = $derived(Boolean(steps?.length) && (!lengthy || chosen === Unit.Px));
   const modeOf = (bypass: boolean) => (bypass || !snappable ? Snap.Off : Snap.On);
@@ -186,7 +187,7 @@
     inputmode="decimal"
     aria-label={name}
     value={editing ? rawText : text}
-    placeholder={px === MIXED ? 'Mixed' : ''}
+    placeholder={px === MIXED ? 'Mixed' : unset ? 'normal' : ''}
     onkeydown={onKey}
     onfocus={(e) => {
       const input = e.currentTarget;
@@ -260,21 +261,27 @@
     display: flex;
     align-items: center;
     position: relative;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    padding: 0 6px 0 0;
-    border-radius: var(--ui-radius-sm);
+    height: 29px;
+    padding: 0 2px 0 0;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
     box-shadow: none;
     cursor: text;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
   }
 
   .field:hover {
-    box-shadow: inset 0 0 0 1px var(--ui-field-border);
+    border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-input));
+    box-shadow: none;
   }
 
   .field:focus-within {
-    box-shadow: inset 0 0 0 1px var(--ui-accent);
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
   }
 
   .prefix {
@@ -284,9 +291,20 @@
     min-width: 20px;
     height: 100%;
     color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
+    font-size: 11px;
+    font-weight: 500;
     cursor: ew-resize;
     user-select: none;
+    transition: color 120ms ease;
+  }
+
+  .prefix:empty {
+    min-width: 9px;
+    cursor: text;
+  }
+
+  .field:hover .prefix {
+    color: var(--ui-text-2);
   }
 
   .value {
@@ -298,25 +316,45 @@
     box-shadow: none !important;
     color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-sm);
+    font-size: 12px;
+    font-weight: 450;
     font-variant-numeric: tabular-nums;
     outline: none;
+  }
+
+  .value::placeholder {
+    color: var(--ui-text-3);
   }
 
   .unit,
   .unit-text {
     flex: none;
-    max-width: 34px;
-    padding: 0;
+    max-width: 42px;
+    height: 20px;
+    padding: 0 2px !important;
     border: 0;
+    border-radius: 4px;
     background: none;
+    background-image: none !important;
     box-shadow: none !important;
     color: var(--ui-text-3);
     font: inherit;
-    font-size: var(--ui-text-xs);
+    font-size: 11px;
+    font-weight: 500;
     text-align: right;
     appearance: none;
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .unit:not(.keyword) {
+    width: 22px;
+  }
+
+  .unit-text {
+    display: inline-flex;
+    align-items: center;
+    cursor: default;
   }
 
   .unit.keyword {
@@ -325,6 +363,7 @@
   }
 
   .unit:hover {
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
     color: var(--ui-text);
   }
 

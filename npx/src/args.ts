@@ -9,6 +9,7 @@ import type { Change } from '../../inspect/src/host/wake/settings';
 import { SignalKind } from '../../inspect/src/host/signals/signal';
 import { Entry } from './project-choice';
 import { SCORE_URL_HINT, scoreUrlOf } from './score/url';
+import { LayoutChoice } from '../../inspect/src/settings';
 
 export enum Run {
   Editor = 'editor',
@@ -69,7 +70,7 @@ export enum Browser {
 }
 
 export type Args =
-  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; devPlugins?: string[] }
+  | { run: Run.Editor; dir: string; explicitDir: boolean; port: number; browser: Browser; entry?: Entry; url?: string; layout?: LayoutChoice; devPlugins?: string[]; waits?: true }
   | { run: Run.Help }
   | { run: Run.Version }
   | { run: Run.Mcp }
@@ -89,7 +90,7 @@ export type Args =
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
   | { run: Run.Error; reason: string };
 
-const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open]
+const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open] [--layout=classic]
 
 Opens the Feega editor on the web app in [dir] (default: this folder):
 starts its dev server, then a design panel in your browser. Edits are
@@ -105,6 +106,8 @@ question; so does a run without a terminal.
                or stops it), e.g. --url http://localhost:5173
   --port N     port of the editor (default: a free one)
   --no-open    do not open the browser
+  --layout=classic  the editor as it was before the chat layout
+               (chat is the default)
   --help       this text
   --version    the version`;
 
@@ -280,6 +283,8 @@ const NO_KEYS_CODE = 'keys send needs --code, shown by the keys dialog in Feega'
 const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
 const SCORE_COMMAND = 'score';
+const LAYOUT_FLAG = '--layout';
+export const WAIT_FOLDER_FLAG = '--wait-folder';
 const IMPORT_COMMAND = 'import';
 const IMPORT_GONE = 'the Figma Sites import is gone. To bring Figma colours, text styles and shadows, use Import from Figma in the Tokens tab.';
 const WAKE_COMMAND = 'wake';
@@ -566,6 +571,8 @@ export function argsOf(argv: string[], cwd: string): Args {
   let browser = Browser.Open;
   let url: string | undefined;
   let entry: Entry | undefined;
+  let layout: LayoutChoice | undefined;
+  let waits = false;
   const rest = [...argv];
 
   if (rest[0] === MCP_COMMAND) {
@@ -637,6 +644,10 @@ export function argsOf(argv: string[], cwd: string): Args {
       entry = ENTRY_FLAGS[arg];
       continue;
     }
+    if (arg === WAIT_FOLDER_FLAG) {
+      waits = true;
+      continue;
+    }
     if (arg === '--no-open') {
       browser = Browser.Stay;
       continue;
@@ -656,6 +667,14 @@ export function argsOf(argv: string[], cwd: string): Args {
       url = found;
       continue;
     }
+    if (arg === LAYOUT_FLAG || arg.startsWith(`${LAYOUT_FLAG}=`)) {
+      const choice = (arg === LAYOUT_FLAG ? rest.shift() : arg.slice(LAYOUT_FLAG.length + 1)) as LayoutChoice;
+      if (!Object.values(LayoutChoice).includes(choice)) {
+        return { run: Run.Error, reason: `the layout must be one of ${Object.values(LayoutChoice).join(', ')}` };
+      }
+      layout = choice;
+      continue;
+    }
     if (arg.startsWith('-')) {
       return { run: Run.Error, reason: `unknown option ${arg}` };
     }
@@ -664,5 +683,5 @@ export function argsOf(argv: string[], cwd: string): Args {
   }
   const chosen = entry ?? (explicitDir ? Entry.Project : undefined);
 
-  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }) };
+  return { run: Run.Editor, dir, explicitDir, port, browser, ...(chosen && { entry: chosen }), ...(url && { url }), ...(layout && { layout }), ...(waits && { waits }) };
 }

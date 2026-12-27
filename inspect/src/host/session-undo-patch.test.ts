@@ -15,7 +15,7 @@ const dev = vi.hoisted(() => ({ upstreams: new Map<string, string>() }));
 
 vi.mock('./dev-server', async (original) => ({
   ...(await original<typeof import('./dev-server')>()),
-  startDev: async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
+  startDevNow: async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
     const upstream = dev.upstreams.get(app ?? '')!;
 
     return { url: upstream, upstream, plan: { framework: 'sveltekit', appDir: app ?? '' }, launch: 'vite', attached: false, pid: null, command: 'vite', stop: () => undefined, exited: () => undefined };
@@ -97,6 +97,15 @@ describe('undo and redo paint before the file is written', () => {
     expect(t.patches()[0].message).toMatchObject({ kind: ToView.Patch, at: 'src/Card.tsx:4:10', css: { color: 'rgb(0, 0, 0)' }, route: '/' });
     expect(t.patches()[0].cssThen).toContain('color: blue');
     expect(t.cssNow()).not.toContain('color: blue');
+  });
+
+  it('says nothing is wrong when there is nothing to undo or redo', async () => {
+    const t = await opened();
+
+    await t.send({ kind: ToHost.Undo });
+    await t.send({ kind: ToHost.Redo });
+
+    expect(t.seen.some((s) => s.message.kind === ToView.Edited && !s.message.ok)).toBe(false);
   });
 
   it('sends the edit again on redo, before the write', async () => {

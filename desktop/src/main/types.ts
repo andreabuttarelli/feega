@@ -5,6 +5,7 @@ import type { Team } from '../../../inspect/src/host/teams';
 import type { TeamDetail } from './team-api';
 
 export enum TabStatus {
+  Asleep = 'asleep',
   Starting = 'starting',
   Ready = 'ready',
   Failed = 'failed'
@@ -14,7 +15,7 @@ export type ViewInfo = { id: string; title: string; closable: boolean };
 
 export type TabInfo = { id: string; dir: string; name: string; status: TabStatus; message: string; log: string[]; url: string; views: ViewInfo[]; view: string };
 
-export type RecentInfo = { dir: string; name: string; framework: string; at: number };
+export type RecentInfo = { dir: string; name: string; framework: string; at: number; exists: boolean };
 
 export type Preferences = { editorPort: number; reopenOnLaunch: boolean; automaticUpdates: boolean; cloud: boolean };
 
@@ -40,7 +41,13 @@ export type NodeState = { status: NodeStatus; message: string };
 
 export type ProjectState = { name: string; step: string; line: string; error: string; lines?: string[] };
 
-export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings };
+export type ShellState = { usage: number | null; tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings; agent: string | null; agents: AgentChoice[]; moreAgents: AgentMore[] };
+
+export type AgentChoice = { id: string; label: string };
+
+export type AgentMore = AgentChoice & { install: string };
+
+export type AskOutcome = { kind: 'reply'; text: string } | { kind: 'signed-out'; label: string } | { kind: 'none' };
 
 export enum Link {
   Account = 'account',
@@ -63,6 +70,7 @@ export enum Channel {
   Skip = 'skip',
   PickFolder = 'pick-folder',
   OpenDir = 'open-dir',
+  FoldersDropped = 'folders-dropped',
   CloseTab = 'close-tab',
   RetryTab = 'retry-tab',
   Activate = 'activate',
@@ -70,6 +78,8 @@ export enum Channel {
   OpenLink = 'open-link',
   Overlay = 'overlay',
   Menu = 'menu',
+  LogoMenu = 'logo-menu',
+  Usage = 'usage',
   ShowSettings = 'show-settings',
   OpenSettings = 'open-settings',
   SetEditorSetting = 'set-editor-setting',
@@ -108,9 +118,34 @@ export enum Channel {
   CreateTeam = 'create-team',
   AcceptInvite = 'accept-invite',
   NewProjectAgents = 'np-agents',
+  DesignRead = 'np-design-read',
+  DesignConnect = 'np-design-connect',
   NewProjectMake = 'np-make',
   NewProjectChange = 'np-change',
   NewProjectBuild = 'np-build',
+  NewProjectFolder = 'np-folder',
+  HomeFills = 'home-fills',
   NewProjectCancel = 'np-cancel',
-  NewProjectEvent = 'np-event'
+  NewProjectEvent = 'np-event',
+  Desk = 'desk',
+  DeskAct = 'desk-act',
+  DeskSummary = 'desk-summary',
+  TakeAsks = 'take-asks',
+  QueueAsk = 'queue-ask',
+  PushAsk = 'push-ask',
+  ForgetRecent = 'forget-recent',
+  ChooseAgent = 'choose-agent',
+  SignInAgent = 'sign-in-agent',
+  HoldNewAsk = 'hold-new-ask',
+  ThreadNow = 'thread-now',
+  Landing = 'landing',
+  Arrival = 'arrival',
+  Arrived = 'arrived',
+  KeepStage = 'keep-stage',
+  HomeState = 'home-state',
+  HomeRoute = 'home-route',
+  HomeProduct = 'home-product',
+  FlushWork = 'flush-work',
+  AskAgent = 'ask-agent',
+  ShowRoute = 'show-route'
 }

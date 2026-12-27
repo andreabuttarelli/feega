@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { untrack, type Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Plus from '@lucide/svelte/icons/plus';
@@ -33,13 +34,15 @@
   import { MIXED, type Shared } from '@feega/properties-panel/mixed';
   import { CSS_ROWS, SIZE_LIMITS, limitsSet, shownRows, Control, Group, ROWS, Section, SideMode, GROUP_MODES, type Hint, type NumberRow, type Row } from './controls';
   import { Role, roleOf, sectionsOf } from './roles';
+  import { saveClosed, savedClosed } from './controls-bar';
   import { MULTI_SECTIONS, sharedValue } from './multi-props';
   import { commitTyped, paintOf } from './colour';
-  import { FillScope, fillTitle } from './fill-titles';
+  import { isNormal } from './normal-value';
+  import { FillScope, colourTitle, fillTitle } from './fill-titles';
   import Field from './Field.svelte';
   import type { Scales } from '@feega/live-edit/theme-scales';
   import { scaleFor } from './snap';
-  import { colourCheck, tokenPick } from './colour-theme';
+  import { colourCheck, tokenNamed, tokenPick } from './colour-theme';
   import { OFFSET_SIDES, OffsetSide, flipOffset, initialOffsets, offsetsFromHost, type Offsets } from './position-box';
   import { sourceText } from './page-bridge';
   import { wiringState } from './wiring-state.svelte';
@@ -114,7 +117,9 @@
 
   let sizeLinked = $state(true);
   let limitsChoice = $state<{ source: string; open: boolean }>({ source: '', open: false });
-  let closed = $state<Record<string, boolean>>(Object.fromEntries(EXTRA_SECTIONS.map((s) => [s, true])));
+  const OPEN_BY_DEFAULT = Object.fromEntries(Object.values(Section).map((s) => [s, (EXTRA_SECTIONS as string[]).includes(s)]));
+  let closed = $state<Record<string, boolean>>(savedClosed(OPEN_BY_DEFAULT));
+  $effect(() => saveClosed($state.snapshot(closed)));
   const pxNum = (prop: string) => Math.round(Number.parseFloat(pick.styles[prop] ?? '0') || 0);
   const autoMode = (props: [string, string, string, string]): SideMode => {
     const [t, r, b, l] = props.map(pxNum);
@@ -272,7 +277,7 @@
 
 {#snippet field(r: NumberRow, prefix = r.label, iconSvg = '', compact = false, twin: NumberRow | null = null)}
   {#snippet glyph()}<Icon svg={iconSvg} />{/snippet}
-  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : r.name === 'width' || r.name === 'height' ? (pick.styles[`${r.name}-mode`] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} start={DEFAULT_UNITS[r.name] ?? null} context={fieldContext(r.name)} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
+  <Field name={r.name} radius={r.section === Section.Radius} steps={scaleFor(r.name, scales)} css={SIZE_LIMITS.includes(r.name) ? (pick.styles[READS[r.name]] ?? '') : r.name === 'width' || r.name === 'height' ? (pick.styles[`${r.name}-mode`] ?? '') : ''} {prefix} icon={iconSvg ? glyph : undefined} {compact} unset={isNormal(r.name, pick.styles)} px={shared(r)} units={r.units} unit={r.units ? '' : r.unit} start={DEFAULT_UNITS[r.name] ?? null} context={fieldContext(r.name)} min={r.range.min} max={r.range.max} onpreview={(v) => (onpreview(r, v), twin && onpreview(twin, v))} onchange={(v) => (onchange(r, v), twin && onchange(twin, v))} />
 {/snippet}
 
 {#snippet segmented(r: Row, options: { value: string; label: string; icon: IconComponent }[])}
@@ -295,7 +300,7 @@
       <span class="caret"><ChevronDown size={12} /></span>
     </Select.Trigger>
     <Select.Portal>
-      <Select.Content class="dropdown-menu" sideOffset={4}>
+      <Select.Content class="dropdown-menu" {...beside("bottom")} sideOffset={4}>
         {#each (r as { choices: string[] }).choices as c (c)}
           <Select.Item class="dropdown-item" value={c} label={nameOf(c)}>
             {#snippet children({ selected })}<span class="check">{#if selected}<Check size={12} />{/if}</span>{nameOf(c)}{#if WEIGHT_NAMES[c]}<span class="muted">{c}</span>{/if}{/snippet}
@@ -339,10 +344,10 @@
   <div class="colour" data-field={name}>
     {#if paint}
       <Popover.Root>
-        <Popover.Trigger class="swatch-trigger" aria-label={`${r.label} colour`}><span class="swatch" style={`background:${readOf(name)}`}></span></Popover.Trigger>
+        <Popover.Trigger class="swatch-trigger" aria-label={colourTitle(name) || `${r.label} colour`}><span class="swatch" style={`background:${readOf(name)}`}></span></Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content class="picker-popover" side="left" sideOffset={8} collisionPadding={8}>
-            <ColorPicker value={readOf(name)} {palette} onchange={(p) => (onpreview(r, p.css), onchange(r, p.css, p.token))} onpreview={(c) => onpreview(r, c)} onsave={multi ? undefined : (n, c) => onsavevar(r, n, c)} />
+          <Popover.Content class="picker-popover" {...beside()} sideOffset={8} collisionPadding={8}>
+            <ColorPicker value={readOf(name)} {palette} title={colourTitle(name) || r.label} onchange={(p) => (onpreview(r, p.css), onchange(r, p.css, p.token))} onpreview={(c) => onpreview(r, c)} onsave={multi ? undefined : (n, c) => onsavevar(r, n, c)} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -351,7 +356,9 @@
         {@const near = verdict.nearest}
         <button type="button" class="off-theme" data-off-theme title={`Off theme. Nearest: ${near.name} (${near.value}). Click to apply.`} aria-label={`Off theme, apply ${near.name}`} onclick={() => ((p) => (onpreview(r, p.css), onchange(r, p.css, p.token)))(tokenPick(near.name))}></button>
       {/if}
-      <input type="text" class="hex" value={paint} aria-label={`${r.label} hex`} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
+      {@const named = tokenNamed(readOf(name), palette.tokens)}
+      <input type="text" class="hex" value={paint} aria-label={`${colourTitle(name) || r.label} hex`} onchange={(e) => commitTyped(e.currentTarget, (css) => onchange(r, css))} />
+      {#if named}<span class="token-name" data-testid="token-name" title={named.value}>{named.name.replace(/^--(color-)?/, '')}</span>{/if}
     {:else}
       <span class="none">{mixed(name) ? 'Mixed' : 'None'}</span>
       <button type="button" class="icon" title={`Add ${r.label.toLowerCase()}`} aria-label={`Add ${r.label.toLowerCase()}`} onclick={() => onchange(r, DEFAULT_PAINT)}><Plus size={14} /></button>
@@ -508,8 +515,8 @@
         {@render row('Align', ta, 'text-align')}
         {#if multi}
           {#snippet textColour()}{@render colourRow('color')}{/snippet}
-          {@render row('Colour', textColour, 'color')}
-        {:else}<FillList scope={FillScope.Text} inline owner={offsetKey} parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
+          {@render row('Text colour', textColour, 'color')}
+        {:else}<FillList scope={FillScope.Text} inline owner={offsetKey} parse={() => textFillsOf(pick.styles)} css={(next) => textFillCss(next, pick.styles)} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
       {/if}
     </section>
   {/if}
@@ -654,7 +661,7 @@
   }
 
   .properties {
-    --label-w: 96px;
+    --label-w: 88px;
     font-size: var(--ui-text-sm);
   }
 
@@ -704,12 +711,12 @@
   }
 
   section {
-    padding: 0 0 8px;
+    padding: 4px 0 10px;
     border-bottom: 1px solid var(--ui-divider);
   }
 
   section:has(:global(> .head [aria-expanded='false'])) {
-    padding: 4px 0;
+    padding: 2px 0;
   }
 
   .tag-note {
@@ -725,12 +732,13 @@
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     gap: 8px;
     height: auto;
-    min-height: 40px;
+    min-height: 38px;
     padding: 6px 12px;
   }
 
   .properties :global(.title-inline) {
     color: var(--ui-text);
+    font-size: 11.5px;
     font-weight: 600;
   }
 
@@ -856,14 +864,15 @@
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-    min-height: 28px;
-    padding: 4px 12px;
+    min-height: 31px;
+    padding: 3px 12px;
   }
 
   .properties :global(.label) {
     overflow: hidden;
     color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
+    font-size: 11.5px;
+    font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -871,7 +880,7 @@
   .properties :global(.control) {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
   }
 
@@ -879,7 +888,7 @@
   .sides {
     display: grid;
     flex: 1;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
   }
 
@@ -909,9 +918,11 @@
     display: flex;
     flex: 1;
     gap: 2px;
-    height: 28px;
+    box-sizing: border-box;
+    height: 29px;
     padding: 2px;
-    border-radius: var(--ui-radius-sm);
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
   }
 
@@ -920,42 +931,72 @@
     flex: 1;
     place-items: center;
     border: 0;
-    border-radius: 3px;
+    border-radius: 5px;
     background: none;
     box-shadow: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .segmented button:hover:not(.on) {
+    color: var(--ui-text);
   }
 
   .segmented button.on {
     background: var(--ui-thumb);
     color: var(--ui-thumb-ink);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), inset 0 0.5px 0 rgb(255 255 255 / 0.14);
   }
 
   .properties :global(.select) {
     flex: 1;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
+    height: 29px;
+    padding: 0 8px 0 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
     box-shadow: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-sm);
+    font-size: 12px;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .properties :global(.select:hover) {
+    border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-input));
+  }
+
+  .properties :global(.select:focus-visible) {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    outline: none;
   }
 
   .colour {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 6px;
-    border-radius: var(--ui-radius-sm);
+    gap: 7px;
+    box-sizing: border-box;
+    height: 29px;
+    padding: 0 6px 0 5px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
     background: var(--ui-input);
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .colour:hover {
+    border-color: var(--ui-field-border-hover);
+  }
+
+  .colour:focus-within {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
   }
 
   .off-theme {
@@ -971,10 +1012,10 @@
 
   .swatch {
     display: block;
-    width: 16px;
-    height: 16px;
-    border-radius: var(--ui-radius-xs);
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.25);
   }
 
   .properties :global(.swatch-trigger) {
@@ -998,13 +1039,51 @@
 
   .hex {
     flex: 1;
+    box-sizing: border-box;
     min-width: 0;
-    border: 0;
-    background: none;
-    box-shadow: none !important;
+    height: 29px;
+    padding: 0 9px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
+    background: var(--ui-input);
+    box-shadow: none;
     color: var(--ui-text);
     font: inherit;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .hex:hover {
+    border-color: var(--ui-field-border-hover);
+  }
+
+  .hex:focus {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    outline: none;
+  }
+
+  .colour .hex {
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none !important;
+  }
+
+  .token-name {
+    flex: none;
+    max-width: 45%;
+    padding: 1px 5px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+    color: var(--ui-text-2);
+    font-size: 10.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   :global(.hex[aria-invalid]) {
@@ -1014,6 +1093,7 @@
 
   .none {
     flex: 1;
+    padding-left: 4px;
     color: var(--ui-text-3);
   }
 
@@ -1021,19 +1101,25 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 6px;
     background: none;
     box-shadow: none;
     color: var(--ui-text-2);
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .icon:hover {
-    background: var(--ui-input);
+    background: color-mix(in srgb, var(--ui-text) 9%, transparent);
     color: var(--ui-text);
+  }
+
+  .icon.on {
+    background: color-mix(in srgb, var(--ui-accent) 18%, transparent);
+    color: var(--ui-accent);
   }
 
   .properties :global(button:focus-visible),

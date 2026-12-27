@@ -18,6 +18,15 @@
   import type { Display } from '../host/data/display-spec';
   import { CellView, EditorKind, cellView, editorOf } from './display-cell';
   import { snapshotOf } from './page-snapshot';
+  import type { Snippet } from 'svelte';
+  import CardTools from './CardTools.svelte';
+  import InteractiveCard from './InteractiveCard.svelte';
+  import { reportText } from './report-markdown';
+  import { openLink } from './chat-links';
+  import { EditOp, type ViewEdit } from '../host/data/view-edit-types';
+  import { scrollHint } from './scroll-hint';
+  import { matchingRows } from './row-search';
+  import { columnsAtPointer, spanOfColumns } from '../host/data/card-columns';
 
   type Props = {
     result: DashboardResult;
@@ -38,13 +47,64 @@
     onunshare?: () => void;
     onauto?: (on: boolean) => void;
     oncopy?: (text: string) => void;
+    header?: Snippet;
+    cards?: CardEdit;
+  };
+
+  type CardEdit = {
+    base: string | null;
+    state: Record<string, unknown>;
+    onedit: (edit: ViewEdit) => void;
+    onchange: (index: number) => void;
+    onstate: (key: string, value: unknown) => void;
+    onask: (text: string) => void;
   };
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing, header, cards }: Props = $props();
 
   let view = $state<HTMLElement>();
+  let dragged = $state<number | null>(null);
+  let over = $state<number | null>(null);
+  let resizing = $state<{ index: number; columns: number } | null>(null);
+
+  function growFrom(event: PointerEvent, index: number) {
+    const edge = event.currentTarget as HTMLElement;
+    const card = edge.parentElement!.getBoundingClientRect();
+    const grid = edge.closest('.grid')!.getBoundingClientRect();
+    edge.setPointerCapture(event.pointerId);
+    resizing = { index, columns: columnsAtPointer(event.clientX, card.left, grid.width) };
+    edge.onpointermove = (move) => (resizing = { index, columns: columnsAtPointer(move.clientX, card.left, grid.width) });
+    edge.onpointerup = () => {
+      const columns = resizing?.columns;
+      resizing = null;
+      edge.onpointermove = null;
+      edge.onpointerup = null;
+      columns && cards?.onedit({ op: EditOp.Resize, at: index, columns });
+    };
+  }
+
+  const spanOf = (index: number, span: number) => (resizing?.index === index ? spanOfColumns(resizing.columns) : span);
+
+  function dropOn(index: number) {
+    const from = dragged;
+    dragged = null;
+    over = null;
+    from !== null && from !== index && cards?.onedit({ op: EditOp.Move, from, to: index });
+  }
+
+  function openReportLink(event: MouseEvent) {
+    const copy = (event.target as Element).closest<HTMLElement>('[data-copy]');
+    if (copy) {
+      void navigator.clipboard?.writeText(copy.parentElement?.querySelector('code')?.textContent ?? '');
+      return;
+    }
+    const chip = (event.target as Element).closest<HTMLElement>('.link-chip');
+    chip?.dataset.kind && chip.dataset.id && openLink(chip.dataset.kind, chip.dataset.id, chip.dataset.item);
+  }
+
+  const markdownOf = (text: string) => markdown(cards ? reportText(text, cards.base) : text);
 
   let typed = $state<Record<number, Record<string, string>>>({});
 
@@ -56,6 +116,9 @@
   const now = Date.now();
 
   let sorting = $state<Record<number, Sorting>>({});
+  let searching = $state<Record<number, string>>({});
+
+  const SEARCH_FROM_ROWS = 6;
   let editing = $state<{ block: number; row: number; column: string } | null>(null);
   let draft = $state('');
   let adding = $state<number | null>(null);
@@ -92,6 +155,8 @@
     onedit({ block: index, op: FnOp.Create, changes });
   }
 
+  const isNumeric = (rows: Row[], column: string) => rows.length > 0 && rows.every((row) => typeof row[column] === 'number');
+  const holdsNumbers = (rows: Row[], column: string) => rows.some((row) => typeof row[column] === 'number') && rows.every((row) => row[column] === null || typeof row[column] === 'number');
   const numberOf = (value: number | null) => (value === null ? NO_VALUE : Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
   const deltaOf = (delta: number) => `${delta > 0 ? '+' : ''}${delta}%`;
   const entries = $derived(result.blocks.map((block, index) => ({ block, index, heading: block.section && block.section !== result.blocks[index - 1]?.section ? block.section : null })));
@@ -115,7 +180,17 @@
   {/if}
 {/snippet}
 
+{#snippet tools(index: number, span: number)}
+  {#if cards}
+    <span class="edge" role="separator" aria-orientation="vertical" aria-label="Drag to change the width" title="Drag to change the width" data-testid="card-edge" onpointerdown={(event) => (event.preventDefault(), growFrom(event, index))}></span>
+    <CardTools {span} ondragstart={(event) => ((dragged = index), event.dataTransfer?.setData('text/plain', String(index)))} ondragend={() => ((dragged = null), (over = null))} onsize={(columns) => cards.onedit({ op: EditOp.Resize, at: index, columns })} onchange={() => cards.onchange(index)} onremove={() => cards.onedit({ op: EditOp.Remove, at: index })} />
+  {/if}
+{/snippet}
+
 <div class="dash" data-testid="dashboard-view" data-page={result.page ? 'true' : undefined} bind:this={view}>
+  {#if header}
+    {@render header()}
+  {:else}
   <header>
     <div class="titles">
       <h2 data-testid="dashboard-title">{result.title}</h2>
@@ -123,6 +198,7 @@
     </div>
     <button type="button" class="refresh" title="Refresh" aria-label="Refresh" data-testid="dashboard-refresh" onclick={onrefresh}><RefreshCw size={14} /></button>
   </header>
+  {/if}
 
   {#if result.page}
     <div class="page-bar" data-testid="page-bar">
@@ -166,7 +242,8 @@
     {#each entries as { block, index, heading } (index)}
       {#if heading}<h3 class="section" data-testid="dashboard-section">{heading}</h3>{/if}
       {#if block.kind === ResultKind.Metric}
-        <section class="tile" style={`--span: ${block.span}`} data-testid="block-metric">
+        <section class="tile" class:target={over === index} style={`--span: ${spanOf(index, block.span)}`} data-testid="block-metric" ondragover={(event) => cards && dragged !== null && (event.preventDefault(), (over = index))} ondragleave={() => (over = null)} ondrop={() => dropOn(index)}>
+          {@render tools(index, block.span)}
           <span class="cap">{block.title}</span>
           <span class="value">{numberOf(block.value)}</span>
           {#if block.delta !== null}
@@ -177,12 +254,16 @@
           {/if}
         </section>
       {:else}
-        <section class="card" class:prose={block.kind === ResultKind.Markdown} style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
+        <section class="card" class:prose={block.kind === ResultKind.Markdown} class:target={over === index} class:fill={block.kind === ResultKind.Chart} style={`--span: ${spanOf(index, block.span)}`} data-testid={`block-${block.kind}`} ondragover={(event) => cards && dragged !== null && (event.preventDefault(), (over = index))} ondragleave={() => (over = null)} ondrop={() => dropOn(index)}>
+          {@render tools(index, block.span)}
           {#if block.title}<h3>{block.title}</h3>{/if}
           {#if block.kind === ResultKind.Error}
             <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
+          {:else if block.kind === ResultKind.Interactive}
+            <InteractiveCard card={block} saved={cards?.state[block.key]} onstate={(value) => cards?.onstate(block.key, value)} onask={(text) => cards?.onask(text)} onopen={(kind, id) => openLink(kind, id, undefined)} />
           {:else if block.kind === ResultKind.Markdown}
-            <div class="md">{@html markdown(block.text)}</div>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="md" onclick={openReportLink}>{@html markdownOf(block.text)}</div>
           {:else if block.kind === ResultKind.Button}
             <button type="button" class="act" data-testid="block-action" onclick={() => onact({ block: index })}>{block.label}</button>
           {:else if block.kind === ResultKind.Form}
@@ -204,12 +285,15 @@
             {@const writes = block.writable}
             {@const editable = writes ? block.columns.filter((column) => writes.columns.includes(column)) : []}
             {@const canDelete = writes?.ops.includes(FnOp.Remove) === true}
+            {#if block.rows.length > SEARCH_FROM_ROWS}
+              <input class="find" type="search" placeholder="Search" aria-label="Search this table" data-testid="table-search" bind:value={searching[index]} />
+            {/if}
             {#if block.rows.length}
-              <div class="scroll">
+              <div class="scrollbox"><div class="scroll" use:scrollHint>
                 <table>
-                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions || canDelete}<th></th>{/if}</tr></thead>
+                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" class:num={isNumeric(block.rows, column)} data-numeric={(!block.display?.[column]?.align && holdsNumbers(block.rows, column)) || undefined} aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions || canDelete}<th></th>{/if}</tr></thead>
                   <tbody>
-                    {#each sortedRows(block.rows, sorting[index] ?? null) as row, i (i)}
+                    {#each matchingRows(sortedRows(block.rows, sorting[index] ?? null), block.columns, searching[index] ?? '') as row, i (i)}
                       {@const at = block.rows.indexOf(row)}
                       <tr>
                         {#each block.columns as column (column)}
@@ -238,7 +322,7 @@
                     {/each}
                   </tbody>
                 </table>
-              </div>
+              </div></div>
             {:else}
               <p class="none">No rows.</p>
             {/if}
@@ -444,6 +528,46 @@
   }
 
   .tile,
+  .card,
+  .tile {
+    position: relative;
+  }
+
+  .edge {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    bottom: 0;
+    z-index: 3;
+    width: 8px;
+    cursor: ew-resize;
+    opacity: 0;
+    background: var(--ui-text-3);
+    border-radius: 4px;
+    transition: opacity var(--ui-dur-fast, 120ms);
+    touch-action: none;
+  }
+
+  :global(section:hover) > .edge,
+  .edge:active {
+    opacity: 0.5;
+  }
+
+  .fill {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fill > :global(.chart) {
+    flex: 1;
+    min-height: 200px;
+  }
+
+  .target {
+    outline: 2px solid var(--sh-warm, #ff5100);
+    outline-offset: -2px;
+  }
+
   .card {
     box-sizing: border-box;
     min-width: 0;
@@ -522,8 +646,63 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .scrollbox {
+    position: relative;
+  }
+
+  .find {
+    width: 100%;
+    height: var(--sh-h28, 28px);
+    margin-bottom: 8px;
+    padding: 0 var(--sh-row-pad, 10px);
+    border: 0;
+    border-radius: var(--sh-r-row, 8px);
+    background: var(--sh-hover, #262626);
+    color: var(--ui-text);
+    font: inherit;
+    outline: none;
+  }
+
+  .scrollbox::after,
+  .scrollbox::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 28px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--ui-dur-fast, 120ms);
+  }
+
+  .scrollbox::after {
+    right: 0;
+    background: linear-gradient(to left, var(--ui-panel), transparent);
+  }
+
+  .scrollbox::before {
+    left: 0;
+    z-index: 1;
+    background: linear-gradient(to right, var(--ui-panel), transparent);
+  }
+
+  .scrollbox[data-more~='end']::after,
+  .scrollbox[data-more~='start']::before {
+    opacity: 1;
+  }
+
   .scroll {
     overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-text-3) transparent;
+  }
+
+  .scrollbox[data-more]:not([data-more='']) .scroll {
+    padding-bottom: 6px;
+  }
+
+  th.num {
+    text-align: right;
   }
 
   table {
@@ -683,6 +862,100 @@
 
   .md :global(a) {
     color: var(--ui-accent);
+  }
+
+  .md :global(.table-wrap) {
+    overflow-x: auto;
+    margin: 0 0 12px;
+  }
+
+  .md :global(table) {
+    border-collapse: collapse;
+    font-size: inherit;
+  }
+
+  .md :global(th),
+  .md :global(td) {
+    padding: 6px 12px;
+    border: 1px solid var(--ui-divider);
+    text-align: left;
+    vertical-align: top;
+    white-space: normal;
+  }
+
+  .md :global(th) {
+    color: var(--ui-text-2);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .md :global(.code) {
+    position: relative;
+    margin: 0 0 12px;
+  }
+
+  .md :global(.copy) {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 1px 8px;
+    border: 0;
+    border-radius: var(--ui-radius-xs, 4px);
+    background: var(--ui-input-hover);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs, 11px);
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  .md :global(.code:hover .copy),
+  .md :global(.copy:focus-visible) {
+    opacity: 1;
+  }
+
+  .md :global(pre) {
+    margin: 0;
+    padding: 10px;
+    overflow-x: auto;
+    border-radius: var(--ui-radius-sm, 6px);
+    background: var(--ui-input);
+  }
+
+  .md :global(code) {
+    font-family: var(--ui-mono, ui-monospace, monospace);
+    font-size: 12px;
+  }
+
+  .md :global(p code),
+  .md :global(li code) {
+    padding: 1px 4px;
+    border-radius: var(--ui-radius-xs, 4px);
+    background: var(--ui-input);
+  }
+
+  .md :global(img) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--ui-radius-lg, 10px);
+  }
+
+  .md :global(.link-chip) {
+    display: inline;
+    padding: 1px 6px;
+    border: 0;
+    border-radius: var(--ui-radius-sm, 6px);
+    vertical-align: baseline;
+    line-height: inherit;
+    background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .md :global(.link-chip:hover) {
+    background: color-mix(in srgb, var(--ui-text) 18%, transparent);
   }
 
   .md :global(hr) {

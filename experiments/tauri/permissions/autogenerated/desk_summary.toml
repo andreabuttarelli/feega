@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desk-summary"
+description = "Enables the desk_summary command without any pre-configured scope."
+commands.allow = ["desk_summary"]
+
+[[permission]]
+identifier = "deny-desk-summary"
+description = "Denies the desk_summary command without any pre-configured scope."
+commands.deny = ["desk_summary"]

@@ -1,0 +1,260 @@
+name: Feega Tauri build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp (empty keeps desktop/package.json)
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      runner:
+        type: string
+        default: macos-latest
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  ARTIFACTS: experiments/tauri/target/artifacts
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci --no-audit --no-fund
+      - run: npx svelte-kit sync
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
+      - name: Build the editor bundled in the app
+        working-directory: npx
+        run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
+      - name: Universal Apple speech helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
+          mkdir -p native/dictation
+          case "$status" in
+            0) tar -C native/dictation -xf dictation.tar ;;
+            1) node scripts/build-dictate.mjs ;;
+            *) exit "$status" ;;
+          esac
+      - name: Import the Developer ID certificate
+        env:
+          CERT: ${{ secrets.MAC_CSC_LINK }}
+          CERT_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if [ -z "$CERT" ]; then
+            [ "$RELEASE" != "true" ] || { echo "::error::A release needs the Developer ID certificate"; exit 1; }
+            echo "::warning::No certificate: the build is ad hoc signed"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application/ { print $2; exit }')"
+          echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+      - name: Build the app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if [ "$RELEASE" = "true" ]; then
+            for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD UPDATER_PUBKEY; do
+              [ -n "${!name}" ] || { echo "::error::A release needs $name"; exit 1; }
+            done
+          fi
+          [ -n "$APPLE_TEAM_ID" ] || unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          extra=""
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            extra="{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$UPDATER_PUBKEY\"}}}"
+          else
+            echo "::warning::No updater key pair: this build cannot update itself"
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          zsh experiments/tauri/release/build.sh ${{ matrix.arch }} "$extra"
+      - name: Manifest fragment for installed Electron apps
+        run: node desktop/scripts/mac-manifest.cjs fragments "$ARTIFACTS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-mac-${{ matrix.arch }}
+          path: ${{ env.ARTIFACTS }}/*
+          if-no-files-found: error
+
+  build-windows:
+    if: ${{ !inputs.release }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: npm ci --no-audit --no-fund
+      - run: npx svelte-kit sync
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
+      - name: Build the editor bundled in the app
+        working-directory: npx
+        run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
+      - name: Build host
+        run: node experiments/tauri/host/build.mjs experiments/tauri/target/stage/host x64 win32
+      - name: Test Windows crate
+        run: cargo test --manifest-path experiments/tauri/Cargo.toml
+      - name: Build Windows app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          extra=""
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            extra="{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$UPDATER_PUBKEY\"}}}"
+          else
+            echo "::warning::No updater key pair: this build cannot update itself"
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          (cd experiments/tauri && npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-pc-windows-msvc --config tauri.release.windows.conf.json ${extra:+--config "$extra"})
+          bundle=experiments/tauri/target/x86_64-pc-windows-msvc/release/bundle
+          mkdir -p "$ARTIFACTS"
+          cp "$bundle"/nsis/*.exe "$ARTIFACTS/Feega-win-x64.exe"
+          [ -z "$extra" ] || cp "$bundle"/nsis/*.exe.sig "$ARTIFACTS/Feega-win-x64.exe.sig"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-win-x64
+          path: ${{ env.ARTIFACTS }}/*
+          if-no-files-found: error
+
+  build-linux:
+    if: ${{ !inputs.release }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux Tauri dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: npm ci --no-audit --no-fund
+      - run: npx svelte-kit sync
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
+      - name: Build the editor bundled in the app
+        working-directory: npx
+        run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
+      - name: Build host
+        run: node experiments/tauri/host/build.mjs experiments/tauri/target/stage/host x64 linux
+      - name: Test Linux crate
+        run: cargo test --manifest-path experiments/tauri/Cargo.toml
+      - name: Build Linux app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          extra=""
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            extra="{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$UPDATER_PUBKEY\"}}}"
+          else
+            echo "::warning::No updater key pair: this build cannot update itself"
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          (cd experiments/tauri && npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-unknown-linux-gnu --config tauri.release.linux.conf.json ${extra:+--config "$extra"})
+          bundle=experiments/tauri/target/x86_64-unknown-linux-gnu/release/bundle
+          mkdir -p "$ARTIFACTS"
+          cp "$bundle"/appimage/*.AppImage "$ARTIFACTS/Feega-linux-x64.AppImage"
+          [ -z "$extra" ] || cp "$bundle"/appimage/*.AppImage.sig "$ARTIFACTS/Feega-linux-x64.AppImage.sig"
+          cp "$bundle"/deb/*.deb "$ARTIFACTS/Feega-linux-x64.deb"
+          [ -z "$extra" ] || cp "$bundle"/deb/*.deb.sig "$ARTIFACTS/Feega-linux-x64.deb.sig"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-linux-x64
+          path: ${{ env.ARTIFACTS }}/*
+          if-no-files-found: error
+
+  manifests:
+    if: ${{ !inputs.release }}
+    needs: [build, build-windows, build-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: tauri-*
+          merge-multiple: true
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"
+      - name: Manifests, not published anywhere
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-latest/latest-mac.json"
+          node desktop/scripts/mac-manifest.cjs bridge assets "$RUNNER_TEMP/current-mac.json"
+          if ls assets/*.app.tar.gz.sig >/dev/null 2>&1; then
+            node scripts/tauri-manifest.mjs assets "$(node -p "require('./desktop/package.json').version")"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-manifests
+          path: assets/*.json
+          if-no-files-found: error

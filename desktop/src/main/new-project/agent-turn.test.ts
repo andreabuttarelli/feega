@@ -98,6 +98,12 @@ describe('agentTurn', () => {
     expect((await fails(turn('go', new AbortController().signal))).reason).toBe(FailReason.AgentGone);
   });
 
+  it('reports an agent that is not signed in', async () => {
+    const { turn } = turnOf((deps) => deps.emit({ kind: AgentEventKind.Failed, reason: 'Authentication required' }));
+
+    expect((await fails(turn('go', new AbortController().signal))).reason).toBe(FailReason.NotSignedIn);
+  });
+
   it('reports an agent that could not start', async () => {
     const turn = agentTurn({ open: async () => Promise.reject(new Error('spawn claude ENOENT')), launch: LAUNCH, timeoutMs: LONG_MS });
 

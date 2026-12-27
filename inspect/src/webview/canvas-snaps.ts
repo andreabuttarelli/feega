@@ -3,20 +3,17 @@ import { gapToCentre, touches, type Placed } from './canvas-live';
 import type { Geometry } from './canvas-geometry';
 import type { CanvasView, Viewport } from './canvas-view';
 import type { Context } from './flow-context';
+import { StateWay } from '../host/route-state-types';
 
 export const SNAP_CONCURRENCY = 2;
 const OFF_SCREEN_PENALTY = 1e9;
 const NO_MARGIN = 0;
 
-export enum StateWay {
-  Force = 'force',
-  Visit = 'visit',
-  Data = 'data'
-}
+export { StateWay };
 
-export type SnapJob = Placed & { target: string; device: Viewport; context?: Context; sources?: string[]; paths?: string[]; branches?: boolean; state?: { way: StateWay; kind: string } };
+export type SnapJob = Placed & { target: string; device: Viewport; scale?: number; maxHeight?: number; all?: boolean; context?: Context; sources?: string[]; paths?: string[]; branches?: boolean; state?: { way: StateWay; kind: string } };
 
-export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number; href?: string; text?: string };
+export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: number; h: number; href?: string; text?: string; fixed?: boolean; outside?: string; hash?: boolean };
 
 export type BranchSnap = { id: string; parent: string | null; label: string; kind: string; src: string | null; step: PathStep | null; x: number; y: number; w: number; h: number; url: string; height: number; capped: boolean };
 
@@ -51,7 +48,11 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
 
   const generationOf = (key: string) => generation.get(key) ?? 0;
   const sameDevice = (a: Viewport | undefined, b: Viewport) => a !== undefined && a.w === b.w && a.h === b.h;
-  const fresh = (job: SnapJob) => snaps.get(job.key)?.target === job.target && sameDevice(snaps.get(job.key)?.device, job.device) && !outdated.has(job.key);
+  const fresh = (job: SnapJob) => {
+    const snap = snaps.get(job.key);
+
+    return snap?.target === job.target && sameDevice(snap.device, job.device) && !outdated.has(job.key);
+  };
   const waiting = (job: SnapJob) => !fresh(job) && !failed.has(job.key) && !running.has(job.key);
   const rank = (job: SnapJob) => gapToCentre(job, view, viewport) + (touches(job, view, viewport, NO_MARGIN) ? 0 : OFF_SCREEN_PENALTY);
 

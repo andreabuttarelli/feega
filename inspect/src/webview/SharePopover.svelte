@@ -105,7 +105,7 @@
         <div class="row field link">
           <input readonly value={share.url} aria-label="Share link" data-testid="share-link" onfocus={(e) => e.currentTarget.select()} />
           <button type="button" class="icon" aria-label="Open in a browser" title="Open in a browser" data-testid="share-open" onclick={() => share.url && onopen(share.url)}><ExternalLink size={13} /></button>
-          {#if inApp}<button type="button" class="icon" aria-label="Share link" title="Share link" data-testid="share-native" onclick={() => share.url && inApp.share(share.url)}><Share size={13} /></button>{/if}
+          {#if inApp}<button type="button" class="icon" aria-label="Share link" title="Share link" data-testid="share-native" onclick={() => share.url && inApp?.share(share.url)}><Share size={13} /></button>{/if}
           <CopyButton text={share.url ?? ''} label="Copy link" testid="share-copy" />
         </div>
         <div class="row qr-row">

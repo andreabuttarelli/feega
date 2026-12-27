@@ -21,10 +21,29 @@ const IDENTIFIER = /[A-Za-z_$][\w$]*/;
 
 const extOf = (file: string) => file.slice(file.lastIndexOf('.') + 1);
 
-function elementAt(text: string, at: number): { line: number; col: number } {
+function lineStartsOf(text: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\n') {
+      starts.push(i + 1);
+    }
+  }
+  return starts;
+}
+
+function elementAt(text: string, lineStarts: number[], at: number): { line: number; col: number } {
   const open = Math.max(text.lastIndexOf('<', at), 0);
-  const before = text.slice(0, open).split('\n');
-  return { line: before.length, col: before[before.length - 1].length + 1 };
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (lineStarts[mid] <= open) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return { line: low + 1, col: open - lineStarts[low] + 1 };
 }
 
 const words = (value: string) => value.split(/\s+/).filter(Boolean);
@@ -133,7 +152,11 @@ export function classUsesOf(file: string, text: string): ClassUse[] {
   for (const m of markup.directive ? text.matchAll(markup.directive) : []) {
     found.push({ at: m.index!, uses: [{ name: m[1], dynamic: true, module: null }] });
   }
+  const lineStarts = lineStartsOf(text);
   return found
     .sort((a, b) => a.at - b.at)
-    .flatMap(({ at, uses }) => uses.map((u) => ({ ...u, ...elementAt(text, at) })));
+    .flatMap(({ at, uses }) => {
+      const pos = elementAt(text, lineStarts, at);
+      return uses.map((u) => ({ ...u, ...pos }));
+    });
 }

@@ -96,7 +96,7 @@ export type ManyAsk = { op: StructureOp; targets: { at: string; instance?: numbe
 
 export const ALREADY_SET = 'Already set';
 
-export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
+export type Written = { ok: true; path: string; written: string; note?: string; unchanged?: true; created?: boolean; selected?: LiveAt; instance?: number; changes?: FileChange[]; touched?: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
 export type DesignPass = { items: Item[]; colour: ReturnType<typeof scanUnlinked>; text: ReturnType<typeof scanUnlinkedText>; buttons: ReturnType<typeof scanButtons>; types: ReturnType<typeof scanTypography> };
 
@@ -183,6 +183,8 @@ const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
 const BOARD_LAYOUT = /^\.feega\/boards\/[^/]+\/board\.json$/;
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
+const FONT_CLASS = /^font-\['(.+)'\]$/;
+const fontNameOf = (value = '') => value.match(FONT_CLASS)?.[1].replaceAll('_', ' ') ?? value;
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
 const NOTHING_TO_IMPORT = 'Nothing to import: every selected token already matches.';
@@ -383,7 +385,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   }
 
   async function fontEdited(ask: EditAsk, google: boolean): Promise<Written> {
-    const wiring = await fontWiring(readNow(), ask.value ?? '', google);
+    const wiring = await fontWiring(readNow(), fontNameOf(ask.value), google);
     const out = await edited(ask, wiring.changes);
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
@@ -396,7 +398,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!planned.ok) {
       return planned;
     }
-    const wiring = await fontWiring(afterChanges(readNow(), planned.changes), asks[0].value ?? '', google);
+    const wiring = await fontWiring(afterChanges(readNow(), planned.changes), fontNameOf(asks[0].value), google);
     meta = { at: `${asks.length} elements`, prop: asks[0].prop, value: asks[0].value ?? '', scope: '', ...noted(asks[0]) };
     const out = await writtenAll(mergedChanges(planned.changes, wiring.changes), '');
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
@@ -835,6 +837,33 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out;
   }
 
+  async function undoOnlySteps(ids: number[]): Promise<Written> {
+    const found = ids.map((id) => [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0]);
+    if (found.length === 0 || found.some((step) => step === undefined)) {
+      return { ok: false, reason: NOTHING_TO_UNDO };
+    }
+    const latestFirst = (found as Step[]).sort((a, b) => steps.indexOf(b) - steps.indexOf(a));
+    const expected = new Map<string, string>();
+    for (const step of latestFirst) {
+      const now = await Promise.all(step.map((file) => (expected.has(file.full) ? expected.get(file.full)! : readStep(file))));
+      if (now.some((text, i) => text !== step[i].after && !BOARD_LAYOUT.test(relative(root, step[i].full)))) {
+        return { ok: false, reason: CHANGED_SINCE };
+      }
+      step.forEach((file) => expected.set(file.full, file.before));
+    }
+    let out: Written = { ok: true, path: '', written: '' };
+    for (const step of latestFirst) {
+      out = await replay([step], [], 'after', 'before', NOTHING_TO_UNDO, Kind.Undo);
+      if (!out.ok) {
+        return out;
+      }
+      steps.splice(steps.indexOf(step), 1);
+      log.splice(log.indexOf(paths.get(step)!), 1);
+    }
+
+    return out;
+  }
+
   async function undoThroughStep(id: number): Promise<Written> {
     const target = [...paths].find(([step, c]) => c.id === id && steps.includes(step))?.[0];
     if (!target) {
@@ -860,7 +889,11 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: `${from} is not a file:line:col inside the workspace` };
     }
     const out = await moveNode(readNow(), a, b, place);
-    return out.ok ? writtenAll([out.change], '') : out;
+    if (!out.ok) {
+      return out;
+    }
+    const written = await writtenAll([out.change], '');
+    return written.ok ? { ...written, selected: out.selected } : written;
   }
 
   async function restructured(ask: StructureAsk): Promise<Written> {
@@ -878,7 +911,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     const css = tailwind ? {} : op === StructureOp.Wrap ? wrapperCss(wrap) : add ? addedCss(add.kind) : {};
     const out = made.ok ? await ruled(readNow(), made, css) : made;
     const written = out.ok ? await writtenAll(out.changes, '', out.note) : out;
-    return out.ok && written.ok ? { ...written, selected: out.selected } : written;
+    return out.ok && written.ok ? { ...written, selected: out.selected, instance: out.instance } : written;
   }
 
   async function detached(rawAt: string, rawUsage: string, which: Which): Promise<Written> {
@@ -1110,6 +1143,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     undoKeepingSettings: () => inTurn(undoKeepingSettings),
     redo: () => inTurn(redoStep),
     undoThrough: (id: number) => inTurn(() => undoThroughStep(id)),
+    undoOnly: (id: number | number[]) => inTurn(() => undoOnlySteps(Array.isArray(id) ? id : [id])),
     later: (id: number): Change[] => {
       const at = log.findIndex((c) => c.id === id);
       return at < 0 ? [] : log.slice(0, at).map((c) => ({ ...c }));

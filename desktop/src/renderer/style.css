@@ -1,5 +1,5 @@
 :root {
-  --app: #0e0e0e;
+  --app: #080808;
   --card: var(--sx-grey-1);
   --card-hover: #272727;
   --surface: var(--app);
@@ -611,6 +611,13 @@ html[data-platform='linux'] #bar {
   box-shadow: 0 24px 64px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
   text-align: left;
   animation: rise 200ms var(--ease) both;
+}
+
+.menu.by-face {
+  top: auto;
+  right: auto;
+  bottom: 12px;
+  left: 56px;
 }
 
 .menu .who {

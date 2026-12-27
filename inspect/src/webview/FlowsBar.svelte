@@ -6,11 +6,11 @@
 
   type FlowRow = { slug: string; name: string; mark: FlowMark };
 
-  type Props = { rows: FlowRow[]; onopen: (slug: string) => void; onrecord: () => void; onfind: () => void; onagents: () => void; missing?: number; onfill?: () => void };
+  type Props = { rows: FlowRow[]; onopen: (slug: string) => void; onrecord: () => void; onfind: () => void; onagents: () => void; missing?: number; onfill?: () => void; picked?: string | null };
 
   const NOT_RUN = 'Not run';
 
-  let { rows, onopen, onrecord, onfind, onagents, missing = 0, onfill = () => undefined }: Props = $props();
+  let { rows, onopen, onrecord, onfind, onagents, missing = 0, onfill = () => undefined, picked = null }: Props = $props();
 
   let menu = $state(false);
 
@@ -38,7 +38,7 @@
 {/if}
 <div role="tree" aria-label="Flows" data-testid="flows-list">
   {#each rows as row (row.slug)}
-    <button type="button" class="tree-row row" data-testid="flow-row" data-flow={row.slug} data-mark={row.mark} onclick={() => onopen(row.slug)}>
+    <button type="button" class="tree-row row" class:picked={row.slug === picked} data-testid="flow-row" data-flow={row.slug} data-mark={row.mark} onclick={() => onopen(row.slug)}>
       <Workflow size={14} class="tree-icon" /><span class="tree-name">{row.name}</span><span class="state">{labelOf(row.mark)}</span>
     </button>
   {/each}

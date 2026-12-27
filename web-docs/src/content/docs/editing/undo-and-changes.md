@@ -19,6 +19,8 @@ For each change you can select it in the page, open the source, show the diff, o
 
 **Ask agent to review** sends the change's diff, summary, blast radius and both pictures to the agent chat that is open. The agent answers whether the edit breaks anything, whether it is the idiomatic way (a token or class rather than an inline value) and whether it has side effects. The row shows **✓ Looks good**, or **⚠** with a one-line reason. When the agent has a fix, **Apply suggestion** drafts it in the agent chat. Open an agent chat first, or the row says so.
 
+In the chat layout, these rows are in the **changes** tab, under the checkpoints.
+
 **Revert all** returns the files to how they were before your edits.
 
 History is kept between sessions. Edits you make by hand in the same files are respected: undo does not overwrite them.

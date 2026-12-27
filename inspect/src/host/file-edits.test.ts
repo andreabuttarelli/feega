@@ -174,6 +174,13 @@ describe('fileEdits', () => {
     expect(read(root)).toBe(PAGE);
   });
 
+  it('dopo uno spostamento la selezione segue l elemento spostato', async () => {
+    const root = app();
+    const out = await fileEdits(root).move('src/Page.svelte:2:3', 'src/Page.svelte:3:3', Place.After);
+
+    expect(out.ok && out.selected).toEqual({ file: 'src/Page.svelte', line: 3, col: 3 });
+  });
+
   it('redo riapplica un passo su piu file, e un cambio esterno lo blocca', async () => {
     const root = app(PLAIN);
     writeFileSync(join(root, 'src/App.tsx'), 'export const App = () => <h1>Hi</h1>;\n');

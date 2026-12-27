@@ -1,5 +1,6 @@
 import { CANVAS_CSS, CANVAS_ID } from './focus.js';
 import { gridOf } from './variant-grid.js';
+import { propsOfHash } from './mount-hosts.js';
 import { measureFrame } from './frame-facts.js';
 import { watchPosts } from './post-shader.js';
 import { AREA_ID, PROBE_PARAM, areaCss, extentOf, fixedOf } from './mount-area.js';
@@ -108,7 +109,7 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
 
   let ready = false;
   const row = rowOf(win.location.search);
-  let current = { props, variants: row?.variants ?? null, row };
+  let current = { props: { ...props, ...propsOfHash(win.location.hash) }, variants: row?.variants ?? null, row };
   const fail = (reason) => post({ status: ready ? Status.Error : Status.Failed, reason });
   const draw = render({ container, fail });
 

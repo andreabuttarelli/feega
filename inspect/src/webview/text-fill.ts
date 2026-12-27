@@ -23,10 +23,13 @@ const hasColour = (s: Styles) => paintIn(s['background-color'] ?? REMOVED) !== n
 
 export const textFillsOf = (s: Styles): Fill[] => (isClipped(s) ? parseFills(s['background-image'] ?? NONE, s['background-color'] ?? REMOVED, placementOf(s)) : parseFills(NONE, s.color ?? REMOVED));
 
-export function textFillCss(fills: Fill[]): Styles {
+export function textFillCss(fills: Fill[], was: Styles): Styles {
   const base = fillCss(fills);
   const solid = fills.find((f) => f.visible && f.kind === FillKind.Solid);
   const placement = placementCss(fills);
+  if (base['background-image'] === NONE && !isClipped(was)) {
+    return { color: solid ? layerCss(solid) : REMOVED };
+  }
   if (base['background-image'] === NONE) {
     return { color: solid ? layerCss(solid) : REMOVED, 'background-clip': REMOVED, 'background-image': REMOVED, 'background-color': REMOVED, ...placement };
   }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import type { AgentEnv } from './agents';
 
 const FAKE = fileURLToPath(new URL('./ai/fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
+const NOT_SIGNED_IN = 'not signed in';
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter.js'] };
 
 const eventually = async (check: () => boolean) => {
@@ -31,7 +32,7 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = [], policy?: Policy) {
+function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = [], policy?: Policy, adapterDir?: string) {
   const imagesDir = join(mkdtempSync(join(tmpdir(), 'feega-chat-images-')), 'images');
   const dir = mkdtempSync(join(tmpdir(), 'feega-session-ai-'));
   mkdirSync(join(dir, 'src'));
@@ -45,9 +46,17 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags:
   const launched: Launch[] = [];
   const present = new Set<AcpId>();
   const adapters = { ready: (id: AcpId) => present.has(id), install: async (id: AcpId) => void (installs.push(id), present.add(id)), launch: () => ADAPTER_LAUNCH };
-  const open: OpenAgent = (launch, deps) => (launched.push(launch), openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps));
+  const open: OpenAgent = async (launch, deps) => {
+    launched.push(launch);
+    if (flags.includes(NOT_SIGNED_IN)) {
+      throw new Error(NOT_SIGNED_IN);
+    }
+
+    return openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
+  };
   const platform = {
     version: '1',
+    adapterDir,
     launcher: '/ext/dist/launcher',
     send: (message: ViewMessage) => void sent.push(message),
     receive: (h: (message: HostMessage) => unknown) => void (handle = h),
@@ -132,6 +141,33 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('keeps a first request with its attachments when the agent cannot start, and sends it once when it can', async () => {
+    const flags = [NOT_SIGNED_IN, 'images'];
+    const { send, dir, imagesDir, events, exists, sent, session } = setup(['/bin/opencode'], true, flags);
+    const data = Buffer.from('picture').toString('base64');
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: '', images: [{ mimeType: 'image/png', data }], files: [{ name: 'brief.txt', data: Buffer.from('blue').toString('base64') }] });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Failed));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(exists('.feega/first-request.json')).toBe(true);
+
+    flags.shift();
+    await send({ kind: ToHost.AiRetry });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    await send({ kind: ToHost.AiRetry });
+    await send({ kind: ToHost.ChatReady });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const asked = sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1)!.items.filter((item) => item.kind === 'user');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ text: expect.stringContaining('brief.txt') });
+    expect(readdirSync(imagesDir)).toHaveLength(1);
+    expect(exists('.feega/first-request.json')).toBe(false);
+    await session.stop();
+  });
+
   it('does not greet a person whose project started from a request, even after a reload', async () => {
     const { send, dir, events, sent, session } = setup();
     writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
@@ -180,6 +216,21 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('creates the chat without starting the agent until someone writes', async () => {
+    const { send, events, states, session } = setup();
+
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, request: 'claim-1' });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(states()).not.toContain(AiState.Starting);
+
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+
+    expect(states()).toContain(AiState.Starting);
+    await session.stop();
+  });
+
   it('opens the agent, streams a reply and returns to ready', async () => {
     const { send, events, states, session } = setup();
 
@@ -188,7 +239,7 @@ describe('the AI panel in the session', () => {
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
 
     expect(events().filter((e) => e.kind === AgentEventKind.Text).map((e) => (e.kind === AgentEventKind.Text ? e.text : '')).join('')).toBe('Hello');
-    expect(states()).toEqual([AiState.Starting, AiState.Ready, AiState.Busy, AiState.Ready]);
+    expect(states()).toEqual([AiState.Ready, AiState.Starting, AiState.Busy, AiState.Ready]);
     await session.stop();
   });
 
@@ -268,6 +319,8 @@ describe('the AI panel in the session', () => {
     const { send, events } = setup([]);
 
     await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Failed));
 
     const failed = events().find((e) => e.kind === AgentEventKind.Failed);
     expect(failed && failed.kind === AgentEventKind.Failed && failed.reason).toContain('npm i -g opencode-ai');
@@ -277,10 +330,30 @@ describe('the AI panel in the session', () => {
     const { send, installs, launched, states } = setup(['/home/none/.claude']);
 
     await send({ kind: ToHost.AiStart, agent: AcpId.Claude });
+    await send({ kind: ToHost.AiSend, text: 'hello', context: null, images: [] });
+    await eventually(() => launched.length > 0);
 
     expect(installs).toEqual([AcpId.Claude]);
     expect(launched).toEqual([ADAPTER_LAUNCH]);
-    expect(states()).toContain(AiState.Ready);
+  });
+
+  it('downloads the adapters of the agents found here when the app starts', async () => {
+    const { installs } = setup(['/home/none/.claude'], true, [], undefined, '/adapters');
+
+    await eventually(() => installs.length > 0);
+
+    expect(installs).toEqual([AcpId.Claude]);
+  });
+
+  it('downloads the adapter of an agent installed while the app is open', async () => {
+    const found: string[] = [];
+    const { send, installs } = setup(found, true, [], undefined, '/adapters');
+
+    found.push('/home/none/.claude');
+    await send({ kind: ToHost.AiList });
+    await eventually(() => installs.length > 0);
+
+    expect(installs).toEqual([AcpId.Claude]);
   });
 
   it('downloads the adapters when onboarding reaches the agents step', async () => {

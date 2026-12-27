@@ -3,18 +3,20 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { CHECK } from '../messages';
+  import type { CardRects } from './card-rects.svelte';
   import type { CanvasFrame } from './canvas-layout';
   import { MarkOrder, ON_ELEMENT, inPage, type DrawingPage } from './in-page';
   import { issueKey, toneOf, type Pin } from './check-markers';
   import { siteChecks, type SiteChecks } from './site-checks.svelte';
-  import { RULES, bridgeRules, type Issue } from './site-issues';
+  import { RULES, bridgeRules, type Box, type Issue } from './site-issues';
   import { fixPrompt } from './site-fix';
 
-  type Props = { frames: CanvasFrame[]; fileOf: (route: string) => string | null; onask: (prompt: string) => void; checks?: SiteChecks; offsets?: Record<string, number>; page?: DrawingPage | null; gliding?: boolean };
+  type Props = { frames: CanvasFrame[]; fileOf: (route: string) => string | null; onask: (prompt: string) => void; checks?: SiteChecks; offsets?: Record<string, number>; rects?: CardRects | null; page?: DrawingPage | null; gliding?: boolean };
 
-  let { frames, fileOf, onask, checks = siteChecks, offsets = {}, page = null, gliding = false }: Props = $props();
+  let { frames, fileOf, onask, checks = siteChecks, offsets = {}, rects = null, page = null, gliding = false }: Props = $props();
 
   const RECHECK_MS = 600;
+  const MARKS = 'check';
   const FRAMES = '[data-testid=pages-canvas] [data-key]';
 
   let hot = $state<string | null>(null);
@@ -33,16 +35,22 @@
   const fresh = (frame: CanvasFrame, width: number) => Math.round(frame.width) === Math.round(width);
 
   const recheck = new Map<string, ReturnType<typeof setTimeout>>();
+  const askedAt = new Map<string, number>();
 
   $effect(() => {
     for (const { frame, width } of shown) {
-      if (fresh(frame, width) || untrack(() => recheck.has(frame.key))) {
+      if (fresh(frame, width)) {
+        askedAt.delete(frame.key);
+        continue;
+      }
+      if (recheck.has(frame.key) || askedAt.get(frame.key) === frame.width) {
         continue;
       }
       recheck.set(
         frame.key,
         setTimeout(() => {
           recheck.delete(frame.key);
+          askedAt.set(frame.key, frame.width);
           const holder = [...document.querySelectorAll<HTMLElement>(FRAMES)].find((one) => one.dataset.key === frame.key);
           holder?.querySelector('iframe')?.contentWindow?.postMessage({ type: CHECK, rules: bridgeRules(), fresh: true }, '*');
         }, RECHECK_MS)
@@ -59,13 +67,30 @@
     }
   });
 
-  const topOf = (frame: CanvasFrame, pin: Pin) => pin.box.y - (offsets[frame.key] ?? 0);
+  $effect(() => {
+    const marks = shown.flatMap(({ frame, marks }) => marks.pins.map(({ issue }) => ({ card: frame.key, slot: issue.src!, target: { source: issue.src!, index: 0 } })));
+    untrack(() => rects?.follow(MARKS, marks));
+  });
 
-  const inView = (frame: CanvasFrame, pin: Pin) => topOf(frame, pin) < frame.height && topOf(frame, pin) + pin.box.h > 0;
+  $effect(() => () => rects?.follow(MARKS, []));
 
-  const drawn = (frame: CanvasFrame, pins: Pin[]) => (page ? pins : pins.filter((pin) => inView(frame, pin)));
+  const rectOf = (frame: CanvasFrame, pin: Pin) => rects?.of(MARKS, frame.key, pin.issue.src!);
 
-  const heightOf = (frame: CanvasFrame, pin: Pin) => Math.min(pin.box.h, frame.height - topOf(frame, pin));
+  const gone = (frame: CanvasFrame, pin: Pin) => {
+    const rect = rectOf(frame, pin);
+
+    return rect === null || (rect !== undefined && rect.width === 0 && rect.height === 0);
+  };
+
+  function boxOf(frame: CanvasFrame, pin: Pin): Box {
+    const rect = rectOf(frame, pin);
+
+    return rect ? { x: rect.x, y: rect.y, w: rect.width, h: rect.height } : { ...pin.box, y: pin.box.y - (offsets[frame.key] ?? 0) };
+  }
+
+  const inView = (frame: CanvasFrame, { y, h }: Box) => y < frame.height && y + h > 0;
+
+  const drawn = (frame: CanvasFrame, pins: Pin[]) => pins.filter((pin) => !gone(frame, pin) && (page !== null || inView(frame, boxOf(frame, pin))));
 
   const idOf = (frame: CanvasFrame, pin: Pin) => `${frame.key}#${pin.n}`;
 
@@ -89,7 +114,8 @@
       <div class="frame" style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-key={frame.key}>
         {#each drawn(frame, marks.pins) as pin (pin.n)}
           {@const id = idOf(frame, pin)}
-          <span class="spot" class:away={!inView(frame, pin)} data-tone={toneOf(pin.issue.severity)} data-testid="check-outline" style={`left:${pin.box.x}px;top:${topOf(frame, pin)}px;width:${Math.min(pin.box.w, frame.width - pin.box.x)}px;height:${heightOf(frame, pin)}px`}>
+          {@const box = boxOf(frame, pin)}
+          <span class="spot" class:away={!inView(frame, box)} data-tone={toneOf(pin.issue.severity)} data-testid="check-outline" style={`left:${box.x}px;top:${box.y}px;width:${Math.min(box.w, frame.width - box.x)}px;height:${Math.min(box.h, frame.height - box.y)}px`}>
             <span class="box" data-tone={toneOf(pin.issue.severity)} use:inPage={{ page, id: `check:${pin.n}`, at: { source: pin.issue.src!, index: 0 }, place: ON_ELEMENT, order: MarkOrder.Problem }}>{#if page}<i class="dot picture">{pin.n}</i>{/if}</span>
             <span class="tip" role="presentation" onmouseenter={() => (hot = id)} onmouseleave={() => (hot = null)}>
               <button type="button" class="dot" class:ghost={page !== null} data-testid="check-dot" aria-label={`Problem ${pin.n}: ${pin.issue.message}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => toggle(id)}>{pin.n}</button>

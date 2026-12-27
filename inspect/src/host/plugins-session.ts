@@ -1,15 +1,16 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Catalog } from '@feega/plugin-api/external';
 import { NoticeLevel, PluginState, type DryRunReport } from '@feega/plugin-api/protocol';
 import { catalogOf } from '@feega/plugin-store/catalog';
 import { httpFetcher, type Fetcher } from '@feega/plugin-store/fetcher';
 import { installPlugin, removePlugin } from '@feega/plugin-store/install';
-import { checkProjectPlugin, projectPluginId, projectPluginsDir, readFolder, type Checked } from '@feega/plugin-store/project';
+import { checkProjectPlugin, projectPluginId, projectPluginsDir, PROJECT_PLUGINS_DIR, readFolder, type Checked } from '@feega/plugin-store/project';
 import { approve as approveIn, readRegistry, setEnabled, writeRegistry } from '@feega/plugin-store/registry';
 import { questionOf } from '@feega/plugin-store/review';
 import { watchPlugins, type Watch } from '@feega/plugin-store/watch';
 import { ToView, type ViewMessage } from '../messages';
+import { watchUnder } from './variants-watch';
 
 const INSTALL_LABEL = 'Install';
 const TERMINAL_INSTALL = 'Install it from the terminal: npx feega plugin add';
@@ -68,6 +69,7 @@ export function dryRunLink(post: (message: ViewMessage) => unknown, setTimer: ty
 
 export function pluginsSession({ host, post, notify, fetch = httpFetcher(), watch, onInstalled, dry }: PluginsDeps) {
   let stopWatching: (() => void) | null = null;
+  let firstPlugin: { dispose: () => void } | null = null;
   let catalog: Catalog | null = null;
   const notices = new Map<string, Notice[]>();
   const standing = new Map<string, Standing>();
@@ -75,8 +77,12 @@ export function pluginsSession({ host, post, notify, fetch = httpFetcher(), watc
   const watched = () => [...host.dev(), ...(host.project ? [projectPluginsDir(host.project)] : [])];
 
   async function show() {
-    host.project && mkdirSync(projectPluginsDir(host.project), { recursive: true });
-    stopWatching ??= watchPlugins({ root: host.root, dev: watched(), onChange: () => void show(), watch });
+    const untouched = host.project && !existsSync(join(host.project, dirname(PROJECT_PLUGINS_DIR)));
+    if (untouched) {
+      firstPlugin ??= watchUnder(PROJECT_PLUGINS_DIR)(host.project!, () => (firstPlugin?.dispose(), (firstPlugin = null), void show()));
+    }
+    host.project && !untouched && mkdirSync(projectPluginsDir(host.project), { recursive: true });
+    untouched || (stopWatching ??= watchPlugins({ root: host.root, dev: watched(), onChange: () => void show(), watch }));
     catalog = await catalogOf({ root: host.root, dev: host.dev(), project: host.project });
     await post({ kind: ToView.Plugins, catalog, canInstall: host.approve !== undefined });
   }
@@ -166,7 +172,7 @@ export function pluginsSession({ host, post, notify, fetch = httpFetcher(), watc
     return show();
   }
 
-  return { show, enable, remove, install, restart, approveProject, noticed, status, check, stop: () => stopWatching?.() };
+  return { show, enable, remove, install, restart, approveProject, noticed, status, check, stop: () => (firstPlugin?.dispose(), stopWatching?.()) };
 }
 
 export type PluginsSession = ReturnType<typeof pluginsSession>;

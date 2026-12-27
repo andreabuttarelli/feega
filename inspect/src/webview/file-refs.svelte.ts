@@ -1,4 +1,5 @@
 import { markdown, type FileLookup } from './ai-markdown';
+import { forgetMissingRefs } from './git-refs.svelte';
 
 const known = $state<{ resolved: Record<string, string | null> }>({ resolved: {} });
 const asked = new Set<string>();
@@ -10,6 +11,7 @@ export function fileRefsHeard(resolved: Record<string, string | null>) {
 }
 
 export function forgetMissing() {
+  forgetMissingRefs();
   const kept = Object.entries(known.resolved).filter(([, found]) => found !== null);
   Object.keys(known.resolved).forEach((path) => known.resolved[path] === null && asked.delete(path));
   known.resolved = Object.fromEntries(kept);

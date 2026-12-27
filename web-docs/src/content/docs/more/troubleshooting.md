@@ -23,20 +23,18 @@ Feega refuses an edit when the element is not where the page says: the file move
 
 ## No app found, an API, or an invalid package.json
 
-Feega edits web UIs. It looks in the current folder and up to three levels below it, skipping `node_modules`, `.git` and build folders. What it prints depends on what it found:
+Feega looks in the current folder and up to three levels below it, skipping `node_modules`, `.git` and build folders. What it prints depends on what it found:
 
 | Feega prints | What it means | What to do |
 |---|---|---|
 | `package.json is not valid JSON (line 3: …). Fix it, then run npx feega again.` | The `package.json` cannot be read. Feega exits and does not start the editor. | Fix the line it names. |
 | `This looks like an API (express). Feega edits web UIs. Run it in your frontend folder.` | The project depends on Express, Fastify, Koa, Hono or Nest and on no frontend framework, or its server answers JSON instead of a page. Feega stops the server it started. | Run `npx feega` in the folder of the frontend, or `npx feega ./web`. |
-| `Found a Python project. …` | The folder has `requirements.txt`, `pyproject.toml` or `manage.py`. | Run it in your frontend folder. |
-| `Looked here and 3 levels down, found no web app. Run: npx feega <app-folder>` | A repository, a docs folder or an empty folder. | Pass the app folder. |
 
 Every message links to [Supported frameworks](/frameworks/supported-frameworks/).
 
 - One project found: Feega uses it and prints `Using ./apps/web`.
 - Several found: `npx feega` in a terminal shows a numbered list, and asks again after a number that is not in it. Without a terminal it prints the command for each, such as `npx feega ./apps/web`, and asks nothing. The editor shows a picker.
-- None found, in a terminal: Feega shows the message above, then **Open another folder** or **Make a new app here**. A folder that does not exist, or has no app, is explained and asked for again.
+- None found: the folder opens with [boards](/editing/boards/) and the chat, without pages and flows. They appear when an app in the folder answers.
 - A folder you pass that does not exist: `npx feega ./nope` prints `…/nope does not exist` and exits.
 
 When the dev server cannot start, the editor says why in place of the wait: the reason, what to try next and **Show logs**. Stopping Feega stops every server it started.

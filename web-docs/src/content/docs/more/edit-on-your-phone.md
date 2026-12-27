@@ -36,3 +36,5 @@ The **more** sheet holds the page name and address, back, forward and reload, a 
 ## Back
 
 The back gesture on iPhone and the back button on Android close the open sheet first. Only with no sheet open do they leave the page.
+
+In the desktop sidebar, the mobile app popover includes an **iOS / Android** switch: **iOS** shows the TestFlight QR code and link actions, and **Android** shows a **coming soon** placeholder until the Android store link is published.

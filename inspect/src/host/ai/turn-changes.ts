@@ -11,6 +11,7 @@ const MAX_TOTAL_BYTES = 64_000_000;
 const MAX_GIT_OUTPUT = 64_000_000;
 const BINARY_MARK = '\0';
 const FEEGA_DIR = '.feega';
+const BASELINE_BATCH = 32;
 
 export type TurnChange = { path: string; before: string; after: string };
 
@@ -65,12 +66,17 @@ export function turnWatch(root: string): TurnWatch {
     baseline = new Map();
     wrote.clear();
     let total = 0;
-    for (const path of await listed(root)) {
-      const seen = await read(root, path, MAX_TOTAL_BYTES - total);
-      if (seen) {
-        baseline.set(path, seen);
+    const paths = await listed(root);
+    for (let at = 0; at < paths.length; at += BASELINE_BATCH) {
+      const batch = paths.slice(at, at + BASELINE_BATCH);
+      const found = await Promise.all(batch.map((path) => read(root, path, MAX_TOTAL_BYTES - total)));
+      found.forEach((seen, i) => {
+        if (!seen || total + seen.size > MAX_TOTAL_BYTES) {
+          return;
+        }
+        baseline.set(batch[i]!, seen);
         total += seen.size;
-      }
+      });
     }
   };
 

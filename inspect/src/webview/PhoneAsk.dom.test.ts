@@ -49,4 +49,13 @@ describe('PhoneAsk', () => {
 
     expect(document.querySelector('[data-testid="phone-ask-send"]')).not.toBeNull();
   });
+
+  it('takes focus without scrolling the sheet still sliding in', () => {
+    const focus = vi.spyOn(HTMLInputElement.prototype, 'focus');
+    mounted = mount(PhoneAsk, { target: document.body, props: { about: 'note', onask: vi.fn(), focusTick: 1 } });
+    flushSync();
+
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
 });

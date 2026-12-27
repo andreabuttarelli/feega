@@ -4,7 +4,7 @@ import type { ReadFile } from './files';
 import { hiddenOut, lineSpan, parentOf, repeated, spanOf, type Span } from './move-node';
 import { UNTRACKED_ELEMENT } from './refusal';
 
-export type Structured = { ok: true; changes: { path: string; before: string; after: string }[]; note?: string; selected?: LiveAt } | { ok: false; reason: string; at?: LiveAt };
+export type Structured = { ok: true; changes: { path: string; before: string; after: string }[]; note?: string; selected?: LiveAt; instance?: number } | { ok: false; reason: string; at?: LiveAt };
 
 const INDENT_UNIT = '  ';
 const CLASS_ATTR = /\s(?:class|className)="([^"{}]+)"/;

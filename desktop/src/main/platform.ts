@@ -15,7 +15,7 @@ export type PlatformRow = {
 };
 
 export const TAB_BAR_HEIGHT = 36;
-export const SOLID_BACKGROUND = '#0e0e0e';
+export const SOLID_BACKGROUND = '#080808';
 
 const TRAFFIC_LIGHTS = { x: 12, y: 11 };
 const TRANSPARENT = '#00000000';
@@ -53,3 +53,15 @@ const LINUX: PlatformRow = {
 const ROWS: Partial<Record<string, PlatformRow>> = { darwin: DARWIN, win32: WIN32, linux: LINUX };
 
 export const platformRow = (platform: string): PlatformRow => ROWS[platform] ?? LINUX;
+
+export const CHAT_ROW_HEIGHT = 52;
+export const CHAT_LIGHTS = { x: 9, y: 9 };
+
+export const chatChrome = (platform: string): Record<string, unknown> =>
+  platform === 'darwin' ? { trafficLightPosition: CHAT_LIGHTS } : { titleBarOverlay: { ...OVERLAY, height: CHAT_ROW_HEIGHT } };
+
+export const CHAT_STRIP = 28;
+
+export const CHAT_RAIL_WIDTH = 52;
+
+export const chatTop = (platform: string, fullScreen: boolean): number => (platform === 'darwin' && !fullScreen ? CHAT_STRIP : 0);

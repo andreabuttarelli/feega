@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fileEdits } from './file-edits';
+import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 
 const FILES: Record<string, string> = {
   'package.json': JSON.stringify({ devDependencies: { vite: '^5.0.0' } }),
@@ -105,6 +106,15 @@ describe('replacing a font everywhere', () => {
     const out = await fileEdits(project()).replaceFont('Nonexistent', 'Inter', false);
 
     expect(out).toEqual({ ok: false, reason: 'Nonexistent is not named in any source file' });
+  });
+});
+
+describe('picking a font for one element', () => {
+  it('loads the font by its name, not by the class that names it', async () => {
+    const root = project();
+    await fileEdits(root).font({ at: 'src/Card.svelte:1:1', prop: LiveProp.Class, family: ClassFamily.FontFamily, value: "font-['Inter_Tight']", css: { 'font-family': "'Inter Tight', sans-serif" } }, true);
+
+    expect(read(root, 'src/app.css')).toContain('family=Inter+Tight:');
   });
 });
 

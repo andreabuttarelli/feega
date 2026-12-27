@@ -9,6 +9,8 @@ Everything works without an account. Sign in to unlock sync across devices, live
 
 Sign in from the Feega logo menu in the editor: **Sign in to Feega** opens your browser. You can cancel while it waits. **Sign out** clears the session.
 
+In the chat layout of the desktop app, the account button at the bottom of the rail does the same, with a project open or not: **sign in**, then **open the page again** or **cancel** while it waits, and **sign out**.
+
 From a terminal, run `npx feega sign-in`. Your browser opens, you approve, and the browser hands the sign-in back to your computer by opening a one-time link on `127.0.0.1`: no browser setting is needed. The page that opens then says you can close the tab.
 
 If the browser does not reach your computer within 90 seconds, or you run `npx feega sign-in --device`, the terminal prints a short code and a link instead. Open the link on any device, sign in, and approve the code; the terminal signs in once you do.

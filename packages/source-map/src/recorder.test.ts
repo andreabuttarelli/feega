@@ -64,8 +64,20 @@ describe('recorderOf', () => {
 
     expect(sent).toEqual([
       { type: STEP, step: { kind: 'click', text: 'Sign up', src: 'src/a.svelte:4:3', rect: { x: 10, y: 20, w: 80, h: 30 }, scroll: 0, url: '/' } },
-      { type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }
+      { type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 }, scroll: 0 }
     ]);
+  });
+
+  it('reports the view again once the page stops scrolling, so the next click has its picture', () => {
+    vi.useFakeTimers();
+    const { win, sent, recorder } = page('');
+    recorder.start();
+    Object.defineProperty(win, 'scrollY', { value: 640, configurable: true });
+
+    win.dispatchEvent(new win.Event('scroll'));
+    vi.advanceTimersByTime(QUIET_MS + 10);
+
+    expect(sent).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 }, scroll: 640 }]);
   });
 
   it('reports the control pressed when a modal menu retargets the click to the page', () => {
@@ -103,7 +115,7 @@ describe('recorderOf', () => {
     win.history.pushState({}, '', '/next');
     await vi.advanceTimersByTimeAsync(NAVIGATION_POLL_MS + QUIET_MS + 10);
 
-    expect(sent.filter((m) => m.type === STEP_QUIET)).toEqual([{ type: STEP_QUIET, url: '/next', viewport: { w: 1024, h: 768 } }]);
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toEqual([{ type: STEP_QUIET, url: '/next', viewport: { w: 1024, h: 768 }, scroll: 0 }]);
   });
 
   it('settles on the same page when the link never navigates', async () => {
@@ -115,7 +127,7 @@ describe('recorderOf', () => {
 
     await vi.advanceTimersByTimeAsync(NAVIGATION_CAP_MS + QUIET_MS + NAVIGATION_POLL_MS * 2);
 
-    expect(sent.filter((m) => m.type === STEP_QUIET)).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }]);
+    expect(sent.filter((m) => m.type === STEP_QUIET)).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 }, scroll: 0 }]);
   });
 
   it('waits for the page after a submit', async () => {
@@ -234,7 +246,7 @@ describe('recorderOf', () => {
     recorder.start({ quiet: true });
     vi.advanceTimersByTime(QUIET_MS + 10);
 
-    expect(sent).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 } }]);
+    expect(sent).toEqual([{ type: STEP_QUIET, url: '/', viewport: { w: 1024, h: 768 }, scroll: 0 }]);
   });
 });
 

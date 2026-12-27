@@ -1,0 +1,66 @@
+import { ProjectKind, ProjectStatus, type CloudProject, type DeskState, type DeskSummary, type MenuProject } from '../../../inspect/src/webview/project-menu';
+import type { HomeView } from '../../../inspect/src/webview/home/home-bridge';
+import { inChatLayout } from '../../../inspect/src/webview/chat-layout';
+import { projectIcon } from './project-icon';
+import { TabStatus, UpdateState, type ShellState } from './types';
+
+const RECENT_SHOWN = 8;
+const IDLE: DeskSummary = { working: false, waiting: 0 };
+
+const STATUS: Record<TabStatus, ProjectStatus> = {
+  [TabStatus.Asleep]: ProjectStatus.Ready,
+  [TabStatus.Starting]: ProjectStatus.Starting,
+  [TabStatus.Ready]: ProjectStatus.Ready,
+  [TabStatus.Failed]: ProjectStatus.Failed
+};
+
+export type Desked = Pick<ShellState, 'tabs' | 'active' | 'recents' | 'home' | 'email' | 'fullScreen' | 'update'>;
+
+export const chatLayoutOn = (state: Pick<ShellState, 'editor'>): boolean => inChatLayout(state.editor);
+
+const openProjects = (state: Desked, summaries: Map<string, DeskSummary>): MenuProject[] =>
+  state.tabs.map((tab) => ({
+    key: tab.id,
+    kind: ProjectKind.Open,
+    name: tab.name,
+    status: STATUS[tab.status],
+    working: (summaries.get(tab.id) ?? IDLE).working,
+    waiting: (summaries.get(tab.id) ?? IDLE).waiting,
+    current: tab.id === state.active,
+    at: 0,
+    icon: projectIcon(tab.dir)
+  }));
+
+const recentProjects = (state: Desked): MenuProject[] => {
+  const open = new Set(state.tabs.map((tab) => tab.dir));
+
+  return state.recents
+    .filter((recent) => !open.has(recent.dir))
+    .slice(0, RECENT_SHOWN)
+    .map((recent) => ({ key: recent.dir, kind: ProjectKind.Recent, name: recent.name, status: ProjectStatus.Ready, working: false, waiting: 0, current: false, at: recent.at, icon: null }));
+};
+
+const cloudProjects = (state: Desked): CloudProject[] => state.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name }));
+
+export const deskState = (state: Desked, summaries: Map<string, DeskSummary>, platform: string): DeskState => ({
+  projects: [...openProjects(state, summaries), ...recentProjects(state)],
+  cloud: cloudProjects(state),
+  signedIn: state.email !== null,
+  fullScreen: state.fullScreen,
+  platform,
+  updateReady: state.update.state === UpdateState.Ready
+});
+
+export type Homed = Pick<ShellState, 'tabs' | 'recents' | 'home' | 'email' | 'signingIn' | 'documents' | 'agent' | 'agents' | 'moreAgents'>;
+
+export const homeView = (now: Homed): HomeView => ({
+  recents: now.recents.map(({ dir, name, at, exists }) => ({ dir, name, at, exists })),
+  open: now.tabs.map(({ id, name }) => ({ key: id, name })),
+  cloud: now.home.filter((row) => row.dir === null && row.projectId !== null).map((row) => ({ id: row.projectId!, name: row.name, cloneUrl: row.cloneUrl })),
+  email: now.email,
+  signingIn: now.signingIn,
+  documents: now.documents,
+  agent: now.agent,
+  agents: now.agents,
+  moreAgents: now.moreAgents
+});

@@ -1,0 +1,667 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { settingsStore } from '../../../desktop/src/main/store';
+import type { CliEvents } from '../../../desktop/src/main/cli-process';
+import { Asker, askingLine, deniedLine, FolderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
+import { DeskAct } from '../../../inspect/src/webview/project-menu';
+import { HARD_LIMIT_BYTES, SOFT_LIMIT_BYTES } from './engine-memory';
+import { LAUNCH, Order, deskService, hostEnv, loadLoginPath, type HomePorts, type OrderOf, type Ports } from './desk';
+
+type Host = { dir: string; port: number; events: CliEvents; stopped: boolean; given: string[] };
+
+let data: string;
+let shop: string;
+let blog: string;
+let hosts: Host[];
+let orders: OrderOf[];
+let logged: unknown[][];
+
+const settled = () => new Promise((done) => setTimeout(done, 5));
+const saved = () => JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8'));
+const last = (kind: Order) => orders.filter((order) => order.do === kind).at(-1);
+const up = async (at: number, port: number) => {
+  hosts[at].events.onUrl(`http://127.0.0.1:${port}/`);
+  await settled();
+};
+
+const home: HomePorts = {
+  signedIn: () => false,
+  cloud: () => [],
+  arrive: async (dir) => ({ dir, name: 'shop', work: null, first: null, stage: null }),
+  changed: () => undefined,
+  openCloud: () => undefined,
+  cancelSignIn: () => undefined,
+  signOut: () => undefined,
+  flush: async () => undefined
+};
+
+const service = (ports: Partial<Ports> = {}) =>
+  deskService({
+    store: settingsStore(data),
+    platform: 'darwin',
+    send: (order) => void orders.push(order),
+    log: (...entry) => void logged.push(entry),
+    start: async (dir, port, events) => {
+      const host: Host = { dir: dir ?? '', port, events, stopped: false, given: [] };
+      hosts.push(host);
+
+      return {
+        pid: hosts.length,
+        give: (root: string) => void host.given.push(root),
+        stop: async () => {
+          host.stopped = true;
+          events.onExit('', { code: 0, signal: null });
+        }
+      };
+    },
+    ...ports
+  });
+
+const opened = async (desk: ReturnType<typeof service>, dir: string) => {
+  desk.hear({ say: 'open', dir });
+  await settled();
+  await up(hosts.length - 1, 4100 + hosts.length);
+  desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
+};
+
+beforeEach(() => {
+  data = mkdtempSync(join(tmpdir(), 'feega-desk-'));
+  shop = join(data, 'shop');
+  blog = join(data, 'blog');
+  mkdirSync(shop);
+  mkdirSync(blog);
+  hosts = [];
+  orders = [];
+  logged = [];
+});
+
+afterEach(() => rmSync(data, { recursive: true, force: true }));
+
+describe('the desk', () => {
+  it('opens every dropped folder, the last one in front, and keeps the open one', async () => {
+    const docs = join(data, 'docs');
+    mkdirSync(docs);
+    for (const dir of [shop, blog, docs]) {
+      writeFileSync(join(dir, 'package.json'), '{"scripts":{"dev":"vite"},"devDependencies":{"vite":"1"}}');
+    }
+    const desk = service({ home });
+    await opened(desk, shop);
+
+    desk.hear({ say: 'drop', dirs: [blog, docs] });
+    await settled();
+
+    expect(desk.projects().map((project) => project.dir)).toEqual([shop, blog, docs]);
+    expect(hosts.some((host) => host.stopped)).toBe(false);
+    await up(hosts.length - 1, 4200);
+    desk.hear({ say: 'loaded', label: desk.projects()[2].label });
+    expect(desk.current()).toBe(desk.projects()[2].label);
+  });
+
+  it('says why a folder dropped on the home screen did not open', async () => {
+    const desk = service({ home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4100);
+    desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
+
+    desk.hear({ say: 'drop', dirs: [`${shop}-moved`] });
+
+    await expect.poll(() => last(Order.Say)).toMatchObject({ why: expect.stringContaining('not there') });
+  });
+
+  it('shows the empty state on a first launch and starts no editor', () => {
+    service().hear({ say: 'start', dir: null });
+
+    expect(last(Order.Launch)).toBeDefined();
+    expect(hosts).toEqual([]);
+  });
+
+  it('keeps the open projects through quitting and reopens the last one', async () => {
+    const first = service();
+    await opened(first, shop);
+    await opened(first, blog);
+    await first.close();
+
+    expect(hosts.every((host) => host.stopped)).toBe(true);
+    expect(saved()).toMatchObject({ openDirs: [shop, blog], activeDir: blog });
+
+    hosts = [];
+    service().hear({ say: 'start', dir: null });
+    await settled();
+
+    expect(hosts.map((host) => host.dir)).toEqual([blog]);
+    expect(saved().openDirs).toEqual([shop, blog]);
+  });
+
+  it('shows the empty state when the last project folder is gone', async () => {
+    const first = service();
+    await opened(first, shop);
+    await first.close();
+    rmSync(shop, { recursive: true });
+    hosts = [];
+    orders = [];
+    service().hear({ say: 'start', dir: null });
+
+    expect(last(Order.Launch)).toBeDefined();
+    expect(hosts).toEqual([]);
+  });
+
+  it('keeps the project in recents and says why when its editor cannot start', async () => {
+    const desk = service();
+    desk.hear({ say: 'open', dir: shop });
+    await settled();
+    hosts[0].events.onExit('port is taken', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ why: 'port is taken' });
+    expect(saved().recents.map((recent: { dir: string }) => recent.dir)).toEqual([shop]);
+  });
+
+  it('opens no folder a page names unless it was opened before', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Switch, key: blog });
+    await settled();
+
+    expect(hosts.map((host) => host.dir)).toEqual([shop]);
+  });
+
+  it('starts a crashed editor again on the same port', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    hosts[0].events.onExit('boom', { code: 1, signal: null });
+    await settled();
+
+    expect(hosts[1]).toMatchObject({ dir: shop, port: 4101 });
+  });
+
+  it('goes to the empty state, not out, when the last project is closed', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.CloseProject, key: 'project-1' });
+    await settled();
+
+    expect(last(Order.Show)).toMatchObject({ label: LAUNCH });
+    expect(hosts[0].stopped).toBe(true);
+    expect(saved().openDirs).toEqual([]);
+  });
+
+  it('reloads a crashed editor page, then stops and offers to try again', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    orders = [];
+    desk.hear({ say: 'crashed', label: 'project-1' });
+    expect(last(Order.Navigate)).toMatchObject({ label: 'project-1', url: 'http://127.0.0.1:4101/' });
+
+    [2, 3, 4].forEach(() => desk.hear({ say: 'crashed', label: 'project-1' }));
+    await settled();
+
+    expect(hosts[0].stopped).toBe(true);
+    expect(last(Order.Launch)).toMatchObject({ why: expect.stringContaining('keeps closing'), retry: 'project-1' });
+  });
+
+  it('offers to try again with the log when the editor keeps stopping', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    for (const at of [0, 1, 2, 3]) {
+      hosts[at].events.onExit(`boom ${at}`, { code: 1, signal: null });
+      await settled();
+      at < 3 && (await up(at + 1, 4101));
+    }
+
+    expect(last(Order.Launch)).toMatchObject({ why: expect.stringContaining('boom 3'), retry: 'project-1' });
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.Switch, key: 'project-1' });
+    await settled();
+    expect(hosts).toHaveLength(5);
+  });
+
+  it('offers another open project when the one in front fails, even one still asleep', async () => {
+    const store = settingsStore(data);
+    store.remember([shop, blog], shop);
+    const desk = service({ store });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    hosts[0].events.onExit('boom', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ retry: 'project-1', back: 'project-2' });
+  });
+
+  it('opens a link that arrives while the first editor is still starting', async () => {
+    const desk = service();
+    desk.hear({ say: 'start', dir: shop });
+    desk.hear({ say: 'link', url: `feega://proposal?${new URLSearchParams({ dir: blog, id: 'p1' })}` });
+    await settled();
+
+    expect(hosts.map((host) => host.dir)).toEqual([shop, blog]);
+  });
+
+  describe('an engine that uses too much memory', () => {
+    const LIGHT = SOFT_LIMIT_BYTES - 1;
+    let used: number | null;
+    let fat: number | null;
+    let steps: string[];
+
+    const heavy = async (turn: { working: boolean }) => {
+      steps = [];
+      fat = null;
+      used = LIGHT;
+      const desk = service({ usedBy: (pid) => (fat === null || fat === pid ? used : LIGHT), home: { ...home, flush: async () => void steps.push(hosts[0].stopped ? 'late' : 'saved') } });
+      await opened(desk, shop);
+      desk.hear({ say: 'summary', label: 'project-1', waiting: 0, ...turn });
+
+      return desk;
+    };
+    const weighed = async (desk: ReturnType<typeof service>, bytes: number | null) => {
+      used = bytes;
+      desk.weigh();
+      await settled();
+    };
+
+    it('is left alone below the limit, and where its memory cannot be read', async () => {
+      const desk = await heavy({ working: false });
+      await weighed(desk, LIGHT);
+      await weighed(desk, null);
+
+      expect(hosts).toHaveLength(1);
+    });
+
+    it('starts again on the same port once the page saved its work, and the page says so once', async () => {
+      const desk = await heavy({ working: false });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+
+      expect(steps).toEqual(['saved']);
+      expect(hosts[1]).toMatchObject({ dir: shop, port: 4101 });
+      used = LIGHT;
+      await up(1, 4101);
+      desk.hear({ say: 'loaded', label: 'project-1' });
+      desk.hear({ say: 'loaded', label: 'project-1' });
+      expect(orders.filter((order) => order.do === Order.Push && order.event === 'notice')).toHaveLength(1);
+    });
+
+    it('waits for the running turn, but not past the hard limit', async () => {
+      const desk = await heavy({ working: true });
+      await weighed(desk, HARD_LIMIT_BYTES - 1);
+      expect(hosts).toHaveLength(1);
+
+      await weighed(desk, HARD_LIMIT_BYTES);
+      expect(hosts).toHaveLength(2);
+    });
+
+    it('restarts once the turn ends', async () => {
+      const desk = await heavy({ working: true });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+      desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0 });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+
+      expect(hosts).toHaveLength(2);
+    });
+
+    it('waits for the text being typed on the page, but not past the hard limit', async () => {
+      const desk = await heavy({ working: false });
+      desk.hear({ say: 'summary', label: 'project-1', working: false, waiting: 0, editing: true });
+      await weighed(desk, HARD_LIMIT_BYTES - 1);
+      expect(steps).toEqual([]);
+      expect(hosts).toHaveLength(1);
+
+      await weighed(desk, HARD_LIMIT_BYTES);
+      expect(steps).toEqual(['saved']);
+      expect(hosts).toHaveLength(2);
+    });
+
+    it('saves what was typed while it was away before the page loads again', async () => {
+      const desk = await heavy({ working: false });
+      await weighed(desk, SOFT_LIMIT_BYTES);
+      used = LIGHT;
+      orders = [];
+      hosts[1].events.onUrl('http://127.0.0.1:4101/');
+      expect(steps).toHaveLength(2);
+      expect(last(Order.Navigate)).toBeUndefined();
+
+      await settled();
+      expect(last(Order.Navigate)).toMatchObject({ label: 'project-1' });
+    });
+
+    it('leaves the other projects running', async () => {
+      const desk = await heavy({ working: false });
+      await opened(desk, blog);
+      fat = 1;
+      await weighed(desk, SOFT_LIMIT_BYTES);
+
+      expect(hosts.map((host) => host.stopped)).toEqual([true, false, false]);
+    });
+  });
+
+  it('logs how a host ended', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    hosts[0].events.onExit('boom', { code: null, signal: 'SIGKILL' });
+
+    expect(logged).toContainEqual(['host-exit', { status: 'ready', code: null, signal: 'SIGKILL' }]);
+  });
+
+  it('points the editor at the settings Electron uses, so a telemetry opt-out holds', () => {
+    expect(hostEnv({}, { editorPort: 0, cloud: false }, data).FEEGA_SETTINGS_FILE).toBe(join(data, 'editor-settings.json'));
+  });
+
+  it('shows why a project failed even with another open, with a way back', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'open', dir: blog });
+    await settled();
+    hosts[1].events.onExit('port is taken', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ why: 'port is taken', retry: 'project-2', back: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: LAUNCH });
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.Switch, key: 'project-1' });
+    expect(last(Order.Show)).toMatchObject({ label: 'project-1' });
+  });
+
+  it('offers a downloaded update and hands the install and check asks to the app', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'update', ready: true });
+
+    expect(last(Order.State)).toMatchObject({ state: { updateReady: true } });
+
+    const label = (last(Order.State) as { label: string }).label;
+    desk.hear({ say: 'act', label, act: DeskAct.InstallUpdate, key: '' });
+    desk.hear({ say: 'act', label, act: DeskAct.CheckUpdates, key: '' });
+
+    expect(orders.map((order) => order.do)).toEqual(expect.arrayContaining([Order.Install, Order.Check]));
+  });
+
+  it('tells the editor whether its window is full screen', async () => {
+    const desk = service();
+    await opened(desk, shop);
+    desk.hear({ say: 'fullscreen', label: 'project-1', on: true });
+
+    expect(last(Order.State)).toMatchObject({ state: { fullScreen: true } });
+
+    desk.hear({ say: 'fullscreen', label: 'project-1', on: false });
+
+    expect(last(Order.State)).toMatchObject({ state: { fullScreen: false } });
+  });
+
+  it('ignores a message it does not know and keeps serving', () => {
+    const desk = service();
+
+    desk.hear({ say: 'from-a-newer-app' } as never);
+    desk.hear({ say: 'start', dir: null });
+
+    expect(last(Order.Launch)).toBeDefined();
+  });
+});
+
+const atHome = async () => {
+  const desk = service({ home });
+  desk.hear({ say: 'start', dir: null });
+  await settled();
+  await up(0, 4100);
+  const { label } = last(Order.Navigate) as { label: string };
+  desk.hear({ say: 'loaded', label });
+
+  return { desk, label };
+};
+
+const app = (dir: string) => writeFileSync(join(dir, 'package.json'), '{"dependencies":{"vite":"1"}}');
+
+describe('the home screen', () => {
+  it('is an editor waiting for a folder, not the empty page', async () => {
+    const { label } = await atHome();
+
+    expect(hosts.map((host) => host.dir)).toEqual(['']);
+    expect(last(Order.Show)).toMatchObject({ label });
+    expect(last(Order.Launch)).toBeUndefined();
+    expect(saved().openDirs ?? []).toEqual([]);
+  });
+
+  it('becomes the project that is opened from it, in the same window', async () => {
+    app(shop);
+    const { desk, label } = await atHome();
+
+    expect(await desk.open(shop)).toEqual({ ok: true });
+    await settled();
+
+    expect(hosts).toHaveLength(1);
+    expect(hosts[0].given).toEqual([shop]);
+    expect(orders).toContainEqual(expect.objectContaining({ do: 'push', label, event: 'arrival' }));
+    expect(saved()).toMatchObject({ openDirs: [shop], activeDir: shop });
+  });
+
+  it('gives every load of a project its newest work', async () => {
+    let draft = 'old';
+    const desk = service({ home: { ...home, arrive: async (dir) => ({ dir, name: 'shop', work: { draft }, first: null, stage: null }) } });
+    await opened(desk, shop);
+    const { label } = last(Order.Navigate) as { label: string };
+    const arrivals = () => orders.filter((order) => order.do === Order.Push && order.event === 'arrival');
+    await vi.waitFor(() => expect(arrivals()).toHaveLength(1), { timeout: 5000 });
+    draft = 'new';
+    desk.hear({ say: 'loaded', label });
+
+    await vi.waitFor(() => expect(arrivals()).toHaveLength(2), { timeout: 5000 });
+    expect(arrivals().at(-1)).toMatchObject({ label, payload: { work: { draft: 'new' } } });
+  });
+
+  it('opens a folder that has no web app as itself', async () => {
+    const { desk } = await atHome();
+
+    expect(await desk.open(blog)).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(hosts[0].given).toEqual([blog]));
+  });
+
+  it('falls back to the empty page when it cannot start', async () => {
+    const desk = service({ home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    hosts[0].events.onExit('port is taken', { code: 1, signal: null });
+
+    expect(last(Order.Launch)).toMatchObject({ why: 'port is taken' });
+    expect(hosts).toHaveLength(1);
+  });
+
+  it('comes back when the last project is closed', async () => {
+    app(shop);
+    const { desk, label } = await atHome();
+    await desk.open(shop);
+    desk.hear({ say: 'act', label, act: DeskAct.CloseProject, key: label });
+    await settled();
+
+    expect(hosts[0].stopped).toBe(true);
+    expect(hosts.map((host) => host.dir)).toEqual(['', '']);
+  });
+});
+
+describe('the menus', () => {
+  it('shows the home screen for a new product while a project is open', async () => {
+    const desk = service({ home });
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.NewProduct, key: '' });
+    await settled();
+    await up(1, 4102);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+
+    expect(label).toMatch(/^home-/);
+    expect(last(Order.Push)).toMatchObject({ label, event: 'product' });
+    expect(last(Order.Show)).toMatchObject({ label });
+  });
+
+  it('asks the account for the cloud rows', async () => {
+    const asked: (string | null)[] = [];
+    const desk = service({ home: { ...home, openCloud: (id) => void asked.push(id) } });
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.OpenCloud, key: 'p1' });
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.CloudHome, key: '' });
+
+    expect(asked).toEqual(['p1', null]);
+  });
+
+  it('answers the store row instead of ignoring it', async () => {
+    const desk = service({ home });
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.Store, key: '' });
+
+    expect(last(Order.Say)).toBeDefined();
+  });
+});
+
+describe('unsaved work', () => {
+  const holding = () => {
+    const asked: { label: string; saved: () => void }[] = [];
+    const flush = (label: string) => new Promise<void>((saved) => void asked.push({ label, saved }));
+
+    return { asked, desk: service({ home: { ...home, flush } }) };
+  };
+
+  it('is saved before a project is closed', async () => {
+    const { asked, desk } = holding();
+    await opened(desk, shop);
+    desk.hear({ say: 'act', label: 'project-1', act: DeskAct.CloseProject, key: 'project-1' });
+    await settled();
+
+    expect(hosts[0].stopped).toBe(false);
+    asked[0].saved();
+    await settled();
+    expect(hosts[0].stopped).toBe(true);
+  });
+
+  it('is saved in every editor before the app quits', async () => {
+    const { asked, desk } = holding();
+    await opened(desk, shop);
+    await opened(desk, blog);
+    desk.hear({ say: 'quit' });
+    await settled();
+
+    expect(asked.map((one) => one.label)).toEqual(['project-1', 'project-2']);
+    expect(last(Order.Quit)).toBeUndefined();
+    asked.forEach((one) => one.saved());
+    await settled();
+    expect(last(Order.Quit)).toBeDefined();
+  });
+});
+
+describe('login path cache', () => {
+  it('awaits shell resolution on a cold cache and writes login-path.txt', async () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin' };
+
+    await loadLoginPath(data, env, async (target) => {
+      target.PATH = `/opt/homebrew/bin:${target.PATH}`;
+    });
+
+    expect(env.PATH).toBe('/opt/homebrew/bin:/usr/bin');
+    expect(readFileSync(join(data, 'login-path.txt'), 'utf8')).toBe('/opt/homebrew/bin:/usr/bin');
+  });
+
+  it('applies cached PATH immediately without waiting and refreshes in the background', async () => {
+    writeFileSync(join(data, 'login-path.txt'), '/cached/bin:/usr/bin', 'utf8');
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin' };
+    let finish: () => void = () => undefined;
+    const refreshing = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+
+    await loadLoginPath(data, env, async (target) => {
+      await refreshing;
+      target.PATH = '/fresh/bin:/usr/bin';
+    });
+
+    expect(env.PATH).toBe('/cached/bin:/usr/bin');
+
+    finish();
+    await vi.waitFor(() => expect(readFileSync(join(data, 'login-path.txt'), 'utf8')).toBe('/fresh/bin:/usr/bin'));
+    expect(env.PATH).toContain('/fresh/bin');
+  });
+});
+
+describe('a folder macOS protects', () => {
+  const doorOf = (guarded = shop) => {
+    const answer = Promise.withResolvers<FolderAccess>();
+    const access: FolderDoor = (dir, asking) => {
+      asking();
+
+      return dir === guarded ? answer.promise : Promise.resolve(FolderAccess.Open);
+    };
+
+    return { access, answer: answer.resolve };
+  };
+
+  it('starts no editor before the answer, says who is asking, then opens', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access });
+
+    desk.hear({ say: 'open', dir: shop });
+    await settled();
+    expect(hosts).toHaveLength(0);
+    expect(last(Order.Launch)).toMatchObject({ why: askingLine(Asker.Feega), waits: true });
+    expect(desk.current()).toBe(LAUNCH);
+
+    answer(FolderAccess.Open);
+    await settled();
+    await up(0, 4100);
+    desk.hear({ say: 'loaded', label: desk.projects()[0].label });
+    expect(desk.current()).toBe(desk.projects()[0].label);
+  });
+
+  it('says how to allow it after a no, and asks again on retry', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access });
+
+    desk.hear({ say: 'open', dir: shop });
+    answer(FolderAccess.Denied);
+    await settled();
+
+    const [{ label }] = desk.projects();
+    expect(hosts).toHaveLength(0);
+    expect(last(Order.Launch)).toMatchObject({ why: deniedLine(Asker.Feega), retry: label });
+  });
+
+  it.each(['an app', 'only pictures'])('comes back to the home screen with the reason when a folder with %s was opened from there', async (holds) => {
+    const pictures = join(data, 'pictures');
+    mkdirSync(pictures, { recursive: true });
+    const dir = holds === 'an app' ? shop : pictures;
+    const { access, answer } = doorOf(dir);
+    const desk = service({ access, home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4100);
+    const { label } = last(Order.Navigate) as { label: string };
+    desk.hear({ say: 'loaded', label });
+
+    const opening = desk.open(dir);
+    await settled();
+    expect(desk.current()).toBe(LAUNCH);
+
+    answer(FolderAccess.Denied);
+    expect(await opening).toEqual({ ok: false, reason: deniedLine(Asker.Feega) });
+    expect(desk.current()).toBe(label);
+  });
+
+  it('says the reason when the folder came from the menu, with the home screen in front', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access, home });
+    desk.hear({ say: 'start', dir: null });
+    await settled();
+    await up(0, 4100);
+    desk.hear({ say: 'loaded', label: (last(Order.Navigate) as { label: string }).label });
+
+    desk.hear({ say: 'open', dir: shop });
+    answer(FolderAccess.Denied);
+    await settled();
+
+    expect(last(Order.Say)).toMatchObject({ why: deniedLine(Asker.Feega) });
+  });
+
+  it('forgets a folder closed while macOS was asking', async () => {
+    const { access, answer } = doorOf();
+    const desk = service({ access });
+    desk.hear({ say: 'open', dir: shop });
+    await settled();
+
+    desk.hear({ say: 'act', label: LAUNCH, act: DeskAct.CloseProject, key: desk.projects()[0].label });
+    answer(FolderAccess.Open);
+    await settled();
+
+    expect(hosts).toHaveLength(0);
+  });
+});

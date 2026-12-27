@@ -5,7 +5,7 @@ import { boardViewsCache, type ViewEntry } from './board-views-cache';
 import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import { saveForAgent } from './flow-agent';
-import { PictureStore, type Flow, type FlowImage, type ReplayReport } from './flow-record';
+import { PictureStore, type Flow, type FlowImage, type LoadedFlow, type ReplayReport, type Step } from './flow-record';
 import { projectTestAccount } from './test-account';
 import { watchFeega } from './feega-watch';
 import { flowPictureCache } from './flow-picture-cache';
@@ -24,8 +24,26 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
   const pictures = () => (cacheDir ? flowPictureCache({ dir: cacheDir, root: root() }) : null);
   let lastShown = '';
 
+  const boxed = async (step: Step): Promise<Step> => {
+    const box = await pictures()?.box(step.image);
+    if (box === undefined) {
+      return step;
+    }
+
+    return box ? { ...step, box } : { ...step, box, lost: true };
+  };
+
   const compose = async () => {
-    const message = { kind: ToView.Flows as const, flows: await loadFlows(root(), (path) => pictures()?.read(path) ?? Promise.resolve(null)), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
+    const cached = new Set<string>();
+    const fromCache = async (path: string) => {
+      const data = (await pictures()?.read(path)) ?? null;
+      data && cached.add(path);
+
+      return data;
+    };
+    const loaded = await loadFlows(root(), fromCache);
+    const relocate = async ({ flow, images }: LoadedFlow): Promise<LoadedFlow> => ({ flow: { ...flow, steps: await Promise.all(flow.steps.map(async (step) => (cached.has(step.image) ? boxed(step) : step))) }, images });
+    const message = { kind: ToView.Flows as const, flows: await Promise.all(loaded.map(relocate)), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
 
     return { message, text: JSON.stringify(message) };
   };
@@ -73,7 +91,12 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
       await (await cache())?.save(entries);
     },
     async save(flow: Flow, images: FlowImage[], store = PictureStore.Repo) {
-      store === PictureStore.Cache ? await pictures()?.save(images) : await saveFlow(root(), flow, images);
+      if (store === PictureStore.Cache) {
+        await pictures()?.save(images);
+        await pictures()?.saveBoxes(flow.steps);
+      } else {
+        await saveFlow(root(), flow, images);
+      }
       await showChanged();
     },
     saveForAgent: (raw: unknown) => saveForAgent({ root, replay, show }, raw),

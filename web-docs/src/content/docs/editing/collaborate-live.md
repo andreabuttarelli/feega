@@ -93,7 +93,7 @@ Everyone else on the team sees the machines but not these buttons. Adding a mach
 
 ## Comments
 
-Anyone who signs in, **Editor** or **Viewer**, sees the **Comments** tab, last in the left bar. Select an element and press **C** or click **Comment** to leave one, or **Reply** under a comment. The comment carries the author's own name and shows at once in your editor, where **Comments** lights up with a count, and in everyone else's. Guests who joined with **Not now** can read comments but not write them. Only you can resolve a comment or publish a review round.
+Anyone who signs in, **Editor** or **Viewer**, sees the **Comments** tab, last in the left bar. In the chat layout, the comment button under the page opens it over the chat. Select an element and press **C** or click **Comment** to leave one, or **Reply** under a comment. The comment carries the author's own name and shows at once in your editor, where **Comments** lights up with a count, and in everyone else's. Guests who joined with **Not now** can read comments but not write them. Only you can resolve a comment or publish a review round.
 
 ## Edits are applied by you, in order
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { beside } from './beside';
   import { Popover } from 'bits-ui';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
@@ -87,7 +88,7 @@
   <Popover.Root bind:open={replacing} onOpenChange={(open) => open && search(query)}>
     <Popover.Trigger class="action" data-field="icon-replace">Replace icon…</Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content class="picker-popover icon-popover" side="left" sideOffset={8} collisionPadding={8}>
+      <Popover.Content class="picker-popover icon-popover" {...beside()} sideOffset={8} collisionPadding={8}>
         <div class="icon-search">
           <Search size={14} class="icon-search-glyph" aria-hidden="true" />
           <input bind:this={queryBox} type="text" class="icon-query" placeholder="Search icons" aria-label="Search icons" autocomplete="off" spellcheck="false" value={query} oninput={(e) => search(e.currentTarget.value)} onkeydown={enter} />
@@ -130,7 +131,7 @@
   <Popover.Root onOpenChange={(open) => open && (code = pick.markup ?? '')}>
     <Popover.Trigger class="action" data-field="icon-edit-svg">Edit SVG</Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content class="picker-popover icon-popover" side="left" sideOffset={8} collisionPadding={8}>
+      <Popover.Content class="picker-popover icon-popover" {...beside()} sideOffset={8} collisionPadding={8}>
         <textarea class="icon-code" aria-label="SVG markup" spellcheck="false" bind:value={code}></textarea>
         <button type="button" class="action" onclick={apply}>Apply</button>
       </Popover.Content>
@@ -141,20 +142,30 @@
 <style>
   .actions {
     display: flex;
-    gap: 4px;
-    padding: 4px 8px 0;
+    gap: 6px;
+    padding: 6px 12px 0;
   }
 
   .actions :global(.action),
   :global(.icon-popover) :global(.action) {
     flex: 1;
-    height: 24px;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-sm);
-    background: transparent;
-    color: inherit;
+    box-sizing: border-box;
+    height: 29px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: 7px;
+    background: var(--ui-input);
+    color: var(--ui-text);
     font: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
     cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .actions :global(.action:hover),
+  :global(.icon-popover) :global(.action:hover) {
+    border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 5%, var(--ui-input));
   }
 
   :global(.icon-popover) {

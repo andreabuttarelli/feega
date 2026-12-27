@@ -121,7 +121,7 @@ describe('flowsState', () => {
     expect(saved.at(-1)?.flow.steps.map((s) => s.box)).toEqual([{ x: 0.1, y: 0.1, w: 0.2, h: 0.05 }, null]);
   });
 
-  it('keeps the box a step already had when the replay does not find one', async () => {
+  it('drops the box a step had when the replay does not find the element on the new picture', async () => {
     const { flows, saved } = setup();
     const box = { x: 0.3, y: 0.3, w: 0.1, h: 0.1 };
     const before = flowOf('f');
@@ -130,7 +130,7 @@ describe('flowsState', () => {
 
     await flows.replay('f');
 
-    expect(saved.at(-1)?.flow.steps[0].box).toEqual(box);
+    expect(saved.at(-1)?.flow.steps[0]).toMatchObject({ box: null, lost: true });
   });
 
   it('writes the menu a replay had to open into the flow as a step of its own', async () => {
@@ -183,12 +183,71 @@ describe('flowsState', () => {
   it('says why a retake gave no picture', async () => {
     const { flows, saved } = setup();
     acts.flat = true;
+    acts.peeks = [{ hit: { x: 128, y: 80, w: 256, h: 40 } }];
     flows.show([{ flow: flowOf('f'), images: {} }]);
 
     const report = await flows.retake('f', 0);
 
     expect(report.error).toBe('Step 1 shows a blank page.');
     expect(saved).toEqual([]);
+  });
+
+  const retaken = (saved: { flow: Flow }[]) => saved.at(-1)!.flow.steps;
+  const below = () => ({ ...flowOf('f'), steps: [{ url: '/', kind: StepKind.Scroll, label: 's', src: null, box: null, scroll: 2800, image: 'f/01.webp' }, { url: '/', kind: StepKind.Click, label: "Click 'Go'", src: 'x', box: { x: 0.5, y: 0.5, w: 0.1, h: 0.1 }, image: 'f/02.webp' }] });
+
+  it('saves where the element stands now on a retaken picture', async () => {
+    const { flows, saved } = setup();
+    acts.peeks = [{ hit: { x: 128, y: 80, w: 256, h: 40 }, scrollY: 0 }];
+    flows.show([{ flow: flowOf('f'), images: {} }]);
+
+    await flows.retake('f', 0);
+
+    expect(saved).toHaveLength(1);
+    expect(retaken(saved)[0].box).toEqual({ x: 0.1, y: 0.1, w: 0.2, h: 0.05 });
+  });
+
+  it('scrolls to the element again and saves the new scroll on a retake', async () => {
+    const { flows, saved } = setup();
+    acts.peeks = [{ hit: { x: 128, y: 2000, w: 256, h: 40 }, scrollY: 2800 }, { hit: { x: 128, y: 200, w: 256, h: 40 }, scrollY: 4600 }];
+    flows.show([{ flow: below(), images: {} }]);
+
+    await flows.retake('f', 1);
+
+    expect(retaken(saved).map((s) => s.kind)).toEqual(['scroll', 'click']);
+    expect(retaken(saved)[0].scroll).toBe(4600);
+    expect(retaken(saved)[1].box).toEqual({ x: 0.1, y: 0.25, w: 0.2, h: 0.05 });
+  });
+
+  it('drops the box and asks for a recheck when a retake cannot find the element', async () => {
+    const { flows, saved } = setup();
+    flows.show([{ flow: below(), images: {} }]);
+
+    await flows.retake('f', 1);
+
+    expect(retaken(saved)[1]).toMatchObject({ box: null, lost: true });
+  });
+
+  it('asks for a recheck even when the page without the element pictures blank', async () => {
+    const { flows, saved } = setup();
+    acts.flat = true;
+    flows.show([{ flow: below(), images: {} }]);
+
+    await flows.retake('f', 1);
+
+    expect(retaken(saved)[1]).toMatchObject({ box: null, lost: true });
+    expect(saved.at(-1)?.images).toEqual([]);
+  });
+
+  it('drops the box of the element a replay cannot find', async () => {
+    const { flows, saved } = setup();
+    acts.ok = false;
+    const moved = flowOf('f');
+    moved.steps[0].box = { x: 0.5, y: 0.5, w: 0.1, h: 0.1 };
+    flows.show([{ flow: moved, images: {} }]);
+
+    await flows.replay('f');
+
+    expect(retaken(saved)[0]).toMatchObject({ box: null, lost: true });
   });
 
   it('gives a path to the pictures of a flow committed without any', async () => {

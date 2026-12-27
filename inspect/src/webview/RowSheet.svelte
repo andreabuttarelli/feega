@@ -36,12 +36,15 @@
 
   const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
   const raw = (value: Cell) => (value === null || value === undefined ? '' : String(value));
+  const editable = $derived(fields.some((field) => field.editable));
+  const hasFooter = $derived(Boolean(confirming || onshow || table));
   const typed = (field: RowField, event: Event) => onedit(field.column, inputOf(field.type, (event.currentTarget as HTMLInputElement | HTMLTextAreaElement).value));
 </script>
 
 <aside class="sheet" data-testid="data-sheet" aria-label="Row details">
   <header>
     <h3>{title}</h3>
+    {#if !editable}<span class="where" data-testid="data-sheet-locked">read only</span>{/if}
     <span class="where">{position}</span>
     <button type="button" class="icon" title="Previous row (↑)" aria-label="Previous row" data-testid="data-sheet-prev" disabled={first} onclick={onprev}><ChevronUp size={14} /></button>
     <button type="button" class="icon" title="Next row (↓)" aria-label="Next row" data-testid="data-sheet-next" disabled={last} onclick={onnext}><ChevronDown size={14} /></button>
@@ -53,7 +56,7 @@
       {@const value = valueOf(field.column)}
       {@const issue = problem(field.column)}
       <div class="row-field" data-column={field.column}>
-        <label class="name" for={`row-${field.column}`}>{label(field.column)}{#if !field.editable}<Lock size={10} />{/if}</label>
+        <label class="name" for={`row-${field.column}`}>{label(field.column)}{#if editable && !field.editable}<Lock size={10} />{/if}</label>
         {#if field.input === RowInput.Switch}
           <button type="button" id={`row-${field.column}`} class="switch" role="switch" aria-checked={Boolean(value)} disabled={!field.editable} data-testid="data-toggle" onclick={() => onedit(field.column, !value)}><span class="knob"></span><span class="state">{value ? 'Yes' : 'No'}</span></button>
         {:else if field.input === RowInput.Area || field.input === RowInput.Code}
@@ -67,6 +70,7 @@
     {/each}
   </div>
 
+  {#if hasFooter}
   <footer>
     {#if confirming}
       <p class="ask" data-testid="data-confirm" role="alertdialog">Write <strong>{count} {count === 1 ? 'change' : 'changes'}</strong>{#if table} to <strong>{table}</strong>{/if}. This writes to your database.</p>
@@ -84,6 +88,7 @@
       {/if}
     {/if}
   </footer>
+  {/if}
 </aside>
 
 <style>

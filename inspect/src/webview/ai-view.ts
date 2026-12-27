@@ -1,6 +1,6 @@
 import { AgentId, AiState, type AiCredits, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
-import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
+import { ACP_LOGOS, AGENT_LOGOS, LOGO_IDS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, RULES_OFF_MODES, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
@@ -69,6 +69,14 @@ export const defaultAgent = (agents: AcpAgent[], chats: ChatRow[]): string | nul
   return lastUsed?.agent ?? detected[0]?.id ?? null;
 };
 
+export const startingAgent = (wanted: string, agents: AcpAgent[]): string => {
+  if (agents.some((a) => a.id === wanted && a.installed)) {
+    return wanted;
+  }
+
+  return byPreference(agents.filter((a) => a.installed))[0]?.id ?? wanted;
+};
+
 export enum SendBlock {
   NoAgent = 'no-agent',
   Choose = 'choose',
@@ -94,8 +102,6 @@ export const sendBlock = ({ agent, detected, state, credits }: SendContext): Sen
   }
   return state === AiState.Ready || state === AiState.Busy || state === AiState.Starting ? null : SendBlock.Connecting;
 };
-
-const LOGO_IDS: Record<string, AgentId> = { claude: AgentId.ClaudeCode, codex: AgentId.Codex, cursor: AgentId.Cursor, copilot: AgentId.Copilot, gemini: AgentId.Gemini };
 
 export const FEEGA_AGENT = 'feega';
 
@@ -167,6 +173,11 @@ export function markOf(id: string, label: string): AgentMark {
 export const isThinking = (busy: boolean, items: Item[]): boolean => {
   const last = items.at(-1);
   return busy && (last === undefined || last.kind === ItemKind.User || last.kind === ItemKind.Peer || last.kind === ItemKind.Thought || last.kind === ItemKind.Tool);
+};
+
+export const isStarting = (state: AiState, items: Item[]): boolean => {
+  const last = items.at(-1);
+  return state === AiState.Starting && (last?.kind === ItemKind.User || last?.kind === ItemKind.Peer);
 };
 
 export const RULES_OFF_NOTICE = 'Rules off: this agent runs in its own auto mode.';
@@ -245,4 +256,15 @@ export enum Sheet {
   Agent,
   Models,
   Effort
+}
+
+const PERCENT = 100;
+
+export function creditsUsedPercent(credits: AiCredits | null): number | null {
+  if (!credits?.enabled || !credits.monthly) {
+    return null;
+  }
+  const spent = Math.round(PERCENT * (1 - credits.balance / credits.monthly));
+
+  return Math.min(PERCENT, Math.max(0, spent));
 }

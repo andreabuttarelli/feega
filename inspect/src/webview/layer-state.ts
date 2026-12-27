@@ -1,4 +1,4 @@
-import type { Pick, Source } from '../messages';
+import type { LayerNode, Pick, Source } from '../messages';
 
 export type LayerFlag = 'hidden' | 'locked';
 
@@ -11,6 +11,23 @@ const HIDDEN_DISPLAY = 'none';
 export const hiddenHere = (node: { display: string }): boolean => node.display === HIDDEN_DISPLAY;
 
 const keyOf = (s: Source) => `${s.file}:${s.line}:${s.col}`;
+
+const nodeAt = (nodes: LayerNode[], key: string): LayerNode | null => {
+  for (const node of nodes) {
+    const found = node.source && keyOf(node.source) === key ? node : nodeAt(node.children, key);
+    if (found) {
+      return found;
+    }
+  }
+
+  return null;
+};
+
+export function hiddenAfterToggle(nodes: LayerNode[], source: string, flagged: boolean): boolean {
+  const node = nodeAt(nodes, source);
+
+  return node ? !hiddenHere(node) : !flagged;
+}
 
 export function passThrough(pick: Pick, locked: Set<string>): Source | null {
   const chain = [pick.source, ...[...pick.ancestors].reverse().map((a) => a.source)];
@@ -38,6 +55,10 @@ export function layerState(saved: SavedLayers) {
         set.delete(source);
       }
       return on;
+    },
+    set(flag: LayerFlag, route: string, source: string, on: boolean) {
+      const set = of(route)[flag];
+      on ? set.add(source) : set.delete(source);
     },
     saved: (): SavedLayers => Object.fromEntries([...routes].map(([route, flags]) => [route, { hidden: [...flags.hidden], locked: [...flags.locked] }]))
   };

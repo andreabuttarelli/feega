@@ -1,44 +1,25 @@
 <script lang="ts">
-  import { onMount, type Component } from 'svelte';
-  import Mic from '@lucide/svelte/icons/mic';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
-  import Undo2 from '@lucide/svelte/icons/undo-2';
-  import Redo2 from '@lucide/svelte/icons/redo-2';
-  import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import ExternalLink from '@lucide/svelte/icons/external-link';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import Play from '@lucide/svelte/icons/play';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Globe from '@lucide/svelte/icons/globe';
   import Zap from '@lucide/svelte/icons/zap';
-  import ServerPopover from '../../../../../inspect/src/webview/ServerPopover.svelte';
-  import BadgesToggle from '../../../../../inspect/src/webview/BadgesToggle.svelte';
-  import PageAddress from '../../../../../inspect/src/webview/PageAddress.svelte';
-  import PeerAvatars from '../../../../../inspect/src/webview/PeerAvatars.svelte';
-  import ShareMenu from '../../../../../inspect/src/webview/ShareMenu.svelte';
-  import PublishButton from '../../../../../inspect/src/webview/PublishButton.svelte';
-  import SideToggle from '../../../../../inspect/src/webview/SideToggle.svelte';
-  import ModeSwitch from '../../../../../inspect/src/webview/ModeSwitch.svelte';
-  import { selfAvatar } from '../../../../../inspect/src/webview/avatars';
-  import { ShareItem } from '../../../../../inspect/src/webview/share-menu';
-  import { NO_PUBLISH } from '../../../../../inspect/src/webview/publish-button';
-  import { Side } from '../../../../../inspect/src/webview/side-toggle';
-  import { BadgeVisibility } from '../../../../../inspect/src/webview/problem-pins';
-  import { Mode, ServerState, type Palette, type Pick } from '../../../../../inspect/src/messages';
-  import { ElementTab } from '../../../../../inspect/src/webview/tabs';
+  import ChatHeader from '../../../../../inspect/src/webview/ChatHeader.svelte';
+  import { FACES, Face } from '../../../../../inspect/src/webview/chat-registry.svelte';
+  import PhoneElement from '../../../../../inspect/src/webview/PhoneElement.svelte';
+  import Properties from '../../../../../inspect/src/webview/Properties.svelte';
+  import { Place } from '../../../../../inspect/src/webview/phone-element';
+  import { Mode, type Palette, type Pick } from '../../../../../inspect/src/messages';
   import type { Row } from '../../../../../inspect/src/webview/controls';
-  import { EDITOR_CLASS, EDITOR_CSS } from './hero/editor-theme';
+  import AppShell from './real/AppShell.svelte';
+  import BranchChip from './real/BranchChip.svelte';
+  import { PROJECT } from './real/project';
   import Backdrop from './Backdrop.svelte';
   import { Scene } from '../home/dither';
 
   const NOOP = () => undefined;
 
-  const PEERS = [
-    { userId: 'sofia', name: 'Sofia Conti', role: 'editor' as const },
-    { userId: 'marco', name: 'Marco Ferri', role: 'viewer' as const }
-  ];
+  const CHAT_PX = 300;
+  const ControlsFace = FACES[Face.Controls];
+  const DESIGNER = { slug: 'feega', name: 'Designer', role: 'designer', provider: 'agent', instructions: '' };
 
   const INITIAL_STYLES: Record<string, string> = {
     display: 'inline-flex',
@@ -86,19 +67,7 @@
     missing: []
   };
 
-  const BREAKPOINT_ITEMS = [
-    { id: 'auto', label: 'auto · 1440px' },
-    { id: 'md', label: 'tablet · 768px' },
-    { id: 'sm', label: 'phone · 390px' }
-  ];
-
-  let mounted = $state(false);
   let styles = $state<Record<string, string>>({ ...INITIAL_STYLES });
-  let RealProps = $state.raw<Component<any> | null>(null);
-  let RealTabs = $state.raw<Component<any> | null>(null);
-  let RealCrumbs = $state.raw<Component<any> | null>(null);
-  let RealBp = $state.raw<Component<any> | null>(null);
-
   const pick = $derived<Pick>({
     source: { file: 'src/lib/Hero.svelte', line: 28, col: 6 },
     component: { file: 'src/lib/Hero.svelte', line: 1, col: 1 },
@@ -144,193 +113,121 @@
       `padding:${styles['padding-top']} ${styles['padding-right']} ${styles['padding-bottom']} ${styles['padding-left']}`
     ].join(';')
   );
-
-  onMount(async () => {
-    mounted = true;
-    const [propsMod, tabsMod, crumbsMod, bpMod] = await Promise.all([
-      import('../../../../../inspect/src/webview/Properties.svelte'),
-      import('../../../../../inspect/src/webview/ElementTabs.svelte'),
-      import('../../../../../inspect/src/webview/Breadcrumb.svelte'),
-      import('../../../../../inspect/src/webview/BreakpointBar.svelte')
-    ]);
-    RealProps = propsMod.default;
-    RealTabs = tabsMod.default;
-    RealCrumbs = crumbsMod.default;
-    RealBp = bpMod.default;
-  });
 </script>
 
-<svelte:head>{@html `<style data-feega-editor-css>${EDITOR_CSS}</style>`}</svelte:head>
+{#snippet branch()}
+  <BranchChip />
+{/snippet}
+
+{#snippet advanced()}{/snippet}
+
+{#snippet properties()}
+  <Properties {pick} palette={PALETTE} device="Desktop" onpreview={applyRow} onchange={applyRow} onsavevar={NOOP} onhint={NOOP} onfont={NOOP} onfontreplace={NOOP} onfontload={NOOP} onnotice={NOOP} />
+{/snippet}
+
+{#snippet element(above: import('svelte').Snippet)}
+  <PhoneElement place={Place.Column} {above} bar={properties} {pick} palette={PALETTE} editing={false} {advanced} images={[]} previews={{}} onpreview={applyRow} onchange={applyRow} canUndo={true} canRedo={false} onundo={NOOP} onredo={NOOP} ontext={NOOP} onask={NOOP} onclose={NOOP} ondone={NOOP} onheight={NOOP} onlift={NOOP} onfont={NOOP} onstructure={NOOP} />
+{/snippet}
+
+{#snippet column()}
+  <section class="chat-column">
+    <ChatHeader project={PROJECT} folders={[]} {branch} />
+    <ControlsFace def={DESIGNER} store={null} controls={element} shared={{ context: null, tohost: NOOP, capture: async () => null }} />
+  </section>
+{/snippet}
+
+{#snippet page()}
+  <div class="canvas">
+    <div class="artboard">
+      <div class="art-meta" aria-hidden="true">
+        <span class="art-label">Desktop 1440</span>
+        <span class="art-dim">1440 × 2480</span>
+      </div>
+
+      <div class="vela">
+        <div class="v-nav" aria-hidden="true">
+          <span class="v-brand">
+            <i class="v-mark"></i>
+            Vela
+          </span>
+          <span class="v-links">
+            <span>Platform</span>
+            <span>Edge</span>
+            <span>Pricing</span>
+            <span>Docs</span>
+          </span>
+          <span class="v-login">Sign in</span>
+        </div>
+
+        <div class="v-body">
+          <span class="v-pill">
+            <i class="v-dot"></i>
+            99.99% uptime · 38 edge regions
+          </span>
+
+          <h4>Deploy edge apps in under two seconds.</h4>
+          <p class="v-lead">Zero-config previews, instant rollbacks, and live edge telemetry wired straight to Git.</p>
+
+          <div class="cta-row">
+            <div class="selected">
+              <span class="tag">button.cta <em>164×40</em></span>
+              <span class="cta-btn" style={buttonStyle}>Deploy now →</span>
+              <i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i>
+            </div>
+            <span class="gap-guide" aria-hidden="true"><em>12</em></span>
+            <span class="ghost-btn">Read docs</span>
+          </div>
+
+          <div class="deploy-card" aria-hidden="true">
+            <div class="dc-top">
+              <span class="dc-repo"><GitBranch size={11} /><b>vela-web</b> <em>main · 4e8f2a1</em></span>
+              <span class="dc-live"><i class="dc-dot"></i>Ready · 1.8s</span>
+            </div>
+            <div class="dc-grid">
+              <div class="dc-stat">
+                <span><Zap size={10} />p95 Latency</span>
+                <strong>14ms</strong>
+              </div>
+              <div class="dc-stat">
+                <span>Throughput</span>
+                <strong>42.8k/s</strong>
+              </div>
+              <div class="dc-stat">
+                <span><Globe size={10} />Edge</span>
+                <strong>fra1 · iad1</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="v-features" aria-hidden="true">
+            <div class="vf-card">
+              <b>Instant rollbacks</b>
+              <span>Pin any prior SHA in 40ms across every region.</span>
+            </div>
+            <div class="vf-card">
+              <b>Preview URLs</b>
+              <span>Every branch boots an isolated edge environment.</span>
+            </div>
+          </div>
+
+          <div class="v-band" aria-hidden="true">
+            <div>
+              <strong>Simple usage pricing</strong>
+              <span>Start free on Hobby, scale to Pro at $20 / seat.</span>
+            </div>
+            <span class="v-band-pill">View plans</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{/snippet}
 
 <article class="box" aria-label="Manual visual editing in Feega">
   <div class="pixel-bg" aria-hidden="true"><Backdrop scene={Scene.Dusk} /></div>
 
-  <div class="{EDITOR_CLASS} editor">
-    <header class="toolbar" inert aria-hidden="true">
-      {#if mounted}
-        <div class="tb-left">
-          <div class="nav-btns">
-            <button type="button" class="tb-ico" disabled aria-label="Back"><ArrowLeft size={13} /></button>
-            <button type="button" class="tb-ico" disabled aria-label="Forward"><ArrowRight size={13} /></button>
-            <button type="button" class="tb-ico" aria-label="Reload"><RotateCw size={12} /></button>
-          </div>
-          <div class="address">
-            <ServerPopover state={ServerState.Running} reason="" info={null} onaction={NOOP} onopen={NOOP} />
-            <BadgesToggle visibility={BadgeVisibility.Shown} ontoggle={NOOP} />
-            <PageAddress bar={null} address="/deploy" path="/deploy" onopen={NOOP} onadd={NOOP} />
-            <button type="button" class="open-ext" aria-label="Open in browser"><ExternalLink size={11} /></button>
-          </div>
-        </div>
-
-        <div class="tb-right">
-          <span class="peers-wrap"><PeerAvatars peers={PEERS} me={selfAvatar('you@vela.sh')} onjump={NOOP} /></span>
-          <button type="button" class="tb-play" aria-label="Play"><Play size={12} /></button>
-          <span class="share-wrap"><ShareMenu items={[ShareItem.Share]} onpick={NOOP} /></span>
-          <PublishButton publish={NO_PUBLISH} oninfo={NOOP} ondeploy={async () => undefined} onagent={NOOP} oncopy={NOOP} onopen={NOOP} />
-          <SideToggle side={Side.Right} on={true} title="Sidebar" testid="manual-bar-toggle" onclick={NOOP} />
-        </div>
-      {/if}
-    </header>
-
-    <div class="workspace">
-      <div class="canvas">
-        <div class="artboard">
-          <div class="art-meta" aria-hidden="true">
-            <span class="art-label">Desktop 1440</span>
-            <span class="art-dim">1440 × 2480</span>
-          </div>
-
-          <div class="vela">
-            <div class="v-nav" aria-hidden="true">
-              <span class="v-brand">
-                <i class="v-mark"></i>
-                Vela
-              </span>
-              <span class="v-links">
-                <span>Platform</span>
-                <span>Edge</span>
-                <span>Pricing</span>
-                <span>Docs</span>
-              </span>
-              <span class="v-login">Sign in</span>
-            </div>
-
-            <div class="v-body">
-              <span class="v-pill">
-                <i class="v-dot"></i>
-                99.99% uptime · 38 edge regions
-              </span>
-
-              <h4>Deploy edge apps in under two seconds.</h4>
-              <p class="v-lead">Zero-config previews, instant rollbacks, and live edge telemetry wired straight to Git.</p>
-
-              <div class="cta-row">
-                <div class="selected">
-                  <span class="tag">button.cta <em>164×40</em></span>
-                  <span class="cta-btn" style={buttonStyle}>Deploy now →</span>
-                  <i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i>
-                </div>
-                <span class="gap-guide" aria-hidden="true"><em>12</em></span>
-                <span class="ghost-btn">Read docs</span>
-              </div>
-
-              <div class="deploy-card" aria-hidden="true">
-                <div class="dc-top">
-                  <span class="dc-repo"><GitBranch size={11} /><b>vela-web</b> <em>main · 4e8f2a1</em></span>
-                  <span class="dc-live"><i class="dc-dot"></i>Ready · 1.8s</span>
-                </div>
-                <div class="dc-grid">
-                  <div class="dc-stat">
-                    <span><Zap size={10} />p95 Latency</span>
-                    <strong>14ms</strong>
-                  </div>
-                  <div class="dc-stat">
-                    <span>Throughput</span>
-                    <strong>42.8k/s</strong>
-                  </div>
-                  <div class="dc-stat">
-                    <span><Globe size={10} />Edge</span>
-                    <strong>fra1 · iad1</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div class="v-features" aria-hidden="true">
-                <div class="vf-card">
-                  <b>Instant rollbacks</b>
-                  <span>Pin any prior SHA in 40ms across every region.</span>
-                </div>
-                <div class="vf-card">
-                  <b>Preview URLs</b>
-                  <span>Every branch boots an isolated edge environment.</span>
-                </div>
-              </div>
-
-              <div class="v-band" aria-hidden="true">
-                <div>
-                  <strong>Simple usage pricing</strong>
-                  <span>Start free on Hobby, scale to Pro at $20 / seat.</span>
-                </div>
-                <span class="v-band-pill">View plans</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <footer class="strip" inert aria-hidden="true">
-          <span class="pill accent"><Mic size={11} />Talk</span>
-          <span class="pill"><Sparkles size={11} />Ask</span>
-          <span class="sep"></span>
-          {#if mounted}
-            <ModeSwitch mode={Mode.Design} onmode={NOOP} />
-          {/if}
-          <span class="sep"></span>
-          <span class="ico"><Undo2 size={11} /></span>
-          <span class="ico"><Redo2 size={11} /></span>
-          <span class="ico"><Ellipsis size={11} /></span>
-        </footer>
-      </div>
-
-      <aside class="sidebar" aria-label="Feega manual design properties sidebar">
-        {#if RealTabs}
-          <RealTabs value={ElementTab.Style} issues={0} changes={2} onPage={true} onpick={NOOP} />
-        {/if}
-
-        <div class="what">
-          {#if RealCrumbs}
-            <RealCrumbs {pick} onselect={NOOP} />
-          {/if}
-          <span class="where">in Hero.svelte · <u>Hero.svelte:28</u> · Copy for agent</span>
-        </div>
-
-        {#if RealBp}
-          <RealBp badge="editing: auto · 1440px" items={BREAKPOINT_ITEMS} choice="auto" onchoose={NOOP} />
-        {/if}
-
-        <div class="scope" aria-hidden="true">
-          <span class="on">This element</span>
-          <span>All .cta (2)</span>
-        </div>
-
-        <div class="props-scroll">
-          {#if RealProps}
-            <RealProps
-              {pick}
-              palette={PALETTE}
-              device="Desktop"
-              onpreview={applyRow}
-              onchange={applyRow}
-              onsavevar={NOOP}
-              onhint={NOOP}
-              onfont={NOOP}
-              onfontreplace={NOOP}
-              onfontload={NOOP}
-              onnotice={NOOP}
-            />
-          {/if}
-        </div>
-      </aside>
-    </div>
+  <div class="editor">
+    <AppShell {column} {page} tab="home" chatPx={CHAT_PX} mode={Mode.Design} />
   </div>
 </article>
 
@@ -356,12 +253,8 @@
   }
 
   .editor {
-    --topbar-control-h: 26px;
-    --topbar-seg-pad: 2px;
     position: relative;
     z-index: 1;
-    display: grid;
-    grid-template-rows: 42px minmax(0, 1fr);
     height: 540px;
     overflow: hidden;
     border-radius: 12px;
@@ -372,121 +265,6 @@
     box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
   }
 
-  .toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 0 8px;
-    border-bottom: 1px solid var(--ui-divider);
-    background: var(--ui-panel);
-  }
-
-  .tb-left,
-  .tb-right {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .tb-left {
-    flex: 1 1 0;
-  }
-
-  .tb-right {
-    flex: none;
-  }
-
-  .nav-btns {
-    display: none;
-    align-items: center;
-  }
-
-  .tb-ico,
-  .toolbar :global(.side-toggle) {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: var(--topbar-control-h);
-    flex: none;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text-2);
-  }
-
-  .toolbar :global(.side-toggle.on) {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .tb-ico:disabled {
-    opacity: 0.35;
-  }
-
-  .address {
-    display: flex;
-    flex: 1 1 140px;
-    align-items: center;
-    gap: 4px;
-    min-width: 96px;
-    max-width: 240px;
-    height: var(--topbar-control-h);
-    padding: 0 7px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-input);
-  }
-
-  .open-ext {
-    display: grid;
-    place-items: center;
-    margin-left: auto;
-    width: 20px;
-    height: 20px;
-    border: 0;
-    background: none;
-    color: var(--ui-text-3);
-  }
-
-  .tb-play {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--topbar-control-h);
-    height: var(--topbar-control-h);
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .peers-wrap,
-  .share-wrap {
-    display: none;
-  }
-
-  .tb-right :global(.review-trigger) {
-    height: var(--topbar-control-h);
-    flex: none;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent);
-    color: #fff;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 248px minmax(0, 1fr);
-    min-height: 0;
-    overflow: hidden;
-  }
-
   .canvas {
     position: relative;
     display: flex;
@@ -494,7 +272,7 @@
     justify-content: flex-end;
     padding: 16px 14px 0 14px;
     overflow: hidden;
-    background-color: var(--ui-canvas-bg, #1c1c1c);
+    background-color: var(--cl-stage);
     background-image: radial-gradient(var(--ui-canvas-dot, rgba(255, 255, 255, 0.14)) 1px, transparent 1px);
     background-size: 18px 18px;
   }
@@ -855,153 +633,17 @@
     bottom: -6px;
   }
 
-  .strip {
-    --mode-segment: 24px;
-    --mode-height: 24px;
-    position: absolute;
-    right: 10px;
-    bottom: 10px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    max-width: calc(100% - 20px);
-    padding: 3px 5px;
-    border: 1px solid var(--ui-divider);
-    border-radius: 999px;
-    background: var(--ui-panel);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-    pointer-events: none;
-  }
-
-  .strip :global(.track button span),
-  .strip :global(.track .thumb) {
-    display: none;
-  }
-
-  .strip :global(.track) {
-    padding: 0;
-    gap: 2px;
-    background: none;
-  }
-
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 8px;
-    border-radius: 999px;
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font-size: 10.5px;
-    font-weight: 500;
-  }
-
-  .pill.accent {
-    background: var(--ui-accent);
-    color: var(--ui-accent-ink);
-  }
-
-  .sep {
-    width: 1px;
-    height: 14px;
-    background: var(--ui-divider);
-  }
-
-  .ico {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    color: var(--ui-text-3);
-  }
-
-  .sidebar {
+  .chat-column {
+    position: relative;
     display: flex;
     flex-direction: column;
+    grid-column: 1;
+    grid-row: 1 / -1;
     min-width: 0;
     min-height: 0;
-    border-top: 1px solid var(--ui-divider);
-    background: var(--ui-panel);
-  }
-
-  .what {
-    display: grid;
-    gap: 4px;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--ui-divider);
-  }
-
-  .where {
-    font-size: 11px;
-    color: var(--ui-text-3);
-    white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .where u {
-    color: var(--ui-text-2);
-    text-decoration-color: rgba(255, 255, 255, 0.25);
-  }
-
-  .scope {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px;
-    margin: 8px 12px 4px;
-    padding: 2px;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    font-size: 11px;
-    text-align: center;
-    color: var(--ui-text-2);
-  }
-
-  .scope span {
-    padding: 4px 6px;
-    border-radius: 3px;
-  }
-
-  .scope .on {
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    font-weight: 500;
-  }
-
-  .props-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding-bottom: 12px;
-  }
-
-  @container design (min-width: 480px) {
-    .nav-btns,
-    .peers-wrap,
-    .share-wrap,
-    .tb-play {
-      display: inline-flex;
-    }
-
-    .workspace {
-      grid-template-columns: minmax(0, 1fr) 264px;
-      grid-template-rows: 1fr;
-    }
-
-    .editor {
-      height: 500px;
-    }
-
-    .canvas {
-      padding: 20px 16px 0 16px;
-    }
-
-    .sidebar {
-      border-top: 0;
-      border-left: 1px solid var(--ui-divider);
-    }
+    border-radius: 26px;
+    background: var(--chat-surface);
   }
 
   @container design (min-width: 480px) {
@@ -1009,16 +651,16 @@
       padding: 28px 28px 28px 0;
     }
 
+    .canvas {
+      padding: 20px 16px 0;
+    }
+
     .editor {
-      width: calc(100% + 120px);
-      margin-left: -120px;
+      width: calc(100% + 52px);
+      margin-left: -52px;
       min-height: 0;
       height: 100%;
       border-radius: 0 12px 12px 0;
-    }
-
-    .workspace {
-      grid-template-columns: minmax(0, 1fr) 280px;
     }
   }
 </style>

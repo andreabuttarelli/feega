@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StateKind, StateWay } from '../host/route-states';
+import { StateKind, StateWay } from '../host/route-state-types';
 import type { BranchSnap } from './canvas-snaps';
 import { Act } from './branch-path';
 import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';

@@ -1,0 +1,25 @@
+[package]
+name = "feega-native"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ignore = "0.4"
+napi = { version = "2", default-features = false, features = ["napi4"] }
+napi-derive = "2"
+oxc_allocator = "0.73"
+oxc_ast = "0.73"
+oxc_ast_visit = "0.73"
+oxc_parser = "0.73"
+oxc_span = "0.73"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3

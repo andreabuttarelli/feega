@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdOpen } from './open-panels';
   import Globe from '@lucide/svelte/icons/globe';
   import Clock from '@lucide/svelte/icons/clock';
   import GitCommit from '@lucide/svelte/icons/git-commit-horizontal';
@@ -7,11 +8,23 @@
   import { pending } from './pending';
   import { TAB_LABEL, changesLabel, fixPrompt, hostOf, type Publish } from './publish-button';
 
-  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void };
+  type Props = { publish: Publish; now?: () => number; oninfo: () => void; ondeploy: (target: DeployTarget) => Promise<unknown>; onagent: (prompt: string) => void; oncopy: (prompt: string) => void; onopen: (url: string) => void; plain?: boolean };
 
-  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen }: Props = $props();
+  let { publish, now = Date.now, oninfo, ondeploy, onagent, oncopy, onopen, plain = false }: Props = $props();
+  let more = $state(false);
+  let second = $state(false);
 
   let open = $state(false);
+  let panelEl = $state<HTMLElement | null>(null);
+  let triggerEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!open) {
+      return;
+    }
+
+    return holdOpen({ close: () => (open = false), inside: () => panelEl, ignore: () => [triggerEl] });
+  });
   let tab = $state(DeployTarget.Production);
 
   const facts = $derived(publish.targets.find((one) => one.target === tab) ?? null);
@@ -20,6 +33,7 @@
 
   function toggle() {
     open = !open;
+    second = false;
     if (open) {
       oninfo();
     }
@@ -27,17 +41,41 @@
 </script>
 
 <div class="publish">
-  <button type="button" class="publish-trigger" data-testid="publish-button" aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
+  <button type="button" class="publish-trigger" data-testid="publish-button" bind:this={triggerEl} aria-expanded={open} title="Deploy the site" onclick={toggle}>{publish.running ? 'Publishing…' : 'Publish'}</button>
 
   {#if open}
-    <div class="panel" data-testid="publish-panel">
+    <div class="panel" data-testid="publish-panel" bind:this={panelEl}>
+      {#if plain && second}
+        <div class="plain-head">
+          <button type="button" class="dots back" aria-label="back" data-testid="publish-back" onclick={() => (second = false)}>←</button>
+          <strong>where to publish</strong>
+        </div>
+        <div class="plain-rows" role="tablist">
+          {#each Object.values(DeployTarget) as target (target)}
+            <button type="button" role="tab" class="plain-row" class:on={tab === target} aria-selected={tab === target} data-testid={`publish-tab-${target}`} onclick={() => (tab = target)}>{TAB_LABEL[target].toLowerCase()}</button>
+          {/each}
+        </div>
+        {#if facts}<button type="button" class="copy" data-testid="publish-copy" onclick={() => oncopy(facts.prompt)}>copy for another agent</button>{/if}
+      {:else if plain}
+        <div class="plain-head">
+          <strong>{facts?.ready ? [facts.url ? hostOf(facts.url) : null, facts.at ? agoOf(facts.at, now()) : 'never published', facts.changes !== null ? changesLabel(facts.changes) : null].filter(Boolean).join(' · ') : 'first time: Feego prepares it once'}</strong>
+          <button type="button" class="dots" aria-label="more" data-testid="publish-more" onclick={() => (second = true)}>…</button>
+        </div>
+        {#if facts?.ready}
+          {#if failure}<button type="button" class="fix" data-testid="publish-fix" onclick={() => onagent(fixPrompt(facts, failure))}>Ask your agent to fix it</button>{/if}
+          <button type="button" class="primary" data-testid="publish-deploy" disabled={running} use:pending={() => ondeploy(tab)}>{running ? 'publishing…' : 'publish'}</button>
+        {:else if facts}
+          <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>prepare it</button>
+        {/if}
+      {:else}
       <div class="tabs" role="tablist">
         {#each Object.values(DeployTarget) as target (target)}
           <button type="button" role="tab" class="tab" class:on={tab === target} aria-selected={tab === target} data-testid={`publish-tab-${target}`} onclick={() => (tab = target)}>{TAB_LABEL[target]}</button>
         {/each}
       </div>
+      {/if}
 
-      {#if facts?.ready}
+      {#if plain}{:else if facts?.ready}
         <div class="rows">
           {#if facts.url}<button type="button" class="row link" data-testid="publish-url" onclick={() => onopen(facts.url!)}><Globe size={16} />{hostOf(facts.url)}</button>{/if}
           <div class="row" data-testid="publish-last"><Clock size={16} />{facts.at ? `${agoOf(facts.at, now())}${facts.by ? ` · by ${facts.by}` : ''}` : 'Never deployed'}</div>
@@ -49,9 +87,14 @@
         {/if}
         <button type="button" class="primary" data-testid="publish-deploy" disabled={running} use:pending={() => ondeploy(tab)}>{running ? 'Deploying…' : 'Deploy'}</button>
       {:else if facts}
+        {#if plain}
+          <p class="lead">first time: Feego prepares it once</p>
+          <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>prepare it</button>
+        {:else}
         <p class="lead">An agent writes the {TAB_LABEL[tab].toLowerCase()} deploy script for this site once. Then Deploy is one click.</p>
         <button type="button" class="primary" data-testid="publish-agent" onclick={() => onagent(facts.prompt)}>Ask your agent</button>
         <button type="button" class="copy" data-testid="publish-copy" onclick={() => oncopy(facts.prompt)}>Copy for your external agent</button>
+        {/if}
       {/if}
     </div>
   {/if}
@@ -71,7 +114,7 @@
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--sh-t12);
     font-weight: 500;
     cursor: pointer;
   }
@@ -93,7 +136,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--sh-t13);
   }
 
   .tabs {
@@ -154,7 +197,7 @@
   }
 
   .primary {
-    height: 32px;
+    height: var(--sh-h32);
     border: 0;
     border-radius: var(--ui-radius-sm);
     background: var(--ui-accent);
@@ -176,7 +219,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--sh-t12);
     opacity: 0.65;
     text-decoration: underline;
     cursor: pointer;
@@ -190,7 +233,52 @@
     padding: 8px;
     border-radius: var(--ui-radius-sm);
     background: rgb(0 0 0 / 0.3);
-    font-size: 11px;
+    font-size: var(--sh-t11);
     white-space: pre-wrap;
+  }
+
+  .plain-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--sh-t16);
+  }
+
+  .dots {
+    width: var(--sh-h32);
+    height: var(--sh-h32);
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .dots:hover,
+  .plain-row:hover {
+    background: var(--ui-input-hover, rgb(255 255 255 / 0.08));
+  }
+
+  .plain-rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .plain-row {
+    min-height: var(--sh-h48);
+    padding: 0 14px;
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--sh-t16);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .plain-row.on {
+    background: var(--ui-input, rgb(255 255 255 / 0.06));
   }
 </style>

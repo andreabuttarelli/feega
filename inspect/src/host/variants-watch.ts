@@ -1,6 +1,7 @@
 import { watch } from 'node:fs';
 import { sep } from 'node:path';
 import { VARIANTS_DIR } from '../../../packages/source-map/src/variants-store';
+import { isCrowded } from './crowded';
 import type { Watch } from './file-watch';
 
 const SETTLE_MS = 120;
@@ -10,7 +11,7 @@ const inside = (dir: string, name: string) => `${name}${sep}`.startsWith(`${dir}
 export const watchUnder = (dir: string): Watch => (root, changed) => {
   let timer: NodeJS.Timeout | undefined;
   try {
-    const handle = watch(root, { recursive: true, persistent: false }, (_, name) => {
+    const handle = watch(root, { recursive: process.platform !== 'linux' || !isCrowded(root), persistent: false }, (_, name) => {
       if (!name || !inside(dir, String(name))) {
         return;
       }

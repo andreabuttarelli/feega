@@ -1,15 +1,14 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { DICTATE_SOURCE } from './dictate-source';
+import { pipeLines } from './pipe-lines';
 import type { Helper } from './dictation';
 import type { Transcript } from './whisper';
 import { EngineFailure, FailureKind } from './engine-order';
-import { HelperError, HelperEventKind, helperEventOf, type HelperEvent } from './dictation-events';
+import { HelperError, HelperEventKind, ModelState, helperEventOf, type HelperEvent } from './dictation-events';
 
 const run = promisify(execFile);
 
@@ -19,6 +18,10 @@ const VERSION_FILE = 'version';
 const FIRST_SIGN_OF_LIFE_MS = 20_000;
 const ALIVE_CHECK_MS = 1000;
 const CHECK_FLAG = '--check';
+const WARM_FLAG = '--warm';
+const HOST_PID_FLAG = '--host-pid';
+const MODEL_STATUS_FLAG = '--model-status';
+const INSTALL_MODEL_FLAG = '--install-model';
 const APPLE_ANSWER_MS = 45_000;
 
 export const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
@@ -89,7 +92,6 @@ async function launch(port: MacPort, args: string[], on: (event: HelperEvent) =>
   await build(port);
   const fifo = join(port.dir, `out-${process.pid}-${Date.now()}.fifo`);
   await port.exec('mkfifo', [fifo]);
-  const stream = createReadStream(fifo, { flags: 'r+' });
   let pid = 0;
   let alive: NodeJS.Timeout | null = null;
   let first: NodeJS.Timeout | null = null;
@@ -102,7 +104,7 @@ async function launch(port: MacPort, args: string[], on: (event: HelperEvent) =>
     over = true;
     first && clearTimeout(first);
     alive && clearInterval(alive);
-    stream.destroy();
+    closePipe();
     void rm(fifo, { force: true });
     on({ kind: HelperEventKind.Exit });
   };
@@ -125,16 +127,42 @@ async function launch(port: MacPort, args: string[], on: (event: HelperEvent) =>
     on(event);
   };
 
-  first = setTimeout(fail, FIRST_SIGN_OF_LIFE_MS);
-  createInterface({ input: stream }).on('line', (line) => {
+  const closePipe = pipeLines(fifo, (line) => {
     const event = helperEventOf(line);
     event && heard(event);
   });
-  await port.exec('open', ['-n', '-a', await appOf(port), '--stdout', fifo, '--args', ...args]).catch(fail);
-  return { stop: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGINT') };
+  first = setTimeout(fail, FIRST_SIGN_OF_LIFE_MS);
+  await port.exec('open', ['-n', '-a', await appOf(port), '--stdout', fifo, '--args', ...args, HOST_PID_FLAG, String(process.pid)]).catch(fail);
+  return { stop: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGINT'), wake: () => pid > 0 && isRunning(pid) && process.kill(pid, 'SIGUSR1') };
 }
 
 export const macSpawn = (port: MacPort, locale: string) => (on: (event: HelperEvent) => void, recordTo: string): Promise<Helper> => launch(port, [locale, '--record', recordTo], on);
+
+export const macWarm = (port: MacPort, locale: string) => async (on: (event: HelperEvent) => void, recordTo: string): Promise<Helper> => {
+  if (await shipped(port)) {
+    throw new Error('the shipped helper cannot be prepared ahead');
+  }
+
+  return launch(port, [locale, '--record', recordTo, WARM_FLAG], on);
+};
+
+function modelWork(port: MacPort, locale: string, flag: string, fallback: ModelState): Promise<ModelState> {
+  return new Promise<ModelState>((resolve) => {
+    let state = fallback;
+    const on = (event: HelperEvent) => {
+      if (event.kind === HelperEventKind.Model) {
+        state = event.state;
+      } else if (event.kind === HelperEventKind.Exit || event.kind === HelperEventKind.Error) {
+        resolve(state);
+      }
+    };
+    launch(port, [locale, flag], on).catch(() => resolve(fallback));
+  });
+}
+
+export const macModel = (port: MacPort, locale: string) => async (): Promise<ModelState> => ((await shipped(port)) ? ModelState.Ready : modelWork(port, locale, MODEL_STATUS_FLAG, ModelState.Unsupported));
+
+export const macInstallModel = (port: MacPort, locale: string) => async (): Promise<ModelState> => ((await shipped(port)) ? ModelState.Missing : modelWork(port, locale, INSTALL_MODEL_FLAG, ModelState.Missing));
 
 export async function macWorks(port: MacPort, locale: string): Promise<boolean> {
   if (!(await macSupported(port))) {

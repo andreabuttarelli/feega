@@ -57,12 +57,20 @@ export const FAMILIES: Family[] = [
   },
   {
     name: 'feega_view',
-    summary: 'Views: dashboards of numbers, charts, tables, lists and notes that the user sees in the Data mode of Feega, drawn from the collections and the json or csv files of the project. They are files in .feega/views, so no editor is needed, and they show live. Never put code or a secret in a view. A bad spec is rejected with the reason.',
+    summary: 'Views: tabs of cards (numbers, charts, tables, lists, markdown reports and small interactive pages) that open beside the page in Feega, drawn from the collections and the json or csv files of the project. They are files in .feega/views, so no editor is needed, and they show live. Never put code or a secret in a view. A bad spec is rejected with the reason.',
     actions: {
       list: { tool: 'feega_view_list', hint: 'the views of the project, with the number of blocks and any problem' },
       get: { tool: 'feega_view_get', hint: 'the spec of one view; needs id' },
       create: { tool: 'feega_view_create', hint: 'make a view; needs id and view with title and blocks of kind metric, chart, table, list or markdown' },
       update: { tool: 'feega_view_update', hint: 'replace the spec of a view; needs id and the full view' },
+      card_update: { tool: 'feega_view_card_update', hint: 'change one card without rewriting the rest; needs id, at (card number from 0) and patch' },
+      card_add: { tool: 'feega_view_card_add', hint: 'add one card, block kind metric, chart, table, list, markdown or interactive; needs id and card' },
+      card_move: { tool: 'feega_view_card_move', hint: 'put a card in another place; needs id, from, to' },
+      card_delete: { tool: 'feega_view_card_delete', hint: 'remove one card; needs id and at' },
+      versions: { tool: 'feega_view_versions', hint: 'earlier versions of a view; needs id' },
+      revert: { tool: 'feega_view_revert', hint: 'go back to a version; needs id and version' },
+      check: { tool: 'feega_view_check', hint: 'what is wrong before it shows: missing files, env NAMES a source needs, scripts that fail; needs id' },
+      screenshot: { tool: 'feega_view_screenshot', hint: 'a picture of the view in its tab; needs id' },
       delete: { tool: 'feega_view_delete', hint: 'delete a view; needs id' }
     }
   },

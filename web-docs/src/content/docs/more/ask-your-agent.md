@@ -23,6 +23,8 @@ Feega never starts a fix on its own. It proposes one in the agent's chat and wai
 
 A green dot blinks beside an agent in the rail and the chat header while it works. A count on the avatar (up to 9+) shows finished runs you have not read; opening that agent's chat clears it, and it survives a reload.
 
+A message you have not sent is kept with the project's private Feega data, never in your repository, and is back in the box when you open the project again. Attached files are not kept.
+
 ## Agents keep running
 
 A running agent survives closing the VS Code window, reloading the extension and quitting the desktop app. Each run lives in a small background process that owns the agent, so closing the editor does not close the agent. Nothing goes through tmux, and it works on macOS, Linux and Windows.
@@ -30,6 +32,8 @@ A running agent survives closing the VS Code window, reloading the extension and
 When you reopen the editor and the project, Feega finds the run by its chat, replays what the agent did while you were away and keeps streaming from there. A permission the agent asked for while you were away is still waiting, and shows up for you to answer. A run that finished while you were away keeps its answer. If your system allows notifications, Feega also tells you the agent finished.
 
 The background process exits one minute after its run ends if you have not reopened the editor, and Feega removes leftover files of processes that are gone the next time it opens. Deleting a chat or switching the chat to another agent stops only that run. While nobody is attached, edits the agent makes to your project while the editor is closed are not recorded in **Changes**.
+
+If the agent stopped too, for example after a crash, the chat says the answer was interrupted and shows **Try again**. It sends your last message once more, with its images. Feega never sends it by itself, because an answer costs money.
 
 The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behavior:
 

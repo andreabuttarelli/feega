@@ -26,7 +26,7 @@
   .crumbs {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
     overflow: hidden;
     font-size: var(--ui-text-xs);
@@ -38,18 +38,19 @@
   }
 
   button {
-    padding: 0 2px;
+    padding: 1px 4px;
     border: 0;
-    border-radius: var(--ui-radius-xs);
+    border-radius: 4px;
     background: none;
     color: var(--ui-text-2);
     font: inherit;
     cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   button:hover {
+    background: color-mix(in srgb, var(--ui-text) 8%, transparent);
     color: var(--ui-text);
-    text-decoration: underline;
   }
 
   .state-badge {

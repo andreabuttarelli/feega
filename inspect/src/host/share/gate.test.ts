@@ -69,7 +69,7 @@ describe('editGate', () => {
   it('never lets a visitor drive the host machine', () => {
     const gate = editGate(() => 0);
 
-    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.PenpotRead, ToHost.PenpotApply, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentResolve, ToHost.ImageChoose, ToHost.Data, ToHost.DataRun, ToHost.DataWrite, ToHost.Dashboards, ToHost.DashboardRun, ToHost.ActionPrepare, ToHost.ActionEnable, ToHost.ActionConfirm, ToHost.FnApprove, ToHost.TableEdit, ToHost.PageShare, ToHost.PageUnshare, ToHost.PageAuto, ToHost.Nav, ToHost.NavWrite]) {
+    for (const kind of [ToHost.Open, ToHost.Restart, ToHost.External, ToHost.PenpotRead, ToHost.PenpotApply, ToHost.Prefs, ToHost.Setting, ToHost.Server, ToHost.Diff, ToHost.SourceControl, ToHost.AttachUrl, ToHost.AddPlugin, ToHost.SignIn, ToHost.SignOut, ToHost.Copy, ToHost.CommentResolve, ToHost.ImageChoose, ToHost.Data, ToHost.DataRun, ToHost.DataWrite, ToHost.Dashboards, ToHost.DashboardRun, ToHost.ActionPrepare, ToHost.ActionEnable, ToHost.ActionConfirm, ToHost.FnApprove, ToHost.TableEdit, ToHost.PageShare, ToHost.PageUnshare, ToHost.PageAuto, ToHost.ViewEdit, ToHost.ViewState, ToHost.ViewVersions, ToHost.ViewRevert, ToHost.ViewRemove, ToHost.Nav, ToHost.NavWrite]) {
       expect(gate.check(ada, { kind })).toEqual({ ok: false, reason: 'only the host can do that', quiet: true });
     }
   });
@@ -210,5 +210,17 @@ describe('editGate', () => {
     expect(gate.check(viewer, insert)).toEqual({ ok: false, reason: 'viewers cannot edit' });
     expect(gate.check(viewer, media)).toEqual({ ok: false, reason: 'viewers cannot edit' });
     expect(gate.check(viewer, { kind: ToHost.ContentProbe, id: 1, at: 'a:1:1', instances: 1 })).toEqual({ ok: true });
+  });
+
+  it('refuses a guest and a viewer every checkpoint, undo-one, show and import message', () => {
+    const gate = editGate(() => 0);
+    const guest = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+    const kinds = [ToHost.Checkpoints, ToHost.CheckpointNow, ToHost.CheckpointBack, ToHost.ChangeUndoOne, ToHost.ImportList, ToHost.ImportSession, ToHost.ImportText, 'show', 'show-result'];
+
+    for (const kind of kinds) {
+      for (const who of [guest, viewer]) {
+        expect(gate.check(who, { kind }).ok, `${kind} for ${who.role}`).toBe(false);
+      }
+    }
   });
 });

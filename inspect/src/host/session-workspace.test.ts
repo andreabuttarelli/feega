@@ -1,21 +1,22 @@
 import { readFileSync } from 'node:fs';
+import { createServer as createSite } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiveProp } from '@feega/live-edit/live-fields';
-import { ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { ServerState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
+import { StartCause, type Refused } from './dev-server';
 import { memoryOnboardingStore } from './onboarding';
 import { Stored, type Platform } from './platform';
 import { memorySupportStore } from './support';
 import { Layout } from './workspace-model';
 import { MONOREPO_FILES, SIBLING_FILES, fixture } from './workspace-fixtures';
 
-const dev = vi.hoisted(() => ({ started: [] as (string | null)[], stopped: [] as string[], upstreams: new Map<string, string>() }));
+const dev = vi.hoisted(() => ({ started: [] as (string | null)[], stopped: [] as string[], upstreams: new Map<string, string>(), verdicts: new Map<string, Promise<Refused | null>>() }));
 
-vi.mock('./dev-server', async (original) => ({
-  ...(await original<typeof import('./dev-server')>()),
-  startDev: async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
+vi.mock('./dev-server', async (original) => {
+  const fakeStart = async (_workspace: string, _launcher: string, _hooks: unknown, _command: string, _attach: unknown, app: string | null) => {
     const name = app ?? '';
     dev.started.push(app);
     const upstream = dev.upstreams.get(name)!;
@@ -29,10 +30,13 @@ vi.mock('./dev-server', async (original) => ({
       pid: null,
       command: 'vite',
       stop: () => void dev.stopped.push(name),
-      exited: () => undefined
+      exited: () => undefined,
+      verdict: dev.verdicts.get(name)
     };
-  }
-}));
+  };
+
+  return { ...(await original<typeof import('./dev-server')>()), startDev: fakeStart, startDevNow: fakeStart };
+});
 
 const { inspectSession } = await import('./session');
 
@@ -50,6 +54,7 @@ async function listening(): Promise<string> {
 beforeEach(async () => {
   dev.started = [];
   dev.stopped = [];
+  dev.verdicts.clear();
   for (const name of ['', 'apps/docs', 'apps/web', 'app.example', 'landing']) {
     dev.upstreams.set(name, await listening());
   }
@@ -60,14 +65,14 @@ afterEach(async () => {
   open.splice(0).forEach((server) => server.close());
 });
 
-async function opened(files: Record<string, string>, stored: Record<string, unknown> = {}) {
+async function opened(files: Record<string, string>, stored: Record<string, unknown> = {}, onsend: (m: ViewMessage) => void = () => undefined) {
   const sent: ViewMessage[] = [];
   const memory = new Map<string, unknown>(Object.entries(stored));
   let handle: (m: HostMessage) => unknown = () => undefined;
   const platform = {
     version: '1',
     launcher: '',
-    send: (m: ViewMessage) => void sent.push(m),
+    send: (m: ViewMessage) => void (sent.push(m), onsend(m)),
     receive: (h: typeof handle) => void (handle = h),
     settings: () => ({}),
     stored: (key: string) => memory.get(key),
@@ -328,6 +333,46 @@ describe('one history across projects', () => {
   });
 });
 
+describe('the first page is slow to compile', () => {
+  const FAST_START_MS = 1000;
+
+  it('start does not wait for it', async () => {
+    const began = Date.now();
+
+    await opened(SIBLING_FILES);
+
+    expect(Date.now() - began).toBeLessThan(FAST_START_MS);
+  });
+
+  describe('and turns out missing', () => {
+    const LATE_MS = 600;
+    const FILES = { ...SIBLING_FILES, 'app.example/src/routes/about/+page.svelte': '<h1>About</h1>', 'app.example/src/routes/team/+page.svelte': '<h1>Team</h1>' };
+    const lastRoute = (t: Awaited<ReturnType<typeof opened>>) => t.sent.filter((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App).at(-1)?.route;
+
+    beforeEach(async () => {
+      const site = createSite((request, reply) => void setTimeout(() => reply.writeHead(request.url === '/' ? 404 : 200).end(), request.url === '/' ? LATE_MS : 0));
+      open.push(site);
+      await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
+      dev.upstreams.set('app.example', `http://127.0.0.1:${(site.address() as { port: number }).port}/`);
+    });
+
+    it('moves to a page that exists', async () => {
+      const t = await opened(FILES);
+
+      await expect.poll(() => lastRoute(t), { timeout: 3000 }).toBe('/about');
+    });
+
+    it('leaves the person on the page they went to meanwhile', async () => {
+      const t = await opened(FILES);
+
+      await t.session.showRoute('/team');
+      await new Promise((r) => setTimeout(r, LATE_MS * 2));
+
+      expect(lastRoute(t)).toBe('/team');
+    });
+  });
+});
+
 describe('the page of each project', () => {
   const routeShown = (t: Awaited<ReturnType<typeof opened>>) => t.sent.filter((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App).at(-1)?.route;
 
@@ -342,5 +387,67 @@ describe('the page of each project', () => {
 
     await t.send({ kind: ToHost.PickApp, app: 'landing', route: '/docs' });
     expect(routeShown(t)).toBe('/pricing');
+  });
+});
+
+describe('a server that turns out not to be a website after the editor opened', () => {
+  const NOT_WEB: Refused = { refused: 'it answers with JSON, not a web page', cause: StartCause.NotWeb };
+  const serverStates = (t: Awaited<ReturnType<typeof opened>>) => t.sent.filter((m): m is Extract<ViewMessage, { kind: ToView.Server }> => m.kind === ToView.Server);
+
+  function lateAnswerOf(app: string) {
+    let answer: (refused: Refused | null) => void = () => undefined;
+    dev.verdicts.set(app, new Promise((resolve) => void (answer = resolve)));
+
+    return async () => {
+      answer(NOT_WEB);
+      await dev.verdicts.get(app);
+      await new Promise((r) => setTimeout(r, 0));
+    };
+  }
+
+  it('is stopped once and the person reads why', async () => {
+    const answer = lateAnswerOf('app.example');
+    const t = await opened(SIBLING_FILES);
+    expect(t.session.url()).toBe(dev.upstreams.get('app.example'));
+
+    await answer();
+
+    expect(dev.stopped).toEqual(['app.example']);
+    expect(serverStates(t).at(-1)).toMatchObject({ state: ServerState.Stopped, reason: expect.stringContaining('JSON') });
+    expect(t.session.url()).toBeNull();
+  });
+
+  it('is stopped without touching the project the person moved to', async () => {
+    const answer = lateAnswerOf('app.example');
+    const t = await opened(SIBLING_FILES);
+    await t.send({ kind: ToHost.PickApp, app: 'landing' });
+    t.sent.length = 0;
+
+    await answer();
+
+    expect(dev.stopped).toEqual(['app.example']);
+    expect(t.session.url()).toBe(dev.upstreams.get('landing'));
+    expect(serverStates(t)).toEqual([]);
+  });
+
+  it('is refused also when the person left it and came back before the answer', async () => {
+    const answer = lateAnswerOf('app.example');
+    const t = await opened(SIBLING_FILES);
+    await t.send({ kind: ToHost.PickApp, app: 'landing' });
+    await t.send({ kind: ToHost.PickApp, app: 'app.example' });
+
+    await answer();
+
+    expect(dev.stopped).toEqual(['app.example']);
+    expect(serverStates(t).at(-1)).toMatchObject({ state: ServerState.Stopped });
+  });
+
+  it('stays stopped when the answer comes while the page is being shown', async () => {
+    const answer = lateAnswerOf('app.example');
+
+    const t = await opened(SIBLING_FILES, {}, (m) => void (m.kind === ToView.App && answer()));
+
+    await expect.poll(() => dev.stopped).toEqual(['app.example']);
+    expect(serverStates(t).at(-1)).toMatchObject({ state: ServerState.Stopped });
   });
 });

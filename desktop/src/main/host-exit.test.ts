@@ -25,6 +25,7 @@ vi.mock('./cli-process', () => ({
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '' },
+  powerSaveBlocker: {},
   session: { defaultSession: { webRequest: { onBeforeRequest: () => undefined }, on: () => undefined, setPermissionRequestHandler: () => undefined, setPermissionCheckHandler: () => undefined } },
   webFrameMain: undefined,
   WebContentsView: class {

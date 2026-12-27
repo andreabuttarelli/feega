@@ -1,0 +1,312 @@
+html.chat-frame {
+  --surface: #080808;
+  --strip: 0px;
+  --overlay: 0px;
+}
+
+html.chat-frame[data-platform='darwin'] {
+  --strip: 28px;
+}
+
+html.chat-frame[data-platform='win32'],
+html.chat-frame[data-platform='linux'] {
+  --overlay: 150px;
+}
+
+html.chat-frame.full-screen {
+  --strip: 0px;
+}
+
+html.chat-frame body {
+  grid-template-rows: 1fr;
+  background: #080808;
+}
+
+html.chat-frame body::before {
+  content: '';
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--strip);
+  -webkit-app-region: drag;
+}
+
+html.chat-frame #bar {
+  display: none;
+}
+
+#strip {
+  position: fixed;
+  z-index: 20;
+  top: var(--strip);
+  right: 0;
+  left: 52px;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 var(--overlay) 0 12px;
+  -webkit-app-region: drag;
+}
+
+#strip > * {
+  -webkit-app-region: no-drag;
+}
+
+#strip .back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px 0 12px;
+  border-radius: 18px;
+  background: #1c1c1c;
+  color: #f1efe9;
+  font-size: 14px;
+}
+
+#strip .back:hover {
+  background: #262626;
+}
+
+html.chat-frame #main.with-strip {
+  padding-top: 52px;
+}
+
+.launch {
+  display: grid;
+  grid-template-columns: 52px 560px minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr);
+  gap: 0;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--strip) 0 0;
+  background: #080808;
+  color: #f1efe9;
+  font-family: 'BDO Grotesk', system-ui, sans-serif;
+}
+
+.launch-chat {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  min-height: 0;
+  margin: 8px 0 8px 8px;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #141414;
+}
+
+.launch-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 20px 0 22px;
+  -webkit-app-region: drag;
+}
+
+.launch-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.launch-top {
+  grid-column: 3;
+  grid-row: 1;
+  -webkit-app-region: drag;
+}
+
+.launch-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 18px 22px;
+  overflow: auto;
+}
+
+.launch .bubble {
+  max-width: 92%;
+  font-size: 16px;
+  line-height: 1.4;
+  color: #f1efe9;
+  user-select: text;
+}
+
+.launch .choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.launch .choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: #1c1c1c;
+  color: #f1efe9;
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.launch .choice:hover {
+  background: #262626;
+}
+
+.launch .choice > :first-child {
+  white-space: nowrap;
+}
+
+.launch .choice .hint {
+  color: #8b877f;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.launch-stage {
+  display: flex;
+  flex-direction: column;
+  grid-column: 3;
+  grid-row: 2;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  margin: 0 12px 12px;
+  border-radius: 22px;
+  background: #1d1d1d;
+}
+
+.launch-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  margin-top: calc(var(--strip) * -1 - 8px);
+  padding: calc(var(--strip) + 16px) 0 12px;
+}
+
+.launch-rail .logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 6px;
+}
+
+.launch-rail .tiles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.launch-rail .tile,
+.launch-rail .add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  color: #8b877f;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.launch-rail .tile.on {
+  background: #262626;
+  color: #f1efe9;
+}
+
+.launch-rail .add {
+  color: #6b675f;
+  font-size: 20px;
+  font-weight: 300;
+}
+
+.launch-rail .dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 8px;
+  height: 8px;
+  box-sizing: content-box;
+  border: 2px solid #080808;
+  border-radius: 50%;
+  background: #ff3b30;
+}
+
+.launch-rail .me {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  background: #262626;
+  color: #f1efe9;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.launch-rail .me.quiet {
+  background: none;
+  color: #6b675f;
+}
+
+.launch-rail .me svg {
+  width: 22px;
+  height: 22px;
+}
+
+.launch .ask {
+  margin: 0 0 4px;
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+
+.launch-rail button.logo {
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  cursor: pointer;
+}
+
+.launch-rail .ring {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 6px;
+}
+
+.launch-rail .ring svg {
+  width: 20px;
+  height: 20px;
+}

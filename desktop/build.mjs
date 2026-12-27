@@ -9,7 +9,8 @@ const CLI = here('../npx/dist/cli.cjs');
 const exists = (path) => access(path).then(() => true, () => false);
 
 if (process.env.FEEGA_REUSE_CLI !== '1' || !(await exists(CLI))) {
-  const { version } = JSON.parse(await readFile(here('package.json'), 'utf8'));
+  const { version: packaged } = JSON.parse(await readFile(here('package.json'), 'utf8'));
+  const version = process.env.FEEGA_BUILD_VERSION || packaged;
   execFileSync(process.execPath, [here('../npx/build.mjs'), `--version=${version}`], { stdio: 'inherit' });
 }
 
@@ -38,7 +39,7 @@ await build({ ...node, entryPoints: [here('src/main/wake-preload.ts')], outfile:
 await build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', entryPoints: [here('src/renderer/renderer.ts')], outfile: here('dist/renderer/renderer.js'), plugins: [libraryItems] });
 
 await mkdir(here('dist/renderer'), { recursive: true });
-const STATIC = ['index.html', 'wake-settings.html', 'style.css', 'fonts.css', 'pixel-band.png', 'fonts'];
+const STATIC = ['index.html', 'wake-settings.html', 'style.css', 'launch.css', 'fonts.css', 'pixel-band.png', 'fonts'];
 
 for (const name of STATIC) {
   await cp(here(`src/renderer/${name}`), here(`dist/renderer/${name}`), { recursive: true });

@@ -171,3 +171,46 @@ describe('page views', () => {
   });
 });
 
+
+describe('a tab of cards', () => {
+  const tab = { title: 'Leads', icon: 'people', blocks: [{ kind: 'markdown', text: 'a' }, { kind: 'markdown', text: 'b' }] };
+  const textsNow = async () => ((await tools.feega_view_get.run({ id: 'leads' })) as { view: { blocks: { text: string }[] } }).view.blocks.map((b) => b.text);
+
+  it('changes one card and leaves the rest', async () => {
+    await tools.feega_view_create.run({ id: 'leads', view: tab });
+    await tools.feega_view_card_update.run({ id: 'leads', at: 1, patch: { text: 'B', span: 6 } });
+
+    expect(await textsNow()).toEqual(['a', 'B']);
+  });
+
+  it('adds, moves and deletes a card', async () => {
+    await tools.feega_view_create.run({ id: 'leads', view: tab });
+    await tools.feega_view_card_add.run({ id: 'leads', card: { kind: 'markdown', text: 'c' } });
+    await tools.feega_view_card_move.run({ id: 'leads', from: 2, to: 0 });
+    await tools.feega_view_card_delete.run({ id: 'leads', at: 1 });
+
+    expect(await textsNow()).toEqual(['c', 'b']);
+  });
+
+  it('keeps versions and goes back', async () => {
+    await tools.feega_view_create.run({ id: 'leads', view: tab });
+    await tools.feega_view_card_delete.run({ id: 'leads', at: 0 });
+    const { versions } = (await tools.feega_view_versions.run({ id: 'leads' })) as { versions: { version: number }[] };
+    await tools.feega_view_revert.run({ id: 'leads', version: versions[0].version });
+
+    expect(await textsNow()).toEqual(['a', 'b']);
+  });
+
+  it('says what is wrong before showing, naming the env variable and never a value', async () => {
+    await tools.feega_view_create.run({ id: 'leads', view: { title: 'L', blocks: [{ kind: 'table', source: { kind: 'http', url: 'https://api.example.com/x', secrets: { authorization: { secret: 'LEADS_KEY' } } } }] } });
+
+    expect(JSON.stringify(await tools.feega_view_check.run({ id: 'leads' }))).toContain('LEADS_KEY');
+  });
+
+  it('teaches when a tab is worth it, to start small and to use real data', () => {
+    expect(VIEW_INSTRUCTIONS).toMatch(/only for something the person comes back to/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/Start small/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/never write a number you did not read/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/never ask for the value/);
+  });
+});

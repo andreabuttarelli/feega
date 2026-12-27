@@ -8,7 +8,8 @@
   import { toHost } from './host';
   import { fullShotOf } from './canvas-shot';
   import { Ask } from './compare-ask';
-  import { diffPixels, type Raster } from './pixel-diff';
+  import type { Raster } from './pixel-diff';
+  import { diffOffThread } from './pixel-diff-thread';
   import { previewOf, trees } from './worktree-panel.svelte';
   import { componentUrlOf, inScope, missingOn } from './compare-component';
   import { statusOf } from './canvas-card';
@@ -204,12 +205,18 @@
     diffError = '';
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     const [before, after] = [await rasterOf(left), await rasterOf(right)];
-    measuring = false;
     if (!before || !after) {
+      measuring = false;
+
       return;
     }
 
-    const found = diffPixels(before, after);
+    const found = await diffOffThread(before, after);
+    measuring = false;
+    if (!found) {
+      return;
+    }
+
     measured = { share: found.share, changed: found.changed };
     diffing = true;
     await Promise.resolve();
@@ -371,6 +378,7 @@
     position: fixed;
     z-index: 25;
     inset: 0 0 0 var(--rail-w, 44px);
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     background: var(--ui-panel);
@@ -488,6 +496,22 @@
     display: flex;
     flex: 1;
     min-height: 0;
+  }
+
+  @container (max-width: 720px) {
+    .body {
+      flex-direction: column;
+      overflow: auto;
+    }
+
+    .panes {
+      flex: none;
+      height: 70%;
+    }
+
+    .review {
+      width: auto;
+    }
   }
 
   .panes {

@@ -56,6 +56,8 @@ If a header already sets another `frame-ancestors`, Feega leaves it alone and te
 
 **Handoff**, in the **Share** menu in the top bar, lets your client edit the site's text and images, with no code and no access to your repo. It adds one line to your site and uses your team's GitHub. The client gets an email to sign in.
 
+In the chat layout, open **share** and choose **hand off to client**.
+
 | State | What you see |
 |---|---|
 | Not set up | The two steps, **Ask your agent to set it up**, **Set it up myself** and a **How Handoff works** link. The form has **Where is your site online?** and **Client emails (optional)**. Invalid emails are listed under the field. When your data views use keys from `.env`, a checkbox (on by default) uploads them encrypted; your client never sees them. |

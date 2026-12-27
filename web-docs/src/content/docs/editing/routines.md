@@ -43,6 +43,8 @@ A routine that fires on its own, by schedule, signal, webhook or GitHub event, d
 
 The **Routines** panel in Swipes (the **Routines** link in its header) lists each routine with its next run, runs today and history, and has **On/Off** and **Run now**.
 
+In the chat layout, **routines** in the Feega menu opens it.
+
 ## Webhooks
 
 `npx feega host` registers a URL and a secret for each `webhook` and `github` routine. The panel shows both, with copy buttons. Sign the request body:

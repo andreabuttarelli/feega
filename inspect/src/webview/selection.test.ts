@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LayerNode, Source } from '../messages';
-import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows } from './selection';
+import { Click, NONE, Surface, clickOf, contains, extend, keepAnchor, keyOf, only, primary, refOf, rowsAbove, selectionFrom, siblingsOf, toggle, visibleRows } from './selection';
 
 const src = (line: number): Source => ({ file: 'a.svelte', line, col: 1 });
 const ref = (line: number, instance = 0) => refOf(src(line), instance);
@@ -13,6 +13,11 @@ const OPEN_ROOT = { 'a.svelte:1:1': true };
 const TREE = [node(1, [node(2), node(3, [node(4), node(5)]), node(6)]), node(7)];
 
 describe('selection', () => {
+  it('names the closed rows above an element, so the tree can open down to it', () => {
+    expect(rowsAbove(TREE, 'a.svelte:5:1')).toEqual(['a.svelte:1:1', 'a.svelte:3:1']);
+    expect(rowsAbove(TREE, 'a.svelte:9:1')).toBeNull();
+  });
+
   it('a plain pick selects one node and anchors on it', () => {
     const sel = only(ref(2));
 
@@ -127,5 +132,29 @@ describe('clickOf', () => {
   it('⇧click is a range in Layers and a toggle in the preview', () => {
     expect(clickOf({ ...plain, shiftKey: true }, true, Surface.Layers)).toBe(Click.Range);
     expect(clickOf({ ...plain, shiftKey: true }, true, Surface.Preview)).toBe(Click.Toggle);
+  });
+
+  it('several picks make one selection, in the order they were picked, without repeats', () => {
+    const sel = selectionFrom([ref(2), ref(5), ref(2), ref(3)]);
+
+    expect(lines(sel.refs)).toEqual([2, 5, 3]);
+    expect(sel.anchor).toEqual(ref(3));
+  });
+
+  it('no picks make no selection', () => {
+    expect(selectionFrom([])).toEqual(NONE);
+  });
+});
+
+describe('a selection the canvas repeats', () => {
+  const [a, b, c] = [2, 3, 5].map((line) => refOf({ file: 'a.svelte', line, col: 1 }));
+  const range = { refs: [a, b, c], anchor: a };
+
+  it('keeps where the range started, so the next shift click extends from there', () => {
+    expect(keepAnchor(selectionFrom([a, b, c]), range).anchor).toEqual(a);
+  });
+
+  it('starts from the element just added when the canvas changes it', () => {
+    expect(keepAnchor(selectionFrom([a, b]), { refs: [a], anchor: a }).anchor).toEqual(b);
   });
 });

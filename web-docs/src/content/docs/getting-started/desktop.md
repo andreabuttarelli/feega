@@ -28,6 +28,8 @@ Download the dmg for your Mac from the [download page](https://www.feega.app/dow
 
 Open it and drag Feega to Applications.
 
+The first time you open a project in Documents, Desktop or Downloads, macOS asks if Feega can open that folder. The Tauri build waits for your answer and says so. If you answered no, allow it in **System Settings > Privacy & Security > Files and Folders**, then try again.
+
 ## Install on Windows
 
 Download `Feega-win-x64.exe` from the [download page](https://www.feega.app/download) and run it. Windows may show "Windows protected your PC": click **More info**, then **Run anyway**.
@@ -58,13 +60,13 @@ chmod +x Feega-linux-x64.AppImage && ./Feega-linux-x64.AppImage
 ## Using it
 
 - **First launch.** You choose a project from the start screen, and the agent of that project welcomes you. See [The first opening](/getting-started/first-opening/).
-- **Start screen.** With no tab open you see **New project**, **Open folder** and your recent projects. An account is optional. See [Start a new project](/getting-started/new-project/).
-- **Node.js.** The app needs Node.js 20 or newer and npm. At launch it reads your shell's `PATH` and adds the usual tool folders (Homebrew, nvm, Volta, `PNPM_HOME`, bun and others), so tools are found even when you open the app from the Dock. If Node.js is missing it shows an **Install Node.js** link and **Check again**.
+- **Start screen.** With no tab open you see **open a folder** and **new project**. The plus in the rail lists your recent projects. An account is optional. See [Start a new project](/getting-started/new-project/).
+- **Node.js.** The app needs Node.js 20 or newer and npm. At launch it reads your shell's `PATH` and adds the usual tool folders (Homebrew, nvm, Volta, `PNPM_HOME`, bun and others), so tools are found even when you open the app from the Dock. If Node.js is missing it shows an **Install Node.js** link and **Check again**. The Tauri build does not ask: with no Node.js 20 or newer on your Mac it downloads one from nodejs.org, checks it, and keeps it in its own data folder. Your system and your `PATH` do not change, and a Node.js you install later is used first. This needs macOS 13.5 or newer. Most projects open while it downloads. If the download fails, Feega tries again when the network is back.
 - **AI agents.** The AI chat starts the agents installed on your machine, and downloads their adapters into the app's data folder.
-- **Tabs per folder.** Add a folder with the plus button. Each folder gets its own tab with its own dev server and editor.
+- **Tabs per folder.** Add a folder with the plus button, or drag folders from your file manager onto the window (macOS only in the Tauri build). Each folder gets its own tab with its own dev server and editor.
 - **Monorepos.** If a folder holds several apps, the tab asks which one to open.
 - **Sign in.** Sign in from the account chip to use your Feega account, or continue without one.
-- **Updates.** When a new version is downloaded, a panel says "Feega <version> is ready". Press **restart now**, or **later** to hide it until the next launch. The "update ready · restart" button stays in the tab bar. With automatic updates off, the panel offers **update** instead. If an update fails, a small row offers **retry**.
+- **Updates.** When a new version is downloaded, a panel says "Feega <version> is ready". Press **restart now**, or **later** to hide it until the next launch. The "update ready, restart" button stays at the top of the chat, or next to publish when the canvas is widened. With automatic updates off, the panel offers **update** instead. If an update fails, a small row offers **retry**. On a Mac with version 0.10.2 or older, a second update can fail every time with "The update failed". Open Feega in VS Code or run `npx feega` once, version 0.11 or newer: it repairs the update, then press **retry**. Or install the new version once by hand, from the [download page](https://www.feega.app/download) or with `curl -fsSL https://www.feega.app/install | sh`. Your projects and settings stay.
 - **Settings.** Open them with Cmd+, or from **Settings** in the Feega menu:
 
 | Setting | Meaning |

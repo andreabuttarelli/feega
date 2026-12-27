@@ -58,4 +58,8 @@ export const browserAlerts = (open: (chat: string) => void, bridge?: Bridge) =>
     open
   });
 
-export const desktopBridge = (): Bridge | undefined => (window as { feegaDesktop?: Bridge }).feegaDesktop;
+export const desktopBridge = (): Bridge | undefined => {
+  const shell = (window as { feegaDesktop?: Partial<Bridge> }).feegaDesktop;
+
+  return shell?.show ? (shell as Bridge) : undefined;
+};

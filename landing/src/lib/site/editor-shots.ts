@@ -22,29 +22,29 @@ const full = (name: string): ShotFile => file(name, DESKTOP.width, DESKTOP.heigh
 
 const frameworkShot = (id: EditorShotId, framework: string, page: string, source: string): EditorShot => ({
   ...full(id),
-  alt: `The Feega editor on a ${framework} project: the Layers tree, ${page} with its heading selected, and the Properties bar showing ${source} under the selection`
+  alt: `Feega on a ${framework} project: the chat on the left, the Layers panel, ${page} with a heading selected, and the Properties panel showing ${source} under the selection`
 });
 
 export const EDITOR_SHOTS: Readonly<Record<EditorShotId, EditorShot>> = {
   [EditorShotId.Overview]: {
     ...full(EditorShotId.Overview),
-    alt: 'The Feega editor: the Layers tree on the left, a release monitoring landing page in the middle with its hero button selected, and the Properties bar on the right'
+    alt: 'Feega with the chat on the left, a release monitoring landing page in the middle with its hero button selected, the Layers panel beside it, and the Properties panel over the chat'
   },
   [EditorShotId.Selected]: {
     ...full(EditorShotId.Selected),
-    alt: 'The Feega editor on a photographer portfolio with the page heading selected: size, spacing, typography, fill and radius rows in the Properties bar, and the source file and line under the selection'
+    alt: 'Feega on a photographer portfolio with a heading selected: size, spacing, tag and typography rows in the Properties panel, and the source file and line under the selection'
   },
   [EditorShotId.Changes]: {
     ...full(EditorShotId.Changes),
-    alt: 'The Changes tab of the Feega editor on a home goods shop after one edit: one file changed, a border-radius of 12px with Show diff and Revert buttons'
+    alt: 'The Changes tab of Feega on an analytics dashboard with three heading edits, padding, letter spacing and font size, each with a before and now preview and Open, Diff and undo buttons'
   },
   [EditorShotId.LayersMenu]: {
     ...full(EditorShotId.LayersMenu),
-    alt: 'The Feega editor on an analytics dashboard with a right-click menu open on a layer, offering Copy for agent, Duplicate, Add as child, Wrap with, Unwrap and Delete'
+    alt: 'Feega on an analytics dashboard with a right-click menu open on the selected heading, offering Ask agent, Copy for agent, Duplicate, Add to CMS, Add as child, Wrap with, Unwrap and Delete'
   },
   [EditorShotId.Responsive]: {
     ...full(EditorShotId.Responsive),
-    alt: 'The Feega editor with a blog home previewed at a 768 pixel tablet width: the page reflows beside the Layers tree and the Properties bar'
+    alt: 'Feega showing a photographer portfolio on the canvas at desktop, 768 pixel tablet and phone widths side by side, with the chat on the left'
   },
   [EditorShotId.React]: frameworkShot(EditorShotId.React, 'React', 'a creative agency page', 'HeroBento.tsx'),
   [EditorShotId.Vue]: frameworkShot(EditorShotId.Vue, 'Vue', 'a documentation site', 'Steps.vue'),

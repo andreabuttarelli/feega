@@ -17,6 +17,7 @@ import { CloudAct } from '../../inspect/src/cloud-work';
 import { HOUR_S, LOOPBACK, SECRET, bootRelay, cookieOf, freePort, listening, nowS, openVisitor, sleep, token, type Relay } from './rig';
 
 const CLI = join(__dirname, '../../npx/dist/cli.cjs');
+const CLASSIC_LAYOUT = '--layout=classic';
 const SHOTS = process.env.SHOTS_DIR;
 const PAGE = (title: string) => `<!doctype html>\n<html>\n  <head><title>${title}</title></head>\n  <body>\n    <h1 style="color: #111111">${title}</h1>\n    <p>Text</p>\n  </body>\n</html>\n`;
 const CREDENTIAL = 'fmc_test';
@@ -61,6 +62,7 @@ describe('coming back to a Cloud project, with the built feega, the local relay 
   const hosts: ChildProcess[] = [];
   const acts: { act: string; bearer: string }[] = [];
   let bar: unknown = null;
+  let layout: string[] = [];
 
   const origin = (of = sid) => `http://${of}.localhost:${linePort}`;
 
@@ -72,7 +74,7 @@ describe('coming back to a Cloud project, with the built feega, the local relay 
     const credential = join(home, 'credential');
     writeFileSync(credential, JSON.stringify({ token: CREDENTIAL, expires_at: nowS() + HOUR_S }));
     const log: string[] = [];
-    const child = spawn(process.execPath, [CLI, '--no-open', project], {
+    const child = spawn(process.execPath, [CLI, '--no-open', ...layout, project], {
       cwd: project,
       env: { ...process.env, HOME: home, FEEGA_SHARE_SID: fresh, FEEGA_SHARE_HOST_TOKEN: await token(fresh, 'host', 'host-1', 'Feega Cloud'), FEEGA_SHARE_URL: origin(fresh), FEEGA_SHARE_EXPIRES_AT: new Date(Date.now() + HOUR_S * 1000).toISOString(), FEEGA_CLOUD_PROJECT: PROJECT, FEEGA_MACHINE_CREDENTIAL: credential, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${relay.port}/host`, FEEGA_WEB_URL: `http://${LOOPBACK}:${webPort}` },
       stdio: ['ignore', 'pipe', 'pipe']
@@ -154,6 +156,7 @@ describe('coming back to a Cloud project, with the built feega, the local relay 
     writeFileSync(join(project, 'index.html'), PAGE('Home'));
     writeFileSync(join(project, 'about.html'), PAGE('About'));
     bar = null;
+    layout = [];
     acts.length = 0;
     line.mend();
     sid = await startHost();
@@ -189,6 +192,9 @@ describe('coming back to a Cloud project, with the built feega, the local relay 
   }
 
   it.each(['phone', 'desktop'] as const)('%s: locked past the stop, then back: opens again by itself on the same page', async (size) => {
+    await sleepMachine();
+    layout = [CLASSIC_LAYOUT];
+    sid = await startHost();
     const page = await opened(size);
     await goTo(page, size, '/about.html');
     await seen(page, true);
@@ -235,8 +241,11 @@ describe('coming back to a Cloud project, with the built feega, the local relay 
 
   it('names an edit that was on its way when the machine went, and never writes it twice', async () => {
     const page = await opened('desktop');
-    await page.frameLocator('iframe').first().locator('h1').click();
-    const colour = page.getByTestId('right-bar').getByLabel('Fill hex').first();
+    const heading = page.frameLocator('iframe').first().locator('h1');
+    await heading.click();
+    await page.getByText('edit', { exact: true }).first().click();
+    await heading.click();
+    const colour = page.getByTestId('phone-element').getByLabel('Fill hex').first();
     await colour.waitFor({ timeout: 20_000 });
     host().kill('SIGSTOP');
     await colour.fill('#ff3300');
@@ -255,7 +264,7 @@ describe('coming back to a Cloud project, with the built feega, the local relay 
   it.each(['phone', 'desktop'] as const)('%s: Save and Pull request go through the machine and say what happened', async (size) => {
     bar = { kind: 'saved', text: 'Saved to GitHub, 2 min ago', href: null };
     const page = await opened(size);
-    size === 'phone' ? await page.getByTestId('phone-tab-more').tap() : await page.getByRole('tab', { name: /changes/i }).first().click();
+    size === 'phone' ? await page.getByTestId('phone-tab-more').tap() : (await page.getByTestId('tab-plus').click(), await page.getByTestId('tab-kind').filter({ hasText: /changes/i }).click());
 
     await page.getByTestId('cloud-save-line').getByText('Saved to GitHub, 2 min ago').waitFor({ timeout: 20_000 });
     await page.getByTestId('cloud-save-button').click();

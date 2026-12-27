@@ -74,14 +74,14 @@
 
 <style>
   section {
-    --label-w: 72px;
-    padding: 0 0 8px;
+    --label-w: 88px;
+    padding: 4px 0 10px;
     border-bottom: 1px solid var(--ui-divider);
     font-size: var(--ui-text-sm);
   }
 
   section:has(:global(> .head [aria-expanded='false'])) {
-    padding: 4px 0;
+    padding: 2px 0;
   }
 
   .row {
@@ -89,53 +89,70 @@
     grid-template-columns: var(--label-w) minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-    min-height: 28px;
-    padding: 4px 12px;
+    min-height: 31px;
+    padding: 3px 12px;
   }
 
   .label {
     overflow: hidden;
     color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
+    font-size: 11.5px;
+    font-weight: 450;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .control {
     display: flex;
+    gap: 5px;
     min-width: 0;
   }
 
   .text {
     flex: 1;
+    box-sizing: border-box;
     min-width: 0;
-    height: 28px;
-    padding: 0 8px;
+    height: 29px;
+    padding: 0 9px;
     border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
+    border-radius: 7px;
     background: var(--ui-input);
+    box-shadow: none;
     color: var(--ui-text);
     font: inherit;
+    font-size: 12px;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
   }
 
   .replace {
     flex: none;
-    height: 28px;
-    margin-left: 6px;
+    box-sizing: border-box;
+    height: 29px;
     padding: 0 10px;
     border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
+    border-radius: 7px;
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
     cursor: pointer;
+    transition: border-color 120ms ease, background-color 120ms ease;
   }
 
   .replace:hover {
     border-color: var(--ui-field-border-hover);
+    background: color-mix(in srgb, var(--ui-text) 5%, var(--ui-input));
   }
 
   .text:hover {
     border-color: var(--ui-field-border-hover);
+    box-shadow: none;
+  }
+
+  .text:focus {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    outline: none;
   }
 </style>

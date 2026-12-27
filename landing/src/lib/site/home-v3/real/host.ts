@@ -8,6 +8,8 @@ export type DesktopShell = { pathOf: (file: File) => string | undefined; report:
 
 export const inVscode = false;
 export const desktopShell: DesktopShell | undefined = undefined;
+export const pagesOwnProcess = false;
+export const frameName = (name?: string) => name;
 export const inCloud = false;
 export const hostKind = HostKind.Browser;
 export const onSessionEnded = (_handle: () => void) => undefined;

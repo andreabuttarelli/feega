@@ -1,12 +1,23 @@
 <script lang="ts">
+  import type { HomeChat } from './home/home-chat';
   import { openLink } from './chat-links';
+  import FeegoAsks from './FeegoAsks.svelte';
+  import MenuRows from './MenuRows.svelte';
+  import { RowKind, type MenuGroup, type MenuRow } from './menu-rows';
   import { app as inApp, buyVia } from './app-mode';
+  import { codeBlocks } from './code-blocks';
   import { followBottom } from './follow-bottom';
-  import { tick, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
+  import VoiceRing from './VoiceRing.svelte';
+  import { browserIntro, voiceTalk } from './voice-talk.svelte';
+  import { Pending, VoiceIntent } from '../talk/voice-commands';
+  import { TalkMode } from '../talk/conversation';
+  import { VoiceTalkState } from '../messages';
   import { Popover, Tooltip } from 'bits-ui';
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
-  import { LineTone, toneOf } from './error-line';
+  import { LineTone, errorView, toneOf } from './error-line';
   import Info from '@lucide/svelte/icons/info';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
   import Check from '@lucide/svelte/icons/check';
@@ -20,9 +31,17 @@
   import SideCard from './SideCard.svelte';
   import MicButton from './MicButton.svelte';
   import FeegoMark from './FeegoMark.svelte';
+  import PillFace from './PillFace.svelte';
   import { Life } from './glance';
-  import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
-  import { PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
+  import { GateAction, Where, phoneGate } from './phone-gate';
+  import ProviderChoice from './ProviderChoice.svelte';
+  import { FeegoPage } from './feego-menu';
+  import FeegoBranches from './FeegoBranches.svelte';
+  import { holdOpen } from './open-panels';
+  import { configsAfterSwitch } from './agent-configs';
+  import { MODELS_WAIT_MS, SEARCH_FROM_CHATS, asksFor, asksNow, autoPickAgent, isRisky, RISKY_HINT, type AsksChoice, knownModels, matchEffort, matchModel, modeOf, modelWakeRequest, menuChats, plainEfforts, plainModels, rememberChoice, rememberModels } from './feego-pages';
+  import { isOffer, noteView, sentWords } from './feega-prompts';
+  import { askedAction, splitOptions, PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, PHONE_ADD_PICTURE, PHONE_ADD_LABEL, PHONE_SPEAK, PHONE_ADVANCED, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -32,6 +51,10 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Download from '@lucide/svelte/icons/download';
   import ImportDialog from './ImportDialog.svelte';
+  import PastedDialog from './PastedDialog.svelte';
+  import { PastedComposer } from './pasted-composer.svelte';
+  import { composed, parsed, summaryOf } from '../pasted-text';
+  import FileText from '@lucide/svelte/icons/file-text';
   import ImportedTranscript from './ImportedTranscript.svelte';
   import Blocks from '@lucide/svelte/icons/blocks';
   import { connectors, openConnectors } from './connectors.svelte';
@@ -52,10 +75,13 @@
   import Type from '@lucide/svelte/icons/type';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Bot from '@lucide/svelte/icons/bot';
+  import Brain from '@lucide/svelte/icons/brain';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
   import { AiState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { FileKind, fileKindOf } from '../file-kind';
+  import { openDocument } from './view-actions.svelte';
   import { SwitchPhase } from '../host/tree-switch';
   import { desktopShell, inVscode, request } from './host';
   import { ai, aiAnswered, aiSaid, claim, type ChatState } from './ai-state.svelte';
@@ -65,20 +91,25 @@
   import { Kind, admit, kindOf, unreadable, type Attached } from '../attachments';
   import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
   import FileIcon from '@lucide/svelte/icons/file';
+  import GitBranch from '@lucide/svelte/icons/git-branch';
+  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Cpu from '@lucide/svelte/icons/cpu';
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
-  import { lineOf, loadDismissed, saveDismissed } from './upgrade-line';
+  import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
+
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-  import { ItemKind, STOPPED } from '../host/ai/transcript';
+  import { cutOffAsk, ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf, doingOf } from '../host/governance/action-class';
   import { fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
-  import { activityOf, changesAt } from './chat-activity';
+  import { activityOf, changesAt, connectsAt, stepsAt, stepsLine } from './chat-activity';
   import { swipe } from './swipe-state.svelte';
   import { runLine } from './run-card';
   import WorkingDot from './WorkingDot.svelte';
@@ -89,29 +120,68 @@
   import RunBanner from './RunBanner.svelte';
   import { BannerAction } from './run-banner';
   import { branch } from './branch-state.svelte';
-  import { markdownParts, messageArtifacts } from './ai-markdown';
+  import { markdownParts, messageArtifacts, userHtml } from './ai-markdown';
+  import { askRefs, openRefChip, refLookup, unaskedRefs } from './git-refs.svelte';
+  import RefCard from './RefCard.svelte';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { home?: HomeChat; column?: boolean; where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; pageChip?: boolean; feegoMenu?: boolean; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
+  const COLUMN_MAX_PX = 192;
+  const COLUMN_ONE_LINE_PX = 26;
   const INSTALL_HINTS = 2;
+  const PAGE_CHIP_NAME = 'Page';
+  const FEEGO_TITLES: Record<FeegoPage, string> = { [FeegoPage.Root]: '', [FeegoPage.History]: 'chats', [FeegoPage.Branch]: 'branch' };
+  const speak = () => micHost?.querySelector<HTMLButtonElement>('button')?.click();
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
+  const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch, ToHost.AiWake]);
+  const TRY_AGAIN = 'Try again';
   const PICKER_LOGO_PX = 18;
   const HEADER_LOGO_PX = 16;
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { home, column = false, where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, pageChip = true, feegoMenu = false, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
-  let text = $state('');
+  let text = $state(store.typed);
+  const pasted = new PastedComposer(store);
+  let reading = $state<{ at: number } | { sent: string } | null>(null);
+  const sendable = $derived(text.trim() !== '' || pasted.items.length > 0);
+
+  $effect(() => {
+    store.typed = text;
+  });
   let more = $state(false);
+  let menuEl = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!more) {
+      return;
+    }
+
+    return holdOpen({
+      close: () => ((more = false), (fpage = FeegoPage.Root)),
+      back: () => (fpage === FeegoPage.Root ? false : ((fpage = FeegoPage.Root), true)),
+      inside: () => menuEl,
+      ignore: () => [document.querySelector('[data-testid=ai-more]')]
+    });
+  });
   let wrapped = $state(false);
+  let inputWidth = $state(0);
+  let fpage = $state<FeegoPage>(FeegoPage.Root);
+  let rowPage = $state<string | null>(null);
+  const AGENT_PAGE = 'model';
+  const LIST_PAGES = new Set([AGENT_PAGE, 'provider', 'reasoning']);
+
+  $effect(() => {
+    more || (rowPage = null);
+  });
+  let micHost = $state<HTMLElement>();
   const ONE_LINE_PX = 44;
   let dropped = $state<string | null>(null);
   let pictures = $state<Picture[]>([]);
@@ -130,28 +200,12 @@
     host(PER_CHAT.has(message.kind) && store.chat ? ({ ...message, chat: store.chat } as HostMessage) : message);
   }
 
-  const opensAt = (task: number): number => {
-    const reply = store.items.findIndex((item, at) => at > task && item.kind === ItemKind.Agent);
+  const connects = $derived(connectsAt(store.items));
 
-    return reply === -1 ? task : reply;
-  };
-
-  const COPIED_MS = 1200;
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
   const QUEUED_NEXT_STEP = 'Next';
   const QUEUED_NEXT_TURN = 'Next';
-
-  function copyCode(event: MouseEvent) {
-    const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
-    const source = button?.parentElement?.querySelector('code');
-    if (!button || !source) {
-      return;
-    }
-    void navigator.clipboard?.writeText(source.textContent ?? '');
-    button.textContent = 'Copied';
-    setTimeout(() => (button.textContent = 'Copy'), COPIED_MS);
-  }
 
   function openChip(event: MouseEvent) {
     const chip = (event.target as Element).closest<HTMLElement>('.file-chip');
@@ -159,6 +213,9 @@
       return;
     }
     const { file, line, end } = chip.dataset;
+    if (column && fileKindOf(file) === FileKind.Markdown && openDocument(file)) {
+      return;
+    }
     host({ kind: ToHost.OpenFile, file, line: line === undefined ? undefined : Number(line), endLine: end === undefined ? undefined : Number(end) });
   }
 
@@ -172,8 +229,17 @@
   function agentClick(event: MouseEvent) {
     openChip(event);
     openLinkChip(event);
-    copyCode(event);
+    openRefChip(event);
   }
+
+  const REFS_QUIET_MS = 500;
+
+  $effect(() => {
+    const texts = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : item.kind === ItemKind.User ? [parsed(item.text).words] : []));
+    const timer = setTimeout(() => askRefs(unaskedRefs(texts)), REFS_QUIET_MS);
+
+    return () => clearTimeout(timer);
+  });
 
   $effect(() => {
     const paths = unaskedPaths(store.items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : [])));
@@ -215,12 +281,17 @@
   let draft = $state('');
   const now = $derived(ai.chats.length ? Date.now() : 0);
 
-  const chip = $derived(context !== null && dropped !== context ? chipView(context) : null);
+  const chip = $derived.by(() => {
+    const view = context !== null && dropped !== context ? chipView(context) : null;
+
+    return view && !pageChip && view.name === PAGE_CHIP_NAME ? null : view;
+  });
   const busy = $derived(store.state === AiState.Busy);
   const ready = $derived(store.state === AiState.Ready || busy);
   const camera = $derived(cameraShown(store.images, ready));
   const current = $derived(ai.agents.find((a) => a.id === store.agent));
   const available = $derived(ai.agents.filter((a) => a.installed));
+  const NEW_CHAT_KEY = 'n';
   const missing = $derived(ai.agents.filter((a) => !a.installed));
   const switchable = $derived(ai.agents.length > 1 || (ai.agents.length === 1 && current === undefined));
 
@@ -232,11 +303,30 @@
   const status = $derived(statusOf(store.state));
   const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
-  const block = $derived(shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
+  const block = $derived(home?.settling ? null : shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
   const openOffer = (url: string) => buyVia(inApp, url, (link) => tohost({ kind: ToHost.External, url: link }));
-  const gate = $derived(phone && ai.agents.length > 0 ? phoneGate({ where, noAgent: available.length === 0, outOfCredits }) : null);
+  const askedAny = $derived(store.items.some((item) => item.kind === ItemKind.User));
+  const stuck = $derived(available.length === 0 || (outOfCredits && available.every((agent) => agent.id === FEEGA_AGENT)));
+  const choosing = $derived(where === Where.Computer && ai.agents.length > 0 && !home?.quiet && !home?.settling && (stuck || ((!current || outOfCredits) && !askedAny && !greeting)));
+  const gate = $derived(phone && ai.agents.length > 0 && !choosing ? phoneGate({ where, noAgent: stuck, outOfCredits }) : null);
+  let queued = $state(false);
+
+  $effect(() => {
+    if (!queued || choosing || sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
+      return;
+    }
+    queued = false;
+    untrack(send);
+  });
+  const choose = (id: string) => {
+    if (id !== store.agent) {
+      store.state = AiState.Idle;
+      store.items = askedAny ? store.items : [];
+    }
+    pick(id);
+    queued = text.trim() !== '';
+  };
   const GATE_ACTIONS: Record<GateAction, () => void> = {
-    [GateAction.Help]: () => openOffer(HELP_URL),
     [GateAction.Edit]: () => onedit(),
     [GateAction.Credits]: () => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')
   };
@@ -251,11 +341,99 @@
     return asked?.kind === ItemKind.User && asked.setup === true;
   });
   const thinking = $derived(isThinking(busy, store.items) && !rules.activity);
-  const activity = $derived(busy && rules.activity ? activityOf(store.items) : null);
+  const activity = $derived(column && isStarting(store.state, store.items) ? `Starting ${current?.label ?? 'the agent'}…` : busy && rules.activity ? activityOf(store.items) : null);
   const changes = $derived(rules.changes ? changesAt(store.items) : new Map());
+  const steps = $derived(column ? stepsAt(store.items) : new Map());
   let changesOpen = $state<Record<number, boolean>>({});
+  let pinned = $state(true);
+  let scrolling = $state(false);
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+  const SCROLL_BAR_MS = 900;
+  const scrolled = () => {
+    scrolling = true;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => (scrolling = false), SCROLL_BAR_MS);
+  };
+  let threadEl = $state<HTMLElement>();
+  const toEnd = () => threadEl?.scrollTo({ top: threadEl.scrollHeight, behavior: 'smooth' });
   const model = $derived(pickerOf(store.configs, ConfigCategory.Model));
   const effort = $derived(pickerOf(store.configs, ConfigCategory.Effort));
+  let modelsLate = $state(false);
+  const knownConfigs = $derived(knownModels(store.agent));
+  const menuModel = $derived(model ?? pickerOf(knownConfigs, ConfigCategory.Model));
+  const menuEffort = $derived(effort ?? pickerOf(knownConfigs, ConfigCategory.Effort));
+  const menuChatList = $derived(menuChats(ai.chats.filter((chat) => slug === undefined || chat.slug === slug), chatQuery));
+
+  $effect(() => {
+    store.agent && rememberModels(store.agent, store.configs);
+  });
+
+  const menuWantsModels = $derived(more || (rowPage !== null && LIST_PAGES.has(rowPage)));
+
+  $effect(() => {
+    modelsLate = false;
+    if (!menuWantsModels || model || store.configsHeard || !store.agent) {
+      return;
+    }
+    const timer = setTimeout(() => (modelsLate = true), MODELS_WAIT_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    const req = modelWakeRequest({ open: menuWantsModels, hasModel: model !== undefined || store.configsHeard, agent: store.agent, state: store.state, chat: store.chat, hasItems: store.items.length > 0, slug: slug ?? undefined });
+    if (req) {
+      tohost(req);
+    }
+  });
+
+  let early = $state<Record<string, string>>({});
+  let earlyEffort = $state<Record<string, string>>({});
+  const plain = $derived(menuModel ? [] : plainModels(store.agent));
+
+  $effect(() => {
+    const wanted = store.agent ? early[store.agent] : undefined;
+    const hit = wanted && model ? matchModel(model.values, wanted) : undefined;
+    if (!hit || !model || !store.agent) {
+      return;
+    }
+    early = { ...early, [store.agent]: '' };
+    setConfig(model.id, hit.id);
+  });
+
+  $effect(() => {
+    const wanted = store.agent ? earlyEffort[store.agent] : undefined;
+    const hit = wanted && effort ? matchEffort(effort.values, wanted) : undefined;
+    if (!hit || !effort || !store.agent) {
+      return;
+    }
+    earlyEffort = { ...earlyEffort, [store.agent]: '' };
+    setConfig(effort.id, hit.id);
+  });
+
+  function chooseConfig(config: NonNullable<typeof menuModel>, value: string) {
+    if (store.agent) {
+      rememberChoice(store.agent, config.category, value);
+    }
+    const live = config.category === ConfigCategory.Model ? model : effort;
+    if (!live && store.agent) {
+      if (config.category === ConfigCategory.Model) {
+        early = { ...early, [store.agent]: value };
+      } else {
+        earlyEffort = { ...earlyEffort, [store.agent]: value };
+      }
+      return;
+    }
+    setConfig(config.id, value);
+  }
+
+  function retryModels() {
+    modelsLate = false;
+    if (!store.agent) {
+      return;
+    }
+    tohost(store.chat ? { kind: ToHost.AiWake } : { kind: ToHost.AiStart, agent: store.agent as never, slug: slug ?? undefined });
+  }
   const highlighted = $derived(model ? highlightModels(store.agent, model.values, model.current) : { shown: [], more: [] });
   let moreModels = $state(false);
   let dismissedUpgrades = $state(loadDismissed());
@@ -281,6 +459,64 @@
   const MAIN_PLACE = 'main checkout';
   const run = $derived(runsHere.at(0) ?? null);
   const place = $derived(run ? `worktree ${run.id.slice(0, WORKTREE_ID_CHARS)}` : MAIN_PLACE);
+  const feegoGroups = $derived.by<MenuGroup[]>(() => {
+    const closing = (run: () => void) => () => ((more = false), run());
+    const chosenEarly = (category: ConfigCategory) => (store.agent ? (category === ConfigCategory.Model ? early[store.agent] : earlyEffort[store.agent]) : undefined);
+    const picks = (config: NonNullable<typeof menuModel>): MenuRow[] => {
+      const pending = chosenEarly(config.category);
+      const active = pending || config.current;
+
+      return config.values.map((one) => ({ kind: RowKind.Pick, id: `${config.id}-${one.id}`, label: one.name, on: one.id === active, run: closing(() => chooseConfig(config, one.id)) }));
+    };
+    const earlyPicks: MenuRow[] = plain.map((one) => ({ kind: RowKind.Pick, id: `early-${one.id}`, label: one.name, on: store.agent ? early[store.agent] === one.id : false, run: closing(() => store.agent && (early = { ...early, [store.agent]: one.id })) }));
+    const upgrade: MenuRow[] = upgradeLine?.action === LineAction.Switch ? [{ kind: RowKind.Action, id: 'upgrade', label: `${upgradeLine.text.replace(/ ·$/, '')} · switch`, run: closing(() => tohost({ kind: ToHost.AiUpgradeSwitch })) }] : [];
+    const modelPicks: MenuRow[] = [...upgrade, ...(menuModel ? picks(menuModel) : earlyPicks)];
+    const defaultEfforts: MenuRow[] = plainEfforts().map((one) => ({ kind: RowKind.Pick, id: `effort-${one.id}`, label: one.name, on: store.agent ? earlyEffort[store.agent] === one.id : false, run: closing(() => store.agent && (earlyEffort = { ...earlyEffort, [store.agent]: one.id })) }));
+    const waiting: MenuRow[] = model
+      ? []
+      : store.configsHeard
+        ? [{ kind: RowKind.Note, id: 'models-none', label: `managed by ${current?.label ?? 'the agent'}` }]
+        : modelsLate
+          ? [{ kind: RowKind.Note, id: 'models-failed', label: `${current?.label ?? 'the agent'} did not answer`, action: { label: 'try again', run: retryModels } }]
+          : [{ kind: RowKind.Note, id: 'models-loading', label: menuModel ? 'refreshing models' : plain.length ? 'loading the full list' : 'loading models' }];
+    const settled = model !== undefined || store.configsHeard;
+    const reasoningRows: MenuRow[] = menuEffort
+      ? picks(menuEffort)
+      : settled
+        ? [{ kind: RowKind.Note, id: 'reasoning-none', label: 'not configurable for this model' }]
+        : [...defaultEfforts, ...waiting];
+    const agentName = current?.label ?? '';
+    const modelName = menuModel ? valueName(menuModel) : '';
+    const reasoningName = menuEffort ? valueName(menuEffort) : (store.agent && earlyEffort[store.agent]) || (settled ? 'default' : modelsLate ? 'default' : 'loading');
+    const adds: MenuRow[] = [
+      ...(imageRow.disabled ? [] : [{ kind: RowKind.Action as const, id: 'picture', label: 'picture', icon: ImageIcon, run: closing(chooseImages) }]),
+      { kind: RowKind.Action, id: 'file', label: 'file', icon: FileIcon, run: closing(() => fileInput?.click()) },
+      ...(camera && !shooting ? [{ kind: RowKind.Action as const, id: 'shot', label: 'screenshot', icon: Camera, run: closing(() => void shoot()) }] : []),
+      ...(selectionOff ? [{ kind: RowKind.Action as const, id: 'selection', label: 'an element', icon: MousePointerClick, run: closing(() => (dropped = null)) }] : [])
+    ];
+
+    return [
+      [
+        { kind: RowKind.Page, id: 'add', label: 'add', icon: Plus, groups: [adds] },
+        { kind: RowKind.Action, id: 'apps', label: 'connect apps', icon: Blocks, run: closing(openConnectors) },
+        { kind: RowKind.Action, id: 'speak', label: 'speak', icon: Mic, run: closing(speak) }
+      ],
+      [
+        { kind: RowKind.Page, id: 'provider', label: 'provider', icon: Bot, value: agentName, groups: [available.map((one) => ({ kind: RowKind.Pick as const, id: `agent-${one.id}`, label: one.label, mark: markOf(one.id, one.label), on: one.id === store.agent, run: () => pick(one.id) }))] },
+        { kind: RowKind.Page, id: AGENT_PAGE, label: 'model', icon: Sparkles, value: modelName || (store.configsHeard ? 'default' : modelsLate ? 'its own choice' : 'loading models'), search: true, groups: [[...modelPicks, ...waiting]] },
+        { kind: RowKind.Page, id: 'reasoning', label: 'reasoning', icon: Brain, value: reasoningName, groups: [reasoningRows] },
+        { kind: RowKind.Many, id: 'asks', label: 'asks me', icon: ShieldCheck, value: asksNow(store.mode, ai.policy, store.modes)?.id ?? '', options: asksFor(store.modes).map((one) => ({ value: one.id, label: one.name, hint: isRisky(one, store.modes) ? RISKY_HINT : one.hint })), set: (value: string) => askFor(value) }
+      ],
+      [{ kind: RowKind.Action, id: 'history', label: 'chats', icon: History, run: () => (fpage = FeegoPage.History) }],
+      [{ kind: RowKind.Action, id: 'branch', label: 'branch', icon: GitBranch, run: () => (fpage = FeegoPage.Branch) }]
+    ];
+  });
+
+  const askFor = (id: string) => {
+    const one = asksFor(store.modes).find((each) => each.id === id);
+    one && askMe(one);
+  };
+
   const placeBranch = $derived(run ? run.branch : (branch.view?.branch ?? null));
   const BANNER_MESSAGES: Record<BannerAction, (id: string) => HostMessage> = {
     [BannerAction.Follow]: (id) => ({ kind: ToHost.AgentRunEnter, id }),
@@ -300,18 +536,7 @@
   });
 
   $effect(() => {
-    if (autoPicked || !ai.listed) {
-      return;
-    }
-
-    const known = ai.agents.some((agent) => agent.id === store.agent);
-
-    if (store.agent !== null && known) {
-      return;
-    }
-
-    const id = defaultAgent(ai.agents, ai.chats);
-
+    const id = autoPickAgent({ hasHome: home !== undefined, homeQuiet: home?.quiet === true, autoPicked, listed: ai.listed, current: store.agent, agents: ai.agents, chats: ai.chats, preferred: home?.agent });
     if (!id) {
       return;
     }
@@ -329,22 +554,27 @@
   $effect(() => {
     void text;
     void ready;
+    void inputWidth;
     if (!input) {
       return;
     }
     input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, COMPOSER_MAX_PX)}px`;
-    wrapped = text.trim() !== '' && (wrapped || input.scrollHeight > ONE_LINE_PX);
+    input.style.height = `${Math.min(input.scrollHeight, column ? COLUMN_MAX_PX : COMPOSER_MAX_PX)}px`;
+    wrapped = text.trim() !== '' && (wrapped || input.scrollHeight > (column ? COLUMN_ONE_LINE_PX : ONE_LINE_PX));
   });
 
   function pick(id: string) {
     if (id !== store.agent) {
+      store.configs = configsAfterSwitch({ was: store.agent, now: id, held: store.configs });
+      store.configsHeard = false;
       store.agent = id;
       onprovider?.(id);
+      home?.onprovider?.(id);
 
       if (store.items.length) {
         tohost({ kind: ToHost.AiSwitch, agent: id as never });
       } else {
+        store.chat = null;
         tohost({ kind: ToHost.AiStart, agent: id as never, slug: slug ?? undefined });
       }
     }
@@ -352,8 +582,17 @@
     menu = false;
   }
 
+  function newChatKey(event: KeyboardEvent) {
+    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== NEW_CHAT_KEY) {
+      return;
+    }
+
+    event.preventDefault();
+    newChat();
+  }
+
   function newChat() {
-    const agent = store.agent ?? available[0]?.id;
+    const agent = startingAgent(store.agent ?? '', ai.agents);
     chatsOpen = false;
     if (agent) {
       tohost({ kind: ToHost.AiStart, agent: agent as never, slug: slug ?? undefined });
@@ -379,8 +618,13 @@
   }
 
   function send() {
-    const question = text.trim();
+    const question = composed(text.trim(), pasted.items);
     if (!question) {
+      return;
+    }
+    if (home?.send(question)) {
+      text = '';
+      attempted = false;
       return;
     }
     attempted = true;
@@ -399,6 +643,7 @@
       onclearcontext(ContextClearReason.Sent);
     }
     text = '';
+    pasted.clear();
     pictures = [];
     files = [];
     refusals = [];
@@ -459,12 +704,13 @@
   }
 
   function onpaste(e: ClipboardEvent) {
-    const pasted = [...(e.clipboardData?.files ?? [])];
-    if (!pasted.length) {
+    const copied = [...(e.clipboardData?.files ?? [])];
+    if (!copied.length) {
+      pasted.takes(e);
       return;
     }
     e.preventDefault();
-    void attachFiles(pasted);
+    void attachFiles(copied);
   }
 
   let dragDepth = 0;
@@ -497,7 +743,7 @@
       return;
     }
     e.preventDefault();
-    void receive(intakesOfDrop({ types: transfer.types, getData: (type) => transfer.getData(type), files: [...transfer.files] }, desktopShell?.pathOf));
+    void receive(intakesOfDrop({ types: transfer.types, getData: (type) => transfer.getData(type), files: [...transfer.files].filter((file) => !desktopShell?.opensFolder?.(file)) }, desktopShell?.pathOf));
   }
 
   const asked = new Set<string>();
@@ -536,7 +782,14 @@
     }
     text = store.draft;
     store.draft = null;
-    untrack(() => input?.focus());
+    untrack(() => {
+      if (ai.sending) {
+        ai.sending = false;
+        send();
+        return;
+      }
+      input?.focus();
+    });
   });
 
   $effect(() => {
@@ -555,6 +808,12 @@
   function setPolicy(policy: Policy) {
     tohost({ kind: ToHost.AiPolicy, policy });
     plus = false;
+  }
+
+  function askMe(choice: AsksChoice) {
+    setPolicy(choice.policy);
+    const mode = modeOf(choice, store.modes);
+    mode && setMode(mode);
   }
 
   function setMode(id: string) {
@@ -585,6 +844,7 @@
   }
 
   function onkey(e: KeyboardEvent) {
+    pasted.track(e);
     if (sendsOnKey(e)) {
       e.preventDefault();
       send();
@@ -594,6 +854,34 @@
   function retry() {
     tohost({ kind: ToHost.AiRetry });
   }
+
+  const pendingOf = (): Pending | null => (store.items.findLast((item) => item.kind === ItemKind.Permission) ? Pending.Permission : null);
+
+  const answerByVoice = (intent: VoiceIntent.Yes | VoiceIntent.No) => {
+    const asked = store.items.findLast((item) => item.kind === ItemKind.Permission);
+    const option = asked?.kind === ItemKind.Permission ? asked.options.find((one) => one.allows === (intent === VoiceIntent.Yes)) : undefined;
+    asked && option && answer(asked.id, option.id, option.name);
+  };
+
+  onMount(() => {
+    voiceTalk.bind({
+      tohost,
+      send: (spoken) => ((text = spoken), send()),
+      chat: () => ({ working: busy, answering: busy && store.items.at(-1)?.kind === ItemKind.Agent, pending: pendingOf(), draft: text }),
+      stop: () => tohost({ kind: ToHost.AiCancel }),
+      undo: () => tohost({ kind: ToHost.Undo }),
+      answer: answerByVoice,
+      openMenu: () => (more = !more),
+      closeMenu: () => (more = false),
+      menuOpen: () => more,
+      intro: browserIntro
+    });
+    const detach = voiceTalk.attach();
+
+    return () => (detach(), voiceTalk.unbind());
+  });
+
+  const talking = $derived(voiceTalk.view.mode !== TalkMode.Off);
 
   function answer(id: string, optionId: string | null, name: string) {
     aiAnswered(id, name, store);
@@ -670,6 +958,8 @@
   </p>
 {/snippet}
 
+<svelte:window onkeydowncapture={(e) => column && more && e.key === 'Escape' && (more = false)} onkeydown={(e) => column && newChatKey(e)} />
+
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
   {#if !phone}
@@ -714,13 +1004,14 @@
   {#if panelOpen && panel}
     <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
-  {#if chatsOpen}
-    <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" anchor="[data-testid=ai-history]" onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
+  {#if chatsOpen && !feegoMenu}
+    <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" anchor={feegoMenu ? '[data-testid=ai-more]' : '[data-testid=ai-history]'} onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => (underHeader = e.currentTarget.scrollTop > 0)} use:followBottom use:scrollbarWidth>
-    {#if greeting}
+  <div class="thread" class:scrolling class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => ((underHeader = e.currentTarget.scrollTop > 0), scrolled())} bind:this={threadEl} use:followBottom={(following: boolean) => (pinned = following)} use:scrollbarWidth use:codeBlocks>
+    {@render home?.head()}
+    {#if choosing || greeting || home?.quiet || home?.settling || (!current && !ai.agentsHeard)}
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
@@ -736,9 +1027,9 @@
         {#if phone}
           <div class="empty-core">
             <FeegoMark size={96} life={Life.Alive} />
-            <p>{PHONE_ASK_LINE}</p>
+            {#if !feegoMenu}<p>{PHONE_ASK_LINE}</p>{/if}
           </div>
-          {#if ready}
+          {#if ready && !feegoMenu}
             <div class="suggestions chips">{#each phoneAsks(chip) as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
           {/if}
         {:else}
@@ -752,12 +1043,12 @@
     {/if}
     <ImportedTranscript items={store.items.filter((one) => 'imported' in one)} />
     {#each store.items as item, i (i)}
-      {#if 'imported' in item || (greeting && item.kind === ItemKind.Error)}
+      {#if 'imported' in item || (greeting && item.kind === ItemKind.Error) || (column && ((item.kind === ItemKind.Note && !noteView(item.text).shown) || (item.kind === ItemKind.Agent && isOffer(item.text))))}
       {:else if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
-        {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
+        {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
-        <div class="user">
+        <div class="user" role="presentation" onclick={openRefChip}>
           {#if view}<span class="chip static" title={view.title}>{@render chipBody(view)}</span>{/if}
           {#if item.images?.length}
             <div class="sent-images" data-testid="ai-sent-images">
@@ -773,17 +1064,27 @@
               {/each}
             </div>
           {/if}
-          <p>{item.text}</p>
+          {#if column && sentWords(item.text)}
+            <p>{sentWords(item.text)}</p>
+            <details class="sent"><summary>see what I sent</summary><pre>{item.text}</pre></details>
+          {:else}
+          {@const sent = parsed(item.text)}
+          {#if sent.words || !sent.pasted.length}<p>{@html userHtml(sent.words || item.text, refLookup)}</p>{/if}
+          {#each sent.pasted as paste, at (at)}
+            {@const view = summaryOf(paste.text)}
+            <span class="chip" role="button" tabindex="0" data-testid="ai-sent-pasted" title="Read" onclick={() => (reading = { sent: paste.text })} onkeydown={(e) => e.key === 'Enter' && (reading = { sent: paste.text })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span></span>
+          {/each}
+          {/if}
         </div>
       {:else if item.kind === ItemKind.Peer}
         <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} onopen={openChat} />
       {:else if item.kind === ItemKind.Agent}
-        {@const parts = markdownParts(item.text, fileLookup)}
+        {@const parts = markdownParts(item.text, fileLookup, refLookup)}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
-          <Artifacts refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
+          <Artifacts {column} refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
         </div>
-        {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
+        {#each connects.get(i) ?? [] as connect, n (n)}{@render cards(connect)}{/each}
       {:else if item.kind === ItemKind.Thought}
         {#if rules.thoughts}<details class="thought"><summary>Thinking</summary><div>{item.text}</div></details>{/if}
       {:else if item.kind === ItemKind.Tool}
@@ -797,29 +1098,61 @@
           </summary>
           {#if rules.tools === ToolRows.Full}{@render diffs(item.tool.diffs)}{/if}
         </details>{/if}
-        {#if item.tool.images?.length}<Artifacts pictures={toolPictures(item.tool.images)} onshow={showFile} />{/if}
+        {#if item.tool.images?.length}<Artifacts {column} pictures={toolPictures(item.tool.images)} onshow={showFile} />{/if}
       {:else if item.kind === ItemKind.Plan}
         {#if rules.plans}<ul class="plan">{#each item.entries as entry, e (e)}<li data-status={entry.status}>{entry.content}</li>{/each}</ul>{/if}
       {:else if item.kind === ItemKind.Permission}
         <div class="permission" data-testid="ai-permission">
-          {#if phone}
+          {#if column}
+            {@const asked = askedAction(item.tool)}
+            {@const split = splitOptions(item.options)}
+            <div class="permission-head"><span>{asked.title}</span></div>
+            {#if asked.quiet}<p class="permission-quiet">{asked.quiet}</p>{/if}
+            {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
+            <div class="choices">
+              {#if split.deny}<button type="button" data-testid="ai-option" onclick={() => answer(item.id, split.deny!.id, split.deny!.name)}>{PHONE_DENY}</button>{/if}
+              {#if split.allow}<button type="button" class="allow" data-testid="ai-option" onclick={() => answer(item.id, split.allow!.id, split.allow!.name)}>{PHONE_ALLOW}</button>{/if}
+            </div>
+            {#if split.standing}<button type="button" class="standing" data-testid="ai-option" onclick={() => answer(item.id, split.standing!.id, split.standing!.name)}>always allow this</button>{/if}
+          {:else if phone}
             <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs)}</span></div>
             {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
           {:else}
           <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, askedName ?? 'The agent')}</span></div>
           {@render diffs(item.tool.diffs)}
           {/if}
-          <div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{phone ? (option.allows ? PHONE_ALLOW : PHONE_DENY) : option.name}</button>{/each}</div>
+          {#if !column}<div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{phone ? (option.allows ? PHONE_ALLOW : PHONE_DENY) : option.name}</button>{/each}</div>{/if}
         </div>
       {:else if item.kind === ItemKind.Error}
-        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : item.text}</span></p>
-        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{phone ? PHONE_RETRY : 'Retry'}</button>{/if}
+        {#if askedAny || toneOf(item.text) === LineTone.Info}
+        {@const view = errorView(item.text)}
+        <div class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && !column && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : view.short}</span>{#if view.details && !(phone && !column)}<details class="error-details"><summary>details</summary><pre>{view.details}</pre></details>{/if}</div>
+        {/if}
+        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{cutOffAsk(store.items) ? TRY_AGAIN : phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
-        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
+        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}{@const note = noteView(item.text)}<p class="note">{column && note.shown ? note.text : item.text}</p>{#if item === store.items.at(-1) && cutOffAsk(store.items)}<button type="button" class="retry" data-testid="ai-retry" disabled={busy} onclick={retry}>{TRY_AGAIN}</button>{/if}{/if}
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
-      {#if changed && !(busy && i === store.items.length - 1)}
-        {#if phone}
+      {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}
+        {#if column}
+          {@const folded = steps.get(i)}
+          {@const summary = folded ? stepsLine(changed ? { ...folded, changed: 0 } : folded) : ''}
+          <div class="done" data-testid="ai-changed">
+            {#if folded && summary}<details class="steps"><summary>{summary}<ChevronRight class="changed-caret" size={12} /></summary><ul>{#each folded.titles as title, t (t)}<li>{title}</li>{/each}</ul></details>{/if}
+            {#if changed}
+              <div class="change-line">
+                <button type="button" class="change-toggle" data-testid="ai-changes-toggle" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>{changed.length} {changed.length === 1 ? 'file' : 'files'} changed<ChevronRight class="changed-caret" size={12} /></button>
+                {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed.map((one: { path: string }) => one.path))}>{PHONE_SEE_IT}</button>{/if}
+                <button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.Undo })}>{PHONE_UNDO}</button>
+              </div>
+              {#if changesOpen[i]}
+                {#each changed as file (file.path)}
+                  <details class="file-row"><summary title={file.path}><FileIcon size={13} /><span>{file.path.split('/').at(-1)}</span></summary>{@render diffs([file])}</details>
+                {/each}
+              {/if}
+            {/if}
+          </div>
+        {:else if phone}
           <div class="changed see">
             <span data-testid="ai-changed">{phoneChangeLine(changed.map((one: { path: string }) => one.path))}</span>
             {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed.map((one: { path: string }) => one.path))}>{PHONE_SEE_IT}</button>{/if}
@@ -839,8 +1172,11 @@
         <button type="button" class="link" data-testid="agent-review-swipe" onclick={() => (swipe.open = true)}>Review in Swipe</button>
       </p>
     {/each}
+    {#if choosing}
+      <ProviderChoice agents={ai.agents} credits={ai.credits} onPhone={phone && !column} {glyph} onuse={choose} onsignin={() => tohost({ kind: ToHost.SignIn })} onbuy={() => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')} onopen={openOffer} oncopy={(value) => tohost({ kind: ToHost.Copy, text: value })} oncheck={() => tohost({ kind: ToHost.AiList })} />
+    {/if}
     {@render opening?.(slug ?? null)}
-    {#if activity}{@render runStatus(activity, true)}{/if}
+    {#if activity && column}<p class="working" data-testid="ai-activity" aria-live="polite"><span class="px" aria-hidden="true"><i></i><i></i><i></i></span><span>{activity.replace('…', '').toLowerCase()}</span></p>{:else if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
     {#each store.queue as queued (queued.id)}
       <div class="user queued" data-testid="ai-queued">
@@ -856,12 +1192,14 @@
         </span>
       </div>
     {/each}
+    {#if feegoMenu && !home?.quiet && !choosing}<FeegoAsks empty={store.items.length === 0} />{/if}
   </div>
 
   <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
+  {#if column && !pinned}<button type="button" class="to-end" aria-label="Back to the end" data-testid="ai-to-end" onclick={toEnd}><ArrowDown size={16} /></button>{/if}
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
   {#if !phone}<BackgroundIndicator placement={Placement.Chat} />{/if}
-  {#if upgradeLine}
+  {#if upgradeLine && !feegoMenu}
     <span class="upgrade" data-testid="ai-upgrade">
       <span class="upgrade-text">{upgradeLine.text}</span>
       {#if upgradeLine.action}<button type="button" class="upgrade-action" data-testid="ai-upgrade-action" onclick={() => tohost({ kind: ToHost.AiUpgradeSwitch })}>{upgradeLine.action}</button>{/if}
@@ -873,8 +1211,17 @@
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
     {/if}
     <input type="file" class="file" accept={ACCEPT} multiple tabindex="-1" aria-hidden="true" data-testid="ai-file" bind:this={fileInput} onchange={onfiles} />
+    {#snippet attached()}
     {#if chip}
       <span class="chip" data-testid="ai-chip" title={chip.title}>{@render chipBody(chip)}<button type="button" aria-label="Remove the selection from the message" onclick={() => ((dropped = context), onclearcontext(ContextClearReason.Dismissed))}><X size={11} /></button></span>
+    {/if}
+    {#if pasted.items.length}
+      <div class="shots pasted" data-testid="ai-pasted">
+        {#each pasted.items as _, at (at)}
+          {@const view = pasted.summary(at)}
+          <span class="chip" role="button" tabindex="0" data-testid="ai-pasted-chip" title="Read or edit" onclick={() => (reading = { at })} onkeydown={(e) => e.key === 'Enter' && (reading = { at })}><FileText size={11} /><span class="chip-name">{view.first}</span><span class="paste-meta">{view.lines} {view.lines === 1 ? 'line' : 'lines'} · {view.kind}</span><button type="button" aria-label="Remove pasted text" onclick={(e) => (e.stopPropagation(), pasted.remove(at))}><X size={11} /></button></span>
+        {/each}
+      </div>
     {/if}
     {#if files.length}
       <div class="shots" data-testid="ai-files">
@@ -890,9 +1237,13 @@
         {/each}
       </div>
     {/if}
-    {#if refusals.length}
+    {/snippet}
+    {#if !column}{@render attached()}{/if}
+    {#if refusals.length || pasted.refusal || pasted.canUndo}
       <div class="refusals" role="status" data-testid="ai-image-notice">
         {#each refusals as message (message)}<p class="refusal">{message}</p>{/each}
+        {#if pasted.refusal}<p class="refusal" data-testid="ai-pasted-limit">{pasted.refusal}</p>{/if}
+        {#if pasted.canUndo}<button type="button" class="undo-paste" data-testid="ai-pasted-undo" onclick={() => (text = pasted.undone(text))}>Undo</button>{/if}
       </div>
     {/if}
     {#if feegaCredits?.notice}
@@ -907,7 +1258,7 @@
         <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
       </div>
     {/if}
-    {#if block}
+    {#if block && !choosing}
       <div class="block" role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
         {#if block === SendBlock.OutOfCredits}
@@ -925,7 +1276,7 @@
       </div>
     {/if}
     {#snippet field()}
-    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
+    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:clientWidth={inputWidth} bind:value={text} onkeydown={onkey} onkeyup={(e) => pasted.track(e)} {onpaste} onfocus={() => (attempted = home === undefined)}></textarea>
     {/snippet}
     {#snippet toolRow()}
       <div class="tools">
@@ -1093,20 +1444,63 @@
         {#if busy}
           <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
         {/if}
-        {#if !busy || text.trim()}
-          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
+        {#if !busy || sendable}
+          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!sendable} onclick={send}><ArrowUp size={14} /></button>
         {/if}
     {/snippet}
     {#if phone}
-      <div class="phone-row" class:wrapped data-testid="phone-composer" data-state={store.state}>
-        <button type="button" class="face" class:open={more} aria-label={PHONE_ADD_LABEL} aria-expanded={more} data-testid="ai-more" onclick={() => (more = !more)}><FeegoMark size={44} life={Life.Alive} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span></button>
+      <div class="phone-row" class:wrapped={wrapped || (column && Boolean(chip || files.length || pictures.length || pasted.items.length))} data-testid="phone-composer" data-state={store.state}>
+        {#if column && (chip || files.length || pictures.length || pasted.items.length)}<div class="attached">{@render attached()}</div>{/if}
+        <PillFace open={more} label={PHONE_ADD_LABEL} onpress={() => (home?.face ? home.face() : (more = !more))} voice={voiceTalk}><VoiceRing level={voiceTalk.view.level} active={talking} intro={voiceTalk.view.intro} oncontinue={voiceTalk.continueIntro} /><span class="badge" aria-hidden="true"><Plus size={10} strokeWidth={3} /></span>{#if upgradeLine?.action === LineAction.Switch}<span class="upgrade-dot" data-testid="ai-upgrade-dot" aria-hidden="true"></span>{/if}</PillFace>
+        {#if voiceTalk.view.notice}
+          <p class="voice-note" data-testid="voice-notice">{voiceTalk.view.notice}{#if voiceTalk.view.state === VoiceTalkState.NeedsModel}<button type="button" data-testid="voice-install" onclick={voiceTalk.installModel}>download it</button>{/if}</p>
+        {/if}
         {@render field()}
         {@render submit()}
       </div>
-      {#if more}
+      {#if more && feegoMenu}
+        <div class="fmenu" role="menu" data-testid="feego-menu" data-page={fpage} bind:this={menuEl}>
+          <span class="fm-mic" bind:this={micHost} aria-hidden="true"><MicButton bind:text {tohost} /></span>
+          {#if fpage === FeegoPage.Root}
+            <MenuRows groups={feegoGroups} bind:page={rowPage} onclose={() => undefined} />
+          {:else}
+            <div class="fm-head"><button type="button" class="fm-back" aria-label="back" data-testid="fm-back" onclick={() => (fpage = FeegoPage.Root)}><ChevronLeft size={20} /></button><span>{FEEGO_TITLES[fpage]}</span></div>
+            <div class="fm-group fm-scroll">
+              {#if fpage === FeegoPage.History}
+                <button type="button" class="fm-row" role="menuitem" data-testid="fm-new" onclick={() => ((more = false), (fpage = FeegoPage.Root), newChat())}><MessageSquarePlus size={20} /><span class="fm-name">new chat</span></button>
+                {#if ai.chats.length > SEARCH_FROM_CHATS}<input type="search" class="fm-search" placeholder="search" aria-label="Search chats" data-testid="ai-chat-search" bind:value={chatQuery} />{/if}
+                {#if !menuChatList.length}<p class="fm-note" data-testid="ai-chat-none">{chatQuery ? 'no match' : 'no chats yet'}</p>{/if}
+                {#each menuChatList as chat (chat.id)}
+                  <div class="fm-chat" data-testid="ai-chat-row" data-chat={chat.id}>
+                    {#if renaming === chat.id}
+                      <input class="fm-rename" aria-label="Chat name" data-testid="ai-chat-rename" bind:value={draft} onkeydown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? (renaming = null) : undefined)} onblur={commitRename} />
+                    {:else}
+                      <button type="button" class="fm-row fm-chat-open" role="menuitemradio" aria-checked={chat.id === store.chat} onclick={() => ((more = false), (fpage = FeegoPage.Root), openChat(chat.id))}>
+                        <span class="fm-name">{chat.title}</span>
+                        {#if chat.row.running}<span data-testid="ai-chat-running"><WorkingDot /></span>{/if}
+                        <span class="fm-ago">{agoOf(now, chat.row.updatedAt)}</span>
+                        {#if chat.id === store.chat}<Check size={18} />{/if}
+                      </button>
+                      <span class="fm-chat-tools">
+                        <button type="button" class="fm-chat-act" aria-label="Rename chat" data-testid="ai-chat-rename-action" onclick={() => beginRename(chat.id, chat.title)}><Pencil size={14} /></button>
+                        <button type="button" class="fm-chat-act" aria-label="Delete chat" data-testid="ai-chat-delete" onclick={() => tohost({ kind: ToHost.AiDelete, chat: chat.id })}><Trash2 size={14} /></button>
+                      </span>
+                    {/if}
+                  </div>
+                {/each}
+                <button type="button" class="fm-row" role="menuitem" data-testid="fm-import" onclick={() => ((more = false), (importOpen = true))}><Download size={20} /><span class="fm-name">import chats</span></button>
+              {:else if fpage === FeegoPage.Branch}
+                <FeegoBranches onclose={() => ((more = false), (fpage = FeegoPage.Root))} />
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {:else if more}
         <div class="phone-more" data-testid="ai-more-tray">
           <button type="button" class="more-row" data-testid="ai-add-image" disabled={imageRow.disabled} onclick={() => ((more = false), chooseImages())}><ImageIcon size={18} />{PHONE_ADD_PICTURE}</button>
           <div class="more-row"><Mic size={18} /><span class="grow">{PHONE_SPEAK}</span><MicButton bind:text {tohost} /></div>
+          <button type="button" class="more-row" data-testid="ai-history-row" onclick={() => ((more = false), (chatsOpen = true))}><History size={18} />History</button>
+          <p class="more-row where" data-testid="ai-where">{place}{#if placeBranch} · {placeBranch}{/if}{#if model} · {valueName(model)}{/if}</p>
           <details class="more-advanced" data-testid="ai-advanced"><summary><SlidersHorizontal size={18} />{PHONE_ADVANCED}</summary>{@render toolRow()}</details>
         </div>
       {/if}
@@ -1130,6 +1524,17 @@
   <button type="button" class="zoom" data-testid="ai-zoom" aria-label="Close the image" onclick={() => (zoomed = null)}><img src="data:{zoomed.mimeType};base64,{zoomed.data}" alt="Attached" /></button>
 {/if}
 
+<RefCard />
+
+{#if reading}
+  {#if 'sent' in reading}
+    <PastedDialog text={reading.sent} editable={false} onsave={() => undefined} onput={() => undefined} onclose={() => (reading = null)} />
+  {:else}
+    {@const at = reading.at}
+    <PastedDialog text={pasted.items[at].text} editable onsave={(edited: string) => pasted.edit(at, edited)} onput={() => (text = [text, pasted.put(at)].filter(Boolean).join('\n\n'))} onclose={() => (reading = null)} />
+  {/if}
+{/if}
+
 {#if importOpen}
   <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
 {/if}
@@ -1142,6 +1547,24 @@
 {/snippet}
 
 <style>
+  .voice-note {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    margin: 0;
+    font-size: 12px;
+    color: var(--ui-muted);
+  }
+
+  .voice-note button {
+    margin-left: 6px;
+    font: inherit;
+    color: var(--ui-accent);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
   :global(.tabs:has([data-testid='ai-panel'])) {
     display: flex;
     flex-direction: column;
@@ -1795,6 +2218,11 @@
     background: var(--ui-hover);
   }
 
+  .retry:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
   .reply {
     min-width: 0;
   }
@@ -1880,30 +2308,6 @@
     white-space: nowrap;
   }
 
-  .agent :global(.code) {
-    position: relative;
-  }
-
-  .agent :global(.copy) {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    padding: 1px 6px;
-    border: 0;
-    border-radius: var(--ui-radius-xs);
-    background: var(--ui-input-hover);
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-    opacity: 0;
-  }
-
-  .agent :global(.code:hover .copy),
-  .agent :global(.copy:focus-visible) {
-    opacity: 1;
-  }
-
   .agent :global(pre) {
     background: var(--ui-input);
     border-radius: var(--ui-radius-sm);
@@ -1981,6 +2385,35 @@
 
   .drop-hint {
     color: var(--ui-text-2);
+  }
+
+  .shots.pasted {
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .shots.pasted .chip,
+  .user > .chip {
+    box-sizing: border-box;
+  }
+
+  .paste-meta {
+    flex: none;
+    color: color-mix(in srgb, var(--ui-accent) 70%, transparent);
+  }
+
+  .undo-paste {
+    all: unset;
+    align-self: flex-start;
+    color: var(--ui-accent);
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .chip[role='button'] {
+    cursor: pointer;
   }
 
   .refusal {
@@ -2186,6 +2619,7 @@
   }
 
   .agent :global(.file-chip),
+  .user :global(.link-chip),
   .agent :global(.link-chip) {
     display: inline-flex;
     align-items: center;
@@ -2205,21 +2639,25 @@
   }
 
   .agent :global(.file-chip:hover),
+  .user :global(.link-chip:hover),
   .agent :global(.link-chip:hover) {
     background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   }
 
   .agent :global(.file-chip:focus-visible),
+  .user :global(.link-chip:focus-visible),
   .agent :global(.link-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
   }
 
   .agent :global(.file-chip .file-icon),
+  .user :global(.link-chip .file-icon),
   .agent :global(.link-chip .file-icon) {
     flex: none;
   }
 
   .agent :global(.file-chip .name),
+  .user :global(.link-chip .name),
   .agent :global(.link-chip .name) {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2537,6 +2975,16 @@
     cursor: pointer;
   }
 
+  .upgrade-dot {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ui-orange);
+  }
+
   .upgrade {
     display: flex;
     align-items: center;
@@ -2717,5 +3165,16 @@
   .thought {
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
+  }
+
+  .gate-button {
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
   }
 </style>

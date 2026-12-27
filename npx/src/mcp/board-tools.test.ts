@@ -6,6 +6,7 @@ import { BOARD_INSTRUCTIONS, boardTools } from './board-tools';
 
 async function rig(note: string | null = null) {
   const root = await mkdtemp(join(tmpdir(), 'boards-mcp-'));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ dependencies: { react: '19' } }));
   const shown: string[] = [];
   const tools = boardTools(async (path) => (path === '/root' ? { root } : (shown.push(path), path.includes('facts=1') ? { png: null, note } : { png: 'AAAA' })), root);
 
@@ -33,7 +34,8 @@ describe('board tools', () => {
     const { board } = (await tools.feega_board_create.run({ title: 'B' })) as { board: { id: string } };
     const item = (await tools.feega_board_item_add.run({ board: board.id, kind: 'text', content: 'a' })) as { id: string };
 
-    const changed = (await tools.feega_board_item_update.run({ board: board.id, id: item.id, content: 'b', x: 10 })) as { content: string; x: number };
+    const changed = (await tools.feega_board_item_update.run({ board: board.id, id: item.id, content: 'b', x: 10 })) as { content: string; x: number; link: string };
+    expect(changed.link).toContain(`(feega:element/${board.id}/${item.id})`);
     await tools.feega_board_item_remove.run({ board: board.id, ids: [item.id] });
 
     expect(changed).toMatchObject({ content: 'b', x: 10 });
@@ -68,13 +70,13 @@ describe('board tools', () => {
     expect(frames.write).toContain('.svelte file');
   });
 
-  it('says there are no frames in a project of another framework', async () => {
+  it('writes plain html frames in a project of another framework', async () => {
     const { root, tools } = await rig();
     await writeFile(join(root, 'package.json'), JSON.stringify({ dependencies: { astro: '5' } }));
 
-    const { frames } = (await tools.feega_board_list.run({})) as { frames: { unsupported: string } };
+    const { frames } = (await tools.feega_board_list.run({})) as { frames: { file: string } };
 
-    expect(frames.unsupported).toContain('React, Svelte or Vue');
+    expect(frames.file).toBe('.html');
   });
 
   it('keeps an agent Svelte frame as a svelte file sized by its style', async () => {

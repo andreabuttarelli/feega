@@ -26,6 +26,7 @@
     canUndo: boolean;
     canRedo: boolean;
     sharing: SharePopoverProps;
+    panel?: Snippet | null;
     places: { id: string; label: string }[];
     publish: Snippet | null;
     account: Snippet;
@@ -40,7 +41,7 @@
     onbrowser: () => void;
   };
 
-  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, places, publish, account, onplace, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
+  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, panel = null, places, publish, account, onplace, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
 
   type Segment<T> = { value: T; label: string; icon: Component };
 
@@ -127,7 +128,7 @@
       <div class="group">
         <div class="row action review">
           <Link size={18} /><span class="label">share live link</span>
-          <SharePopover {...sharing} />
+          {#if panel}{@render panel()}{:else}<SharePopover {...sharing} />{/if}
         </div>
         <button type="button" class="row action" onclick={onbrowser}><ExternalLink size={18} /><span class="label">open in browser</span></button>
       </div>
@@ -176,7 +177,7 @@
     width: 100%;
     min-height: 48px;
     margin: 0;
-    padding: 6px 12px;
+    padding: 2px 12px;
     border: 0;
     background: none;
     color: inherit;
@@ -195,6 +196,11 @@
 
   b {
     font-weight: 500;
+  }
+
+  .tool :global(.mark) {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .tool :global(.publish) {
@@ -223,7 +229,7 @@
     box-sizing: border-box;
     font-size: 16px;
     width: 100%;
-    height: 36px;
+    height: 44px;
     padding: 0 12px;
     border: 0;
     border-radius: 8px;
@@ -253,7 +259,7 @@
     justify-content: center;
     gap: 6px;
     min-width: 0;
-    height: 32px;
+    height: 44px;
     padding: 0 4px;
     border: 0;
     border-radius: 7px;

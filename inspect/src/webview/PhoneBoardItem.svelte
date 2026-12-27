@@ -45,7 +45,7 @@
     background: var(--ui-bg);
     box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
     color: var(--ui-text);
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   header {
@@ -56,7 +56,7 @@
 
   h2 {
     margin: 0;
-    font-size: 22px;
+    font-size: var(--sh-t22);
     font-weight: 500;
     letter-spacing: -0.04em;
   }
@@ -69,8 +69,8 @@
   .actions button {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--sh-h44);
+    height: var(--sh-h44);
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-full);
@@ -86,7 +86,7 @@
     background: var(--ui-input);
     color: inherit;
     font: inherit;
-    font-size: 16px;
+    font-size: var(--sh-t16);
   }
 
   textarea {

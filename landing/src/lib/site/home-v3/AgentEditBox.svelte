@@ -1,48 +1,25 @@
 <script lang="ts">
-  import { onMount, tick, type Component } from 'svelte';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import ExternalLink from '@lucide/svelte/icons/external-link';
-  import ModeRail from '../../../../../inspect/src/webview/ModeRail.svelte';
-  import AgentRail from '../../../../../inspect/src/webview/AgentRail.svelte';
-  import ConnectorsButton from '../../../../../inspect/src/webview/ConnectorsButton.svelte';
-  import ServerPopover from '../../../../../inspect/src/webview/ServerPopover.svelte';
-  import BadgesToggle from '../../../../../inspect/src/webview/BadgesToggle.svelte';
-  import PageAddress from '../../../../../inspect/src/webview/PageAddress.svelte';
-  import ShareMenu from '../../../../../inspect/src/webview/ShareMenu.svelte';
-  import PublishButton from '../../../../../inspect/src/webview/PublishButton.svelte';
-  import SideToggle from '../../../../../inspect/src/webview/SideToggle.svelte';
-  import { SwitchMode } from '../../../../../inspect/src/webview/editor-mode';
-  import { ShareItem } from '../../../../../inspect/src/webview/share-menu';
-  import { NO_PUBLISH } from '../../../../../inspect/src/webview/publish-button';
-  import { Side } from '../../../../../inspect/src/webview/side-toggle';
-  import { BadgeVisibility } from '../../../../../inspect/src/webview/problem-pins';
-  import { AiState, ServerState } from '../../../../../inspect/src/messages';
+  import { onMount, tick } from 'svelte';
+  import BranchChip from './real/BranchChip.svelte';
+  import AppShell from './real/AppShell.svelte';
+  import { PROJECT } from './real/project';
+  import ChatColumn from '../../../../../inspect/src/webview/ChatColumn.svelte';
+  import { AiState } from '../../../../../inspect/src/messages';
   import { ItemKind } from '../../../../../inspect/src/host/ai/transcript';
   import { ToolStatus } from '../../../../../inspect/src/host/ai/agent-session';
   import { ChatDetail } from '../../../../../inspect/src/chat-detail';
   import { ai, chatState } from '../../../../../inspect/src/webview/ai-state.svelte';
   import { chatDetail } from '../../../../../inspect/src/webview/chat-detail.svelte';
-  import { EDITOR_CLASS, EDITOR_CSS } from './hero/editor-theme';
   import Backdrop from './Backdrop.svelte';
   import { Scene } from '../home/dither';
   import Scaled from './hero/Scaled.svelte';
   import { Fit } from './hero/fit';
 
   const NOOP = () => undefined;
+  const CHAT_PX = 280;
+  const DESIGNER = { slug: 'feega', name: 'Designer', role: 'designer', provider: 'agent', instructions: '' };
 
-  const RAIL_AGENTS = {
-    defs: [
-      { slug: 'feega', name: 'Designer', role: 'designer', provider: 'agent', instructions: '' },
-      { slug: 'ux-agent', name: 'UX', role: 'ux', provider: 'agent', instructions: '' },
-      { slug: 'qa-agent', name: 'QA', role: 'qa', provider: 'agent', instructions: '' }
-    ],
-    chats: [],
-    unread: {},
-    needsReply: null,
-    current: 'feega'
-  };
+  const store = chatState();
 
   const DIFF_BEFORE = ['.cta {', '  background: #141416;', '  border-radius: 6px;', '}'].join('\n');
   const DIFF_AFTER = ['.cta {', '  background: #2f6bff;', '  border-radius: 999px;', '}'].join('\n');
@@ -65,13 +42,10 @@
 
   const BARS_PHONE = [42, 58, 52, 76, 94];
 
-  let mounted = $state(false);
-  let Panel = $state.raw<Component<any> | null>(null);
-  let props = $state.raw<Record<string, unknown>>({});
   let root: HTMLElement | undefined = $state();
 
   const openDiffs = (): void => {
-    root?.querySelectorAll<HTMLDetailsElement>('details[data-testid="ai-tool"]').forEach((tool) => {
+    root?.querySelectorAll<HTMLDetailsElement>('details').forEach((tool) => {
       if (tool.querySelector('.diff')) {
         tool.open = true;
       }
@@ -79,10 +53,6 @@
   };
 
   onMount(async () => {
-    mounted = true;
-    const panelMod = await import('../../../../../inspect/src/webview/AiPanel.svelte');
-    const store = chatState();
-
     ai.agents = [{ id: 'codex', label: 'your agent', installed: true, install: '', adapter: true }] as typeof ai.agents;
     ai.listed = true;
     chatDetail.level = ChatDetail.Full;
@@ -105,64 +75,21 @@
       { kind: ItemKind.Agent, text: 'Updated .cta across Desktop 1440 and Phone 390.' }
     ];
 
-    props = { store, title: 'Designer', seed: 'feega', slug: 'feega', context: null, tohost: NOOP, capture: async () => null };
-    Panel = panelMod.default;
     await tick();
     openDiffs();
     setTimeout(openDiffs, 140);
   });
 </script>
 
-<svelte:head>{@html `<style data-feega-editor-css>${EDITOR_CSS}</style>`}</svelte:head>
+{#snippet branch()}
+  <BranchChip />
+{/snippet}
 
-<article class="box" aria-label="Agent-assisted editing in Feega">
-  <div class="pixel-bg" aria-hidden="true"><Backdrop scene={Scene.Forge} /></div>
+{#snippet column()}
+  <ChatColumn def={DESIGNER} {store} project={PROJECT} {branch} folders={[]} context={null} tohost={NOOP} capture={async () => null} />
+{/snippet}
 
-  <div class="{EDITOR_CLASS} editor" bind:this={root}>
-    <div class="rail-wrap" inert aria-hidden="true">
-      {#if mounted}
-        <ModeRail mode={SwitchMode.Design} onmode={NOOP}>
-          {#snippet agents()}
-            <AgentRail {...RAIL_AGENTS} onpick={NOOP} onedit={NOOP} onchat={NOOP} onpin={NOOP} onnew={NOOP} onall={NOOP} />
-          {/snippet}
-          {#snippet top()}<img src="/site/favicon.svg" alt="" width="20" height="20" />{/snippet}
-          <ConnectorsButton />
-        </ModeRail>
-      {/if}
-    </div>
-
-    <div class="shell">
-      <header class="toolbar" inert aria-hidden="true">
-        {#if mounted}
-          <div class="tb-left">
-            <SideToggle side={Side.Left} on={true} title="Agents" label="Toggle sidebar" testid="agent-left-toggle" onclick={NOOP} />
-            <div class="nav-btns">
-              <button type="button" class="tb-ico" disabled aria-label="Back"><ArrowLeft size={13} /></button>
-              <button type="button" class="tb-ico" disabled aria-label="Forward"><ArrowRight size={13} /></button>
-              <button type="button" class="tb-ico" aria-label="Reload"><RotateCw size={12} /></button>
-            </div>
-            <div class="address">
-              <ServerPopover state={ServerState.Running} reason="" info={null} onaction={NOOP} onopen={NOOP} />
-              <BadgesToggle visibility={BadgeVisibility.Shown} ontoggle={NOOP} />
-              <PageAddress bar={null} address="/treasury" path="/treasury" onopen={NOOP} onadd={NOOP} />
-              <button type="button" class="open-ext" aria-label="Open in browser"><ExternalLink size={11} /></button>
-            </div>
-          </div>
-
-          <div class="tb-right">
-            <span class="share-wrap"><ShareMenu items={[ShareItem.Share]} onpick={NOOP} /></span>
-            <PublishButton publish={NO_PUBLISH} oninfo={NOOP} ondeploy={async () => undefined} onagent={NOOP} oncopy={NOOP} onopen={NOOP} />
-          </div>
-        {/if}
-      </header>
-
-      <div class="workspace">
-        <div class="chat" inert>
-          {#if Panel}
-            <Panel {...props} />
-          {/if}
-        </div>
-
+{#snippet page()}
         <div class="preview" aria-hidden="true">
           <div class="frame desktop">
             <span class="frame-head"><span>Desktop 1440</span><em class="ok">updated</em></span>
@@ -387,8 +314,13 @@
             </div>
           </div>
         </div>
-      </div>
-    </div>
+{/snippet}
+
+<article class="box" aria-label="Agent-assisted editing in Feega">
+  <div class="pixel-bg" aria-hidden="true"><Backdrop scene={Scene.Forge} /></div>
+
+  <div class="editor" bind:this={root} inert>
+    <AppShell {column} {page} tab="home" chatPx={CHAT_PX} />
   </div>
 </article>
 
@@ -429,161 +361,16 @@
     box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
   }
 
-  .rail-wrap {
-    display: none;
-    flex: none;
-  }
-
-  .shell {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    grid-template-rows: 42px minmax(0, 1fr);
-  }
-
-  .toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 0 8px;
-    border-bottom: 1px solid var(--ui-divider);
-    background: var(--ui-panel);
-  }
-
-  .tb-left,
-  .tb-right {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .tb-left {
-    flex: 1 1 0;
-  }
-
-  .tb-right {
-    flex: none;
-  }
-
-  .nav-btns {
-    display: none;
-    align-items: center;
-  }
-
-  .tb-ico,
-  .toolbar :global(.side-toggle) {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: var(--topbar-control-h);
-    flex: none;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text-2);
-  }
-
-  .toolbar :global(.side-toggle.on) {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .tb-ico:disabled {
-    opacity: 0.35;
-  }
-
-  .address {
-    display: flex;
-    flex: 1 1 130px;
-    align-items: center;
-    gap: 4px;
-    min-width: 90px;
-    max-width: 230px;
-    height: var(--topbar-control-h);
-    padding: 0 7px;
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-input);
-  }
-
-  .open-ext {
-    display: grid;
-    place-items: center;
-    margin-left: auto;
-    width: 20px;
-    height: 20px;
-    border: 0;
-    background: none;
-    color: var(--ui-text-3);
-  }
-
-  .share-wrap {
-    display: none;
-  }
-
-  .tb-right :global(.review-trigger) {
-    height: var(--topbar-control-h);
-    flex: none;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent);
-    color: #fff;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .chat {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    background: var(--ui-panel);
-  }
-
-  .chat :global([data-testid='ai-panel']) {
-    flex: 1;
-    min-height: 0;
-    height: 100%;
-    padding-bottom: 10px;
-  }
-
-  .chat :global(.dock) {
-    flex: none;
-    margin-top: auto;
-  }
-
-  .chat :global([data-testid='ai-thread']) {
-    gap: 8px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-  }
-
-  .chat :global([data-testid='chat-footer']) {
-    display: none;
-  }
-
   .preview {
+    position: absolute;
+    inset: 0;
     display: none;
     grid-template-columns: 380px 144px;
     align-items: stretch;
     gap: 14px;
     padding: 16px 14px 0;
     overflow: hidden;
-    border-left: 1px solid var(--ui-divider);
-    background-color: var(--ui-canvas-bg, #1c1c1c);
+    background-color: var(--cl-stage);
     background-image: radial-gradient(var(--ui-canvas-dot, rgba(255, 255, 255, 0.14)) 1px, transparent 1px);
     background-size: 18px 18px;
   }
@@ -1220,19 +1007,10 @@
       padding: 28px 0 28px 28px;
     }
 
-    .rail-wrap {
-      display: flex;
-    }
-
     .editor {
-      width: calc(100% + 220px);
       min-height: 0;
       height: 100%;
       border-radius: 12px 0 0 12px;
-    }
-
-    .workspace {
-      grid-template-columns: 296px minmax(0, 1fr);
     }
 
     .preview {

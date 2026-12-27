@@ -11,7 +11,7 @@
   import { isLive, switchable, thumbOf } from './worktree-switch';
   import { GitState, ToHost, type TreeRow } from '../messages';
 
-  let { onclose, oncompare }: { onclose: () => void; oncompare?: (row: TreeRow) => void } = $props();
+  let { onclose, oncompare, onmanage }: { onclose: () => void; oncompare?: (row: TreeRow) => void; onmanage?: () => void } = $props();
 
   const THUMB_WIDTH = 1280;
   const THUMB_HEIGHT = 800;
@@ -99,6 +99,9 @@
     {#if oncompare && !row.current && row.path}<button type="button" class="cmp" aria-label="Compare {row.branch} with {currentBranch()}" title="Compare with {currentBranch()}" data-testid="switcher-compare" data-branch={row.branch} onclick={() => compare(row)}><Columns2 size={14} /></button>{/if}
     </div>
   {/each}
+  {#if onmanage}
+    <button type="button" class="manage" data-testid="switcher-manage" onclick={onmanage}>Manage worktrees</button>
+  {/if}
 </section>
 
 <style>
@@ -287,6 +290,26 @@
     font-size: var(--ui-text-xs);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .manage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 32px;
+    margin-top: 6px;
+    border: 0;
+    border-top: 1px solid var(--ui-divider);
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .manage:hover {
+    color: var(--ui-text);
   }
 
   @keyframes pop {

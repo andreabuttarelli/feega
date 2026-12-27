@@ -12,22 +12,28 @@
   import { CARD_SHARE, sketch } from './sketch';
   import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, questionsLeft, stripLabel } from './figma-components-copy';
   import { titleOf } from './figma-titles';
+  import { newStylesOf } from './design-question';
   import FigmaMade from './FigmaMade.svelte';
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
+  type Props = { start?: ImportSource | null; view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
 
-  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource, start = null }: Props = $props();
 
   const POLL_MS = 3000;
   const SWATCHES_SHOWN = 12;
   const SKELETONS = [0, 1, 2, 3, 4, 5, 6, 7];
 
   const sources = importSources(withPenpot);
-  let source = $state<ImportSource | null>(sources.length === 1 ? sources[0] : null);
+  let source = $state<ImportSource | null>(sources.length === 1 ? sources[0] : start);
+
+  $effect(() => {
+    start === ImportSource.Penpot && untrack(() => onsource?.(ImportSource.Penpot));
+  });
   let file = $state('');
   let chosen = $state<string[]>([]);
+  let answered = $state(false);
   let waiting = $state(false);
   let loading = $state(false);
   let showSame = $state(false);
@@ -59,6 +65,7 @@
     chosen = keysOf(untrack(() => rows));
     loading = false;
     showSame = false;
+    answered = false;
   });
 
   $effect(() => {
@@ -71,6 +78,10 @@
     const timer = setInterval(onrecheck, POLL_MS);
     return () => clearInterval(timer);
   });
+
+  const fresh = $derived(newStylesOf(rows));
+  const useMine = () => ((chosen = chosen.filter((key) => !fresh?.keys.includes(key))), (answered = true));
+  const addThese = () => ((chosen = [...new Set([...chosen, ...(fresh?.keys ?? [])])]), (answered = true));
 
   const toggleAll = () => (chosen = allChosen ? [] : keysOf(rows));
 
@@ -172,46 +183,76 @@
 
     <div class="body">
       {#if source === null}
-        <div class="choice" data-testid="import-source">
-          <div class="sources">
-            {#each sources as option (option)}
-              <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => pickSource(option)}>
-                <span class="label">{SOURCE_LABEL[option]}</span>
-                <span class="muted">{SOURCE_HINT[option]}</span>
-              </button>
-            {/each}
+        <div class="stage-wrap">
+          <div class="choice" data-testid="import-source">
+            <div class="sources">
+              {#each sources as option (option)}
+                <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => pickSource(option)}>
+                  <span class="label">{SOURCE_LABEL[option]}</span>
+                  <span class="muted">{SOURCE_HINT[option]}</span>
+                </button>
+              {/each}
+            </div>
+            <p class="muted affiliation" data-testid="import-affiliation">Feega is not affiliated with Figma or Penpot.</p>
           </div>
-          <p class="muted" data-testid="import-affiliation">Feega is not affiliated with Figma or Penpot.</p>
         </div>
       {:else if source === ImportSource.Penpot && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied}
         {@render penpotFlow?.()}
       {:else if view === null}
-        <p class="muted">Checking your Feega account</p>
+        <div class="stage-wrap">
+          <section class="stage-card">
+            <p class="muted">Checking your Feega account</p>
+          </section>
+        </div>
       {:else if view.step === FigmaStep.SignedOut}
-        <p class="lead">Sign in to Feega to import tokens.</p>
-        <p class="muted">The rest of the app works without an account.</p>
-        <button type="button" class="primary" data-testid="figma-signin" onclick={onsignin}>Sign in</button>
+        <div class="stage-wrap">
+          <section class="stage-card">
+            <p class="lead">Sign in to Feega to import tokens.</p>
+            <p class="muted">The rest of the app works without an account.</p>
+            <button type="button" class="primary" data-testid="figma-signin" onclick={onsignin}>Sign in</button>
+          </section>
+          {#if takesPaste}
+            <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
+          {/if}
+          {#if view?.error}<p class="error centered" data-testid="figma-error">{view.error}</p>{/if}
+        </div>
       {:else if view.step === FigmaStep.Disconnected}
-        {#if view.canManage}
-          <p class="lead">One Figma connection serves the whole team.</p>
-          <p class="muted">You approve access in Figma once. Nobody pastes a token.</p>
-          <button type="button" class="primary" data-testid="figma-connect" onclick={connect}>{waiting ? 'Waiting for Figma' : connectLabel(view.team)}</button>
-        {:else}
-          <p class="lead">Figma is not connected{view.team ? ` for ${view.team}` : ''}.</p>
-          <p class="muted">Ask an owner, admin or developer to connect it.</p>
-        {/if}
+        <div class="stage-wrap">
+          <section class="stage-card">
+            {#if view.canManage}
+              <p class="lead">One Figma connection serves the whole team.</p>
+              <p class="muted">You approve access in Figma once. Nobody pastes a token.</p>
+              <button type="button" class="primary" data-testid="figma-connect" onclick={connect}>{waiting ? 'Waiting for Figma' : connectLabel(view.team)}</button>
+            {:else}
+              <p class="lead">Figma is not connected{view.team ? ` for ${view.team}` : ''}.</p>
+              <p class="muted">Ask an owner, admin or developer to connect it.</p>
+            {/if}
+          </section>
+          {#if takesPaste}
+            <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
+          {/if}
+          {#if view?.error}<p class="error centered" data-testid="figma-error">{view.error}</p>{/if}
+        </div>
       {:else if view.step === FigmaStep.Connected}
-        <p class="status" data-testid="figma-connected"><i class="dot"></i>{connectedLabel(view.connectedBy)}{view.team ? ` for ${view.team}` : ''}</p>
-        {#if loading}
-          <div class="reading" data-testid="figma-reading" aria-live="polite">
-            {#each SKELETONS as n (n)}<span class="ghost-card" style:animation-delay={`${n * 120}ms`}></span>{/each}
-          </div>
-        {:else}
-          <form class="hero" onsubmit={(e) => { e.preventDefault(); read(); }}>
-            <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
-            <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim()}>Read my file</button>
-          </form>
-        {/if}
+        <div class="stage-wrap">
+          {#if loading}
+            <div class="reading" data-testid="figma-reading" aria-live="polite">
+              {#each SKELETONS as n (n)}<span class="ghost-card" style:animation-delay={`${n * 120}ms`}></span>{/each}
+            </div>
+          {:else}
+            <section class="stage-card">
+              <p class="status" data-testid="figma-connected"><i class="dot"></i>{connectedLabel(view.connectedBy)}{view.team ? ` for ${view.team}` : ''}</p>
+              <form class="hero" onsubmit={(e) => { e.preventDefault(); read(); }}>
+                <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
+                <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim()}>Read my file</button>
+              </form>
+            </section>
+          {/if}
+          {#if takesPaste}
+            <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
+          {/if}
+          {#if view?.error}<p class="error centered" data-testid="figma-error">{view.error}</p>{/if}
+        </div>
       {:else if view.step === FigmaStep.Diff}
         {#if view.note}<p class="note" data-testid="figma-note">{view.note}</p>{/if}
         {#if empty}
@@ -229,6 +270,13 @@
         {/if}
         {#if rows.length}
           {#if !parts || tokensOpen}
+          {#if fresh && !answered}
+            <div class="ask" data-testid="new-styles-ask">
+              <p>{fresh.keys.length} new colours and styles. Use your closest ones, or add these?</p>
+              <button type="button" data-testid="new-styles-mine" onclick={useMine}>use my closest</button>
+              <button type="button" class="primary" data-testid="new-styles-add" onclick={addThese}>add these</button>
+            </div>
+          {/if}
           <div class="table" data-testid="figma-diff">
             <div class="row head">
               <input type="checkbox" aria-label="Select all" data-testid="figma-all" checked={allChosen} disabled={!selectable.length} onchange={toggleAll} />
@@ -275,11 +323,13 @@
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
       {/if}
 
-      {#if takesPaste}
-        <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
-      {/if}
+      {#if view?.step !== FigmaStep.SignedOut && view?.step !== FigmaStep.Disconnected && view?.step !== FigmaStep.Connected}
+        {#if takesPaste}
+          <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
+        {/if}
 
-      {#if view?.error}<p class="error" data-testid="figma-error">{view.error}</p>{/if}
+        {#if view?.error}<p class="error" data-testid="figma-error">{view.error}</p>{/if}
+      {/if}
     </div>
 
     {#if view?.step === FigmaStep.Diff && !empty}
@@ -306,130 +356,281 @@
   .view {
     position: fixed;
     inset: 0;
-    z-index: 70;
+    z-index: 101;
     display: flex;
     justify-content: center;
-    background: var(--ui-panel);
+    overflow-y: auto;
+    background: var(--sh-bg, var(--ui-panel));
     color: var(--ui-text);
     font-size: var(--ui-text-sm);
   }
 
   .panel {
+    position: relative;
     display: flex;
     flex-direction: column;
-    width: min(1280px, 100%);
-    min-height: 0;
-    padding: 0 var(--ui-space-6);
+    width: min(1360px, 100%);
+    min-height: 100%;
+    padding: 0 var(--ui-space-8, 32px);
+    box-sizing: border-box;
   }
 
   .panel header {
-    padding: var(--ui-space-6) 0 var(--ui-space-4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--ui-space-4);
+    padding: 56px 0 var(--ui-space-6);
   }
 
-  .panel .body {
-    flex: 1;
-    padding: var(--ui-space-4) 0 var(--ui-space-6);
+  .title {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: clamp(30px, 3.2vw, 44px);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+    text-align: center;
+    text-transform: lowercase;
   }
 
-  .panel footer {
-    padding: var(--ui-space-4) 0;
-    background: none;
-    border-top: 1px solid var(--ui-divider);
+  .steps {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    counter-reset: step;
+    border-radius: var(--ui-radius-full);
+    background: var(--sh-card, var(--ui-input));
+    border: 1px solid var(--ui-divider);
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
   }
 
-  h2 {
-    font-size: var(--ui-text-lg, 20px) !important;
+  .steps li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    counter-increment: step;
+    padding: 5px 12px 5px 6px;
+    border-radius: var(--ui-radius-full);
+    font-weight: 500;
+  }
+
+  .steps li::before {
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--ui-radius-full);
+    background: var(--sh-hover, color-mix(in srgb, var(--ui-text) 10%, transparent));
+    color: var(--ui-text-2);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .steps li.on {
+    background: var(--sh-raised, color-mix(in srgb, var(--ui-text) 8%, transparent));
+    color: var(--ui-text);
+    font-weight: 600;
+  }
+
+  .steps li.on::before {
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+  }
+
+  .steps li.done {
+    color: var(--ui-text);
+  }
+
+  .steps li.done::before {
+    background: rgb(48 209 88 / 0.2);
+    color: #30d158;
   }
 
   .close {
-    margin-left: auto;
+    position: absolute;
+    top: 20px;
+    right: var(--ui-space-8, 32px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-full);
+    background: var(--sh-card, transparent);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    font-weight: 500;
+    cursor: pointer;
   }
 
-  .steps + .close {
-    margin-left: 0;
+  .close:hover {
+    background: var(--sh-hover, var(--ui-input));
+    color: var(--ui-text);
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: var(--ui-space-3);
+    min-height: 0;
+    padding: var(--ui-space-2) 0 var(--ui-space-8);
+  }
+
+  .stage-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--ui-space-4);
+    width: 100%;
+    margin: auto 0;
+    padding-bottom: 48px;
+  }
+
+  .stage-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--ui-space-3);
+    width: min(540px, 100%);
+    padding: 36px 32px;
+    box-sizing: border-box;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--sh-r-card, 18px);
+    background: var(--sh-panel, var(--ui-panel));
+    box-shadow: var(--sh-shadow, 0 20px 60px rgb(0 0 0 / 0.35));
+    text-align: center;
+  }
+
+  .stage-card .lead {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+
+  .stage-card .muted {
+    max-width: 40ch;
+    color: var(--ui-text-2);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .stage-card .primary {
+    align-self: center;
+    height: 40px;
+    margin-top: var(--ui-space-2);
+    padding: 0 24px;
+    border-radius: var(--ui-radius-full);
+    font-size: 13px;
+  }
+
+  .stage-card .primary:hover:not(:disabled) {
+    filter: brightness(1.08);
   }
 
   .choice {
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: var(--ui-space-4);
+    width: min(640px, 100%);
   }
 
-  .choice,
+  .affiliation {
+    font-size: var(--ui-text-xs);
+    text-align: center;
+  }
+
   .paste {
     align-self: center;
-    margin: var(--ui-space-4) 0 0;
-    color: var(--ui-muted, #8a8a8a);
-    font-size: var(--ui-text-sm, 13px);
-  }
-
-  .hero {
-    align-self: center;
-    width: min(560px, 100%);
-    margin: auto 0;
+    width: min(540px, 100%);
+    padding: 16px 20px;
+    box-sizing: border-box;
+    border: 1px dashed var(--ui-line-strong);
+    border-radius: var(--sh-r-row, 14px);
+    background: color-mix(in srgb, var(--sh-card, var(--ui-input)) 55%, transparent);
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    line-height: 1.45;
+    text-align: center;
   }
 
   .sources {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: var(--ui-space-4);
+    width: 100%;
   }
 
   .source {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--ui-space-2);
-    padding: var(--ui-space-5);
-    border: 0;
-    border-radius: var(--ui-radius-md, 10px);
-    background: var(--ui-input);
+    padding: 40px var(--ui-space-5);
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--sh-r-card, 18px);
+    background: var(--sh-panel, var(--ui-input));
     color: var(--ui-text);
     font: inherit;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
   }
 
   .source:hover,
   .source:focus-visible {
+    background: var(--sh-card, var(--ui-input));
     box-shadow: 0 0 0 2px var(--ui-accent);
     outline: none;
   }
 
   .source .label {
-    margin-top: var(--ui-space-2);
-    font-size: var(--ui-text-md, 14px);
+    font-size: 22px;
     font-weight: 600;
+    letter-spacing: -0.03em;
   }
 
   .hero {
     display: flex;
     flex-direction: column;
-    gap: var(--ui-space-4);
-  }
-
-  .hero .lead {
-    font-size: var(--ui-text-lg, 20px);
-    font-weight: 600;
+    gap: var(--ui-space-3);
+    width: 100%;
+    margin-top: var(--ui-space-2);
   }
 
   .hero input[type='text'] {
     flex: none;
-    height: 48px;
-    padding: 0 var(--ui-space-4);
-    font-size: var(--ui-text-md, 14px);
+    height: 46px;
+    padding: 0 18px;
+    border-radius: var(--ui-radius-full);
+    background: var(--sh-card, var(--ui-input));
+    font-size: 13px;
   }
 
   .hero .primary {
     align-self: stretch;
+    width: 100%;
     height: 44px;
+    margin-top: 0;
+    border-radius: var(--ui-radius-full);
+    font-size: 13px;
   }
 
   .where {
     display: flex;
     flex-direction: column;
     gap: var(--ui-space-3);
-    margin: 0;
+    align-self: center;
+    width: min(760px, 100%);
+    margin: var(--ui-space-5) 0 0;
     padding: 0;
     list-style: none;
   }
@@ -446,14 +647,15 @@
     font-weight: 600;
   }
 
-  @media (max-width: 640px) {
-    .panel {
-      padding: 0 var(--ui-space-4);
-    }
-
-    .steps {
-      display: none;
-    }
+  footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    justify-content: center;
+    gap: var(--ui-space-2);
+    padding: var(--ui-space-4) 0;
+    background: var(--sh-bg, var(--ui-panel));
+    border-top: 1px solid var(--ui-divider);
   }
 
   .strip {
@@ -473,6 +675,21 @@
 
   .strip .label {
     font-weight: 600;
+  }
+
+  .ask {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border-radius: var(--ui-radius-md, 14px);
+    background: var(--sh-card, #1c1c1c);
+  }
+
+  .ask p {
+    flex: 1;
+    margin: 0;
   }
 
   .strip .swatches {
@@ -521,78 +738,6 @@
     transform: rotate(180deg);
   }
 
-  header {
-    display: flex;
-    align-items: center;
-    gap: var(--ui-space-4);
-    padding: var(--ui-space-4) var(--ui-space-6);
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--ui-text-md, 14px);
-    font-weight: 600;
-  }
-
-  .steps {
-    display: flex;
-    gap: var(--ui-space-4);
-    margin: 0 0 0 auto;
-    padding: 0;
-    list-style: none;
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
-  }
-
-  .steps li {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .steps li.on {
-    color: var(--ui-text);
-    font-weight: 600;
-  }
-
-  .steps li.done {
-    color: var(--ui-text-2);
-  }
-
-  .close {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: none;
-    color: var(--ui-text-2);
-    cursor: pointer;
-  }
-
-  .close:hover {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--ui-space-3);
-    min-height: 0;
-    padding: var(--ui-space-2) var(--ui-space-6) var(--ui-space-6);
-    overflow-y: auto;
-  }
-
-  footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--ui-space-2);
-    padding: var(--ui-space-3) var(--ui-space-6);
-    background: var(--ui-input);
-  }
-
   p {
     margin: 0;
     line-height: 1.45;
@@ -618,16 +763,27 @@
     color: #e5484d;
   }
 
+  .error.centered {
+    width: min(540px, 100%);
+    text-align: center;
+  }
+
   .status {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 8px;
+    padding: 5px 12px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-full);
+    background: var(--sh-card, var(--ui-input));
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
     font-weight: 500;
   }
 
   .dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: var(--ui-radius-full);
     background: #30d158;
   }
@@ -705,7 +861,7 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    background: var(--ui-panel);
+    background: var(--sh-bg, var(--ui-panel));
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
     cursor: default;
@@ -718,13 +874,6 @@
   .row.same {
     opacity: 0.55;
     cursor: default;
-  }
-
-  h3 {
-    margin: var(--ui-space-3) 0 0;
-    padding: 0 var(--ui-space-2);
-    font-size: var(--ui-text-sm);
-    font-weight: 600;
   }
 
   h4 {
@@ -835,113 +984,11 @@
     color: var(--ui-text);
   }
 
-  .view {
-    overflow-y: auto;
-  }
-
-  .panel {
-    position: relative;
-    width: min(1360px, 100%);
-    padding: 0 var(--ui-space-8, 48px);
-  }
-
-  .panel header {
-    flex-direction: column;
-    gap: var(--ui-space-3);
-    padding: 56px 0 var(--ui-space-6);
-  }
-
-  .title {
-    margin: 0;
-    color: #fff;
-    font-size: clamp(40px, 3.7vw, 56px);
-    font-weight: 600;
-    letter-spacing: -0.045em;
-    line-height: 1.05;
-    text-align: center;
-    text-transform: lowercase;
-  }
-
-  .panel .steps {
-    margin: 0;
-    justify-content: center;
-    font-size: var(--ui-text-sm);
-  }
-
-  .panel .close {
-    position: absolute;
-    top: 20px;
-    right: var(--ui-space-8, 48px);
-    width: auto;
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 999px;
-    font: inherit;
-  }
-
-  .panel .close:hover {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .panel .body {
-    overflow: visible;
-  }
-
-  .panel footer {
-    position: sticky;
-    bottom: 0;
-    justify-content: center;
-    padding: var(--ui-space-4) 0;
-    background: var(--ui-panel);
-  }
-
-  .choice {
-    width: min(760px, 100%);
-    margin: var(--ui-space-6) 0;
-  }
-
-  .sources {
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  }
-
-  .source {
-    align-items: center;
-    gap: var(--ui-space-3);
-    padding: var(--ui-space-8, 48px) var(--ui-space-5);
-    border-radius: 20px;
-    text-align: center;
-  }
-
-  .source .label {
-    font-size: 24px;
-    letter-spacing: -0.03em;
-  }
-
-  .hero {
-    width: min(760px, 100%);
-    margin: var(--ui-space-6) 0;
-  }
-
-  .hero input[type='text'] {
-    height: 72px;
-    padding: 0 28px;
-    border-radius: 999px;
-    font-size: 20px;
-  }
-
-  .hero .primary {
-    align-self: center;
-    width: 220px;
-    height: 52px;
-    border-radius: 999px;
-    font-size: 16px;
-  }
-
   .reading {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: var(--ui-space-4);
+    width: 100%;
   }
 
   .ghost-card {
@@ -995,12 +1042,6 @@
     font-weight: 600;
   }
 
-  .where {
-    align-self: center;
-    width: min(760px, 100%);
-    margin-top: var(--ui-space-5);
-  }
-
   @media (max-width: 640px) {
     .panel {
       padding: 0 var(--ui-space-4);
@@ -1010,13 +1051,16 @@
       padding-top: 64px;
     }
 
-    .panel .close {
+    .steps {
+      display: none;
+    }
+
+    .close {
       right: var(--ui-space-4);
     }
 
-    .hero input[type='text'] {
-      height: 56px;
-      font-size: 16px;
+    .stage-card {
+      padding: 24px 20px;
     }
   }
 </style>

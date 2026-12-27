@@ -2,12 +2,14 @@ import { Retry, retryOf } from '../../../packages/share-protocol/src/close';
 
 export const RECONNECT_BASE_MS = 500;
 export const RECONNECT_MAX_MS = 15_000;
+export const CONNECT_LIMIT_MS = 10_000;
 
 const OPEN = 1;
 
 export type SocketLike = {
   readyState: number;
   send: (text: string) => void;
+  close?: () => void;
   addEventListener: (type: string, handler: (event: { data?: string; code?: number }) => void) => void;
 };
 
@@ -69,34 +71,49 @@ export function reconnectingLink<Out, In>({ connect, after, onState, receipts }:
     handlers.forEach((handle) => tell(handle, message));
   }
 
+  function lost() {
+    onState('closed');
+    const reconnect = () => {
+      if (again !== reconnect) {
+        return;
+      }
+      again = null;
+      socket = connect();
+      watch(socket);
+    };
+    again = reconnect;
+    after(reconnect, backoffMs(attempt++));
+  }
+
   function watch(current: SocketLike) {
+    let given = false;
+    const limit = setTimeout(() => {
+      given = true;
+      current.close?.();
+      !over && lost();
+    }, CONNECT_LIMIT_MS);
     current.addEventListener('open', () => {
+      if (given) {
+        return;
+      }
+      clearTimeout(limit);
       attempt = 0;
       onState('open');
       kept.forEach((one) => write(current, one));
       kept = kept.filter(({ id }) => id !== null);
     });
     current.addEventListener('close', (event) => {
-      if (over) {
+      clearTimeout(limit);
+      if (over || given) {
         return;
       }
       if (retryOf(event.code) === Retry.No) {
         finish();
         return;
       }
-      onState('closed');
-      const reconnect = () => {
-        if (again !== reconnect) {
-          return;
-        }
-        again = null;
-        socket = connect();
-        watch(socket);
-      };
-      again = reconnect;
-      after(reconnect, backoffMs(attempt++));
+      lost();
     });
-    current.addEventListener('message', (event) => hear(String(event.data)));
+    current.addEventListener('message', (event) => !given && hear(String(event.data)));
   }
 
   watch(socket);
