@@ -489,7 +489,7 @@ describe('a client attaches to a real host, leaves and comes back', () => {
     const saved = JSON.stringify(await after.history(chat));
 
     expect(rows.find((row: { id: string }) => row.id === chat)).toBeDefined();
-    expect(saved).toContain('Interrupted: the host restarted while the agent was working. The turn was not started again.');
+    expect(saved).toContain('This answer was interrupted: Feega restarted. Your message was not sent again.');
     expect(saved.match(/slow 120000/g)).toHaveLength(1);
     expect(files()).toEqual([]);
     expect(descendants(cli!.pid!).some((pid) => spawnSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).stdout.includes('fake-acp-agent'))).toBe(false);
