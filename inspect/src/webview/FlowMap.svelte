@@ -804,7 +804,7 @@
     padding: 0;
     border: 0;
     border-radius: 14px;
-    background: #fbfbfa;
+    background: #1a1a19;
     overflow: hidden;
     cursor: pointer;
   }
