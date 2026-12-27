@@ -88,6 +88,32 @@ Frame rate was not measured: a locked screen does not give a real figure.
 
 Settled since from code and tests, without the built app: 5 (crash, restart and give-up are host tests), 8 (Electron's `pid-file.ts` sweep runs at start), 18 (window state plugin), 40 (guard tests), 56 (the hold variable is dropped, so the host holds itself). Rows 44, 45, 49 and 50 have their native code and still need a hand.
 
+## Windows and Linux, 2026-12-27
+
+From code and tests only: the crate type-checks for `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu`. Nothing was linked, installed or run there.
+
+| Capability | Windows | Linux |
+|---|---|---|
+| Updates | NSIS installer in `latest-tauri.json`, installed after the editor stops | AppImage and deb in `latest-tauri.json` |
+| Page guard | Editor stays on its origin, links open in the browser | Non-web addresses are refused, links in new windows open in the browser |
+| Downloads, camera, dialogs from canvas pages | Not on Windows yet: WebView2 defaults apply | Not on Linux yet: WebKitGTK defaults apply |
+| Crash watcher | Written | Written |
+| Hang watcher | Asks to reload; cannot end a stuck process | Ends the process and reloads |
+| Notification click opens its chat | Toast with a `feega://alert` link | `notify-send` 0.7.10 or newer (not Ubuntu 22.04) |
+| `feega://` links | Registered by the installer | Registered by the deb. Not by the AppImage |
+| Single instance, tray, window state, folder dialog | Same code as macOS or a system tool; not run | Same; folder dialog needs `zenity` or `kdialog` |
+| Menu and shortcuts | In-window menu bar, laid out as on macOS; accelerators not tried with WebView2 | Same |
+| Dock or taskbar badge | Not on Windows yet | Unity launchers only |
+| Native canvas, board pictures, save PNG, paths of dropped files | Not on Windows yet (iframes) | Not on Linux yet (iframes) |
+| Dictation | Not on Windows yet | Not on Linux yet |
+| Without Node | `node.exe` and `npm` stand-ins, not run on Windows | Same `sh` stand-ins as macOS, not run |
+| Signed installer | Not yet: no certificate, as Electron | Not needed |
+| Moving installed Electron apps over | Not yet: `latest.yml` is not written | Not yet: `latest-linux.yml` is not written |
+
+Architectures match what Electron ships: macOS arm64 and x64, Windows x64, Linux x64. Neither ships Windows or Linux arm64.
+
+Needs a real machine: install, first start, update from one build to the next, every row above marked "not run" or "not tried". Needs a certificate: a Windows code signing certificate for SmartScreen.
+
 ## The structural gap
 
 Electron's main process is about 5,000 lines of TypeScript with Node. Tauri has no Node main process: `T:src/desk.rs` runs the desk service and obeys its orders. Everything below marked "TS service" should be reused as TypeScript in a Bun sidecar (or inside the host), not rewritten in Rust. Rust keeps only OS calls.

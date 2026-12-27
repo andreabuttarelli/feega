@@ -1,3 +1,5 @@
+#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+
 mod chrome;
 mod desk;
 mod dialog;
@@ -9,14 +11,17 @@ mod links;
 mod menu;
 mod notify;
 mod tray;
+#[cfg(not(target_os = "macos"))]
+mod web;
 mod pieces;
+mod quiet;
 #[cfg(feature = "bench")]
 mod bench;
 
 #[cfg(target_os = "macos")]
 use std::ffi::{c_char, c_void, CString};
 use std::ffi::OsStr;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::Path;
@@ -131,7 +136,11 @@ fn build_window(app: &AppHandle, label: &str, data: &Path) -> tauri::Result<Webv
     let builder = builder.data_store_identifier(store_of(std::env::var_os(update::DATA_ENV).as_deref()));
     #[cfg(feature = "bench")]
     let builder = bench::probed(builder);
+    #[cfg(not(target_os = "macos"))]
+    let builder = web::guarded(builder, app, label);
     let window = builder.build()?;
+    #[cfg(not(target_os = "macos"))]
+    web::watch(&window)?;
     draw_when_covered(&window)?;
 
     #[cfg(target_os = "macos")]
@@ -180,3 +189,7 @@ mod tests {
         assert_eq!(store_of(one), store_of(one));
     }
 }
+
+#[cfg(test)]
+#[path = "../host/node.rs"]
+mod node_stand_in;

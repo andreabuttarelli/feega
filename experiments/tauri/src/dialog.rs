@@ -59,14 +59,21 @@ mod imp {
 #[cfg(target_os = "windows")]
 mod imp {
     use std::path::PathBuf;
-    use std::process::Command;
 
-    fn ps_escape(text: &str) -> String {
-        text.replace('\'', "''")
-    }
+    use crate::quiet::command;
 
-    fn run_ps(script: &str) -> Option<String> {
-        let output = Command::new("powershell").args(["-NoProfile", "-STA", "-Command", script]).output().ok()?;
+    const UTF8: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms;";
+    const PICK: &str = "$d=New-Object System.Windows.Forms.FolderBrowserDialog; if($env:FEEGA_AT){$d.SelectedPath=$env:FEEGA_AT}; if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}";
+    const ALERT: &str = "[System.Windows.Forms.MessageBox]::Show($env:FEEGA_MESSAGE,$env:FEEGA_TITLE,'OK','Information') | Out-Null";
+    const CONFIRM: &str = "if([System.Windows.Forms.MessageBox]::Show($env:FEEGA_MESSAGE,$env:FEEGA_TITLE,'OKCancel','Information') -eq 'OK'){'yes'}";
+    const WARN: &str = "if([System.Windows.Forms.MessageBox]::Show($env:FEEGA_MESSAGE,$env:FEEGA_TITLE,'YesNo','Warning') -eq 'Yes'){'yes'}";
+
+    fn run_ps(script: &str, given: &[(&str, &str)]) -> Option<String> {
+        let output = command("powershell")
+            .args(["-NoProfile", "-STA", "-Command", &format!("{UTF8} {script}")])
+            .envs(given.iter().copied())
+            .output()
+            .ok()?;
         if !output.status.success() {
             return None;
         }
@@ -74,39 +81,24 @@ mod imp {
         (!text.is_empty()).then_some(text)
     }
 
+    fn ask(script: &str, title: &str, message: &str) -> bool {
+        run_ps(script, &[("FEEGA_TITLE", title), ("FEEGA_MESSAGE", message)]).as_deref() == Some("yes")
+    }
+
     pub fn pick_folder(at: Option<&str>) -> Option<PathBuf> {
-        let start = at.map(|dir| format!("$d.SelectedPath='{}';", ps_escape(dir))).unwrap_or_default();
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; {start} if($d.ShowDialog() -eq 'OK'){{$d.SelectedPath}}"
-        );
-        run_ps(&script).map(PathBuf::from)
+        run_ps(PICK, &[("FEEGA_AT", at.unwrap_or_default())]).map(PathBuf::from)
     }
 
     pub fn alert(title: &str, message: &str) {
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('{}','{}','OK','Information') | Out-Null",
-            ps_escape(message),
-            ps_escape(title)
-        );
-        let _ = run_ps(&script);
+        ask(ALERT, title, message);
     }
 
     pub fn confirm(title: &str, message: &str) -> bool {
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; if([System.Windows.Forms.MessageBox]::Show('{}','{}','OKCancel','Information') -eq 'OK'){{'yes'}}" ,
-            ps_escape(message),
-            ps_escape(title)
-        );
-        run_ps(&script).as_deref() == Some("yes")
+        ask(CONFIRM, title, message)
     }
 
-    pub fn warn_choice(title: &str, message: &str, _first: &str, _second: &str) -> bool {
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; if([System.Windows.Forms.MessageBox]::Show('{}','{}','YesNo','Warning') -eq 'Yes'){{'yes'}}" ,
-            ps_escape(message),
-            ps_escape(title)
-        );
-        run_ps(&script).as_deref() == Some("yes")
+    pub fn warn_choice(title: &str, message: &str, first: &str, second: &str) -> bool {
+        ask(WARN, title, &format!("{message}\n\nYes: {first}. No: {second}."))
     }
 }
 
