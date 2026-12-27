@@ -1,0 +1,524 @@
+namespace app.mobile
+
+fn m_displayed_items(s: State) -> Vec<ChatItem> {
+    let out: Vec<ChatItem> = []
+    for i in 0..s.thread_items.len() {
+        let it = s.thread_items[i].clone()
+        if s.detail == .Conversation && (it.kind == .Tool || it.kind == .Thought || it.kind == .Plan) { continue }
+        if s.detail == .Steps && (it.kind == .Thought || it.kind == .Imported) { continue }
+        out.push(it)
+    }
+    out
+}
+
+fn empty_chat(s: State, mut v: ui.View<Msg>) {
+    let name = if s.thread.agent.len() > 0u64 { s.thread.agent } else { "an agent" }
+    kit.col(mut v, "emptychat", kit.Style { w: .Fill, gap: 16.0, pt: 32.0, pb: 32.0, align: .Start }) { mut v =>
+        m_avatar(mut v, "av", if s.thread.agent.len() > 0u64 { s.thread.agent } else { "feego" }, 64.0)
+        kit.text(mut v, "line", "Ask ${name} to change your project.", kit.Style { w: .Fill, size: 20.0, line: 26.0, weight: .Semibold, fg: TEXT })
+        let chips: [str; 3] = ["Make this more spacious", "Match the button styles", "Explain this component"]
+        for i in 0..3u64 {
+            kit.tap(mut v, "s${i}", kit.Style { w: .Hug, h: .Px(44.0), radius: 22.0, bg: TILE, pl: 16.0, pr: 16.0, align: .Center, justify: .Center }, true, .ThreadDraft(chips[i].clone())) { mut v =>
+                kit.text(mut v, "t", chips[i], kit.Style { size: 15.0, fg: TEXT })
+            }
+        }
+    }
+}
+
+fn m_item_row(s: State, it: ChatItem, mut v: ui.View<Msg>) {
+    if it.kind == .User {
+        kit.row(mut v, "user", kit.Style { w: .Fill, justify: .End }) { mut v =>
+            kit.text(mut v, "t", it.text, kit.Style { max_w: 300.0, size: 15.0, line: 22.0, fg: TEXT, bg: TILE, radius: 16.0, pt: 8.0, pb: 8.0, pl: 14.0, pr: 14.0 })
+        }
+        return
+    }
+    if it.kind == .Agent {
+        kit.row(mut v, "agent", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+            m_avatar(mut v, "av", if s.thread.agent.len() > 0u64 { s.thread.agent } else { "agent" }, 24.0)
+            kit.text(mut v, "t", it.text, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+        }
+        return
+    }
+    if it.kind == .Thought {
+        kit.text(mut v, "thought", it.text, kit.Style { w: .Fill, size: 13.0, line: 20.0, fg: TEXT3 })
+        return
+    }
+    if it.kind == .Tool {
+        kit.row(mut v, "tool", kit.Style { w: .Fill, min_h: 32.0, gap: 8.0, align: .Center }) { mut v =>
+            m_icon(mut v, "i", .File, 14.0, TEXT3)
+            kit.text(mut v, "t", it.title, kit.Style { w: .Fill, size: 13.0, fg: TEXT2 })
+            kit.text(mut v, "st", it.state, kit.Style { size: 12.0, fg: if it.state == "failed" { STATUS_INK } else { TEXT3 } })
+        }
+        return
+    }
+    if it.kind == .Plan {
+        kit.col(mut v, "plan", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, bg: CARD, radius: 10.0 }) { mut v =>
+            kit.text(mut v, "t", it.title, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT })
+            if it.text.len() > 0u64 { kit.text(mut v, "b", it.text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT2 }) }
+        }
+        return
+    }
+    if it.kind == .Proposal {
+        kit.col(mut v, "proposal", kit.Style { w: .Fill, gap: 12.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, bg: CARD, radius: 10.0 }) { mut v =>
+            kit.text(mut v, "t", it.title, kit.Style { w: .Fill, size: 15.0, line: 22.0, weight: .Semibold, fg: TEXT })
+            let files_word = if it.files == 1u64 { "file" } else { "files" }
+            kit.text(mut v, "why", "${it.author} · ${it.route} · ${it.files} ${files_word}", kit.Style { w: .Fill, size: 13.0, fg: TEXT2 })
+            kit.row(mut v, "pair", kit.Style { w: .Fill, h: .Px(120.0), gap: 8.0 }) { mut v =>
+                preview_panel("Before", mut v)
+                preview_panel("After", mut v)
+            }
+            kit.row(mut v, "actions", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                m_icon_button(mut v, "reject", .Close, 44.0, TEXT2, INPUT_HOVER, .Notice("Deciding a proposal needs a connected computer."))
+                kit.tap(mut v, "accept", kit.Style { w: .Fill, h: .Px(44.0), radius: 22.0, bg: PRIMARY, gap: 8.0, align: .Center, justify: .Center }, true, .Notice("Deciding a proposal needs a connected computer.")) { mut v =>
+                    m_icon(mut v, "i", .Check, 16.0, PRIMARY_INK)
+                    kit.text(mut v, "l", "Apply changes", kit.Style { size: 15.0, weight: .Semibold, fg: PRIMARY_INK })
+                }
+            }
+        }
+        return
+    }
+    if it.kind == .Error {
+        kit.col(mut v, "error", kit.Style { w: .Fill, bg: STATUS_BG, radius: 10.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
+            kit.text(mut v, "t", it.text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: STATUS_INK })
+        }
+        return
+    }
+    if it.kind == .Peer {
+        kit.row(mut v, "peer", kit.Style { w: .Fill, gap: 10.0, align: .Start }) { mut v =>
+            m_avatar(mut v, "av", it.author, 24.0)
+            kit.col(mut v, "b", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                kit.text(mut v, "a", it.author, kit.Style { size: 12.0, weight: .Semibold, fg: TEXT2 })
+                kit.text(mut v, "t", it.text, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+            }
+        }
+        return
+    }
+    kit.text(mut v, "note", it.text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT3 })
+}
+
+fn m_ask_card(s: State, mut v: ui.View<Msg>) {
+    kit.col(mut v, "askcard", kit.Style { w: .Fill, ml: GUTTER, mr: GUTTER, mt: 8.0, mb: 8.0, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, bg: CARD, radius: 10.0 }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            m_icon(mut v, "i", .Shield, 14.0, PRIMARY)
+            kit.text(mut v, "l", "The agent asks to", kit.Style { size: 12.0, fg: STATUS_INK })
+        }
+        kit.text(mut v, "title", s.asking_title, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+        if s.permission_compact {
+            kit.row(mut v, "opts", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                for i in 0..std.num.min(s.asking_options.len(), 2u64) {
+                    let o = s.asking_options[i]
+                    kit.button(mut v, "o${i}", o.name, kit.Style { w: .Fill, h: .Px(44.0), radius: 6.0, bg: if o.allows { PRIMARY } else { TILE }, fg: if o.allows { PRIMARY_INK } else { TEXT }, size: 13.0, weight: .Semibold }, .AskAnswer(o.id.clone()))
+                }
+                kit.tap(mut v, "more", kit.Style { w: .Fill, h: .Px(44.0), radius: 6.0, align: .Center, justify: .Center, bg: kit.NONE }, true, .AskMore) { mut v =>
+                    kit.text(mut v, "t", "More", kit.Style { size: 13.0, weight: .Semibold, fg: TEXT })
+                }
+            }
+        } else {
+            for i in 0..s.asking_options.len() {
+                let o = s.asking_options[i]
+                kit.button(mut v, "o${i}", o.name, kit.Style { w: .Fill, h: .Px(44.0), radius: 6.0, bg: if o.allows { PRIMARY } else { TILE }, fg: if o.allows { PRIMARY_INK } else { TEXT }, size: 13.0, weight: .Semibold }, .AskAnswer(o.id.clone()))
+            }
+        }
+    }
+}
+
+fn m_queue_list(s: State, mut v: ui.View<Msg>) {
+    if s.queue_rows.len() == 0u64 { return }
+    kit.col(mut v, "queue", kit.Style { w: .Fill, pl: GUTTER, pr: GUTTER, pb: 8.0, gap: 8.0 }) { mut v =>
+        for i in 0..s.queue_rows.len() {
+            let r = s.queue_rows[i]
+            if s.queue_editing == r.id {
+                kit.col(mut v, "edit${i}", kit.Style { w: .Fill, pt: 12.0, pl: 12.0, pr: 8.0, bg: INPUT, radius: 10.0, gap: 4.0 }) { mut v =>
+                    kit.field(mut v, "f", "Edit waiting message", s.queue_edit_text, kit.Style { w: .Fill, h: .Px(44.0), size: 13.0, fg: TEXT }, { move t => .QueueEditText(move t) })
+                    kit.row(mut v, "acts", kit.Style { w: .Fill, justify: .End }) { mut v =>
+                        m_icon_button(mut v, "cancel", .Close, 44.0, TEXT2, kit.NONE, .QueueEditCancel)
+                        m_icon_button(mut v, "save", .Check, 44.0, ACCENT, kit.NONE, .QueueEditSave)
+                    }
+                }
+            } else {
+                kit.row(mut v, "q${i}", kit.Style { w: .Fill, min_h: 56.0, pl: 12.0, bg: INPUT, radius: 10.0, gap: 4.0, align: .Center, opacity: if r.locked { 0.7 } else { 1.0 } }) { mut v =>
+                    kit.tap(mut v, "body", kit.Style { w: .Fill, pt: 8.0, pb: 8.0, gap: 4.0, align: .Start }, false, if r.locked { .Nothing } else { .QueueEditStart(r.id.clone()) }) { mut v =>
+                        kit.text(mut v, "t", r.text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT })
+                        kit.text(mut v, "w", r.when, kit.Style { size: 12.0, fg: STATUS_INK })
+                    }
+                    if !r.locked {
+                        m_icon_button(mut v, "edit", .Pencil, 44.0, TEXT2, kit.NONE, .QueueEditStart(r.id.clone()))
+                        m_icon_button(mut v, "del", .Trash, 44.0, TEXT2, kit.NONE, .QueueRemove(r.id.clone()))
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn m_context_strip(s: State, mut v: ui.View<Msg>) {
+    if s.work_items.len() > 0u64 {
+        kit.tap(mut v, "bgline", kit.Style { w: .Fill, min_h: 44.0, ml: GUTTER, mr: GUTTER, mb: 12.0, pl: 12.0, pr: 12.0, bg: INPUT, radius: 10.0, gap: 8.0, align: .Center }, true, .BackgroundOpen) { mut v =>
+            kit.col(mut v, "dot", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: PRIMARY }) { _v => }
+            let word = if s.work_items.len() == 1u64 { "agent" } else { "agents" }
+            kit.text(mut v, "t", "${s.work_items.len()} ${word} working", kit.Style { w: .Fill, size: 13.0, fg: TEXT })
+            m_icon(mut v, "c", .Chevron, 16.0, TEXT3)
+        }
+    }
+    if s.place_label.len() > 0u64 {
+        kit.tap(mut v, "placeline", kit.Style { w: .Fill, min_h: 32.0, ml: GUTTER, mr: GUTTER, mb: 8.0, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center, radius: 10.0 }, true, if s.place_run.len() > 0u64 { .RunOpen(s.place_run.clone()) } else { .Nothing }) { mut v =>
+            kit.col(mut v, "dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: if s.place_working { ACCENT } else { TEXT3 } }) { _v => }
+            let line = s.place_label
+            if s.place_branch.len() > 0u64 { line = "${line} · ${s.place_branch}" }
+            kit.text(mut v, "t", line, kit.Style { w: .Fill, size: 12.0, fg: TEXT3 })
+            if s.place_run.len() > 0u64 { m_icon(mut v, "c", .Chevron, 14.0, TEXT3) }
+        }
+    }
+    if s.upgrade_text.len() > 0u64 {
+        kit.row(mut v, "upgrade", kit.Style { w: .Fill, min_h: 44.0, ml: GUTTER, mr: GUTTER, mb: 8.0, pl: 12.0, bg: ACCENT_SOFT, radius: 10.0, gap: 4.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", s.upgrade_text, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT, pt: 8.0, pb: 8.0 })
+            if s.upgrade_action.len() > 0u64 {
+                kit.button(mut v, "act", s.upgrade_action, kit.Style { h: .Px(44.0), pl: 12.0, pr: 12.0, size: 15.0, weight: .Semibold, fg: TEXT }, .Notice("Switching models needs a connected computer."))
+            }
+            if s.upgrade_dismissible {
+                kit.button(mut v, "later", "Not now", kit.Style { h: .Px(44.0), pl: 12.0, pr: 12.0, size: 13.0, fg: TEXT2 }, .CloseSheet)
+            }
+        }
+    }
+}
+
+fn m_composer(s: State, mut v: ui.View<Msg>) {
+    kit.col(mut v, "compwrap", kit.Style { w: .Fill, pt: 8.0, pb: 12.0, pl: GUTTER, pr: GUTTER, bg: BG, gap: 8.0 }) { mut v =>
+        kit.row(mut v, "bar", kit.Style { w: .Fill, min_h: 44.0, gap: 4.0, align: .Center }) { mut v =>
+            let agent = if s.thread.agent.len() > 0u64 { s.thread.agent } else { "Choose an agent" }
+            kit.tap(mut v, "agent", kit.Style { w: .Hug, min_h: 44.0, gap: 8.0, pr: 8.0, align: .Center }, true, if s.thread_id == "new" || s.thread_id.len() == 0u64 { .Sheet(.NewChat) } else { .Sheet(.SwitchAgent) }) { mut v =>
+                if s.thread.agent.len() > 0u64 { m_avatar(mut v, "av", s.thread.agent, 24.0) }
+                kit.text(mut v, "t", agent, kit.Style { size: 13.0, fg: TEXT2 })
+                m_icon(mut v, "c", .Chevron, 14.0, TEXT3)
+            }
+            let model_text = if s.setup_model.len() > 0u64 && s.setup_effort.len() > 0u64 { "${s.setup_model} · ${s.setup_effort}" } else if s.setup_model.len() > 0u64 { s.setup_model } else if s.setup_effort.len() > 0u64 { s.setup_effort } else { "" }
+            if model_text.len() > 0u64 {
+                kit.tap(mut v, "model", kit.Style { w: .Hug, min_h: 44.0, gap: 8.0, align: .Center }, true, .Sheet(.Model)) { mut v =>
+                    kit.text(mut v, "t", model_text, kit.Style { size: 13.0, fg: TEXT2 })
+                    m_icon(mut v, "c", .Chevron, 14.0, TEXT3)
+                }
+            }
+            kit.grow(mut v, "g")
+            if s.setup_usage_size > 0u64 {
+                let pct = std.num.min(100u64, (s.setup_usage_used * 100u64 + s.setup_usage_size / 2u64) / s.setup_usage_size)
+                kit.tap(mut v, "ctx", kit.Style { w: .Px(44.0), h: .Px(44.0), align: .Center, justify: .Center }, false, .Sheet(.Context)) { mut v =>
+                    kit.text(mut v, "t", "${pct}%", kit.Style { size: 13.0, fg: if pct >= 90u64 { PRIMARY } else if pct >= 70u64 { STATUS_INK } else { ACCENT } })
+                }
+            }
+            m_icon_button(mut v, "policy", .Shield, 44.0, if s.policy == .Auto { PRIMARY } else { TEXT2 }, kit.NONE, .Sheet(.Policy))
+        }
+        if s.chips.len() > 0u64 {
+            kit.row(mut v, "chips", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                for i in 0..s.chips.len() {
+                    let c = s.chips[i]
+                    kit.row(mut v, "chip${i}", kit.Style { w: .Hug, h: .Px(32.0), bg: INPUT_HOVER, radius: 16.0, pl: 8.0, pr: 0.0, gap: 8.0, align: .Center }) { mut v =>
+                        m_icon(mut v, "i", if c.kind == "page" { .Page } else if c.kind == "board" { .Grid } else { .File }, 14.0, TEXT2)
+                        kit.text(mut v, "l", c.label, kit.Style { size: 13.0, fg: TEXT })
+                        kit.col(mut v, "x", kit.Style { w: .Px(32.0), h: .Px(32.0), align: .Center, justify: .Center }) { mut v => m_icon(mut v, "xi", .Close, 14.0, TEXT3) }
+                    }
+                }
+            }
+        }
+        kit.col(mut v, "box", kit.Style { w: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, border: FIELD_BORDER, border_w: 1.0, radius: 10.0, bg: INPUT }) { mut v =>
+            let hint = if s.thread_working { "Add a message for the agent" } else { "Message the agent" }
+            kit.field(mut v, "draft", hint, s.draft, kit.Style { w: .Fill, h: .Px(44.0), size: 15.0, fg: TEXT }, { move t => .ThreadDraft(move t) })
+            kit.row(mut v, "row", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                m_icon_button(mut v, "plus", .Plus, 36.0, TEXT, INPUT_HOVER, .ThreadPlus)
+                m_icon_button(mut v, "menu", .More, 36.0, TEXT, INPUT_HOVER, .Sheet(.ThreadMenu))
+                kit.grow(mut v, "g")
+                if s.thread_working { m_icon_button(mut v, "stop", .Stop, 36.0, TEXT, INPUT_HOVER, .ThreadStop) }
+                m_icon_button(mut v, "send", .Send, 36.0, PRIMARY_INK, PRIMARY, .ThreadSend)
+            }
+        }
+    }
+}
+
+fn screen_thread(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "thread") { mut v =>
+        kit.row(mut v, "header", kit.Style { w: .Fill, h: .Px(56.0), pl: 8.0, pr: 8.0, gap: 4.0, align: .Center }) { mut v =>
+            m_icon_button(mut v, "back", .Back, 44.0, TEXT, kit.NONE, .Back)
+            kit.row(mut v, "who", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                m_avatar(mut v, "av", if s.thread.agent.len() > 0u64 { s.thread.agent } else { "agent" }, 32.0)
+                kit.col(mut v, "txt", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                    let title = if s.thread.title.len() > 0u64 { s.thread.title } else if s.thread.agent.len() > 0u64 { s.thread.agent } else if s.thread_id == "new" { "New chat" } else { "Chat" }
+                    kit.text(mut v, "t", title, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: BRIGHT })
+                    if s.thread_loaded || s.thread_id == "new" {
+                        let meta = s.thread.agent
+                        if s.thread.project.len() > 0u64 { meta = "${meta} · ${s.thread.project}" }
+                        if s.thread_id != "new" { meta = "${meta} · ${m_status_label(s.thread_status)}" }
+                        kit.text(mut v, "m", meta, kit.Style { w: .Fill, size: 12.0, fg: if s.thread_status == .Idle { TEXT3 } else { STATUS_INK } })
+                    }
+                }
+            }
+        }
+        kit.col(mut v, "listbox", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            kit.scroll(mut v, "log", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pt: 16.0, pb: 16.0, gap: 16.0 }) { mut v =>
+                let items = m_displayed_items(s)
+                if items.len() == 0u64 {
+                    if !s.thread_loaded && s.thread_id != "new" {
+                        let note = if s.connected { "This chat is empty or not on this phone yet." } else { "No computer is connected. Connect one to see this chat." }
+                        m_empty_state(mut v, "none", "No chat loaded", note, "", true, .Nothing)
+                    } else {
+                        empty_chat(s, mut v)
+                    }
+                } else {
+                    for i in 0..items.len() {
+                        m_item_row(s, items[i], mut v)
+                    }
+                    if s.thread_working && s.detail == .Conversation {
+                        kit.text(mut v, "working", "Working…", kit.Style { w: .Fill, size: 13.0, fg: TEXT3, pt: 12.0 })
+                    }
+                }
+            }
+        }
+        if s.asking_id.len() > 0u64 { m_ask_card(s, mut v) }
+        m_queue_list(s, mut v)
+        m_context_strip(s, mut v)
+        m_composer(s, mut v)
+    }
+}
+
+fn m_run_by_id(s: State) -> Option<RunRec> {
+    for i in 0..s.runs.len() {
+        if s.runs[i].id == s.run_id { return .Some(s.runs[i].clone()) }
+    }
+    .None
+}
+
+fn m_board_by_id_local(boards: Vec<Board>, id: str) -> Option<Board> {
+    for i in 0..boards.len() {
+        if boards[i].id == id { return .Some(boards[i].clone()) }
+    }
+    .None
+}
+
+fn m_run_totals(r: RunRec) -> (u64, u64, u64) {
+    let added = 0u64
+    let removed = 0u64
+    for i in 0..r.files.len() {
+        added += r.files[i].added
+        removed += r.files[i].removed
+    }
+    (r.files.len(), added, removed)
+}
+
+fn m_run_status_line(st: RunStatus) -> str {
+    if st == .Working { "Still working. You can decide when it finishes." }
+    else if st == .Review { "Finished in its own copy. Nothing is in your project yet." }
+    else if st == .Applying { "Applying the changes to your project." }
+    else if st == .Conflict { "Finished, but it does not fit your project as it is now." }
+    else { "Stopped before it could be applied." }
+}
+
+fn m_run_refuse(r: RunRec) -> str {
+    if r.status == .Conflict {
+        if r.conflicts.len() > 0u64 { return "Your project changed ${r.conflicts[0]} since this started. It cannot be applied on its own. Open it on your computer." }
+        return "Your project changed since this started. It cannot be applied on its own. Open it on your computer."
+    }
+    if r.status == .Failed {
+        if r.note.len() > 0u64 { return r.note.clone() }
+        return "The run stopped before it could be applied."
+    }
+    ""
+}
+
+fn m_signed(added: u64, removed: u64) -> str { "+${added} −${removed}" }
+
+fn screen_run(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "run") { mut v =>
+        m_header_sub(mut v, "", .Back, .RunBack) { _v => }
+        m_heading(mut v, "worktree run")
+        let run = m_run_by_id(s)
+        if run is .None {
+            kit.col(mut v, "empty", kit.Style { w: .Fill, pl: GUTTER, pr: GUTTER }) { mut v =>
+                let note = if s.connected { "It was applied or discarded." } else { "No computer is connected." }
+                m_empty_state(mut v, "gone", "This run is gone", note, "", true, .Nothing)
+            }
+            return
+        }
+        let r = run ?? RunRec {}
+        let totals = m_run_totals(r)
+        let why = m_run_refuse(r)
+        let decidable = r.status == .Review || r.status == .Conflict
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pt: 4.0, pb: 24.0, gap: 12.0, bg: BG }) { mut v =>
+                let title_src = if r.prompt.len() > 0u64 { r.prompt } else { r.summary }
+                let title = if title_src.len() > 0u64 { std.text.split(title_src, "\n")[0] } else { "" }
+                kit.text(mut v, "title", title, kit.Style { w: .Fill, size: 20.0, line: 26.0, weight: .Semibold, fg: TEXT })
+                let meta = r.agent
+                if r.branch.len() > 0u64 {
+                    if meta.len() > 0u64 { meta = "${meta} · ${r.branch}" } else { meta = r.branch }
+                }
+                kit.text(mut v, "meta", meta, kit.Style { w: .Fill, size: 13.0, fg: TEXT3 })
+                kit.text(mut v, "status", m_run_status_line(r.status), kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+                if why.len() > 0u64 {
+                    kit.text(mut v, "why", why, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: STATUS_INK, bg: STATUS_BG, radius: 10.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 })
+                }
+                if r.summary.len() > 0u64 && r.prompt.len() > 0u64 {
+                    kit.text(mut v, "summary", r.summary, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: TEXT3 })
+                }
+                kit.row(mut v, "headrow", kit.Style { w: .Fill, justify: .Between, align: .Center, pt: 12.0 }) { mut v =>
+                    let word = if totals.0 == 1u64 { "file" } else { "files" }
+                    kit.text(mut v, "section", "${totals.0} ${word}", kit.Style { size: 12.0, weight: .Semibold, fg: TEXT3 })
+                    kit.text(mut v, "count", m_signed(totals.1, totals.2), kit.Style { size: 12.0, mono: true, fg: TEXT3 })
+                }
+                if r.files.len() == 0u64 {
+                    kit.text(mut v, "nofiles", "No files changed yet.", kit.Style { w: .Fill, size: 12.0, fg: TEXT3, pt: 8.0, pb: 8.0 })
+                }
+                for i in 0..r.files.len() {
+                    let f = r.files[i]
+                    let open = s.run_open_paths.contains(f.path)
+                    kit.col(mut v, "file${i}", kit.Style { w: .Fill, gap: 4.0, border: DIVIDER, border_w: 1.0 }) { mut v =>
+                        kit.tap(mut v, "head", kit.Style { w: .Fill, min_h: 44.0, gap: 8.0, align: .Center, pt: 8.0, pb: 8.0 }, true, .RunFileToggle(f.path.clone())) { mut v =>
+                            m_icon(mut v, "c", if open { .ArrowDown } else { .Chevron }, 16.0, TEXT3)
+                            kit.text(mut v, "path", f.path, kit.Style { w: .Fill, size: 12.0, mono: true, fg: TEXT })
+                            let kind = if f.kind == .Added { "new " } else if f.kind == .Deleted { "deleted " } else { "" }
+                            kit.text(mut v, "n", "${kind}${m_signed(f.added, f.removed)}", kit.Style { size: 12.0, mono: true, fg: TEXT3 })
+                        }
+                        if open {
+                            if !f.has_rows {
+                                kit.text(mut v, "private", "This file is private. Its text is not shown on the phone.", kit.Style { w: .Fill, size: 12.0, fg: TEXT3, pt: 8.0, pb: 8.0 })
+                            } else {
+                                kit.col(mut v, "rows", kit.Style { w: .Fill, bg: INPUT, radius: 4.0, pt: 4.0, pb: 4.0 }) { mut v =>
+                                    for j in 0..f.rows.len() {
+                                        let row = f.rows[j]
+                                        let mark = if row.kind == 1u8 { "+ " } else if row.kind == 2u8 { "- " } else { "  " }
+                                        kit.text(mut v, "r${j}", "${mark}${row.text}", kit.Style { w: .Fill, size: 12.0, mono: true, fg: if row.kind == 0u8 { TEXT3 } else { TEXT }, bg: if row.kind == 1u8 { ACCENT_SOFT } else if row.kind == 2u8 { STATUS_BG } else { kit.NONE }, pl: 8.0, pr: 8.0 })
+                                    }
+                                }
+                                if f.cut {
+                                    kit.text(mut v, "cut", "Only the first lines are shown. The rest is on your computer.", kit.Style { w: .Fill, size: 12.0, fg: TEXT3, pt: 8.0, pb: 8.0 })
+                                }
+                            }
+                        }
+                    }
+                }
+                kit.col(mut v, "links", kit.Style { w: .Fill, pt: 12.0, gap: 4.0, border: DIVIDER, border_w: 1.0 }) { mut v =>
+                    kit.tap(mut v, "swipes", kit.Style { w: .Fill, min_h: 56.0, gap: 12.0, align: .Center }, true, if decidable { .RunSwipes } else { .Nothing }) { mut v =>
+                        m_icon(mut v, "i", .Layers, 18.0, TEXT2)
+                        kit.text(mut v, "t", "Review in Swipes", kit.Style { w: .Fill, size: 15.0, fg: TEXT })
+                        m_icon(mut v, "c", .Chevron, 16.0, TEXT3)
+                    }
+                    kit.row(mut v, "computer", kit.Style { w: .Fill, min_h: 56.0, gap: 12.0, align: .Center }) { mut v =>
+                        m_icon(mut v, "i", .Laptop, 18.0, TEXT2)
+                        kit.col(mut v, "b", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0 }) { mut v =>
+                            kit.text(mut v, "t", "Show on computer", kit.Style { w: .Fill, size: 15.0, fg: TEXT })
+                            kit.text(mut v, "n", "worktree: follow it live in the editor on your computer.", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT3 })
+                        }
+                    }
+                }
+            }
+            kit.row(mut v, "bar", kit.Style { w: .Fill, gap: 12.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, border: DIVIDER, border_w: 1.0, bg: BG, align: .Center }) { mut v =>
+                kit.col(mut v, "a", kit.Style { w: .Fill }) { mut v =>
+                    m_button(mut v, "discard", "Discard", .Secondary, !decidable, .RunDiscardAsk)
+                }
+                kit.col(mut v, "b", kit.Style { w: .Fill }) { mut v =>
+                    m_button(mut v, "apply", "Apply changes", .Primary, !decidable, .RunApplyAsk)
+                }
+            }
+        }
+    }
+}
+
+fn m_editor_step(phase: EditorPhase) -> (str, f32) {
+    if phase == .Opening { ("Starting your project", 0.2) }
+    else if phase == .Loading { ("Opening the editor", 0.7) }
+    else if phase == .Stuck { ("Still loading. This can take a moment.", 0.85) }
+    else { ("", 1.0) }
+}
+
+fn screen_editor(s: State, mut v: ui.View<Msg>) {
+    if s.editor_limit {
+        m_editor_limit(s, mut v)
+        return
+    }
+    if s.editor_phase == .Opening || s.editor_phase == .Loading || s.editor_phase == .Stuck {
+        let step = m_editor_step(s.editor_phase)
+        let over = v.style(ui.Style { bg: .Some(m_ink(kit.rgb(0x0B0B0B))) })
+        v.stack("opening", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+            kit.col(mut v, "wave", kit.Style { w: .Fill, pt: 24.0 }) { mut v => m_wave(mut v, "w", 360.0, 150.0, false) }
+            kit.row(mut v, "backrow", kit.Style { w: .Fill, pl: 14.0, align: .Center }) { mut v =>
+                m_icon_button(mut v, "back", .Back, 44.0, kit.rgb(0xF1EFE9), kit.rgb(0x1B1B1B), .EditorLeave)
+            }
+            kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, justify: .End, pb: 116.0, pl: 24.0, pr: 24.0, gap: 16.0 }) { mut v =>
+                kit.text(mut v, "title", "opening ${s.editor_name}", kit.Style { w: .Fill, text: .Center, size: 38.0, line: 38.0, weight: .Semibold, fg: kit.rgb(0xF1EFE9) })
+                kit.col(mut v, "track", kit.Style { w: .Fill, h: .Px(8.0), bg: kit.rgb(0x222222), radius: 4.0, clip: true }) { mut v =>
+                    if s.editor_progress > 0.0 {
+                        kit.col(mut v, "fill", kit.Style { w: .Px(340.0 * s.editor_progress), h: .Px(8.0), bg: kit.rgb(0xFF5100), radius: 4.0 }) { _v => }
+                    }
+                }
+                kit.row(mut v, "line", kit.Style { w: .Fill, justify: .Between }) { mut v =>
+                    kit.text(mut v, "step", step.0, kit.Style { size: 16.5, fg: kit.rgb(0xA09B92) })
+                    kit.text(mut v, "pct", "", kit.Style { size: 16.5, mono: true, fg: kit.rgb(0xF1EFE9) })
+                }
+            }
+            kit.text(mut v, "leave", "you can leave, it keeps going", kit.Style { w: .Fill, text: .Center, size: 15.5, fg: kit.rgb(0x8B877F), pb: 12.0 })
+        }
+        return
+    }
+    m_root(mut v, "editor") { mut v =>
+        m_header_sub(mut v, "", .Back, .EditorBackToProjects) { _v => }
+        if s.editor_phase == .Failed {
+            kit.col(mut v, "failed", kit.Style { w: .Fill, h: .Fill, justify: .Center, align: .Center, pl: GUTTER, pr: GUTTER, gap: 16.0 }) { mut v =>
+                kit.text(mut v, "line", s.editor_failure, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT })
+                m_button(mut v, "try", "Try again", .Primary, false, .EditorTry)
+                m_button(mut v, "back", "Back to projects", .Secondary, false, .EditorBackToProjects)
+            }
+            return
+        }
+        kit.col(mut v, "ready", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: GUTTER, pr: GUTTER, gap: 12.0 }) { mut v =>
+            m_icon(mut v, "i", .Page, 40.0, TEXT3)
+            let title = if s.editor_name.len() > 0u64 { "Editor · ${s.editor_name}" } else { "Editor" }
+            kit.text(mut v, "t", title, kit.Style { size: 20.0, weight: .Semibold, fg: BRIGHT })
+            kit.text(mut v, "n", "The editor page is hosted by Feega Cloud or your computer. No editor session is connected in this build.", kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT2 })
+            m_button(mut v, "plans", "See credit plans", .Secondary, false, .PaywallOpen)
+        }
+    }
+}
+
+fn m_editor_limit(s: State, mut v: ui.View<Msg>) {
+    let over = v.style(ui.Style { bg: .Some(m_ink(kit.rgb(0x0B0B0B))) })
+    v.stack("limit", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.row(mut v, "bar", kit.Style { w: .Fill, h: .Px(56.0), pl: 14.0, align: .Center }) { mut v =>
+            m_icon_button(mut v, "back", .Back, 44.0, kit.rgb(0xF1EFE9), kit.rgb(0x1B1B1B), .EditorLeave)
+        }
+        kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, justify: .Center, pl: 24.0, pr: 24.0, gap: 14.0 }) { mut v =>
+            kit.text(mut v, "title", s.editor_limit_title, kit.Style { w: .Fill, text: .Center, size: 34.0, line: 35.0, weight: .Semibold, fg: kit.rgb(0xF1EFE9) })
+            kit.text(mut v, "lead", s.editor_limit_lead, kit.Style { w: .Fill, text: .Center, size: 16.5, line: 23.0, fg: kit.rgb(0xA09B92) })
+            if s.editor_limit_used.len() > 0u64 {
+                kit.text(mut v, "used", s.editor_limit_used, kit.Style { w: .Fill, text: .Center, size: 16.5, fg: kit.rgb(0xF1EFE9) })
+            }
+            for i in 0..s.editor_limit_running.len() {
+                kit.row(mut v, "run${i}", kit.Style { w: .Fill, min_h: 52.0, bg: kit.rgb(0x161616), radius: 14.0, pl: 16.0, pr: 8.0, align: .Center, gap: 8.0 }) { mut v =>
+                    kit.text(mut v, "n", s.editor_limit_running[i], kit.Style { w: .Fill, size: 16.0, fg: kit.rgb(0xF1EFE9) })
+                    kit.button(mut v, "stop", "Stop", kit.Style { h: .Px(44.0), pl: 12.0, pr: 12.0, bg: kit.rgb(0x242424), radius: 12.0, size: 16.0, fg: kit.rgb(0xF1EFE9) }, .EditorStopProject(s.editor_limit_running[i].clone()))
+                }
+            }
+            if s.editor_limit_offer.len() > 0u64 {
+                m_button(mut v, "buy", s.editor_limit_offer, .Primary, false, .PaywallOpen)
+                kit.text(mut v, "gives", s.editor_limit_gives, kit.Style { w: .Fill, text: .Center, size: 14.5, line: 20.0, fg: kit.rgb(0x8B877F) })
+            }
+            if s.editor_limit_ask.len() > 0u64 {
+                kit.text(mut v, "ask", s.editor_limit_ask, kit.Style { w: .Fill, text: .Center, size: 14.5, line: 20.0, fg: kit.rgb(0x8B877F) })
+            }
+            if s.editor_limit_support.len() > 0u64 {
+                kit.text(mut v, "sup", s.editor_limit_support, kit.Style { w: .Fill, text: .Center, size: 14.5, line: 20.0, fg: kit.rgb(0x8B877F) })
+            }
+        }
+    }
+}
+
+fn screen_page(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "page") { mut v =>
+        m_header_sub(mut v, s.page_title, .Close, .PageClose) { _v => }
+        kit.col(mut v, "frame", kit.Style { w: .Fill, h: .Fill, bg: kit.rgb(0x000000), align: .Center, justify: .Center, pl: GUTTER, pr: GUTTER, gap: 12.0 }) { mut v =>
+            if s.page_url.len() == 0u64 {
+                kit.text(mut v, "none", "No page open.", kit.Style { size: 15.0, fg: TEXT2 })
+            } else {
+                m_icon(mut v, "i", .Page, 40.0, TEXT3)
+                kit.text(mut v, "url", s.page_url, kit.Style { w: .Fill, text: .Center, size: 13.0, mono: true, fg: TEXT2 })
+                kit.text(mut v, "note", "Page content is served by the web view on the phone. No page is connected in this build.", kit.Style { w: .Fill, text: .Center, size: 13.0, line: 18.0, fg: TEXT3 })
+            }
+        }
+    }
+}

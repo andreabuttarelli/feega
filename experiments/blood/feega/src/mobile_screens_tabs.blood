@@ -1,0 +1,442 @@
+namespace app.mobile
+
+fn m_tabbar(s: State, mut v: ui.View<Msg>) {
+    kit.col(mut v, "tabwrap", kit.Style { w: .Fill, pt: 8.0, pb: 24.0, pl: 14.0, pr: 14.0, bg: BG }) { mut v =>
+        kit.row(mut v, "tabbar", kit.Style { w: .Fill, h: .Px(68.0), radius: 34.0, border: BAR_LINE, border_w: 1.0, bg: BAR_FILL, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "projects", kit.Style { w: .Fill, h: .Px(60.0), gap: 4.0, align: .Center, justify: .Center }, false, .Tab(.Projects)) { mut v =>
+                m_icon(mut v, "i", .Grid, 22.0, if s.tab == .Projects { TEXT } else { TEXT3 })
+                kit.text(mut v, "t", "projects", kit.Style { size: 12.0, fg: if s.tab == .Projects { TEXT } else { TEXT3 } })
+            }
+            kit.tap(mut v, "feego", kit.Style { w: .Px(72.0), h: .Px(56.0), align: .Center, justify: .Center }, false, .Tab(.Chats)) { mut v =>
+                m_eyeball(mut v, "face", 56.0, kit.rgb(0x2A5CFF))
+            }
+            kit.tap(mut v, "swipes", kit.Style { w: .Fill, h: .Px(60.0), gap: 4.0, align: .Center, justify: .Center }, false, .Tab(.Swipes)) { mut v =>
+                kit.row(mut v, "ic", kit.Style { w: .Hug, h: .Hug, gap: 2.0, align: .Start }) { mut v =>
+                    m_icon(mut v, "i", .Layers, 22.0, if s.tab == .Swipes { TEXT } else { TEXT3 })
+                    if s.swipe_waiting > 0u64 {
+                        kit.col(mut v, "badge", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 9.0, bg: kit.rgb(0x2A5CFF), align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "n", "${s.swipe_waiting}", kit.Style { size: 12.0, weight: .Semibold, fg: PRIMARY_INK, line: 18.0 })
+                        }
+                    }
+                }
+                kit.text(mut v, "t", "swipes", kit.Style { size: 12.0, fg: if s.tab == .Swipes { TEXT } else { TEXT3 } })
+            }
+        }
+    }
+}
+
+fn m_account_pill(s: State, mut v: ui.View<Msg>) {
+    let initial = if s.signed_in {
+        let n = if s.account_name.len() > 0u64 { s.account_name } else { s.account_email }
+        if n.len() > 0u64 { std.text.upper(n.trim()[0u64..1u64]) } else { "" }
+    } else { "" }
+    kit.tap(mut v, "account", kit.Style { w: .Px(36.0), h: .Px(36.0), ml: 4.0, radius: 18.0, bg: TILE, align: .Center, justify: .Center }, false, .Sheet(.Account)) { mut v =>
+        if initial.len() > 0u64 {
+            kit.text(mut v, "i", initial, kit.Style { size: 13.0, weight: .Semibold, fg: BRIGHT })
+        } else {
+            m_icon(mut v, "i", .User, 18.0, TEXT)
+        }
+    }
+}
+
+fn m_device_pill(s: State, mut v: ui.View<Msg>) {
+    let any_on = s.linked.any { l => l.online }
+    kit.tap(mut v, "device", kit.Style { w: .Hug, h: .Px(36.0), mr: 4.0, pl: 16.0, pr: 16.0, radius: 18.0, bg: CARD, gap: 8.0, align: .Center }, true, .Sheet(.OwnComputer)) { mut v =>
+        m_icon(mut v, "i", .Laptop, 18.0, TEXT)
+        kit.text(mut v, "t", "own device", kit.Style { size: 13.0, weight: .Semibold, fg: TEXT })
+        if any_on { kit.col(mut v, "dot", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: GREEN }) { _v => } }
+    }
+}
+
+fn m_account_note(s: State) -> str {
+    if s.account == .SignedOut { "Session expired, sign in again" }
+    else if s.account == .NoOrg { "No workspace yet, create one on oh.feega.app" }
+    else if s.account == .Offline { "No network, account not loaded" }
+    else if s.account == .Unreachable { "Could not reach Feega, the request may be blocked" }
+    else if s.account == .ServerError { "Feega had an error, try again later" }
+    else { "" }
+}
+
+fn screen_tabs(s: State, mut v: ui.View<Msg>) {
+    m_root(mut v, "tabs") { mut v =>
+        v.stack("tabsstack", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("tabpage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                if s.tab == .Projects { tab_projects(s, mut v) } else if s.tab == .Chats { tab_chats(s, mut v) } else { tab_swipes(s, mut v) }
+            }
+            m_connection_banner(s, mut v)
+        }
+        m_tabbar(s, mut v)
+    }
+}
+
+fn m_project_view(s: State) -> u8 {
+    if s.projects.len() > 0u64 { return 0u8 }
+    if s.subscribed { 1u8 } else { 2u8 }
+}
+
+fn m_project_rows(s: State) -> Vec<Project> {
+    let out: Vec<Project> = []
+    for i in 0..s.projects.len() {
+        let p = s.projects[i]
+        if !p.cloud && !s.connected { continue }
+        out.push(p.clone())
+    }
+    out
+}
+
+fn m_tint_color(name: str) -> (kit.Color, kit.Color, kit.Color) {
+    let hash: u64 = 0u64
+    for i in 0..std.num.min(name.len(), 16u64) { hash = hash * 33u64 + name.byte(i).to_u64() }
+    let pick = hash % 4u64
+    if pick == 0u64 { (kit.rgb(0x1F2D4E), kit.rgb(0xDCE8FF), kit.rgb(0x3B82F6)) }
+    else if pick == 1u64 { (kit.rgb(0x3A2414), kit.rgb(0xFFE4CF), kit.rgb(0xFF7A2F)) }
+    else if pick == 2u64 { (kit.rgb(0x223322), kit.rgb(0xD9F5DC), kit.rgb(0x39A85B)) }
+    else { (kit.rgb(0x33223D), kit.rgb(0xF0DAFF), kit.rgb(0xA855F7)) }
+}
+
+fn m_project_card(s: State, p: Project, busy: bool, mut v: ui.View<Msg>) {
+    let tint = m_tint_color(p.name)
+    kit.col(mut v, "col", kit.Style { w: .Fill, min_w: 0.0, gap: 12.0 }) { mut v =>
+        kit.tap(mut v, "card", kit.Style { w: .Fill, gap: 12.0, align: .Start }, false, .ProjectPick(p.name.clone())) { mut v =>
+            kit.col(mut v, "tile", kit.Style { w: .Fill, h: .Px(188.0), bg: tint.0, radius: 20.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 8.0, clip: true }) { mut v =>
+                kit.text(mut v, "name", p.name, kit.Style { w: .Fill, size: 17.0, line: 20.0, weight: .Semibold, fg: tint.1 })
+                kit.col(mut v, "accent", kit.Style { w: .Px(56.0), h: .Px(14.0), radius: 10.0, bg: tint.2, mt: 4.0 }) { _v => }
+                kit.col(mut v, "b1", kit.Style { w: .Fill, h: .Px(26.0), radius: 10.0, bg: tint.2, opacity: 0.9 }) { _v => }
+                kit.col(mut v, "b2", kit.Style { w: .Fill, h: .Px(26.0), radius: 10.0, bg: tint.2, opacity: 0.9 }) { _v => }
+                if busy { m_spinner(mut v, "busy", "reading apps", tint.1) }
+            }
+            kit.text(mut v, "n", p.name, kit.Style { w: .Fill, size: 17.0, weight: .Semibold, fg: BRIGHT })
+            let line = if p.cloud { if p.live { "working now" } else { "in Feega Cloud" } } else { "on your computer" }
+            kit.text(mut v, "w", line, kit.Style { w: .Fill, size: 13.0, fg: TEXT3 })
+        }
+    }
+}
+
+fn tab_projects(s: State, mut v: ui.View<Msg>) {
+    let view = m_project_view(s)
+    m_header_root(mut v, "projects") { mut v =>
+        if view != 2u8 { m_device_pill(s, mut v) }
+        m_account_pill(s, mut v)
+    }
+    let rows = m_project_rows(s)
+    kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        if s.projects_load == 0u8 && rows.len() == 0u64 {
+            m_spinner(mut v, "loading", "Loading projects…", PRIMARY)
+            return
+        }
+        if s.projects_load == 2u8 && rows.len() == 0u64 {
+            kit.col(mut v, "failed", kit.Style { w: .Fill, pt: 48.0, pl: GUTTER, pr: GUTTER, gap: 12.0 }) { mut v =>
+                kit.text(mut v, "note", s.projects_note, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2, text: .Center })
+                if s.projects_note == "Sign in to see your projects." {
+                    m_button(mut v, "signin", "Sign in", .Primary, false, .ProjectSignIn)
+                } else {
+                    m_button(mut v, "retry", "Try again", .Secondary, false, .ProjectRetry)
+                }
+            }
+            return
+        }
+        if view == 0u8 {
+            kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: 18.0, pr: 18.0, pt: 8.0, pb: 128.0, gap: 24.0 }) { mut v =>
+                m_center_box(mut v, "center", 720.0, kit.Style { gap: 24.0 }) { mut v =>
+                    let i = 0u64
+                    while i < rows.len() {
+                        kit.row(mut v, "p${i}", kit.Style { w: .Fill, gap: 12.0, align: .Start }) { mut v =>
+                            m_project_card(s, rows[i], s.asking_project == rows[i].id, mut v)
+                            if i + 1u64 < rows.len() {
+                                m_project_card(s, rows[i + 1u64], s.asking_project == rows[i + 1u64].id, mut v)
+                            } else {
+                                kit.col(mut v, "blank", kit.Style { w: .Fill }) { _v => }
+                            }
+                        }
+                        i += 2u64
+                    }
+                }
+            }
+            return
+        }
+        kit.col(mut v, "art", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: GUTTER, pr: GUTTER, pb: 32.0, gap: 12.0 }) { mut v =>
+            m_pixel_art(mut v, "pix", 96.0)
+            if view == 1u8 {
+                kit.text(mut v, "title", "nothing here yet", kit.Style { w: .Fill, text: .Center, size: 36.0, weight: .Semibold, fg: BRIGHT, pt: 16.0 })
+                kit.text(mut v, "line", "Say what you want to make. Feego starts it for you.", kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT3, pt: 12.0 })
+                m_button(mut v, "make", "make something", .Primary, false, .Tab(.Chats))
+            } else {
+                kit.text(mut v, "title", "your projects,\non your phone", kit.Style { w: .Fill, text: .Center, size: 36.0, weight: .Semibold, fg: BRIGHT, pt: 16.0 })
+                kit.text(mut v, "line", "Feega Cloud keeps them on, even with your computer closed.", kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT3, pt: 12.0 })
+                kit.col(mut v, "acts", kit.Style { w: .Fill, gap: 12.0, pt: 24.0 }) { mut v =>
+                    m_button(mut v, "cloud", "get Feega Cloud", .Primary, false, .PaywallOpen)
+                    m_button(mut v, "own", "use your own device", .Secondary, false, .ProjectOwn)
+                }
+            }
+        }
+    }
+}
+
+fn m_thread_status(t: Thread) -> ThreadStatus {
+    if t.waiting { .NeedsYou } else if t.running { .Working } else { .Idle }
+}
+
+fn m_status_label(st: ThreadStatus) -> str {
+    if st == .Working { "working" } else if st == .NeedsYou { "needs you" } else { "idle" }
+}
+
+fn m_visible_threads(s: State) -> Vec<Thread> {
+    let out: Vec<Thread> = []
+    let q = s.chat_query.trim()
+    for i in 0..s.threads.len() {
+        let t = s.threads[i].clone()
+        if s.project.len() > 0u64 && t.project != s.project { continue }
+        if q.len() > 0u64 {
+            if !"${t.title} ${t.last} ${t.agent}".clone().contains(q) { continue }
+        }
+        out.push(t.clone())
+    }
+    out
+}
+
+fn m_status_banner(s: State, mut v: ui.View<Msg>) {
+    if !s.connected || s.linked.len() == 0u64 { return }
+    let first = s.linked[0]
+    let online = first.online
+    kit.row(mut v, "statusbanner", kit.Style { w: .Fill, min_h: 44.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.col(mut v, "dot", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: if online { ACCENT } else { TEXT3 } }) { _v => }
+        let state = if online { "connected" } else { "offline" }
+        kit.text(mut v, "label", "${first.label} · ${state}", kit.Style { w: .Fill, size: 12.0, fg: TEXT3 })
+    }
+}
+
+fn m_trouble_link(s: State) -> Option<Link> {
+    let any_works = s.linked.any { l => l.state == .Connected }
+    for i in 0..s.linked.len() {
+        let l = s.linked[i].clone()
+        if l.state == .Repair { return .Some(l.clone()) }
+        if l.state != .Connected && !any_works { return .Some(l.clone()) }
+    }
+    .None
+}
+
+fn m_connection_banner(s: State, mut v: ui.View<Msg>) {
+    let trouble = m_trouble_link(s)
+    if trouble is .None { return }
+    let t = trouble ?? Link {}
+    if t.state == .Connected { return }
+    let text = if t.state == .Reconnecting { "Reconnecting to ${t.label}" } else if t.state == .Unreachable { "Can't reach ${t.label}. Showing its last chats. It may be asleep. To keep it reachable, turn on Stay reachable from my phone in Feega settings on the computer." } else { t.note }
+    kit.col(mut v, "bannerwrap", kit.Style { w: .Fill, h: .Fill, justify: .End }) { mut v =>
+        kit.col(mut v, "connbanner", kit.Style { w: .Fill, bg: BG, pt: 8.0, pb: 8.0, pl: 16.0, pr: 16.0, gap: 4.0, border: STATUS_BG, border_w: 1.0 }) { mut v =>
+            kit.text(mut v, "t", text, kit.Style { w: .Fill, size: 13.0, line: 18.0, fg: STATUS_INK })
+            if t.state == .Repair {
+                kit.tap(mut v, "again", kit.Style { w: .Hug, h: .Px(32.0) }, false, .Go(.Connect)) { mut v =>
+                    kit.text(mut v, "t", "Scan again", kit.Style { size: 13.0, weight: .Semibold, fg: TEXT })
+                }
+            }
+        }
+    }
+}
+
+fn m_search_field(mut v: ui.View<Msg>, key: str, value: str, hint: str, send: |move str| -> Msg) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(48.0), bg: INPUT, radius: 6.0, pl: 12.0, pr: 4.0, gap: 8.0, align: .Center }) { mut v =>
+        m_icon(mut v, "i", .Search, 16.0, TEXT3)
+        kit.field(mut v, "f", hint, value, kit.Style { w: .Fill, h: .Px(44.0), size: 16.0, fg: TEXT }, send)
+    }
+}
+
+fn m_chat_row(s: State, t: Thread, mut v: ui.View<Msg>) {
+    let open = s.chat_swiped == t.id
+    let st = m_thread_status(t)
+    v.stack("crow${t.id}", ui.Box { w: .Fill, style: v.style(ui.Style { bg: .Some(m_ink(BG)) }) }) { mut v =>
+        if open {
+            kit.row(mut v, "acts", kit.Style { w: .Fill, h: .Fill, justify: .End }) { mut v =>
+                kit.tap(mut v, "rename", kit.Style { w: .Px(72.0), h: .Fill, bg: TILE, gap: 4.0, align: .Center, justify: .Center }, false, .ChatRename) { mut v =>
+                    m_icon(mut v, "i", .Pencil, 18.0, TEXT)
+                    kit.text(mut v, "l", "Rename", kit.Style { size: 12.0, weight: .Semibold, fg: TEXT })
+                }
+                kit.tap(mut v, "delete", kit.Style { w: .Px(72.0), h: .Fill, bg: PRIMARY, gap: 4.0, align: .Center, justify: .Center }, false, .ChatDelete) { mut v =>
+                    m_icon(mut v, "i", .Trash, 18.0, PRIMARY_INK)
+                    kit.text(mut v, "l", "Delete", kit.Style { size: 12.0, weight: .Semibold, fg: PRIMARY_INK })
+                }
+            }
+        }
+        kit.row(mut v, "row", kit.Style { w: .Fill, min_h: 76.0, gap: 12.0, pt: 12.0, pb: 12.0, bg: if open { kit.NONE } else { BG }, align: .Center }) { mut v =>
+            kit.tap(mut v, "open", kit.Style { w: .Fill, gap: 12.0, align: .Center }, true, .OpenThread(t.id.clone())) { mut v =>
+                m_avatar(mut v, "av", t.agent, 40.0)
+                kit.col(mut v, "body", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                    kit.row(mut v, "top", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "title", t.title, kit.Style { w: .Fill, size: 15.0, line: 22.0, weight: .Semibold, fg: TEXT })
+                        if t.waiting { kit.col(mut v, "dot", kit.Style { w: .Px(8.0), h: .Px(8.0), radius: 4.0, bg: ACCENT }) { _v => } }
+                        kit.text(mut v, "age", t.age, kit.Style { size: 12.0, fg: TEXT3 })
+                    }
+                    let last = t.last
+                    if st != .Idle { last = "${m_status_label(st)}. ${last}" }
+                    kit.text(mut v, "last", last, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: if st == .Idle { TEXT2 } else { STATUS_INK } })
+                    let meta = t.agent.clone()
+                    if t.project.len() > 0u64 { meta = "${meta} · ${t.project}" }
+                    if t.offline { meta = "${meta} · offline" }
+                    kit.text(mut v, "meta", meta, kit.Style { w: .Fill, size: 12.0, fg: TEXT3 })
+                }
+            }
+            m_icon_button(mut v, "more", .More, 40.0, TEXT3, kit.NONE, .ChatMenu(t.id.clone()))
+        }
+    }
+}
+
+fn m_no_chats(s: State, mut v: ui.View<Msg>) {
+    if !s.connected {
+        m_empty_state(mut v, "nochats", "No chats yet", "Choose where Feega runs and your agents show up here.", "Get started", true, .Go(.Connect))
+        return
+    }
+    let online = s.linked.any { l => l.online }
+    if online {
+        m_empty_state(mut v, "nochats", "No chats yet", "Start one and an agent answers here.", "Start a chat", true, .NewChat)
+    } else {
+        m_empty_state(mut v, "nochats", "Can't reach your computer", "Turn it on and keep Feega open. Your chats show here when it is back.", "Try again", true, .ProjectRetry)
+    }
+}
+
+fn tab_chats(s: State, mut v: ui.View<Msg>) {
+    m_header_root(mut v, "chats") { mut v =>
+        m_icon_button(mut v, "new", .Pencil, 40.0, TEXT, kit.NONE, .NewChat)
+        m_account_pill(s, mut v)
+    }
+    kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+        kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pb: 128.0, gap: 4.0 }) { mut v =>
+            m_center_box(mut v, "center", 720.0, kit.Style { gap: 4.0 }) { mut v =>
+                kit.row(mut v, "tools", kit.Style { w: .Fill, gap: 8.0, align: .Center, pb: 12.0 }) { mut v =>
+                    kit.col(mut v, "s", kit.Style { w: .Fill }) { mut v =>
+                        m_search_field(mut v, "search", s.chat_query, "Search chats", { move t => .ChatQuery(move t) })
+                    }
+                    m_icon_button(mut v, "import", .Download, 48.0, TEXT, INPUT, .Sheet(.Import))
+                }
+                kit.tap(mut v, "scope", kit.Style { w: .Fill, min_h: 44.0, gap: 4.0, align: .Center }, false, .ProjectSwitchOpen) { mut v =>
+                    let scope = if s.project.len() > 0u64 { s.project } else { "All projects" }
+                    kit.text(mut v, "p", scope, kit.Style { size: 13.0, weight: .Semibold, fg: TEXT2 })
+                }
+                m_status_banner(s, mut v)
+                let rows = m_visible_threads(s)
+                if rows.len() == 0u64 {
+                    if s.chat_query.trim().len() > 0u64 {
+                        let none = "No chats match ${s.chat_query.trim()}."
+                        kit.text(mut v, "none", none, kit.Style { w: .Fill, text: .Center, size: 15.0, line: 22.0, fg: TEXT3, pt: 24.0, pb: 24.0 })
+                    } else {
+                        m_no_chats(s, mut v)
+                    }
+                } else {
+                    for i in 0..rows.len() {
+                        m_chat_row(s, rows[i], mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn tab_swipes(s: State, mut v: ui.View<Msg>) {
+    m_header_root(mut v, "swipes") { mut v =>
+        if s.swipe_top is .Some(_) {
+            m_icon_button(mut v, "later", .Clock, 40.0, TEXT3, kit.NONE, .SwipeLater)
+        }
+        m_account_pill(s, mut v)
+    }
+    kit.col(mut v, "body", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pb: 24.0 }) { mut v =>
+        m_center_box(mut v, "center", 560.0, kit.Style { gap: 16.0, pt: 16.0 }) { mut v =>
+            if s.swipe_top is .None {
+                let action = if s.connected { "" } else { "Get started" }
+                m_empty_state(mut v, "empty", "Nothing new right now", "Proposals and agent runs waiting for your review show up here.", action, true, if s.connected { .Nothing } else { .Go(.Connect) })
+                if s.swipe_trouble.len() > 0u64 { m_trouble_bar(s, mut v) }
+                return
+            }
+            let top = s.swipe_top ?? Proposal {}
+            let total = if s.swipe_total > 0u64 { s.swipe_total } else { 1u64 }
+            let done = std.num.min(s.swipe_done, total - 1u64)
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                kit.col(mut v, "track", kit.Style { w: .Fill, h: .Px(4.0), bg: DIVIDER, radius: 2.0, clip: true }) { mut v =>
+                    kit.col(mut v, "fill", kit.Style { w: .Fill, h: .Px(4.0), bg: TEXT }) { _v => }
+                }
+                kit.text(mut v, "count", "${done + 1u64} of ${total}", kit.Style { size: 12.0, fg: TEXT2 })
+            }
+            if s.swipe_can_undo {
+                kit.tap(mut v, "undo", kit.Style { w: .Hug, h: .Px(44.0), radius: 22.0, bg: DIALOG, pl: 16.0, pr: 16.0, gap: 8.0, align: .Center, justify: .Center }, true, .SwipeUndo) { mut v =>
+                    m_icon(mut v, "i", .Back, 14.0, TEXT)
+                    kit.text(mut v, "t", "Undo", kit.Style { size: 12.0, fg: TEXT })
+                }
+            }
+            kit.col(mut v, "stack", kit.Style { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+                for b in 0..std.num.min(s.swipe_behind.len(), 2u64) {
+                    kit.col(mut v, "behind${b}", kit.Style { w: .Fill, h: .Px(18.0), bg: TILE, radius: 10.0 }) { _v => }
+                }
+                swipe_card(s, top, mut v)
+            }
+            kit.row(mut v, "actions", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                m_icon_button(mut v, "no", .Close, 56.0, TEXT, CARD, .SwipeNo)
+                kit.tap(mut v, "yes", kit.Style { w: .Fill, h: .Px(56.0), radius: 28.0, bg: PRIMARY, gap: 8.0, align: .Center, justify: .Center }, true, .SwipeYes) { mut v =>
+                    m_icon(mut v, "i", .Check, 20.0, PRIMARY_INK)
+                    kit.text(mut v, "l", top.yes_label, kit.Style { size: 13.0, weight: .Semibold, fg: PRIMARY_INK })
+                }
+                m_icon_button(mut v, "change", .User, 56.0, TEXT, CARD, .SwipeChange)
+            }
+            if s.swipe_trouble.len() > 0u64 { m_trouble_bar(s, mut v) }
+            if s.swipe_confirming {
+                kit.col(mut v, "confirm", kit.Style { w: .Fill, gap: 12.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, radius: 10.0, bg: CARD }) { mut v =>
+                    kit.text(mut v, "t", "${top.yes_label}? This leaves your computer.", kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+                    kit.row(mut v, "row", kit.Style { w: .Fill, gap: 12.0 }) { mut v =>
+                        kit.col(mut v, "a", kit.Style { w: .Fill }) { mut v => m_button(mut v, "not", "Not now", .Secondary, false, .SwipeCancel) }
+                        kit.col(mut v, "b", kit.Style { w: .Fill }) { mut v => m_button(mut v, "do", "Yes, do it", .Primary, false, .SwipeConfirm) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn m_trouble_bar(s: State, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "trouble", kit.Style { w: .Fill, min_h: 44.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, radius: 4.0, bg: STATUS_BG, justify: .Center }, false, .SwipeTroubleDismiss) { mut v =>
+        kit.text(mut v, "t", "Could not apply it: ${s.swipe_trouble}", kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: STATUS_INK })
+    }
+}
+
+fn swipe_card(s: State, p: Proposal, mut v: ui.View<Msg>) {
+    kit.col(mut v, "card", kit.Style { w: .Fill, h: .Fill, bg: CARD, radius: 10.0, pt: GUTTER, pb: GUTTER, pl: GUTTER, pr: GUTTER, gap: 16.0 }) { mut v =>
+        kit.text(mut v, "title", p.title, kit.Style { w: .Fill, size: 36.0, line: 38.0, weight: .Semibold, fg: BRIGHT })
+        let why = p.agent
+        if p.route.len() > 0u64 { why = "${why} · ${p.route}" }
+        kit.text(mut v, "why", why, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT2 })
+        kit.col(mut v, "artifact", kit.Style { w: .Fill, h: .Fill, bg: BG, radius: 6.0, clip: true }) { mut v =>
+            if p.note.len() > 0u64 {
+                kit.col(mut v, "note", kit.Style { w: .Fill, h: .Fill, gap: 12.0, pt: 8.0 }) { mut v =>
+                    kit.row(mut v, "head", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        m_avatar(mut v, "av", p.agent, 24.0)
+                        kit.text(mut v, "a", p.agent, kit.Style { size: 13.0, weight: .Semibold, fg: TEXT })
+                        kit.text(mut v, "m", "${p.files} files", kit.Style { size: 12.0, fg: TEXT3 })
+                    }
+                    kit.text(mut v, "body", p.note, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+                    kit.row(mut v, "files", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        for i in 0..std.num.min(p.paths.len(), 4u64) {
+                            kit.text(mut v, "f${i}", m_tail(p.paths[i]), kit.Style { size: 12.0, mono: true, fg: TEXT2, bg: TILE, radius: 4.0, pl: 8.0, pr: 8.0, pt: 4.0, pb: 4.0 })
+                        }
+                    }
+                }
+            } else {
+                kit.row(mut v, "pair", kit.Style { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+                    preview_panel("Before", mut v)
+                    preview_panel("After", mut v)
+                }
+            }
+        }
+        if p.kind_run {
+            kit.tap(mut v, "review", kit.Style { w: .Fill, min_h: 44.0, align: .Center }, false, .RunOpen(p.id.clone())) { mut v =>
+                kit.row(mut v, "r", kit.Style { w: .Fill, h: .Px(44.0), gap: 4.0, align: .Center, justify: .Between }) { mut v =>
+                    kit.text(mut v, "t", "See the changes", kit.Style { size: 13.0, weight: .Semibold, fg: TEXT })
+                    m_icon(mut v, "i", .Chevron, 16.0, TEXT3)
+                }
+            }
+        }
+    }
+}
+
+fn preview_panel(label: str, mut v: ui.View<Msg>) {
+    kit.col(mut v, "p_${label}", kit.Style { w: .Fill, h: .Fill, gap: 4.0 }) { mut v =>
+        kit.col(mut v, "shot", kit.Style { w: .Fill, h: .Fill, bg: BG, radius: 10.0, border: DIVIDER, border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "m", "No preview loaded.", kit.Style { size: 12.0, line: 18.0, fg: TEXT3, text: .Center })
+        }
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, text: .Center, size: 12.0, fg: TEXT2 })
+    }
+}

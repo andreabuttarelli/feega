@@ -1,0 +1,340 @@
+namespace app.mobile
+
+fn m_test_draw(s: State) {
+    let w = ui.Scene.open<Msg>(96u64, 390.0, 844.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+fn m_sample_thread() -> Thread {
+    Thread { id: "t1", agent: "Claude Code", title: "Tidy the pricing grid", last: "Done", age: "2m", project: "shop" }
+}
+
+fn m_sample_proposal() -> Proposal {
+    Proposal { id: "p1", title: "Cut the pricing clicks", agent: "Claude Code", route: "/pricing", files: 3, added: 48u64, removed: 31u64, summary: "One slider.", paths: ["src/pricing.tsx", "src/slider.tsx"], project: "shop", yes_label: "Apply changes" }
+}
+
+fn m_sample_run() -> RunRec {
+    RunRec { id: "r1", chat: "t1", agent: "Claude Code", branch: "run/pricing", prompt: "Cut clicks", summary: "Done", status: .Review, files: [RunFile { path: "src/pricing.tsx", kind: .Modified, added: 4u64, removed: 2u64, has_rows: true, rows: [DiffRow { kind: 0u8, text: "old" }, DiffRow { kind: 1u8, text: "new" }] }] }
+}
+
+test "gate picks the landing screen for each fact" {
+    assert m_gate_of(false, false, false, 0u64, false) == .Onboarding
+    assert m_gate_of(true, true, false, 0u64, false) == .App
+    assert m_gate_of(true, false, true, 0u64, false) == .App
+    let s = State { recovering: true }
+    assert s.gate_now() == .NewPassword
+    assert s.landing() == .NewPassword
+    let guest = State { onboarded: true }
+    assert guest.landing() == .Login
+    let app = State { onboarded: true, signed_in: true }
+    assert app.landing() == .Tabs
+}
+
+test "onboarding and login flow through their states" {
+    let s = State {}
+    on(mut s, .FinishOnboarding)
+    assert s.onboarded
+    assert s.screen == .Login
+    on(mut s, .LoginEmail)
+    assert s.screen == .Email
+    on(mut s, .EmailAddress("me@example.com"))
+    on(mut s, .EmailPassword("secret"))
+    assert m_email_can_submit(s)
+    on(mut s, .EmailSubmit)
+    assert s.email_problem.contains("not connected")
+    assert s.screen == .Email
+    on(mut s, .EmailMode(.Forgot))
+    assert m_email_needs_password(s.email_mode) == false
+    assert s.email_sent == false
+    s.email_sent = true
+    on(mut s, .EmailBack)
+    assert s.email_mode == .SignIn
+    assert s.email_sent == false
+    on(mut s, .EmailBack)
+    assert s.screen == .Login
+    on(mut s, .LoginGithub)
+    assert s.login_note.contains("not connected")
+}
+
+test "new password and callback cover their states" {
+    let s = State { screen: .NewPassword, recovering: true }
+    on(mut s, .NewPassword("abcdef"))
+    on(mut s, .SaveNewPassword)
+    assert s.new_password_problem.contains("not connected")
+    assert s.recovering
+    on(mut s, .KeepOldPassword)
+    assert !s.recovering
+    assert s.screen == .Tabs
+    let c = State { screen: .Callback, callback_problem: "Link expired" }
+    on(mut c, .Go(.Login))
+    assert c.screen == .Login
+}
+
+test "pair and connect screens move through their modes" {
+    let s = State { phone_qr: true, screen: .Connect }
+    on(mut s, .PairWay(.Terminal))
+    assert s.pair_way == .Terminal
+    on(mut s, .PairMode(.Scanning))
+    assert s.pair_mode == .Scanning
+    on(mut s, .PairAskCamera)
+    assert s.pair_note.contains("Camera")
+    on(mut s, .PairMode(.Pasting))
+    on(mut s, .PairPaste("feega://pair"))
+    on(mut s, .PairConnect)
+    assert s.pair_attempt == .Failed
+    assert s.pair_note.contains("not connected")
+    on(mut s, .PairBack)
+    on(mut s, .PairBack)
+    assert s.screen == .Tabs
+    let own = State { screen: .Connect, phone_qr: false }
+    on(mut own, .OwnRole(.Server))
+    assert own.own_role is .Some(.Server)
+    on(mut own, .OwnScan)
+    assert own.own_scanning
+    on(mut own, .OwnBack)
+    assert own.own_scanning == false
+    on(mut own, .OwnBack)
+    assert own.own_role is .None
+    on(mut own, .CloseSheet)
+    assert own.screen == .Tabs
+}
+
+test "tabs and project states render" {
+    m_test_draw(State { screen: .Tabs, tab: .Projects, projects_load: 0u8 })
+    m_test_draw(State { screen: .Tabs, tab: .Projects, projects_load: 2u8, projects_note: "Sign in to see your projects." })
+    m_test_draw(State { screen: .Tabs, tab: .Projects, subscribed: true })
+    m_test_draw(State { screen: .Tabs, tab: .Projects, projects: [Project { id: "1", name: "shop", cloud: true, live: true }, Project { id: "2", name: "site", cloud: false, online: true }], connected: true })
+    m_test_draw(State { screen: .Tabs, tab: .Projects, sheet: .App, apps: [AppEntry { app: ".", name: "site", framework: "SvelteKit" }] })
+    m_test_draw(State { screen: .Tabs, tab: .Projects, sheet: .OwnComputer })
+    m_test_draw(State { screen: .Tabs, tab: .Projects, sheet: .OwnComputer, own_role: .Some(.Computer), own_scanning: true })
+    m_test_draw(State { screen: .Tabs, tab: .Projects, sheet: .OwnComputer, own_role: .Some(.Server), own_pasted: "feega://pair" })
+}
+
+test "chat list, search, swipe and its sheets render" {
+    let base = State { screen: .Tabs, tab: .Chats, connected: true, threads: [m_sample_thread(), Thread { id: "t2", agent: "Codex", title: "Hero", last: "Editing", age: "1m", running: true, waiting: true, project: "shop", queued: 1u64 }], linked: [Link { id: "l1", label: "MacBook", online: true, state: .Connected }] }
+    m_test_draw(base.clone())
+    m_test_draw(State { screen: .Tabs, tab: .Chats, chat_query: "zzz" })
+    let menu = base.clone()
+    menu.sheet = .ChatMenu
+    menu.chat_menu_id = "t1"
+    m_test_draw(menu)
+    let rename = base.clone()
+    rename.sheet = .Rename
+    rename.rename_text = "New name"
+    m_test_draw(rename)
+    let del = base.clone()
+    del.sheet = .Delete
+    del.chat_menu_id = "t1"
+    m_test_draw(del)
+    let imp = base.clone()
+    imp.sheet = .Import
+    imp.import_sessions = [SessionRec { source: "claude-code", id: "cc1", title: "Fix", age: "4m", count: 3u64, agent: "claude" }]
+    m_test_draw(imp)
+    let chosen = base.clone()
+    chosen.sheet = .Import
+    chosen.import_chosen = "cc1"
+    chosen.import_sessions = imp.import_sessions.clone()
+    m_test_draw(chosen)
+    let swiped = base.clone()
+    swiped.chat_swiped = "t1"
+    m_test_draw(swiped)
+    let offline = State { screen: .Tabs, tab: .Chats, connected: true, linked: [Link { id: "l1", label: "MacBook", online: false, state: .Unreachable }] }
+    m_test_draw(offline)
+}
+
+test "swipes deck covers every decision state" {
+    let s = State { screen: .Tabs, tab: .Swipes, swipe_top: .Some(m_sample_proposal()), swipe_behind: [m_sample_proposal()], swipe_done: 1u64, swipe_total: 4u64, swipe_can_undo: true, swipe_trouble: "No project", swipe_confirming: true }
+    m_test_draw(s.clone())
+    on(mut s, .SwipeCancel)
+    assert s.swipe_confirming == false
+    on(mut s, .SwipeTroubleDismiss)
+    assert s.swipe_trouble == ""
+    on(mut s, .SwipeChange)
+    assert s.sheet == .Tweak
+    assert s.tweak_about == "Cut the pricing clicks"
+    on(mut s, .SwipeNo)
+    assert s.swipe_top is .Some(_)
+    let empty = State { screen: .Tabs, tab: .Swipes }
+    m_test_draw(empty)
+    let run_card = State { screen: .Tabs, tab: .Swipes, swipe_top: .Some(Proposal { id: "r1", kind_run: true, title: "Offer Apple Pay", yes_label: "Apply changes" }) }
+    on(mut run_card, .SwipeYes)
+    assert run_card.swipe_confirming
+    m_test_draw(run_card)
+}
+
+test "thread, composer, chat bar and every sheet render" {
+    let base = State { screen: .Thread, thread_id: "t1", thread: m_sample_thread(), thread_loaded: true, connected: true, thread_items: [ChatItem { kind: .User, text: "Tidy this" }, ChatItem { kind: .Agent, text: "Done" }, ChatItem { kind: .Tool, title: "Edit pricing.tsx", state: "done" }, ChatItem { kind: .Plan, title: "Plan", text: "Step" }, ChatItem { kind: .Proposal, title: "Cut clicks", author: "Claude Code", route: "/pricing", files: 2u64 }, ChatItem { kind: .Error, text: "No agent" }], setup_model: "Opus", setup_effort: "medium", setup_usage_used: 62000u64, setup_usage_size: 200000u64, setup_models: [OptionRec { id: "opus", name: "Opus", description: "Best" }], setup_efforts: [OptionRec { id: "high", name: "High", description: "" }], setup_modes: [OptionRec { id: "plan", name: "Plan", description: "" }], upgrade_text: "Opus 5.6 is available", upgrade_action: "Switch", upgrade_dismissible: true, work_items: [WorkItem { id: "w1", title: "Subagent", agent: "Subagent", status: "Working", place: "main", elapsed: "01:00", stoppable: true }], place_label: "worktree a1b2", place_branch: "run/x", place_run: "r1" }
+    m_test_draw(base.clone())
+    m_test_draw(State { screen: .Thread, thread_id: "new", thread: Thread { agent: "Claude Code" }, thread_loaded: true })
+    let asking = base.clone()
+    asking.asking_id = "a1"
+    asking.asking_title = "Edit src/pricing.tsx"
+    asking.asking_options = [PermissionOption { id: "yes", name: "Allow", allows: true }, PermissionOption { id: "no", name: "Deny", allows: false }]
+    m_test_draw(asking.clone())
+    asking.permission_compact = true
+    m_test_draw(asking)
+    let queue = base.clone()
+    queue.queue_rows = [QueueRow { id: "q1", text: "Next edit", when: "Sending…", locked: true }, QueueRow { id: "q2", text: "Later edit", when: "Waiting", locked: false }]
+    queue.queue_editing = "q2"
+    queue.queue_edit_text = "Later edit"
+    m_test_draw(queue)
+    let plus = base.clone()
+    plus.sheet = .Plus
+    m_test_draw(plus)
+    plus.plus_screen = .Files
+    plus.files = ["src/a.tsx"]
+    m_test_draw(plus)
+    plus.plus_screen = .Boards
+    plus.boards = [Board { id: "b1", title: "Pricing", items: [BoardItem { id: "i1", kind: "text", name: "Headline" }] }]
+    m_test_draw(plus)
+    plus.plus_screen = .Board
+    plus.plus_board = "b1"
+    plus.plus_board_items = ["i1"]
+    m_test_draw(plus)
+    plus.plus_screen = .Import
+    m_test_draw(plus)
+    let file_s = base.clone()
+    file_s.sheet = .FileSheet
+    file_s.file_path = "src/pricing.tsx"
+    file_s.file_line = 2u64
+    file_s.file_loaded = true
+    file_s.file_text = "one\ntwo\nthree"
+    m_test_draw(file_s)
+    let file_fail = base.clone()
+    file_fail.sheet = .FileSheet
+    file_fail.file_failed = true
+    file_fail.file_reason = "private file"
+    m_test_draw(file_fail)
+    let sheets: [Sheet; 11] = [.Agents, .Model, .Policy, .Context, .NewChat, .SwitchAgent, .ThreadMenu, .Background, .StopConfirm, .Tweak, .Account]
+    for each in sheets {
+        let sh = base.clone()
+        sh.sheet = each
+        sh.roster = [TeamAgent { slug: "designer", name: "Designer", role: "UI", provider: "claude", state: .Active }, TeamAgent { slug: "old", name: "Old", role: "Copy", provider: "claude", state: .Off }]
+        sh.providers = [Provider { id: "claude", label: "Claude Code", installed: true }]
+        sh.roster_ready = true
+        sh.agents_asking = "designer"
+        sh.policy_asking = .Some(.Auto)
+        sh.switch_chosen = "provider:claude"
+        sh.tweak_text = "Make it wider"
+        m_test_draw(sh)
+    }
+    let viewer = base.clone()
+    viewer.sheet = .Viewer
+    viewer.viewer_count = 2u64
+    viewer.viewer_at = 1u64
+    viewer.viewer_name = "shot.png"
+    m_test_draw(viewer)
+    let camera = base.clone()
+    camera.sheet = .Camera
+    camera.camera_allowed = true
+    m_test_draw(camera)
+}
+
+test "run screen covers review, conflict, failed and gone" {
+    let s = State { screen: .Run, run_id: "r1", runs: [m_sample_run()], run_open_paths: ["src/pricing.tsx"], connected: true }
+    m_test_draw(s.clone())
+    on(mut s, .RunApplyAsk)
+    assert s.sheet == .RunApply
+    on(mut s, .RunCancel)
+    on(mut s, .RunDiscardAsk)
+    assert s.sheet == .RunDiscard
+    let conflict = State { screen: .Run, run_id: "r1", runs: [RunRec { status: .Conflict, conflicts: ["pricing.tsx"] }] }
+    m_test_draw(conflict)
+    let failed = State { screen: .Run, run_id: "r1", runs: [RunRec { status: .Failed, note: "It broke" }] }
+    m_test_draw(failed)
+    m_test_draw(State { screen: .Run, run_id: "missing" })
+}
+
+test "editor, page, settings, paywall and delete render every state" {
+    let phases: [EditorPhase; 5] = [.Opening, .Loading, .Stuck, .Ready, .Failed]
+    for ph in phases {
+        m_test_draw(State { screen: .Editor, editor_name: "shop", editor_phase: ph, editor_failure: "No connection. Check your internet, then try again." })
+    }
+    m_test_draw(State { screen: .Editor, editor_limit: true, editor_limit_title: "You reached the plan limit", editor_limit_lead: "Stop a machine or see plans.", editor_limit_used: "3 of 3 running", editor_limit_running: ["shop"], editor_limit_offer: "See plans", editor_limit_gives: "$5 a month", editor_limit_ask: "Free more machines to keep going.", editor_limit_support: "Support" })
+    m_test_draw(State { screen: .Page, page_url: "https://oh.feega.app/app/demo", page_title: "shop" })
+    m_test_draw(State { screen: .Page, page_url: "", page_title: "page" })
+    let pay = State { screen: .Paywall, signed_in: true, store: .Unlinked, purchase_mode: .Unavailable, paywall_view: .Unavailable, packages: [StoreProduct { identifier: "small", title: "Small", price_string: "$5", subscription_period: "P1M" }], package_credits: [1300u64] }
+    m_test_draw(pay.clone())
+    let sell = pay.clone()
+    sell.store = .RevenueCat
+    sell.purchase_mode = .Store
+    sell.paywall_view = .Sell
+    sell.packages = [StoreProduct { identifier: "small", title: "Small", price_string: "$5", subscription_period: "P1M", intro_price: 0.0, intro_cycles: 1u64, intro_period_unit: "week", intro_period_units: 1u64 }, StoreProduct { identifier: "medium", title: "Medium", price_string: "$12", subscription_period: "P1M" }]
+    sell.package_credits = [1300u64, 3250u64]
+    sell.plan = .Some(CreditPlan { org_id: "o", can_buy: true, managed_on: .None, costs: CreditCosts { machine_hour_credits: 100u64, small_edit_credits: 10u64, trial_credits: 500u64 } })
+    sell.plan_trial_hours = .Some(12u64)
+    sell.chosen_package = "medium"
+    m_test_draw(sell)
+    let bought = pay.clone()
+    bought.bought = true
+    m_test_draw(bought)
+    m_test_draw(State { screen: .Settings, signed_in: true, account: .Ok, account_name: "Andrea", account_email: "a@example.com", account_org: "Feega", account_role: "Owner", linked: [Link { id: "l1", label: "MacBook", online: true, state: .Connected }], consent_granted: ["claude"], paywall_view: .ManagedOnWeb, sheet: .Agents })
+    m_test_draw(State { screen: .Settings })
+    m_test_draw(State { screen: .DeleteAccount, delete_typed: "DELETE", delete_note: "Could not delete." })
+    m_test_draw(State { screen: .Onboarding })
+    m_test_draw(State { screen: .Login, login_apple: true, login_note: "No network" })
+    m_test_draw(State { screen: .Email, email_mode: .Create, email_sent: true, email_address: "a@example.com" })
+    m_test_draw(State { screen: .NewPassword, new_password_problem: "Use eight characters" })
+    m_test_draw(State { screen: .Pair, pair_mode: .Scanning, pair_note: "Camera access is off" })
+    m_test_draw(State { screen: .Pair, pair_mode: .Pasting, pair_pasted: "feega://pair" })
+    m_test_draw(State { screen: .Pair, pair_attempt: .Done, linked: [Link { label: "MacBook" }] })
+    m_test_draw(State { screen: .Callback, callback_problem: "Link expired" })
+}
+
+test "settings and account actions update shared state" {
+    let s = State { screen: .Settings, signed_in: true, account: .Ok, account_name: "Andrea", linked: [Link { id: "l1", label: "MacBook", online: true, state: .Connected }], connected: true }
+    on(mut s, .SettingsLink("https://www.feega.app/terms"))
+    assert s.settings_note.contains("not connected")
+    on(mut s, .SettingsWithdraw("claude"))
+    on(mut s, .LinkDrop("l1"))
+    assert s.linked.len() == 0u64
+    assert s.connected == false
+    on(mut s, .SettingsDelete)
+    assert s.screen == .DeleteAccount
+    on(mut s, .DeleteTyped("DELETE"))
+    on(mut s, .DeleteConfirm)
+    assert s.delete_note.contains("not connected")
+    on(mut s, .DeleteKeep)
+    assert s.screen == .Settings
+    on(mut s, .SettingsSignOut)
+    assert s.screen == .Login
+    assert !s.signed_in
+}
+
+test "thread send and model, policy, rename and delete update state" {
+    let s = State { screen: .Thread, thread_id: "t1", thread: m_sample_thread(), thread_loaded: true }
+    on(mut s, .ThreadDraft("Change the hero"))
+    on(mut s, .ThreadSend)
+    assert s.draft == ""
+    assert s.thread_items.len() == 2u64
+    assert s.thread_items[1].text.contains("No agent is connected")
+    on(mut s, .ThreadDraft("Second"))
+    s.thread_working = true
+    on(mut s, .ThreadSend)
+    assert s.queue_rows.len() == 1u64
+    on(mut s, .QueueEditStart("local-0"))
+    on(mut s, .QueueEditText("Second edit"))
+    on(mut s, .QueueEditSave)
+    assert s.queue_rows.len() == 1u64
+    on(mut s, .QueueRemove(s.queue_rows[0].id.clone()))
+    assert s.queue_rows.len() == 0u64
+    let p = State { screen: .Thread, policy: .Ask }
+    on(mut p, .PolicyPick(.Auto))
+    assert p.policy_asking is .Some(.Auto)
+    on(mut p, .PolicyCancel)
+    assert p.policy_asking is .None
+    on(mut p, .PolicyPick(.Edits))
+    on(mut p, .PolicyConfirm)
+    assert p.policy == .Edits
+    let c = State { screen: .Tabs, tab: .Chats, threads: [m_sample_thread()] }
+    on(mut c, .ChatMenu("t1"))
+    on(mut c, .ChatRename)
+    on(mut c, .RenameText("Renamed"))
+    on(mut c, .SaveRename)
+    assert c.threads[0].title == "Renamed"
+    on(mut c, .ChatMenu("t1"))
+    on(mut c, .ChatDelete)
+    on(mut c, .ConfirmDelete)
+    assert c.threads.len() == 0u64
+}

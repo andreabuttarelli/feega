@@ -1,0 +1,62 @@
+namespace app.mobile
+
+pub fn preview_state(index: u32) -> State {
+    if index == 1u32 {
+        return State { screen: .Login, login_note: "Sign in with Apple is not connected in this build.", login_apple: true }
+    }
+    if index == 2u32 {
+        return State { screen: .Connect, phone_qr: false }
+    }
+    if index == 3u32 {
+        return State { screen: .Tabs, tab: .Projects, connected: true, signed_in: true, account: .Ok, account_name: "Andrea", account_email: "andrea@example.com", projects: [Project { id: "p1", name: "shop", cloud: true, live: true }, Project { id: "p2", name: "feega-site", cloud: true }, Project { id: "p3", name: "landing", cloud: false, online: true }, Project { id: "p4", name: "docs", cloud: false }], linked: [Link { id: "l1", label: "MacBook Pro", online: true, state: .Connected }] }
+    }
+    if index == 4u32 {
+        return State { screen: .Tabs, tab: .Chats, connected: true, signed_in: true, account: .Ok, account_name: "Andrea", account_email: "andrea@example.com", threads: [Thread { id: "t1", agent: "Claude Code", title: "Tidy the pricing grid", last: "The build failed: out of memory.", age: "1m", project: "feega-site" }, Thread { id: "t2", agent: "Codex", title: "Rewrite the hero", last: "Editing Hero.tsx", age: "3m", running: true, project: "feega-site" }, Thread { id: "t3", agent: "Designer", title: "Check the pricing grid", last: "Looks level at 375 and 1280.", age: "12m", waiting: true, project: "feega-site" }, Thread { id: "t4", agent: "Claude Code", title: "Checkout in one step", last: "Two proposals are waiting for you.", age: "42m", project: "shop" }], linked: [Link { id: "l1", label: "MacBook Pro", online: true, state: .Connected }] }
+    }
+    if index == 5u32 {
+        return State { screen: .Thread, thread_id: "t1", thread: Thread { id: "t1", agent: "Claude Code", title: "Tidy the pricing grid", project: "feega-site" }, thread_loaded: true, connected: true, thread_items: [ChatItem { kind: .User, text: "Tidy the pricing grid and ask the Designer to check it." }, ChatItem { kind: .Thought, text: "The cards use flex with a fixed gap. A three column grid keeps them level." }, ChatItem { kind: .Plan, title: "Plan", text: "Read the pricing styles" }, ChatItem { kind: .Tool, title: "Edit src/styles/pricing.css", state: "done" }, ChatItem { kind: .Agent, text: "The grid is in src/styles/pricing.css. The Designer says it is level at 375 and 1280." }, ChatItem { kind: .Proposal, title: "Cut the pricing clicks", author: "Claude Code", route: "/pricing", files: 3u64 }, ChatItem { kind: .Error, text: "The build failed: out of memory." }], setup_model: "Opus 5.6", setup_effort: "medium", setup_usage_used: 62000u64, setup_usage_size: 200000u64, upgrade_text: "Opus 5.7 is available", upgrade_action: "Switch", upgrade_dismissible: true, work_items: [WorkItem { id: "w1", kind: "subagent", title: "Designer", agent: "Subagent", status: "Working", place: "main", elapsed: "00:42", stoppable: false }], place_label: "worktree 8be2", place_branch: "run/pricing", place_run: "r1" }
+    }
+    if index == 6u32 {
+        return State { screen: .Tabs, tab: .Swipes, connected: true, swipe_top: .Some(Proposal { id: "p1", title: "Why not cut the clicks from 3 to 1?", agent: "Claude Code", route: "/pricing", files: 3u64, added: 48u64, removed: 31u64, note: "Replaces the plan, period and seat steps with one slider and a single call to action.", summary: "One slider.", paths: ["src/routes/pricing.tsx", "src/components/PriceSlider.tsx", "src/components/PlanCard.tsx"], project: "feega-site", yes_label: "Apply changes" }), swipe_behind: [Proposal { id: "p2", title: "Say what it does in the first line" }], swipe_done: 1u64, swipe_total: 4u64, swipe_can_undo: true }
+    }
+    if index == 7u32 {
+        return State { screen: .Paywall, signed_in: true, account: .Ok, store: .RevenueCat, purchase_mode: .Store, paywall_view: .Sell, packages: [StoreProduct { identifier: "small", title: "Small", price_string: "$5.00", subscription_period: "P1M", intro_price: 0.0, intro_cycles: 1u64, intro_period_unit: "week", intro_period_units: 1u64 }, StoreProduct { identifier: "medium", title: "Medium", price_string: "$12.00", subscription_period: "P1M" }, StoreProduct { identifier: "large", title: "Large", price_string: "$24.00", subscription_period: "P1M" }], package_credits: [1300u64, 3250u64, 6500u64], chosen_package: "medium", plan: .Some(CreditPlan { org_id: "o", can_buy: true, managed_on: .None, costs: CreditCosts { machine_hour_credits: 100u64, small_edit_credits: 10u64, trial_credits: 1200u64 } }), plan_trial_hours: .Some(12u64) }
+    }
+    if index == 8u32 {
+        return State { screen: .Settings, signed_in: true, account: .Ok, account_name: "Andrea Buttarelli", account_email: "andrea@example.com", account_org: "Feega", account_role: "Owner", linked: [Link { id: "l1", label: "MacBook Pro", online: true, state: .Connected }, Link { id: "l2", label: "Studio", online: false, state: .Unreachable, paired: false }], consent_granted: ["claude"], paywall_view: .ManagedOnWeb }
+    }
+    if index == 9u32 {
+        return State { screen: .DeleteAccount, os_kind: "ios", delete_typed: "DELETE" }
+    }
+    if index == 10u32 {
+        return State { screen: .Run, run_id: "r1", connected: true, runs: [RunRec { id: "r1", chat: "t1", agent: "Claude Code", branch: "run/pricing", prompt: "Cut the pricing clicks", summary: "Replaces three steps with one slider.", status: .Review, files: [RunFile { path: "src/routes/pricing.tsx", kind: .Modified, added: 48u64, removed: 31u64, has_rows: true, rows: [DiffRow { kind: 0u8, text: "export function Pricing() {" }, DiffRow { kind: 2u8, text: "  const [step, setStep] = useState(0)" }, DiffRow { kind: 1u8, text: "  const [credits, setCredits] = useState(1)" }, DiffRow { kind: 0u8, text: "}" }] }, RunFile { path: "src/components/PlanCard.tsx", kind: .Deleted, added: 0u64, removed: 40u64, has_rows: false }] }], run_open_paths: ["src/routes/pricing.tsx"] }
+    }
+    if index == 11u32 {
+        return State { screen: .Editor, editor_name: "shop", editor_phase: .Opening }
+    }
+    if index == 12u32 {
+        return State { screen: .Pair, phone_qr: true, pair_way: .Terminal }
+    }
+    if index == 13u32 {
+        return State { screen: .Tabs, tab: .Projects, sheet: .Account, signed_in: true, account: .Ok, account_name: "Andrea", account_email: "andrea@example.com", account_org: "Feega", paywall_view: .ManagedOnWeb }
+    }
+    if index == 14u32 {
+        return State { screen: .Thread, thread_id: "t1", thread: Thread { agent: "Claude Code" }, thread_loaded: true, sheet: .Agents, roster_ready: true, roster: [TeamAgent { slug: "designer", name: "Designer", role: "Leads the team: UI, UX, copy, accessibility", provider: "claude", state: .Active }, TeamAgent { slug: "developer", name: "Developer", role: "Builds and fixes what the page needs", provider: "claude", state: .Active }, TeamAgent { slug: "old", name: "Old agent", role: "Retired", provider: "claude", state: .Off }] }
+    }
+    if index == 15u32 {
+        return State { screen: .Thread, thread_id: "t1", thread: Thread { agent: "Claude Code" }, thread_loaded: true, sheet: .Plus, connected: true, page_url: "https://oh.feega.app/app/demo", page_title: "Pricing" }
+    }
+    if index == 16u32 {
+        return State { screen: .Email, email_mode: .Create, email_sent: true, email_address: "andrea@example.com" }
+    }
+    if index == 17u32 {
+        return State { screen: .NewPassword, new_password_problem: "Use eight characters" }
+    }
+    if index == 18u32 {
+        return State { screen: .Page, page_title: "Pricing", page_url: "https://oh.feega.app/app/demo/pricing" }
+    }
+    if index == 19u32 {
+        return State { screen: .Paywall, signed_in: false, store: .Unlinked, purchase_mode: .Unavailable, paywall_view: .Unavailable }
+    }
+    State {}
+}

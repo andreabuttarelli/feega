@@ -1,0 +1,1296 @@
+namespace app.mobile
+
+const BG: kit.Color = kit.rgb(0x0E0E0E)
+const DIALOG: kit.Color = kit.rgb(0x161616)
+const CARD: kit.Color = kit.rgb(0x181818)
+const INPUT: kit.Color = kit.rgb(0x181818)
+const TILE: kit.Color = kit.rgb(0x222222)
+const INPUT_HOVER: kit.Color = kit.rgb(0x313131)
+const BRIGHT: kit.Color = kit.rgb(0xF2F2F2)
+const TEXT: kit.Color = kit.rgb(0xCCCCCC)
+const TEXT2: kit.Color = kit.rgb(0xA6A6A6)
+const TEXT3: kit.Color = kit.rgb(0x8C8C8C)
+const DIVIDER: kit.Color = kit.rgb(0x2B2B2B)
+const LINE_STRONG: kit.Color = kit.rgb(0x3D3D3D)
+const FIELD_BORDER: kit.Color = kit.rgb(0x2B2B2B)
+const PRIMARY: kit.Color = kit.rgb(0xFF5100)
+const PRIMARY_INK: kit.Color = kit.rgb(0xFFFFFF)
+const ACCENT: kit.Color = kit.rgb(0x0A84FF)
+const STATUS_BG: kit.Color = kit.rgba(0xFF5100, 0.14)
+const STATUS_INK: kit.Color = kit.rgb(0xFF8A3D)
+const AGENT_BLUE: kit.Color = kit.rgb(0x2563EB)
+const PAPER: kit.Color = kit.rgb(0xFFFFFF)
+const PAPER_INK: kit.Color = kit.rgb(0x000000)
+const OFFLINE: kit.Color = kit.rgb(0x4A4A4A)
+const SCRIM: kit.Color = kit.rgba(0x000000, 0.65)
+const ACCENT_SOFT: kit.Color = kit.rgba(0x0A84FF, 0.15)
+const ACCENT_FAINT: kit.Color = kit.rgba(0x0A84FF, 0.08)
+const FLOAT_BG: kit.Color = kit.rgba(0x181818, 0.92)
+const GREEN: kit.Color = kit.rgb(0x34C759)
+const BAR_FILL: kit.Color = kit.rgba(0x181818, 0.94)
+const BAR_LINE: kit.Color = kit.rgb(0x2E2E2E)
+
+const TAP: f32 = 44.0
+const GUTTER: f32 = 20.0
+const FIELD_H: f32 = 48.0
+const PHONE_MAX: f32 = 460.0
+const SHEET_SHORT: f32 = 0.55
+const SHEET_TALL: f32 = 0.88
+
+@derive(Copy, Eq, std.Json) pub enum Screen { Loading, Onboarding, NewPassword, Login, Email, Connect, Pair, Paywall, Tabs, Thread, Run, Editor, Page, Settings, DeleteAccount, Callback }
+@derive(Copy, Eq, std.Json) pub enum Tab { Projects, Chats, Swipes }
+@derive(Copy, Eq, std.Json) pub enum Gate { Onboarding, NewPassword, Start, App }
+@derive(Copy, Eq, std.Json) pub enum Sheet { None, Account, App, OwnComputer, Agents, Model, Policy, Context, NewChat, SwitchAgent, Tweak, Plus, Import, FileSheet, ChatMenu, Rename, Delete, ThreadMenu, Background, StopConfirm, RunApply, RunDiscard, Viewer, Camera, ProjectSwitch }
+@derive(Copy, Eq, std.Json) pub enum Lead { None, Back, Close }
+@derive(Copy, Eq, std.Json) pub enum EmailMode { SignIn, Create, Forgot, Link }
+@derive(Copy, Eq, std.Json) pub enum EditorPhase { Opening, Loading, Stuck, Ready, Failed }
+@derive(Copy, Eq, std.Json) pub enum PairMode { Intro, Scanning, Pasting }
+@derive(Copy, Eq, std.Json) pub enum PairWay { App, Terminal }
+@derive(Copy, Eq, std.Json) pub enum PlusScreen { Root, Files, Boards, Board, Import }
+@derive(Copy, Eq, std.Json) pub enum MachineRole { Computer, Server }
+@derive(Copy, Eq, std.Json) pub enum ChatDetail { Conversation, Steps, Full }
+@derive(Copy, Eq, std.Json) pub enum Policy { Ask, Edits, Auto }
+@derive(Copy, Eq, std.Json) pub enum AgentState { Active, Hidden, Off }
+@derive(Copy, Eq, std.Json) pub enum ChoiceKind { Team, Provider }
+@derive(Copy, Eq, std.Json) pub enum Reach { Ok, SignedOut, NoOrg, Offline, Unreachable, ServerError }
+@derive(Copy, Eq, std.Json) pub enum LinkState { Connected, Reconnecting, Unreachable, Repair }
+@derive(Copy, Eq, std.Json) pub enum ThreadStatus { Idle, Working, NeedsYou }
+@derive(Copy, Eq, std.Json) pub enum Attempt { Idle, Busy, Done, Failed, Expired }
+@derive(Copy, Eq, std.Json) pub enum ItemKind { User, Agent, Tool, Preview, Proposal, Permission, Error, Note, Thought, Plan, Peer, Imported }
+@derive(Copy, Eq, std.Json) pub enum ProposalState { Ready, Accepted, Discarded, Redoing }
+@derive(Copy, Eq, std.Json) pub enum RunStatus { Working, Review, Applying, Conflict, Failed }
+@derive(Copy, Eq, std.Json) pub enum RunFileKind { Added, Modified, Deleted }
+@derive(Copy, Eq) pub enum Reply { Yes, No, Change, Later }
+@derive(Copy, Eq, std.Json) pub enum BtnLook { Primary, Light, Secondary, Plain, Danger }
+@derive(Copy, Eq) pub enum MIcon { None, Back, Close, Plus, Send, Stop, More, Check, Search, Copy, Download, File, Grid, Page, Camera, Image, Paste, Clock, Laptop, Server, Scan, Shield, Alert, Refresh, User, Lock, Mail, Trash, Pencil, Eye, EyeOff, Power, ArrowDown, Chat, Layers, External, Sparkle, GitBranch, Play, Square, Apple, Google, Github, Chevron, ArrowUp }
+
+@derive(Eq, std.Json) pub struct Link {
+    pub id: str = ""
+    pub label: str = ""
+    pub online: bool = false
+    pub state: LinkState = .Reconnecting
+    pub note: str = ""
+    pub paired: bool = true
+}
+
+@derive(Eq, std.Json) pub struct Project {
+    pub id: str = ""
+    pub name: str = ""
+    pub framework: str = ""
+    pub activity: str = ""
+    pub cloud: bool = true
+    pub live: bool = false
+    pub online: bool = false
+}
+
+@derive(Eq, std.Json) pub struct Thread {
+    pub id: str = ""
+    pub agent: str = ""
+    pub title: str = ""
+    pub last: str = ""
+    pub age: str = ""
+    pub running: bool = false
+    pub project: str = ""
+    pub offline: bool = false
+    pub slug: str = ""
+    pub waiting: bool = false
+    pub queued: u64 = 0
+    pub cwd: str = ""
+}
+
+@derive(Eq, std.Json) pub struct Proposal {
+    pub id: str = ""
+    pub kind_run: bool = false
+    pub chat: str = ""
+    pub files: u64 = 0
+    pub added: u64 = 0
+    pub removed: u64 = 0
+    pub agent: str = ""
+    pub title: str = ""
+    pub route: str = ""
+    pub summary: str = ""
+    pub note: str = ""
+    pub state: ProposalState = .Ready
+    pub project: str = ""
+    pub paths: Vec<str> = []
+    pub yes_label: str = "Yes"
+}
+
+@derive(Eq, std.Json) pub struct DiffRow {
+    pub kind: u8 = 0u8
+    pub text: str = ""
+}
+
+@derive(Eq, std.Json) pub struct RunFile {
+    pub path: str = ""
+    pub kind: RunFileKind = .Modified
+    pub added: u64 = 0
+    pub removed: u64 = 0
+    pub rows: Vec<DiffRow> = []
+    pub has_rows: bool = false
+    pub cut: bool = false
+}
+
+@derive(Eq, std.Json) pub struct RunRec {
+    pub id: str = ""
+    pub chat: str = ""
+    pub agent: str = ""
+    pub branch: str = ""
+    pub prompt: str = ""
+    pub status: RunStatus = .Review
+    pub summary: str = ""
+    pub note: str = ""
+    pub conflicts: Vec<str> = []
+    pub files: Vec<RunFile> = []
+}
+
+@derive(Eq, std.Json) pub struct ChatItem {
+    pub kind: ItemKind = .Note
+    pub text: str = ""
+    pub title: str = ""
+    pub state: str = ""
+    pub files: u64 = 0
+    pub added: u64 = 0
+    pub removed: u64 = 0
+    pub author: str = ""
+    pub route: str = ""
+    pub yes_label: str = "Yes"
+}
+
+@derive(Eq, std.Json) pub struct PermissionOption {
+    pub id: str = ""
+    pub name: str = ""
+    pub allows: bool = false
+}
+
+@derive(Eq, std.Json) pub struct QueueRow {
+    pub id: str = ""
+    pub text: str = ""
+    pub when: str = ""
+    pub locked: bool = false
+}
+
+@derive(Eq, std.Json) pub struct ChipItem {
+    pub kind: str = "file"
+    pub label: str = ""
+    pub path: str = ""
+}
+
+@derive(Eq, std.Json) pub struct BoardItem {
+    pub id: str = ""
+    pub kind: str = ""
+    pub name: str = ""
+}
+
+@derive(Eq, std.Json) pub struct Board {
+    pub id: str = ""
+    pub title: str = ""
+    pub items: Vec<BoardItem> = []
+}
+
+@derive(Eq, std.Json) pub struct SessionRec {
+    pub source: str = ""
+    pub id: str = ""
+    pub title: str = ""
+    pub age: str = ""
+    pub count: u64 = 0
+    pub agent: str = ""
+}
+
+@derive(Eq, std.Json) pub struct Machine {
+    pub id: str = ""
+    pub name: str = ""
+    pub role: MachineRole = .Computer
+    pub online: bool = false
+    pub line: str = ""
+}
+
+@derive(Eq, std.Json) pub struct TeamAgent {
+    pub slug: str = ""
+    pub name: str = ""
+    pub role: str = ""
+    pub provider: str = ""
+    pub state: AgentState = .Active
+}
+
+@derive(Eq, std.Json) pub struct Provider {
+    pub id: str = ""
+    pub label: str = ""
+    pub installed: bool = false
+}
+
+@derive(Eq, std.Json) pub struct OptionRec {
+    pub id: str = ""
+    pub name: str = ""
+    pub description: str = ""
+}
+
+@derive(Eq, std.Json) pub struct WorkItem {
+    pub id: str = ""
+    pub kind: str = ""
+    pub title: str = ""
+    pub agent: str = ""
+    pub status: str = ""
+    pub place: str = ""
+    pub elapsed: str = ""
+    pub stoppable: bool = false
+}
+
+@derive(Eq, std.Json) pub struct State {
+    pub ready: bool = true
+    pub gate: Gate = .Onboarding
+    pub screen: Screen = .Onboarding
+    pub tab: Tab = .Projects
+    pub back_screen: Screen = .Tabs
+    pub phone_qr: bool = false
+    pub os_kind: str = "ios"
+    pub expo_go: bool = false
+    pub signed_in: bool = false
+    pub onboarded: bool = false
+    pub recovering: bool = false
+    pub account: Reach = .SignedOut
+    pub account_name: str = ""
+    pub account_email: str = ""
+    pub account_org: str = ""
+    pub account_org_id: str = ""
+    pub account_role: str = ""
+    pub linked: Vec<Link> = []
+    pub connected: bool = false
+    pub project: str = ""
+    pub projects: Vec<Project> = []
+    pub projects_load: u8 = 1u8
+    pub projects_note: str = ""
+    pub subscribed: bool = false
+    pub threads: Vec<Thread> = []
+    pub proposals: Vec<Proposal> = []
+    pub runs: Vec<RunRec> = []
+    pub thread: Thread = Thread {}
+    pub thread_items: Vec<ChatItem> = []
+    pub thread_loaded: bool = false
+    pub thread_working: bool = false
+    pub thread_status: ThreadStatus = .Idle
+    pub thread_id: str = ""
+    pub run_id: str = ""
+    pub page_url: str = ""
+    pub page_title: str = ""
+    pub draft: str = ""
+    pub queue_rows: Vec<QueueRow> = []
+    pub chips: Vec<ChipItem> = []
+    pub asking_id: str = ""
+    pub asking_title: str = ""
+    pub asking_options: Vec<PermissionOption> = []
+    pub permission_compact: bool = false
+    pub consenting: str = ""
+    pub consent_granted: Vec<str> = []
+    pub plus_screen: PlusScreen = .Root
+    pub plus_board: str = ""
+    pub plus_board_items: Vec<str> = []
+    pub files_query: str = ""
+    pub files: Vec<str> = []
+    pub boards: Vec<Board> = []
+    pub import_sessions: Vec<SessionRec> = []
+    pub import_chosen: str = ""
+    pub import_busy: str = ""
+    pub import_failure: str = ""
+    pub file_path: str = ""
+    pub file_line: u64 = 1u64
+    pub file_text: str = ""
+    pub file_loaded: bool = false
+    pub file_failed: bool = false
+    pub file_private: bool = false
+    pub file_reason: str = ""
+    pub detail: ChatDetail = .Conversation
+    pub chat_swiped: str = ""
+    pub chat_query: str = ""
+    pub chat_menu_id: str = ""
+    pub rename_text: str = ""
+    pub rename_failure: str = ""
+    pub delete_failure: str = ""
+    pub tweak_about: str = ""
+    pub tweak_text: str = ""
+    pub agents_query: str = ""
+    pub agents_asking: str = ""
+    pub roster: Vec<TeamAgent> = []
+    pub providers: Vec<Provider> = []
+    pub roster_ready: bool = false
+    pub roster_failed: str = ""
+    pub new_chat_selected: str = ""
+    pub new_chat_query: str = ""
+    pub switch_chosen: str = ""
+    pub switch_busy: bool = false
+    pub switch_failure: str = ""
+    pub switch_provider: str = ""
+    pub switch_slug: str = ""
+    pub policy: Policy = .Ask
+    pub policy_asking: Option<Policy> = .None
+    pub setup_provider: str = ""
+    pub setup_model: str = ""
+    pub setup_effort: str = ""
+    pub setup_mode: str = ""
+    pub setup_models: Vec<OptionRec> = []
+    pub setup_efforts: Vec<OptionRec> = []
+    pub setup_modes: Vec<OptionRec> = []
+    pub setup_usage_used: u64 = 0
+    pub setup_usage_size: u64 = 0
+    pub model_more: bool = false
+    pub upgrade_text: str = ""
+    pub upgrade_action: str = ""
+    pub upgrade_dismissible: bool = false
+    pub work_items: Vec<WorkItem> = []
+    pub stop_confirm_id: str = ""
+    pub place_label: str = ""
+    pub place_branch: str = ""
+    pub place_working: bool = false
+    pub place_run: str = ""
+    pub viewer_count: u64 = 0
+    pub viewer_at: u64 = 0
+    pub viewer_name: str = ""
+    pub camera_allowed: bool = false
+    pub clipboard_linked: bool = false
+    pub copied_command: bool = false
+    pub notice: str = ""
+    pub email_mode: EmailMode = .SignIn
+    pub email_address: str = ""
+    pub email_password: str = ""
+    pub email_sent: bool = false
+    pub email_problem: str = ""
+    pub email_busy: bool = false
+    pub new_password: str = ""
+    pub new_password_problem: str = ""
+    pub new_password_busy: bool = false
+    pub login_note: str = ""
+    pub login_apple: bool = false
+    pub callback_problem: str = ""
+    pub pair_mode: PairMode = .Intro
+    pub pair_way: PairWay = .App
+    pub pair_pasted: str = ""
+    pub pair_note: str = ""
+    pub pair_attempt: Attempt = .Idle
+    pub own_role: Option<MachineRole> = .None
+    pub own_scanning: bool = false
+    pub own_pasted: str = ""
+    pub own_note: str = ""
+    pub own_attempt: Attempt = .Idle
+    pub machines: Vec<Machine> = []
+    pub store: StoreKind = .Unlinked
+    pub purchase_mode: PurchaseMode = .Unavailable
+    pub purchase_keys: PurchaseKeys = PurchaseKeys {}
+    pub paywall_view: PaywallView = .Unavailable
+    pub plan: Option<CreditPlan> = .None
+    pub packages: Vec<StoreProduct> = []
+    pub package_credits: Vec<u64> = []
+    pub chosen_package: str = ""
+    pub billing_busy: bool = false
+    pub billing_note: str = ""
+    pub plan_problem: PlanFetch = .Ok
+    pub gave_up: bool = false
+    pub plan_trial_hours: Option<u64> = .None
+    pub bought: bool = false
+    pub settings_note: str = ""
+    pub delete_typed: str = ""
+    pub delete_busy: bool = false
+    pub delete_note: str = ""
+    pub swipe_top: Option<Proposal> = .None
+    pub swipe_behind: Vec<Proposal> = []
+    pub swipe_done: u64 = 0
+    pub swipe_total: u64 = 0
+    pub swipe_waiting: u64 = 0
+    pub swipe_can_undo: bool = false
+    pub swipe_confirming: bool = false
+    pub swipe_trouble: str = ""
+    pub swipe_undo_ms: u64 = 0
+    pub editor_phase: EditorPhase = .Opening
+    pub editor_failure: str = ""
+    pub editor_name: str = ""
+    pub editor_project: str = ""
+    pub editor_progress: f32 = 0.2
+    pub editor_limit: bool = false
+    pub editor_limit_title: str = ""
+    pub editor_limit_lead: str = ""
+    pub editor_limit_offer: str = ""
+    pub editor_limit_gives: str = ""
+    pub editor_limit_ask: str = ""
+    pub editor_limit_support: str = ""
+    pub editor_limit_used: str = ""
+    pub editor_limit_running: Vec<str> = []
+    pub sheet: Sheet = .None
+    pub apps: Vec<AppEntry> = []
+    pub last_app: str = ""
+    pub asking_project: str = ""
+    pub own_show_role: bool = false
+    pub viewer_pictures: Vec<str> = []
+    pub file_scroll_from: u64 = 1u64
+    pub queue_editing: str = ""
+    pub queue_edit_text: str = ""
+    pub run_open_paths: Vec<str> = []
+    pub link_note: str = ""
+}
+
+@derive(Eq, std.Json) pub struct AppEntry {
+    pub app: str = ""
+    pub name: str = ""
+    pub framework: str = ""
+}
+
+@derive(Eq) pub enum Msg {
+    Nothing, Back, Go(Screen), Tab(Tab), Sheet(Sheet), CloseSheet, Notice(str),
+    Start, FinishOnboarding,
+    LoginNote(str), LoginApple, LoginGoogle, LoginGithub, LoginEmail, LoginConnect,
+    EmailMode(EmailMode), EmailAddress(str), EmailPassword(str), EmailSubmit, EmailBack,
+    NewPassword(str), SaveNewPassword, KeepOldPassword,
+    PairMode(PairMode), PairWay(PairWay), PairPaste(str), PairScan, PairConnect, PairCloud, PairBack,
+    OwnRole(MachineRole), OwnScan, OwnPaste(str), OwnConnect, OwnBack, OwnAskCamera, PairAskCamera,
+    ProjectPick(str), ProjectOwn, ProjectSignIn, ProjectRetry, ProjectStart,
+    OpenThread(str), NewChat, ThreadDraft(str), ThreadSend, ThreadStop, ThreadPlus, ThreadMenu, DetailSet(ChatDetail),
+    PlusScreen(PlusScreen), FileQuery(str), FilePick(str), BoardPick(str), BoardItemToggle(str), FileRetry, FileComputer,
+    ChatSwipeClose, ChatSwipeOpen(str), ChatMenu(str), ChatRename, ChatDelete, RenameText(str), SaveRename, ConfirmDelete,
+    AgentsQuery(str), AgentToggleEye(str), AgentTogglePower(str), AgentOff(str), AgentKeep,
+    NewChatQuery(str), NewChatPick(str), NewChatManage, SwitchPick(str), SwitchConfirm, SwitchKeep, SwitchBack,
+    ModelMore, ModelPick(str), EffortPick(str), ModePick(str), PolicyPick(Policy), PolicyConfirm, PolicyCancel,
+    TweakText(str), TweakSend,
+    ImportPick(str), ImportChoose(str), ImportResume, ImportBack,
+    AskAnswer(str), AskMore, PermissionCompact,
+    QueueRemove(str),
+    BackgroundOpen, BackgroundStop(str), StopConfirm, StopCancel, WorkOpen(str),
+    RunOpen(str), RunFileToggle(str), RunApplyAsk, RunDiscardAsk, RunApply, RunDiscard, RunCancel, RunSwipes, RunBack,
+    PageClose, EditorTry, EditorLeave, EditorBackToProjects, EditorStopProject(str),
+    PaywallPick(str), PaywallBuy, PaywallRestore, PaywallRetry, PaywallBack, PaywallOpen, PaywallSignIn,
+    SettingsAgents, SettingsConnect, SettingsPlan, SettingsSignOut, SettingsDelete, SettingsWithdraw(str), SettingsLink(str),
+    DeleteTyped(str), DeleteConfirm, DeleteKeep, DeleteStoreManage,
+    SwipeYes, SwipeNo, SwipeChange, SwipeLater, SwipeUndo, SwipeConfirm, SwipeCancel, SwipeTroubleDismiss, SwipeTweakSend(str), SwipeTweakClose,
+    AccountPlan, AccountSettings, AccountConnect, AccountHelp, AccountSignOut, AccountSignIn,
+    ViewerClose, ViewerPrev, ViewerNext, CameraClose, CameraAllow, CameraShoot,
+    ProjectSwitchPick(str), ProjectSwitchOpen, CopyCommand, CloseConnect,
+    LinkDrop(str), QueueEditStart(str), QueueEditText(str), QueueEditSave, QueueEditCancel, ChatQuery(str)
+}
+
+pub fn m_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+fn m_has_text(t: str) -> bool { t.trim().len() > 0u64 }
+
+pub fn m_gate_of(onboarded: bool, signed_in: bool, paired: bool, machines: u64, recovering: bool) -> Gate {
+    if recovering { return .NewPassword }
+    if paired || machines > 0u64 || signed_in { return .App }
+    if onboarded { return .Onboarding } else { .Onboarding }
+}
+
+pub fn State.gate_now(s: State) -> Gate {
+    if s.recovering { return .NewPassword }
+    if s.signed_in || s.linked.len() > 0u64 { return .App }
+    .Onboarding
+}
+
+pub fn State.landing(s: State) -> Screen {
+    if s.recovering { return .NewPassword }
+    if s.signed_in || s.linked.len() > 0u64 { return .Tabs }
+    if !s.onboarded { return .Onboarding }
+    .Login
+}
+
+pub fn m_policy_name(p: Policy) -> str {
+    if p == .Ask { "Ask every time" } else if p == .Edits { "Allow edits, ask for commands" } else { "Auto" }
+}
+
+pub fn m_policy_hint(p: Policy) -> str {
+    if p == .Ask { "Every tool call waits for your answer." } else if p == .Edits { "File edits and reads go through. Commands and fetches ask." } else { "No prompts in normal work. Hard blocks and your rules still stop it." }
+}
+
+fn m_policy_index(p: Policy) -> i64 {
+    if p == .Ask { 0 } else if p == .Edits { 1 } else { 2 }
+}
+
+pub fn m_policy_confirm(from: Policy, to: Policy) -> Option<(str, str, str)> {
+    if to == .Ask { return .None }
+    if m_policy_index(to) <= m_policy_index(from) { return .None }
+    if to == .Edits { return .Some(("Allow edits without asking?", "The agent will edit and read files without asking. Commands and fetches still ask. This applies to every chat, on your computer too.", "Allow edits")) }
+    .Some(("Run without asking?", "The agent will work without asking, commands included. Hard blocks and your rules still stop it. This applies to every chat, on your computer too.", "Allow all"))
+}
+
+pub fn m_agent_name(provider: str) -> str {
+    if provider == "claude" { return "Claude Code" }
+    if provider == "codex" { return "Codex" }
+    if provider == "gemini" { return "Gemini CLI" }
+    if provider == "antigravity" { return "Antigravity" }
+    if provider == "copilot" { return "GitHub Copilot" }
+    if provider == "cursor" { return "Cursor" }
+    if provider == "kimi" { return "Kimi" }
+    if provider == "grok" { return "Grok" }
+    provider.clone()
+}
+
+pub fn m_consent_title(provider: str) -> str {
+    if provider == "claude" || provider == "codex" || provider == "gemini" || provider == "antigravity" || provider == "copilot" || provider == "cursor" || provider == "kimi" || provider == "grok" {
+        return "Send your messages to ${m_agent_name(provider)}?"
+    }
+    "Send your messages to this agent?"
+}
+
+pub fn m_consent_body(provider: str) -> str {
+    let company = if provider == "claude" { "Anthropic" } else if provider == "codex" { "OpenAI" } else if provider == "gemini" || provider == "antigravity" { "Google" } else if provider == "copilot" { "GitHub and Microsoft" } else if provider == "cursor" { "Anysphere" } else if provider == "kimi" { "Moonshot AI" } else if provider == "grok" { "xAI" } else { "" }
+    if company.len() == 0u64 {
+        return "This agent runs on your computer. We do not know which company receives your messages and pictures from it: they go wherever the agent sends them."
+    }
+    "${m_agent_name(provider)} on your computer sends your messages and pictures to ${company}. If it runs on Feega credits, they pass through Feega's servers first."
+}
+
+pub fn m_state_line(state: LinkState) -> str {
+    if state == .Connected { "Connected" } else if state == .Reconnecting { "Reconnecting" } else if state == .Unreachable { "Can't reach your computer. It may be asleep. To keep it reachable, turn on \"Stay reachable from my phone\" in Feega settings on the computer." } else { "Scan its code again" }
+}
+
+pub fn m_agent_initial(name: str) -> str {
+    let t = name.trim()
+    if t.len() == 0u64 { return "?" }
+    std.text.upper(t[0u64..1u64])
+}
+
+fn m_avatar_colors(name: str) -> (kit.Color, kit.Color) {
+    let hash: u64 = 0u64
+    let t = name.trim()
+    for i in 0..std.num.min(t.len(), 16u64) { hash = hash * 31u64 + t.byte(i).to_u64() }
+    let pick = hash % 5u64
+    if pick == 0u64 { (kit.rgb(0x2563EB), kit.rgb(0xFFFFFF)) }
+    else if pick == 1u64 { (kit.rgb(0x166534), kit.rgb(0xFFFFFF)) }
+    else if pick == 2u64 { (kit.rgb(0x7C2D12), kit.rgb(0xFFFFFF)) }
+    else if pick == 3u64 { (kit.rgb(0x6B21A8), kit.rgb(0xFFFFFF)) }
+    else { (kit.rgb(0x0E7490), kit.rgb(0xFFFFFF)) }
+}
+
+fn m_circle(mut cv: ui.canvas.Ctx, x: f32, y: f32, r: f32, st: ui.canvas.StrokeStyle) {
+    cv.arc(ui.canvas.Pt { x, y }, r, 0.0, 6.2831853, st)
+}
+
+pub fn m_icon(mut v: ui.View<Msg>, key: str, i: MIcon, size: f32, c: kit.Color) {
+    let ink = m_ink(c)
+    match i {
+        .None => {}
+        .Close => { app.icons.draw(mut v, key, .X, size, ink) }
+        .Plus => { app.icons.draw(mut v, key, .Plus, size, ink) }
+        .Send => { app.icons.draw(mut v, key, .ArrowUp, size, ink) }
+        .ArrowUp => { app.icons.draw(mut v, key, .ArrowUp, size, ink) }
+        .Stop => { app.icons.draw(mut v, key, .Square, size, ink) }
+        .Square => { app.icons.draw(mut v, key, .Square, size, ink) }
+        .More => { app.icons.draw(mut v, key, .Ellipsis, size, ink) }
+        .Copy => { app.icons.draw(mut v, key, .Copy, size, ink) }
+        .Download => { app.icons.draw(mut v, key, .Download, size, ink) }
+        .File => { app.icons.draw(mut v, key, .File, size, ink) }
+        .Grid => { app.icons.draw(mut v, key, .LayoutDashboard, size, ink) }
+        .Image => { app.icons.draw(mut v, key, .Image, size, ink) }
+        .Refresh => { app.icons.draw(mut v, key, .RefreshCw, size, ink) }
+        .Eye => { app.icons.draw(mut v, key, .Eye, size, ink) }
+        .Trash => { app.icons.draw(mut v, key, .Trash2, size, ink) }
+        .Chat => { app.icons.draw(mut v, key, .MessageCircle, size, ink) }
+        .Layers => { app.icons.draw(mut v, key, .Blocks, size, ink) }
+        .External => { app.icons.draw(mut v, key, .ExternalLink, size, ink) }
+        .Sparkle => { app.icons.draw(mut v, key, .Sparkles, size, ink) }
+        .GitBranch => { app.icons.draw(mut v, key, .GitBranch, size, ink) }
+        .Play => { app.icons.draw(mut v, key, .Play, size, ink) }
+        .Chevron => { app.icons.draw(mut v, key, .ChevronRight, size, ink) }
+        .User => { app.icons.draw(mut v, key, .CircleUserRound, size, ink) }
+        _ => {
+            v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+                let st = ui.canvas.StrokeStyle { width: std.f32.max(1.4, size * 1.75 / 24.0), ink }
+                let k = size / 24.0
+                if i == .Back {
+                    cv.line(ui.canvas.Pt { x: 15.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 12.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 15.0 * k, y: 19.0 * k }, st)
+                } else if i == .Check {
+                    cv.line(ui.canvas.Pt { x: 5.0 * k, y: 12.5 * k }, ui.canvas.Pt { x: 10.0 * k, y: 17.5 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 10.0 * k, y: 17.5 * k }, ui.canvas.Pt { x: 19.0 * k, y: 7.0 * k }, st)
+                } else if i == .Search {
+                    m_circle(mut cv, 11.0 * k, 11.0 * k, 7.0 * k, st)
+                    cv.line(ui.canvas.Pt { x: 16.0 * k, y: 16.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 21.0 * k }, st)
+                } else if i == .ArrowDown {
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 6.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 18.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 20.0 * k }, st)
+                } else if i == .Mail {
+                    cv.line(ui.canvas.Pt { x: 3.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 6.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 21.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 18.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 21.0 * k, y: 18.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 18.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 3.0 * k, y: 18.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 6.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 13.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 7.0 * k }, st)
+                } else if i == .Lock {
+                    cv.line(ui.canvas.Pt { x: 6.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 18.0 * k, y: 11.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 18.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 18.0 * k, y: 21.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 18.0 * k, y: 21.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 21.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 6.0 * k, y: 21.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 11.0 * k }, st)
+                    cv.cubic_bezier(ui.canvas.Pt { x: 8.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 11.0 * k }, st)
+                } else if i == .Laptop {
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 5.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 16.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 16.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 16.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 16.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 5.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 2.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 22.0 * k, y: 20.0 * k }, st)
+                } else if i == .Server {
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 10.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 10.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 14.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 14.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 14.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 7.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 7.5 * k, y: 7.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 7.0 * k, y: 17.0 * k }, ui.canvas.Pt { x: 7.5 * k, y: 17.0 * k }, st)
+                } else if i == .Scan {
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 9.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 15.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 9.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 15.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 15.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 9.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 15.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 3.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 12.0 * k }, st)
+                } else if i == .Shield {
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 6.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 12.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 21.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 21.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 12.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 6.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 3.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 11.0 * k, y: 15.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 11.0 * k, y: 15.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 9.0 * k }, st)
+                } else if i == .Alert {
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 22.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 22.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 2.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 3.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 14.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 17.0 * k }, ui.canvas.Pt { x: 12.2 * k, y: 17.0 * k }, st)
+                } else if i == .Clock {
+                    m_circle(mut cv, 12.0 * k, 12.0 * k, 9.0 * k, st)
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 12.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 14.0 * k }, st)
+                } else if i == .Paste {
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 5.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 3.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 16.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 3.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 5.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 8.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 8.0 * k }, st)
+                } else if i == .Camera {
+                    cv.line(ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 7.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 10.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 14.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 7.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 16.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 7.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 21.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 21.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 3.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, st)
+                    m_circle(mut cv, 12.0 * k, 13.0 * k, 4.0 * k, st)
+                } else if i == .Page {
+                    cv.line(ui.canvas.Pt { x: 5.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 19.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 19.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 19.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 19.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 5.0 * k, y: 20.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 5.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 5.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 9.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 13.0 * k }, st)
+                } else if i == .EyeOff {
+                    cv.line(ui.canvas.Pt { x: 3.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 21.0 * k }, st)
+                    cv.cubic_bezier(ui.canvas.Pt { x: 3.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 18.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 12.0 * k }, st)
+                    m_circle(mut cv, 12.0 * k, 12.0 * k, 3.0 * k, st)
+                } else if i == .Power {
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 3.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 12.0 * k }, st)
+                    cv.cubic_bezier(ui.canvas.Pt { x: 7.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 2.0 * k, y: 18.0 * k }, ui.canvas.Pt { x: 7.0 * k, y: 20.0 * k }, st)
+                    cv.cubic_bezier(ui.canvas.Pt { x: 7.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 23.0 * k }, ui.canvas.Pt { x: 17.0 * k, y: 22.0 * k }, ui.canvas.Pt { x: 19.0 * k, y: 19.0 * k }, st)
+                } else if i == .Pencil {
+                    cv.line(ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 5.0 * k, y: 16.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 5.0 * k, y: 16.0 * k }, ui.canvas.Pt { x: 17.0 * k, y: 4.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 17.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 7.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 19.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 8.0 * k, y: 19.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 20.0 * k }, st)
+                } else if i == .Apple {
+                    m_circle(mut cv, 12.0 * k, 14.0 * k, 6.0 * k, st)
+                    cv.line(ui.canvas.Pt { x: 12.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 3.0 * k }, st)
+                } else if i == .Google {
+                    cv.line(ui.canvas.Pt { x: 20.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 11.0 * k }, st)
+                    m_circle(mut cv, 12.0 * k, 12.0 * k, 9.0 * k, st)
+                } else if i == .Github {
+                    m_circle(mut cv, 12.0 * k, 12.0 * k, 9.0 * k, st)
+                    cv.line(ui.canvas.Pt { x: 9.0 * k, y: 17.0 * k }, ui.canvas.Pt { x: 9.0 * k, y: 21.0 * k }, st)
+                    cv.line(ui.canvas.Pt { x: 15.0 * k, y: 17.0 * k }, ui.canvas.Pt { x: 15.0 * k, y: 21.0 * k }, st)
+                }
+            }
+        }
+    }
+}
+
+pub fn m_text(mut v: ui.View<Msg>, key: str, t: str, size: f32, c: kit.Color, weight: kit.Weight) {
+    kit.text(mut v, key, t, kit.Style { size, fg: c, weight })
+}
+
+pub fn m_wrap(mut v: ui.View<Msg>, key: str, t: str, size: f32, c: kit.Color, weight: kit.Weight, line: f32) {
+    kit.text(mut v, key, t, kit.Style { size, fg: c, weight, line })
+}
+
+pub fn m_button(mut v: ui.View<Msg>, key: str, label: str, look: BtnLook, disabled: bool, move msg: Msg) {
+    let bg = if disabled { TILE } else if look == .Primary { PRIMARY } else if look == .Light { PAPER } else if look == .Secondary || look == .Danger { TILE } else { kit.NONE }
+    let fg = if disabled { TEXT3 } else if look == .Primary { PRIMARY_INK } else if look == .Light { PAPER_INK } else if look == .Danger { STATUS_INK } else if look == .Plain { TEXT2 } else { TEXT }
+    let hover = if disabled { TILE } else if look == .Primary { kit.rgb(0xFF6A26) } else if look == .Light { kit.rgb(0xEFEFEF) } else if look == .Plain { kit.NONE } else { kit.rgb(0x2A2A2A) }
+    let h = if look == .Plain { 44.0 } else { 54.0 }
+    let label_text = if look == .Plain { label } else { label }
+    kit.button(mut v, key, label_text, kit.Style { w: .Fill, h: .Px(h), radius: 27.0, size: 15.0, weight: .Semibold, bg, hover_bg: hover, fg, opacity: if disabled { 0.6 } else { 1.0 } }, if disabled { .Nothing } else { move msg })
+}
+
+pub fn m_button_lg(mut v: ui.View<Msg>, key: str, label: str, look: BtnLook, disabled: bool, move msg: Msg) {
+    let bg = if disabled { TILE } else if look == .Primary { PRIMARY } else if look == .Light { PAPER } else if look == .Secondary || look == .Danger { TILE } else { kit.NONE }
+    let fg = if disabled { TEXT3 } else if look == .Primary { PRIMARY_INK } else if look == .Light { PAPER_INK } else if look == .Danger { STATUS_INK } else if look == .Plain { TEXT2 } else { TEXT }
+    let hover = if disabled { TILE } else if look == .Primary { kit.rgb(0xFF6A26) } else if look == .Light { kit.rgb(0xEFEFEF) } else if look == .Plain { kit.NONE } else { kit.rgb(0x2A2A2A) }
+    kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(58.0), radius: 29.0, size: 15.0, weight: .Semibold, bg, hover_bg: hover, fg, opacity: if disabled { 0.6 } else { 1.0 } }, if disabled { .Nothing } else { move msg })
+}
+
+pub fn m_icon_button(mut v: ui.View<Msg>, key: str, i: MIcon, size: f32, c: kit.Color, bg: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg, hover_bg: if bg.argb == 0 { INPUT_HOVER } else { bg }, align: .Center, justify: .Center }, true, move msg) { mut v =>
+        m_icon(mut v, "i", i, 20.0, c)
+    }
+}
+
+pub fn m_pill(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, fg: kit.Color, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { w: .Hug, h: .Px(36.0), radius: 18.0, pl: 12.0, pr: 12.0, size: 13.0, weight: .Medium, bg, hover_bg: bg, fg }, move msg)
+}
+
+pub fn m_field_style(value: bool) -> kit.Style {
+    kit.Style { w: .Fill, h: .Px(FIELD_H), size: 16.0, fg: TEXT, bg: INPUT, border: FIELD_BORDER, border_w: 1.0, radius: 6.0, pl: 16.0, pr: 16.0 }
+}
+
+pub fn m_avatar(mut v: ui.View<Msg>, key: str, name: str, size: f32) {
+    let colors = m_avatar_colors(name)
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: colors.0, align: .Center, justify: .Center, clip: true }) { mut v =>
+        kit.text(mut v, "t", m_agent_initial(name), kit.Style { size: size * 0.42, weight: .Semibold, fg: colors.1 })
+    }
+}
+
+pub fn m_rule(mut v: ui.View<Msg>, key: str) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Px(1.0), bg: DIVIDER }) { _v => }
+}
+
+pub fn m_header_root(mut v: ui.View<Msg>, title: str, actions: |mut ui.View<Msg>| -> ()) {
+    kit.row(mut v, "header", kit.Style { w: .Fill, h: .Px(56.0), pl: GUTTER, pr: 12.0, align: .Center, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "title", title, kit.Style { size: 36.0, weight: .Semibold, fg: BRIGHT })
+        kit.grow(mut v, "g")
+        actions(mut v)
+    }
+}
+
+pub fn m_header_sub(mut v: ui.View<Msg>, title: str, lead: Lead, lead_msg: Msg, actions: |mut ui.View<Msg>| -> ()) {
+    kit.row(mut v, "header", kit.Style { w: .Fill, h: .Px(56.0), pr: 12.0, align: .Center, gap: 4.0 }) { mut v =>
+        if lead != .None {
+            m_icon_button(mut v, "lead", if lead == .Close { .Close } else { .Back }, 44.0, TEXT, kit.NONE, if lead == .Close { lead_msg.clone() } else { lead_msg.clone() })
+        }
+        if title.len() > 0u64 {
+            kit.text(mut v, "title", title, kit.Style { w: .Fill, size: 20.0, weight: .Semibold, fg: BRIGHT, pl: if lead == .None { GUTTER } else { 8.0 } })
+        } else {
+            kit.grow(mut v, "g")
+        }
+        actions(mut v)
+    }
+}
+
+pub fn m_heading(mut v: ui.View<Msg>, t: str) {
+    kit.text(mut v, "heading", t, kit.Style { w: .Fill, size: 36.0, weight: .Semibold, fg: BRIGHT, pl: GUTTER, pr: GUTTER, pb: 16.0 })
+}
+
+pub fn m_screen_scroll(title: str, lead: Lead, lead_msg: Msg, body: |mut ui.View<Msg>| -> ()) {
+}
+
+pub fn m_scroll_content(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    kit.scroll(mut v, "scroll", kit.Style { w: .Fill, h: .Fill, pl: GUTTER, pr: GUTTER, pt: 8.0, pb: 32.0, gap: 24.0 }) { mut v => body(mut v) }
+}
+
+pub fn m_center_box(mut v: ui.View<Msg>, key: str, max_w: f32, style: kit.Style, body: |mut ui.View<Msg>| -> ()) {
+    kit.col(mut v, key, kit.Style { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+        kit.col(mut v, "inner", kit.Style { w: .Fill, max_w, h: .Fill, gap: style.gap, pt: style.pt, pb: style.pb, pl: style.pl, pr: style.pr }) { mut v => body(mut v) }
+    }
+}
+
+pub fn m_label(mut v: ui.View<Msg>, key: str, t: str) {
+    kit.text(mut v, key, t, kit.Style { w: .Fill, size: 12.0, fg: TEXT3 })
+}
+
+pub fn m_para(mut v: ui.View<Msg>, key: str, t: str) {
+    kit.text(mut v, key, t, kit.Style { w: .Fill, size: 15.0, line: 22.0, fg: TEXT })
+}
+
+pub fn m_spinner(mut v: ui.View<Msg>, key: str, label: str, c: kit.Color) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(48.0), gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: c })
+    }
+}
+
+pub fn m_pixel_art(mut v: ui.View<Msg>, key: str, size: f32) {
+    kit.col(mut v, key, kit.Style { w: .Px(size), h: .Px(size), align: .Center, justify: .Center }) { mut v =>
+        v.canvas_static("art", ui.Size { w: size, h: size }) { mut cv =>
+            let k = size / 24.0
+            let a = ui.canvas.StrokeStyle { width: k * 2.0, ink: m_ink(kit.rgb(0x2A5CFF)) }
+            let b = ui.canvas.StrokeStyle { width: k * 2.0, ink: m_ink(PRIMARY) }
+            for y in 0..4u64 {
+                for x in 0..6u64 {
+                    if (x + y) % 3u64 == 0u64 {
+                        cv.line(ui.canvas.Pt { x: (x * 4 + 1).to_f32() * k, y: (y * 5 + 3).to_f32() * k }, ui.canvas.Pt { x: (x * 4 + 3).to_f32() * k, y: (y * 5 + 3).to_f32() * k }, if x < 2u64 { b } else { a })
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn m_eyeball(mut v: ui.View<Msg>, key: str, size: f32, bg: kit.Color) {
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg, align: .Center, justify: .Center, gap: size * 0.14 }) { mut v =>
+        for i in 0..2u64 {
+            kit.col(mut v, "e${i}", kit.Style { w: .Px(size * 0.14), h: .Px(size * 0.24), radius: 3.0, bg: PAPER }) { _v => }
+        }
+    }
+}
+
+pub fn m_wave(mut v: ui.View<Msg>, key: str, w: f32, h: f32, done: bool) {
+    kit.col(mut v, key, kit.Style { w: .Px(w), h: .Px(h), align: .Center, justify: .Center }) { mut v =>
+        v.canvas_static("wave", ui.Size { w, h }) { mut cv =>
+            let cols = 28u64
+            let rows = 5u64
+            let cw = w / cols.to_f32()
+            let ch = cw
+            let base = h * 0.5
+            for x in 0..cols {
+                let t = (x.to_f32() / cols.to_f32()) * 6.2831853
+                let amp = if done { 0.22 } else { 0.12 }
+                let y = base + std.f32.sin(t * 2.0) * h * amp
+                let ink = m_ink(if x * 10u64 / cols >= 7u64 { PRIMARY } else { kit.rgb(0x2A5CFF) })
+                let st = ui.canvas.StrokeStyle { width: ch * 2.0, ink }
+                cv.line(ui.canvas.Pt { x: x.to_f32() * cw + cw / 2.0, y: y - h * 0.18 }, ui.canvas.Pt { x: x.to_f32() * cw + cw / 2.0, y: y + h * 0.18 }, st)
+            }
+        }
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg) {
+    match move msg {
+        .Nothing => {}
+        .Notice(t) => { s.notice = move t }
+        .Go(sc) => { s.screen = sc }
+        .Tab(t) => { s.tab = t; s.screen = .Tabs }
+        .Sheet(sh) => { s.sheet = sh }
+        .CloseSheet => {
+            s.sheet = .None
+            s.notice = ""
+            if s.screen == .Connect { s.screen = .Tabs; s.own_role = .None; s.own_scanning = false }
+        }
+        .Back => { m_back(mut s) }
+        .Start => { s.onboarded = true; s.screen = .Login }
+        .FinishOnboarding => { s.onboarded = true; s.screen = if s.signed_in { .Tabs } else { .Login } }
+        .LoginNote(t) => { s.login_note = move t }
+        .LoginApple => { s.login_note = "Sign in with Apple is not connected in this build." }
+        .LoginGoogle => { s.login_note = "Google sign-in is not connected in this build." }
+        .LoginGithub => { s.login_note = "GitHub sign-in is not connected in this build." }
+        .LoginEmail => { s.screen = .Email; s.email_mode = .SignIn; s.email_problem = ""; s.email_sent = false }
+        .LoginConnect => { s.screen = .Connect }
+        .EmailMode(m) => { s.email_mode = m; s.email_problem = ""; s.email_sent = false; s.email_busy = false }
+        .EmailAddress(t) => { s.email_address = move t; s.email_problem = "" }
+        .EmailPassword(t) => { s.email_password = move t; s.email_problem = "" }
+        .EmailSubmit => { m_email_submit(mut s) }
+        .EmailBack => { m_email_back(mut s) }
+        .NewPassword(t) => { s.new_password = move t }
+        .SaveNewPassword => { m_save_password(mut s) }
+        .KeepOldPassword => { s.recovering = false; s.new_password = ""; s.new_password_problem = ""; s.screen = .Tabs }
+        .PairMode(m) => { s.pair_mode = m; s.pair_note = "" }
+        .PairWay(w) => { s.pair_way = w }
+        .PairPaste(t) => { s.pair_pasted = move t }
+        .PairScan => { s.pair_mode = .Scanning; s.pair_note = ""; s.pair_attempt = .Idle }
+        .PairAskCamera => { s.pair_note = "Camera access is not connected in this build." }
+        .PairConnect => { s.pair_attempt = .Failed; s.pair_note = "Pairing is not connected in this build." }
+        .PairCloud => { s.screen = .Tabs; s.tab = .Projects }
+        .PairBack => { m_pair_back(mut s) }
+        .OwnRole(r) => { s.own_role = .Some(r); s.own_scanning = false; s.own_note = "" }
+        .OwnScan => { s.own_scanning = true; s.own_note = "" }
+        .OwnAskCamera => { s.own_note = "Camera access is not connected in this build." }
+        .OwnPaste(t) => { s.own_pasted = move t }
+        .OwnConnect => { s.own_attempt = .Failed; s.own_note = "Pairing is not connected in this build." }
+        .OwnBack => { s.own_role = .None; s.own_scanning = false; s.own_pasted = ""; s.own_note = "" }
+        .CopyCommand => { if s.clipboard_linked { s.copied_command = true } else { s.notice = "Clipboard is not connected in this build." } }
+        .ProjectPick(name) => { s.project = name; s.tab = .Chats }
+        .ProjectOwn => { s.sheet = .OwnComputer }
+        .ProjectSignIn => { s.screen = .Login }
+        .ProjectRetry => { s.projects_load = 0u8; s.projects_note = "" }
+        .ProjectStart => { s.tab = .Chats }
+        .OpenThread(id) => { m_open_thread(mut s, id.clone()) }
+        .NewChat => { m_open_thread(mut s, "new") }
+        .ThreadDraft(t) => { s.draft = move t }
+        .ThreadSend => { m_thread_send(mut s) }
+        .ThreadStop => { s.thread_working = false; s.thread_status = .Idle }
+        .ThreadPlus => { s.sheet = .Plus; s.plus_screen = .Root }
+        .ThreadMenu => { s.sheet = .ThreadMenu }
+        .DetailSet(d) => { s.detail = d }
+        .PlusScreen(p) => { s.plus_screen = p }
+        .FileQuery(q) => { s.files_query = move q }
+        .FilePick(p) => { s.chips.push(ChipItem { kind: "file", label: m_tail(p.clone()), path: p }); s.sheet = .None }
+        .BoardPick(id) => { s.plus_board = move id; s.plus_screen = .Board }
+        .BoardItemToggle(id) => { m_toggle_id(mut s.plus_board_items, id.clone()) }
+        .FileRetry => { s.file_failed = false }
+        .FileComputer => { s.notice = "Showing the file on your computer needs a connected computer." }
+        .ChatSwipeClose => { s.chat_swiped = "" }
+        .ChatQuery(q) => { s.chat_query = move q }
+        .ChatSwipeOpen(id) => { s.chat_swiped = move id }
+        .ChatMenu(id) => { s.chat_menu_id = move id; s.sheet = .ChatMenu; s.rename_failure = ""; s.delete_failure = "" }
+        .ChatRename => { s.sheet = .Rename; s.rename_text = m_thread_title(s, s.chat_menu_id.clone()); s.rename_failure = "" }
+        .ChatDelete => { s.sheet = .Delete; s.delete_failure = "" }
+        .RenameText(t) => { s.rename_text = move t }
+        .SaveRename => { m_save_rename(mut s) }
+        .ConfirmDelete => { m_confirm_delete(mut s) }
+        .AgentsQuery(q) => { s.agents_query = move q }
+        .AgentToggleEye(slug) => { m_toggle_agent(mut s, slug.clone(), false) }
+        .AgentTogglePower(slug) => { m_toggle_agent(mut s, slug.clone(), true) }
+        .AgentOff(slug) => { s.agents_asking = ""; m_set_agent(mut s, slug.clone(), .Off) }
+        .AgentKeep => { s.agents_asking = "" }
+        .NewChatQuery(q) => { s.new_chat_query = move q }
+        .NewChatPick(id) => { s.new_chat_selected = move id; s.sheet = .None }
+        .NewChatManage => { s.sheet = .Agents }
+        .SwitchPick(id) => { s.switch_chosen = move id }
+        .SwitchBack => { s.switch_chosen = "" }
+        .SwitchKeep => { s.sheet = .None; s.switch_chosen = "" }
+        .SwitchConfirm => { s.sheet = .None; s.switch_chosen = ""; s.switch_provider = ""; s.switch_slug = "" }
+        .ModelMore => { s.model_more = true }
+        .ModelPick(id) => { s.setup_model = move id; s.sheet = .None }
+        .EffortPick(id) => { s.setup_effort = move id; s.sheet = .None }
+        .ModePick(id) => { s.setup_mode = move id; s.sheet = .None }
+        .PolicyPick(p) => { if m_policy_confirm(s.policy, p) is .Some(_) { s.policy_asking = .Some(p) } else { s.policy = p; s.sheet = .None } }
+        .PolicyConfirm => { if s.policy_asking is .Some(p) { s.policy = p }; s.policy_asking = .None; s.sheet = .None }
+        .PolicyCancel => { s.policy_asking = .None }
+        .TweakText(t) => { s.tweak_text = move t }
+        .TweakSend => { s.sheet = .None; s.tweak_text = "" }
+        .ImportPick(id) => { s.import_chosen = move id; s.import_failure = "" }
+        .ImportChoose(id) => { s.import_busy = move id }
+        .ImportResume => { s.import_failure = ""; s.import_busy = "" }
+        .ImportBack => { s.import_chosen = "" }
+        .AskAnswer(id) => { s.asking_id = ""; s.asking_options = [] }
+        .AskMore => { s.permission_compact = false }
+        .PermissionCompact => { s.permission_compact = true }
+        .QueueRemove(id) => { s.queue_rows.retain { x => x.id != id } }
+        .BackgroundOpen => { s.sheet = .Background }
+        .BackgroundStop(id) => { s.stop_confirm_id = move id; s.sheet = .StopConfirm }
+        .StopConfirm => { s.work_items.retain { x => x.id != s.stop_confirm_id }; s.stop_confirm_id = ""; s.sheet = .None }
+        .StopCancel => { s.stop_confirm_id = ""; s.sheet = .Background }
+        .WorkOpen(id) => { s.run_id = move id; s.screen = .Run; s.sheet = .None }
+        .RunOpen(id) => { s.run_id = move id; s.screen = .Run }
+        .RunFileToggle(p) => { if s.run_open_paths.contains(p) { s.run_open_paths.retain { x => x != p } } else { s.run_open_paths.push(move p) } }
+        .RunApplyAsk => { s.sheet = .RunApply }
+        .RunDiscardAsk => { s.sheet = .RunDiscard }
+        .RunApply => { s.sheet = .None; s.notice = "Applying needs a connected computer." }
+        .RunDiscard => { s.sheet = .None; s.notice = "Discarding needs a connected computer." }
+        .RunCancel => { s.sheet = .None }
+        .RunSwipes => { s.screen = .Tabs; s.tab = .Swipes }
+        .RunBack => { s.screen = .Tabs }
+        .PageClose => { s.screen = .Tabs }
+        .EditorTry => { s.editor_phase = .Opening; s.editor_progress = 0.2; s.editor_failure = "" }
+        .EditorLeave => { s.screen = .Tabs; s.tab = .Projects }
+        .EditorBackToProjects => { s.screen = .Tabs; s.tab = .Projects }
+        .EditorStopProject(p) => { s.editor_limit = false; s.editor_limit_running.retain { x => x != p } }
+        .PaywallOpen => { s.screen = .Paywall; s.bought = false }
+        .PaywallPick(id) => { s.chosen_package = move id }
+        .PaywallBuy => { m_buy(mut s) }
+        .PaywallRestore => { s.billing_note = if s.store == .Unlinked { "Purchases are unavailable in this build until the store SDK is linked." } else { "No purchase to restore on this account." } }
+        .PaywallRetry => { s.gave_up = false; s.billing_note = ""; s.plan_problem = .Ok }
+        .PaywallBack => { s.screen = .Tabs }
+        .PaywallSignIn => { s.screen = .Login }
+        .SettingsAgents => { s.sheet = .Agents }
+        .SettingsConnect => { s.screen = .Connect }
+        .SettingsPlan => { s.screen = .Paywall; s.bought = false }
+        .SettingsSignOut => { m_sign_out(mut s) }
+        .SettingsDelete => { s.screen = .DeleteAccount; s.delete_typed = ""; s.delete_note = "" }
+        .SettingsWithdraw(p) => { s.consent_granted.retain { x => x != p } }
+        .SettingsLink(url) => { s.settings_note = "External links are not connected in this build: ${url}" }
+        .DeleteTyped(t) => { s.delete_typed = move t; s.delete_note = "" }
+        .DeleteConfirm => { s.delete_busy = false; s.delete_note = "Deleting an account is not connected in this build." }
+        .DeleteKeep => { s.screen = .Settings }
+        .DeleteStoreManage => { s.notice = "Subscription management is not connected in this build." }
+        .SwipeYes => { m_swipe_decide(mut s, .Yes) }
+        .SwipeNo => { m_swipe_decide(mut s, .No) }
+        .SwipeChange => { m_swipe_decide(mut s, .Change) }
+        .SwipeLater => { m_swipe_decide(mut s, .Later) }
+        .SwipeUndo => { s.swipe_can_undo = false; s.swipe_done = if s.swipe_done > 0u64 { s.swipe_done - 1u64 } else { 0u64 } }
+        .SwipeConfirm => { s.swipe_confirming = false }
+        .SwipeCancel => { s.swipe_confirming = false }
+        .SwipeTroubleDismiss => { s.swipe_trouble = "" }
+        .SwipeTweakSend(t) => { s.sheet = .None; s.swipe_trouble = ""; let _ = t }
+        .SwipeTweakClose => { s.sheet = .None }
+        .AccountPlan => { s.sheet = .None; s.screen = .Paywall; s.bought = false }
+        .AccountSettings => { s.sheet = .None; s.screen = .Settings }
+        .AccountConnect => { s.sheet = .None; s.screen = .Connect }
+        .AccountHelp => { s.sheet = .None; s.notice = "Support opens in your browser." }
+        .AccountSignOut => { s.sheet = .None; m_sign_out(mut s) }
+        .AccountSignIn => { s.sheet = .None; s.screen = .Login }
+        .ViewerClose => { s.sheet = .None }
+        .ViewerPrev => { if s.viewer_at > 0u64 { s.viewer_at -= 1u64 } }
+        .ViewerNext => { if s.viewer_at + 1u64 < s.viewer_count { s.viewer_at += 1u64 } }
+        .CameraClose => { s.sheet = .None }
+        .CameraAllow => { s.camera_allowed = true; s.notice = "Camera capture is not connected in this build." }
+        .CameraShoot => { s.sheet = .None; s.notice = "Camera capture is not connected in this build." }
+        .ProjectSwitchOpen => { s.sheet = .ProjectSwitch }
+        .ProjectSwitchPick(p) => { s.project = move p; s.sheet = .None }
+        .CloseConnect => { s.screen = .Tabs; s.sheet = .None; s.own_role = .None }
+        .LinkDrop(id) => { s.linked.retain { x => x.id != id }; if s.linked.len() == 0u64 { s.connected = false } }
+        .QueueEditStart(id) => {
+            s.queue_editing = move id
+            s.queue_edit_text = ""
+            for i in 0..s.queue_rows.len() {
+                if s.queue_rows[i].id == s.queue_editing { s.queue_edit_text = s.queue_rows[i].text.clone() }
+            }
+        }
+        .QueueEditText(t) => { s.queue_edit_text = move t }
+        .QueueEditSave => {
+            let text = s.queue_edit_text.trim()
+            let kept: Vec<QueueRow> = []
+            for i in 0..s.queue_rows.len() {
+                if s.queue_rows[i].id == s.queue_editing { continue }
+                if s.queue_rows[i].id != s.queue_editing { kept.push(s.queue_rows[i].clone()) }
+            }
+            if text.len() > 0u64 { kept.push(QueueRow { id: "local-${kept.len()}", text: "${text} (needs a connected computer)", when: "Waiting", locked: false }) }
+            s.queue_rows = kept
+            s.queue_editing = ""
+            s.queue_edit_text = ""
+        }
+        .QueueEditCancel => { s.queue_editing = ""; s.queue_edit_text = "" }
+    }
+}
+
+fn m_tail(path: str) -> str {
+    let p = path.trim()
+    let i = p.len()
+    while i > 0u64 {
+        i -= 1u64
+        if p.byte(i) == '/' { return p[i + 1u64..p.len()].clone() }
+    }
+    p
+}
+
+fn m_toggle_id(mut xs: Vec<str>, id: str) {
+    if xs.contains(id) { xs.retain { x => x != id } } else { xs.push(id.clone()) }
+}
+
+fn m_thread_title(s: State, id: str) -> str {
+    for i in 0..s.threads.len() {
+        if s.threads[i].id == id { return s.threads[i].title.clone() }
+    }
+    ""
+}
+
+fn m_back(mut s: State) {
+    if s.sheet != .None {
+        if s.sheet == .Plus && s.plus_screen == .Import {
+            s.plus_screen = .Root
+            s.sheet = .Plus
+            return
+        }
+        if s.sheet == .Plus && s.plus_screen != .Root {
+            s.plus_screen = if s.plus_screen == .Board { .Boards } else { .Root }
+            return
+        }
+        if s.sheet == .OwnComputer && s.own_role is .Some(_) {
+            s.own_role = .None
+            s.own_scanning = false
+            s.own_note = ""
+            return
+        }
+        if s.sheet == .OwnComputer && s.own_scanning {
+            s.own_scanning = false
+            return
+        }
+        if s.sheet == .Policy && s.policy_asking is .Some(_) {
+            s.policy_asking = .None
+            return
+        }
+        if s.sheet == .SwitchAgent && s.switch_chosen.len() > 0u64 {
+            s.switch_chosen = ""
+            return
+        }
+        if s.sheet == .Import && s.import_chosen.len() > 0u64 {
+            s.import_chosen = ""
+            return
+        }
+        s.sheet = .None
+        return
+    }
+    match s.screen {
+        .Thread => { s.screen = if s.back_screen == .Tabs { .Tabs } else { .Tabs } }
+        .Run => { s.screen = .Tabs }
+        .Settings => { s.screen = .Tabs }
+        .DeleteAccount => { s.screen = .Settings }
+        .Page => { s.screen = .Tabs }
+        .Paywall => { s.screen = .Tabs }
+        .Email => { m_email_back(mut s) }
+        .NewPassword => { s.recovering = false; s.screen = .Login }
+        .Onboarding => {}
+        .Login => { s.screen = if s.linked.len() > 0u64 { .Connect } else { .Tabs } }
+        .Connect => { s.screen = .Tabs }
+        .Pair => { s.screen = .Tabs }
+        .Callback => { s.screen = .Login }
+        .Editor => { s.screen = .Tabs; s.tab = .Projects }
+        _ => {}
+    }
+}
+
+fn m_email_submit(mut s: State) {
+    if s.email_busy { return }
+    let email = s.email_address.trim()
+    let needs = s.email_mode == .SignIn || s.email_mode == .Create
+    if !email.contains("@") || (needs && s.email_password.len() == 0u64) { s.email_problem = "Enter a valid email${if needs { " and password" } else { "" }}."; return }
+    s.email_busy = true
+    s.email_problem = "Email sign-in is not connected in this build."
+    s.email_busy = false
+}
+
+fn m_email_back(mut s: State) {
+    if s.email_sent { s.email_mode = .SignIn; s.email_sent = false; return }
+    if s.email_mode == .SignIn { s.screen = .Login; return }
+    s.email_mode = .SignIn
+    s.email_problem = ""
+    s.email_sent = false
+}
+
+fn m_save_password(mut s: State) {
+    if s.new_password.len() == 0u64 || s.new_password_busy { return }
+    s.new_password_busy = true
+    s.new_password_problem = "Saving a password is not connected in this build."
+    s.new_password_busy = false
+}
+
+fn m_pair_back(mut s: State) {
+    if s.pair_mode == .Scanning || s.pair_mode == .Pasting { s.pair_mode = .Intro; return }
+    s.screen = .Tabs
+}
+
+fn m_open_thread(mut s: State, id: str) {
+    s.screen = .Thread
+    s.thread_id = id.clone()
+    s.thread_items = []
+    s.thread_loaded = false
+    s.thread_working = false
+    s.thread_status = .Idle
+    s.draft = ""
+    s.queue_rows = []
+    s.chips = []
+    s.thread = Thread {}
+    for i in 0..s.threads.len() {
+        if s.threads[i].id == s.thread_id {
+            s.thread = s.threads[i].clone()
+            s.thread_loaded = true
+            s.thread_working = s.threads[i].running
+            s.thread_status = if s.threads[i].waiting { .NeedsYou } else if s.threads[i].running { .Working } else { .Idle }
+            return
+        }
+    }
+}
+
+fn m_thread_send(mut s: State) {
+    let text = s.draft.trim()
+    if text.len() == 0u64 { return }
+    s.draft = ""
+    s.thread_items.push(ChatItem { kind: .User, text: text.clone() })
+    if s.thread_id.len() == 0u64 || s.thread_id == "new" {
+        s.thread_items.push(ChatItem { kind: .Error, text: "No agent is connected. Connect your computer or Feega Cloud first." })
+        return
+    }
+    if s.thread_working {
+        s.queue_rows.push(QueueRow { id: "local-${s.queue_rows.len()}", text, when: "Sending…", locked: true })
+        return
+    }
+    s.thread_items.push(ChatItem { kind: .Error, text: "No agent is connected. Connect your computer or Feega Cloud first." })
+}
+
+fn m_save_rename(mut s: State) {
+    let title = s.rename_text.trim()
+    if title.len() == 0u64 { s.rename_failure = "Type a chat name."; return }
+    for i in 0..s.threads.len() {
+        if s.threads[i].id == s.chat_menu_id { s.threads[i].title = title.clone() }
+    }
+    if s.thread.id == s.chat_menu_id { s.thread.title = title }
+    s.sheet = .None
+}
+
+fn m_confirm_delete(mut s: State) {
+    let id = s.chat_menu_id.clone()
+    let kept: Vec<Thread> = []
+    for i in 0..s.threads.len() {
+        if s.threads[i].id != id { kept.push(s.threads[i].clone()) }
+    }
+    s.threads = kept
+    s.sheet = .None
+}
+
+fn m_agent_index(s: State, slug: str) -> Option<u64> {
+    for i in 0..s.roster.len() {
+        if s.roster[i].slug == slug { return .Some(i) }
+    }
+    .None
+}
+
+fn m_set_agent(mut s: State, slug: str, state: AgentState) {
+    if m_agent_index(s, slug) is .Some(i) { s.roster[i].state = state }
+}
+
+fn m_toggle_agent(mut s: State, slug: str, power: bool) {
+    let .Some(i) = m_agent_index(s, slug) else { return }
+    let now = s.roster[i].state
+    if power {
+        if now == .Off { s.roster[i].state = .Active; return }
+        if s.threads.any({ t => t.slug == slug && (t.running || t.queued > 0u64 || t.waiting) }) {
+            s.agents_asking = slug.clone()
+            return
+        }
+        s.roster[i].state = .Off
+        return
+    }
+    if now == .Off { return }
+    s.roster[i].state = if now == .Active { .Hidden } else { .Active }
+}
+
+fn m_sign_out(mut s: State) {
+    s.signed_in = false
+    s.account = .SignedOut
+    s.account_name = ""
+    s.account_email = ""
+    s.account_org = ""
+    s.account_role = ""
+    s.linked = []
+    s.connected = false
+    s.project = ""
+    s.threads = []
+    s.proposals = []
+    s.runs = []
+    s.screen = .Login
+}
+
+fn m_buy(mut s: State) {
+    if s.billing_busy { return }
+    if s.store == .Unlinked || s.purchase_mode == .Unavailable {
+        s.billing_note = "Purchases are unavailable in this build until the store SDK is linked."
+        return
+    }
+    s.billing_busy = true
+    s.billing_note = "The store purchase is not connected in this build."
+    s.billing_busy = false
+}
+
+fn m_swipe_decide(mut s: State, decision: Reply) {
+    let .Some(top) = s.swipe_top else { return }
+    if decision == .Change { s.tweak_about = top.title.clone(); s.tweak_text = ""; s.sheet = .Tweak; return }
+    if decision == .Yes && s.swipe_confirming { s.swipe_confirming = false } else if decision == .Yes && top.kind_run { s.swipe_confirming = true; return }
+    s.swipe_top = .None
+    if s.swipe_behind.len() > 0u64 { s.swipe_top = .Some(s.swipe_behind[0].clone()); s.swipe_behind = s.swipe_behind.slice(1u64, s.swipe_behind.len()) }
+    if s.swipe_total > 0u64 && s.swipe_done + 1u64 < s.swipe_total { s.swipe_done += 1u64 }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let bg = v.style(ui.Style { bg: .Some(m_ink(BG)) })
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: bg }) { mut v =>
+        v.col("phonewrap", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
+            v.stack("phone", ui.Box { w: .Fill, h: .Fill, max_w: PHONE_MAX, style: v.style(ui.Style { bg: .Some(m_ink(BG)) }) }) { mut v =>
+                if !s.ready { return }
+                screen_draw(s, mut v)
+                if s.sheet != .None { sheet_draw(s, mut v) }
+            }
+        }
+    }
+}

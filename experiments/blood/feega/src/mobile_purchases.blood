@@ -1,0 +1,329 @@
+namespace app.mobile
+
+pub const CREDITS_ENTITLEMENT: str = "credits"
+pub const CREDITS_OFFERING: str = "credits"
+
+@derive(Copy, Eq, std.Json) pub enum PurchaseMode { Store, Preview, Unavailable }
+@derive(Copy, Eq, std.Json) pub enum StoreKind { Unlinked, RevenueCat }
+@derive(Copy, Eq, std.Json) pub enum PurchaseResult { Bought, Cancelled, Unavailable }
+@derive(Copy, Eq, std.Json) pub enum PaywallView { Loading, Sell, SignInToBuy, ManagedOnWeb, ManagedInStore, OwnerOnly, Hidden, NotOpen, Unreachable, Unavailable }
+@derive(Copy, Eq, std.Json) pub enum ManagedOn { None, Web, Store }
+@derive(Copy, Eq, std.Json) pub enum PlanFetch { Ok, Missing, Failed }
+@derive(Copy, Eq, std.Json) pub enum CloudStep { Checkout, Open }
+@derive(Copy, Eq, std.Json) pub enum StorefrontKind { Apple, Google }
+
+@derive(Eq, std.Json) pub struct PurchaseKeys {
+    pub ios: str = ""
+    pub android: str = ""
+    pub test_key: str = ""
+}
+
+@derive(Eq, std.Json) pub struct PurchaseSetup {
+    pub mode: PurchaseMode = .Unavailable
+    pub key: str = ""
+    pub kind: StoreKind = .Unlinked
+}
+
+@derive(Eq, std.Json) pub struct StoreProduct {
+    pub identifier: str = ""
+    pub title: str = ""
+    pub price_string: str = ""
+    pub subscription_period: str = ""
+    pub intro_price: f64 = -1.0
+    pub intro_cycles: u64 = 0
+    pub intro_period_unit: str = ""
+    pub intro_period_units: u64 = 0
+}
+
+@derive(Eq, std.Json) pub struct Offer {
+    pub trial: str = ""
+    pub price: str = ""
+    pub button: str = ""
+    pub terms: str = ""
+}
+
+@derive(Eq, std.Json) pub struct CreditCosts {
+    pub machine_hour_credits: u64 = 0
+    pub small_edit_credits: u64 = 0
+    pub trial_credits: u64 = 0
+}
+
+@derive(Eq, std.Json) pub struct CreditPlan {
+    pub org_id: str = ""
+    pub can_buy: bool = false
+    pub managed_on: ManagedOn = .None
+    pub costs: CreditCosts = CreditCosts {}
+}
+
+@derive(Eq, std.Json) pub struct CreditPlanOffer {
+    pub plan_credits: u64 = 0
+}
+
+@derive(Eq, std.Json) pub struct Storefront {
+    pub kind: StorefrontKind = .Apple
+    pub cancel_at: str = "your Apple subscriptions"
+    pub manage: str = "Manage in Apple subscriptions"
+    pub subscriptions: str = "https://apps.apple.com/account/subscriptions"
+    pub charge: str = "Charged to your Apple account"
+}
+
+pub const APPLE: Storefront = Storefront {
+    kind: .Apple,
+    cancel_at: "your Apple subscriptions",
+    manage: "Manage in Apple subscriptions",
+    subscriptions: "https://apps.apple.com/account/subscriptions",
+    charge: "Charged to your Apple account"
+}
+
+pub const GOOGLE: Storefront = Storefront {
+    kind: .Google,
+    cancel_at: "your Google Play subscriptions",
+    manage: "Manage in Google Play",
+    subscriptions: "https://play.google.com/store/account/subscriptions",
+    charge: "Charged to your Google Play account"
+}
+
+pub fn storefront_of(os: str) -> Storefront {
+    if os == "android" { GOOGLE } else { APPLE }
+}
+
+pub fn in_app_storefront(os: str) -> Option<Storefront> {
+    if os == "ios" { .Some(APPLE) } else if os == "android" { .Some(GOOGLE) } else { .None }
+}
+
+pub fn delete_warning_of(store: Storefront) -> str {
+    "If you bought a credit plan in the app, deleting your account does not cancel it. Only you can cancel it, in ${store.cancel_at}."
+}
+
+priv fn usable(key: str) -> str {
+    let t = key.trim()
+    t
+}
+
+pub fn purchase_mode_of(os: str, expo_go: bool, keys: PurchaseKeys) -> PurchaseSetup {
+    if expo_go {
+        let test_key = usable(keys.test_key)
+        if test_key.len() > 0 { return PurchaseSetup { mode: .Preview, key: test_key, kind: .Unlinked } }
+        return PurchaseSetup { mode: .Unavailable, key: "", kind: .Unlinked }
+    }
+    let key = if os == "ios" { usable(keys.ios) } else if os == "android" { usable(keys.android) } else { "" }
+    if key.len() > 0 { PurchaseSetup { mode: .Store, key, kind: .Unlinked } } else { PurchaseSetup { mode: .Unavailable, key: "", kind: .Unlinked } }
+}
+
+pub trait StorePort {
+    fn linked(p: Self) -> bool
+    fn setup(p: Self) -> PurchaseSetup
+    fn packages(p: Self) -> Vec<StoreProduct>
+    fn buy(p: Self, identifier: str) -> PurchaseResult
+    fn restore(p: Self) -> bool
+}
+
+@derive(Eq) pub struct UnlinkedStore {
+    pub os: str = "ios"
+    pub expo_go: bool = false
+    pub keys: PurchaseKeys = PurchaseKeys {}
+}
+
+impl StorePort for UnlinkedStore {
+    fn linked(p: UnlinkedStore) -> bool { false }
+    fn setup(p: UnlinkedStore) -> PurchaseSetup {
+        let found = purchase_mode_of(p.os, p.expo_go, p.keys)
+        PurchaseSetup { mode: .Unavailable, key: found.key, kind: .Unlinked }
+    }
+    fn packages(p: UnlinkedStore) -> Vec<StoreProduct> { let out: Vec<StoreProduct> = []; out }
+    fn buy(p: UnlinkedStore, identifier: str) -> PurchaseResult { .Unavailable }
+    fn restore(p: UnlinkedStore) -> bool { false }
+}
+
+pub fn guest_view_of(mode: PurchaseMode, offered: Option<u64>, gave_up: bool) -> PaywallView {
+    if mode == .Unavailable { return .Unavailable }
+    if offered is .None { return if gave_up { .Unavailable } else { .Loading } }
+    if offered is .Some(n) && n > 0u64 { return .SignInToBuy }
+    .Unavailable
+}
+
+pub fn paywall_view_of(plan: Option<CreditPlan>, mode: PurchaseMode, offered: Option<u64>, signed_in: bool, gave_up: bool, problem: PlanFetch) -> PaywallView {
+    if !signed_in { return guest_view_of(mode, offered, gave_up) }
+    if plan is .None {
+        if problem == .Missing { return .NotOpen }
+        if problem == .Failed { return .Unreachable }
+        return if gave_up { .Unavailable } else { .Loading }
+    }
+    let p = plan ?? CreditPlan {}
+    if p.managed_on == .Web { return .ManagedOnWeb }
+    if mode == .Unavailable { return .Unavailable }
+    if offered is .None { return if gave_up { .Unavailable } else { .Loading } }
+    if offered is .Some(n) && n == 0u64 { return .Unavailable }
+    if p.managed_on == .Store { return .ManagedInStore }
+    if p.can_buy { .Sell } else { .OwnerOnly }
+}
+
+pub fn shows_entry(view: PaywallView) -> bool {
+    view == .Sell || view == .SignInToBuy || view == .ManagedInStore
+}
+
+pub fn cloud_step_of(view: PaywallView) -> CloudStep {
+    if view == .ManagedOnWeb || view == .ManagedInStore { .Open } else { .Checkout }
+}
+
+pub fn paywall_note_of(view: PaywallView, problem: str, linked: bool) -> str {
+    if problem.len() > 0 { return problem.clone() }
+    if !linked { return "Purchases are unavailable in this build until the store SDK is linked." }
+    match view {
+        .ManagedOnWeb => "Your team's credit plan is managed on the web."
+        .ManagedInStore => "Your team has Feega Cloud."
+        .OwnerOnly => "Only the team owner can buy a credit plan. Ask them."
+        .Hidden => "Feega Cloud isn't available right now."
+        .NotOpen => "Feega Cloud isn't open yet."
+        .Unreachable => "Can't reach Feega."
+        .Unavailable => "Purchases are unavailable in this build until the store SDK is linked."
+        _ => ""
+    }
+}
+
+fn unit_of(letter: str) -> str {
+    if letter == "D" { "day" } else if letter == "W" { "week" } else if letter == "M" { "month" } else if letter == "Y" { "year" } else { "" }
+}
+
+fn counted(count: u64, unit: str) -> str {
+    if count == 1u64 { "1 ${unit}" } else { "${count} ${unit}s" }
+}
+
+pub fn billing_of(period: str) -> str {
+    if period.len() < 2u64 { return "" }
+    if period.byte(0u64) != 'P' { return "" }
+    let letter = period[period.len() - 1u64..period.len()]
+    let digits = period[1u64..period.len() - 1u64]
+    let count = kit.parse(digits)
+    if count.is_nan() || count <= 0.0 { return "" }
+    let unit = unit_of(letter)
+    if unit.len() == 0u64 { return "" }
+    let n = count.to_u64()
+    if n == 1u64 { " a ${unit}" } else { " every ${counted(n, unit)}" }
+}
+
+pub fn price_of(product: StoreProduct) -> str {
+    "${product.price_string}${billing_of(product.subscription_period)}"
+}
+
+fn trial_length(product: StoreProduct) -> Option<(u64, str)> {
+    if product.intro_price != 0.0 || product.intro_price < 0.0 { return .None }
+    let cycles = std.num.max(1u64, product.intro_cycles)
+    let count = product.intro_period_units * cycles
+    let unit = product.intro_period_unit.clone()
+    if unit == "week" { return .Some((count * 7u64, "day")) }
+    .Some((count, unit))
+}
+
+pub fn offer_of(product: StoreProduct, eligible: bool, cancel_at: str) -> Offer {
+    let price = price_of(product)
+    let cancel = "Cancel any time in ${cancel_at}."
+    if !eligible { return Offer { trial: "", price: price.clone(), button: "Subscribe", terms: "${price}. ${cancel}" } }
+    if trial_length(product) is .None { return Offer { trial: "", price: price.clone(), button: "Subscribe", terms: "${price}. ${cancel}" } }
+    let .Some(length) = trial_length(product) else { return Offer { trial: "", price: price.clone(), button: "Subscribe", terms: "${price}. ${cancel}" } }
+    let length_text = counted(length.0, length.1)
+    Offer {
+        trial: length_text.clone(),
+        price: price.clone(),
+        button: "Start ${length.0} ${length.1} free trial",
+        terms: "Free for ${length_text}, then ${price}. ${cancel}"
+    }
+}
+
+pub const PLAN_NAMES: [str; 3] = ["Small", "Medium", "Large"]
+
+pub fn known_credits(identifier: str) -> u64 {
+    if identifier == "app.feega.mobile.credits.s.monthly" { return 1300u64 }
+    if identifier == "app.feega.mobile.credits.m.monthly" { return 3250u64 }
+    if identifier == "app.feega.mobile.credits.l.monthly" { return 6500u64 }
+    0u64
+}
+
+pub fn multiple_of(credits: u64, base: u64) -> str {
+    if base == 0u64 { return "1x" }
+    let half = (credits.to_f64() / base.to_f64() * 2.0).round() / 2.0
+    "${kit.num(half)}x"
+}
+
+pub fn hours_of(credits: u64, costs: CreditCosts) -> u64 {
+    if costs.machine_hour_credits == 0u64 { return 0u64 }
+    credits / costs.machine_hour_credits
+}
+
+pub fn cost_line(costs: CreditCosts) -> str {
+    "A running machine uses ${costs.machine_hour_credits} credits an hour. A small edit uses about ${costs.small_edit_credits}."
+}
+
+pub fn billed_of(period: str) -> str {
+    if period == "P1M" { "monthly" } else if period == "P1Y" { "yearly" } else { "" }
+}
+
+pub fn ticks_of(index: u64, credits: Option<u64>, base_credits: Option<u64>, trial_hours: Option<u64>) -> Vec<str> {
+    let out: Vec<str> = []
+    if index > 0u64 && credits is .Some(c) && base_credits is .Some(b) && c > b {
+        out.push("${multiple_of(c, b)} the credits of Small")
+    }
+    out.push("Agents work with your computer off")
+    out.push("Follow and approve from your phone")
+    out.push(if index == 1u64 { "For daily work" } else if index == 2u64 { "One balance for the whole team" } else { "For one person" })
+    if trial_hours is .Some(h) && h > 0u64 {
+        out.push("Free trial: ${h} hours of machine, use your own Claude or Codex")
+    }
+    out
+}
+
+test "purchase mode follows the platform keys" {
+    let none = PurchaseKeys {}
+    assert purchase_mode_of("ios", false, none).mode == .Unavailable
+    let ios = PurchaseKeys { ios: " key " }
+    let setup = purchase_mode_of("ios", false, ios)
+    assert setup.mode == .Store
+    assert setup.key == "key"
+    assert purchase_mode_of("android", false, ios).mode == .Unavailable
+    let preview = PurchaseKeys { test_key: "t" }
+    assert purchase_mode_of("ios", true, preview).mode == .Preview
+    assert purchase_mode_of("ios", true, none).mode == .Unavailable
+}
+
+test "an unlinked store reports purchases unavailable" {
+    let store = UnlinkedStore { os: "ios", expo_go: false, keys: PurchaseKeys { ios: "k" } }
+    assert !store.linked()
+    assert store.setup().mode == .Unavailable
+    assert store.buy("x") == .Unavailable
+    assert store.packages().len() == 0u64
+}
+
+test "paywall views match the original rules" {
+    let plan = CreditPlan { org_id: "o", can_buy: true, managed_on: .None }
+    assert paywall_view_of(.None, .Store, .None, false, false, .Ok) == .Loading
+    assert paywall_view_of(.None, .Store, .Some(2u64), false, false, .Ok) == .SignInToBuy
+    assert paywall_view_of(.None, .Store, .Some(0u64), false, false, .Ok) == .Unavailable
+    assert paywall_view_of(.Some(plan.clone()), .Unavailable, .Some(3u64), true, false, .Ok) == .Unavailable
+    assert paywall_view_of(.Some(plan.clone()), .Store, .Some(3u64), true, false, .Ok) == .Sell
+    assert paywall_view_of(.Some(CreditPlan { managed_on: .Web, ..plan.clone() }), .Store, .Some(1u64), true, false, .Ok) == .ManagedOnWeb
+    assert paywall_view_of(.Some(CreditPlan { managed_on: .Store, ..plan.clone() }), .Store, .Some(1u64), true, false, .Ok) == .ManagedInStore
+    assert paywall_view_of(.Some(CreditPlan { can_buy: false, ..plan.clone() }), .Store, .Some(1u64), true, false, .Ok) == .OwnerOnly
+    assert paywall_view_of(.None, .Store, .Some(1u64), true, false, .Missing) == .NotOpen
+    assert paywall_view_of(.None, .Store, .Some(1u64), true, false, .Failed) == .Unreachable
+}
+
+test "the paywall says purchases are unavailable until the SDK is linked" {
+    let note = paywall_note_of(.Unavailable, "", false)
+    assert note.contains("unavailable")
+    assert note.contains("SDK")
+    let product = StoreProduct { identifier: "p", title: "Small", price_string: "$5", subscription_period: "P1M", intro_price: 0.0, intro_cycles: 1u64, intro_period_unit: "week", intro_period_units: 1u64 }
+    let offer = offer_of(product, true, "your Apple subscriptions")
+    assert offer.trial == "7 days"
+    assert offer.button == "Start 7 day free trial"
+    assert offer.terms.contains("then $5 a month")
+}
+
+test "credit copy lines are exact" {
+    assert multiple_of(2600u64, 1300u64) == "2x"
+    let ticks = ticks_of(1u64, .Some(2600u64), .Some(1300u64), .Some(12u64))
+    assert ticks.len() == 5u64
+    assert ticks[0] == "2x the credits of Small"
+    assert ticks[4].contains("12 hours")
+    assert billed_of("P1M") == "monthly"
+    assert billed_of("P1Y") == "yearly"
+}
