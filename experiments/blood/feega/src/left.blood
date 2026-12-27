@@ -58,7 +58,7 @@ priv fn left_face(mut v: ui.View<Msg>, key: str, size: f32) {
 /// Small white agent icon for the "not installed" list.
 priv fn agent_icon(mut v: ui.View<Msg>, key: str, idx: u64) {
     let ic: app.icons.Icon = if idx == 0 { .ClaudeCode } else if idx == 1 { .Codex } else if idx == 2 { .Gemini } else if idx == 3 { .Cursor } else { .Copilot }
-    left_icon(mut v, key, ic, 18.0, TEXT_1)
+    app.icons.draw_agent(mut v, key, ic, 18.0, left_ink(TEXT_1), left_ink(CARD))
 }
 
 /// Featured Feega card at the top of the agent picker.
@@ -80,7 +80,7 @@ priv fn feega_card(mut v: ui.View<Msg>) {
 
 /// One row in the "not installed" agent list.
 priv fn agent_card(mut v: ui.View<Msg>, idx: u64, name: str, cmd: str) {
-    kit.row(mut v, "a${idx}", kit.Style { w: .Fill, bg: CARD, radius: R_ROW_L, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
+    kit.row(mut v, "a${idx}", kit.Style { w: .Fill, h: .Px(61.0), bg: CARD, radius: R_ROW_L, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 10.0, align: .Center }) { mut v =>
         kit.col(mut v, "ic", kit.Style { w: .Px(22.0), h: .Px(22.0), align: .Center, justify: .Center }) { mut v =>
             agent_icon(mut v, "i", idx)
         }
@@ -101,12 +101,14 @@ priv fn left_thread(s: State, mut v: ui.View<Msg>) {
             kit.text(mut v, "hist", "hi from history", kit.Style { size: CHAT_TEXT, line: CHAT_LINE, fg: TEXT_1 })
             kit.text(mut v, "ask_who", "who should I think with?", kit.Style { size: 18.0, weight: .Semibold, fg: TEXT_1, mt: 2.0, mb: 2.0 })
             feega_card(mut v)
-            kit.text(mut v, "ni", "not installed", kit.Style { size: 12.0, fg: TEXT_3, mt: 4.0 })
-            agent_card(mut v, 0, "Claude Code", "npm i -g @anthropic-ai/claude…")
-            agent_card(mut v, 1, "Codex", "npm i -g @openai/codex")
-            agent_card(mut v, 2, "Gemini CLI", "npm i -g @google/gemini-cli")
-            agent_card(mut v, 3, "Cursor Agent", "curl https://cursor.com/install…")
-            agent_card(mut v, 4, "GitHub Copilot", "npm i -g @github/copilot")
+            kit.text(mut v, "ni", "not installed", kit.Style { size: 12.0, fg: TEXT_3, mt: 11.5 })
+            kit.col(mut v, "agents", kit.Style { w: .Fill, gap: 7.0 }) { mut v =>
+                agent_card(mut v, 0, "Claude Code", "npm i -g @anthropic-ai/claude…")
+                agent_card(mut v, 1, "Codex", "npm i -g @openai/codex")
+                agent_card(mut v, 2, "Gemini CLI", "npm i -g @google/gemini-cli")
+                agent_card(mut v, 3, "Cursor Agent", "curl https://cursor.com/install…")
+                agent_card(mut v, 4, "GitHub Copilot", "npm i -g @github/copilot")
+            }
             kit.row(mut v, "more_row", kit.Style { w: .Fill, gap: 8.0, mt: 4.0 }) { mut v =>
                 kit.button(mut v, "more", "more (14)", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, .Nothing)
                 kit.button(mut v, "check", "check again", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 12.0, pr: 12.0, size: 12.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, .Nothing)

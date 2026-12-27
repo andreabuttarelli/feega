@@ -2,8 +2,8 @@ import fs from 'node:fs'
 const D = process.argv[2]
 const edit = (f, fn) => { const p = D + '/' + f; fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8'))) }
 edit('window.js', s => s.replace("  if (!handle) throw Error('Failed to open window')", m => m + "\n  globalThis.blood = { e, handle, wake: () => globalThis.bloodWake?.() }"))
-edit('host.js', s => s.replace(/^      paint\(frame\)$/m, '      paint(frame); globalThis.bloodWake = () => send(); globalThis.lastF = frame'))
+edit('host.js', s => s.replace(/^      paint\(frame\)$/m, '      paint(frame); globalThis.placeSurfaces?.(frame.surfaces); globalThis.bloodWake = () => send(); globalThis.lastF = frame'))
 edit('render.js', s => s.replaceAll('system-ui,sans-serif', '"Feega Layout",system-ui,sans-serif'))
 edit('index.html', s => s.replace('<title>App</title>', '<title>Feega in Blood</title>')
-  .replace('</style>', () => "  @font-face { font-family:'Feega Layout'; src:url(font.woff2); font-weight:300 900 }\n  body { background:#080808 } input { color:#f2f2f2 !important; font-family:'Feega Layout',system-ui !important }\n</style>")
-  .replace('<script type="module" src="host.js"></script>', () => `<script type="module">await document.fonts.load('14px "Feega Layout"'); await import('./host.js')</script>`))
+  .replace('</style>', () => "  @font-face { font-family:'Feega Layout'; src:url(font.woff2); font-weight:300 900 }\n  body { background:#080808 } input { color:#f2f2f2 !important; font-family:'Feega Layout',system-ui !important }\n  .page { position:absolute; left:0; top:0; overflow:hidden }\n  .page iframe { display:block; border:0; transform-origin:0 0 }\n  #access input, #access-overlay input, #access input:focus-visible, #access-overlay input:focus-visible { outline:none !important }\n</style>")
+  .replace('<script type="module" src="host.js"></script>', () => `<script type="module">await document.fonts.load('14px "Feega Layout"'); await import('./embeds.js'); await import('./host.js')</script>`))

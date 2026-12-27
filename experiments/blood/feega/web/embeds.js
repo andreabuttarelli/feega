@@ -5,6 +5,7 @@ box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
 const dots = document.createElement('div'); box.append(dots)
 const all = new Map(); let route = '/', live = false, last = '', ids = 0, pending = false
+const url = r => r === '/' ? 'page.html' : 'site' + r
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s).replace(/[\t\n]+/g, ' ').trim()
 const B = () => globalThis.blood
 function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) } }
@@ -31,7 +32,7 @@ function layers() {
 function twins(id) { const [slot, el] = find(id); if (!el) return []; const path = []; for (let p = el; p.parentElement; p = p.parentElement) path.unshift([...p.parentElement.children].indexOf(p)); return [...all.keys()].map(s => path.reduce((n, i) => n?.children[i], doc(s)?.documentElement)).filter(Boolean) }
 function handle(what) {
   const [verb, a, b, c] = what.split('\t')
-  if (verb === 'page') { route = a; for (const [, e] of all) e.f.src = 'site' + (a === '/' ? '/' : a); return }
+  if (verb === 'page') { route = a; for (const [, e] of all) e.f.src = url(a); return }
   if (verb === 'at') { const el = doc(+a)?.elementFromPoint(+b, +c); if (el) pick(+a, el); return }
   if (verb === 'select') { const [s, el] = find(a); if (el) pick(s, el); return }
   const els = twins(a), [slot, me] = find(a); if (!me) return
@@ -50,7 +51,7 @@ globalThis.placeSurfaces = list => {
     if (s.slotId === 100) { const [x, y, z] = s.rect, [l, t, w, h] = s.clip; dots.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;background:radial-gradient(circle,#3a3a3a 1px,transparent 1.2px) ${x - l - z / 2}px ${y - t - z / 2}px/${z}px ${z}px;border-radius:24px`; continue }
     seen.add(s.slotId); let e = all.get(s.slotId)
     if (!e) {
-      const w = document.createElement('div'), f = document.createElement('iframe'); w.className = 'page'; f.title = 'Live page'; f.src = 'site' + (route === '/' ? '/' : route); f.tabIndex = -1
+      const w = document.createElement('div'), f = document.createElement('iframe'); w.className = 'page'; f.title = 'Live page'; f.src = url(route); f.tabIndex = -1
       f.onload = () => { if (s.slotId === 0) setTimeout(layers, 150) }
       w.append(f); box.append(w); all.set(s.slotId, e = { w, f })
     }

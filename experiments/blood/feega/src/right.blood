@@ -58,21 +58,8 @@ priv fn right_canvas(s: State, mut v: ui.View<Msg>) {
         let step = 24.0f32
         let ox = s.pan_x - (s.pan_x / step).floor() * step
         let oy = s.pan_y - (s.pan_y / step).floor() * step
-        let dot_ink = right_ink(kit.rgb(0x2E2E2E))
-        right_place(mut v, "dots", ox - step, oy - step, 1200.0, 1000.0) { mut v =>
-            v.stack("dg", ui.Box { w: ui.Sizing.Fixed { pt: 1200.0 }, h: ui.Sizing.Fixed { pt: 1000.0 } }) { mut v =>
-                for band in 0..4u64 {
-                    v.canvas_static("b${band}", ui.Size { w: 1200.0, h: 1000.0 }) { mut c =>
-                        for r in band * 11..(band + 1) * 11 {
-                            let y = r.to_f32() * step
-                            for col in 0..50u64 {
-                                let x = col.to_f32() * step
-                                c.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + 1.5, y }, ui.canvas.StrokeStyle { width: 1.5, ink: dot_ink })
-                            }
-                        }
-                    }
-                }
-            }
+        right_place(mut v, "dots", ox, oy, step, step) { mut v =>
+            v.surface("tile", 100, ui.Sizing.Fixed { pt: step }, ui.Sizing.Fixed { pt: step })
         }
         let x = s.pan_x
         for d in s.devices {
