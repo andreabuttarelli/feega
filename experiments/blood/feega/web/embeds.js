@@ -421,11 +421,10 @@ const FREEZE_AFTER_MS = 1500
 const tellPage = (f, message) => f.contentWindow?.postMessage(message, '*')
 function hold(f) {
   if (!held.has(f)) {
-    f.style.willChange = 'transform'
     tellPage(f, { type: 'feega:rest', on: true })
   }
   clearTimeout(held.get(f))
-  held.set(f, setTimeout(() => { f.style.willChange = ''; tellPage(f, { type: 'feega:rest', on: false }); held.delete(f) }, SHARPEN_AFTER_MS))
+  held.set(f, setTimeout(() => { tellPage(f, { type: 'feega:rest', on: false }); held.delete(f) }, SHARPEN_AFTER_MS))
 }
 function overDock(x, y) {
   const cs = globalThis.lastF?.controls || []
