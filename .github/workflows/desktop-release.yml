@@ -41,14 +41,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/mac-runner.sh mac-probe
 
-  build:
+  mac:
     needs: mac-pick
-    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.mac-pick.result) }}
+    uses: ./.github/workflows/tauri-build.yml
+    with:
+      version: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+      runner: ${{ needs.mac-pick.outputs.runner }}
+      release: true
+    secrets: inherit
+
+  build:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]' || '[{"os":"macos-latest","name":"mac-arm64","targets":"--mac zip dmg --arm64"},{"os":"macos-latest","name":"mac-x64","targets":"--mac zip dmg --x64"},{"os":"windows-latest","name":"win-x64","targets":"--win nsis --x64"},{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]') }}
-    runs-on: ${{ startsWith(matrix.name, 'mac-') && needs.mac-pick.outputs.runner || matrix.os }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]' || '[{"os":"windows-latest","name":"win-x64","targets":"--win nsis --x64"},{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]') }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -80,65 +87,25 @@ jobs:
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
       - run: npx vitest run --root . --dir desktop desktop/src
       - run: npx vitest run scripts/p2p-addon.test.ts scripts/build-dictate.test.ts scripts/dictate-helper.test.ts
-      - name: Universal Apple speech helper
-        if: startsWith(matrix.name, 'mac-')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          status=0
-          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
-          mkdir -p native/dictation
-          case "$status" in
-            0) tar -C native/dictation -xf dictation.tar ;;
-            1) node scripts/build-dictate.mjs ;;
-            *) exit "$status" ;;
-          esac
       - run: npm run build
         working-directory: desktop
-      - name: Import the Developer ID certificate
-        if: startsWith(matrix.name, 'mac-')
-        env:
-          CERT: ${{ secrets.MAC_CSC_LINK }}
-          CERT_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-        run: |
-          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
-          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          rm "$RUNNER_TEMP/cert.p12"
-          security find-identity -v -p codesigning "$KEYCHAIN"
       - run: npx electron-builder --config electron-builder.config.cjs ${{ matrix.targets }} --publish never
         working-directory: desktop
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ startsWith(matrix.name, 'mac-') }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - name: Update manifests for the macOS self-updater
-        if: startsWith(matrix.name, 'mac-')
-        run: node scripts/mac-manifest.cjs fragments release
-        working-directory: desktop
+          CSC_IDENTITY_AUTO_DISCOVERY: false
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.name }}
           path: |
-            desktop/release/Feega-*.zip
-            desktop/release/Feega-*.dmg
             desktop/release/Feega-*.exe
             desktop/release/Feega-*.AppImage
             desktop/release/Feega-*.deb
             desktop/release/latest.yml
             desktop/release/latest-linux.yml
-            desktop/release/latest-mac-*.json
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [mac, build]
     if: github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
     env:
@@ -147,15 +114,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
+            desktop/package.json
             desktop/scripts
+            experiments/tauri/tauri.release.conf.json
+            scripts/tauri-manifest.mjs
             scripts/verify-release.sh
       - uses: actions/download-artifact@v4
         with:
           path: assets
           pattern: desktop-*
           merge-multiple: true
-      - name: Merge the macOS manifest
-        run: node desktop/scripts/mac-manifest.cjs merge assets
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: tauri-mac-*
+          merge-multiple: true
+      - name: Feeds for installed Electron and Tauri apps
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/$LATEST_TAG/latest-mac.json"
+          node desktop/scripts/mac-manifest.cjs bridge assets "$RUNNER_TEMP/current-mac.json"
+          node scripts/tauri-manifest.mjs assets "$(node -p "require('./assets/latest-mac.json').next.version")"
       - run: ls -la assets
       - name: Draft named by the tag
         if: startsWith(github.ref, 'refs/tags/')
