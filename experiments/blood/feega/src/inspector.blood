@@ -1,17 +1,1203 @@
 namespace app
 
-@derive(Eq) pub enum InspectorMsg { Idle }
+@derive(Eq, std.Json) pub struct KV { key: str, val: str }
+@derive(Eq, std.Json) pub struct ClassRow { name: str, home: str, elements: str, files: str }
+
+@derive(Eq) pub enum InspectorMsg {
+    Idle, Fold(str), Menu(str), Scope, ElemScope, PickClass { name: str, home: str },
+    Type { name: str, value: str },
+    Commit(str),
+    Apply { name: str, value: str },
+    Reset(str),
+    Retag(str),
+    Attr { name: str, value: str },
+    Motion { field: str, value: str }
+}
 
 @derive(Eq, std.Json) pub struct Inspector {
     loaded: bool = false
+    tag: str = ""
+    name: str = ""
+    source: str = ""
+    file: str = ""
+    line: str = ""
+    col: str = ""
+    classes: str = ""
+    crumbs: str = ""
+    text: str = ""
+    own_text: bool = false
+    rem: f32 = 16.0
+    viewport: f32 = 0.0
+    parent_w: f32 = 0.0
+    instance: u64 = 0
+    states: Vec<str> = []
+    styles: Vec<KV> = []
+    attrs: Vec<KV> = []
+    palette: Vec<str> = []
+    tokens: Vec<KV> = []
+    fonts: Vec<str> = []
+    own_classes: Vec<ClassRow> = []
+    class_more: u64 = 0
+    motion_kind: u64 = 0
+    motion_trigger: str = ""
+    motion_duration: str = ""
+    motion_delay: str = ""
+    motion_easing: str = ""
+    lock_trigger: str = ""
+    lock_duration: str = ""
+    lock_delay: str = ""
+    lock_easing: str = ""
+    motion_use: str = ""
+    scope: str = "element"
+    class_name: str = ""
+    class_home: str = ""
+    closed: Vec<str> = ["Auto layout", "Position", "Display", "Constraints", "Grid", "Flex child", "Stroke", "Filters", "Transform", "Transition", "Cursor", "Text options", "List"]
+    menu: str = ""
+    typing: str = ""
+    typed: str = ""
+    notice: str = ""
+    styling: str = "css"
+}
+
+priv const I_BG: kit.Color = kit.rgb(0x1C1C1C)
+priv const I_LINE: kit.Color = kit.rgb(0x2E2E2E)
+priv const I_LABEL: kit.Color = kit.rgb(0x8E8A82)
+priv const I_FAINT: kit.Color = kit.rgb(0x6F6C66)
+priv const I_INK: kit.Color = kit.rgb(0xF2F2F2)
+priv const I_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+priv const I_ORANGE: kit.Color = kit.rgb(0xFF5100)
+priv const I_DEFAULT_COLOUR: str = "#d9d9d9"
+priv const I_DEFAULT_SHADOW: str = "0px 4px 12px 0px rgba(0, 0, 0, 0.15)"
+priv const I_FRAME_MS: f64 = 1000.0
+priv const I_ACTIVE: kit.Color = kit.rgb(0x1B3575)
+
+priv fn un(t: str) -> str { if t == "~" { "" } else { t.clone() } }
+
+priv fn put_kv(mut xs: Vec<KV>, key: str, val: str) {
+    for i in 0..xs.len() {
+        if xs[i].key == key {
+            xs[i].val = val.clone()
+            return
+        }
+    }
+    xs.push(KV { key: key.clone(), val: val.clone() })
+}
+
+priv fn Inspector.pick(mut a: Inspector, f: Vec<str>) {
+    a.loaded = true
+    a.tag = un(f[1])
+    a.name = un(f[2])
+    a.source = un(f[3])
+    a.file = un(f[4])
+    a.line = un(f[5])
+    a.col = un(f[6])
+    a.classes = un(f[7])
+    a.crumbs = un(f[8])
+    a.text = un(f[9])
+    a.own_text = un(f[10]) == "1"
+    a.rem = ins_num(un(f[11]))
+    a.viewport = ins_num(un(f[12]))
+    a.parent_w = ins_num(un(f[13]))
+    a.instance = ins_num(un(f[14])).to_u64()
+    a.states = []
+    let states = un(f[15])
+    if states.len() > 0 {
+        for part in std.text.split(states, ",") {
+            if part.len() > 0 { a.states.push(part.clone()) }
+        }
+    }
+    a.styles = []
+    a.attrs = []
+    a.own_classes = []
+    a.class_more = 0
+    a.motion_kind = 0
+    a.motion_trigger = ""
+    a.motion_duration = ""
+    a.motion_delay = ""
+    a.motion_easing = ""
+    a.lock_trigger = ""
+    a.lock_duration = ""
+    a.lock_delay = ""
+    a.lock_easing = ""
+    a.motion_use = ""
+    a.scope = "element"
+    a.class_name = ""
+    a.class_home = ""
+    a.menu = ""
+    a.typing = ""
+    a.typed = ""
+    a.notice = ""
 }
 
 fn Inspector.hear(mut a: Inspector, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        if f[0] == "sel" && f.len() >= 16 {
+            a.pick(f)
+        } else if f[0] == "style" && f.len() >= 3 {
+            put_kv(mut a.styles, un(f[1]), un(f[2]))
+        } else if f[0] == "attr" && f.len() >= 3 {
+            a.attrs.push(KV { key: un(f[1]), val: un(f[2]) })
+        } else if f[0] == "palclear" {
+            a.palette = []
+            a.tokens = []
+            a.fonts = []
+        } else if f[0] == "pal" && f.len() >= 2 {
+            let v = un(f[1])
+            if v.len() > 0 { a.palette.push(v) }
+        } else if f[0] == "tok" && f.len() >= 3 {
+            a.tokens.push(KV { key: un(f[1]), val: un(f[2]) })
+        } else if f[0] == "font" && f.len() >= 2 {
+            let v = un(f[1])
+            if v.len() > 0 { a.fonts.push(v) }
+        } else if f[0] == "cls" && f.len() >= 5 {
+            a.own_classes.push(ClassRow { name: un(f[1]), home: un(f[2]), elements: un(f[3]), files: un(f[4]) })
+        } else if f[0] == "clsmore" && f.len() >= 2 {
+            a.class_more = ins_num(un(f[1])).to_u64()
+        } else if f[0] == "motion" && f.len() >= 2 {
+            a.motion_kind = 0
+            if f[1] == "framer" && f.len() >= 11 {
+                a.motion_kind = 1
+                a.motion_trigger = un(f[2])
+                a.motion_duration = un(f[3])
+                a.motion_delay = un(f[4])
+                a.motion_easing = un(f[5])
+                a.lock_trigger = un(f[6])
+                a.lock_duration = un(f[7])
+                a.lock_delay = un(f[8])
+                a.lock_easing = un(f[9])
+            } else if f[1] == "css" && f.len() >= 6 {
+                a.motion_kind = 2
+                a.motion_duration = un(f[2])
+                a.motion_delay = un(f[3])
+                a.motion_easing = un(f[4])
+                a.motion_use = un(f[5])
+            }
+        } else if f[0] == "notice" && f.len() >= 2 {
+            a.notice = un(f[1])
+        } else if f[0] == "styling" && f.len() >= 2 {
+            a.styling = un(f[1])
+        }
+    }
 }
 
-fn Inspector.update(mut a: Inspector, move m: InspectorMsg) -> str {
+priv fn jesc(s: str) -> str {
+    s.replace("\t", " ").replace("\n", " ").replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
+priv fn q(s: str) -> str { "\"${jesc(s)}\"" }
+
+priv fn style_of(a: Inspector, name: str) -> str {
+    for i in 0..a.styles.len() {
+        if a.styles[i].key == name { return a.styles[i].val.clone() }
+    }
     ""
 }
 
+priv fn has_style(a: Inspector, name: str) -> bool {
+    for i in 0..a.styles.len() {
+        if a.styles[i].key == name { return true }
+    }
+    false
+}
+
+priv fn css_name_of(name: str) -> str {
+    if name == "fill" { "background-color"
+    } else if name == "border-width" { "border-width"
+    } else if name == "font-family" { "font-family"
+    } else { name.clone() }
+}
+
+priv fn pair_value(a: Inspector, first: str, second: str) -> str {
+    let x = display_of(a, first)
+    let y = display_of(a, second)
+    if x == y { x } else if x.len() == 0 { y } else if y.len() == 0 { x } else { "mixed" }
+}
+
+priv fn is_length(name: str) -> bool {
+    if name == "width" || name == "height" || name == "min-width" || name == "max-width" || name == "min-height" || name == "max-height" { return true }
+    if name == "padding-top" || name == "padding-right" || name == "padding-bottom" || name == "padding-left" { return true }
+    if name == "margin-top" || name == "margin-right" || name == "margin-bottom" || name == "margin-left" { return true }
+    if name == "gap" || name == "row-gap" || name == "column-gap" || name == "font-size" || name == "letter-spacing" || name == "line-height" { return true }
+    if name == "border-radius" || name == "border-width" || name == "border-top-width" || name == "border-right-width" || name == "border-bottom-width" || name == "border-left-width" { return true }
+    if name == "outline-width" || name == "outline-offset" || name == "top" || name == "right" || name == "bottom" || name == "left" || name == "flex-basis" { return true }
+    false
+}
+
+priv fn ins_num(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn css_value(name: str, raw: str) -> str {
+    let t = raw.trim()
+    if t.len() == 0 { return "" }
+    if name == "opacity" {
+        let x = kit.parse(t)
+        if x.is_nan() { return "" }
+        return kit.num(x / 100.0)
+    }
+    if name == "line-height" { return t.clone() }
+    if name == "rotate" {
+        let x = kit.parse(t)
+        if x.is_nan() { return t.clone() }
+        return "${t.clone()}deg"
+    }
+    if name == "transition-duration" || name == "transition-delay" {
+        let x = kit.parse(t)
+        if x.is_nan() { return t.clone() }
+        return "${t.clone()}ms"
+    }
+    if name == "opacity" { return t.clone() }
+    if is_length(name) {
+        let x = kit.parse(t)
+        if x.is_nan() { return t.clone() }
+        return "${t.clone()}px"
+    }
+    t.clone()
+}
+
+priv fn ask_json(a: Inspector, prop: str, side: str, family: str, value: str, css_map: str) -> str {
+    let s = "{\"kind\":\"edit\",\"ask\":{\"at\":${q(a.source)},\"prop\":${q(prop)}"
+    if side.len() > 0 { s.push(",\"side\":${q(side)}") }
+    if family.len() > 0 { s.push(",\"family\":${q(family)}") }
+    s.push(",\"value\":${q(value)},\"css\":{${css_map}},\"scope\":${q(a.scope)},\"rem\":${kit.num(a.rem.to_f64())},\"viewport\":${kit.num(a.viewport.to_f64())},\"instance\":${a.instance}")
+    if a.scope == "class" && a.class_home.len() > 0 {
+        s.push(",\"cls\":{\"name\":${q(a.class_name)},\"file\":${q(a.class_home)}}")
+    }
+    s.push("}}")
+    s
+}
+
+priv fn edit_css(a: Inspector, name: str, value: str) -> str {
+    let css = css_name_of(name)
+    let v = css_value(css, value)
+    let css_map = if css == "border-width" && v.len() > 0 { "\"border-width\":${q(v)},\"border-style\":\"solid\"" } else { "${q(css)}:${q(v)}" }
+    if css == "color" {
+        return ask_json(a, "color", "", "", v, css_map)
+    }
+    if css == "background-color" {
+        return ask_json(a, "fill", "", "", v, css_map)
+    }
+    if name == "fill-image" {
+        let t = value.trim()
+        let out = t.clone()
+        if t.len() > 0 && t != "none" && !t.starts_with("url(") && !t.starts_with("var(") && !t.contains("gradient(") {
+            out = "url(\"${t}\")"
+        }
+        let cmap = "\"background-image\":${q(out)}"
+        return ask_json(a, "class", "", "arbitrary:background-image", "[background-image:${out}]", cmap)
+    }
+    if css == "padding-x" || css == "padding-y" || css == "margin-x" || css == "margin-y" {
+        let box = if css.starts_with("padding") { "padding" } else { "margin" }
+        let axis = if css.ends_with("-x") { "x" } else { "y" }
+        let a1 = if axis == "x" { "${box}-left" } else { "${box}-top" }
+        let a2 = if axis == "x" { "${box}-right" } else { "${box}-bottom" }
+        let raw = value.trim()
+        let val = css_value(a1, raw)
+        let cmap = "${q(a1)}:${q(val)},${q(a2)}:${q(val)}"
+        return ask_json(a, box, axis, "", val, cmap)
+    }
+    if css == "padding-top" || css == "padding-right" || css == "padding-bottom" || css == "padding-left" {
+        let side = if css.ends_with("-top") { "t" } else if css.ends_with("-right") { "r" } else if css.ends_with("-bottom") { "b" } else { "l" }
+        return ask_json(a, "padding", side, "", v, css_map)
+    }
+    if css == "margin-top" || css == "margin-right" || css == "margin-bottom" || css == "margin-left" {
+        let side = if css.ends_with("-top") { "t" } else if css.ends_with("-right") { "r" } else if css.ends_with("-bottom") { "b" } else { "l" }
+        return ask_json(a, "margin", side, "", v, css_map)
+    }
+    if css == "gap" { return ask_json(a, "gap", "", "", v, css_map) }
+    if css == "border-radius" { return ask_json(a, "radius", "", "", v, css_map) }
+    if css == "font-size" { return ask_json(a, "fontSize", "", "", v, css_map) }
+    if css == "font-weight" { return ask_json(a, "fontWeight", "", "", v, css_map) }
+    if css == "opacity" {
+        return ask_json(a, "class", "", "opacity", "opacity-${value.trim()}", css_map)
+    }
+    let fam = "arbitrary:${css}"
+    ask_json(a, "class", "", fam, "[${css}:${v}]", css_map)
+}
+
+priv fn easing_css(id: str) -> str {
+    if id == "linear" { "linear"
+    } else if id == "ease-in" { "ease-in"
+    } else if id == "ease-out" { "ease-out"
+    } else if id == "ease-in-out" { "ease-in-out"
+    } else if id == "standard" { "cubic-bezier(0.4, 0, 0.2, 1)"
+    } else if id == "expo-out" { "cubic-bezier(0.16, 1, 0.3, 1)"
+    } else if id == "expo-in-out" { "cubic-bezier(0.87, 0, 0.13, 1)"
+    } else { "ease" }
+}
+
+priv fn motion_json(a: Inspector, field: str, raw: str) -> str {
+    let v = raw.trim()
+    if a.motion_kind == 1 {
+        let f = if field == "motion-trigger" { "trigger" } else if field == "motion-duration" { "duration" } else if field == "motion-delay" { "delay" } else { "easing" }
+        let out = if f == "duration" || f == "delay" {
+            let x = kit.parse(v)
+            if x.is_nan() { v.clone() } else { kit.num(x / I_FRAME_MS) }
+        } else { easing_css(v) }
+        let outv = if f == "easing" { v.clone() } else { out }
+        return "{\"kind\":\"set-motion\",\"at\":${q(a.source)},\"field\":${q(f)},\"value\":${q(outv)}}"
+    }
+    if a.motion_kind == 2 {
+        let f = if field == "motion-duration" { "duration" } else if field == "motion-delay" { "delay" } else { "easing" }
+        let out = if f == "duration" || f == "delay" {
+            let x = kit.parse(v)
+            if x.is_nan() { v.clone() } else { "${kit.num(x)}ms" }
+        } else { easing_css(v) }
+        return "{\"kind\":\"motion-edit\",\"edit\":{\"op\":\"timing\",\"use\":${a.motion_use},\"field\":${q(f)},\"value\":${q(out)},\"target\":\"transition\"}}"
+    }
+    ""
+}
+
+priv fn Inspector.apply(mut a: Inspector, name: str, raw: str) -> str {
+    if name == "tag" {
+        return "{\"kind\":\"retag\",\"at\":${q(a.source)},\"to\":${q(raw.trim())}}"
+    }
+    if name == "content" {
+        return "{\"kind\":\"edit\",\"ask\":{\"at\":${q(a.source)},\"prop\":\"text\",\"value\":${q(raw)},\"was\":${q(a.text)},\"instance\":${a.instance},\"rem\":${kit.num(a.rem.to_f64())},\"viewport\":${kit.num(a.viewport.to_f64())}}}"
+    }
+    if name == "motion-trigger" || name == "motion-duration" || name == "motion-delay" || name == "motion-easing" {
+        return motion_json(a, name, raw)
+    }
+    if name == "fill-add" {
+        return edit_css(a, "fill", I_DEFAULT_COLOUR)
+    }
+    if name == "shadow-add" {
+        return edit_css(a, "box-shadow", I_DEFAULT_SHADOW)
+    }
+    edit_css(a, name, raw)
+}
+
+priv fn set_style(mut a: Inspector, key: str, val: str) {
+    put_kv(mut a.styles, key, val)
+}
+
+priv fn drop_style(mut a: Inspector, key: str) {
+    a.styles.retain { x => x.key != key }
+}
+
+priv fn Inspector.shown(mut a: Inspector, name: str, raw: str) {
+    if name == "content" { a.text = raw.clone(); return }
+    if name == "tag" { a.tag = raw.trim().clone(); return }
+    if name == "fill-add" { set_style(mut a, "background-color", I_DEFAULT_COLOUR.clone()); return }
+    if name == "shadow-add" { set_style(mut a, "box-shadow", I_DEFAULT_SHADOW.clone()); return }
+    if name == "padding-x" || name == "padding-y" || name == "margin-x" || name == "margin-y" {
+        let box = if name.starts_with("padding") { "padding" } else { "margin" }
+        let a1 = if name.ends_with("-x") { "${box}-left" } else { "${box}-top" }
+        let a2 = if name.ends_with("-x") { "${box}-right" } else { "${box}-bottom" }
+        let v = css_value(a1, raw)
+        set_style(mut a, a1, v.clone())
+        set_style(mut a, a2, v)
+        return
+    }
+    if name == "width" || name == "height" {
+        if raw.trim().len() == 0 {
+            set_style(mut a, "${name}-mode", "auto".clone())
+            return
+        }
+        drop_style(mut a, "${name}-mode")
+        let v = css_value(name, raw)
+        set_style(mut a, name, v)
+        return
+    }
+    if name == "fill-image" {
+        let t = raw.trim()
+        let out = t.clone()
+        if t.len() > 0 && t != "none" && !t.starts_with("url(") && !t.starts_with("var(") && !t.contains("gradient(") {
+            out = "url(\"${t}\")"
+        }
+        set_style(mut a, "background-image", out)
+        return
+    }
+    if name == "fill" { set_style(mut a, "background-color", raw); return }
+    if name == "border-color" { set_style(mut a, "border-top-color", raw); return }
+    if name == "border-width" { set_style(mut a, "border-top-width", css_value("border-width", raw)); return }
+    if name == "text-shadow" || name == "box-shadow" { set_style(mut a, name, raw); return }
+    if name == "motion-trigger" || name == "motion-duration" || name == "motion-delay" || name == "motion-easing" { return }
+    let v = css_value(name, raw)
+    set_style(mut a, name, v)
+}
+
+fn Inspector.update(mut a: Inspector, move m: InspectorMsg) -> str {
+    match move m {
+        .Idle => ""
+        .Fold(name) => {
+            if a.closed.contains(name) { a.closed.retain { x => x != name } } else { a.closed.push(move name) }
+            ""
+        }
+        .Menu(name) => {
+            if a.menu == name { a.menu = "" } else { a.menu = move name }
+            ""
+        }
+        .Scope => {
+            if a.scope == "class" { a.scope = "element" } else if a.class_home.len() > 0 { a.scope = "class" }
+            ""
+        }
+        .ElemScope => { a.scope = "element"; "" }
+        .PickClass { name, home } => {
+            if a.scope == "class" && a.class_name == name && a.class_home == home {
+                a.scope = "element"
+            } else if home.len() > 0 {
+                a.scope = "class"
+                a.class_name = move name
+                a.class_home = move home
+            }
+            ""
+        }
+        .Type { name, value } => { a.typing = move name; a.typed = move value; "" }
+        .Commit(name) => {
+            if a.typing != name { return "" }
+            let value = a.typed.clone()
+            a.typing = ""
+            a.typed = ""
+            a.menu = ""
+            if name.starts_with("attr:") {
+                let attr = name[5..].trim().clone()
+                return "{\"kind\":\"attribute\",\"at\":${q(a.source)},\"name\":${q(attr)},\"value\":${q(value)}}"
+            }
+            a.shown(name.clone(), value.clone())
+            a.apply(name, value)
+        }
+        .Apply { name, value } => {
+            a.typing = ""
+            a.typed = ""
+            a.menu = ""
+            a.shown(name.clone(), value.clone())
+            a.apply(name, value)
+        }
+        .Reset(name) => {
+            a.typing = ""
+            a.typed = ""
+            a.menu = ""
+            a.shown(name.clone(), "".clone())
+            edit_css(a, name, "")
+        }
+        .Retag(value) => { a.menu = ""; "{\"kind\":\"retag\",\"at\":${q(a.source)},\"to\":${q(value.trim())}}" }
+        .Attr { name, value } => { a.typing = ""; a.typed = ""; "{\"kind\":\"attribute\",\"at\":${q(a.source)},\"name\":${q(name)},\"value\":${q(value)}}" }
+        .Motion { field, value } => { a.typing = ""; a.typed = ""; motion_json(a, field, value) }
+    }
+}
+
+priv fn ins_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0xFFFFFF, 1.0) }
+
+priv fn ins_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, ins_ink(c))
+}
+
+priv fn hex_color(s: str) -> kit.Color {
+    let t = s.trim()
+    if t.len() == 7 && t.starts_with("#") {
+        try {
+            let v = std.num.parse_u64_radix(t[1..7], 16)?
+            return kit.rgb(v.to_u32())
+        } catch { _ => return kit.NONE }
+    }
+    if t.len() == 4 && t.starts_with("#") {
+        let r = t[1..2]
+        let g = t[2..3]
+        let b = t[3..4]
+        try {
+            let rr = std.num.parse_u64_radix("${r}${r}", 16)?
+            let gg = std.num.parse_u64_radix("${g}${g}", 16)?
+            let bb = std.num.parse_u64_radix("${b}${b}", 16)?
+            return kit.rgb(((rr << 16) | (gg << 8) | bb).to_u32())
+        } catch { _ => return kit.NONE }
+    }
+    kit.NONE
+}
+
+priv fn ins_weight_label(w: str) -> str {
+    if w == "100" { "Thin"
+    } else if w == "200" { "Extra light"
+    } else if w == "300" { "Light"
+    } else if w == "400" { "Regular"
+    } else if w == "500" { "Medium"
+    } else if w == "600" { "Semibold"
+    } else if w == "700" { "Bold"
+    } else if w == "800" { "Extra bold"
+    } else if w == "900" { "Black"
+    } else { w.clone() }
+}
+
+priv fn opt_label(name: str, val: str) -> str {
+    if name == "font-weight" { ins_weight_label(val)
+    } else if name == "motion-easing" {
+        if val == "linear" { "Linear"
+        } else if val == "ease-in" { "Ease in"
+        } else if val == "ease-out" { "Ease out"
+        } else if val == "ease-in-out" { "Ease in out"
+        } else if val == "standard" { "Standard"
+        } else if val == "expo-out" { "Expo out"
+        } else if val == "expo-in-out" { "Expo in out"
+        } else if val == "custom" { "Custom"
+        } else { val.clone() }
+    } else if name == "motion-trigger" {
+        if val == "load" { "Load"
+        } else if val == "in-view" { "In view"
+        } else if val == "hover" { "Hover"
+        } else { val.clone() }
+    } else if name == "text-align" {
+        if val == "left" || val == "start" { "L"
+        } else if val == "center" { "C"
+        } else if val == "right" { "R"
+        } else if val == "justify" { "J"
+        } else { val.clone() }
+    } else { val.clone() }
+}
+
+priv fn display_of(a: Inspector, name: str) -> str {
+    if name == "padding-x" { return pair_value(a, "padding-left", "padding-right") }
+    if name == "padding-y" { return pair_value(a, "padding-top", "padding-bottom") }
+    if name == "margin-x" { return pair_value(a, "margin-left", "margin-right") }
+    if name == "margin-y" { return pair_value(a, "margin-top", "margin-bottom") }
+    if name == "tag" { return a.tag.clone() }
+    if name == "content" { return a.text.clone() }
+    let v = style_of(a, name)
+    if (name == "width" || name == "height") && style_of(a, "${name}-mode") == "auto" { return "auto" }
+    if name == "opacity" {
+        let x = kit.parse(v)
+        if x.is_nan() { return "" }
+        return kit.num((x * 100.0).round())
+    }
+    if name == "text-align" {
+        if v == "start" { return "left" }
+    }
+    if name == "font-family" {
+        let parts = std.text.split(v, ",")
+        if parts.len() > 0 { return parts[0].trim().replace("\"", "").replace("'", "") }
+    }
+    v
+}
+
+priv fn field_box(s: State, mut v: ui.View<Msg>, key: str, name: str, value: str, prefix: str, suffix: str) {
+    let shown = if s.inspector.typing == name { s.inspector.typed.clone() } else { value }
+    kit.row(mut v, "fb_${key}", kit.Style { w: .Fill, h: .Px(29.0), bg: INPUT, border: I_LINE, border_w: 1.0, radius: 7.0, align: .Center, pl: 6.0, pr: 5.0, gap: 4.0 }) { mut v =>
+        if prefix.len() > 0 { kit.text(mut v, "p", prefix, kit.Style { size: 10.0, fg: I_FAINT }) }
+        kit.field(mut v, "f", name, shown, kit.Style { w: .Fill, h: .Px(25.0), size: 12.0, fg: I_INK }, { move t => .Inspector(InspectorMsg.Type { name: name.clone(), value: move t }) })
+        v.on_key(.Enter, ui.Mods {}, .Inspector(InspectorMsg.Commit(name.clone())))
+        if suffix.len() > 0 { kit.text(mut v, "u", suffix, kit.Style { size: 10.5, fg: I_FAINT }) }
+    }
+}
+
+priv fn row_frame(mut v: ui.View<Msg>, key: str, label: str, body: |mut ui.View<Msg>| -> ()) {
+    kit.row(mut v, "row_${key}", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, pt: 2.0, pb: 2.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Px(84.0), size: 11.5, fg: I_LABEL })
+        kit.row(mut v, "c", kit.Style { w: .Fill, gap: 5.0, align: .Center }) { mut v => body(mut v) }
+    }
+}
+
+priv fn prop_field(s: State, mut v: ui.View<Msg>, key: str, name: str, label: str, prefix: str, suffix: str) {
+    let value = display_of(s.inspector, name)
+    row_frame(mut v, key, label, { mut v => field_box(s, mut v, key, name, value, prefix, suffix) })
+}
+
+priv fn seg(s: State, mut v: ui.View<Msg>, key: str, name: str, options: Vec<str>, current: str) {
+    kit.row(mut v, "seg_${key}", kit.Style { w: .Fill, h: .Px(29.0), bg: INPUT, border: I_LINE, border_w: 1.0, radius: 7.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+        for i in 0..options.len() {
+            let val = options[i].clone()
+            let on = current == val
+            kit.tap(mut v, "o${i}", kit.Style { w: .Fill, h: .Px(25.0), radius: 5.0, bg: if on { RAISED_BG } else { kit.NONE }, hover_bg: if on { RAISED_BG } else { HOVER_BG }, align: .Center, justify: .Center }, true, .Inspector(InspectorMsg.Apply { name: name.clone(), value: val.clone() })) { mut v =>
+                kit.text(mut v, "t", opt_label(name, val), kit.Style { size: 10.5, weight: if on { .Medium } else { .Regular }, fg: if on { I_INK } else { TEXT_2 } })
+            }
+        }
+    }
+}
+
+priv fn select_box(s: State, mut v: ui.View<Msg>, key: str, name: str, current: str, _options: Vec<str>) {
+    let open = s.inspector.menu == name
+    kit.tap(mut v, "b_${key}", kit.Style { w: .Fill, h: .Px(29.0), bg: INPUT, border: I_LINE, border_w: 1.0, radius: 7.0, pl: 9.0, pr: 6.0, gap: 4.0, align: .Center }, true, .Inspector(InspectorMsg.Menu(name.clone()))) { mut v =>
+        kit.text(mut v, "t", if current.len() > 0 { opt_label(name, current) } else { "—" }, kit.Style { w: .Fill, size: 12.0, fg: I_INK })
+        if name == "font-weight" && current.len() > 0 { kit.text(mut v, "n", current, kit.Style { size: 10.5, fg: I_FAINT }) }
+        ins_icon(mut v, "ch", if open { .ChevronDown } else { .ChevronRight }, 11.0, I_FAINT)
+    }
+}
+
+priv fn select_menu(s: State, mut v: ui.View<Msg>, key: str, name: str, current: str, options: Vec<str>) {
+    if s.inspector.menu != name { return }
+    kit.col(mut v, "menu_${key}", kit.Style { w: .Fill, ml: 92.0, mr: 10.0, mt: 2.0, mb: 4.0, bg: SHEET_BG, border: I_LINE, border_w: 1.0, radius: 7.0, pt: 3.0, pb: 3.0, pl: 3.0, pr: 3.0 }) { mut v =>
+        for i in 0..options.len() {
+            let val = options[i].clone()
+            let on = current == val
+            kit.tap(mut v, "it${i}", kit.Style { w: .Fill, h: .Px(26.0), radius: 5.0, bg: if on { HOVER_BG } else { kit.NONE }, hover_bg: HOVER_BG, pl: 6.0, pr: 6.0, align: .Center }, true, .Inspector(InspectorMsg.Apply { name: name.clone(), value: val.clone() })) { mut v =>
+                kit.text(mut v, "t", opt_label(name, val), kit.Style { w: .Fill, size: 11.5, fg: I_INK })
+            }
+        }
+    }
+}
+
+priv fn prop_select(s: State, mut v: ui.View<Msg>, key: str, name: str, label: str, options: Vec<str>) {
+    let current = display_of(s.inspector, name)
+    let opts = options.clone()
+    row_frame(mut v, key, label, { mut v => select_box(s, mut v, key, name, current, opts) })
+    select_menu(s, mut v, key, name, current, options)
+}
+
+priv fn token_name_of(a: Inspector, hex: str) -> str {
+    let needle = std.text.lower(hex.trim())
+    if needle.len() == 0 { return "" }
+    for i in 0..a.tokens.len() {
+        if std.text.lower(a.tokens[i].val.trim()) == needle { return a.tokens[i].key.clone() }
+    }
+    ""
+}
+
+priv fn palette_swatches(s: State, mut v: ui.View<Msg>, key: str, name: str, tokens: bool) {
+    let n = if tokens { s.inspector.tokens.len() } else { s.inspector.palette.len() }
+    if n == 0 { return }
+    kit.text(mut v, "gt_${key}", if tokens { "Project" } else { "Page" }, kit.Style { size: 10.0, weight: .Semibold, fg: I_FAINT })
+    let per = 7u64
+    for r in 0..(n + per - 1u64) / per {
+        kit.row(mut v, "sr${r}", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+            for c in 0..per {
+                let i = r * per + c
+                if i < n {
+                    let col = if tokens { s.inspector.tokens[i].val.clone() } else { s.inspector.palette[i].clone() }
+                    let apply = if tokens { "var(${s.inspector.tokens[i].key})" } else { col.clone() }
+                    kit.tap(mut v, "sw${c}", kit.Style { w: .Px(22.0), h: .Px(22.0), radius: 5.0, bg: hex_color(col), border: I_LINE, border_w: 1.0 }, true, .Inspector(InspectorMsg.Apply { name: name.clone(), value: apply.clone() })) { _v => }
+                }
+            }
+        }
+    }
+}
+
+priv fn color_editor(s: State, mut v: ui.View<Msg>, name: str) {
+    kit.col(mut v, "ce_${name}", kit.Style { w: .Fill, ml: 92.0, mr: 10.0, mt: 4.0, bg: CARD, border: I_LINE, border_w: 1.0, radius: 8.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 6.0 }) { mut v =>
+        palette_swatches(s, mut v, "tok", name, true)
+        palette_swatches(s, mut v, "pal", name, false)
+        if s.inspector.tokens.len() == 0 && s.inspector.palette.len() == 0 {
+            kit.text(mut v, "none", "no colours in the page", kit.Style { size: 11.0, fg: I_FAINT })
+        }
+    }
+}
+
+priv fn color_row(s: State, mut v: ui.View<Msg>, name: str, css_name: str, label: str, removable: bool) {
+    let hex = display_of(s.inspector, css_name)
+    let menu_key = "color:${name}"
+    row_frame(mut v, name, label, { mut v =>
+        if hex.len() == 0 {
+            kit.text(mut v, "none", "None", kit.Style { w: .Fill, size: 11.5, fg: I_FAINT })
+            kit.tap(mut v, "add", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Inspector(InspectorMsg.Apply { name: name.clone(), value: I_DEFAULT_COLOUR })) { mut v => ins_icon(mut v, "i", .Plus, 13.0, TEXT_2) }
+        } else {
+            kit.tap(mut v, "sw", kit.Style { w: .Px(26.0), h: .Px(29.0), align: .Center, justify: .Center }, true, .Inspector(InspectorMsg.Menu(menu_key.clone()))) { mut v =>
+                kit.col(mut v, "box", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 4.0, bg: hex_color(hex), border: I_LINE, border_w: 1.0 }) { _v => }
+            }
+            field_box(s, mut v, name, name, hex, "", "")
+            let tok = token_name_of(s.inspector, hex)
+            if tok.len() > 0 { kit.text(mut v, "tok", tok.replace("--color-", "").replace("--", ""), kit.Style { size: 10.0, fg: I_FAINT }) }
+            if removable {
+                kit.tap(mut v, "rm", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Inspector(InspectorMsg.Apply { name: name.clone(), value: "".clone() })) { mut v => ins_icon(mut v, "i", .Minus, 13.0, TEXT_2) }
+            }
+        }
+    })
+    if s.inspector.menu == menu_key { color_editor(s, mut v, name) }
+}
+
+priv fn section_head(s: State, mut v: ui.View<Msg>, title: str) {
+    let shut = s.inspector.closed.contains(title)
+    kit.tap(mut v, "h_${title}", kit.Style { w: .Fill, h: .Px(34.0), pl: 6.0, pr: 10.0, gap: 5.0, align: .Center }, true, .Inspector(InspectorMsg.Fold(title.clone()))) { mut v =>
+        ins_icon(mut v, "c", if shut { .ChevronRight } else { .ChevronDown }, 12.0, I_FAINT)
+        kit.text(mut v, "t", std.text.ascii_upper_str(title), kit.Style { size: 10.5, weight: .Semibold, fg: I_LABEL })
+    }
+}
+
+priv fn open_section(s: State, title: str) -> bool { !s.inspector.closed.contains(title) }
+
+priv fn divider(mut v: ui.View<Msg>, key: str) { kit.col(mut v, "dv_${key}", kit.Style { w: .Fill, h: .Px(1.0), bg: kit.rgb(0x2B2B2B) }) { _v => } }
+
+priv fn inline_head(s: State, mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    let shut = s.inspector.closed.contains(title)
+    kit.row(mut v, "ih_${title}", kit.Style { w: .Fill, h: .Px(38.0), pl: 10.0, pr: 10.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "t", kit.Style { w: .Px(84.0), h: .Px(26.0), gap: 5.0, align: .Center }, true, .Inspector(InspectorMsg.Fold(title.clone()))) { mut v =>
+            ins_icon(mut v, "c", if shut { .ChevronRight } else { .ChevronDown }, 12.0, I_FAINT)
+            kit.text(mut v, "l", title, kit.Style { size: 11.5, weight: .Semibold, fg: TEXT_1 })
+        }
+        kit.row(mut v, "c", kit.Style { w: .Fill, gap: 5.0, align: .Center }) { mut v => body(mut v) }
+    }
+}
+
+priv fn summary(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    kit.col(mut v, "sum", kit.Style { w: .Fill, bg: kit.rgb(0x181818), pb: 8.0, pt: 6.0, gap: 4.0 }) { mut v =>
+        kit.text(mut v, "crumbs", a.crumbs, kit.Style { w: .Fill, size: 11.0, fg: I_FAINT, pl: 10.0, pr: 10.0 })
+        kit.row(mut v, "meta", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
+            let file_name = std.text.split(a.file, "/")
+            let base = if file_name.len() > 0 { file_name[file_name.len() - 1].clone() } else { a.file.clone() }
+            kit.text(mut v, "src", "${base}:${a.line}", kit.Style { size: 10.5, fg: TEXT_2, bg: INPUT, border: I_LINE, border_w: 1.0, radius: 6.0, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+            if a.classes.len() > 0 { kit.text(mut v, "cls", ".${a.classes.replace(" ", ".")}", kit.Style { size: 10.5, mono: true, fg: I_FAINT }) }
+        }
+        if a.tag.len() > 0 {
+            kit.row(mut v, "tagrow", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "tag", "<${a.tag}>", kit.Style { size: 10.5, mono: true, fg: I_FAINT })
+                kit.text(mut v, "vp", "editing: ${a.viewport.round().to_i64()}px", kit.Style { size: 10.5, fg: I_FAINT })
+            }
+        }
+        if a.own_text && a.text.len() > 0 {
+            kit.row(mut v, "contentrow", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, pt: 4.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "l", "Text", kit.Style { w: .Px(84.0), size: 11.5, fg: I_LABEL })
+                field_box(s, mut v, "content", "content", a.text.clone(), "", "")
+            }
+        }
+    }
+    divider(mut v, "sum")
+}
+
+priv fn scope_bar(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    kit.row(mut v, "scope_bar", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, pt: 8.0, pb: 8.0, gap: 6.0, align: .Center }) { mut v =>
+        let cls_label = if a.own_classes.len() > 0 { ".${a.own_classes[0].name}" } else { "class" }
+        kit.row(mut v, "scope", kit.Style { w: .Fill, h: .Px(29.0), bg: INPUT, border: I_LINE, border_w: 1.0, radius: 7.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "el", kit.Style { w: .Fill, h: .Px(25.0), radius: 5.0, bg: if a.scope == "element" { RAISED_BG } else { kit.NONE }, hover_bg: if a.scope == "element" { RAISED_BG } else { HOVER_BG }, align: .Center, justify: .Center }, true, .Inspector(InspectorMsg.ElemScope)) { mut v =>
+                kit.text(mut v, "t", "This element", kit.Style { size: 11.0, weight: if a.scope == "element" { .Medium } else { .Regular }, fg: if a.scope == "element" { I_INK } else { TEXT_2 } })
+            }
+            let cls_msg: Msg = if a.own_classes.len() > 0 { .Inspector(InspectorMsg.PickClass { name: a.own_classes[0].name.clone(), home: a.own_classes[0].home.clone() }) } else { .Inspector(InspectorMsg.Idle) }
+            kit.tap(mut v, "cl", kit.Style { w: .Fill, h: .Px(25.0), radius: 5.0, bg: if a.scope == "class" { RAISED_BG } else { kit.NONE }, hover_bg: if a.scope == "class" { RAISED_BG } else { HOVER_BG }, align: .Center, justify: .Center }, true, move cls_msg) { mut v =>
+                let can_class = a.own_classes.len() > 0 && a.own_classes[0].home.len() > 0
+                kit.text(mut v, "t", if can_class { "All ${cls_label}" } else { cls_label }, kit.Style { size: 11.0, weight: if a.scope == "class" { .Medium } else { .Regular }, fg: if a.scope == "class" { I_INK } else if can_class { TEXT_2 } else { I_FAINT } })
+            }
+        }
+    }
+    divider(mut v, "scope")
+}
+
+priv fn state_row(s: State, mut v: ui.View<Msg>) {
+    row_frame(mut v, "state", "State", { mut v =>
+        kit.row(mut v, "sb", kit.Style { w: .Fill, h: .Px(29.0), bg: INPUT, border: I_LINE, border_w: 1.0, radius: 7.0, pl: 9.0, pr: 6.0, align: .Center }, ) { mut v =>
+            kit.text(mut v, "t", "Default", kit.Style { w: .Fill, size: 12.0, fg: I_INK })
+            if s.inspector.states.len() > 0 { kit.text(mut v, "n", "${s.inspector.states.len()} styled", kit.Style { size: 10.0, fg: I_FAINT }) }
+        }
+    })
+    divider(mut v, "state")
+}
+
+priv fn size_section(s: State, mut v: ui.View<Msg>) {
+    let limits = has_style(s.inspector, "min-width") || has_style(s.inspector, "max-width") || has_style(s.inspector, "min-height") || has_style(s.inspector, "max-height")
+    let open_limits = s.inspector.menu == "limits"
+    inline_head(s, mut v, "Size", { mut v => field_box(s, mut v, "width", "width", display_of(s.inspector, "width"), "W", "") })
+    prop_field(s, mut v, "height", "height", "Height", "H", "")
+    if open_limits {
+        prop_field(s, mut v, "min-width", "min-width", "Min W", "", "")
+        prop_field(s, mut v, "max-width", "max-width", "Max W", "", "")
+        prop_field(s, mut v, "min-height", "min-height", "Min H", "", "")
+        prop_field(s, mut v, "max-height", "max-height", "Max H", "", "")
+    }
+    row_frame(mut v, "limits", "", { mut v =>
+        kit.tap(mut v, "b", kit.Style { h: .Px(22.0), pl: 4.0, pr: 4.0, gap: 4.0, align: .Center }, true, .Inspector(InspectorMsg.Menu("limits".clone()))) { mut v =>
+            ins_icon(mut v, "i", if open_limits { .Minus } else { .Plus }, 11.0, I_FAINT)
+            kit.text(mut v, "t", if open_limits { "Hide min/max" } else { "min/max" }, kit.Style { size: 10.5, fg: I_FAINT })
+        }
+    })
+    divider(mut v, "size")
+}
+
+priv fn sides_row(s: State, mut v: ui.View<Msg>, group: str, label: str) {
+    row_frame(mut v, group, label, { mut v =>
+        kit.row(mut v, "sides", kit.Style { w: .Fill, gap: 5.0, align: .Center }) { mut v =>
+            field_box(s, mut v, "${group}x", "${group}-x", display_of(s.inspector, "${group}-x"), "↔", "")
+            field_box(s, mut v, "${group}y", "${group}-y", display_of(s.inspector, "${group}-y"), "↕", "")
+        }
+    })
+}
+
+priv fn spacing_section(s: State, mut v: ui.View<Msg>) {
+    section_head(s, mut v, "Spacing")
+    if open_section(s, "Spacing") {
+        sides_row(s, mut v, "padding", "Padding")
+        sides_row(s, mut v, "margin", "Margin")
+    }
+    divider(mut v, "spacing")
+}
+
+priv fn is_text_tag(tag: str) -> bool {
+    tag == "h1" || tag == "h2" || tag == "h3" || tag == "h4" || tag == "h5" || tag == "h6" || tag == "p" || tag == "span" || tag == "label" || tag == "blockquote" || tag == "strong" || tag == "em" || tag == "small" || tag == "a" || tag == "button" || tag == "li"
+}
+
+priv fn tag_section(s: State, mut v: ui.View<Msg>) {
+    if !is_text_tag(s.inspector.tag) { return }
+    section_head(s, mut v, "Tag")
+    if open_section(s, "Tag") {
+        let opts: Vec<str> = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "label", "blockquote", "strong", "em", "small"]
+        prop_select(s, mut v, "tag", "tag", "Tag", opts)
+    }
+    divider(mut v, "tag")
+}
+
+priv fn typography_section(s: State, mut v: ui.View<Msg>) {
+    section_head(s, mut v, "Typography")
+    if open_section(s, "Typography") {
+        prop_field(s, mut v, "font-family", "font-family", "Font", "", "")
+        let weights: Vec<str> = ["300", "400", "500", "600", "700", "800", "900"]
+        prop_select(s, mut v, "font-weight", "font-weight", "Weight", weights)
+        prop_field(s, mut v, "font-size", "font-size", "Size", "", "")
+        prop_field(s, mut v, "line-height", "line-height", "Line height", "", "")
+        prop_field(s, mut v, "letter-spacing", "letter-spacing", "Letter spacing", "", "")
+        let align: Vec<str> = ["left", "center", "right", "justify"]
+        row_frame(mut v, "text-align", "Align", { mut v => seg(s, mut v, "align", "text-align", align, display_of(s.inspector, "text-align")) })
+        color_row(s, mut v, "color", "color", "Text colour", false)
+    }
+    divider(mut v, "type")
+}
+
+priv fn fill_label(img: str) -> str {
+    let t = img.trim()
+    if t.starts_with("linear-gradient") { "Linear"
+    } else if t.starts_with("radial-gradient") { "Radial"
+    } else if t.starts_with("conic-gradient") { "Conic"
+    } else if t.starts_with("url(") { "Image"
+    } else { "Fill" }
+}
+
+priv fn fill_section(s: State, mut v: ui.View<Msg>) {
+    let bg = display_of(s.inspector, "background-color")
+    let img = display_of(s.inspector, "background-image")
+    kit.col(mut v, "fill_sec", kit.Style { w: .Fill }) { mut v =>
+        kit.row(mut v, "fh", kit.Style { w: .Fill, h: .Px(34.0), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "ft", kit.Style { w: .Fill, h: .Px(34.0), pl: 0.0, pr: 0.0, gap: 5.0, align: .Center }, true, .Inspector(InspectorMsg.Fold("Fill".clone()))) { mut v =>
+                ins_icon(mut v, "c", if open_section(s, "Fill") { .ChevronDown } else { .ChevronRight }, 12.0, I_FAINT)
+                kit.text(mut v, "t", "BACKGROUND", kit.Style { size: 10.5, weight: .Semibold, fg: I_LABEL })
+            }
+            kit.tap(mut v, "add", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Inspector(InspectorMsg.Apply { name: "fill-add".clone(), value: I_DEFAULT_COLOUR.clone() })) { mut v => ins_icon(mut v, "i", .Plus, 13.0, TEXT_2) }
+        }
+        if open_section(s, "Fill") {
+            if img.len() > 0 && img != "none" {
+                row_frame(mut v, "fillimg", fill_label(img), { mut v =>
+                    field_box(s, mut v, "fill-image", "fill-image", img, "", "")
+                    kit.tap(mut v, "rm", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Inspector(InspectorMsg.Apply { name: "fill-image".clone(), value: "none".clone() })) { mut v => ins_icon(mut v, "i", .Minus, 13.0, TEXT_2) }
+                })
+            }
+            if bg.len() > 0 {
+                color_row(s, mut v, "fill", "fill", "Solid", true)
+            }
+        }
+    }
+    divider(mut v, "fill")
+}
+
+priv fn radius_section(s: State, mut v: ui.View<Msg>) {
+    inline_head(s, mut v, "Radius", { mut v => field_box(s, mut v, "radius", "border-radius", display_of(s.inspector, "border-radius"), "R", "") })
+    divider(mut v, "radius")
+}
+
+priv fn border_section(s: State, mut v: ui.View<Msg>) {
+    inline_head(s, mut v, "Border", { mut v => field_box(s, mut v, "border", "border-width", display_of(s.inspector, "border-top-width"), "W", "") })
+    divider(mut v, "border")
+}
+
+priv fn shadow_row(s: State, mut v: ui.View<Msg>, name: str, label: str) {
+    let val = display_of(s.inspector, name)
+    if val.len() == 0 || val == "none" { return }
+    row_frame(mut v, name, label, { mut v =>
+        field_box(s, mut v, name, name, val, "", "")
+        kit.tap(mut v, "rm", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Inspector(InspectorMsg.Apply { name: name.clone(), value: "none".clone() })) { mut v => ins_icon(mut v, "i", .Minus, 13.0, TEXT_2) }
+    })
+}
+
+priv fn effects_section(s: State, mut v: ui.View<Msg>) {
+    kit.col(mut v, "eff", kit.Style { w: .Fill }) { mut v =>
+        kit.row(mut v, "eh", kit.Style { w: .Fill, h: .Px(34.0), pl: 6.0, pr: 6.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "et", kit.Style { w: .Fill, h: .Px(34.0), pl: 0.0, pr: 0.0, gap: 5.0, align: .Center }, true, .Inspector(InspectorMsg.Fold("Effects".clone()))) { mut v =>
+                ins_icon(mut v, "c", if open_section(s, "Effects") { .ChevronDown } else { .ChevronRight }, 12.0, I_FAINT)
+                kit.text(mut v, "t", "EFFECTS", kit.Style { size: 10.5, weight: .Semibold, fg: I_LABEL })
+            }
+            kit.tap(mut v, "add", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 6.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .Inspector(InspectorMsg.Apply { name: "shadow-add".clone(), value: "".clone() })) { mut v => ins_icon(mut v, "i", .Plus, 13.0, TEXT_2) }
+        }
+        if open_section(s, "Effects") {
+            shadow_row(s, mut v, "box-shadow", "Drop")
+            if s.inspector.own_text { shadow_row(s, mut v, "text-shadow", "Text") }
+            prop_field(s, mut v, "opacity", "opacity", "Opacity", "◐", "%")
+        }
+    }
+    divider(mut v, "effects")
+}
+
+priv fn motion_locked(s: State, field: str) -> str {
+    if field == "motion-trigger" { s.inspector.lock_trigger.clone()
+    } else if field == "motion-duration" { s.inspector.lock_duration.clone()
+    } else if field == "motion-delay" { s.inspector.lock_delay.clone()
+    } else { s.inspector.lock_easing.clone() }
+}
+
+priv fn motion_row(s: State, mut v: ui.View<Msg>, field: str, label: str, value: str, suffix: str) {
+    let locked = motion_locked(s, field)
+    row_frame(mut v, field, label, { mut v =>
+        if locked.len() > 0 {
+            kit.text(mut v, "v", value, kit.Style { w: .Fill, size: 11.5, fg: I_FAINT })
+        } else {
+            field_box(s, mut v, field, field, value, "", suffix)
+        }
+    })
+}
+
+priv fn motion_section(s: State, mut v: ui.View<Msg>) {
+    if s.inspector.motion_kind == 0 { return }
+    kit.col(mut v, "motion", kit.Style { w: .Fill }) { mut v =>
+        kit.row(mut v, "mh", kit.Style { w: .Fill, h: .Px(34.0), pl: 6.0, pr: 10.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "mt", kit.Style { w: .Fill, h: .Px(34.0), pl: 0.0, pr: 0.0, gap: 5.0, align: .Center }, true, .Inspector(InspectorMsg.Fold("Motion".clone()))) { mut v =>
+                ins_icon(mut v, "c", if open_section(s, "Motion") { .ChevronDown } else { .ChevronRight }, 12.0, I_FAINT)
+                kit.text(mut v, "t", "MOTION", kit.Style { size: 10.5, weight: .Semibold, fg: I_LABEL })
+            }
+        }
+        if open_section(s, "Motion") {
+            if s.inspector.motion_kind == 1 {
+                let triggers: Vec<str> = ["load", "in-view", "hover"]
+                row_frame(mut v, "motion-trigger", "Trigger", { mut v =>
+                    if s.inspector.lock_trigger.len() > 0 {
+                        kit.text(mut v, "v", opt_label("motion-trigger", s.inspector.motion_trigger), kit.Style { w: .Fill, size: 11.5, fg: I_FAINT })
+                    } else {
+                        seg(s, mut v, "trigger", "motion-trigger", triggers, s.inspector.motion_trigger)
+                    }
+                })
+            }
+            motion_row(s, mut v, "motion-duration", "Duration", s.inspector.motion_duration, "ms")
+            motion_row(s, mut v, "motion-delay", "Delay", s.inspector.motion_delay, "ms")
+            let easings: Vec<str> = ["linear", "ease-in", "ease-out", "ease-in-out", "standard", "expo-out", "expo-in-out"]
+            let locked_ease = s.inspector.lock_easing.len() > 0 || s.inspector.motion_easing == "custom"
+            let easings_opts = easings.clone()
+            let easing_cur = s.inspector.motion_easing.clone()
+            row_frame(mut v, "motion-easing", "Easing", { mut v =>
+                if locked_ease {
+                    kit.text(mut v, "v", if easing_cur == "custom" { "Custom" } else { opt_label("motion-easing", easing_cur.clone()) }, kit.Style { w: .Fill, size: 11.5, fg: I_FAINT })
+                } else {
+                    select_box(s, mut v, "easing", "motion-easing", easing_cur, easings_opts)
+                }
+            })
+            if !locked_ease { select_menu(s, mut v, "easing", "motion-easing", s.inspector.motion_easing.clone(), easings) }
+        }
+    }
+    divider(mut v, "motion")
+}
+
+priv fn extra_text(s: State, mut v: ui.View<Msg>, name: str, label: str) {
+    prop_field(s, mut v, name, name, label, "", "")
+}
+
+priv fn extra_choice(s: State, mut v: ui.View<Msg>, name: str, label: str, options: Vec<str>) {
+    prop_select(s, mut v, name, name, label, options)
+}
+
+priv fn extra_section(s: State, mut v: ui.View<Msg>, title: str) {
+    if !open_section(s, title) {
+        section_head(s, mut v, title)
+        divider(mut v, title)
+        return
+    }
+    if title == "Auto layout" {
+        section_head(s, mut v, title)
+        let dirs: Vec<str> = ["row", "column"]
+        row_frame(mut v, "direction", "Direction", { mut v => seg(s, mut v, "dir", "direction", dirs, display_of(s.inspector, "flex-direction")) })
+        let aligns: Vec<str> = ["flex-start", "center", "flex-end", "stretch"]
+        extra_choice(s, mut v, "align-items", "Align", aligns)
+        let just: Vec<str> = ["flex-start", "center", "flex-end", "space-between"]
+        extra_choice(s, mut v, "justify-content", "Justify", just)
+        prop_field(s, mut v, "gap", "gap", "Gap", "G", "")
+    } else if title == "Position" {
+        section_head(s, mut v, title)
+        let opts: Vec<str> = ["static", "relative", "absolute", "fixed", "sticky"]
+        extra_choice(s, mut v, "position", "Position", opts)
+        if display_of(s.inspector, "position") != "" && display_of(s.inspector, "position") != "static" {
+            prop_field(s, mut v, "top", "top", "Top", "", "")
+            prop_field(s, mut v, "right", "right", "Right", "", "")
+            prop_field(s, mut v, "bottom", "bottom", "Bottom", "", "")
+            prop_field(s, mut v, "left", "left", "Left", "", "")
+            prop_field(s, mut v, "z-index", "z-index", "Z", "", "")
+        }
+    } else if title == "Display" {
+        section_head(s, mut v, title)
+        let opts: Vec<str> = ["block", "inline-block", "inline", "flex", "inline-flex", "grid", "inline-grid", "contents", "none"]
+        extra_choice(s, mut v, "display", "Display", opts)
+        let ov: Vec<str> = ["visible", "hidden", "clip", "scroll", "auto"]
+        extra_choice(s, mut v, "overflow-x", "Overflow X", ov)
+        extra_choice(s, mut v, "overflow-y", "Overflow Y", ov)
+    } else if title == "Constraints" {
+        section_head(s, mut v, title)
+        extra_text(s, mut v, "aspect-ratio", "Ratio")
+    } else if title == "Grid" {
+        section_head(s, mut v, title)
+        extra_text(s, mut v, "grid-template-columns", "Columns")
+        extra_text(s, mut v, "grid-template-rows", "Rows")
+        prop_field(s, mut v, "row-gap", "row-gap", "Row gap", "", "")
+        prop_field(s, mut v, "column-gap", "column-gap", "Col gap", "", "")
+        extra_text(s, mut v, "grid-column", "Span cols")
+        extra_text(s, mut v, "grid-row", "Span rows")
+    } else if title == "Flex child" {
+        section_head(s, mut v, title)
+        extra_text(s, mut v, "flex-grow", "Grow")
+        extra_text(s, mut v, "flex-shrink", "Shrink")
+        prop_field(s, mut v, "flex-basis", "flex-basis", "Basis", "", "")
+        let opts: Vec<str> = ["auto", "flex-start", "center", "flex-end", "stretch", "baseline"]
+        extra_choice(s, mut v, "align-self", "Align self", opts)
+        extra_text(s, mut v, "order", "Order")
+    } else if title == "Stroke" {
+        section_head(s, mut v, title)
+        prop_field(s, mut v, "border-top-width", "border-top-width", "BT", "", "")
+        prop_field(s, mut v, "border-right-width", "border-right-width", "BR", "", "")
+        prop_field(s, mut v, "border-bottom-width", "border-bottom-width", "BB", "", "")
+        prop_field(s, mut v, "border-left-width", "border-left-width", "BL", "", "")
+        let styles: Vec<str> = ["none", "solid", "dashed", "dotted", "double"]
+        extra_choice(s, mut v, "border-style", "Style", styles)
+        color_row(s, mut v, "border-color", "border-top-color", "Colour", false)
+        prop_field(s, mut v, "outline-width", "outline-width", "Outline", "", "")
+        extra_choice(s, mut v, "outline-style", "Out style", styles)
+        color_row(s, mut v, "outline-color", "outline-color", "Out colour", false)
+        prop_field(s, mut v, "outline-offset", "outline-offset", "Offset", "", "")
+    } else if title == "Filters" {
+        section_head(s, mut v, title)
+        let mix: Vec<str> = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "difference", "exclusion", "hue", "saturation", "color", "luminosity"]
+        extra_choice(s, mut v, "mix-blend-mode", "Blend", mix)
+        extra_text(s, mut v, "filter", "Filter")
+        extra_text(s, mut v, "backdrop-filter", "Backdrop")
+    } else if title == "Transform" {
+        section_head(s, mut v, title)
+        extra_text(s, mut v, "translate", "Move")
+        prop_field(s, mut v, "rotate", "rotate", "Rotate", "", "")
+        extra_text(s, mut v, "scale", "Scale")
+    } else if title == "Transition" {
+        section_head(s, mut v, title)
+        extra_text(s, mut v, "transition-property", "Property")
+        prop_field(s, mut v, "transition-duration", "transition-duration", "Duration", "", "ms")
+        let opts: Vec<str> = ["ease", "linear", "ease-in", "ease-out", "ease-in-out"]
+        extra_choice(s, mut v, "transition-timing-function", "Easing", opts)
+    } else if title == "Cursor" {
+        section_head(s, mut v, title)
+        let opts: Vec<str> = ["auto", "default", "pointer", "text", "move", "grab", "not-allowed", "wait", "help", "crosshair"]
+        extra_choice(s, mut v, "cursor", "Cursor", opts)
+    } else if title == "Text options" {
+        section_head(s, mut v, title)
+        let tf: Vec<str> = ["none", "uppercase", "lowercase", "capitalize"]
+        extra_choice(s, mut v, "text-transform", "Case", tf)
+        let td: Vec<str> = ["none", "underline", "line-through", "overline"]
+        extra_choice(s, mut v, "text-decoration-line", "Decoration", td)
+        let to: Vec<str> = ["clip", "ellipsis"]
+        extra_choice(s, mut v, "text-overflow", "Overflow", to)
+        let ws: Vec<str> = ["normal", "nowrap", "pre", "pre-wrap", "pre-line", "break-spaces"]
+        extra_choice(s, mut v, "white-space", "Wrap", ws)
+        let wb: Vec<str> = ["normal", "break-all", "keep-all", "break-word"]
+        extra_choice(s, mut v, "word-break", "Break", wb)
+        extra_text(s, mut v, "line-clamp", "Lines")
+    } else if title == "List" {
+        section_head(s, mut v, title)
+        let lt: Vec<str> = ["none", "disc", "circle", "square", "decimal"]
+        extra_choice(s, mut v, "list-style-type", "Marker", lt)
+        let lp: Vec<str> = ["outside", "inside"]
+        extra_choice(s, mut v, "list-style-position", "Marker at", lp)
+    }
+    divider(mut v, title)
+}
+
+priv fn extras(s: State, mut v: ui.View<Msg>) {
+    let names: Vec<str> = ["Auto layout", "Position", "Display", "Constraints", "Grid", "Flex child", "Stroke", "Filters", "Transform", "Transition", "Cursor", "Text options", "List"]
+    for i in 0..names.len() {
+        let title = names[i].clone()
+        if title == "Auto layout" {
+            let d = display_of(s.inspector, "display")
+            if d != "flex" && d != "inline-flex" && d != "grid" && d != "inline-grid" { continue }
+        }
+        extra_section(s, mut v, title)
+    }
+}
+
+priv fn classes_section(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    if a.own_classes.len() == 0 && a.class_more == 0 { return }
+    section_head(s, mut v, "Classes")
+    if open_section(s, "Classes") {
+        for i in 0..a.own_classes.len() {
+            let c = a.own_classes[i].clone()
+            row_frame(mut v, "class${i}", ".${c.name}", { mut v =>
+                kit.text(mut v, "u", "${c.elements} el · ${c.files} file", kit.Style { w: .Fill, size: 10.5, fg: I_FAINT })
+                if c.home.len() > 0 {
+                    kit.tap(mut v, "e", kit.Style { h: .Px(24.0), pl: 7.0, pr: 7.0, radius: 5.0, bg: if a.class_home == c.home && a.class_name == c.name { I_ACTIVE } else { INPUT }, hover_bg: HOVER_BG, align: .Center }, true, .Inspector(InspectorMsg.PickClass { name: c.name.clone(), home: c.home.clone() })) { mut v =>
+                        kit.text(mut v, "t", if a.scope == "class" && a.class_name == c.name { "Editing" } else { "Edit" }, kit.Style { size: 10.5, fg: I_INK })
+                    }
+                }
+            })
+        }
+        if a.class_more > 0 {
+            row_frame(mut v, "classmore", "", { mut v => kit.text(mut v, "m", "Used in this file (${a.class_more})", kit.Style { w: .Fill, size: 11.0, fg: I_FAINT }) })
+        }
+    }
+    divider(mut v, "classes")
+}
+
+priv fn attributes_section(s: State, mut v: ui.View<Msg>) {
+    let a = s.inspector
+    let count = a.attrs.len()
+    if count == 0 { return }
+    section_head(s, mut v, "Attributes")
+    if open_section(s, "Attributes") {
+        for i in 0..count {
+            let attr = a.attrs[i].clone()
+            let field_name = "attr:${attr.key}"
+            row_frame(mut v, "attr${i}", attr.key.trim_start().replace("data-", ""), { mut v =>
+                let shown = if a.typing == field_name { a.typed.clone() } else { attr.val.clone() }
+                kit.row(mut v, "ab", kit.Style { w: .Fill, h: .Px(29.0), bg: INPUT, border: I_LINE, border_w: 1.0, radius: 7.0, align: .Center, pl: 7.0, pr: 6.0 }) { mut v =>
+                    kit.field(mut v, "f", attr.key, shown, kit.Style { w: .Fill, h: .Px(25.0), size: 11.5, fg: I_INK }, { move t => .Inspector(InspectorMsg.Type { name: field_name.clone(), value: move t }) })
+                    v.on_key(.Enter, ui.Mods {}, .Inspector(InspectorMsg.Commit(field_name.clone())))
+                }
+            })
+        }
+    }
+    divider(mut v, "attrs")
+}
+
+priv fn panel_body(s: State, mut v: ui.View<Msg>) {
+    if !s.inspector.loaded { return }
+    summary(s, mut v)
+    scope_bar(s, mut v)
+    state_row(s, mut v)
+    size_section(s, mut v)
+    spacing_section(s, mut v)
+    tag_section(s, mut v)
+    typography_section(s, mut v)
+    fill_section(s, mut v)
+    radius_section(s, mut v)
+    border_section(s, mut v)
+    effects_section(s, mut v)
+    motion_section(s, mut v)
+    extras(s, mut v)
+    classes_section(s, mut v)
+    attributes_section(s, mut v)
+}
+
+priv fn ins_face(mut v: ui.View<Msg>, key: str, size: f32) {
+    kit.row(mut v, key, kit.Style { w: .Px(size), h: .Px(size), radius: size / 2.0, bg: kit.rgb(0x2A5CFF), align: .Center, justify: .Center, gap: size * 0.17 }) { mut v =>
+        for i in 0..2u64 { kit.col(mut v, "e${i}", kit.Style { w: .Px(size * 0.12), h: .Px(size * 0.2), radius: 1.5, bg: kit.rgb(0xFFFFFF) }) { _v => } }
+    }
+}
+
+priv fn bottom_ask(s: State, mut v: ui.View<Msg>) {
+    let full = s.draft.trim().len() > 0
+    kit.row(mut v, "ask", kit.Style { w: .Fill, h: .Px(INPUT_H), ml: 12.0, mr: 12.0, mb: 12.0, mt: 8.0, radius: INPUT_H / 2.0, bg: CARD, align: .Center, pl: 6.0, pr: 6.0, gap: 8.0 }) { mut v =>
+        kit.col(mut v, "fw", kit.Style { w: .Px(KNOB), h: .Px(KNOB), align: .Center, justify: .Center }) { mut v => ins_face(mut v, "f", FACE) }
+        if s.pick is .Some(p) { kit.text(mut v, "p", p.label, kit.Style { size: 12.0, fg: TEXT_1, border: I_LINE, border_w: 1.0, radius: 13.0, pl: 10.0, pr: 10.0, pt: 3.0, pb: 3.0 }) }
+        kit.field(mut v, "i", if s.pick is .Some(_) { "ask about this" } else { "ask Feego" }, s.draft, kit.Style { w: .Fill, h: .Px(28.0), size: CHAT_TEXT, fg: TEXT_1 }, { move t => .Draft(move t) })
+        v.on_key(.Enter, ui.Mods {}, .Submit)
+        kit.tap(mut v, "go", kit.Style { w: .Px(KNOB), h: .Px(KNOB), radius: KNOB / 2.0, align: .Center, justify: .Center, bg: if full { WARM } else { RAISED_BG }, hover_bg: if full { WARM_HOVER } else { PRESS_BG } }, true, .Submit) { mut v =>
+            ins_icon(mut v, "i", .ArrowUp, ICON_S, if full { kit.rgb(0xFFFFFF) } else { TEXT_3 })
+        }
+    }
+}
+
 pub fn inspector_pane(s: State, mut v: ui.View<Msg>) {
+    if !(s.pick is .Some(_)) || !s.inspector.loaded {
+        left_chat(s, mut v)
+        return
+    }
+    kit.col(mut v, "inspector", kit.Style { w: .Px(s.width()), h: .Fill, bg: PANEL, radius: 22.0, clip: true }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(HEAD_H), align: .Center, pl: 16.0, pr: 10.0, gap: 8.0 }) { mut v =>
+            if s.project.name.len() > 0 { kit.text(mut v, "n", s.project.name, kit.Style { size: TEXT_BASE, weight: .Medium, fg: TEXT_2 }) }
+            kit.grow(mut v, "g")
+            kit.tap(mut v, "x", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, .DropPick) { mut v =>
+                ins_icon(mut v, "i", .X, ICON_S, TEXT_2)
+            }
+        }
+        if s.inspector.notice.len() > 0 {
+            kit.col(mut v, "notice", kit.Style { w: .Fill, bg: kit.rgb(0x3A1F12), radius: 8.0, ml: 10.0, mr: 10.0, mb: 6.0, pt: 7.0, pb: 7.0, pl: 9.0, pr: 9.0 }) { mut v =>
+                kit.text(mut v, "t", s.inspector.notice, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: kit.rgb(0xFFD8C2) })
+            }
+        }
+        kit.scroll(mut v, "props", kit.Style { w: .Fill, h: .Fill, pb: 10.0, gap: 0.0 }) { mut v => panel_body(s, mut v) }
+        bottom_ask(s, mut v)
+    }
 }
