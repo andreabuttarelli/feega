@@ -5,9 +5,9 @@ Asked for, beyond MAP.md. Everything 1:1 with the chat-first app.
 | Task | Area files | What | State |
 |---|---|---|---|
 | 40 | inspector | properties | running |
-| 41 | talk | chat | running |
-| 43 | start | home, projects, first run | running |
-| 06 | - | page cut off in Chromium | running |
+| 41 | talk | chat, providers, models, menu | done |
+| 43 | start | home, projects, first run | done, not yet reachable from the rail |
+| 06 | - | page cut off in Chromium | done |
 | 10-logic 4-7 | logic/ | UI logic with dependencies | running |
 | 42b | tree | layers panel over the stage; panels visible above the live page | next |
 | 50 | page | hover and selection on the user's page, play mode, undo and redo, dock | next |
@@ -20,6 +20,8 @@ Asked for, beyond MAP.md. Everything 1:1 with the chat-first app.
 | 56 | doc | markdown pages | queued |
 | 60 | checks | visual checks on the user's page, full height and other frame modes | queued |
 | 51 | sheet | the bottom sheet, after 50 | queued |
-| 57 | talk | real providers, models, agent menu, after 41 | queued |
+| 57 | talk | attachments, steps and diff views, markdown in replies | queued |
+
+Known defects: the stage dots paint over the home screen text; chat time in ai_view is UTC instead of local.
 
 Still not listed here: what MAP.md has and no row covers.
