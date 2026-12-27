@@ -73,7 +73,6 @@ const SHOW_ANSWER_MS = 12000;
 import { AccountState, Browser, AgentAsk, Approver, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, VoiceTalkAction, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { AgentEventKind } from './ai/agent-session';
 import { LayoutChoice, SettingKey, StylingChoice } from '../settings';
-import { bootLayout } from './boot-layout';
 import { SignInEnd, signIn } from './sign-in';
 import { findFiles } from './find-files';
 import { cameFromPhone, phoneScopeLimit } from './phone/phone-scope';
@@ -752,7 +751,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     after: (ms, run) => void setTimeout(run, ms).unref(),
     now: Date.now
   });
-  const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat || bootLayout() === LayoutChoice.Chat;
+  const checkpointsOn = () => platform.settings()[SettingKey.Layout] === LayoutChoice.Chat;
   const titlesOfTurns = turnTitles();
   const recentWords: string[] = [];
   const ai = aiChat({

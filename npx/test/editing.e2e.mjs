@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign, openLayers, openPath, pageFrame, undo as pressUndo } from './intro.mjs';
+import { CLASSIC_LAYOUT, dismissIntro, openDesign, openLayers, openPath, pageFrame, undo as pressUndo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -75,7 +75,7 @@ function started() {
   if (process.platform !== 'win32') {
     env.PATH = pathWithoutCode();
   }
-  const cli = spawn(process.execPath, [CLI, APP, '--port', String(PORT), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env });
+  const cli = spawn(process.execPath, [CLI, APP, '--port', String(PORT), '--no-open', CLASSIC_LAYOUT], { stdio: ['pipe', 'pipe', 'inherit'], env });
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('the editor did not start')), READY_MS);
     cli.stdout.on('data', (data) => {

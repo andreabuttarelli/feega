@@ -10,6 +10,7 @@ In VS Code, settings are under `feegaInspect.*`. With `npx feega`, they live in 
 | Setting | Default | Values | Meaning |
 |---|---|---|---|
 | `feegaInspect.styling` | `auto` | `auto`, `tailwind`, `css` | How style edits are written. Auto: Tailwind classes when the project has Tailwind, otherwise CSS in the component style block (Svelte, Vue), or an inline style in files without a stylesheet (JSX, HTML). |
+| `feegaInspect.layout` | `chat` | `chat`, `classic` | Chat puts one chat with Feego and the live page side by side. Classic is the editor as it was before. With `npx feega`, `--layout=classic` does the same for one run. |
 | `feegaInspect.autoInstall` | on | switch | Install dependencies when `node_modules` is missing, before the dev server starts. `FEEGA_NO_INSTALL=1` in the environment turns it off too. |
 | `feegaInspect.devCommand` | empty | command | Command that starts the dev server. Empty: detected from `package.json`. |
 | `feegaInspect.defaultSize` | `full` | `full`, `desktop`, `tablet`, `phone` | Device size the preview opens at. |

@@ -90,7 +90,7 @@ export type Args =
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
   | { run: Run.Error; reason: string };
 
-const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open] [--layout=chat]
+const EDITOR_USAGE = `Usage: npx feega [dir] [--open | --dashboard] [--url <address>] [--port N] [--no-open] [--layout=classic]
 
 Opens the Feega editor on the web app in [dir] (default: this folder):
 starts its dev server, then a design panel in your browser. Edits are
@@ -106,8 +106,8 @@ question; so does a run without a terminal.
                or stops it), e.g. --url http://localhost:5173
   --port N     port of the editor (default: a free one)
   --no-open    do not open the browser
-  --layout=chat  the experimental chat layout: who is working where,
-               one chat with Feega, the live page (classic is the default)
+  --layout=classic  the editor as it was before the chat layout
+               (chat is the default)
   --help       this text
   --version    the version`;
 
