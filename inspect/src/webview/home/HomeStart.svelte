@@ -1,11 +1,14 @@
 <script lang="ts">
   import PixelFeego from '../PixelFeego.svelte';
+  import ProjectDropdown from '../ProjectDropdown.svelte';
+  import type { DeskBridge, DeskState } from '../project-menu';
 
   const FEEGO_PX = 150;
 
-  type Props = { line: string; onfolder: () => void; onproject: () => void };
+  type Props = { projects: { desk: DeskBridge; snapshot: DeskState } | null; line: string; onfolder: () => void; onproject: () => void };
 
-  let { line, onfolder, onproject }: Props = $props();
+  let { projects, line, onfolder, onproject }: Props = $props();
+  let listed = $state(false);
 </script>
 
 <section class="home-start" aria-label="feega" data-testid="home-start">
@@ -16,8 +19,10 @@
     <button type="button" class="go" data-testid="home-open" onclick={onfolder}>open a folder</button>
     <button type="button" data-testid="home-new" onclick={onproject}>new project</button>
   </div>
+  {#if projects}<button type="button" class="list" aria-haspopup="menu" aria-expanded={listed} data-testid="home-projects" onclick={() => (listed = true)}>your projects</button>{/if}
   {#if line}<p role="alert" data-testid="home-problem">{line}</p>{/if}
 </section>
+{#if listed && projects}<ProjectDropdown {...projects} onclose={() => (listed = false)} />{/if}
 
 <style>
   .home-start {
@@ -80,6 +85,12 @@
 
   .go:hover {
     background: var(--sh-warm-hover);
+  }
+
+  .list,
+  .list:hover {
+    background: none;
+    color: var(--ui-text-2);
   }
 
   button:focus-visible {

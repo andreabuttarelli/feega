@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-The first screen of the [desktop app](/getting-started/desktop/) has two buttons: **open a folder** and **new project**. The plus in the rail has the same two.
+The first screen of the [desktop app](/getting-started/desktop/) has two buttons: **open a folder** and **new project**. The plus in the rail, or **your projects**, has the same two and your recent projects.
 
 ## Open a folder
 
