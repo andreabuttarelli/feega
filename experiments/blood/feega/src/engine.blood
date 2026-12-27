@@ -7,6 +7,7 @@ namespace app
     route: str = ""
     routes: Vec<str> = []
     url: str = ""
+    page_h: f32 = 0.0
 }
 
 fn Project.reset(mut p: Project) {
@@ -15,6 +16,7 @@ fn Project.reset(mut p: Project) {
     p.route = ""
     p.routes = []
     p.url = ""
+    p.page_h = 0.0
 }
 
 fn Project.hear(mut p: Project, rows: Vec<str>) {
@@ -35,6 +37,9 @@ fn Project.hear(mut p: Project, rows: Vec<str>) {
             for j in 1..f.len() {
                 if f[j].len() > 0 { p.routes.push(f[j].clone()) }
             }
+        } else if f[0] == "height" && f.len() >= 3 && f[1] == "0" {
+            let v = kit.parse(f[2])
+            p.page_h = if v.is_nan() { 0.0 } else { v.to_f32() }
         }
     }
 }

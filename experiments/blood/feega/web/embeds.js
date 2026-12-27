@@ -4,7 +4,7 @@ const box = document.createElement('div')
 box.style.cssText = 'position:absolute;inset:0;pointer-events:none'
 document.getElementById('labels').after(box)
 const dots = document.createElement('div'); box.append(dots)
-const all = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
+const all = new Map(), pageHeights = new Map(); let route = '', lastApp = '', live = false, last = '', ids = 0, pending = false
 const enc = new TextEncoder(), dec = new TextDecoder(), clean = s => String(s).replace(/[\t\n]+/g, ' ').trim()
 const B = () => globalThis.blood
 const engine = () => globalThis.feegaEngine ?? { linked: false, url: '', route: '/' }
@@ -26,13 +26,27 @@ function sync() {
   const e = engine()
   if (e.route && e.route !== lastApp) { lastApp = e.route; route = e.route }
   const src = pageSrc()
-  for (const [, one] of all) {
+  for (const [slot, one] of all) {
     one.note.style.display = src ? 'none' : 'flex'
     one.f.style.display = src ? 'block' : 'none'
-    if (src) { if (one.f.getAttribute('src') !== src) one.f.src = src } else if (one.f.hasAttribute('src')) one.f.removeAttribute('src')
+    if (src) {
+      if (one.f.getAttribute('src') !== src) { pageHeights.delete(slot); one.f.src = src }
+    } else if (one.f.hasAttribute('src')) { pageHeights.delete(slot); one.f.removeAttribute('src') }
   }
 }
 addEventListener('feega-engine', sync)
+function hearHeight(e) {
+  const d = e.data
+  if (!d || d.type !== 'feega:height' || !(d.documentHeight > 0)) { return }
+  let slot = -1
+  for (const [key, one] of all) { if (one.f.contentWindow === e.source) { slot = key } }
+  if (slot !== 0) { return }
+  const h = Math.round(d.documentHeight)
+  if (pageHeights.get(slot) === h) { return }
+  pageHeights.set(slot, h)
+  say(`engine\nheight\t${slot}\t${h}`)
+}
+addEventListener('message', hearHeight)
 function buffer(n, fn) { const { e } = B(), p = e.blood_alloc(n, 16) >>> 0; try { return fn(p, new Uint8Array(e.memory.buffer, p, n)) } finally { e.blood_free(p, n) } }
 function say(t) { const b = enc.encode(t); buffer(b.length, (p, m) => { m.set(b); B().e.host_say(B().handle, p, b.length) }); B().wake() }
 function ask() { return buffer(65536, p => { const n = B().e.host_ask(B().handle, p, 65536) >>> 0; return dec.decode(new Uint8Array(B().e.memory.buffer, p, n)) }) }
