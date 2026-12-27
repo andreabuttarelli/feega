@@ -17,6 +17,35 @@ let lastBranches = 0
 let visualAsked = new Set()
 let swipeRid = 0
 let pendingSwipe = null
+let propAsked = new Set()
+const PNG_PREFIX = 'data:image/png;base64,'
+const PIC_BASE = 200
+const PIC_ENTRY = 241
+const PIC_ENTRY_MAX = 12
+const PIC_HIST = 271
+const PIC_HIST_MAX = 12
+const PIC_PANEL_BEFORE = 295
+const PIC_PANEL_AFTER = 296
+const PIC_SLIDE = 297
+const PIC_SIDE_BEFORE = 298
+const PIC_SIDE_AFTER = 299
+const PIC_PROP = 241
+const PIC_PROP_MAX = 28
+const view = {
+  open: false,
+  tool: 0,
+  picked: '',
+  picked_shot: 0,
+  showing: 0,
+  showing_on: false,
+  mode: 0,
+  at: 50,
+  holding: false,
+  device: 0,
+  theme: 0,
+  lang: 0,
+  pic_side: ''
+}
 
 const state = {
   linked: false,
@@ -68,6 +97,61 @@ const state = {
 }
 
 const cardsById = new Map()
+
+const pngUrl = (png) => (String(png).startsWith('data:') ? String(png) : PNG_PREFIX + String(png))
+
+function decodePng(png) {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve([img.naturalWidth || 0, img.naturalHeight || 0])
+    img.onerror = () => resolve([0, 0])
+    img.src = pngUrl(png)
+  })
+}
+
+function proposalIdOf(card) {
+  const member = (card?.members ?? []).find((m) => typeof m === 'string' && m.startsWith('proposal:'))
+  return member ? member.slice('proposal:'.length) : ''
+}
+
+function picSpec(pic) {
+  if (!pic) return null
+  const ok = (side) => pic[side]?.state === 'ready' && pic[side]?.png && pic[side]?.w > 0 && pic[side]?.h > 0
+  const b = ok('before')
+  const a = ok('after')
+  let chosen = ''
+  if (view.pic_side === 'before' && b) chosen = 'before'
+  else if (view.pic_side === 'after' && a) chosen = 'after'
+  else if (a) chosen = 'after'
+  else if (b) chosen = 'before'
+  if (!chosen) return null
+  return { side: chosen, src: pic[chosen].png, w: pic[chosen].w, h: pic[chosen].h }
+}
+
+function wantProposalPics() {
+  if (!view.open || view.tool !== 1) return
+  let changed = false
+  for (const p of state.proposals.slice(0, PIC_PROP_MAX)) {
+    if (!p || p.data || propAsked.has(p.id)) continue
+    propAsked.add(p.id)
+    state.proposalPics[p.id] = { before: { state: 'loading' }, after: { state: 'loading' } }
+    engine({ kind: 'proposal-pictures', id: p.id })
+    changed = true
+  }
+  if (changed) emit()
+}
+
+function wantSwipePics() {
+  const card = state.swipes[0]
+  if (!card) return
+  const id = proposalIdOf(card)
+  if (!id || propAsked.has(id)) return
+  const proposal = state.proposals.find((p) => p.id === id)
+  if (proposal && proposal.data) return
+  propAsked.add(id)
+  state.proposalPics[id] = { before: { state: 'loading' }, after: { state: 'loading' } }
+  engine({ kind: 'proposal-pictures', id })
+}
 
 const say = (rows) => {
   if (typeof globalThis.feegaSay === 'function') globalThis.feegaSay('changes', rows)
@@ -347,7 +431,7 @@ function emitHistory(rows) {
       }
     }
   }
-  for (const [id, v] of Object.entries(state.visuals)) rows.push(['vis', clean(id), flag(Boolean(v?.loaded)), flag(Boolean(v?.before)), flag(Boolean(v?.after))].join('\t'))
+  for (const [id, v] of Object.entries(state.visuals)) rows.push(['vis', clean(id), flag(Boolean(v?.loaded)), flag(Boolean(v?.before)), flag(Boolean(v?.after)), num(v?.bw ?? 0), num(v?.bh ?? 0), num(v?.aw ?? 0), num(v?.ah ?? 0)].join('\t'))
   const rn = state.revertNeeds
   if (rn) {
     rows.push(['rn', '1', num(rn.id), num(rn.count), num(rn.more)].join('\t'))
@@ -366,12 +450,20 @@ function emitExtras(rows) {
     rows.push([
       'prp', clean(p.id), clean(p.agent), clean(p.route), clean(p.line), clean(p.state), clean(p.at ?? ''), num(shape?.files ?? (p.data?.files?.length ?? 0)),
       num(shape?.added ?? 0), num(shape?.removed ?? 0), clean((shape?.stale ?? []).join(', ')), flag(Boolean(p.data)),
-      clean(pic?.before?.state ?? ''), clean(pic?.before?.reason ?? ''), clean(pic?.after?.state ?? ''), clean(pic?.after?.reason ?? '')
+      clean(pic?.before?.state ?? ''), clean(pic?.before?.reason ?? ''), clean(pic?.after?.state ?? ''), clean(pic?.after?.reason ?? ''),
+      num(pic?.before?.w ?? 0), num(pic?.before?.h ?? 0), num(pic?.after?.w ?? 0), num(pic?.after?.h ?? 0)
     ].join('\t'))
   }
   for (const card of state.swipes) {
     const words = swipeWords(card)
-    rows.push(['sw', clean(card.id), clean(words.title), clean(words.line), clean(words.yes), clean(words.shape), clean(card.kind), clean(card.kind === 'outside' ? 'leaves' : 'safe'), clean(card.agent), flag(words.yesUndoable)].join('\t'))
+    const pid = proposalIdOf(card)
+    const pic = pid ? state.proposalPics[pid] : null
+    rows.push([
+      'sw', clean(card.id), clean(words.title), clean(words.line), clean(words.yes), clean(words.shape), clean(card.kind),
+      clean(card.kind === 'outside' ? 'leaves' : 'safe'), clean(card.agent), flag(words.yesUndoable),
+      clean(pid), clean(pic?.before?.state ?? ''), clean(pic?.after?.state ?? ''),
+      num(pic?.before?.w ?? 0), num(pic?.before?.h ?? 0), num(pic?.after?.w ?? 0), num(pic?.after?.h ?? 0)
+    ].join('\t'))
   }
   const so = state.swipeOutcome
   rows.push(so ? ['swres', '1', flag(so.ok), clean(so.reason ?? '')].join('\t') : 'swres\t0\t1\t')
@@ -544,10 +636,68 @@ function refreshAll() {
   ]) engine(message)
 }
 
+function applyView(message) {
+  const prevTool = view.tool
+  view.open = Boolean(message.open)
+  view.tool = Number(message.tool) || 0
+  view.picked = String(message.picked ?? '')
+  view.picked_shot = Number(message.picked_shot) || 0
+  view.showing = Number(message.showing) || 0
+  view.showing_on = Boolean(message.showing_on)
+  view.mode = Number(message.mode) || 0
+  const at = Number(message.at)
+  view.at = Number.isFinite(at) ? at : 50
+  view.holding = Boolean(message.holding)
+  view.device = Number(message.device) || 0
+  view.theme = Number(message.theme) || 0
+  view.lang = Number(message.lang) || 0
+  view.pic_side = String(message.pic_side ?? '')
+  if (!view.open) {
+    view.tool = 0
+    view.picked = ''
+    view.picked_shot = 0
+    view.showing_on = false
+    view.holding = false
+  }
+  if (view.open && view.picked_shot && !visualAsked.has(view.picked_shot)) {
+    visualAsked.add(view.picked_shot)
+    engine({ kind: 'visual-get', change: view.picked_shot })
+  }
+  if (view.open && view.showing_on && view.showing && !visualAsked.has(view.showing)) {
+    visualAsked.add(view.showing)
+    engine({ kind: 'visual-get', change: view.showing })
+  }
+  if (view.open && view.tool !== prevTool) {
+    if (view.tool === 1) engine({ kind: 'proposals-list' })
+    else if (view.tool === 2) engine({ kind: 'swipes-list' })
+    else if (view.tool === 3) engine({ kind: 'routines-list' })
+    else if (view.tool === 5) engine({ kind: 'trees' })
+  }
+  wantProposalPics()
+  wantSwipePics()
+  syncImages()
+}
+
 function localOp(message) {
   const op = message.op
   const id = message.id
-  if (op === 'open') { refreshAll(); return }
+  if (op === 'open') {
+    view.open = true
+    view.tool = 0
+    view.picked = ''
+    view.picked_shot = 0
+    view.showing_on = false
+    view.holding = false
+    view.mode = 0
+    view.at = 50
+    view.device = 0
+    view.theme = 0
+    view.lang = 0
+    view.pic_side = ''
+    refreshAll()
+    return
+  }
+  if (op === 'view') { applyView(message); return }
   if (op === 'refresh-proposals') { engine({ kind: 'proposals-list' }); return }
   if (op === 'refresh-swipes') { engine({ kind: 'swipes-list' }); return }
   if (op === 'refresh-routines') { engine({ kind: 'routines-list' }); return }
@@ -712,6 +862,197 @@ function runGitFix(message) {
   emit()
 }
 
+const overlayRoot = document.createElement('div')
+overlayRoot.id = 'changes-pics'
+overlayRoot.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none'
+{
+  const labels = document.getElementById('labels')
+  if (labels && labels.parentNode) labels.after(overlayRoot)
+  else document.getElementById('surface')?.append(overlayRoot)
+}
+const pool = new Map()
+
+function descriptorFor(surface) {
+  if (!view.open) return null
+  const id = surface.slotId
+  if (view.tool === 1) {
+    if (id < PIC_PROP || id >= PIC_PROP + PIC_PROP_MAX) return null
+    const p = state.proposals[id - PIC_PROP]
+    if (!p) return null
+    const spec = picSpec(state.proposalPics[p.id])
+    if (!spec) return null
+    return { key: `prop:${p.id}`, kind: 'single', src: spec.src, fit: 'contain', bg: '#fff', radius: 14 }
+  }
+  if (view.tool === 2) {
+    if (id !== PIC_PROP) return null
+    const card = state.swipes[0]
+    if (!card) return null
+    const pid = proposalIdOf(card)
+    if (!pid) return null
+    const spec = picSpec(state.proposalPics[pid])
+    if (!spec) return null
+    return { key: `swipe:${pid}`, kind: 'single', src: spec.src, fit: 'contain', bg: '#fff', radius: 14 }
+  }
+  if (view.tool !== 0) return null
+  if (view.picked_shot) {
+    if (!view.picked) return null
+    const vis = state.visuals[view.picked_shot]
+    if (!vis || !vis.loaded || !vis.before || !vis.after || !vis.beforePng || !vis.afterPng) return null
+    if (id === PIC_SLIDE) {
+      if (view.mode !== 0) return null
+      return {
+        key: `stage:${view.picked_shot}`,
+        kind: 'slide',
+        afterSrc: vis.afterPng,
+        beforeSrc: vis.beforePng,
+        shownAt: view.holding ? 100 : view.at,
+        radius: 12
+      }
+    }
+    if (id === PIC_SIDE_BEFORE) {
+      if (view.mode !== 1) return null
+      return { key: `stageb:${view.picked_shot}`, kind: 'single', src: vis.beforePng, fit: 'fill', radius: 12 }
+    }
+    if (id === PIC_SIDE_AFTER) {
+      if (view.mode !== 1) return null
+      return { key: `stagea:${view.picked_shot}`, kind: 'single', src: vis.afterPng, fit: 'fill', radius: 12 }
+    }
+    return null
+  }
+  if (id >= PIC_ENTRY && id < PIC_ENTRY + PIC_ENTRY_MAX) {
+    const ix = id - PIC_ENTRY
+    const entry = state.entries[ix]
+    if (!entry) return null
+    const shot = entry.shotIds?.[0]
+    const vis = shot !== undefined ? state.visuals[shot] : null
+    if (!vis || !vis.loaded || !vis.after || !vis.afterPng) return null
+    return { key: `entry:${ix}`, kind: 'single', src: vis.afterPng, fit: 'cover', bg: '#141414', radius: 8 }
+  }
+  if (id >= PIC_HIST && id < PIC_HIST + PIC_HIST_MAX * 2) {
+    const off = id - PIC_HIST
+    const ci = off >> 1
+    const side = off % 2 === 0 ? 'before' : 'after'
+    const change = state.history[ci]
+    if (!change) return null
+    const vis = state.visuals[change.id]
+    if (!vis || !vis.loaded) return null
+    const src = side === 'before' ? (vis.before ? vis.beforePng : null) : (vis.after ? vis.afterPng : null)
+    if (!src) return null
+    return { key: `hist:${change.id}:${side}`, kind: 'single', src, fit: 'cover', bg: '#1f1f1f', radius: 3 }
+  }
+  if (id === PIC_PANEL_BEFORE || id === PIC_PANEL_AFTER) {
+    if (!view.showing_on || !view.showing) return null
+    const vis = state.visuals[view.showing]
+    if (!vis || !vis.loaded) return null
+    const side = id === PIC_PANEL_BEFORE ? 'before' : 'after'
+    const src = side === 'before' ? (vis.before ? vis.beforePng : null) : (vis.after ? vis.afterPng : null)
+    if (!src) return null
+    return { key: `panel:${view.showing}:${side}`, kind: 'single', src, fit: 'fill', radius: 0 }
+  }
+  return null
+}
+
+function nodeFor(desc) {
+  let e = pool.get(desc.key)
+  if (!e) {
+    const root = document.createElement('div')
+    root.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;pointer-events:none;display:none'
+    const inner = document.createElement('div')
+    inner.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;pointer-events:none'
+    root.append(inner)
+    overlayRoot.append(root)
+    e = { root, inner, kind: '', srcs: [], fit: '', bg: '', imgs: [] }
+    pool.set(desc.key, e)
+  }
+  if (desc.kind === 'slide') {
+    if (e.kind !== 'slide' || e.srcs[0] !== desc.afterSrc || e.srcs[1] !== desc.beforeSrc) {
+      e.inner.textContent = ''
+      const after = document.createElement('img')
+      after.alt = ''
+      after.style.cssText = 'display:block;width:100%;height:100%;object-fit:fill'
+      after.src = pngUrl(desc.afterSrc)
+      const before = document.createElement('img')
+      before.alt = ''
+      before.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill'
+      before.src = pngUrl(desc.beforeSrc)
+      e.inner.append(after, before)
+      e.kind = 'slide'
+      e.srcs = [desc.afterSrc, desc.beforeSrc]
+      e.imgs = [after, before]
+    }
+    const cut = 100 - Math.max(0, Math.min(100, desc.shownAt))
+    e.imgs[1].style.clipPath = `inset(0 ${cut}% 0 0)`
+  } else {
+    const bg = desc.bg || ''
+    if (e.kind !== 'single' || e.srcs[0] !== desc.src || e.fit !== desc.fit || e.bg !== bg) {
+      e.inner.textContent = ''
+      const img = document.createElement('img')
+      img.alt = ''
+      img.style.cssText = `display:block;width:100%;height:100%;object-fit:${desc.fit || 'fill'}${bg ? `;background:${bg}` : ''}`
+      img.src = pngUrl(desc.src)
+      e.inner.append(img)
+      e.kind = 'single'
+      e.srcs = [desc.src]
+      e.fit = desc.fit
+      e.bg = bg
+      e.imgs = [img]
+    }
+  }
+  const radius = desc.radius ? `${desc.radius}px` : '0'
+  e.root.style.borderRadius = radius
+  e.inner.style.borderRadius = radius
+  return e
+}
+
+function syncImages(list) {
+  if (!overlayRoot) return
+  const surfaces = list ?? globalThis.lastF?.surfaces ?? []
+  const used = new Set()
+  for (const surface of surfaces) {
+    if (!surface || surface.slotId < PIC_ENTRY || surface.slotId > PIC_SIDE_AFTER) continue
+    const desc = descriptorFor(surface)
+    if (!desc) continue
+    const e = nodeFor(desc)
+    used.add(desc.key)
+    const rect = surface.rect
+    if (!surface.visible || !rect || rect[2] <= 0 || rect[3] <= 0) {
+      e.root.style.display = 'none'
+      continue
+    }
+    const raw = surface.clip
+    const clip = raw && raw[2] > 0 && raw[3] > 0 ? raw : [0, 0, innerWidth, innerHeight]
+    const l = Math.max(rect[0], clip[0])
+    const t = Math.max(rect[1], clip[1])
+    const r = Math.min(rect[0] + rect[2], clip[0] + clip[2])
+    const b = Math.min(rect[1] + rect[3], clip[1] + clip[3])
+    if (r <= l || b <= t) {
+      e.root.style.display = 'none'
+      continue
+    }
+    e.root.style.display = 'block'
+    e.root.style.transform = `translate(${l}px,${t}px)`
+    e.root.style.width = `${r - l}px`
+    e.root.style.height = `${b - t}px`
+    e.inner.style.transform = `translate(${rect[0] - l}px,${rect[1] - t}px)`
+    e.inner.style.width = `${rect[2]}px`
+    e.inner.style.height = `${rect[3]}px`
+    e.root.dataset.slot = String(surface.slotId)
+  }
+  for (const [key, e] of pool) {
+    if (!used.has(key)) e.root.style.display = 'none'
+  }
+}
+
+const basePlace = globalThis.placeSurfaces
+if (typeof basePlace === 'function' && !basePlace.__bloodPics) {
+  const placeWithPics = (list) => {
+    basePlace(list)
+    syncImages(list)
+  }
+  placeWithPics.__bloodPics = true
+  globalThis.placeSurfaces = placeWithPics
+}
+
 let currentSend = null
 let baseSend = null
 let sendInstalled = false
@@ -814,26 +1155,50 @@ function onMessage(message) {
     return
   }
   if (kind === 'visual') {
-    state.visuals[message.change] = { loaded: true, before: Boolean(message.before), after: Boolean(message.after) }
-    emit()
+    const id = message.change
+    const beforePng = message.before || null
+    const afterPng = message.after || null
+    const entry = { loaded: false, before: false, after: false, bw: 0, bh: 0, aw: 0, ah: 0, beforePng, afterPng }
+    const jobs = []
+    if (beforePng) jobs.push(decodePng(beforePng).then(([w, h]) => { if (w > 0 && h > 0) { entry.before = true; entry.bw = w; entry.bh = h } }))
+    if (afterPng) jobs.push(decodePng(afterPng).then(([w, h]) => { if (w > 0 && h > 0) { entry.after = true; entry.aw = w; entry.ah = h } }))
+    Promise.all(jobs).then(() => {
+      entry.loaded = true
+      state.visuals[id] = entry
+      emit()
+      syncImages()
+    })
     return
   }
   if (kind === 'proposals') {
     state.proposals = Array.isArray(message.proposals) ? message.proposals : []
     state.proposalOverview = message.overview ?? null
     state.proposalRefused = message.refused ?? null
+    wantProposalPics()
     emit()
     return
   }
   if (kind === 'proposal-picture') {
-    const current = state.proposalPics[message.id] ?? {}
-    state.proposalPics[message.id] = { ...current, [message.side]: message.png ? { state: 'ready' } : { state: 'missing', reason: message.reason ?? '' } }
-    emit()
+    const cur = state.proposalPics[message.id] ?? {}
+    if (!message.png) {
+      state.proposalPics[message.id] = { ...cur, [message.side]: { state: 'missing', reason: message.reason ?? '' } }
+      emit()
+      syncImages()
+      return
+    }
+    decodePng(message.png).then(([w, h]) => {
+      const pic = w > 0 && h > 0 ? { state: 'ready', png: message.png, w, h } : { state: 'missing', reason: 'picture did not decode' }
+      const now = state.proposalPics[message.id] ?? {}
+      state.proposalPics[message.id] = { ...now, [message.side]: pic }
+      emit()
+      syncImages()
+    })
     return
   }
   if (kind === 'swipes') {
     state.swipes = Array.isArray(message.cards) ? message.cards : []
     for (const card of state.swipes) cardsById.set(card.id, card)
+    wantSwipePics()
     emit()
     return
   }
@@ -952,6 +1317,7 @@ function onEngine(event) {
     state.route = globalThis.feegaEngine?.route ?? ''
     state.project = globalThis.feegaEngine?.name ?? ''
     visualAsked = new Set()
+    propAsked = new Set()
     lastEmit = ''
     refreshAll()
     emit()
@@ -980,6 +1346,7 @@ setInterval(() => {
   if (now - lastPr > 15000) { lastPr = now; engine({ kind: 'git-pr' }) }
   if (now - lastBranches > 15000) { lastBranches = now; engine({ kind: 'git-branches' }) }
   emit()
+  syncImages()
 }, 500)
 
 setTimeout(() => { installSend(); emit() }, 60)

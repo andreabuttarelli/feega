@@ -27,6 +27,20 @@ const CHANGES_SOFT: kit.Color = kit.rgba(0xF1EFE9, 0.07)
 const CHANGES_ADDED_BG: kit.Color = kit.rgba(0x2A9D4A, 0.18)
 const CHANGES_REMOVED_BG: kit.Color = kit.rgba(0xD33, 0.18)
 const CHANGES_SLOT: u32 = 40u32
+const CHANGES_PIC_BASE: u32 = 200u32
+const CHANGES_ENTRY_SLOT: u32 = 41u32
+const CHANGES_ENTRY_MAX: u64 = 12u64
+const CHANGES_HIST_SLOT: u32 = 71u32
+const CHANGES_HIST_MAX: u64 = 12u64
+const CHANGES_PANEL_BEFORE: u32 = 95u32
+const CHANGES_PANEL_AFTER: u32 = 96u32
+const CHANGES_SLIDE_SLOT: u32 = 97u32
+const CHANGES_SIDE_BEFORE: u32 = 98u32
+const CHANGES_SIDE_AFTER: u32 = 99u32
+const CHANGES_PIC_PANEL: u32 = 41u32
+const CHANGES_PIC_MAX: u64 = 28u64
+const CHANGES_SHOT_MAX_H: f32 = 120.0
+const CHANGES_PIC_MAX_H: f32 = 260.0
 const CHANGES_HOST_COMMAND: str = "npx feega host"
 
 @derive(Eq, std.Json) pub struct ChangesGFile { scope: u64, path: str }
@@ -44,13 +58,17 @@ const CHANGES_HOST_COMMAND: str = "npx feega host"
 @derive(Eq, std.Json) pub struct ChangesStat { id: u64, counts: str, path: str }
 @derive(Eq, std.Json) pub struct ChangesDiffFile { id: u64, path: str, added: u64, removed: u64, truncated: bool }
 @derive(Eq, std.Json) pub struct ChangesDiffLine { id: u64, path: str, gap: bool, kind: str, no: u64, text: str }
-@derive(Eq, std.Json) pub struct ChangesVis { id: u64, loaded: bool, before: bool, after: bool }
+@derive(Eq, std.Json) pub struct ChangesVis { id: u64, loaded: bool, before: bool, after: bool, bw: u64, bh: u64, aw: u64, ah: u64 }
 @derive(Eq, std.Json) pub struct ChangesRevLine { file: str, text: str }
 @derive(Eq, std.Json) pub struct ChangesProposal {
     id: str, agent: str, route: str, line: str, state: str, at: str, nfiles: u64, added: u64, removed: u64,
-    stale: str, is_data: bool, pb_state: str, pb_reason: str, pa_state: str, pa_reason: str
+    stale: str, is_data: bool, pb_state: str, pb_reason: str, pa_state: str, pa_reason: str,
+    pbw: u64, pbh: u64, paw: u64, pah: u64
 }
-@derive(Eq, std.Json) pub struct ChangesSwipe { id: str, title: str, line: str, yes: str, shape: str, kind: str, risk: str, agent: str, yes_undoable: bool }
+@derive(Eq, std.Json) pub struct ChangesSwipe {
+    id: str, title: str, line: str, yes: str, shape: str, kind: str, risk: str, agent: str, yes_undoable: bool,
+    proposal: str, pb_state: str, pa_state: str, pbw: u64, pbh: u64, paw: u64, pah: u64
+}
 @derive(Eq, std.Json) pub struct ChangesUndoRec { id: str, decision: str }
 @derive(Eq, std.Json) pub struct ChangesRoutine { id: str, name: str, meta: str, enabled: bool, next_text: str, cap: str, hook_url: str, hook_secret: str, needs_host: bool, history_n: u64 }
 @derive(Eq, std.Json) pub struct ChangesRoutineRun { id: str, when: str, what: str }
@@ -64,7 +82,7 @@ const CHANGES_HOST_COMMAND: str = "npx feega host"
 @derive(Eq) pub enum ChangesAreaMsg {
     Idle, Open, Close, Toggle, Back, ToolsToggle, Tool(u64), ClearNote,
     CheckpointNow, CheckpointBack(str), UndoEntry(str), PickEntry(str), DetailBack,
-    StageMode(u64), StageDevice(u64), StageTheme(u64), StageLang(u64), StageHold(bool), StageSlide(f32), StageCode,
+    StageMode(u64), StageDevice(u64), StageTheme(u64), StageLang(u64), StageHold(bool), StageSlide(f32), StageGrab, StageDrop, StageCode, PicSide(str),
     HistoryToggle(u64), HistoryVisual(u64), HistoryReview(u64), HistoryOpen(u64), HistoryDiff(u64), HistoryApply(u64),
     RevertAsk(u64), RevertYes(u64), RevertNo, RevertAllAsk, RevertAllYes, RevertAllNo, RevertThroughYes, RevertNeedsCancel,
     CopySession, CopyText(str), OpenUrl(str),
@@ -101,6 +119,14 @@ const CHANGES_HOST_COMMAND: str = "npx feega host"
 @derive(Eq, std.Json) priv struct ChangesAskCompare { kind: str, op: str, branch: str }
 @derive(Eq, std.Json) priv struct ChangesAskMerge { kind: str, op: str, base: str, path: str, mode: str }
 @derive(Eq, std.Json) priv struct ChangesAskDiscard { kind: str, op: str, path: str, force: bool }
+@derive(Eq, std.Json) priv struct ChangesView {
+    kind: str, op: str, open: bool, tool: u64,
+    picked: str, picked_shot: u64,
+    showing: u64, showing_on: bool,
+    mode: u64, at: f32, holding: bool,
+    device: u64, theme: u64, lang: u64,
+    pic_side: str
+}
 
 @derive(Eq, std.Json) pub struct ChangesArea {
     open: bool = false,
@@ -208,6 +234,8 @@ const CHANGES_HOST_COMMAND: str = "npx feega host"
     detail_at: f32 = 50.0,
     detail_holding: bool = false,
     detail_code: bool = false,
+    stage_drag: bool = false,
+    prop_side: str = "",
     expanded_has: bool = false,
     expanded_id: u64 = 0,
     showing_has: bool = false,
@@ -336,6 +364,32 @@ priv fn changes_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: 
     }
 }
 
+priv fn changes_pic_hole(mut v: ui.View<Msg>, key: str, slot: u32, w: f32, h: f32, show: bool) {
+    if w <= 0.0 || h <= 0.0 { return }
+    v.stack(key, ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v =>
+        if show {
+            v.surface("pic", CHANGES_PIC_BASE + slot, ui.Sizing.Fill, ui.Sizing.Fill)
+        } else {
+            v.col("off", ui.Box { w: .Fill, h: .Fill }) { _v => }
+        }
+    }
+}
+
+priv fn changes_pic_side(a: ChangesArea, before_ready: bool, after_ready: bool) -> str {
+    if a.prop_side == "before" && before_ready { return "before" }
+    if a.prop_side == "after" && after_ready { return "after" }
+    if after_ready { return "after" }
+    if before_ready { return "before" }
+    ""
+}
+
+priv fn changes_fit(w: f32, h: f32, max_w: f32, max_h: f32, up: bool) -> (f32, f32) {
+    if w <= 0.0 || h <= 0.0 || max_w <= 0.0 || max_h <= 0.0 { return (0.0, 0.0) }
+    let k = std.f32.min(max_w / w, max_h / h)
+    if !up { k = std.f32.min(k, 1.0) }
+    (w * k, h * k)
+}
+
 priv fn changes_glyph(mut v: ui.View<Msg>, key: str, kind: u64, size: f32, c: kit.Color) {
     v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
         let st = ui.canvas.StrokeStyle { width: 1.4, ink: changes_ink(c) }
@@ -418,6 +472,8 @@ fn ChangesArea.reset_ui(mut a: ChangesArea) {
     a.detail_lang = 0
     a.detail_at = 50.0
     a.detail_holding = false
+    a.stage_drag = false
+    a.prop_side = ""
     a.expanded_has = false
     a.showing_has = false
     a.confirm_has = false
@@ -750,14 +806,18 @@ fn ChangesArea.hear(mut a: ChangesArea, rows: Vec<str>) {
             let loaded = changes_b(changes_at(f, 2))
             let before = changes_b(changes_at(f, 3))
             let after = changes_b(changes_at(f, 4))
+            let bw = changes_num(changes_at(f, 5))
+            let bh = changes_num(changes_at(f, 6))
+            let aw = changes_num(changes_at(f, 7))
+            let ah = changes_num(changes_at(f, 8))
             let found = false
             for j in 0..a.visuals.len() {
                 if a.visuals[j].id == id {
-                    a.visuals[j] = ChangesVis { id, loaded, before, after }
+                    a.visuals[j] = ChangesVis { id, loaded, before, after, bw, bh, aw, ah }
                     found = true
                 }
             }
-            if !found { a.visuals.push(ChangesVis { id, loaded, before, after }) }
+            if !found { a.visuals.push(ChangesVis { id, loaded, before, after, bw, bh, aw, ah }) }
             continue
         }
         if tag == "rn" && f.len() >= 5 {
@@ -782,12 +842,18 @@ fn ChangesArea.hear(mut a: ChangesArea, rows: Vec<str>) {
             a.proposals.push(ChangesProposal {
                 id: changes_at(f, 1), agent: changes_at(f, 2), route: changes_at(f, 3), line: changes_at(f, 4), state: changes_at(f, 5), at: changes_at(f, 6),
                 nfiles: changes_num(changes_at(f, 7)), added: changes_num(changes_at(f, 8)), removed: changes_num(changes_at(f, 9)), stale: changes_at(f, 10),
-                is_data: changes_b(changes_at(f, 11)), pb_state: changes_at(f, 12), pb_reason: changes_at(f, 13), pa_state: changes_at(f, 14), pa_reason: changes_at(f, 15)
+                is_data: changes_b(changes_at(f, 11)), pb_state: changes_at(f, 12), pb_reason: changes_at(f, 13), pa_state: changes_at(f, 14), pa_reason: changes_at(f, 15),
+                pbw: changes_num(changes_at(f, 16)), pbh: changes_num(changes_at(f, 17)), paw: changes_num(changes_at(f, 18)), pah: changes_num(changes_at(f, 19))
             })
             continue
         }
         if tag == "sw" && f.len() >= 10 {
-            a.swipes.push(ChangesSwipe { id: changes_at(f, 1), title: changes_at(f, 2), line: changes_at(f, 3), yes: changes_at(f, 4), shape: changes_at(f, 5), kind: changes_at(f, 6), risk: changes_at(f, 7), agent: changes_at(f, 8), yes_undoable: changes_b(changes_at(f, 9)) })
+            a.swipes.push(ChangesSwipe {
+                id: changes_at(f, 1), title: changes_at(f, 2), line: changes_at(f, 3), yes: changes_at(f, 4), shape: changes_at(f, 5), kind: changes_at(f, 6),
+                risk: changes_at(f, 7), agent: changes_at(f, 8), yes_undoable: changes_b(changes_at(f, 9)),
+                proposal: changes_at(f, 10), pb_state: changes_at(f, 11), pa_state: changes_at(f, 12),
+                pbw: changes_num(changes_at(f, 13)), pbh: changes_num(changes_at(f, 14)), paw: changes_num(changes_at(f, 15)), pah: changes_num(changes_at(f, 16))
+            })
             continue
         }
         if tag == "swres" && f.len() >= 4 {
@@ -959,6 +1025,21 @@ priv fn changes_vis(a: ChangesArea, id: u64) -> Option<ChangesVis> {
     .None
 }
 
+priv fn changes_view_msg(a: ChangesArea) -> str {
+    let picked_shot = 0u64
+    if a.has_picked {
+        if changes_find_entry(a, a.picked_entry.clone()) is .Some(ix) { picked_shot = a.entries[ix].shot_id }
+    }
+    std.json.encode(ChangesView {
+        kind: "changes-local", op: "view", open: a.open, tool: a.tool,
+        picked: a.picked_entry.clone(), picked_shot,
+        showing: a.showing_id, showing_on: a.showing_has,
+        mode: a.detail_mode, at: a.detail_at, holding: a.detail_holding,
+        device: a.detail_device, theme: a.detail_theme, lang: a.detail_lang,
+        pic_side: a.prop_side.clone()
+    })
+}
+
 fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
     let out = ""
     match move m {
@@ -978,6 +1059,9 @@ fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
             a.picked_entry = ""
             a.has_picked = false
             a.note = ""
+            a.stage_drag = false
+            a.detail_holding = false
+            out = changes_view_msg(a)
         }
         .Toggle => {
             if a.open {
@@ -988,6 +1072,9 @@ fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
                 a.picked_entry = ""
                 a.has_picked = false
                 a.note = ""
+                a.stage_drag = false
+                a.detail_holding = false
+                out = changes_view_msg(a)
             } else {
                 a.open = true
                 a.tools = false
@@ -1004,24 +1091,26 @@ fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
                 a.has_picked = false
                 a.picked_entry = ""
                 a.detail_code = false
+                a.stage_drag = false
+                a.detail_holding = false
             } else {
                 a.tools = false
                 a.branch_open = false
             }
+            out = changes_view_msg(a)
         }
         .ToolsToggle => {
             a.tools = !a.tools
             a.branch_open = false
             a.note = ""
+            out = changes_view_msg(a)
         }
         .Tool(n) => {
             a.tool = n
             a.tools = false
             a.note = ""
-            if n == 1u64 { out = changes_local("refresh-proposals") }
-            else if n == 2u64 { out = changes_local("refresh-swipes") }
-            else if n == 3u64 { out = changes_local("refresh-routines") }
-            else if n == 5u64 { out = changes_local("refresh-trees") }
+            a.prop_side = ""
+            out = changes_view_msg(a)
         }
         .ClearNote => { a.note = "" }
         .CheckpointNow => { out = changes_local("checkpoint-now") }
@@ -1040,29 +1129,31 @@ fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
                 a.detail_at = 50.0
                 a.detail_holding = false
                 a.detail_code = false
+                a.stage_drag = false
             }
             if changes_find_entry(a, a.picked_entry.clone()) is .Some(ix) {
                 a.picked_index = ix
-                let e = a.entries[ix].clone()
-                if e.has_shot {
-                    let shot = e.shot_id
-                    let loaded = changes_vis(a, shot) is .Some(_)
-                    if !loaded { out = changes_local_num("visual-get", shot) }
-                }
             }
+            out = changes_view_msg(a)
         }
         .DetailBack => {
             a.has_picked = false
             a.picked_entry = ""
             a.detail_code = false
+            a.stage_drag = false
+            a.detail_holding = false
+            out = changes_view_msg(a)
         }
-        .StageMode(v) => { a.detail_mode = v }
-        .StageDevice(v) => { a.detail_device = v }
-        .StageTheme(v) => { a.detail_theme = v }
-        .StageLang(v) => { a.detail_lang = v }
-        .StageHold(on) => { a.detail_holding = on }
-        .StageSlide(x) => { a.detail_at = std.f32.clamp(x, 0.0, 100.0) }
+        .StageMode(v) => { a.detail_mode = v; out = changes_view_msg(a) }
+        .StageDevice(v) => { a.detail_device = v; out = changes_view_msg(a) }
+        .StageTheme(v) => { a.detail_theme = v; out = changes_view_msg(a) }
+        .StageLang(v) => { a.detail_lang = v; out = changes_view_msg(a) }
+        .StageHold(on) => { a.detail_holding = on; out = changes_view_msg(a) }
+        .StageSlide(x) => { if a.stage_drag { a.detail_at = std.f32.clamp(x, 0.0, 100.0); out = changes_view_msg(a) } }
+        .StageGrab => { a.stage_drag = true }
+        .StageDrop => { a.stage_drag = false }
         .StageCode => { a.detail_code = !a.detail_code }
+        .PicSide(side) => { a.prop_side = move side; out = changes_view_msg(a) }
         .HistoryToggle(id) => {
             if a.expanded_has && a.expanded_id == id {
                 a.expanded_has = false
@@ -1077,8 +1168,8 @@ fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
             } else {
                 a.showing_has = true
                 a.showing_id = id
-                out = changes_local_num("visual-get", id)
             }
+            out = changes_view_msg(a)
         }
         .HistoryReview(id) => { out = changes_local_num("review-ask", id) }
         .HistoryOpen(id) => {
@@ -1698,8 +1789,12 @@ priv fn changes_entry_row(a: ChangesArea, j: u64, mut v: ui.View<Msg>) {
     kit.row(mut v, "entry${j}", kit.Style { w: .Fill, pl: 10.0, pr: 8.0, radius: 8.0, gap: 8.0, align: .Center, bg: if picked { CHANGES_HOVER } else { kit.NONE } }) { mut v =>
         kit.tap(mut v, "what", kit.Style { w: .Fill, gap: 10.0, align: .Center, pt: 8.0, pb: 8.0 }, true, .ChangesArea(.PickEntry(e.id.clone()))) { mut v =>
             if e.has_shot {
+                let show = false
+                if j < CHANGES_ENTRY_MAX && !a.branch_open && !a.tools && !a.rev_has {
+                    if changes_vis(a, e.shot_id) is .Some(vv) { show = vv.loaded && vv.after }
+                }
                 kit.row(mut v, "thumb", kit.Style { w: .Px(30.0), h: .Px(30.0), radius: 8.0, bg: CHANGES_PANEL, align: .Center, justify: .Center }) { mut v =>
-                    changes_icon(mut v, "i", .Image, 14.0, CHANGES_TEXT3)
+                    changes_pic_hole(mut v, "i", CHANGES_ENTRY_SLOT + j.to_u32(), 30.0, 30.0, show)
                 }
             }
             kit.col(mut v, "words", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
@@ -1757,7 +1852,7 @@ priv fn changes_sections(a: ChangesArea, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn changes_edits(a: ChangesArea, mut v: ui.View<Msg>) {
+priv fn changes_edits(a: ChangesArea, pw: f32, mut v: ui.View<Msg>) {
     if !a.hist_loaded || a.changes.len() == 0 { return }
     kit.col(mut v, "edits", kit.Style { w: .Fill, gap: 0.0, mt: 12.0 }) { mut v =>
         for ci in 0..a.changes.len() {
@@ -1774,12 +1869,21 @@ priv fn changes_edits(a: ChangesArea, mut v: ui.View<Msg>) {
                     }
                 }
                 if c.has_shots {
+                    let show_b = false
+                    let show_a = false
+                    if changes_vis(a, c.id) is .Some(vv) {
+                        show_b = vv.loaded && vv.before
+                        show_a = vv.loaded && vv.after
+                    }
+                    let visible_pic = ci < CHANGES_HIST_MAX && !a.branch_open && !a.tools && !a.rev_has
+                    let bslot = CHANGES_HIST_SLOT + ci.to_u32() * 2u32
+                    let aslot = bslot + 1u32
                     kit.row(mut v, "thumbs", kit.Style { w: .Fill, gap: 8.0, align: .Center, mt: 2.0 }) { mut v =>
                         kit.row(mut v, "tb", kit.Style { w: .Px(48.0), h: .Px(32.0), radius: 4.0, bg: CHANGES_INPUT, border: kit.rgba(0xF1EFE9, 0.08), border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
-                            kit.text(mut v, "t", "before", kit.Style { size: 9.0, fg: CHANGES_TEXT3 })
+                            changes_pic_hole(mut v, "i", bslot, 46.0, 30.0, show_b && visible_pic)
                         }
                         kit.row(mut v, "ta", kit.Style { w: .Px(48.0), h: .Px(32.0), radius: 4.0, bg: CHANGES_INPUT, border: kit.rgba(0xF1EFE9, 0.08), border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
-                            kit.text(mut v, "t", "after", kit.Style { size: 9.0, fg: CHANGES_TEXT3 })
+                            changes_pic_hole(mut v, "i", aslot, 46.0, 30.0, show_a && visible_pic)
                         }
                     }
                 }
@@ -1811,7 +1915,7 @@ priv fn changes_edits(a: ChangesArea, mut v: ui.View<Msg>) {
                     changes_diff_view(a, c, mut v)
                 }
                 if showing {
-                    changes_visual_panel(a, c, mut v)
+                    changes_visual_panel(a, c, pw, mut v)
                 }
                 kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center, mt: 10.0, pt: 8.0 }) { mut v =>
                     let running = c.rv_state == "running"
@@ -1899,7 +2003,7 @@ priv fn changes_diff_view(a: ChangesArea, c: ChangesChange, mut v: ui.View<Msg>)
     }
 }
 
-priv fn changes_visual_panel(a: ChangesArea, c: ChangesChange, mut v: ui.View<Msg>) {
+priv fn changes_visual_panel(a: ChangesArea, c: ChangesChange, pw: f32, mut v: ui.View<Msg>) {
     kit.col(mut v, "visual", kit.Style { w: .Fill, gap: 8.0, mt: 4.0 }) { mut v =>
         if c.has_text {
             kit.col(mut v, "textdiff", kit.Style { w: .Fill, gap: 0.0, bg: kit.rgba(0xF1EFE9, 0.05), radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
@@ -1907,37 +2011,64 @@ priv fn changes_visual_panel(a: ChangesArea, c: ChangesChange, mut v: ui.View<Ms
                 kit.text(mut v, "now", c.now, kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: CHANGES_GREEN, bg: CHANGES_ADDED_BG, radius: 4.0, pl: 3.0, pr: 3.0 })
             }
         }
-        let vis = changes_vis(a, c.id)
-        let loaded = vis is .Some(_)
-        let has_both = false
-        let before = false
-        let after = false
-        if vis is .Some(vv) {
-            has_both = vv.before && vv.after
-            before = vv.before
-            after = vv.after
-        }
-        let (word_before, word_after) = if !loaded { ("Loading…".clone(), "Loading…".clone()) } else if has_both { ("picture ready (not drawn in this build)".clone(), "picture ready (not drawn in this build)".clone()) } else { ("No preview".clone(), "No preview".clone()) }
-        kit.row(mut v, "pair", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-            changes_preview_card("Before".clone(), word_before, mut v)
-            kit.text(mut v, "arrow", "→", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
-            changes_preview_card("After".clone(), word_after, mut v)
+        let found = changes_vis(a, c.id)
+        if found is .None {
+            kit.text(mut v, "loading", "Loading…", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+        } else {
+            let vv = match found { .Some(x) => x, .None => ChangesVis { id: 0u64, loaded: false, before: false, after: false, bw: 0u64, bh: 0u64, aw: 0u64, ah: 0u64 } }
+            if !vv.loaded {
+                kit.text(mut v, "loading", "Loading…", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+            } else if !vv.before && !vv.after {
+                kit.text(mut v, "nopreview", "No preview", kit.Style { size: 12.0, fg: CHANGES_TEXT3, pt: 4.0, pb: 4.0 })
+            } else {
+                let before_ok = vv.before && vv.bw > 0u64 && vv.bh > 0u64
+                let after_ok = vv.after && vv.aw > 0u64 && vv.ah > 0u64
+                let fw = std.f32.max(if before_ok { vv.bw.to_f32() } else { 0.0 }, if after_ok { vv.aw.to_f32() } else { 0.0 })
+                let fh = std.f32.max(if before_ok { vv.bh.to_f32() } else { 0.0 }, if after_ok { vv.ah.to_f32() } else { 0.0 })
+                let pane = pw - 48.0
+                let gap = 8.0
+                let arrow_w = 12.0
+                let card_pad = 16.0
+                let stacked = pane > 0.0 && 2.0 * (fw + card_pad) + 2.0 * gap + arrow_w > pane
+                let room = if stacked { pane - card_pad } else { (pane - 2.0 * gap - arrow_w) / 2.0 - card_pad }
+                let k = 1.0
+                if fw > 0.0 && fh > 0.0 && room > 0.0 {
+                    k = std.f32.min(1.0, std.f32.min(room / fw, CHANGES_SHOT_MAX_H / fh))
+                }
+                let dw_b = if before_ok { (vv.bw.to_f32() * k).round() } else { 0.0 }
+                let dh_b = if before_ok { (vv.bh.to_f32() * k).round() } else { 0.0 }
+                let dw_a = if after_ok { (vv.aw.to_f32() * k).round() } else { 0.0 }
+                let dh_a = if after_ok { (vv.ah.to_f32() * k).round() } else { 0.0 }
+                let show = !a.branch_open && !a.tools && !a.rev_has
+                if stacked {
+                    changes_preview_card("Before", before_ok, dw_b, dh_b, CHANGES_PANEL_BEFORE, show, mut v)
+                    changes_preview_card("After", after_ok, dw_a, dh_a, CHANGES_PANEL_AFTER, show, mut v)
+                } else {
+                    kit.row(mut v, "pairrow", kit.Style { w: .Fill, gap: gap, align: .Center }) { mut v =>
+                        changes_preview_card("Before", before_ok, dw_b, dh_b, CHANGES_PANEL_BEFORE, show, mut v)
+                        kit.text(mut v, "arrow", "→", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                        changes_preview_card("After", after_ok, dw_a, dh_a, CHANGES_PANEL_AFTER, show, mut v)
+                    }
+                }
+            }
         }
     }
 }
 
-priv fn changes_preview_card(side: str, word: str, mut v: ui.View<Msg>) {
-    kit.col(mut v, "card-${side}", kit.Style { w: .Fill, gap: 4.0, bg: kit.rgb(0x777777), radius: 8.0, pt: 6.0, pb: 8.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+priv fn changes_preview_card(label: str, png_ok: bool, dw: f32, dh: f32, slot: u32, show: bool, mut v: ui.View<Msg>) {
+    kit.col(mut v, "card-${label}", kit.Style { w: .Fill, gap: 4.0, bg: kit.rgb(0x777777), border: kit.rgba(0xF1EFE9, 0.12), border_w: 1.0, radius: 8.0, pt: 6.0, pb: 8.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
         kit.row(mut v, "head", kit.Style { w: .Fill, pt: 2.0, pb: 2.0 }) { mut v =>
-            kit.text(mut v, "chip", side, kit.Style { size: 10.0, fg: CHANGES_WHITE, bg: kit.rgba(0x000000, 0.25), radius: 8.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
+            kit.text(mut v, "chip", label, kit.Style { size: 10.0, line: 14.0, fg: CHANGES_WHITE, bg: kit.rgba(0x000000, 0.25), radius: 999.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
         }
-        kit.col(mut v, "pic", kit.Style { w: .Fill, min_h: 64.0, align: .Center, justify: .Center, bg: kit.rgba(0x000000, 0.12), radius: 6.0 }) { mut v =>
-            kit.text(mut v, "w", word, kit.Style { size: 11.0, fg: CHANGES_WHITE })
+        if png_ok && dw > 0.0 && dh > 0.0 {
+            changes_pic_hole(mut v, "pic", slot, dw, dh, show)
+        } else {
+            kit.text(mut v, "none", "No preview", kit.Style { size: 11.0, fg: CHANGES_WHITE, pt: 4.0, pb: 4.0 })
         }
     }
 }
 
-priv fn changes_main_list(a: ChangesArea, mut v: ui.View<Msg>) {
+priv fn changes_main_list(a: ChangesArea, pw: f32, mut v: ui.View<Msg>) {
     kit.col(mut v, "mainlist", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_BG, clip: true }) { mut v =>
         kit.scroll(mut v, "changes-scroll", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
             if a.sync_kind.len() > 0 { changes_sync_notice(a, mut v) }
@@ -1953,7 +2084,7 @@ priv fn changes_main_list(a: ChangesArea, mut v: ui.View<Msg>) {
             }
             changes_git_area(a, mut v)
             changes_sections(a, mut v)
-            changes_edits(a, mut v)
+            changes_edits(a, pw, mut v)
         }
     }
 }
@@ -2123,11 +2254,97 @@ priv fn changes_detail_vis_kind(a: ChangesArea, e: ChangesEntry) -> u64 {
     if !e.has_shot { return 0u64 }
     let found = changes_vis(a, e.shot_id)
     if found is .None { return 1u64 }
-    let v = match found { .Some(x) => x, .None => ChangesVis { id: 0u64, loaded: false, before: false, after: false } }
+    let v = match found { .Some(x) => x, .None => ChangesVis { id: 0u64, loaded: false, before: false, after: false, bw: 0u64, bh: 0u64, aw: 0u64, ah: 0u64 } }
     if !v.loaded { return 1u64 }
     if a.detail_device != 0u64 || a.detail_theme != 0u64 || a.detail_lang != 0u64 { return 2u64 }
-    if v.before && v.after { return 3u64 }
+    if v.before && v.after {
+        if v.bw > 0u64 && v.bh > 0u64 && v.aw > 0u64 && v.ah > 0u64 { return 3u64 }
+        return 1u64
+    }
     0u64
+}
+
+priv fn changes_stage_overlay(a: ChangesArea, fw: f32, fh: f32, mut v: ui.View<Msg>) {
+    let pct = if a.detail_holding { 100.0 } else { a.detail_at }
+    let lx = fw * pct / 100.0
+    v.stack("ov", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
+        changes_place(mut v, "tagl", 8.0, fh - 8.0 - 22.0, 56.0, 22.0) { mut v =>
+            kit.row(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "x", "before", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+            }
+        }
+        changes_place(mut v, "tagr", fw - 8.0 - 44.0, fh - 8.0 - 22.0, 44.0, 22.0) { mut v =>
+            kit.row(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "x", "now", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+            }
+        }
+        changes_place(mut v, "line", lx - 1.5, 0.0, 3.0, fh) { mut v =>
+            kit.col(mut v, "l", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_BLUE }) { _v => }
+        }
+        changes_place(mut v, "knob", lx - 14.0, fh / 2.0 - 14.0, 28.0, 28.0) { mut v =>
+            kit.col(mut v, "k", kit.Style { w: .Fill, h: .Fill, radius: 14.0, bg: CHANGES_BLUE }) { _v => }
+        }
+    }
+}
+
+priv fn changes_stage_slide(a: ChangesArea, vv: ChangesVis, canvas_w: f32, canvas_h: f32, mut v: ui.View<Msg>) {
+    let (fw, fh) = changes_fit(vv.aw.to_f32(), vv.ah.to_f32(), canvas_w, 100000.0, false)
+    if fw <= 0.0 || fh <= 0.0 { return }
+    v.col("cbody", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.stack("frame", ui.Box { w: ui.Sizing.Fixed { pt: fw }, h: ui.Sizing.Fixed { pt: fh } }) { mut v =>
+            kit.col(mut v, "fbg", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0, clip: true }) { _v => }
+            changes_pic_hole(mut v, "pic", CHANGES_SLIDE_SLOT, fw, fh, true)
+            changes_stage_overlay(a, fw, fh, mut v)
+            v.on_input({ move e => match e.kind {
+                .Down { button, .. } => {
+                    let pct = if a.detail_holding { 100.0 } else { a.detail_at }
+                    let lx = fw * pct / 100.0
+                    if button == .Left && e.x >= lx - 16.0 && e.x <= lx + 16.0 { .Send(.ChangesArea(.StageGrab)) } else { .Pass }
+                }
+                .Move => if a.stage_drag { .Send(.ChangesArea(.StageSlide(e.x / fw * 100.0))) } else { .Pass }
+                .Up { .. } => .Send(.ChangesArea(.StageDrop))
+                .Cancel => .Send(.ChangesArea(.StageDrop))
+                _ => .Pass
+            } })
+        }
+    }
+}
+
+priv fn changes_stage_side(a: ChangesArea, vv: ChangesVis, canvas_w: f32, canvas_h: f32, mut v: ui.View<Msg>) {
+    let pad = 12.0
+    let gap = 12.0
+    let col_w = std.f32.max(vv.bw.to_f32(), vv.aw.to_f32())
+    if col_w <= 0.0 { return }
+    let bw2 = col_w
+    let bh2 = col_w * vv.bh.to_f32() / vv.bw.to_f32()
+    let aw2 = col_w
+    let ah2 = col_w * vv.ah.to_f32() / vv.aw.to_f32()
+    v.row("side", ui.Box { w: .Fill, h: .Fill, gap: gap, align: .Center, justify: .Center, pad: ui.Insets { left: pad, top: pad, right: pad, bottom: pad } }) { mut v =>
+        v.col("fb", ui.Box { w: ui.Sizing.Fixed { pt: col_w }, gap: 6.0, align: .Center }) { mut v =>
+            changes_pic_hole(mut v, "ib", CHANGES_SIDE_BEFORE, bw2, bh2, true)
+            kit.text(mut v, "cap", "before", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+        }
+        v.col("fa", ui.Box { w: ui.Sizing.Fixed { pt: col_w }, gap: 6.0, align: .Center }) { mut v =>
+            changes_pic_hole(mut v, "ia", CHANGES_SIDE_AFTER, aw2, ah2, true)
+            kit.text(mut v, "cap", "now", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+        }
+    }
+}
+
+priv fn changes_hold_button(a: ChangesArea, mut v: ui.View<Msg>) {
+    let hold_w = 108.0
+    let hold_h = 28.0
+    let bg = if a.detail_holding { CHANGES_HOVER } else { CHANGES_CARD }
+    v.row("hold", ui.Box { w: ui.Sizing.Fixed { pt: hold_w }, h: ui.Sizing.Fixed { pt: hold_h }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(changes_ink(bg)), radius: 14.0 }) }) { mut v =>
+        kit.text(mut v, "t", "hold for before", kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+        v.on_input({ move e => match e.kind {
+            .Down { button, .. } => if button == .Left { .Send(.ChangesArea(.StageHold(true))) } else { .Pass }
+            .Move => if (e.x < 0.0 || e.y < 0.0 || e.x > hold_w || e.y > hold_h) && a.detail_holding { .Send(.ChangesArea(.StageHold(false))) } else { .Pass }
+            .Up { .. } => .Send(.ChangesArea(.StageHold(false)))
+            .Cancel => .Send(.ChangesArea(.StageHold(false)))
+            _ => .Pass
+        } })
+    }
 }
 
 priv fn changes_detail(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
@@ -2144,49 +2361,30 @@ priv fn changes_detail(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
             }
         }
         kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
-            kit.col(mut v, "canvas", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_PANEL, radius: 16.0, align: .Center, justify: .Center, clip: true }) { mut v =>
+            let canvas_w = std.f32.max(pw - 24.0, 40.0)
+            let extra = if a.detail_code && e.files.len() > 0 { 80.0 } else { 0.0 }
+            let canvas_h = std.f32.max(ph - 210.0 - extra, 120.0)
+            v.stack("canvas", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(changes_ink(CHANGES_PANEL)), radius: 16.0, clip_children: true }) }) { mut v =>
                 let kind = changes_detail_vis_kind(a, e.clone())
-                if kind == 3u64 && a.detail_mode == 1u64 {
-                    kit.row(mut v, "side", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, align: .Center }) { mut v =>
-                        changes_preview_card("before".clone(), "picture ready (not drawn in this build)".clone(), mut v)
-                        changes_preview_card("now".clone(), "picture ready (not drawn in this build)".clone(), mut v)
-                    }
-                } else if kind == 3u64 {
-                    let fw = std.f32.min(520.0, pw - 56.0)
-                    let fh = std.f32.min(300.0, std.f32.max(ph - 250.0, 120.0))
-                    let pct = if a.detail_holding { 100.0 } else { a.detail_at }
-                    v.stack("frame", ui.Box { w: ui.Sizing.Fixed { pt: fw }, h: ui.Sizing.Fixed { pt: fh } }) { mut v =>
-                        kit.col(mut v, "fbg", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0 }) { _v => }
-                        kit.col(mut v, "fhint", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                            kit.text(mut v, "t", "before and after pictures from the engine are not drawn in this build", kit.Style { w: .Px(fw - 40.0), size: 12.0, line: 18.0, fg: CHANGES_TEXT3, text: .Center })
-                        }
-                        changes_place(mut v, "tagl", 8.0, fh - 36.0, 70.0, 26.0) { mut v =>
-                            kit.row(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0, align: .Center, justify: .Center }) { mut v =>
-                                kit.text(mut v, "x", "before", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
-                            }
-                        }
-                        changes_place(mut v, "tagr", fw - 60.0, fh - 36.0, 52.0, 26.0) { mut v =>
-                            kit.row(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0, align: .Center, justify: .Center }) { mut v =>
-                                kit.text(mut v, "x", "now", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
-                            }
-                        }
-                        changes_place(mut v, "line", fw * pct / 100.0 - 1.5, 0.0, 3.0, fh) { mut v =>
-                            kit.col(mut v, "l", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_BLUE }) { _v => }
+                if kind == 3u64 {
+                    if changes_vis(a, e.shot_id) is .Some(vv) {
+                        if a.detail_mode == 1u64 {
+                            changes_stage_side(a, vv, canvas_w, canvas_h, mut v)
+                        } else {
+                            changes_stage_slide(a, vv, canvas_w, canvas_h, mut v)
                         }
                     }
                 } else {
                     let word = if kind == 1u64 { "loading" } else if kind == 2u64 { "no before for this one" } else { "no picture was taken for this change" }
-                    kit.text(mut v, "word", word, kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+                    kit.col(mut v, "wordwrap", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "word", word, kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+                    }
                 }
             }
             kit.col(mut v, "bar", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
                 kit.row(mut v, "b1", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
                     changes_seg(mut v, "mode", ["slide".clone(), "side by side".clone()], a.detail_mode, false, { i => .ChangesArea(.StageMode(i)) })
-                    kit.tap(mut v, "hold", kit.Style { h: .Px(28.0), pl: 10.0, pr: 10.0, radius: 14.0, align: .Center, justify: .Center, bg: if a.detail_holding { CHANGES_HOVER } else { CHANGES_CARD }, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.StageHold(!a.detail_holding))) { mut v =>
-                        kit.text(mut v, "t", "hold for before", kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
-                    }
-                    kit.text(mut v, "ls", "split", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
-                    kit.slider(mut v, "split", a.detail_at, 0.0, 100.0, CHANGES_BLUE, .Default, { x => .ChangesArea(.StageSlide(x)) })
+                    changes_hold_button(a, mut v)
                 }
                 kit.row(mut v, "b2", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
                     kit.text(mut v, "ld", "device", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
@@ -2213,7 +2411,6 @@ priv fn changes_detail(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
     }
 }
 
-
 priv fn changes_tool_title(tool: u64) -> str {
     if tool == 1u64 { "proposals" } else if tool == 2u64 { "swipes" } else if tool == 3u64 { "routines" } else if tool == 4u64 { "git refs" } else if tool == 5u64 { "compare" } else if tool == 6u64 { "review notes" } else { "" }
 }
@@ -2237,7 +2434,46 @@ priv fn changes_pill(mut v: ui.View<Msg>, key: str, label: str, primary: bool, s
     }
 }
 
-priv fn changes_proposals(a: ChangesArea, mut v: ui.View<Msg>) {
+priv fn changes_pic_figure(a: ChangesArea, fig_w: f32, slot: u32, before_ready: bool, after_ready: bool, bw: f32, bh: f32, aw: f32, ah: f32, loading: bool, mut v: ui.View<Msg>) {
+    let chosen = changes_pic_side(a, before_ready, after_ready)
+    if chosen.len() == 0 {
+        if loading {
+            kit.text(mut v, "loading", "getting a picture of the change", kit.Style { w: .Fill, size: 13.0, fg: CHANGES_TEXT3 })
+        }
+        return
+    }
+    let w = if chosen == "before" { bw } else { aw }
+    let h = if chosen == "before" { bh } else { ah }
+    if w <= 0.0 || h <= 0.0 { return }
+    let fig_h = std.f32.min(CHANGES_PIC_MAX_H, fig_w * h / w)
+    if fig_h <= 0.0 { return }
+    v.stack("picfig", ui.Box { w: ui.Sizing.Fixed { pt: fig_w }, h: ui.Sizing.Fixed { pt: fig_h } }) { mut v =>
+        kit.col(mut v, "bg", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_INPUT, radius: 14.0 }) { _v => }
+        changes_pic_hole(mut v, "pic", slot, fig_w, fig_h, true)
+        v.stack("ov", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
+            if before_ready && after_ready {
+                changes_place(mut v, "sw", 8.0, 8.0, 130.0, 28.0) { mut v =>
+                    kit.row(mut v, "r", kit.Style { w: .Hug, h: .Px(28.0), bg: kit.rgba(0x000000, 0.65), radius: 14.0, pt: 3.0, pb: 3.0, pl: 3.0, pr: 3.0, gap: 1.0, align: .Center }) { mut v =>
+                        for side in ["before", "after"] {
+                            let on = side == chosen
+                            kit.tap(mut v, side, kit.Style { h: .Px(22.0), pl: 11.0, pr: 11.0, radius: 11.0, align: .Center, justify: .Center, bg: if on { CHANGES_TEXT1 } else { kit.NONE }, hover_bg: if on { CHANGES_TEXT1 } else { CHANGES_INPUT } }, true, .ChangesArea(.PicSide(side.clone()))) { mut v =>
+                                kit.text(mut v, "t", side, kit.Style { size: 12.0, fg: if on { CHANGES_DEEP } else { CHANGES_TEXT2 } })
+                            }
+                        }
+                    }
+                }
+            } else {
+                changes_place(mut v, "only", 8.0, 8.0, 64.0, 28.0) { mut v =>
+                    kit.row(mut v, "r", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.65), radius: 14.0, align: .Center, justify: .Center }) { mut v =>
+                        kit.text(mut v, "t", chosen, kit.Style { size: 12.0, fg: CHANGES_TEXT2 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_proposals(a: ChangesArea, pw: f32, mut v: ui.View<Msg>) {
     if a.prover_refused.len() > 0 {
         kit.text(mut v, "refused", a.prover_refused, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_RED })
     }
@@ -2259,10 +2495,15 @@ priv fn changes_proposals(a: ChangesArea, mut v: ui.View<Msg>) {
             if pr.is_data {
                 kit.text(mut v, "data", "This proposal changes data, not a page.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
             }
-            if pr.pb_state.len() > 0 || pr.pa_state.len() > 0 {
-                let bs = if pr.pb_state == "ready" { "ready".clone() } else if pr.pb_state == "loading" { "loading".clone() } else if pr.pb_state.len() > 0 { "${pr.pb_state}: ${pr.pb_reason}".clone() } else { "".clone() }
-                let as = if pr.pa_state == "ready" { "ready".clone() } else if pr.pa_state == "loading" { "loading".clone() } else if pr.pa_state.len() > 0 { "${pr.pa_state}: ${pr.pa_reason}".clone() } else { "".clone() }
-                kit.text(mut v, "pics", "Pictures: before ${bs} · after ${as}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+            if !pr.is_data {
+                let bready = pr.pb_state == "ready" && pr.pbw > 0u64 && pr.pbh > 0u64
+                let aready = pr.pa_state == "ready" && pr.paw > 0u64 && pr.pah > 0u64
+                let loading = pr.pb_state == "loading" || pr.pa_state == "loading"
+                if i < CHANGES_PIC_MAX {
+                    changes_pic_figure(a, pw - 24.0, CHANGES_PIC_PANEL + i.to_u32(), bready, aready, pr.pbw.to_f32(), pr.pbh.to_f32(), pr.paw.to_f32(), pr.pah.to_f32(), loading, mut v)
+                } else if loading {
+                    kit.text(mut v, "loading", "getting a picture of the change", kit.Style { w: .Fill, size: 13.0, fg: CHANGES_TEXT3 })
+                }
             }
             kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
                 if !pr.is_data { changes_pill(mut v, "pic", "Open picture", false, true, .ChangesArea(.PropPictures(pr.id.clone()))) }
@@ -2273,7 +2514,7 @@ priv fn changes_proposals(a: ChangesArea, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn changes_swipes(a: ChangesArea, mut v: ui.View<Msg>) {
+priv fn changes_swipes(a: ChangesArea, pw: f32, mut v: ui.View<Msg>) {
     let done = a.swipe_undo.len()
     if a.swipes.len() == 0 {
         kit.col(mut v, "end", kit.Style { w: .Fill, gap: 12.0, align: .Center, pt: 30.0 }) { mut v =>
@@ -2296,6 +2537,12 @@ priv fn changes_swipes(a: ChangesArea, mut v: ui.View<Msg>) {
         kit.text(mut v, "title", card.title, kit.Style { w: .Fill, size: 22.0, line: 26.0, weight: .Medium, fg: CHANGES_TEXT1 })
         if card.line.len() > 0 {
             kit.text(mut v, "line", card.line, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: CHANGES_TEXT2 })
+        }
+        if card.shape == "change" && card.proposal.len() > 0 {
+            let bready = card.pb_state == "ready" && card.pbw > 0u64 && card.pbh > 0u64
+            let aready = card.pa_state == "ready" && card.paw > 0u64 && card.pah > 0u64
+            let loading = card.pb_state == "loading" || card.pa_state == "loading"
+            changes_pic_figure(a, std.f32.max(pw - 24.0 - 40.0, 40.0), CHANGES_PIC_PANEL, bready, aready, card.pbw.to_f32(), card.pbh.to_f32(), card.paw.to_f32(), card.pah.to_f32(), loading, mut v)
         }
         kit.text(mut v, "who", "${card.agent} · ${card.kind}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
         if a.swipe_error.len() > 0 {
@@ -2595,8 +2842,8 @@ priv fn changes_tools(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
         kit.col(mut v, "tcol", kit.Style { w: .Fill, h: .Fill }) { mut v =>
             changes_tools_header(a, mut v)
             kit.scroll(mut v, "tbody", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 4.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
-                if a.tool == 1u64 { changes_proposals(a, mut v) }
-                else if a.tool == 2u64 { changes_swipes(a, mut v) }
+                if a.tool == 1u64 { changes_proposals(a, pw, mut v) }
+                else if a.tool == 2u64 { changes_swipes(a, pw, mut v) }
                 else if a.tool == 3u64 { changes_routines(a, mut v) }
                 else if a.tool == 4u64 { changes_refs(a, mut v) }
                 else if a.tool == 5u64 { changes_compare(a, pw, ph, mut v) }
@@ -2675,7 +2922,7 @@ priv fn changes_body(s: State, a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<
         } else if a.has_picked && (changes_find_entry(a, a.picked_entry.clone()) is .Some(_)) {
             changes_detail(a, pw, ph, mut v)
         } else {
-            changes_main_list(a, mut v)
+            changes_main_list(a, pw, mut v)
         }
         changes_branch_pop(a, pw, ph, mut v)
         changes_tools_menu(a, mut v)
