@@ -512,7 +512,8 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     app_body(s, mut v)
     app_panels(s, mut v)
     }
-    v.key(.Escape, ui.Mods {}, .DropPick)
+    let escape: Msg = if s.git.switcher || s.git.panel || s.git.branch_open { .GitArea(.Escape) } else { .DropPick }
+    v.key(.Escape, ui.Mods {}, escape)
 }
 
 fn app_body(s: State, mut v: ui.View<Msg>) {

@@ -39,7 +39,7 @@ function emitChip() {
     return
   }
   const nameW = projectName ? textWidth(projectName, '500 13px "Feega Layout", system-ui, sans-serif') : 0
-  const x = 52 + 16 + (projectName ? nameW + 8 : 0)
+  const x = 52 + 22 + (projectName ? nameW + 14 : 0)
   const branchW = textWidth(branchName, '400 12px "Feega Layout", system-ui, sans-serif')
   const w = 8 + 12 + 5 + branchW + 10
   const key = `${x.toFixed(2)}|${w.toFixed(2)}|${branchName}`

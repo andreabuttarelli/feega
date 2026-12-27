@@ -36,7 +36,7 @@ const SW_THUMB_H: f32 = 60.0
 const SW_MANAGE_H: f32 = 39.0
 const SW_MAX_ROWS: f32 = 395.0
 const SW_MAX_SHOWN: u64 = 40
-const PANEL_W: f32 = 320.0
+const GIT_PANEL_W: f32 = 320.0
 const PANEL_ROW_H: f32 = 28.0
 const PANEL_CHAT_H: f32 = 26.0
 const BM_W: f32 = 360.0
@@ -516,11 +516,6 @@ priv fn git_chip_box(mut v: ui.View<Msg>, h: f32, w: f32, move msg: GitAreaMsg) 
 priv fn git_chip(s: State, mut v: ui.View<Msg>) {
     let a = s.git
     if a.chip_w <= 0.0 || !s.project.connected { return }
-    if a.branches_loaded && a.branches_state == "ready" && a.dirty > 0 {
-        git_layer(mut v, "chip-dot-wrap", a.chip_x + a.chip_w - 7.5, a.chip_y + 9.0) { mut v =>
-            kit.col(mut v, "chip-dot", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: kit.rgb(0xFF5100) }) { _v => }
-        }
-    }
     let first = std.f32.min(20.0, a.chip_w)
     git_layer(mut v, "chip-icon-wrap", a.chip_x, a.chip_y) { mut v =>
         git_chip_box(mut v, a.chip_h, first, .BranchToggle)
@@ -683,8 +678,8 @@ priv fn git_panel(s: State, a: GitArea, mut v: ui.View<Msg>) {
     git_scrim(mut v, RAIL_W, 0.0, kit.rgba(0x000000, 0.25), .GitArea(.PanelClose))
     let over = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("panel-wrap", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Start, style: over, pad: ui.Insets { left: RAIL_W, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-        kit.row(mut v, "panel", kit.Style { w: .Px(PANEL_W), h: .Fill, bg: G_PANEL }) { mut v =>
-            kit.col(mut v, "pbody", kit.Style { w: .Px(PANEL_W - 1.0), h: .Fill }, { mut v =>
+        kit.row(mut v, "panel", kit.Style { w: .Px(GIT_PANEL_W), h: .Fill, bg: G_PANEL }) { mut v =>
+            kit.col(mut v, "pbody", kit.Style { w: .Px(GIT_PANEL_W - 1.0), h: .Fill }, { mut v =>
                 kit.row(mut v, "phead", kit.Style { w: .Fill, pt: 10.0, pb: 6.0, pl: 14.0, pr: 10.0, gap: 6.0, align: .Center }) { mut v =>
                     kit.text(mut v, "title", "Worktrees", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: G_TEXT })
                     git_icon_btn(mut v, "new", .Plus, G_ICON, .GitArea(.PanelNew))
