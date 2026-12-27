@@ -1038,6 +1038,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "webkit2gtk",
+ "webview2-com",
 ]
 
 [[package]]

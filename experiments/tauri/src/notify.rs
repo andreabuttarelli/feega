@@ -9,13 +9,25 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, RunEvent, Runtime, Webview
 
 use crate::lifecycle;
 use crate::desk::Desk;
+#[cfg(not(target_os = "macos"))]
+use crate::quiet::command;
 
-#[cfg(target_os = "windows")]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
 const SCRIPT: &str = include_str!("alerts.js");
 const TITLE: &str = "Feega";
 const OPEN_CHAT: &str = "alerts:open";
 const PROJECT_WINDOW: &str = "project-";
+const ALERT_LINK: &str = "feega://alert?id=";
+#[cfg(target_os = "windows")]
+const TOAST_ENV: &str = "FEEGA_TOAST";
+#[cfg(target_os = "windows")]
+const TOAST_APP_ENV: &str = "FEEGA_TOAST_APP";
+#[cfg(target_os = "windows")]
+const TOAST_SCRIPT: &str = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
+$xml.LoadXml($env:FEEGA_TOAST); \
+$toast = New-Object Windows.UI.Notifications.ToastNotification $xml; \
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:FEEGA_TOAST_APP).Show($toast)";
 
 #[cfg(target_os = "macos")]
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -27,13 +39,16 @@ extern "C" {
     fn feega_notify_close(id: *const c_char);
 }
 
+pub fn opened(app: &AppHandle, id: &str) {
+    app.state::<Desk>().tell(json!({ "say": "clicked", "id": id }));
+}
+
 #[cfg(target_os = "macos")]
 extern "C" fn clicked(id: *const c_char) {
     let Some(app) = APP.get() else {
         return;
     };
-    let id = unsafe { CStr::from_ptr(id) }.to_string_lossy().into_owned();
-    app.state::<Desk>().tell(json!({ "say": "clicked", "id": id }));
+    opened(app, &unsafe { CStr::from_ptr(id) }.to_string_lossy());
 }
 
 #[cfg(target_os = "macos")]
@@ -51,14 +66,26 @@ fn notify_start(app: &AppHandle) {
 fn notify_start(_app: &AppHandle) {}
 
 #[cfg(target_os = "macos")]
-fn notify_show(order: &Value) {
+fn notify_show(_app: &AppHandle, order: &Value) {
     unsafe { feega_notify_show(text(&order["id"]).as_ptr(), text(&json!(TITLE)).as_ptr(), text(&order["text"]).as_ptr()) };
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn notify_show(order: &Value) {
-    let body = order["text"].as_str().unwrap_or_default();
-    let _ = std::process::Command::new("notify-send").args([TITLE, body]).spawn();
+fn notify_show(app: &AppHandle, order: &Value) {
+    let app = app.clone();
+    let id = order["id"].as_str().unwrap_or_default().to_string();
+    let body = order["text"].as_str().unwrap_or_default().to_string();
+    std::thread::spawn(move || {
+        let waited = command("notify-send").args(["--action=default=Open", "--wait", "--", TITLE, &body]).output();
+        match waited {
+            Ok(shown) if shown.status.success() => {
+                if !shown.stdout.is_empty() {
+                    opened(&app, &id);
+                }
+            }
+            _ => drop(command("notify-send").args(["--", TITLE, &body]).status()),
+        }
+    });
 }
 
 #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
@@ -78,28 +105,25 @@ fn escape_xml(value: &str) -> String {
 }
 
 #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
-fn win_toast_script(title: &str, body: &str) -> String {
-    let xml_title = escape_xml(title).replace('\'', "''");
-    let xml_body = escape_xml(body).replace('\'', "''");
-    let ps_title = title.replace('\'', "''");
+fn toast_xml(id: &str, body: &str) -> String {
     format!(
-        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
-[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
-$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
-$xml.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>{xml_title}</text><text>{xml_body}</text></binding></visual></toast>'); \
-$toast = New-Object Windows.UI.Notifications.ToastNotification $xml; \
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{ps_title}').Show($toast)"
+        "<toast activationType=\"protocol\" launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{TITLE}</text><text>{}</text></binding></visual></toast>",
+        escape_xml(&format!("{ALERT_LINK}{id}")),
+        escape_xml(body)
     )
 }
 
+pub fn clicked_alert(argv: &[String]) -> Option<&str> {
+    argv.iter().find_map(|arg| arg.strip_prefix(ALERT_LINK))
+}
+
 #[cfg(target_os = "windows")]
-fn notify_show(order: &Value) {
-    use std::os::windows::process::CommandExt;
-    let body = order["text"].as_str().unwrap_or_default();
-    let script = win_toast_script(TITLE, body);
-    let _ = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
-        .creation_flags(CREATE_NO_WINDOW)
+fn notify_show(app: &AppHandle, order: &Value) {
+    let xml = toast_xml(order["id"].as_str().unwrap_or_default(), order["text"].as_str().unwrap_or_default());
+    let _ = command("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", TOAST_SCRIPT])
+        .env(TOAST_ENV, xml)
+        .env(TOAST_APP_ENV, &app.config().identifier)
         .spawn();
 }
 
@@ -134,7 +158,7 @@ fn badge(app: &AppHandle, count: i64) {
 pub fn obey(app: &AppHandle, order: &Value) -> bool {
     let label = order["label"].as_str().unwrap_or_default();
     match order["do"].as_str().unwrap_or_default() {
-        "notify" => notify_show(order),
+        "notify" => notify_show(app, order),
         "unnotify" => notify_close(order),
         "badge" => badge(app, order["count"].as_i64().unwrap_or(0)),
         "reveal" => lifecycle::reveal(app),
@@ -167,23 +191,21 @@ pub fn plugin() -> TauriPlugin<Wry> {
 
 #[cfg(test)]
 mod tests {
-    use super::{escape_xml, win_toast_script};
+    use super::{clicked_alert, toast_xml};
 
     #[test]
-    fn escapes_xml_special_characters() {
-        assert_eq!(
-            escape_xml(r#"<tag attr="x">&'y'"#),
-            "&lt;tag attr=&quot;x&quot;&gt;&amp;&apos;y&apos;"
-        );
+    fn a_toast_escapes_its_text_and_opens_its_own_alert_when_clicked() {
+        let xml = toast_xml("note-7", r#"<ok> & "it's" done"#);
+
+        assert!(xml.contains("<text>&lt;ok&gt; &amp; &quot;it&apos;s&quot; done</text>"));
+        assert!(xml.contains(r#"activationType="protocol" launch="feega://alert?id=note-7""#));
     }
 
     #[test]
-    fn builds_escaped_windows_toast_script() {
-        let script = win_toast_script("Feega's", r#"<ok> & "it's" done"#);
-        assert!(script.contains("Windows.UI.Notifications.ToastNotificationManager"));
-        assert!(script.contains("Windows.Data.Xml.Dom.XmlDocument"));
-        assert!(script.contains("<text>Feega&apos;s</text>"));
-        assert!(script.contains("<text>&lt;ok&gt; &amp; &quot;it&apos;s&quot; done</text>"));
-        assert!(script.contains("CreateToastNotifier('Feega''s')"));
+    fn a_launch_from_a_toast_names_the_alert_that_was_clicked() {
+        let argv = ["Feega.exe".to_string(), "feega://alert?id=note-7".to_string()];
+
+        assert_eq!(clicked_alert(&argv), Some("note-7"));
+        assert_eq!(clicked_alert(&["feega://open?repo=a/b".to_string()]), None);
     }
 }

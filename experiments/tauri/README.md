@@ -27,6 +27,11 @@ update feed. The `Feega Tauri build` workflow is started by hand and publishes n
 - signing and notarization: the same secrets as the Electron release
 - updates: the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and the
   `TAURI_UPDATER_PUBKEY` variable, made with `tauri signer generate`
+- Windows and Linux builds use Electron's file names. `latest-tauri.json` lists them with the
+  Mac builds when the key pair is set
+- `FEEGA_SLIM_BUNDLE=1` (macOS only, not the default) leaves the editor out: the app downloads it on
+  first start, over https, and runs it only if it matches the SHA-256 compiled into the app. Upload
+  the `feega-host-standalone-*` archive of the same run to the `desktop-v<version>` release
 - `latest-mac.json` in its artifacts is today's feed plus this build under `next`, with the macOS
   it needs. Put on the `desktop-latest` release, it moves only Electron apps that read `next`, on
   macOS 13 or later: ship that Electron release first. Older ones and macOS 11 and 12 stay
@@ -119,7 +124,7 @@ Limits: macOS only, private WebKit calls, outlines and shadows hide during a zoo
 
 `host/build.sh` compiles the editor process with Bun into one file inside the app. Where the editor used to start `node`, `npm` or `npx`, it now finds a stand-in in `host/bin`, which comes last on the path: a Node installed on the computer is used first. npm is not in the app. It is downloaded once, and checked, the first time something needs it on a computer without npm.
 
-Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. The stand-ins are shell scripts, so Windows needs its own.
+Checked on a Mac with no Node on the path, on a SvelteKit site: the site starts, select, edit text, save, undo, and one chat answer with Claude Code. Not checked: Next and other frameworks, other chat providers, running agents in the background, routines, Windows and Linux. Windows has its own stand-ins: `host/node.rs` and `host/npm-windows.cjs`.
 
 ## Start time
 

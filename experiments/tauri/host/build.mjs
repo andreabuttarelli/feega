@@ -14,7 +14,7 @@ if (!OUT) {
 const ARCH = process.argv[3] || (process.arch === 'arm64' ? 'arm64' : 'x64');
 const OS = process.argv[4] || (process.platform === 'win32' ? 'win32' : process.platform === 'linux' ? 'linux' : 'darwin');
 const BUN_OS = OS === 'win32' ? 'windows' : OS;
-const JS_ONLY = process.env.FEEGA_HOST_JS === '1';
+const TRIPLES = { x64: 'x86_64-pc-windows-msvc', arm64: 'aarch64-pc-windows-msvc' };
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, 'bin'), { recursive: true });
@@ -23,14 +23,13 @@ rmSync(join(OUT, 'cli.cjs'), { force: true });
 
 const { version } = JSON.parse(readFileSync(join(BUILT, 'package.json'), 'utf8'));
 const binName = OS === 'win32' ? 'feega-host.exe' : 'feega-host';
-const outfile = join(OUT, JS_ONLY ? 'feega-host.js' : binName);
-const target = JS_ONLY ? 'node' : `bun-${BUN_OS}-${ARCH}`;
+const outfile = join(OUT, binName);
 
 const bunArgs = [
   'build',
-  ...(JS_ONLY ? [] : ['--compile']),
+  '--compile',
   '--minify',
-  `--target=${target}`,
+  `--target=bun-${BUN_OS}-${ARCH}`,
   '--define', '__dirname=globalThis.feegaHome',
   '--define', `FEEGA_VERSION=${JSON.stringify(version)}`,
   '--external', '@babel/preset-*',
@@ -42,11 +41,13 @@ execFileSync('bun', bunArgs, { stdio: 'inherit' });
 execFileSync('node', [join(ROOT, 'scripts/p2p-addon.mjs'), `${OS}-${ARCH}`, OUT], { stdio: 'inherit' });
 
 if (OS === 'win32') {
-  const shim = (kind) => `@echo off\r\n"%~dp0..\\feega-host.exe" --feega-bin=${kind} %*\r\n`;
-  writeFileSync(join(OUT, 'bin/node.cmd'), shim('node'));
-  writeFileSync(join(OUT, 'bin/npm.cmd'), shim('npm'));
-  writeFileSync(join(OUT, 'bin/npx.cmd'), shim('npx'));
-  copyFileSync(join(HERE, 'leave.js'), join(OUT, 'bin/leave.js'));
+  execFileSync('rustc', ['--edition', '2021', '--target', TRIPLES[ARCH], '-C', 'opt-level=s', '-C', 'strip=symbols', join(HERE, 'node.rs'), '-o', join(OUT, 'bin/node.exe')], { stdio: 'inherit' });
+  for (const name of ['npm', 'npx']) {
+    writeFileSync(join(OUT, `bin/${name}.cmd`), `@echo off\r\n"%~dp0node.exe" "%~dp0npm-windows.cjs" ${name} %*\r\n`);
+  }
+  for (const name of ['leave.js', 'npm-windows.cjs']) {
+    copyFileSync(join(HERE, name), join(OUT, 'bin', name));
+  }
 } else {
   for (const name of ['node', 'npm', 'leave.js']) {
     copyFileSync(join(HERE, name), join(OUT, 'bin', name));
@@ -55,7 +56,7 @@ if (OS === 'win32') {
   for (const name of ['node', 'npm', 'npx']) {
     chmodSync(join(OUT, 'bin', name), 0o755);
   }
-  if (!JS_ONLY && OS === 'darwin') {
+  if (OS === 'darwin') {
     execFileSync('codesign', ['--force', '--sign', '-', outfile], { stdio: 'inherit' });
   }
 }

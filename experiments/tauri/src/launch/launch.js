@@ -2,6 +2,8 @@ const desk = window.feegaDesktop.desk;
 const why = document.querySelector('#why');
 const again = document.querySelector('#again');
 const back = document.querySelector('#back');
+const pick = document.querySelector('#pick');
+const empty = document.querySelector('#empty');
 let failed = null;
 let before = null;
 const said = (state) => {
@@ -10,10 +12,12 @@ const said = (state) => {
   again.hidden = !failed;
   before = state?.back ?? null;
   back.hidden = !before;
+  pick.hidden = Boolean(state?.starting);
+  empty.hidden = pick.hidden;
 };
 
 desk.onState(said);
 desk.state().then(said);
 again.addEventListener('click', () => desk.act('switch', failed));
 back.addEventListener('click', () => desk.act('switch', before));
-document.querySelector('#pick').addEventListener('click', () => desk.act('pick-folder'));
+pick.addEventListener('click', () => desk.act('pick-folder'));

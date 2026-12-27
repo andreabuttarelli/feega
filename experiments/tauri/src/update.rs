@@ -80,7 +80,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
         async_runtime::spawn(check(app.clone(), Mode::Install));
         return;
     }
-    if apply(app) {
+    let installs_on_exit = cfg!(target_os = "windows") && info(app).state == State::Ready;
+    if installs_on_exit || apply(app) {
         app.request_restart();
     }
 }
@@ -90,7 +91,7 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
         .setup(|app, _| {
             app.manage(Updates::default());
             let own = std::env::var_os(DATA_ENV);
-            let electron = migrate::source(own.as_deref(), &app.path().data_dir()?);
+            let electron = migrate::source(own.as_deref(), &app.path().config_dir()?);
             let data = own.map_or_else(|| app.path().app_data_dir(), |dir| Ok(dir.into()))?;
             if let Some(Err(problem)) = electron.map(|from| migrate::import(&from, &data)) {
                 eprintln!("update: the Electron data was not copied: {problem}");
@@ -147,9 +148,14 @@ fn set<R: Runtime>(app: &AppHandle<R>, state: State, version: &str) {
     let _ = app.emit(CHANGED, ());
 }
 
+#[cfg(any(feature = "updater", test))]
+fn keyed(updater: Option<&Value>) -> bool {
+    updater.and_then(|all| all["pubkey"].as_str()).is_some_and(|key| !key.is_empty())
+}
+
 #[cfg(feature = "updater")]
 fn configured<R: Runtime>(app: &AppHandle<R>) -> bool {
-    app.config().plugins.0.contains_key("updater")
+    keyed(app.config().plugins.0.get("updater"))
 }
 
 #[cfg(not(feature = "updater"))]
@@ -251,6 +257,13 @@ mod tests {
         async_runtime::block_on(check(app.handle().clone(), Mode::Manual));
 
         assert_eq!(info(app.handle()).state, State::Idle);
+    }
+
+    #[test]
+    fn a_build_signed_with_no_key_has_no_updates() {
+        assert!(!keyed(None));
+        assert!(!keyed(Some(&serde_json::json!({ "pubkey": "" }))));
+        assert!(keyed(Some(&serde_json::json!({ "pubkey": "dW50cnVzdGVk" }))));
     }
 
     #[test]

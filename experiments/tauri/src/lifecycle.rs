@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager, RunEvent, Webview, WebviewWindow, WindowEvent, W
 
 use crate::chrome::holds_editor;
 use crate::desk::Desk;
+#[cfg(target_os = "macos")]
 use crate::menu;
 
 const PING_EVERY: Duration = Duration::from_secs(5);
@@ -64,7 +65,9 @@ fn end_web_process(window: &WebviewWindow) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn end_web_process(_window: &WebviewWindow) {}
+fn end_web_process(window: &WebviewWindow) {
+    crate::web::end_process(window);
+}
 
 pub fn say(why: String) {
     crate::dialog::alert("Feega", &why);

@@ -103,35 +103,6 @@ jobs:
           path: ${{ env.ARTIFACTS }}/*
           if-no-files-found: error
 
-  manifests:
-    needs: build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: assets
-          pattern: tauri-mac-*
-          merge-multiple: true
-      - name: Version
-        if: inputs.version != ''
-        working-directory: desktop
-        env:
-          VERSION: ${{ inputs.version }}
-        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
-      - name: Manifests, not published anywhere
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-latest/latest-mac.json"
-          node desktop/scripts/mac-manifest.cjs bridge assets "$RUNNER_TEMP/current-mac.json"
-          if ls assets/*.app.tar.gz.sig >/dev/null 2>&1; then
-            node scripts/tauri-manifest.mjs assets "$(node -p "require('./desktop/package.json').version")"
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tauri-mac-manifests
-          path: assets/*.json
-          if-no-files-found: error
-
   build-windows:
     runs-on: windows-latest
     steps:
@@ -159,12 +130,28 @@ jobs:
       - name: Test Windows crate
         run: cargo test --manifest-path experiments/tauri/Cargo.toml
       - name: Build Windows app
-        working-directory: experiments/tauri
-        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-pc-windows-msvc --config tauri.release.windows.conf.json
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          extra=""
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            extra="{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$UPDATER_PUBKEY\"}}}"
+          else
+            echo "::warning::No updater key pair: this build cannot update itself"
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          (cd experiments/tauri && npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-pc-windows-msvc --config tauri.release.windows.conf.json ${extra:+--config "$extra"})
+          bundle=experiments/tauri/target/x86_64-pc-windows-msvc/release/bundle
+          mkdir -p "$ARTIFACTS"
+          cp "$bundle"/nsis/*.exe "$ARTIFACTS/Feega-win-x64.exe"
+          [ -z "$extra" ] || cp "$bundle"/nsis/*.exe.sig "$ARTIFACTS/Feega-win-x64.exe.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: tauri-win-x64
-          path: experiments/tauri/target/x86_64-pc-windows-msvc/release/bundle/**/*
+          path: ${{ env.ARTIFACTS }}/*
           if-no-files-found: error
 
   build-linux:
@@ -196,10 +183,57 @@ jobs:
       - name: Test Linux crate
         run: cargo test --manifest-path experiments/tauri/Cargo.toml
       - name: Build Linux app
-        working-directory: experiments/tauri
-        run: npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-unknown-linux-gnu --config tauri.release.linux.conf.json
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          extra=""
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            extra="{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$UPDATER_PUBKEY\"}}}"
+          else
+            echo "::warning::No updater key pair: this build cannot update itself"
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          (cd experiments/tauri && npx --yes @tauri-apps/cli@2.13.1 build --target x86_64-unknown-linux-gnu --config tauri.release.linux.conf.json ${extra:+--config "$extra"})
+          bundle=experiments/tauri/target/x86_64-unknown-linux-gnu/release/bundle
+          mkdir -p "$ARTIFACTS"
+          cp "$bundle"/appimage/*.AppImage "$ARTIFACTS/Feega-linux-x64.AppImage"
+          [ -z "$extra" ] || cp "$bundle"/appimage/*.AppImage.sig "$ARTIFACTS/Feega-linux-x64.AppImage.sig"
+          cp "$bundle"/deb/*.deb "$ARTIFACTS/Feega-linux-x64.deb"
+          [ -z "$extra" ] || cp "$bundle"/deb/*.deb.sig "$ARTIFACTS/Feega-linux-x64.deb.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: tauri-linux-x64
-          path: experiments/tauri/target/x86_64-unknown-linux-gnu/release/bundle/**/*
+          path: ${{ env.ARTIFACTS }}/*
+          if-no-files-found: error
+
+  manifests:
+    needs: [build, build-windows, build-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: tauri-*
+          merge-multiple: true
+      - name: Version
+        if: inputs.version != ''
+        working-directory: desktop
+        env:
+          VERSION: ${{ inputs.version }}
+        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
+      - name: Manifests, not published anywhere
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/current-mac.json" "https://github.com/$GITHUB_REPOSITORY/releases/download/desktop-latest/latest-mac.json"
+          node desktop/scripts/mac-manifest.cjs bridge assets "$RUNNER_TEMP/current-mac.json"
+          if ls assets/*.app.tar.gz.sig >/dev/null 2>&1; then
+            node scripts/tauri-manifest.mjs assets "$(node -p "require('./desktop/package.json').version")"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-manifests
+          path: assets/*.json
           if-no-files-found: error
