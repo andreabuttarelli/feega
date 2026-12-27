@@ -4,7 +4,6 @@ import type { DeskBridge, DeskState } from '../project-menu';
 import { deskOf, homeViewOf, type WebState } from './view';
 
 export enum WebPath {
-  Project = '/app/p',
   Cloud = '/app/cloud',
   Device = '/app/machines',
   Settings = '/app/settings/profile',
@@ -23,14 +22,21 @@ export function webShell(ports: WebPorts): WebShell {
   let loaded: Promise<WebState> | null = null;
   const state = (): Promise<WebState> => (loaded ??= ports.load());
 
+  const pathOf = async (id: string): Promise<string | null> => {
+    const path = (await state()).projects.find((one) => one.id === id)?.path ?? null;
+    path && ports.go(path);
+
+    return path;
+  };
+
   const home: HomeBridge = {
     landing: () => ({ coming: false, arrival: null }),
     onArrival: nothing,
     arrived: nothing,
     state: async (): Promise<HomeView> => homeViewOf(await state()),
     onState: nothing,
-    open: async (dir) => (ports.go(`${WebPath.Project}/${dir}`), { ok: true }),
-    switchTo: (key) => ports.go(`${WebPath.Project}/${key}`),
+    open: async (dir) => ((await pathOf(dir)) ? { ok: true } : { ok: false, reason: 'that project has no page yet' }),
+    switchTo: (key) => void pathOf(key),
     forget: nothing,
     ask: async () => ({ kind: 'none' }),
     chooseAgent: (id) => {

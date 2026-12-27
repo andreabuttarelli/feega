@@ -2,7 +2,7 @@ import type { HomeView } from '../home/home-bridge';
 import { StartAct, type StartScreen } from '../home/start-screen';
 import { ProjectKind, ProjectStatus, type AccountPage, type DeskState } from '../project-menu';
 
-export type WebProject = { id: string; name: string; at: string; sandbox: boolean };
+export type WebProject = { id: string; name: string; at: string; sandbox: boolean; path: string | null };
 
 export type WebState = { email: string | null; projects: WebProject[] };
 

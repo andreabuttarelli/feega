@@ -5,8 +5,8 @@ import { StartAct } from '../home/start-screen';
 const state: WebState = {
   email: 'a@feega.app',
   projects: [
-    { id: 'p1', name: 'Northwind', at: '2026-12-27T10:00:00.000Z', sandbox: false },
-    { id: 'p2', name: 'Studio', at: '2026-12-26T10:00:00.000Z', sandbox: true }
+    { id: 'p1', name: 'Northwind', at: '2026-12-27T10:00:00.000Z', sandbox: false, path: '/app/p/acme--northwind' },
+    { id: 'p2', name: 'Studio', at: '2026-12-26T10:00:00.000Z', sandbox: true, path: null }
   ]
 };
 

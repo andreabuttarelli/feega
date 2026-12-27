@@ -3,7 +3,7 @@ import { webShell, WebPath, type WebPorts } from './shell';
 import { StartAct } from '../home/start-screen';
 
 const ports = (go: string[] = []): WebPorts => ({
-  load: async () => ({ email: 'a@feega.app', projects: [{ id: 'p1', name: 'Northwind', at: '2026-12-27T10:00:00.000Z', sandbox: false }] }),
+  load: async () => ({ email: 'a@feega.app', projects: [{ id: 'p1', name: 'Northwind', at: '2026-12-27T10:00:00.000Z', sandbox: false, path: '/app/p/acme--northwind' }] }),
   go: (path) => void go.push(path)
 });
 
@@ -38,6 +38,6 @@ describe('web shell', () => {
     const { home } = webShell(ports(went));
 
     await home.open('p1', [], '');
-    expect(went).toEqual([`${WebPath.Project}/p1`]);
+    expect(went).toEqual(['/app/p/acme--northwind']);
   });
 });
