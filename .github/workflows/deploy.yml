@@ -70,13 +70,28 @@ jobs:
           path: static/vendor
           key: cloud-vendor-packs-${{ hashFiles('scripts/cloud-vendor-packs.ts') }}
 
-      - name: Build and deploy
+      - name: Build
         if: steps.changed.outputs.deploy == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
           npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+
+      - name: Open the built homepage
+        if: steps.changed.outputs.deploy == 'true' && matrix.project == 'feega-landing'
+        working-directory: landing
+        run: |
+          npx playwright install --with-deps chromium
+          npx vite preview --port 4398 --strictPort &
+          npx --yes wait-on@8 --timeout 60000 http://localhost:4398
+          npx playwright test home-windows --project=chromium
+
+      - name: Deploy
+        if: steps.changed.outputs.deploy == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
           npx --yes vercel@latest deploy --prebuilt --prod --archive=tgz --token="$VERCEL_TOKEN"
 
       - name: Notify IndexNow
