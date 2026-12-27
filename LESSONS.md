@@ -2756,3 +2756,7 @@ Signal: a page is wider than the phone, yet document.scrollWidth equals the view
 ### Mac release fails with "couldn't eject disk: Resource busy"
 
 **Signal:** `mac-tauri / build` ends in `bundle_dmg.sh` with `hdiutil: couldn't eject "disk4" - Resource busy`, after the app was signed and notarised. **Cause:** the runner still holds the mounted image; it is not the app. **Move:** `gh run rerun <id> --failed` keeps the other builds. `experiments/tauri/release/build.sh` now bundles a second time by itself; cargo output is kept, so the retry only bundles again.
+
+### A homepage mockup is an empty window
+
+**Signal:** a black window with only the three dots, and `Cannot read properties of undefined` in the console, while deploy and CI are green. **Cause:** the landing draws the real editor components from `inspect/`, and one of them gained a required prop. **Move:** compare the props in `landing/src/lib/site/home-v3/real/AppShell.svelte` with the component. `landing/e2e/home-windows.spec.ts` opens the built page before every landing deploy.
