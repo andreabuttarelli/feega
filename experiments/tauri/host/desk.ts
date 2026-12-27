@@ -15,7 +15,6 @@ import { Retry, retries } from '../../../desktop/src/main/retries';
 import { settingsStore, type Recent } from '../../../desktop/src/main/store';
 import { TabStatus, UpdateState } from '../../../desktop/src/main/types';
 import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
-import { LAYOUT_ENV, LayoutChoice } from '../../../inspect/src/settings';
 import { DeskAct, type CloudProject, type DeskState, type DeskSummary } from '../../../inspect/src/webview/project-menu';
 import { Weight, memoryReader, weightOf } from './engine-memory';
 import { lifecycle, lifelog, repoRecents } from './lifecycle';
@@ -657,7 +656,6 @@ export async function loadLoginPath(
 }
 
 export async function serve(data: string) {
-  process.env[LAYOUT_ENV] ??= LayoutChoice.Chat;
   const { fresh } = await loadLoginPath(data);
 
   const store = settingsStore(data);
