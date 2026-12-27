@@ -44,7 +44,7 @@ it('keeps the started server on the list the next launch cleans, until it exits'
   const session = inspectSession(platform, root);
 
   await session.start();
-  expect(stored.get(Stored.Pids)).toEqual([{ pid: PID, app: root }]);
+  expect(stored.get(Stored.Pids)).toEqual([{ pid: PID, app: root, owner: process.pid }]);
 
   dev.exit();
   await vi.waitFor(() => expect(stored.get(Stored.Pids)).toEqual([]));
