@@ -1,17 +1,1045 @@
 namespace app
 
-@derive(Eq) pub enum StartMsg { Idle }
+const ST_FEED_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const ST_FEED_BLUE_TOP: kit.Color = kit.rgb(0x4C80FF)
+const ST_FEED_BLUE_LOW: kit.Color = kit.rgb(0x1747C9)
+const ST_FEED_ORANGE_TOP: kit.Color = kit.rgb(0xFF7A3D)
+const ST_FEED_ORANGE: kit.Color = kit.rgb(0xFF5100)
+const ST_FEED_ORANGE_LOW: kit.Color = kit.rgb(0xC93F00)
+const ST_FEED_ORANGE_EDGE_TOP: kit.Color = kit.rgb(0xE65F20)
+const ST_FEED_ORANGE_EDGE: kit.Color = kit.rgb(0xD94500)
+const ST_FEED_GLOW: kit.Color = kit.rgb(0xFFB48F)
+const ST_FEED_SHOULDER_TOP: kit.Color = kit.rgb(0xE64900)
+const ST_FEED_SHOULDER_BOTTOM: kit.Color = kit.rgb(0xB83A00)
+const ST_FEED_SHADOW: kit.Color = kit.rgb(0x191919)
+const ST_FEED_HALO_1: kit.Color = kit.rgb(0x13224D)
+const ST_FEED_HALO_2: kit.Color = kit.rgb(0x1C3B94)
+const ST_FEED_HALO_3: kit.Color = kit.rgb(0x2A5BE0)
+const ST_BAYER: [u64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+
+@derive(Eq, std.Json) pub struct GoalRow { id: str = "", label: str = "", detail: str = "" }
+@derive(Eq, std.Json) pub struct SetRow {
+    key: str = "", group: u64 = 0, label: str = "", kind: u64 = 0
+    raw: str = "", shown: str = "", choices: str = "", labels: str = ""
+}
+
+@derive(Eq) pub enum StartMsg {
+    Idle, Open, CloseStart, ToggleMenu, Home, NewProject, OpenProject, OpenFolder, Projects, FirstRun, MenuClose
+    MenuAct(u64), MenuGroup(u64), MenuBack, MenuRow(u64), MenuChoice(u64), MenuText(u64, str), MenuSubmit, MenuPage(u64)
+    LineClear, Draft(str), RepoDraft(str), NewSend, UseRepo, DropRepo
+    FirstWant(u64), FirstWhat(str), FirstNext, FirstHow(u64), FirstFinding(u64), FirstSkip
+    ProfileRole(str), ProfileSetting(str), ProfileTeam(str), ProfileFound(str), ProfileDone, ProfileSkip, ProfileBack, ProfileStart(u64)
+    Goal(str), Wish(str), WelcomeNext, WelcomeBack, WelcomeNotNow, WelcomeOrigin(u64), WelcomeGo
+    Support(u64), NoticeClose(u64), NoticeEmail(str), NoticeSend, SignIn, SignOut
+}
 
 @derive(Eq, std.Json) pub struct Start {
     open: bool = false
+    view: u64 = 0
+    menu: bool = false
+    menu_page: u64 = 0
+    menu_group: u64 = 0
+    menu_choice: u64 = 0
+    menu_row: u64 = 0
+    menu_edit: u64 = 0
+    menu_draft: str = ""
+    projects_open: bool = false
+    line: str = ""
+    draft: str = ""
+    repo_draft: str = ""
+    repo_open: bool = false
+    project: str = ""
+    project_url: str = ""
+    app_heard: bool = false
+    account_state: u64 = 0
+    email: str = ""
+    account_role: str = ""
+    update: str = ""
+    update_how: str = ""
+    news_version: str = ""
+    news_lines: Vec<str> = []
+    ask_email: bool = false
+    notice_update_closed: bool = false
+    notice_news_closed: bool = false
+    notice_email_closed: bool = false
+    email_draft: str = ""
+    email_sent: bool = false
+    welcome_phase: str = ""
+    welcome_scanned: bool = false
+    welcome_ask_origin: bool = false
+    welcome_has_facts: bool = false
+    welcome_framework: str = ""
+    welcome_pages: u64 = 0
+    welcome_components: u64 = 0
+    welcome_running: bool = false
+    welcome_note: str = ""
+    welcome_stage: u64 = 0
+    goals: Vec<GoalRow> = []
+    picked: Vec<str> = []
+    wish: str = ""
+    profile_heard: bool = false
+    profile_ask: bool = false
+    profile_answered: bool = false
+    profile_pending: bool = false
+    profile_can_invite: bool = false
+    profile_title: str = ""
+    profile_body: str = ""
+    profile_link_label: str = ""
+    profile_link_href: str = ""
+    profile_step: u64 = 0
+    profile_role: str = ""
+    profile_setting: str = ""
+    profile_team: str = ""
+    profile_found: str = ""
+    support_done: Vec<str> = []
+    agents_found: Vec<str> = []
+    teams: Vec<str> = []
+    team_url: str = ""
+    github_link: str = ""
+    github_login: str = ""
+    github_url: str = ""
+    star_allowed: bool = false
+    carry_consent: str = ""
+    carry_notice: str = ""
+    first_step: u64 = 0
+    first_want: u64 = 0
+    first_what: str = ""
+    first_how: u64 = 0
+    first_findings: Vec<str> = []
+    first_done: bool = false
+    settings_heard: bool = false
+    settings_version: str = ""
+    settings_framework: str = ""
+    settings_styling: str = ""
+    settings: Vec<SetRow> = []
+}
+
+const ST_SHORTCUT_NAMES: [str; 8] = ["Switch project", "Hide the side rail", "Settings", "Undo", "Redo", "Close the tab", "Reopen the tab", "Hide the right bar"]
+const ST_SHORTCUT_KEYS: [str; 8] = ["⇧⌘O", "⌘.", "⌘,", "⌘Z", "⇧⌘Z", "⌘W", "⇧⌘T", "⌘\\"]
+const ST_HELP_LABELS: [str; 4] = ["documentation", "what's new", "send feedback", "report a problem"]
+const ST_HELP_URLS: [str; 4] = ["https://docs.feega.app/integrations/inspect/", "https://feega.app/changelog", "https://discord.gg/PUp37DG6vr", "https://github.com/andreabuttarelli/feega/issues/new"]
+const ST_SUPPORT_IDS: [str; 5] = ["star", "follow_x", "discord", "coffee", "share"]
+const ST_SUPPORT_LABELS: [str; 5] = ["Star the repository", "Follow Feega on X", "Join the Discord", "Support with a coffee", "Share Feega (copies a text)"]
+const ST_SUPPORT_KARMA: [u64; 5] = [10, 5, 5, 20, 10]
+const ST_ROLES: [str; 6] = ["Developer", "Designer", "Marketing", "Product", "Founder", "Other"]
+const ST_ROLE_IDS: [str; 6] = ["developer", "designer", "marketing", "product", "founder", "other"]
+const ST_SETTINGS_LABELS: [str; 5] = ["Freelance", "Agency", "Startup", "Company", "Personal project"]
+const ST_SETTINGS_IDS: [str; 5] = ["freelance", "agency", "startup", "company", "personal"]
+const ST_TEAM_LABELS: [str; 4] = ["1 to 10", "11 to 50", "51 to 200", "More than 200"]
+const ST_TEAM_IDS: [str; 4] = ["1-10", "11-50", "51-200", "200+"]
+const ST_FOUND_LABELS: [str; 6] = ["Search", "AI assistant", "Social", "Friend or colleague", "Newsletter or blog", "Other"]
+const ST_FOUND_IDS: [str; 6] = ["search", "ai", "social", "friend", "newsletter", "other"]
+const ST_GROUPS: [str; 4] = ["general", "dev server", "ai agents", "notifications"]
+
+fn st_yes(t: str) -> bool { t == "1" || t == "true" }
+fn st_n(t: str) -> u64 { let x = kit.parse(t); if x.is_nan() { 0u64 } else { x.to_u64() } }
+fn st_f(f: Vec<str>, i: u64) -> str { if i < f.len() { f[i].clone() } else { "" } }
+fn st_ink(c: kit.Color) -> ui.Color { ui.Color.from_rgb(c.argb & 0x00FF_FFFF, 1.0) }
+fn st_m(m: StartMsg) -> Msg { Msg.Start(m.clone()) }
+
+fn st_cut(t: str, n: u64) -> str {
+    if t.len() <= n { return t.clone() }
+    let cut = std.num.min(t.floor_char_boundary(n), t.len())
+    let head = t[0..cut].clone()
+    "${head}…"
+}
+
+fn st_ic(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, st_ink(c))
+}
+
+fn st_split(t: str, sep: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in std.text.split(t, sep) { out.push(p.clone()) }
+    out
+}
+
+fn st_part(t: str, ix: u64, sep: str) -> str {
+    let parts = st_split(t, sep)
+    if ix < parts.len() { parts[ix].clone() } else { "" }
+}
+
+fn Start.close(mut a: Start) {
+    a.open = false
+    a.view = 0
+    a.menu = false
+    a.projects_open = false
+    a.line = ""
 }
 
 fn Start.hear(mut a: Start, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let tag = f[0].clone()
+        if tag == "open" { a.open = true; a.view = 0; a.menu = false; a.projects_open = false }
+        else if tag == "close" { a.close() }
+        else if tag == "menu" { a.menu = true; a.menu_page = 0; a.projects_open = false }
+        else if tag == "first" { a.open = true; a.view = 2; a.menu = false; a.first_step = 0; a.first_want = 0 }
+        else if tag == "show-profile" { a.open = true; a.view = 2; a.menu = false; a.first_step = 4 }
+        else if tag == "app" { a.app_heard = true; a.project = st_f(f, 1); a.project_url = st_f(f, 2) }
+        else if tag == "account" {
+            let state = st_f(f, 1)
+            if state == "signed-in" { a.account_state = 1 } else if state == "waiting" { a.account_state = 2 } else if state == "cancelled" { a.account_state = 3 } else { a.account_state = 0 }
+            a.email = st_f(f, 2); a.account_role = st_f(f, 3)
+        }
+        else if tag == "welcome" {
+            a.welcome_phase = st_f(f, 1); a.welcome_scanned = st_yes(st_f(f, 2)); a.welcome_ask_origin = st_yes(st_f(f, 3)); a.welcome_has_facts = st_yes(st_f(f, 4))
+            a.welcome_framework = st_f(f, 5); a.welcome_pages = st_n(st_f(f, 6)); a.welcome_components = st_n(st_f(f, 7)); a.welcome_running = st_yes(st_f(f, 8)); a.welcome_note = st_f(f, 9)
+            a.goals = []
+        }
+        else if tag == "goal" {
+            let id = st_f(f, 1)
+            let have = a.goals.find_index { g => g.id == id }
+            if !(have is .Some(_)) { a.goals.push(GoalRow { id, label: st_f(f, 2), detail: st_f(f, 3) }) }
+        }
+        else if tag == "profile" {
+            a.profile_heard = true; a.profile_ask = st_yes(st_f(f, 1)); a.profile_answered = st_yes(st_f(f, 2)); a.profile_pending = st_yes(st_f(f, 3)); a.profile_can_invite = st_yes(st_f(f, 4))
+            a.profile_title = st_f(f, 5); a.profile_body = st_f(f, 6); a.profile_link_label = st_f(f, 7); a.profile_link_href = st_f(f, 8)
+        }
+        else if tag == "notice" {
+            a.update = st_f(f, 1); a.news_version = st_f(f, 2); a.update_how = st_f(f, 3); a.ask_email = st_yes(st_f(f, 4)); a.news_lines = []
+            a.notice_update_closed = false; a.notice_news_closed = false; a.notice_email_closed = false; a.email_sent = false
+        }
+        else if tag == "news" { a.news_lines.push(st_f(f, 1)) }
+        else if tag == "support" { a.support_done = st_split(st_f(f, 1), ",") }
+        else if tag == "agents" { a.agents_found = st_split(st_f(f, 1), ",") }
+        else if tag == "settings" { a.settings_heard = true; a.settings_version = st_f(f, 1); a.settings_framework = st_f(f, 2); a.settings_styling = st_f(f, 3) }
+        else if tag == "setting" {
+            let key = st_f(f, 1)
+            let row = SetRow { key: key.clone(), group: st_n(st_f(f, 2)), label: st_f(f, 3), kind: st_n(st_f(f, 4)), raw: st_f(f, 5), shown: st_f(f, 6), choices: st_f(f, 7), labels: st_f(f, 8) }
+            let at = a.settings.find_index { r => r.key == key }
+            if at is .Some(x) { a.settings[x] = row } else { a.settings.push(row) }
+        }
+        else if tag == "teams" { a.teams = st_split(st_f(f, 1), "|"); a.team_url = st_f(f, 2) }
+        else if tag == "github" { a.github_link = st_f(f, 1); a.github_login = st_f(f, 2); a.github_url = st_f(f, 3) }
+        else if tag == "star" { a.star_allowed = st_yes(st_f(f, 1)) }
+        else if tag == "carry" { a.carry_consent = st_f(f, 1); a.carry_notice = st_f(f, 2) }
+    }
+}
+
+fn Start.action(mut a: Start, move m: StartMsg) -> str {
+    let out = ""
+    match move m {
+        .Idle => {}
+        .Open => { a.open = true; a.view = 0; a.menu = false; a.projects_open = false }
+        .CloseStart => { a.close() }
+        .ToggleMenu => { a.menu = !a.menu; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = ""; a.projects_open = false }
+        .Home => { a.view = 0; a.menu = false; a.projects_open = false; a.line = "" }
+        .NewProject => { a.view = 1; a.menu = false; a.projects_open = false; a.line = ""; a.draft = ""; a.repo_open = false }
+        .OpenProject => { if a.app_heard { a.close() } else { a.line = "no project is open: the engine is not connected" } }
+        .OpenFolder => { a.projects_open = false; a.line = "opening a folder needs the desktop host: not connected" }
+        .Projects => { a.projects_open = !a.projects_open; a.line = "" }
+        .FirstRun => { a.view = 2; a.menu = false; a.first_step = 0; a.first_want = 0; a.line = "" }
+        .MenuClose => { a.menu = false; a.menu_page = 0; a.menu_edit = 0; a.menu_draft = "" }
+        .MenuAct(i) => {
+            if i >= 100u64 && i < 104u64 { let url = ST_HELP_URLS[i - 100u64].clone(); out = "{\"kind\":\"external\",\"url\":\"${url}\"}"; a.menu = false }
+            else if i == 104u64 { a.line = "plugins are not connected here"; a.menu = false }
+            else if i == 200u64 { a.line = "cloud projects need sign in: not connected"; a.projects_open = false }
+            else if i == 201u64 { a.line = "cloning a repository needs the desktop host: not connected"; a.projects_open = false }
+            else if i == 0 { a.menu_page = 1; a.menu_edit = 0 }
+            else if i == 1 { out = "{\"kind\":\"external\",\"url\":\"https://oh.feega.app/app/settings/billing\"}"; a.menu = false }
+            else if i == 2 { a.line = "connecting an agent is in the chat area: not connected here"; a.menu = false }
+            else if i == 3 { a.menu_page = 7 }
+            else if i == 4 { a.menu_page = 6 }
+            else if i == 5 { a.line = "agent memory is not connected here"; a.menu = false }
+            else if i == 6 { a.line = "connectors are not connected here"; a.menu = false }
+            else if i == 7 { a.line = "routines are not connected here"; a.menu = false }
+            else if i == 8 { out = "{\"kind\":\"external\",\"url\":\"https://feega.app/changelog\"}"; a.menu = false }
+            else if i == 9 { out = "{\"kind\":\"external\",\"url\":\"https://docs.feega.app/integrations/inspect/\"}"; a.menu = false }
+            else if i == 10 { a.menu_page = 4 }
+            else if i == 11 { a.menu_page = 5 }
+        }
+        .MenuGroup(i) => { a.menu_group = i; a.menu_page = 2; a.menu_edit = 0 }
+        .MenuBack => {
+            if a.menu_page == 3 { a.menu_page = 2 }
+            else if a.menu_page == 2 { a.menu_page = 1; a.menu_edit = 0; a.menu_draft = "" }
+            else if a.menu_page == 1 { a.menu_page = 0; a.menu_edit = 0; a.menu_draft = "" }
+            else { a.menu_page = 0; a.menu_edit = 0; a.menu_draft = "" }
+        }
+        .MenuPage(i) => { a.menu_page = i; a.menu_edit = 0; a.menu_draft = "" }
+        .MenuRow(i) => {
+            if !a.settings_heard { a.line = "settings are not connected"; a.menu = false }
+            else if i < a.settings.len() {
+                let row = a.settings[i]
+                if row.kind == 0 { let next = if row.raw == "1" { "false" } else { "true" }; out = "{\"kind\":\"setting\",\"key\":\"${row.key}\",\"value\":${next}}" }
+                else if row.kind == 1 { a.menu_row = i; a.menu_choice = 0; a.menu_page = 3 }
+                else { a.menu_row = i; a.menu_edit = 1; a.menu_draft = row.raw.clone() }
+            }
+        }
+        .MenuText(i, t) => { a.menu_row = i; a.menu_edit = 1; a.menu_draft = move t }
+        .MenuSubmit => {
+            if a.menu_row < a.settings.len() {
+                let row = a.settings[a.menu_row]
+                out = "{\"kind\":\"setting\",\"key\":\"${row.key}\",\"value\":\"${a.menu_draft}\"}"
+                a.menu_edit = 0
+            }
+        }
+        .MenuChoice(ix) => {
+            if a.menu_row < a.settings.len() {
+                let row = a.settings[a.menu_row]
+                let value = st_part(row.choices, ix, "|")
+                out = "{\"kind\":\"setting\",\"key\":\"${row.key}\",\"value\":\"${value}\"}"
+                a.menu_page = 2
+            }
+        }
+        .LineClear => { a.line = "" }
+        .Draft(t) => { a.draft = move t }
+        .RepoDraft(t) => { a.repo_draft = move t }
+        .UseRepo => { a.repo_open = true; a.line = "" }
+        .DropRepo => { a.repo_open = false; a.repo_draft = "" }
+        .NewSend => {
+            if a.draft.trim().len() > 0 { a.line = "creating a project needs the desktop host and an agent: not connected" }
+            else if a.repo_open && a.repo_draft.trim().len() > 0 { a.line = "cloning a repository needs the desktop host: not connected" }
+            else { a.line = "write what you want to make first" }
+        }
+        .FirstWant(w) => { a.first_want = w; a.first_step = if w == 0 { 1 } else { 3 } }
+        .FirstWhat(t) => { a.first_what = move t }
+        .FirstNext => { if a.first_step == 1 { a.first_what = a.first_what.trim().clone(); if a.first_what.len() > 0 { a.first_step = 2 } } }
+        .FirstHow(h) => {
+            a.first_how = h
+            a.first_done = true
+            a.line = "no agent is connected: the first run was skipped"
+            a.view = 0
+            a.first_step = 0
+        }
+        .FirstFinding(_) => { a.line = "no agent is connected: the first run was skipped"; a.view = 0; a.first_step = 0 }
+        .FirstSkip => {
+            a.first_done = true; a.view = 0; a.first_step = 0
+            if a.profile_ask && !a.profile_answered { a.view = 2; a.first_step = 4 }
+            else { a.line = "first run skipped" }
+        }
+        .ProfileStart(i) => { a.first_step = 4; a.profile_step = i }
+        .ProfileRole(v) => { a.profile_role = move v; a.profile_step = 1 }
+        .ProfileSetting(v) => {
+            a.profile_setting = move v
+            a.profile_step = 2
+        }
+        .ProfileTeam(v) => { a.profile_team = move v; a.profile_step = 3 }
+        .ProfileFound(v) => { if a.profile_found == v { a.profile_found = "" } else { a.profile_found = move v } }
+        .ProfileBack => { if a.profile_step == 1 { a.profile_step = 0 } else if a.profile_step == 2 { a.profile_step = 1 } else if a.profile_step == 3 { a.profile_step = 2 } }
+        .ProfileDone => {
+            out = "{\"kind\":\"profile-answer\",\"role\":\"${a.profile_role}\",\"setting\":\"${a.profile_setting}\",\"teamSize\":\"${a.profile_team}\",\"foundVia\":\"${a.profile_found}\"}"
+            a.profile_answered = true; a.view = 0; a.first_step = 0
+        }
+        .ProfileSkip => { out = "{\"kind\":\"profile-skip\"}"; a.profile_answered = true; a.view = 0; a.first_step = 0 }
+        .Goal(id) => {
+            let have = a.picked.find_index { x => x == id }
+            if have is .Some(_) { a.picked.retain { x => x != id } } else { a.picked.push(move id) }
+        }
+        .Wish(t) => { a.wish = move t }
+        .WelcomeNext => {
+            if a.welcome_stage == 0 { a.welcome_stage = if a.welcome_ask_origin { 1 } else { 2 } }
+            else if a.welcome_stage == 1 { a.welcome_stage = 2 }
+            else { a.line = "setting up the project needs an agent: not connected" }
+        }
+        .WelcomeBack => { if a.welcome_stage > 0 { a.welcome_stage -= 1 } }
+        .WelcomeOrigin(_) => { a.welcome_stage = 2 }
+        .WelcomeNotNow => { out = "{\"kind\":\"welcome-close\"}"; a.view = 0; a.welcome_stage = 0 }
+        .WelcomeGo => { a.line = "setting up the project needs an agent: not connected" }
+        .Support(i) => {
+            if i < 5u64 { let item = ST_SUPPORT_IDS[i].clone(); out = "{\"kind\":\"support\",\"item\":\"${item}\"}" }
+        }
+        .NoticeClose(k) => { if k == 0 { a.notice_update_closed = true } else if k == 1 { a.notice_news_closed = true } else { a.notice_email_closed = true } }
+        .NoticeEmail(t) => { a.email_draft = move t }
+        .NoticeSend => {
+            let e = a.email_draft.trim().clone()
+            if e.len() > 0 { out = "{\"kind\":\"email-answer\",\"email\":\"${e}\"}"; a.email_sent = true }
+            else { out = "{\"kind\":\"email-answer\",\"email\":null}" }
+        }
+        .SignIn => { a.line = "sign in is not connected in this build"; a.menu = false }
+        .SignOut => { out = "{\"kind\":\"sign-out\"}"; a.menu = false }
+    }
+    out
 }
 
 fn Start.update(mut a: Start, move m: StartMsg) -> str {
-    ""
+    a.action(move m)
+}
+
+fn st_feego_px(i: u64, j: u64) -> kit.Color {
+    if j == 42u64 && i >= 13u64 && i < 37u64 && (i + 42u64) % 2u64 != 0u64 { return ST_FEED_SHADOW }
+    for q in 0..5u64 {
+        let x = if i == 10u64 - q { true } else { i == 39u64 + q }
+        if x {
+            if j == 26u64 + q / 2u64 { return ST_FEED_SHOULDER_TOP }
+            if j == 27u64 + q / 2u64 { return ST_FEED_SHOULDER_BOTTOM }
+        }
+    }
+    if j >= 27u64 && j < 41u64 && i >= 11u64 && i < 39u64 {
+        if i >= 23u64 && i <= 26u64 && j > 28u64 && j < 35u64 { return ST_FEED_GLOW }
+        let top = j < 29u64
+        let base = if j > 38u64 { ST_FEED_ORANGE_LOW } else if top { ST_FEED_ORANGE_TOP } else { ST_FEED_ORANGE }
+        if i > 35u64 { return if top { ST_FEED_ORANGE_EDGE_TOP } else { ST_FEED_ORANGE_EDGE } }
+        return base
+    }
+    if j >= 17u64 && j <= 21u64 && ((i >= 21u64 && i <= 22u64) || (i >= 26u64 && i <= 27u64)) { return kit.rgb(0xFFFFFF) }
+    if j >= 8u64 && j <= 33u64 && i >= 12u64 && i <= 37u64 {
+        let dx = i.to_f32() - 24.5
+        let dy = j.to_f32() - 20.0
+        let r = std.f32.hypot(dx, dy)
+        if r < 9.6 {
+            if r > 8.7 && j > 20u64 { return ST_FEED_BLUE_LOW }
+            if dx + dy < -9.5 { return ST_FEED_BLUE_TOP }
+            return ST_FEED_BLUE
+        }
+    }
+    if j < 36u64 {
+        let dx = i.to_f32() - 24.5
+        let dy = j.to_f32() - 24.0
+        let r = std.f32.hypot(dx, dy * 1.05)
+        if r > 11.0 {
+            let a = std.f32.atan2(dy, dx)
+            let w = std.f32.max(0.0, std.f32.cos(r / 2.6 + std.f32.sin(a * 2.0) * 0.8))
+            let wave = w * w * std.f32.max(0.0, 1.0 - (r - 9.0) / 15.0)
+            let b = ST_BAYER[(j % 4u64) * 4u64 + (i % 4u64)]
+            let n = std.f32.floor(wave * 2.6 + (b.to_f32() + 0.5) / 16.0)
+            if n >= 1.0 {
+                if n >= 3.0 { return ST_FEED_HALO_3 }
+                if n >= 2.0 { return ST_FEED_HALO_2 }
+                return ST_FEED_HALO_1
+            }
+        }
+    }
+    kit.NONE
+}
+
+fn st_feego(mut v: ui.View<Msg>) {
+    v.stack("st_feego", ui.Box { w: ui.Sizing.Fixed { pt: 150.0 }, h: ui.Sizing.Fixed { pt: 135.0 } }) { mut v =>
+        for band in 0..15u64 {
+            v.canvas_static("g${band}", ui.Size { w: 150.0, h: 135.0 }) { mut c =>
+                let first = band * 3u64
+                for r in first..first + 3u64 {
+                    for col in 0..50u64 {
+                        let color = st_feego_px(col, r)
+                        if color.argb == 0 { continue }
+                        let x = col.to_f32() * 3.0
+                        let y = r.to_f32() * 3.0
+                        c.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + 2.0, y }, ui.canvas.StrokeStyle { width: 2.0, ink: st_ink(color) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn st_feego_big(mut v: ui.View<Msg>) {
+    v.stack("st_feego_big", ui.Box { w: ui.Sizing.Fixed { pt: 300.0 }, h: ui.Sizing.Fixed { pt: 270.0 } }) { mut v =>
+        for band in 0..15u64 {
+            v.canvas_static("gb${band}", ui.Size { w: 300.0, h: 270.0 }) { mut c =>
+                let first = band * 3u64
+                for r in first..first + 3u64 {
+                    for col in 0..50u64 {
+                        let color = st_feego_px(col, r)
+                        if color.argb == 0 { continue }
+                        let x = col.to_f32() * 6.0
+                        let y = r.to_f32() * 6.0
+                        c.line(ui.canvas.Pt { x, y }, ui.canvas.Pt { x: x + 4.0, y }, ui.canvas.StrokeStyle { width: 4.0, ink: st_ink(color) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn st_glyph(mut v: ui.View<Msg>, key: str, id: u64, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: 16.0, h: 16.0 }) { mut c2 =>
+        let st = ui.canvas.StrokeStyle { width: 1.35, ink: st_ink(c) }
+        if id == 0u64 {
+            c2.arc(ui.canvas.Pt { x: 8.0, y: 8.0 }, 2.1, 0.0, 6.28318, st)
+            for k in 0..8u64 {
+                let a = k.to_f32() * 0.785398
+                let cx = std.f32.cos(a)
+                let sy = std.f32.sin(a)
+                c2.line(ui.canvas.Pt { x: 8.0 + cx * 4.2, y: 8.0 + sy * 4.2 }, ui.canvas.Pt { x: 8.0 + cx * 6.3, y: 8.0 + sy * 6.3 }, st)
+            }
+        } else if id == 1u64 {
+            c2.line(ui.canvas.Pt { x: 2.0, y: 4.0 }, ui.canvas.Pt { x: 14.0, y: 4.0 }, st)
+            c2.line(ui.canvas.Pt { x: 14.0, y: 4.0 }, ui.canvas.Pt { x: 14.0, y: 12.0 }, st)
+            c2.line(ui.canvas.Pt { x: 14.0, y: 12.0 }, ui.canvas.Pt { x: 2.0, y: 12.0 }, st)
+            c2.line(ui.canvas.Pt { x: 2.0, y: 12.0 }, ui.canvas.Pt { x: 2.0, y: 4.0 }, st)
+            c2.line(ui.canvas.Pt { x: 2.0, y: 7.0 }, ui.canvas.Pt { x: 14.0, y: 7.0 }, st)
+        } else if id == 2u64 {
+            c2.line(ui.canvas.Pt { x: 5.0, y: 2.5 }, ui.canvas.Pt { x: 5.0, y: 5.5 }, st)
+            c2.line(ui.canvas.Pt { x: 11.0, y: 2.5 }, ui.canvas.Pt { x: 11.0, y: 5.5 }, st)
+            c2.line(ui.canvas.Pt { x: 4.0, y: 5.5 }, ui.canvas.Pt { x: 12.0, y: 5.5 }, st)
+            c2.line(ui.canvas.Pt { x: 4.0, y: 5.5 }, ui.canvas.Pt { x: 4.0, y: 8.5 }, st)
+            c2.line(ui.canvas.Pt { x: 12.0, y: 5.5 }, ui.canvas.Pt { x: 12.0, y: 8.5 }, st)
+            c2.arc(ui.canvas.Pt { x: 8.0, y: 8.5 }, 4.0, 0.0, 3.14159, st)
+            c2.line(ui.canvas.Pt { x: 8.0, y: 12.5 }, ui.canvas.Pt { x: 8.0, y: 15.0 }, st)
+        } else if id == 3u64 {
+            c2.arc(ui.canvas.Pt { x: 5.2, y: 5.2 }, 2.9, 0.0, 6.28318, st)
+            c2.line(ui.canvas.Pt { x: 7.3, y: 7.3 }, ui.canvas.Pt { x: 13.5, y: 13.5 }, st)
+            c2.line(ui.canvas.Pt { x: 11.4, y: 11.4 }, ui.canvas.Pt { x: 13.0, y: 9.8 }, st)
+            c2.line(ui.canvas.Pt { x: 12.6, y: 12.6 }, ui.canvas.Pt { x: 14.2, y: 11.0 }, st)
+        } else if id == 5u64 {
+            c2.arc(ui.canvas.Pt { x: 5.6, y: 8.0 }, 3.6, -1.57, 1.57, st)
+            c2.arc(ui.canvas.Pt { x: 10.4, y: 8.0 }, 3.6, 1.57, 4.71, st)
+            c2.line(ui.canvas.Pt { x: 8.0, y: 4.2 }, ui.canvas.Pt { x: 8.0, y: 11.8 }, st)
+            c2.line(ui.canvas.Pt { x: 5.6, y: 7.0 }, ui.canvas.Pt { x: 7.0, y: 7.0 }, st)
+            c2.line(ui.canvas.Pt { x: 9.0, y: 9.0 }, ui.canvas.Pt { x: 10.4, y: 9.0 }, st)
+        } else if id == 6u64 {
+            c2.line(ui.canvas.Pt { x: 2.0, y: 2.0 }, ui.canvas.Pt { x: 7.0, y: 2.0 }, st)
+            c2.line(ui.canvas.Pt { x: 2.0, y: 2.0 }, ui.canvas.Pt { x: 2.0, y: 7.0 }, st)
+            c2.line(ui.canvas.Pt { x: 2.0, y: 7.0 }, ui.canvas.Pt { x: 7.0, y: 7.0 }, st)
+            c2.line(ui.canvas.Pt { x: 7.0, y: 7.0 }, ui.canvas.Pt { x: 7.0, y: 2.0 }, st)
+            c2.line(ui.canvas.Pt { x: 9.0, y: 9.0 }, ui.canvas.Pt { x: 14.0, y: 9.0 }, st)
+            c2.line(ui.canvas.Pt { x: 9.0, y: 9.0 }, ui.canvas.Pt { x: 9.0, y: 14.0 }, st)
+            c2.line(ui.canvas.Pt { x: 9.0, y: 14.0 }, ui.canvas.Pt { x: 14.0, y: 14.0 }, st)
+            c2.line(ui.canvas.Pt { x: 14.0, y: 14.0 }, ui.canvas.Pt { x: 14.0, y: 9.0 }, st)
+            c2.line(ui.canvas.Pt { x: 9.0, y: 2.0 }, ui.canvas.Pt { x: 14.0, y: 2.0 }, st)
+            c2.line(ui.canvas.Pt { x: 11.5, y: 4.5 }, ui.canvas.Pt { x: 14.0, y: 7.0 }, st)
+        } else if id == 9u64 {
+            c2.arc(ui.canvas.Pt { x: 8.0, y: 8.0 }, 6.0, 0.0, 6.28318, st)
+            c2.arc(ui.canvas.Pt { x: 8.0, y: 6.2 }, 2.0, 3.14159, 0.5, st)
+            c2.line(ui.canvas.Pt { x: 9.4, y: 7.6 }, ui.canvas.Pt { x: 8.0, y: 8.8 }, st)
+            c2.line(ui.canvas.Pt { x: 8.0, y: 8.8 }, ui.canvas.Pt { x: 8.0, y: 10.2 }, st)
+            c2.line(ui.canvas.Pt { x: 8.0, y: 12.0 }, ui.canvas.Pt { x: 8.0, y: 12.4 }, st)
+        } else if id == 10u64 {
+            c2.line(ui.canvas.Pt { x: 1.5, y: 4.0 }, ui.canvas.Pt { x: 14.5, y: 4.0 }, st)
+            c2.line(ui.canvas.Pt { x: 14.5, y: 4.0 }, ui.canvas.Pt { x: 14.5, y: 12.0 }, st)
+            c2.line(ui.canvas.Pt { x: 14.5, y: 12.0 }, ui.canvas.Pt { x: 1.5, y: 12.0 }, st)
+            c2.line(ui.canvas.Pt { x: 1.5, y: 12.0 }, ui.canvas.Pt { x: 1.5, y: 4.0 }, st)
+            for k in 0..4u64 { let x = 4.0 + k.to_f32() * 2.6; c2.line(ui.canvas.Pt { x: x, y: 6.8 }, ui.canvas.Pt { x: x + 0.8, y: 6.8 }, st) }
+            c2.line(ui.canvas.Pt { x: 5.0, y: 9.5 }, ui.canvas.Pt { x: 11.0, y: 9.5 }, st)
+        } else if id == 20u64 {
+            c2.line(ui.canvas.Pt { x: 10.0, y: 3.0 }, ui.canvas.Pt { x: 5.0, y: 8.0 }, st)
+            c2.line(ui.canvas.Pt { x: 5.0, y: 8.0 }, ui.canvas.Pt { x: 10.0, y: 13.0 }, st)
+            c2.line(ui.canvas.Pt { x: 5.0, y: 8.0 }, ui.canvas.Pt { x: 14.0, y: 8.0 }, st)
+        } else if id == 21u64 {
+            c2.line(ui.canvas.Pt { x: 3.0, y: 8.5 }, ui.canvas.Pt { x: 6.5, y: 12.0 }, st)
+            c2.line(ui.canvas.Pt { x: 6.5, y: 12.0 }, ui.canvas.Pt { x: 13.0, y: 4.5 }, st)
+        } else if id == 24u64 {
+            c2.line(ui.canvas.Pt { x: 2.0, y: 4.0 }, ui.canvas.Pt { x: 6.0, y: 4.0 }, st)
+            c2.line(ui.canvas.Pt { x: 6.0, y: 4.0 }, ui.canvas.Pt { x: 7.5, y: 5.5 }, st)
+            c2.line(ui.canvas.Pt { x: 7.5, y: 5.5 }, ui.canvas.Pt { x: 14.0, y: 5.5 }, st)
+            c2.line(ui.canvas.Pt { x: 14.0, y: 5.5 }, ui.canvas.Pt { x: 14.0, y: 12.5 }, st)
+            c2.line(ui.canvas.Pt { x: 14.0, y: 12.5 }, ui.canvas.Pt { x: 2.0, y: 12.5 }, st)
+            c2.line(ui.canvas.Pt { x: 2.0, y: 12.5 }, ui.canvas.Pt { x: 2.0, y: 4.0 }, st)
+        }
+    }
+}
+
+fn st_menu_icon(mut v: ui.View<Msg>, key: str, id: u64, c: kit.Color) {
+    if id == 4u64 { st_ic(mut v, key, .Blocks, 16.0, c) }
+    else if id == 7u64 { st_ic(mut v, key, .RefreshCw, 16.0, c) }
+    else if id == 8u64 { st_ic(mut v, key, .Sparkles, 16.0, c) }
+    else if id == 11u64 { st_ic(mut v, key, .MessageCircle, 16.0, c) }
+    else if id == 21u64 { st_ic(mut v, key, .File, 16.0, c) }
+    else if id == 22u64 { st_ic(mut v, key, .Download, 16.0, c) }
+    else if id == 23u64 { st_ic(mut v, key, .GitBranch, 16.0, c) }
+    else { st_glyph(mut v, key, id, c) }
+}
+
+fn st_menu_row(mut v: ui.View<Msg>, key: str, icon: u64, label: str, value: str, chevron: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        st_menu_icon(mut v, "i", icon, TEXT_2)
+        kit.text(mut v, "n", st_cut(label, if value.len() > 0 { 15 } else { 22 }), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", st_cut(value, 12), kit.Style { size: 13.0, fg: TEXT_3 }) }
+        if chevron { st_ic(mut v, "c", .ChevronRight, 16.0, TEXT_3) }
+    }
+}
+
+fn st_menu_plain(mut v: ui.View<Msg>, key: str, label: str, value: str, chevron: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "n", st_cut(label, if value.len() > 0 { 16 } else { 25 }), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+        if value.len() > 0 { kit.text(mut v, "v", st_cut(value, 10), kit.Style { size: 13.0, fg: TEXT_3 }) }
+        if chevron { st_ic(mut v, "c", .ChevronRight, 16.0, TEXT_3) }
+    }
+}
+
+fn st_menu_head(mut v: ui.View<Msg>, title: str) {
+    kit.row(mut v, "h", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, gap: 8.0, pl: 4.0 }) { mut v =>
+        kit.tap(mut v, "b", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.MenuBack)) { mut v =>
+            st_glyph(mut v, "i", 20u64, TEXT_1)
+        }
+        kit.text(mut v, "t", title, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_1 })
+    }
+}
+
+fn st_menu_settings(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    st_menu_head(mut v, "settings")
+    kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        kit.row(mut v, "ver", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: ROW_PAD, pr: ROW_PAD }) { mut v =>
+            kit.text(mut v, "n", "version", kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+            kit.text(mut v, "v", if a.settings_version.len() > 0 { a.settings_version } else { "not connected" }, kit.Style { size: 13.0, fg: TEXT_3 })
+        }
+        for i in 0..4u64 {
+            st_menu_plain(mut v, "gr${i}", ST_GROUPS[i], "", true, st_m(StartMsg.MenuGroup(i)))
+        }
+    }
+}
+
+fn st_menu_group(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    let title = if a.menu_group < 4u64 { ST_GROUPS[a.menu_group].clone() } else { "" }
+    st_menu_head(mut v, title)
+    kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        for i in 0..a.settings.len() {
+            let row = a.settings[i]
+            if row.group != a.menu_group { continue }
+            if row.kind == 2u64 {
+                kit.row(mut v, "tx${i}", kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, align: .Center, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0 }) { mut v =>
+                    kit.text(mut v, "n", st_cut(row.label, 15), kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                    let shown = if a.menu_edit == 1 && a.menu_row == i { a.menu_draft } else { row.raw }
+                    kit.field(mut v, "f", "auto", shown, kit.Style { w: .Px(112.0), h: .Px(28.0), size: 13.0, fg: TEXT_1, bg: HOVER_BG, radius: 12.0, pl: 10.0, pr: 10.0 }, { move t => st_m(StartMsg.MenuText(i, move t)) })
+                    v.on_key(.Enter, ui.Mods {}, st_m(StartMsg.MenuSubmit))
+                }
+            } else {
+                st_menu_plain(mut v, "r${i}", row.label, row.shown, row.kind == 1u64, st_m(StartMsg.MenuRow(i)))
+            }
+        }
+    }
+}
+
+fn st_menu_choice(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    if a.menu_row < a.settings.len() {
+        let row = a.settings[a.menu_row]
+        st_menu_head(mut v, std.text.lower(row.label))
+        let labels = st_split(row.labels, "|")
+        kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+            for i in 0..labels.len() {
+                let on = labels[i] == row.shown
+                kit.tap(mut v, "c${i}", kit.Style { w: .Fill, h: .Px(30.0), radius: R_ROW, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.MenuChoice(i))) { mut v =>
+                    kit.text(mut v, "n", labels[i], kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                    if on { st_glyph(mut v, "k", 21u64, TEXT_1) }
+                }
+            }
+        }
+    } else { st_menu_head(mut v, "settings") }
+}
+
+fn st_menu_shortcuts(mut v: ui.View<Msg>) {
+    st_menu_head(mut v, "shortcuts")
+    kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        for i in 0..8u64 {
+            kit.row(mut v, "s${i}", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0 }) { mut v =>
+                kit.text(mut v, "n", ST_SHORTCUT_NAMES[i], kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                kit.text(mut v, "k", ST_SHORTCUT_KEYS[i], kit.Style { size: 13.0, fg: TEXT_3 })
+            }
+        }
+    }
+}
+
+fn st_menu_feedback(mut v: ui.View<Msg>) {
+    st_menu_head(mut v, "feedback")
+    kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        for i in 0..4u64 {
+            st_menu_plain(mut v, "l${i}", ST_HELP_LABELS[i], "", false, st_m(StartMsg.MenuAct(100u64 + i)))
+        }
+    }
+}
+
+fn st_menu_plugins(mut v: ui.View<Msg>) {
+    st_menu_head(mut v, "plugins")
+    kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        st_menu_plain(mut v, "browse", "browse plugins", "not connected", false, st_m(StartMsg.MenuAct(104u64)))
+    }
+}
+
+fn st_menu_account(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    st_menu_head(mut v, "account")
+    kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        if a.account_state == 1 {
+            kit.row(mut v, "me", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, pl: ROW_PAD, pr: ROW_PAD, gap: 10.0 }) { mut v =>
+                kit.text(mut v, "n", if a.email.len() > 0 { a.email.clone() } else { "signed in" }, kit.Style { w: .Fill, size: 13.0, fg: TEXT_1 })
+                if a.account_role.len() > 0 { kit.text(mut v, "r", a.account_role.clone(), kit.Style { size: 13.0, fg: TEXT_3 }) }
+            }
+            st_menu_plain(mut v, "out", "sign out", "", false, st_m(StartMsg.SignOut))
+        } else {
+            st_menu_plain(mut v, "in", "sign in", "optional", false, st_m(StartMsg.SignIn))
+        }
+    }
+}
+
+fn st_menu(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.col(mut v, "st_menu_layer", kit.Style { w: .Fill, h: .Fill, align: .Start, justify: .Start, pt: 6.0, pl: 4.0 }) { mut v =>
+        kit.col(mut v, "st_menu", kit.Style { w: .Px(MENU_W), bg: CARD, radius: R_MENU, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, gap: MENU_PAD }) { mut v =>
+            if a.menu_page == 0 {
+                let acct = if a.account_state == 1 { if a.email.len() > 0 { a.email.clone() } else { "signed in" } } else if a.account_state == 2 { "waiting for the browser" } else { "not signed in" }
+                kit.col(mut v, "g1", kit.Style { w: .Fill }) { mut v =>
+                    st_menu_row(mut v, "settings", 0u64, "settings", "", true, st_m(StartMsg.MenuAct(0)))
+                    st_menu_row(mut v, "plan", 1u64, "plan", "", false, st_m(StartMsg.MenuAct(1)))
+                }
+                kit.col(mut v, "g2", kit.Style { w: .Fill }) { mut v =>
+                    st_menu_row(mut v, "agent", 2u64, "connect your agent", "", false, st_m(StartMsg.MenuAct(2)))
+                    st_menu_row(mut v, "signin", 3u64, "app sign-in", acct, false, st_m(StartMsg.MenuAct(3)))
+                    st_menu_row(mut v, "plugins", 4u64, "plugins", "", true, st_m(StartMsg.MenuAct(4)))
+                }
+                kit.col(mut v, "g3", kit.Style { w: .Fill }) { mut v =>
+                    st_menu_row(mut v, "memory", 5u64, "agent memory", "", false, st_m(StartMsg.MenuAct(5)))
+                    st_menu_row(mut v, "apps", 6u64, "connect apps", "", false, st_m(StartMsg.MenuAct(6)))
+                    st_menu_row(mut v, "routines", 7u64, "routines", "", false, st_m(StartMsg.MenuAct(7)))
+                }
+                kit.col(mut v, "g4", kit.Style { w: .Fill }) { mut v =>
+                    st_menu_row(mut v, "new", 8u64, "what's new", "", false, st_m(StartMsg.MenuAct(8)))
+                    st_menu_row(mut v, "help", 9u64, "help", "", false, st_m(StartMsg.MenuAct(9)))
+                    st_menu_row(mut v, "keys", 10u64, "shortcuts", "", true, st_m(StartMsg.MenuAct(10)))
+                    st_menu_row(mut v, "tell", 11u64, "tell us something", "", true, st_m(StartMsg.MenuAct(11)))
+                }
+            } else if a.menu_page == 1 { st_menu_settings(s, mut v) }
+            else if a.menu_page == 2 { st_menu_group(s, mut v) }
+            else if a.menu_page == 3 { st_menu_choice(s, mut v) }
+            else if a.menu_page == 4 { st_menu_shortcuts(mut v) }
+            else if a.menu_page == 5 { st_menu_feedback(mut v) }
+            else if a.menu_page == 6 { st_menu_plugins(mut v) }
+            else if a.menu_page == 7 { st_menu_account(s, mut v) }
+        }
+    }
+}
+
+fn st_btn(mut v: ui.View<Msg>, key: str, label: str, bg: kit.Color, fg: kit.Color, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { h: .Px(36.0), radius: 18.0, pl: 20.0, pr: 20.0, size: 13.0, weight: .Medium, bg, fg, hover_bg: if bg == WARM { WARM_HOVER } else { HOVER_BG } }, move msg)
+}
+
+fn st_home_dropdown(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.col(mut v, "proj", kit.Style { w: .Px(260.0), bg: CARD, radius: R_MENU, pt: MENU_PAD, pb: MENU_PAD, pl: MENU_PAD, pr: MENU_PAD, mt: 4.0 }) { mut v =>
+        if a.app_heard { st_menu_row(mut v, "p0", 24u64, a.project.clone(), "", false, st_m(StartMsg.OpenProject)) }
+        st_menu_row(mut v, "p1", 24u64, "open a folder", "", false, st_m(StartMsg.OpenFolder))
+        st_menu_row(mut v, "p2", 22u64, "cloud projects", "sign in", true, st_m(StartMsg.MenuAct(200u64)))
+        st_menu_row(mut v, "p3", 8u64, "new project", "", false, st_m(StartMsg.NewProject))
+        st_menu_row(mut v, "p4", 23u64, "clone a repository", "", false, st_m(StartMsg.MenuAct(201u64)))
+    }
+    if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { size: 12.0, fg: TEXT_3 }) }
+}
+
+fn st_notice(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    if a.notice_update_closed && a.notice_news_closed && a.notice_email_closed { return }
+    if a.update.len() == 0 && a.news_version.len() == 0 && !a.ask_email { return }
+    kit.col(mut v, "st_notice_layer", kit.Style { w: .Fill, h: .Fill, align: .Start, justify: .End, pl: 16.0, pb: 16.0 }) { mut v =>
+        kit.col(mut v, "card", kit.Style { w: .Px(300.0), bg: CARD, radius: 8.0, border: LINE, border_w: 1.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0, gap: 4.0 }) { mut v =>
+            if a.update.len() > 0 && !a.notice_update_closed {
+                kit.row(mut v, "uh", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "t", "Feega ${a.update} is out", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+                    kit.tap(mut v, "x", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.NoticeClose(0))) { mut v =>
+                        st_ic(mut v, "i", .X, 12.0, TEXT_2)
+                    }
+                }
+                if a.update_how.len() > 0 { kit.text(mut v, "m", a.update_how, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 }) }
+            } else if a.news_version.len() > 0 && !a.notice_news_closed {
+                kit.row(mut v, "nh", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                    kit.text(mut v, "t", "New in Feega ${a.news_version}", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+                    kit.tap(mut v, "x", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.NoticeClose(1))) { mut v =>
+                        st_ic(mut v, "i", .X, 12.0, TEXT_2)
+                    }
+                }
+                for i in 0..a.news_lines.len() { kit.text(mut v, "nl${i}", a.news_lines[i], kit.Style { w: .Fill, size: 12.0, line: 16.0, fg: TEXT_2 }) }
+            } else if a.ask_email && !a.notice_email_closed {
+                if a.email_sent {
+                    kit.row(mut v, "thanks", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                        kit.text(mut v, "t", "Thanks. Updates will reach you.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                        kit.tap(mut v, "x", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.NoticeClose(2))) { mut v =>
+                            st_ic(mut v, "i", .X, 12.0, TEXT_2)
+                        }
+                    }
+                } else {
+                    kit.row(mut v, "eh", kit.Style { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                        kit.text(mut v, "t", "Get Feega updates?", kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: TEXT_1 })
+                        kit.tap(mut v, "x", kit.Style { w: .Px(20.0), h: .Px(20.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.NoticeClose(2))) { mut v =>
+                            st_ic(mut v, "i", .X, 12.0, TEXT_2)
+                        }
+                    }
+                    kit.row(mut v, "ef", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        kit.field(mut v, "e", "you@example.com", a.email_draft, kit.Style { w: .Fill, h: .Px(28.0), size: 12.0, fg: TEXT_1, bg: INPUT, radius: 4.0, pl: 8.0, pr: 8.0 }, { move t => st_m(StartMsg.NoticeEmail(move t)) })
+                        kit.button(mut v, "s", "Send", kit.Style { h: .Px(28.0), size: 12.0, radius: 4.0, pl: 10.0, pr: 10.0, bg: ACCENT_BLUE, fg: kit.rgb(0xFFFFFF) }, st_m(StartMsg.NoticeSend))
+                    }
+                    kit.text(mut v, "m", "No account needed.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                }
+            }
+        }
+    }
+}
+
+fn st_home(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.col(mut v, "st_home", kit.Style { w: .Fill, h: .Fill, bg: STAGE, radius: 26.0, clip: true }) { mut v =>
+        v.stack("st_home_stack", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            v.col("st_dots", ui.Box { w: ui.Sizing.Fixed { pt: 24.0 }, h: ui.Sizing.Fixed { pt: 24.0 } }) { mut v =>
+                v.surface("tile", 100, ui.Sizing.Fixed { pt: 24.0 }, ui.Sizing.Fixed { pt: 24.0 })
+            }
+            kit.col(mut v, "st_center", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 16.0, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0 }) { mut v =>
+                st_feego(mut v)
+                kit.text(mut v, "h1", "design in any folder", kit.Style { w: .Fill, text: .Center, size: 51.0, weight: .Semibold, line: 54.0, fg: TEXT_1 })
+                kit.text(mut v, "p", "an empty one, or the one with your app.", kit.Style { w: .Fill, text: .Center, size: 15.0, fg: TEXT_2 })
+                kit.row(mut v, "two", kit.Style { w: .Hug, gap: 8.0, mt: 16.0, align: .Center }) { mut v =>
+                    st_btn(mut v, "open", "open a folder", WARM, kit.rgb(0xFFFFFF), st_m(StartMsg.OpenFolder))
+                    st_btn(mut v, "new", "new project", RAISED_BG, TEXT_1, st_m(StartMsg.NewProject))
+                }
+                if a.app_heard {
+                    kit.tap(mut v, "your", kit.Style { h: .Px(28.0), pl: 16.0, pr: 16.0, radius: 14.0, align: .Center, justify: .Center, hover_bg: CARD }, true, st_m(StartMsg.Projects)) { mut v =>
+                        kit.text(mut v, "t", "your projects", kit.Style { size: 13.0, fg: TEXT_2 })
+                    }
+                }
+                if a.projects_open { st_home_dropdown(s, mut v) }
+                else if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_2 }) }
+            }
+            st_notice(s, mut v)
+            if a.menu { st_menu(s, mut v) }
+        }
+    }
+}
+
+fn st_dots_off(mut v: ui.View<Msg>) {
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack("st_dots_off", ui.Box { w: ui.Sizing.Fixed { pt: 1.0 }, h: ui.Sizing.Fixed { pt: 1.0 }, style: clip }) { mut v =>
+        v.surface("tile", 100, ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 1.0 })
+    }
+}
+
+fn st_new_project(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.col(mut v, "st_new", kit.Style { w: .Fill, h: .Fill, bg: BG, radius: 26.0, pt: 18.0, pb: 18.0, pl: 24.0, pr: 24.0 }) { mut v =>
+        st_dots_off(mut v)
+        kit.row(mut v, "top", kit.Style { w: .Fill, justify: .End, align: .Center }) { mut v =>
+            kit.tap(mut v, "back", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 10.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.Home)) { mut v =>
+                kit.text(mut v, "t", "back", kit.Style { size: 14.0, fg: TEXT_2 })
+                kit.text(mut v, "k", "esc", kit.Style { size: 14.0, fg: TEXT_3 })
+            }
+        }
+        kit.col(mut v, "mid", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pb: 64.0 }) { mut v =>
+            kit.col(mut v, "box", kit.Style { w: .Px(640.0) }) { mut v =>
+                kit.col(mut v, "ask", kit.Style { w: .Fill, bg: CARD, radius: 26.0, pt: 14.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+                    kit.row(mut v, "face", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.row(mut v, "f", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, bg: kit.rgb(0x2A5CFF), align: .Center, justify: .Center, gap: 4.0 }) { mut v =>
+                            for i in 0..2u64 { kit.col(mut v, "e${i}", kit.Style { w: .Px(3.0), h: .Px(5.0), radius: 1.2, bg: kit.rgb(0xFFFFFF) }) { _v => } }
+                        }
+                        kit.text(mut v, "n", "Feego", kit.Style { size: 13.0, fg: TEXT_2 })
+                    }
+                    kit.field(mut v, "in", "what do you want to make?", a.draft, kit.Style { w: .Fill, h: .Px(64.0), size: 15.0, fg: TEXT_1 }, { move t => st_m(StartMsg.Draft(move t)) })
+                    v.on_key(.Enter, ui.Mods {}, st_m(StartMsg.NewSend))
+                    kit.row(mut v, "go", kit.Style { w: .Fill, justify: .End, align: .Center }) { mut v =>
+                        kit.tap(mut v, "send", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, bg: if a.draft.trim().len() > 0 { WARM } else { RAISED_BG }, hover_bg: if a.draft.trim().len() > 0 { WARM_HOVER } else { PRESS_BG } }, true, st_m(StartMsg.NewSend)) { mut v =>
+                            st_ic(mut v, "i", .ArrowUp, 14.0, if a.draft.trim().len() > 0 { kit.rgb(0xFFFFFF) } else { TEXT_3 })
+                        }
+                    }
+                }
+                kit.row(mut v, "under", kit.Style { w: .Fill, h: .Px(48.0), pt: 8.0, pl: 4.0, pr: 4.0, gap: 8.0, align: .Center }) { mut v =>
+                    if a.repo_open {
+                        kit.field(mut v, "repo", "paste a repository address", a.repo_draft, kit.Style { w: .Fill, h: .Px(36.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 14.0, pl: 14.0, pr: 14.0 }, { move t => st_m(StartMsg.RepoDraft(move t)) })
+                        kit.tap(mut v, "drop", kit.Style { w: .Px(32.0), h: .Px(32.0), radius: 10.0, align: .Center, justify: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.DropRepo)) { mut v =>
+                            st_ic(mut v, "i", .X, 16.0, TEXT_2)
+                        }
+                    } else {
+                        kit.tap(mut v, "place", kit.Style { h: .Px(32.0), pl: 8.0, pr: 8.0, radius: 10.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.OpenFolder)) { mut v =>
+                            st_ic(mut v, "i", .File, 16.0, TEXT_2)
+                            kit.text(mut v, "p", "new folder: not connected", kit.Style { size: 13.0, fg: TEXT_2 })
+                        }
+                        kit.grow(mut v, "g")
+                        kit.tap(mut v, "use", kit.Style { h: .Px(32.0), pl: 8.0, pr: 8.0, radius: 10.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.UseRepo)) { mut v =>
+                            st_ic(mut v, "i", .GitBranch, 16.0, TEXT_2)
+                            kit.text(mut v, "t", "use a repository", kit.Style { size: 13.0, fg: TEXT_2 })
+                        }
+                    }
+                }
+                if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, size: 13.0, fg: TEXT_2, pl: 8.0, pr: 8.0, pt: 6.0 }) }
+            }
+        }
+    }
+}
+
+fn st_tile(mut v: ui.View<Msg>, key: str, label: str, detail: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, bg: if on { kit.rgb(0x1B3575) } else { INPUT }, border: if on { ACCENT_BLUE } else { LINE }, border_w: 1.0, radius: R_ROW, pt: 10.0, pb: 10.0, pl: 11.0, pr: 11.0, gap: 2.0, hover_bg: HOVER_BG }, false, move msg) { mut v =>
+        kit.text(mut v, "l", label, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+        kit.text(mut v, "d", detail, kit.Style { w: .Fill, size: 11.0, line: 15.0, fg: TEXT_2 })
+        if on { st_glyph(mut v, "k", 21u64, TEXT_1) }
+    }
+}
+
+fn st_onboarding(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.col(mut v, "st_welcome", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pl: 24.0, pr: 24.0, pt: 24.0, pb: 24.0 }) { mut v =>
+        kit.col(mut v, "card", kit.Style { w: .Px(520.0), bg: PANEL, radius: 22.0, pt: 18.0, pb: 18.0, pl: 18.0, pr: 18.0, gap: 10.0 }) { mut v =>
+            if a.welcome_stage == 0 {
+                kit.text(mut v, "hi", "Hi, I'm Feego. In Feega you edit your running app by hand, or ask me, and the code changes with it.", kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
+                let found = if a.welcome_has_facts { "I found ${if a.welcome_framework.len() > 0 { a.welcome_framework.clone() } else { "your project" }} with ${a.welcome_pages} ${if a.welcome_pages == 1 { "page" } else { "pages" }}." } else { "I'm looking at your project." }
+                kit.text(mut v, "found", found, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: TEXT_1 })
+                if a.welcome_note.len() > 0 { kit.text(mut v, "note", a.welcome_note, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 }) }
+                kit.text(mut v, "q", "What do you want to do first?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                let total = a.goals.len() + 1u64
+                kit.grid(mut v, "tiles", kit.Style { w: .Fill, gap: 8.0 }, 2u64, total) { mut v, i =>
+                    if i == 0u64 { st_tile(mut v, "sur", "Surprise me", "I look at your app and show you the best I can do", false, st_m(StartMsg.Goal("surprise"))) }
+                    else if i - 1u64 < a.goals.len() {
+                        let g = a.goals[i - 1u64]
+                        let on = a.picked.contains(g.id)
+                        st_tile(mut v, "go${i}", g.label, g.detail, on, st_m(StartMsg.Goal(g.id.clone())))
+                    }
+                }
+                if a.picked.contains("view") {
+                    kit.field(mut v, "wish", "What should it show?", a.wish, kit.Style { w: .Fill, h: .Px(32.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: R_ROW, pl: 10.0, pr: 10.0 }, { move t => st_m(StartMsg.Wish(move t)) })
+                }
+                kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center, mt: 4.0 }) { mut v =>
+                    kit.text(mut v, "hint", "Pick one or more, or write to me below.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+                    kit.button(mut v, "skip", "Not now", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG, hover_bg: HOVER_BG }, st_m(StartMsg.WelcomeNotNow))
+                    kit.button(mut v, "next", "Continue", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE }, st_m(StartMsg.WelcomeNext))
+                }
+            } else if a.welcome_stage == 1u64 {
+                kit.text(mut v, "q", "Do you already have a design somewhere?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                kit.grid(mut v, "orig", kit.Style { w: .Fill, gap: 8.0 }, 2u64, 2u64) { mut v, i =>
+                    if i == 0u64 { st_tile(mut v, "fig", "Figma", "Bring in its colours, text styles and shadows", false, st_m(StartMsg.WelcomeOrigin(0))) }
+                    else { st_tile(mut v, "code", "Just the code", "Start from what the project has", false, st_m(StartMsg.WelcomeOrigin(1))) }
+                }
+                kit.button(mut v, "skip", "Skip", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_2, bg: kit.NONE }, st_m(StartMsg.WelcomeOrigin(1)))
+            } else {
+                kit.text(mut v, "q", "Shall I set it up?", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                kit.text(mut v, "d", "I write only in .feega. The code of your app stays as it is.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
+                kit.text(mut v, "na", "I need a coding agent on this computer for this, and it is not connected here. You can keep editing by hand without one.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: TEXT_2 })
+                kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.button(mut v, "back", "Back", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG }, st_m(StartMsg.WelcomeBack))
+                    kit.grow(mut v, "g")
+                    kit.button(mut v, "later", "Later", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: TEXT_1, bg: RAISED_BG }, st_m(StartMsg.WelcomeNotNow))
+                    kit.button(mut v, "agent", "Get an agent", kit.Style { h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 12.0, fg: kit.rgb(0xFFFFFF), bg: ACCENT_BLUE }, st_m(StartMsg.WelcomeGo))
+                }
+            }
+            if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 }) }
+        }
+    }
+}
+
+fn st_choice_btn(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(40.0), radius: 20.0, bg: if on { kit.rgb(0x2A2A2A) } else { HOVER_BG }, border: if on { ACCENT_BLUE } else { kit.NONE }, border_w: if on { 1.0 } else { 0.0 }, align: .Center, justify: .Center, hover_bg: RAISED_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, weight: .Medium, fg: TEXT_1 })
+    }
+}
+
+fn st_first_run(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.col(mut v, "st_first", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center, pt: 24.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+        if a.first_step < 4u64 { st_feego_big(mut v) }
+        if a.first_step == 0u64 {
+            kit.text(mut v, "q", "what do you want to do?", kit.Style { w: .Fill, text: .Center, size: 38.0, weight: .Medium, line: 40.0, fg: TEXT_1 })
+            kit.col(mut v, "ch", kit.Style { w: .Hug, gap: 10.0, mt: 8.0 }) { mut v =>
+                kit.button(mut v, "new", "make a new app", kit.Style { h: .Px(44.0), radius: 24.0, pl: 20.0, pr: 20.0, size: 14.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.FirstWant(0)))
+                kit.button(mut v, "this", "work on this project", kit.Style { h: .Px(44.0), radius: 24.0, pl: 20.0, pr: 20.0, size: 14.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.FirstWant(1)))
+            }
+        } else if a.first_step == 1u64 {
+            kit.text(mut v, "q", "what is it?", kit.Style { w: .Fill, text: .Center, size: 38.0, weight: .Medium, line: 40.0, fg: TEXT_1 })
+            kit.text(mut v, "p", "In your words.", kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_3 })
+            kit.row(mut v, "form", kit.Style { w: .Px(420.0), h: .Px(54.0), radius: 30.0, bg: INPUT, pt: 6.0, pb: 6.0, pl: 10.0, pr: 6.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.field(mut v, "in", "a place where...", a.first_what, kit.Style { w: .Fill, h: .Px(42.0), size: 14.0, fg: TEXT_1 }, { move t => st_m(StartMsg.FirstWhat(move t)) })
+                v.on_key(.Enter, ui.Mods {}, st_m(StartMsg.FirstNext))
+                kit.button(mut v, "go", "next", kit.Style { w: .Px(56.0), h: .Px(42.0), radius: 21.0, size: 13.0, weight: .Medium, bg: WARM, fg: kit.rgb(0xFFFFFF), hover_bg: WARM_HOVER }, st_m(StartMsg.FirstNext))
+            }
+        } else if a.first_step == 2u64 {
+            kit.text(mut v, "q", "how do you want to decide?", kit.Style { w: .Fill, text: .Center, size: 38.0, weight: .Medium, line: 40.0, fg: TEXT_1 })
+            kit.col(mut v, "how", kit.Style { w: .Hug, gap: 10.0, mt: 8.0 }) { mut v =>
+                kit.button(mut v, "swipe", "show me choices, I swipe", kit.Style { h: .Px(44.0), radius: 24.0, pl: 20.0, pr: 20.0, size: 14.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.FirstHow(0)))
+                kit.button(mut v, "talk", "let's talk", kit.Style { h: .Px(44.0), radius: 24.0, pl: 20.0, pr: 20.0, size: 14.0, weight: .Medium, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.FirstHow(1)))
+            }
+        } else if a.first_step == 3u64 {
+            kit.text(mut v, "q", "I read your pages.", kit.Style { w: .Fill, text: .Center, size: 38.0, weight: .Medium, line: 40.0, fg: TEXT_1 })
+            if a.first_findings.len() == 0 {
+                kit.text(mut v, "p", "no findings to show: checks are not connected here.", kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_3 })
+            }
+            for i in 0..a.first_findings.len() {
+                kit.button(mut v, "fi${i}", a.first_findings[i], kit.Style { h: .Px(40.0), radius: 24.0, pl: 20.0, pr: 20.0, size: 13.0, bg: CARD, fg: TEXT_1, hover_bg: HOVER_BG }, st_m(StartMsg.FirstFinding(i)))
+            }
+        } else if a.first_step == 4u64 {
+            st_profile(s, mut v)
+        } else if a.first_step == 5u64 {
+            st_support(s, mut v)
+        }
+        if a.first_step != 4u64 && a.first_step != 5u64 {
+            kit.button(mut v, "skip", "skip", kit.Style { h: .Px(30.0), pl: 12.0, pr: 12.0, radius: 15.0, size: 13.0, bg: kit.NONE, fg: TEXT_3 }, st_m(StartMsg.FirstSkip))
+        }
+        if a.line.len() > 0 { kit.text(mut v, "ln", a.line, kit.Style { w: .Fill, text: .Center, size: 13.0, fg: TEXT_2 }) }
+    }
+}
+
+fn st_profile(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    let sized = a.profile_setting == "agency" || a.profile_setting == "company"
+    let total = if sized { 4u64 } else { 3u64 }
+    let at = if sized { a.profile_step } else if a.profile_step >= 2u64 { 2u64 } else { a.profile_step }
+    let question = if at == 0u64 { "What do you do?" } else if at == 1u64 { "Where do you work?" } else if sized && at == 2u64 { "How big is the team?" } else { "How did you find Feega? (optional)" }
+    kit.col(mut v, "prof", kit.Style { w: .Fill, max_w: 520.0, bg: INPUT, radius: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "h", "Tell us about you", kit.Style { w: .Fill, size: 15.0, weight: .Semibold, fg: TEXT_1 })
+        kit.text(mut v, "s", "Two taps. We use them to show you the right place to start.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+        kit.text(mut v, "c", "${at + 1u64}/${total}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_3 })
+        kit.text(mut v, "q", question, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+        if at == 0u64 {
+            kit.grid(mut v, "opts", kit.Style { w: .Fill, gap: 6.0 }, 3u64, 6u64) { mut v, i =>
+                let id = ST_ROLE_IDS[i].clone()
+                let on = a.profile_role == id
+                kit.tap(mut v, "o${i}", kit.Style { w: .Fill, min_h: 32.0, radius: R_ROW, bg: INPUT, border: if on { WARM } else { kit.NONE }, border_w: if on { 2.0 } else { 0.0 }, pl: 10.0, pr: 10.0, pt: 6.0, pb: 6.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.ProfileRole(id))) { mut v =>
+                    kit.text(mut v, "t", ST_ROLES[i], kit.Style { size: 13.0, fg: TEXT_1 })
+                }
+            }
+        } else if at == 1u64 {
+            kit.grid(mut v, "opts", kit.Style { w: .Fill, gap: 6.0 }, 3u64, 5u64) { mut v, i =>
+                let id = ST_SETTINGS_IDS[i].clone()
+                let on = a.profile_setting == id
+                kit.tap(mut v, "o${i}", kit.Style { w: .Fill, min_h: 32.0, radius: R_ROW, bg: INPUT, border: if on { WARM } else { kit.NONE }, border_w: if on { 2.0 } else { 0.0 }, pl: 10.0, pr: 10.0, pt: 6.0, pb: 6.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.ProfileSetting(id))) { mut v =>
+                    kit.text(mut v, "t", ST_SETTINGS_LABELS[i], kit.Style { size: 13.0, fg: TEXT_1 })
+                }
+            }
+        } else if sized && at == 2u64 {
+            kit.grid(mut v, "opts", kit.Style { w: .Fill, gap: 6.0 }, 2u64, 4u64) { mut v, i =>
+                let id = ST_TEAM_IDS[i].clone()
+                let on = a.profile_team == id
+                kit.tap(mut v, "o${i}", kit.Style { w: .Fill, min_h: 32.0, radius: R_ROW, bg: INPUT, border: if on { WARM } else { kit.NONE }, border_w: if on { 2.0 } else { 0.0 }, pl: 10.0, pr: 10.0, pt: 6.0, pb: 6.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.ProfileTeam(id))) { mut v =>
+                    kit.text(mut v, "t", ST_TEAM_LABELS[i], kit.Style { size: 13.0, fg: TEXT_1 })
+                }
+            }
+        } else {
+            kit.grid(mut v, "opts", kit.Style { w: .Fill, gap: 6.0 }, 3u64, 6u64) { mut v, i =>
+                let id = ST_FOUND_IDS[i].clone()
+                let on = a.profile_found == id
+                kit.tap(mut v, "o${i}", kit.Style { w: .Fill, min_h: 32.0, radius: R_ROW, bg: INPUT, border: if on { WARM } else { kit.NONE }, border_w: if on { 2.0 } else { 0.0 }, pl: 10.0, pr: 10.0, pt: 6.0, pb: 6.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.ProfileFound(id))) { mut v =>
+                    kit.text(mut v, "t", ST_FOUND_LABELS[i], kit.Style { size: 13.0, fg: TEXT_1 })
+                }
+            }
+        }
+        if at == total - 1u64 {
+            kit.button(mut v, "done", "Done", kit.Style { w: .Fill, h: .Px(30.0), radius: 6.0, size: 13.0, weight: .Medium, bg: TEXT_1, fg: PANEL }, st_m(StartMsg.ProfileDone))
+        }
+        kit.row(mut v, "nav", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+            if at > 0u64 { kit.button(mut v, "back", "Back", kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, size: 12.0, bg: kit.NONE, fg: TEXT_2, hover_bg: HOVER_BG }, st_m(StartMsg.ProfileBack)) }
+            kit.grow(mut v, "g")
+            kit.button(mut v, "skip", "skip", kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, size: 12.0, bg: kit.NONE, fg: TEXT_2, hover_bg: HOVER_BG }, st_m(StartMsg.ProfileSkip))
+        }
+    }
+}
+
+fn st_support(s: State, mut v: ui.View<Msg>) {
+    let a = s.start
+    kit.col(mut v, "sup", kit.Style { w: .Fill, max_w: 520.0, bg: CARD, radius: 16.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "h", "help a free, open-source project", kit.Style { w: .Fill, size: 18.0, weight: .Medium, fg: TEXT_1 })
+        kit.text(mut v, "p", "Optional. Each one is a small way to keep Feega going.", kit.Style { w: .Fill, size: 13.0, fg: TEXT_2 })
+        for i in 0..5u64 {
+            let id = ST_SUPPORT_IDS[i].clone()
+            let done = a.support_done.contains(id)
+            kit.tap(mut v, "s${i}", kit.Style { w: .Fill, h: .Px(32.0), radius: R_ROW, pl: 8.0, pr: 8.0, gap: 8.0, align: .Center, hover_bg: HOVER_BG }, true, st_m(StartMsg.Support(i))) { mut v =>
+                kit.text(mut v, "l", ST_SUPPORT_LABELS[i], kit.Style { w: .Fill, size: 13.0, fg: if done { TEXT_2 } else { TEXT_1 } })
+                if done { kit.text(mut v, "k", "done", kit.Style { size: 12.0, fg: kit.rgb(0x1F9D55) }) }
+                else { kit.text(mut v, "k", "+${ST_SUPPORT_KARMA[i]}", kit.Style { size: 12.0, fg: TEXT_3 }) }
+            }
+        }
+        kit.text(mut v, "hint", "We can't check these. Tick what you did.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_3 })
+        kit.button(mut v, "done", "done", kit.Style { w: .Hug, h: .Px(30.0), radius: 15.0, pl: 12.0, pr: 12.0, size: 13.0, bg: RAISED_BG, fg: TEXT_1 }, st_m(StartMsg.Home))
+    }
+}
+
+pub fn start_menu(s: State, mut v: ui.View<Msg>) {
+    st_menu(s, mut v)
 }
 
 pub fn start_pane(s: State, mut v: ui.View<Msg>) {
+    if s.start.view == 1u64 {
+        st_new_project(s, mut v)
+    } else if s.start.view == 2u64 {
+        kit.col(mut v, "st_first_bg", kit.Style { w: .Fill, h: .Fill, bg: PANEL, radius: 26.0, clip: true }) { mut v =>
+            v.stack("st_first_stack", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+                st_dots_off(mut v)
+                if s.start.welcome_phase == "new" { st_onboarding(s, mut v) } else { st_first_run(s, mut v) }
+            }
+        }
+    } else {
+        st_home(s, mut v)
+    }
 }
