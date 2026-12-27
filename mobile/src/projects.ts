@@ -5,7 +5,7 @@ export enum Home {
   Cloud = 'cloud'
 }
 
-export type ProjectRow = { id: string; name: string; framework: string | null; activity: string; at: number; by: string | null; where: Home; live: boolean };
+export type ProjectRow = { id: string; name: string; framework: string | null; activity: string; by: string | null; where: Home; live: boolean };
 
 type Entry = {
   id: string;
@@ -43,7 +43,6 @@ export const homeOf = (entries: Entry[], now: number): ProjectRow[] =>
     name: entry.name,
     framework: entry.framework,
     activity: agoOf(now, latest(entry)),
-    at: Date.parse(latest(entry)),
     by: entry.lastEditedBy?.name ?? null,
     where: entry.sandbox === null ? Home.Computer : Home.Cloud,
     live: entry.presence.length > 0

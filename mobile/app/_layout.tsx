@@ -2,10 +2,13 @@ import '../src/random';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Gate, gateOf, landingOf } from '../src/gate';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
+import { panelWanted } from '../src/layout';
+import { PanelView } from '../src/panel/PanelView';
 import { color } from '../src/theme';
 
 function Routes() {
@@ -14,9 +17,11 @@ function Routes() {
     return null;
   }
 
+  const { width } = useWindowDimensions();
   const gate = gateOf({ onboarded, signedIn: session !== null, paired: connected, machines: linked.length, recovering });
 
   return (
+    <View style={{ flex: 1 }}>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.panel } }}>
       <Stack.Screen name="auth/callback" />
       <Stack.Protected guard={gate === Gate.Onboarding}>
@@ -44,6 +49,8 @@ function Routes() {
         <Stack.Screen name="editor" options={{ gestureEnabled: true, fullScreenGestureEnabled: false, animation: 'slide_from_right', contentStyle: { backgroundColor: color.panel } }} />
       </Stack.Protected>
     </Stack>
+    {gate === Gate.App && panelWanted(width) ? <PanelView /> : null}
+    </View>
   );
 }
 

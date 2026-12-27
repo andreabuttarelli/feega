@@ -56,8 +56,6 @@ type AppState = {
   account: AccountReach | null;
   transport: Transport;
   connected: boolean;
-  openChat: string | null;
-  setOpenChat: (id: string | null) => void;
   linked: { id: string; label: string; online: boolean; state: LinkState; note: string; recovery: Recovery; paired: boolean }[];
   project: string | null;
   setProject: (project: string | null) => void;
@@ -118,7 +116,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [links, setLinks] = useState<Linked[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountReach | null>(null);
-  const [openChat, setOpenChat] = useState<string | null>(null);
   const [status, setStatus] = useState<Record<string, Status>>({});
   const enrolling = useRef<Enrolling | null>(null);
   const dropped = useRef(new Set<string>());
@@ -443,8 +440,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       account,
       transport: hub ?? emptyTransport,
       connected: hub !== null,
-      openChat,
-      setOpenChat,
       linked: links.map((link) => {
         const now = status[link.id] ?? { state: LinkState.Connected, note: '' };
         const apart = apartLabels(links.map((other) => ({ id: other.id, label: connectionLabel(other.connection), port: isLan(other.connection) ? other.connection.computer.port : null })));
@@ -471,7 +466,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, recovering, account, openChat, hub, links, status, project, api, use, pairWith, pairWithCode, drop, leaveRemote]
+    [phase, onboarded, session, recovering, account, hub, links, status, project, api, use, pairWith, pairWithCode, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
