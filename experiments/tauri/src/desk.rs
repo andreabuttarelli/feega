@@ -213,13 +213,17 @@ fn obey(app: &AppHandle, order: Order) -> tauri::Result<()> {
     Ok(())
 }
 
-fn open_external(target: &str) {
-    #[cfg(target_os = "macos")]
-    let _ = command("open").arg(target).spawn();
-    #[cfg(target_os = "windows")]
-    let _ = command("cmd").args(["/C", "start", "", target]).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = command("xdg-open").arg(target).spawn();
+fn opener<'a>(os: &str, target: &'a str) -> (&'static str, Vec<&'a str>) {
+    match os {
+        "macos" => ("open", vec![target]),
+        "windows" => ("rundll32", vec!["url.dll,FileProtocolHandler", target]),
+        _ => ("xdg-open", vec![target]),
+    }
+}
+
+pub fn open_external(target: &str) {
+    let (program, args) = opener(env::consts::OS, target);
+    let _ = command(program).args(args).spawn();
 }
 
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
@@ -469,6 +473,16 @@ mod tests {
         let app = app();
 
         assert!(allowed(&window(&app, "launch"), "launch://localhost/"));
+    }
+
+    #[test]
+    fn a_link_never_passes_through_a_windows_shell() {
+        let link = "https://example.com/?a=1&calc";
+
+        let (program, args) = super::opener("windows", link);
+
+        assert!(!["cmd", "powershell", "powershell.exe"].contains(&program), "{program}");
+        assert_eq!(args.last(), Some(&link));
     }
 
     #[test]

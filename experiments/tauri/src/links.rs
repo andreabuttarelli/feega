@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager, Wry};
 #[cfg(target_os = "macos")]
 use tauri::{RunEvent, Url};
 
-use crate::lifecycle;
+use crate::{lifecycle, notify};
 
 #[derive(Default)]
 struct Waiting(Mutex<Option<Vec<Value>>>);
@@ -39,6 +39,10 @@ fn known(url: &Url) -> String {
 
 pub fn second(app: &AppHandle, argv: Vec<String>, cwd: String) {
     lifecycle::reveal(app);
+    if let Some(id) = notify::clicked_alert(&argv) {
+        notify::opened(app, id);
+        return;
+    }
     pass(app, json!({ "say": "launched", "argv": argv, "cwd": cwd }));
 }
 
