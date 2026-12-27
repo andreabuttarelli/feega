@@ -1,22 +1,1997 @@
 namespace app
 
-@derive(Eq) pub enum ImportsAreaMsg { Idle, Open, Close }
+const IMPORTS_WIN_W: f32 = 1024.0
+const IMPORTS_WIN_H: f32 = 720.0
+const IMPORTS_TOP_Y: f32 = 44.0
+const IMPORTS_RAIL_W: f32 = 52.0
+const IMPORTS_GAP_X: f32 = 8.0
+const IMPORTS_CARD_W: f32 = 540.0
+const IMPORTS_TITLE_SIZE: f32 = 32.768
+const IMPORTS_TITLE_LINE: f32 = 35.39
+const IMPORTS_TITLE_TRACK: f32 = 0.0
+const IMPORTS_PENPOT_W: f32 = 720.0
+const IMPORTS_SCRIM: kit.Color = kit.rgba(0x000000, 0.45)
+const IMPORTS_PASTE_BG: kit.Color = kit.rgb(0x131313)
+const IMPORTS_PASTE_BD: kit.Color = kit.rgba(0xCCCCCC, 0.24)
+const IMPORTS_FAINT_BD: kit.Color = kit.rgba(0xCCCCCC, 0.14)
+const IMPORTS_SOFT_BD: kit.Color = kit.rgba(0xFFFFFF, 0.025)
+const IMPORTS_DIV: kit.Color = kit.rgba(0x000000, 0.0)
+const IMPORTS_BLUE_OFF: kit.Color = kit.rgb(0x1B377F)
+const IMPORTS_BLUE_OFF_INK: kit.Color = kit.rgb(0x828282)
+const IMPORTS_WARN: kit.Color = kit.rgb(0xF97316)
+const IMPORTS_ERROR: kit.Color = kit.rgb(0xE5484D)
+const IMPORTS_AMBER: kit.Color = kit.rgb(0xFF9F0A)
+const IMPORTS_GREEN: kit.Color = kit.rgb(0x30D158)
+const IMPORTS_NUM_BG: kit.Color = kit.rgba(0xF1EFE9, 0.10)
+const IMPORTS_DONE_BG: kit.Color = kit.rgba(0x30D158, 0.20)
+const IMPORTS_ADD_BG: kit.Color = kit.rgba(0x30D158, 0.16)
+const IMPORTS_UPD_BG: kit.Color = kit.rgba(0xFF9F0A, 0.16)
+const IMPORTS_PREVIEW_BG: kit.Color = kit.rgb(0x17181B)
+const IMPORTS_SWATCH_BD: kit.Color = kit.rgba(0x7F7F7F, 0.45)
+
+@derive(Eq, std.Json) pub struct ImportsToken {
+    key: str = "",
+    name: str = "",
+    mode: str = "",
+    kind: str = "",
+    has_figma: bool = false,
+    figma: str = "",
+    has_code: bool = false,
+    code: str = "",
+    action: str = "",
+    selected: bool = false,
+}
+
+@derive(Eq, std.Json) priv struct ImportsMapOpt {
+    option: str = "",
+    value: str = "",
+}
+
+@derive(Eq, std.Json) priv struct ImportsMap {
+    from: str = "",
+    label: str = "",
+    to: str = "",
+    to_set: bool = false,
+    uncertain: bool = false,
+    options: Vec<ImportsMapOpt> = [],
+}
+
+@derive(Eq, std.Json) priv struct ImportsTargetProp {
+    key: str = "",
+    options: Vec<str> = [],
+}
+
+@derive(Eq, std.Json) priv struct ImportsTarget {
+    file: str = "",
+    name: str = "",
+    props: Vec<ImportsTargetProp> = [],
+}
+
+@derive(Eq, std.Json) pub struct ImportsComp {
+    id: str = "",
+    name: str = "",
+    variants: u64 = 0,
+    action: str = "",
+    target: str = "",
+    confirmed: bool = false,
+    questions: u64 = 0,
+    chip: str = "",
+    chip_ask: bool = false,
+    maps: Vec<ImportsMap> = [],
+    variants_labels: Vec<str> = [],
+    states: str = "",
+    warnings: Vec<str> = [],
+    note: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ImportsShot {
+    size: str = "",
+    width: f32 = 0.0,
+}
+
+@derive(Eq, std.Json) pub struct ImportsScreen {
+    id: str = "",
+    name: str = "",
+    sizes: str = "",
+    mode: str = "",
+    route: str = "",
+    saved: str = "",
+    clash: bool = false,
+    why: str = "",
+    warnings: str = "",
+    shots: Vec<ImportsShot> = [],
+}
+
+@derive(Eq, std.Json) pub struct ImportsBoard {
+    id: str = "",
+    name: str = "",
+    page: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ImportsMade {
+    name: str = "",
+    where: str = "",
+    shots: Vec<ImportsShot> = [],
+}
+
+@derive(Eq, std.Json) pub struct ImportsSkip {
+    name: str = "",
+    mode: str = "",
+    reason: str = "",
+}
+
+@derive(Eq, std.Json) pub struct ImportsImageFail {
+    layer: str = "",
+    reason: str = "",
+}
 
 @derive(Eq, std.Json) pub struct ImportsArea {
-    open: bool = false
+    open: bool = false,
+    source: u64 = 0,
+    figma_loaded: bool = false,
+    figma_step: str = "",
+    figma_team: str = "",
+    figma_by: str = "",
+    figma_manage: bool = false,
+    figma_stamp: str = "",
+    figma_note: str = "",
+    figma_error: str = "",
+    figma_file: str = "",
+    figma_loading: bool = false,
+    figma_waiting: bool = false,
+    figma_applied: bool = false,
+    figma_applied_count: u64 = 0,
+    figma_applied_comps: bool = false,
+    figma_applied_comps_n: u64 = 0,
+    figma_applied_created: str = "",
+    figma_has_parts: bool = false,
+    figma_comp_unsupported: str = "",
+    figma_comp_error: str = "",
+    figma_tokens: Vec<ImportsToken> = [],
+    figma_fresh: Vec<str> = [],
+    figma_answered: bool = false,
+    figma_show_same: bool = false,
+    figma_tokens_open: bool = false,
+    figma_keep_sel: bool = false,
+    figma_prev_sel: Vec<str> = [],
+    comp_query: str = "",
+    comp_panel: str = "",
+    comp_variants: str = "",
+    comp_details: bool = false,
+    map_open: str = "",
+    figma_comps: Vec<ImportsComp> = [],
+    figma_targets: Vec<ImportsTarget> = [],
+    figma_screens: Vec<ImportsScreen> = [],
+    figma_skips: Vec<ImportsSkip> = [],
+    figma_made: Vec<ImportsMade> = [],
+    figma_arrived: Vec<ImportsMade> = [],
+    figma_img_saved: u64 = 0,
+    figma_img_folder: str = "",
+    figma_img_fails: Vec<ImportsImageFail> = [],
+    penpot_loaded: bool = false,
+    penpot_step: str = "",
+    penpot_instance: str = "https://design.penpot.app",
+    penpot_file: str = "",
+    penpot_key: str = "",
+    penpot_force_key: bool = false,
+    penpot_loading: bool = false,
+    penpot_key_from: str = "",
+    penpot_env_for: str = "",
+    penpot_boards: Vec<ImportsBoard> = [],
+    penpot_board: str = "",
+    penpot_boards_open: bool = false,
+    penpot_inserted: str = "",
+    penpot_note: str = "",
+    penpot_error: str = "",
+}
+
+@derive(Eq) pub enum ImportsAreaMsg {
+    Idle,
+    Open(u64),
+    Close,
+    FigmaSignIn,
+    FigmaConnect,
+    FigmaFile(str),
+    FigmaRead,
+    FigmaTokenToggle(str),
+    FigmaTokenAll,
+    FigmaShowSame,
+    FigmaTokenOpen,
+    FigmaAskMine,
+    FigmaAskAdd,
+    FigmaApply,
+    FigmaUndo,
+    FigmaCompToggle(str),
+    FigmaCompChoose(str, bool),
+    FigmaCompOpen(str),
+    FigmaCompPanel(str),
+    FigmaCompClose,
+    FigmaCompDetails,
+    FigmaCompSearch(str),
+    FigmaCompAll(bool),
+    FigmaMapOpen(str),
+    FigmaOpenQuestions,
+    FigmaMap(str, str, str, str),
+    FigmaConfirm(str),
+    FigmaScreenMode(str, str),
+    FigmaScreenRoute(str, str),
+    FigmaOpenMade,
+    PenpotInstance(str),
+    PenpotKeyValue(str),
+    PenpotSaveKey,
+    PenpotOpenSite,
+    PenpotFile(str),
+    PenpotRead,
+    PenpotConsent,
+    PenpotUseAnother,
+    PenpotTokens,
+    PenpotBoardMenu,
+    PenpotBoardPick(str),
+    PenpotBoardInsert(str),
+}
+
+@derive(Eq, std.Json) priv struct ImportsAskKind { kind: str }
+@derive(Eq, std.Json) priv struct ImportsAskOpen { kind: str, source: u64 }
+@derive(Eq, std.Json) priv struct ImportsAskDiff { kind: str, file: str }
+@derive(Eq, std.Json) priv struct ImportsAskApply { kind: str, keys: Vec<str> }
+@derive(Eq, std.Json) priv struct ImportsAskKey { kind: str, instance: str, key: str }
+@derive(Eq, std.Json) priv struct ImportsAskRead { kind: str, file: str }
+@derive(Eq, std.Json) priv struct ImportsAskConsent { kind: str, file: str, consent: str }
+@derive(Eq, std.Json) priv struct ImportsAskBoard { kind: str, board: str, at: Option<str> }
+@derive(Eq, std.Json) priv struct ImportsAskUrl { kind: str, url: str }
+@derive(Eq, std.Json) priv struct ImportsPickChooseEdit { op: str, action: str, target: Option<str> }
+@derive(Eq, std.Json) priv struct ImportsPickChoose { kind: str, id: str, edit: ImportsPickChooseEdit }
+@derive(Eq, std.Json) priv struct ImportsBatch { kind: str, picks: Vec<ImportsPickChoose> }
+@derive(Eq, std.Json) priv struct ImportsAskMap { kind: str, id: str, from: str, option: str, value: str }
+@derive(Eq, std.Json) priv struct ImportsAskId { kind: str, id: str }
+@derive(Eq, std.Json) priv struct ImportsPickScreenEdit { op: str, id: str, mode: str }
+@derive(Eq, std.Json) priv struct ImportsPickScreen { kind: str, id: str, edit: ImportsPickScreenEdit }
+@derive(Eq, std.Json) priv struct ImportsPickRouteEdit { op: str, id: str, route: str }
+@derive(Eq, std.Json) priv struct ImportsPickRoute { kind: str, id: str, edit: ImportsPickRouteEdit }
+
+fn imports_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0xFFFFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+priv fn imports_fld(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { f[i].clone() } else { "".clone() }
+}
+
+priv fn imports_num(f: Vec<str>, i: u64) -> u64 {
+    let x = kit.parse(imports_fld(f, i))
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn imports_has(f: Vec<str>, i: u64) -> bool { imports_fld(f, i) == "1" }
+
+priv fn imports_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, imports_ink(c))
+}
+
+priv fn imports_checkmark(mut v: ui.View<Msg>, key: str, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.8, ink: imports_ink(c), caps: 16u32 }
+        cv.line(ui.canvas.Pt { x: size * 0.18, y: size * 0.52 }, ui.canvas.Pt { x: size * 0.42, y: size * 0.76 }, st)
+        cv.line(ui.canvas.Pt { x: size * 0.42, y: size * 0.76 }, ui.canvas.Pt { x: size * 0.84, y: size * 0.26 }, st)
+    }
 }
 
 fn ImportsArea.hear(mut a: ImportsArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let kind = imports_fld(f, 0)
+        if kind == "close" {
+            a.open = false
+            a.comp_panel = ""
+            a.comp_variants = ""
+            a.comp_details = false
+            a.map_open = ""
+            a.penpot_boards = []
+        } else if kind == "floading" {
+            a.figma_loading = imports_has(f, 1)
+        } else if kind == "figma" {
+            let next_step = imports_fld(f, 1)
+            let next_stamp = imports_fld(f, 5)
+            let same_doc = a.figma_loaded && a.figma_step == "diff" && next_step == "diff" && a.figma_stamp == next_stamp
+            let old_sel: Vec<str> = []
+            for i in 0..a.figma_tokens.len() {
+                if a.figma_tokens[i].selected { old_sel.push(a.figma_tokens[i].key.clone()) }
+            }
+            a.figma_loaded = true
+            a.figma_step = next_step
+            a.figma_team = imports_fld(f, 2)
+            a.figma_by = imports_fld(f, 3)
+            a.figma_manage = imports_has(f, 4)
+            a.figma_stamp = next_stamp
+            a.figma_note = imports_fld(f, 6)
+            a.figma_error = imports_fld(f, 7)
+            a.figma_applied = imports_has(f, 8)
+            a.figma_applied_count = imports_num(f, 9)
+            a.figma_applied_comps = imports_has(f, 10)
+            a.figma_applied_comps_n = imports_num(f, 11)
+            a.figma_applied_created = imports_fld(f, 12)
+            a.figma_has_parts = imports_has(f, 13)
+            a.figma_comp_unsupported = imports_fld(f, 14)
+            a.figma_comp_error = imports_fld(f, 15)
+            a.figma_tokens = []
+            a.figma_fresh = []
+            a.figma_comps = []
+            a.figma_targets = []
+            a.figma_screens = []
+            a.figma_skips = []
+            a.figma_made = []
+            a.figma_arrived = []
+            a.figma_img_fails = []
+            a.figma_img_saved = 0
+            a.figma_img_folder = ""
+            a.figma_loading = false
+            a.figma_keep_sel = same_doc
+            a.figma_prev_sel = old_sel
+            if !same_doc {
+                a.figma_answered = false
+                a.figma_show_same = false
+            }
+            if a.figma_step != "diff" {
+                a.comp_query = ""
+                a.comp_panel = ""
+                a.comp_variants = ""
+                a.comp_details = false
+                a.map_open = ""
+            }
+            if a.figma_step == "connected" { a.figma_waiting = false }
+        } else if kind == "ftoken" {
+            let tkey = imports_fld(f, 1)
+            let act = imports_fld(f, 9)
+            let keep = a.figma_keep_sel && act != "skip" && a.figma_prev_sel.contains(tkey.clone())
+            a.figma_tokens.push(ImportsToken {
+                key: tkey,
+                name: imports_fld(f, 2),
+                mode: imports_fld(f, 3),
+                kind: imports_fld(f, 4),
+                has_figma: imports_has(f, 5),
+                figma: imports_fld(f, 6),
+                has_code: imports_has(f, 7),
+                code: imports_fld(f, 8),
+                action: act,
+                selected: if keep { true } else { imports_fld(f, 9) != "skip" },
+            })
+        } else if kind == "ftarget" {
+            a.figma_targets.push(ImportsTarget { file: imports_fld(f, 1), name: imports_fld(f, 2), props: [] })
+        } else if kind == "ftargetprop" {
+            let file = imports_fld(f, 1)
+            let key = imports_fld(f, 2)
+            for i in 0..a.figma_targets.len() {
+                if a.figma_targets[i].file == file {
+                    a.figma_targets[i].props.push(ImportsTargetProp { key: key.clone(), options: [] })
+                    break
+                }
+            }
+        } else if kind == "ftargetopt" {
+            let file = imports_fld(f, 1)
+            let key = imports_fld(f, 2)
+            let opt = imports_fld(f, 3)
+            for i in 0..a.figma_targets.len() {
+                if a.figma_targets[i].file == file {
+                    for j in 0..a.figma_targets[i].props.len() {
+                        if a.figma_targets[i].props[j].key == key {
+                            a.figma_targets[i].props[j].options.push(opt.clone())
+                            break
+                        }
+                    }
+                    break
+                }
+            }
+        } else if kind == "fask" {
+            a.figma_fresh.push(imports_fld(f, 1))
+        } else if kind == "fcomp" {
+            a.figma_comps.push(ImportsComp {
+                id: imports_fld(f, 1),
+                name: imports_fld(f, 2),
+                variants: imports_num(f, 3),
+                action: imports_fld(f, 4),
+                target: imports_fld(f, 5),
+                confirmed: imports_has(f, 6),
+                questions: imports_num(f, 7),
+                chip: imports_fld(f, 8),
+                chip_ask: imports_has(f, 9),
+                maps: [],
+                variants_labels: [],
+                states: "",
+                warnings: [],
+                note: "",
+            })
+        } else if kind == "fmap" {
+            let cid = imports_fld(f, 1)
+            let from = imports_fld(f, 2)
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == cid {
+                    a.figma_comps[i].maps.push(ImportsMap {
+                        from: from.clone(),
+                        label: imports_fld(f, 3),
+                        to: imports_fld(f, 4),
+                        uncertain: imports_has(f, 5),
+                        to_set: imports_has(f, 6),
+                        options: [],
+                    })
+                    break
+                }
+            }
+        } else if kind == "fmapopt" {
+            let cid = imports_fld(f, 1)
+            let from = imports_fld(f, 2)
+            let opt = imports_fld(f, 3)
+            let value = imports_fld(f, 4)
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == cid {
+                    for j in 0..a.figma_comps[i].maps.len() {
+                        if a.figma_comps[i].maps[j].from == from {
+                            a.figma_comps[i].maps[j].options.push(ImportsMapOpt { option: opt.clone(), value: value.clone() })
+                            break
+                        }
+                    }
+                    break
+                }
+            }
+        } else if kind == "fnote" {
+            let cid = imports_fld(f, 1)
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == cid { a.figma_comps[i].note = imports_fld(f, 2); break }
+            }
+        } else if kind == "fvar" {
+            let cid = imports_fld(f, 1)
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == cid { a.figma_comps[i].variants_labels.push(imports_fld(f, 2)); break }
+            }
+        } else if kind == "fstate" {
+            let cid = imports_fld(f, 1)
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == cid { a.figma_comps[i].states = imports_fld(f, 2); break }
+            }
+        } else if kind == "fwarn" {
+            let cid = imports_fld(f, 1)
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == cid { a.figma_comps[i].warnings.push(imports_fld(f, 2)); break }
+            }
+        } else if kind == "fscreen" {
+            a.figma_screens.push(ImportsScreen {
+                id: imports_fld(f, 1),
+                name: imports_fld(f, 2),
+                sizes: imports_fld(f, 3),
+                mode: imports_fld(f, 4),
+                route: imports_fld(f, 5),
+                saved: imports_fld(f, 6),
+                clash: imports_has(f, 7),
+                why: imports_fld(f, 8),
+                warnings: imports_fld(f, 9),
+            })
+        } else if kind == "fshot" {
+            let n = a.figma_screens.len()
+            if n > 0 {
+                a.figma_screens[n - 1].shots.push(ImportsShot { size: imports_fld(f, 1), width: kit.parse(imports_fld(f, 2)).to_f32() })
+            }
+        } else if kind == "fskip" {
+            a.figma_skips.push(ImportsSkip { name: imports_fld(f, 1), mode: imports_fld(f, 2), reason: imports_fld(f, 3) })
+        } else if kind == "fmade" {
+            a.figma_made.push(ImportsMade { name: imports_fld(f, 1), where: imports_fld(f, 2), shots: [] })
+        } else if kind == "fmshot" {
+            let n = a.figma_made.len()
+            if n > 0 {
+                a.figma_made[n - 1].shots.push(ImportsShot { size: imports_fld(f, 1), width: kit.parse(imports_fld(f, 2)).to_f32() })
+            }
+        } else if kind == "farrived" {
+            a.figma_arrived.push(ImportsMade { name: imports_fld(f, 1), where: "".clone() })
+        } else if kind == "fimage" {
+            a.figma_img_saved = imports_num(f, 1)
+            a.figma_img_folder = imports_fld(f, 2)
+        } else if kind == "fimagefail" {
+            a.figma_img_fails.push(ImportsImageFail { layer: imports_fld(f, 1), reason: imports_fld(f, 2) })
+        } else if kind == "penpot" {
+            a.penpot_loaded = true
+            a.penpot_step = imports_fld(f, 1)
+            let inst = imports_fld(f, 2)
+            if inst.len() > 0 { a.penpot_instance = inst }
+            let url = imports_fld(f, 3)
+            if url.len() > 0 { a.penpot_file = url }
+            a.penpot_key_from = imports_fld(f, 4)
+            a.penpot_env_for = imports_fld(f, 5)
+            a.penpot_board = imports_fld(f, 6)
+            a.penpot_inserted = imports_fld(f, 7)
+            a.penpot_note = imports_fld(f, 8)
+            a.penpot_error = imports_fld(f, 9)
+            a.penpot_boards = []
+            a.penpot_boards_open = false
+            a.penpot_loading = false
+            a.penpot_force_key = false
+        } else if kind == "pboard" {
+            a.penpot_boards.push(ImportsBoard { id: imports_fld(f, 1), name: imports_fld(f, 2), page: imports_fld(f, 3) })
+        }
+    }
+    if a.penpot_step == "choose" && a.penpot_board.len() == 0 && a.penpot_boards.len() > 0 {
+        a.penpot_board = a.penpot_boards[0].id.clone()
+    }
+}
+
+priv fn imports_ask_kind(kind: str) -> str {
+    std.json.encode(ImportsAskKind { kind: kind.clone() })
+}
+
+priv fn imports_keys(a: ImportsArea) -> Vec<str> {
+    let keys: Vec<str> = []
+    for i in 0..a.figma_tokens.len() {
+        let t = a.figma_tokens[i]
+        if t.selected && t.action != "skip" { keys.push(t.key.clone()) }
+    }
+    keys
+}
+
+priv fn imports_kept(a: ImportsArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.figma_comps.len() {
+        if a.figma_comps[i].action != "skip" { n += 1 }
+    }
+    n
+}
+
+priv fn imports_screens_kept(a: ImportsArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.figma_screens.len() {
+        if a.figma_screens[i].mode != "skip" { n += 1 }
+    }
+    n
+}
+
+priv fn imports_questions(a: ImportsArea) -> u64 {
+    let n = 0u64
+    for i in 0..a.figma_comps.len() {
+        if a.figma_comps[i].action == "link" && !a.figma_comps[i].confirmed {
+            n += a.figma_comps[i].questions
+        }
+    }
+    n
 }
 
 fn ImportsArea.update(mut a: ImportsArea, move m: ImportsAreaMsg) -> str {
     match m {
-        .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+        .Idle => "".clone()
+        .Open(src) => {
+            a.open = true
+            a.source = src
+            a.figma_loaded = false
+            a.figma_step = ""
+            a.figma_note = ""
+            a.figma_error = ""
+            a.figma_file = ""
+            a.figma_loading = false
+            a.figma_waiting = false
+            a.figma_tokens = []
+            a.figma_fresh = []
+            a.figma_comps = []
+            a.figma_targets = []
+            a.figma_screens = []
+            a.figma_skips = []
+            a.figma_made = []
+            a.figma_arrived = []
+            a.figma_img_fails = []
+            a.figma_keep_sel = false
+            a.figma_prev_sel = []
+            a.comp_query = ""
+            a.comp_panel = ""
+            a.comp_variants = ""
+            a.comp_details = false
+            a.map_open = ""
+            a.penpot_loaded = false
+            a.penpot_step = ""
+            a.penpot_instance = "https://design.penpot.app".clone()
+            a.penpot_file = ""
+            a.penpot_key = ""
+            a.penpot_force_key = false
+            a.penpot_loading = false
+            a.penpot_key_from = ""
+            a.penpot_env_for = ""
+            a.penpot_boards = []
+            a.penpot_board = ""
+            a.penpot_boards_open = false
+            a.penpot_inserted = ""
+            a.penpot_note = ""
+            a.penpot_error = ""
+            std.json.encode(ImportsAskOpen { kind: "imports-open", source: src })
+        }
+        .Close => {
+            a.open = false
+            a.figma_tokens = []
+            a.figma_comps = []
+            a.figma_targets = []
+            a.figma_screens = []
+            a.penpot_boards = []
+            a.comp_query = ""
+            a.comp_panel = ""
+            a.comp_variants = ""
+            a.comp_details = false
+            a.map_open = ""
+            imports_ask_kind("imports-close")
+        }
+        .FigmaSignIn => imports_ask_kind("sign-in")
+        .FigmaConnect => { a.figma_waiting = true; imports_ask_kind("figma-connect") }
+        .FigmaFile(t) => { a.figma_file = move t; "".clone() }
+        .FigmaRead => {
+            let file = a.figma_file.trim()
+            if file.len() == 0 { "".clone() } else {
+                a.figma_loading = true
+                a.figma_error = ""
+                std.json.encode(ImportsAskDiff { kind: "figma-diff", file })
+            }
+        }
+        .FigmaTokenToggle(key) => {
+            for i in 0..a.figma_tokens.len() {
+                if a.figma_tokens[i].key == key && a.figma_tokens[i].action != "skip" {
+                    a.figma_tokens[i].selected = !a.figma_tokens[i].selected
+                }
+            }
+            "".clone()
+        }
+        .FigmaTokenAll => {
+            let all = true
+            for i in 0..a.figma_tokens.len() {
+                if a.figma_tokens[i].action != "skip" && !a.figma_tokens[i].selected { all = false }
+            }
+            for i in 0..a.figma_tokens.len() {
+                if a.figma_tokens[i].action != "skip" { a.figma_tokens[i].selected = !all }
+            }
+            "".clone()
+        }
+        .FigmaShowSame => { a.figma_show_same = !a.figma_show_same; "".clone() }
+        .FigmaTokenOpen => { a.figma_tokens_open = !a.figma_tokens_open; "".clone() }
+        .FigmaAskMine => {
+            for i in 0..a.figma_tokens.len() {
+                if a.figma_fresh.contains(a.figma_tokens[i].key.clone()) { a.figma_tokens[i].selected = false }
+            }
+            a.figma_answered = true
+            "".clone()
+        }
+        .FigmaAskAdd => {
+            for i in 0..a.figma_tokens.len() {
+                if a.figma_fresh.contains(a.figma_tokens[i].key.clone()) && a.figma_tokens[i].action != "skip" {
+                    a.figma_tokens[i].selected = true
+                }
+            }
+            a.figma_answered = true
+            "".clone()
+        }
+        .FigmaApply => {
+            let keys = imports_keys(a)
+            if keys.len() == 0 && imports_kept(a) == 0 && imports_screens_kept(a) == 0 { "".clone() }
+            else { std.json.encode(ImportsAskApply { kind: "figma-apply", keys }) }
+        }
+        .FigmaUndo => { a.open = false; imports_ask_kind("undo") }
+        .FigmaCompToggle(id) => {
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == id {
+                    let was = a.figma_comps[i].action.clone()
+                    let target = a.figma_comps[i].target.clone()
+                    if was == "skip" {
+                        if target.len() > 0 {
+                            a.figma_comps[i].action = "link".clone()
+                            return std.json.encode(ImportsPickChoose { kind: "figma-pick", id, edit: ImportsPickChooseEdit { op: "choose", action: "link", target: .Some(target) } })
+                        }
+                        a.figma_comps[i].action = "add".clone()
+                        return std.json.encode(ImportsPickChoose { kind: "figma-pick", id, edit: ImportsPickChooseEdit { op: "choose", action: "add", target: .None } })
+                    }
+                    a.figma_comps[i].action = "skip".clone()
+                    return std.json.encode(ImportsPickChoose { kind: "figma-pick", id, edit: ImportsPickChooseEdit { op: "choose", action: "skip", target: .None } })
+                }
+            }
+            "".clone()
+        }
+        .FigmaCompChoose(id, mine) => {
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == id {
+                    let target = a.figma_comps[i].target.clone()
+                    if mine && target.len() > 0 {
+                        a.figma_comps[i].action = "link".clone()
+                        return std.json.encode(ImportsPickChoose { kind: "figma-pick", id, edit: ImportsPickChooseEdit { op: "choose", action: "link", target: .Some(target) } })
+                    }
+                    a.figma_comps[i].action = "add".clone()
+                    return std.json.encode(ImportsPickChoose { kind: "figma-pick", id, edit: ImportsPickChooseEdit { op: "choose", action: "add", target: .None } })
+                }
+            }
+            "".clone()
+        }
+        .FigmaCompOpen(id) => {
+            if a.comp_variants == id { a.comp_variants = "".clone() } else { a.comp_variants = id }
+            "".clone()
+        }
+        .FigmaCompPanel(id) => {
+            a.comp_panel = id
+            a.comp_details = false
+            a.map_open = ""
+            "".clone()
+        }
+        .FigmaCompClose => {
+            a.comp_panel = ""
+            a.comp_details = false
+            a.map_open = ""
+            "".clone()
+        }
+        .FigmaCompDetails => { a.comp_details = !a.comp_details; "".clone() }
+        .FigmaCompSearch(t) => { a.comp_query = move t; a.map_open = ""; "".clone() }
+        .FigmaMapOpen(key) => {
+            if a.map_open == key { a.map_open = "".clone() } else { a.map_open = key }
+            "".clone()
+        }
+        .FigmaCompAll(include) => {
+            let picks: Vec<ImportsPickChoose> = []
+            for i in 0..a.figma_comps.len() {
+                let was_on = a.figma_comps[i].action != "skip"
+                if was_on == include { continue }
+                let id = a.figma_comps[i].id.clone()
+                let target = a.figma_comps[i].target.clone()
+                let action = if include { if target.len() > 0 { "link".clone() } else { "add".clone() } } else { "skip".clone() }
+                a.figma_comps[i].action = action.clone()
+                let tgt: Option<str> = if action == "link" { .Some(target) } else { .None }
+                picks.push(ImportsPickChoose { kind: "figma-pick", id, edit: ImportsPickChooseEdit { op: "choose", action, target: tgt } })
+            }
+            if picks.len() == 0 { "".clone() } else { std.json.encode(ImportsBatch { kind: "imports-batch", picks }) }
+        }
+        .FigmaOpenQuestions => {
+            for i in 0..a.figma_comps.len() {
+                let c = a.figma_comps[i]
+                if c.action == "link" && !c.confirmed && c.questions > 0 {
+                    a.comp_panel = c.id.clone()
+                    a.comp_query = ""
+                    a.comp_details = false
+                    a.map_open = ""
+                    break
+                }
+            }
+            "".clone()
+        }
+        .FigmaMap(id, from, option, value) => {
+            a.map_open = ""
+            std.json.encode(ImportsAskMap { kind: "imports-map", id, from, option, value })
+        }
+        .FigmaConfirm(id) => {
+            for i in 0..a.figma_comps.len() {
+                if a.figma_comps[i].id == id { a.figma_comps[i].confirmed = true; break }
+            }
+            std.json.encode(ImportsAskId { kind: "imports-confirm", id })
+        }
+        .FigmaScreenMode(id, mode) => {
+            for i in 0..a.figma_screens.len() {
+                if a.figma_screens[i].id == id { a.figma_screens[i].mode = mode.clone() }
+            }
+            std.json.encode(ImportsPickScreen { kind: "figma-pick", id: id.clone(), edit: ImportsPickScreenEdit { op: "screen", id, mode } })
+        }
+        .FigmaScreenRoute(id, route) => {
+            for i in 0..a.figma_screens.len() {
+                if a.figma_screens[i].id == id { a.figma_screens[i].route = route.clone() }
+            }
+            std.json.encode(ImportsPickRoute { kind: "figma-pick", id: id.clone(), edit: ImportsPickRouteEdit { op: "route", id, route } })
+        }
+        .FigmaOpenMade => "".clone()
+        .PenpotInstance(t) => { a.penpot_instance = move t; "".clone() }
+        .PenpotKeyValue(t) => { a.penpot_key = move t; "".clone() }
+        .PenpotSaveKey => {
+            let inst = a.penpot_instance.trim()
+            let key = a.penpot_key.trim()
+            if inst.len() == 0 || key.len() == 0 { "".clone() } else {
+                a.penpot_loading = true
+                a.penpot_error = ""
+                std.json.encode(ImportsAskKey { kind: "penpot-key", instance: inst, key })
+            }
+        }
+        .PenpotOpenSite => {
+            let url = a.penpot_instance.trim()
+            if url.len() == 0 { "".clone() } else { std.json.encode(ImportsAskUrl { kind: "external", url }) }
+        }
+        .PenpotFile(t) => { a.penpot_file = move t; "".clone() }
+        .PenpotRead => {
+            let file = a.penpot_file.trim()
+            if file.len() == 0 { "".clone() } else {
+                a.penpot_loading = true
+                a.penpot_error = ""
+                std.json.encode(ImportsAskRead { kind: "penpot-read", file })
+            }
+        }
+        .PenpotConsent => {
+            let file = a.penpot_file.trim()
+            if file.len() == 0 { "".clone() } else {
+                a.penpot_loading = true
+                a.penpot_error = ""
+                std.json.encode(ImportsAskConsent { kind: "penpot-read", file, consent: "granted" })
+            }
+        }
+        .PenpotUseAnother => { a.penpot_force_key = true; a.penpot_error = ""; a.penpot_loading = false; "".clone() }
+        .PenpotTokens => {
+            if a.penpot_loading { "".clone() } else {
+                a.penpot_loading = true
+                a.penpot_error = ""
+                imports_ask_kind("penpot-tokens")
+            }
+        }
+        .PenpotBoardMenu => { a.penpot_boards_open = !a.penpot_boards_open; "".clone() }
+        .PenpotBoardPick(id) => { a.penpot_board = move id; a.penpot_boards_open = false; "".clone() }
+        .PenpotBoardInsert(at) => {
+            let board = a.penpot_board.clone()
+            if board.len() == 0 || a.penpot_loading { "".clone() } else {
+                a.penpot_loading = true
+                let pick: Option<str> = if at.len() > 0 { .Some(at) } else { .None }
+                std.json.encode(ImportsAskBoard { kind: "penpot-board", board, at: pick })
+            }
+        }
     }
-    ""
+}
+
+priv fn imports_stage_left(s: State) -> f32 { IMPORTS_RAIL_W + s.width() + IMPORTS_GAP_X }
+
+priv fn imports_title(a: ImportsArea) -> str {
+    if a.figma_loading {
+        if a.source == 1 { return "reading your penpot file".clone() }
+        return "reading your figma file".clone()
+    }
+    if !a.figma_loaded { return "one moment".clone() }
+    if a.figma_step == "signed-out" { return "sign in to bring it in".clone() }
+    if a.figma_step == "disconnected" { return "connect figma once".clone() }
+    if a.figma_step == "connected" { return "paste your figma link".clone() }
+    if a.figma_step == "applied" { return "it's in".clone() }
+    if a.figma_step == "diff" {
+        let screens = a.figma_screens.len()
+        let comps = a.figma_comps.len()
+        let s1 = if screens == 1 { "1 screen".clone() } else { "${screens} screens" }
+        let c1 = if comps == 1 { "1 component".clone() } else { "${comps} components" }
+        if screens > 0 && comps > 0 { return "we found ${s1} and ${c1}" }
+        if screens > 0 { return "we found ${s1}" }
+        if comps > 0 { return "we found ${c1}" }
+        return "here is what we found".clone()
+    }
+    "one moment".clone()
+}
+
+priv fn imports_title_text(mut v: ui.View<Msg>, key: str, text: str) {
+    let f = ui.Font { line_height: IMPORTS_TITLE_LINE, letter_spacing: IMPORTS_TITLE_TRACK, ..ui.Font.sized(IMPORTS_TITLE_SIZE, ui.FACE_SEMIBOLD) }
+    let ink = v.style(ui.Style { color: .Some(imports_ink(TEXT_1)), font: f })
+    v.text_box(key, text, .Hug, .Hug, ink)
+}
+
+priv fn imports_step(mut v: ui.View<Msg>, key: str, n: u64, label: str, state: u64) {
+    let bg = if state == 1 { RAISED_BG } else { kit.NONE }
+    kit.row(mut v, key, kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, pl: 6.0, pr: 12.0, gap: 6.0, bg, align: .Center }) { mut v =>
+        let num_bg = if state == 1 { ACCENT_BLUE } else if state == 2 { IMPORTS_DONE_BG } else { IMPORTS_NUM_BG }
+        let num_fg = if state == 1 { kit.rgb(0xFFFFFF) } else if state == 2 { IMPORTS_GREEN } else { TEXT_2 }
+        kit.col(mut v, "b", kit.Style { w: .Px(18.0), h: .Px(18.0), radius: 9.0, bg: num_bg, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "n", "${n}", kit.Style { size: 10.0, weight: .Semibold, fg: num_fg })
+        }
+        kit.text(mut v, "l", label, kit.Style { size: 11.0, weight: if state == 1 { .Semibold } else { .Medium }, fg: if state >= 1 { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+priv fn imports_figma_steps(mut v: ui.View<Msg>, current: u64) {
+    kit.row(mut v, "steps", kit.Style { w: .Hug, h: .Px(38.0), radius: 19.0, pl: 4.0, pr: 4.0, pt: 4.0, pb: 4.0, gap: 6.0, bg: CARD, align: .Center }) { mut v =>
+        let labels: [str; 3] = ["Connect", "File link", "Review"]
+        for i in 0..3u64 {
+            let st = if current == i + 1 { 1u64 } else if current > i + 1 { 2u64 } else { 0u64 }
+            imports_step(mut v, "s${i}", i + 1, labels[i].clone(), st)
+        }
+    }
+}
+
+priv fn imports_penpot_step(mut v: ui.View<Msg>, key: str, n: u64, label: str, on: bool) {
+    kit.row(mut v, key, kit.Style { w: .Hug, h: .Px(16.0), gap: 6.0, align: .Center }) { mut v =>
+        kit.col(mut v, "b", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 8.0, bg: if on { ACCENT_BLUE } else { INPUT }, align: .Center, justify: .Center }) { mut v =>
+            kit.text(mut v, "n", "${n}", kit.Style { size: 11.0, weight: .Semibold, fg: if on { kit.rgb(0xFFFFFF) } else { TEXT_2 } })
+        }
+        kit.text(mut v, "l", label, kit.Style { size: 11.0, fg: if on { TEXT_1 } else { TEXT_2 } })
+    }
+}
+
+priv fn imports_close_btn(mut v: ui.View<Msg>, key: str, label: str) {
+    if label.len() > 0 {
+        kit.button(mut v, key, label, kit.Style { h: .Px(32.0), size: 11.0, weight: .Medium, fg: TEXT_2, bg: CARD, hover_bg: HOVER_BG, radius: 16.0, pl: 14.0, pr: 14.0 }, .ImportsArea(.Close))
+    } else {
+        kit.tap(mut v, key, kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 4.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ImportsArea(.Close)) { mut v =>
+            imports_icon(mut v, "i", .X, 16.0, TEXT_2)
+        }
+    }
+}
+
+priv fn imports_error(mut v: ui.View<Msg>, key: str, text: str, centered: bool) {
+    if text.len() == 0 { return }
+    let w: kit.Size = if centered { .Px(IMPORTS_CARD_W) } else { .Fill }
+    kit.text(mut v, key, text, kit.Style { w, size: 12.0, line: 17.4, fg: IMPORTS_ERROR, text: if centered { .Center } else { .Start } })
+}
+
+priv fn imports_paste_note(mut v: ui.View<Msg>) {
+    kit.col(mut v, "paste", kit.Style { w: .Px(IMPORTS_CARD_W), bg: IMPORTS_PASTE_BG, border: IMPORTS_PASTE_BD, border_w: 1.0, radius: 8.0, pt: 18.0, pb: 18.0, pl: 20.0, pr: 20.0, gap: 0.0, align: .Center }) { mut v =>
+        kit.text(mut v, "t", "Or paste screens copied in Figma, or drop a .fig file or its pictures here.", kit.Style { w: .Fill, size: 11.0, line: 15.95, fg: TEXT_2, text: .Center })
+    }
+}
+
+priv fn imports_card(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    let st = v.style(ui.Style { bg: .Some(imports_ink(PANEL)), radius: 16.0, shadow_blur: 60.0, shadow_dy: 20.0, shadow_alpha: 0.5 })
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: IMPORTS_CARD_W }, gap: 12.0, pad: ui.Insets { left: 33.0, top: 37.0, right: 33.0, bottom: 37.0 }, align: ui.Align.Center, style: st }) { mut v => body(mut v) }
+}
+
+priv fn imports_primary(mut v: ui.View<Msg>, key: str, label: str, enabled: bool, wide: bool, small: bool, move msg: Msg) {
+    let w: kit.Size = if wide { .Fill } else { .Hug }
+    let h: f32 = if small { 32.0 } else { 40.0 }
+    let r: f32 = if small { 4.0 } else if wide { 6.0 } else { h / 2.0 }
+    let px: f32 = if small || wide { 14.0 } else { 24.0 }
+    let sz: f32 = if small { 12.0 } else { 13.0 }
+    let bg = if enabled { ACCENT_BLUE } else { IMPORTS_BLUE_OFF }
+    let fg = if enabled { kit.rgb(0xFFFFFF) } else { IMPORTS_BLUE_OFF_INK }
+    kit.button(mut v, key, label, kit.Style { w, h: .Px(h), size: sz, weight: .Semibold, fg, bg, hover_bg: if enabled { kit.rgb(0x4C80FF) } else { bg }, radius: r, pl: px, pr: px }, if enabled { msg } else { .ImportsArea(.Idle) })
+}
+
+priv fn imports_hero_primary(mut v: ui.View<Msg>, key: str, label: str, enabled: bool, move msg: Msg) {
+    let bg = if enabled { ACCENT_BLUE } else { IMPORTS_BLUE_OFF }
+    let fg = if enabled { kit.rgb(0xFFFFFF) } else { IMPORTS_BLUE_OFF_INK }
+    kit.button(mut v, key, label, kit.Style { w: .Fill, h: .Px(44.0), size: 13.0, weight: .Semibold, fg, bg, hover_bg: if enabled { kit.rgb(0x4C80FF) } else { bg }, radius: 22.0, pl: 24.0, pr: 24.0 }, if enabled { msg } else { .ImportsArea(.Idle) })
+}
+
+priv fn imports_ghost(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { h: .Px(32.0), size: 12.0, weight: .Semibold, fg: TEXT_2, hover_bg: INPUT, radius: 4.0, pl: 14.0, pr: 14.0 }, move msg)
+}
+
+priv fn imports_secondary(mut v: ui.View<Msg>, key: str, label: str, enabled: bool, move msg: Msg) {
+    kit.button(mut v, key, label, kit.Style { h: .Px(36.0), size: 12.0, weight: .Medium, fg: TEXT_1, bg: RAISED_BG, hover_bg: PRESS_BG, radius: 6.0, pl: 14.0, pr: 14.0, opacity: if enabled { 1.0 } else { 0.2 } }, if enabled { msg } else { .ImportsArea(.Idle) })
+}
+
+priv fn imports_link(mut v: ui.View<Msg>, key: str, label: str, width: f32, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Hug, gap: 0.0 }, false, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 11.0, fg: TEXT_2 })
+        kit.col(mut v, "u", kit.Style { w: .Px(width), h: .Px(1.0), bg: TEXT_2 }) { _v => }
+    }
+}
+
+priv fn imports_check(mut v: ui.View<Msg>, key: str, on: bool, enabled: bool, move msg: Msg) {
+    let inner_bg = if on { ACCENT_BLUE } else { kit.NONE }
+    let inner_bd = if on { ACCENT_BLUE } else { kit.rgb(0x8A8A93) }
+    if enabled {
+        kit.tap(mut v, key, kit.Style { w: .Px(18.0), h: .Px(18.0), align: .Center, justify: .Center }, true, move msg) { mut v =>
+            kit.col(mut v, "b", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, bg: inner_bg, border: inner_bd, border_w: 1.5, align: .Center, justify: .Center }) { mut v =>
+                if on { imports_checkmark(mut v, "i", 12.0, kit.rgb(0xFFFFFF)) }
+            }
+        }
+    } else {
+        kit.col(mut v, key, kit.Style { w: .Px(18.0), h: .Px(18.0), align: .Center, justify: .Center }) { mut v =>
+            kit.col(mut v, "b", kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 4.0, bg: inner_bg, border: inner_bd, border_w: 1.5, align: .Center, justify: .Center }) { mut v =>
+                if on { imports_checkmark(mut v, "i", 12.0, kit.rgb(0xFFFFFF)) }
+            }
+        }
+    }
+}
+
+priv fn imports_nib(b: u8) -> i64 {
+    if b >= '0' && b <= '9' { (b - '0').to_i64() }
+    else if b >= 'a' && b <= 'f' { (b - 'a').to_i64() + 10 }
+    else if b >= 'A' && b <= 'F' { (b - 'A').to_i64() + 10 }
+    else { -1 }
+}
+
+priv fn imports_parse_color(text: str) -> kit.Color {
+    let s = text.trim()
+    if s.len() == 7 && s.starts_with("#") {
+        let value: u32 = 0
+        for i in 1..7 {
+            let d = imports_nib(s.byte(i))
+            if d < 0 { return kit.rgba(0x808080, 0.35) }
+            value = (value << 4) | d.to_u32()
+        }
+        return kit.rgb(value)
+    }
+    if s.len() == 4 && s.starts_with("#") {
+        let value: u32 = 0
+        for i in 1..4 {
+            let d = imports_nib(s.byte(i))
+            if d < 0 { return kit.rgba(0x808080, 0.35) }
+            value = (value << 8) | d.to_u32() * 17u32
+        }
+        return kit.rgb(value)
+    }
+    kit.rgba(0x808080, 0.35)
+}
+
+priv fn imports_strip_swatch(mut v: ui.View<Msg>, key: str, color: str, first: bool) {
+    let c = imports_parse_color(color)
+    kit.col(mut v, key, kit.Style { w: .Px(16.0), h: .Px(16.0), radius: 8.0, bg: c, border: INPUT, border_w: 2.0, ml: if first { 0.0 } else { -4.0 } }) { _v => }
+}
+
+priv fn imports_swatch(mut v: ui.View<Msg>, key: str, color: str) {
+    let c = imports_parse_color(color)
+    kit.col(mut v, key, kit.Style { w: .Px(12.0), h: .Px(12.0), radius: 2.0, bg: c, border: IMPORTS_SWATCH_BD, border_w: 1.0 }) { _v => }
+}
+
+priv fn imports_group_of(kind: str) -> str {
+    if kind == "color" { "Colours".clone() }
+    else if kind == "font" || kind == "size" { "Type".clone() }
+    else if kind == "radius" { "Radius".clone() }
+    else if kind == "spacing" { "Spacing".clone() }
+    else if kind == "shadow" { "Shadow".clone() }
+    else { "".clone() }
+}
+
+priv fn imports_groups(a: ImportsArea) -> Vec<str> {
+    let out: Vec<str> = []
+    for title in ["Colours", "Type", "Radius", "Spacing", "Shadow"] {
+        for i in 0..a.figma_tokens.len() {
+            let t = a.figma_tokens[i]
+            if t.action != "skip" && imports_group_of(t.kind.clone()) == title && !out.contains(title.clone()) {
+                out.push(title.clone())
+            }
+        }
+    }
+    out
+}
+
+priv fn imports_strip_label(a: ImportsArea) -> str {
+    let fonts = 0u64
+    let radii = 0u64
+    let spacings = 0u64
+    let shadows = 0u64
+    for i in 0..a.figma_tokens.len() {
+        let k = a.figma_tokens[i].kind.clone()
+        if k == "font" || k == "size" { fonts += 1 }
+        else if k == "radius" { radii += 1 }
+        else if k == "spacing" { spacings += 1 }
+        else if k == "shadow" { shadows += 1 }
+    }
+    let parts: Vec<str> = []
+    if fonts > 0 { parts.push(if fonts == 1 { "1 font".clone() } else { "${fonts} fonts" }) }
+    if radii > 0 { parts.push(if radii == 1 { "1 radius".clone() } else { "${radii} radii" }) }
+    if spacings > 0 { parts.push(if spacings == 1 { "1 spacing".clone() } else { "${spacings} spacings" }) }
+    if shadows > 0 { parts.push(if shadows == 1 { "1 shadow".clone() } else { "${shadows} shadows" }) }
+    std.text.join(parts, ", ")
+}
+
+priv fn imports_apply_label(a: ImportsArea) -> str {
+    let keys = imports_keys(a).len()
+    if a.figma_has_parts {
+        let kept = imports_kept(a)
+        let screens = imports_screens_kept(a)
+        let parts: Vec<str> = []
+        if keys > 0 { parts.push(if keys == 1 { "1 token".clone() } else { "${keys} tokens" }) }
+        if kept > 0 { parts.push(if kept == 1 { "1 component".clone() } else { "${kept} components" }) }
+        if screens > 0 { parts.push(if screens == 1 { "1 screen".clone() } else { "${screens} screens" }) }
+        if parts.len() == 0 { return "Apply".clone() }
+        return "Apply ${std.text.join(parts, " and ")}"
+    }
+    if keys == 1 { "Apply 1 token".clone() } else { "Apply ${keys} tokens" }
+}
+
+priv fn imports_applied_label(a: ImportsArea) -> str {
+    let n = a.figma_applied_count
+    if n == 1 { "Updated 1 token. Undo it from Changes.".clone() } else { "Updated ${n} tokens. Undo them as one from Changes." }
+}
+
+priv fn imports_connected_label(by: str) -> str {
+    if by.len() > 0 { "Connected by ${by}" } else { "Connected".clone() }
+}
+
+priv fn imports_connect_label(team: str) -> str {
+    if team.len() > 0 { "Connect Figma for ${team}" } else { "Connect Figma".clone() }
+}
+
+priv fn imports_figma_header(a: ImportsArea, mut v: ui.View<Msg>) {
+    let current = if a.figma_step == "connected" { 2u64 } else if a.figma_step == "diff" || a.figma_step == "applied" { 3u64 } else { 1u64 }
+    kit.col(mut v, "fhead", kit.Style { w: .Fill, pt: 53.0, pb: 24.0, gap: 14.0, align: .Center }) { mut v =>
+        imports_title_text(mut v, "title", imports_title(a))
+        if a.figma_loaded && a.figma_step != "applied" {
+            imports_figma_steps(mut v, current)
+        }
+    }
+}
+
+priv fn imports_skeleton(mut v: ui.View<Msg>) {
+    kit.col(mut v, "reading", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+        for r in 0..3u64 {
+            kit.row(mut v, "rr${r}", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                for c in 0..3u64 {
+                    let i = r * 3 + c
+                    if i >= 8 { kit.col(mut v, "gsp${i}", kit.Style { w: .Fill }) { _v => } }
+                    else { kit.col(mut v, "g${i}", kit.Style { w: .Fill, h: .Px(300.0), bg: kit.rgb(0x1B1B1B), radius: 6.0 }) { _v => } }
+                }
+            }
+        }
+    }
+}
+
+priv fn imports_figma_stage(a: ImportsArea, mut v: ui.View<Msg>) {
+    let skel = a.figma_loading && a.figma_step != "signed-out" && a.figma_step != "disconnected"
+    let j: kit.Justify = if skel { .Start } else { .Center }
+    kit.col(mut v, "stagewrap", kit.Style { w: .Fill, h: .Fill, pt: if skel { 8.0 } else { 0.0 }, pb: if skel { 0.0 } else { 72.0 }, gap: 16.0, align: .Center, justify: j }) { mut v =>
+        if a.figma_step == "signed-out" {
+            imports_card(mut v, "card", { mut v =>
+                kit.text(mut v, "lead", "Sign in to Feega to import tokens.", kit.Style { mb: 3.7, size: 16.0, weight: .Semibold, line: 23.2, fg: TEXT_1, text: .Center })
+                kit.text(mut v, "muted", "The rest of the app works without an account.", kit.Style { w: .Px(360.0), mb: 3.7, size: 13.0, line: 19.5, fg: TEXT_2, text: .Center })
+                kit.col(mut v, "btnpad", kit.Style { w: .Hug, mt: 8.0 }) { mut v =>
+                    imports_primary(mut v, "signin", "Sign in", true, false, false, .ImportsArea(.FigmaSignIn))
+                }
+            })
+            if !a.figma_loading { imports_paste_note(mut v) }
+            imports_error(mut v, "err", a.figma_error.clone(), true)
+        } else if a.figma_step == "disconnected" {
+            imports_card(mut v, "card", { mut v =>
+                if a.figma_manage {
+                    kit.text(mut v, "lead", "One Figma connection serves the whole team.", kit.Style { mb: 3.7, size: 16.0, weight: .Semibold, line: 23.2, fg: TEXT_1, text: .Center })
+                    kit.text(mut v, "muted", "You approve access in Figma once. Nobody pastes a token.", kit.Style { w: .Px(360.0), mb: 3.7, size: 13.0, line: 19.5, fg: TEXT_2, text: .Center })
+                    kit.col(mut v, "btnpad", kit.Style { w: .Hug, mt: 8.0 }) { mut v =>
+                        let label = if a.figma_waiting { "Waiting for Figma".clone() } else { imports_connect_label(a.figma_team.clone()) }
+                        imports_primary(mut v, "connect", label, !a.figma_waiting, false, false, .ImportsArea(.FigmaConnect))
+                    }
+                } else {
+                    let lead = if a.figma_team.len() > 0 { "Figma is not connected for ${a.figma_team}.".clone() } else { "Figma is not connected.".clone() }
+                    kit.text(mut v, "lead", lead, kit.Style { mb: 3.7, size: 16.0, weight: .Semibold, line: 23.2, fg: TEXT_1, text: .Center })
+                    kit.text(mut v, "muted", "Ask an owner, admin or developer to connect it.", kit.Style { w: .Px(360.0), mb: 3.7, size: 13.0, line: 19.5, fg: TEXT_2, text: .Center })
+                }
+            })
+            if !a.figma_loading { imports_paste_note(mut v) }
+            imports_error(mut v, "err", a.figma_error.clone(), true)
+        } else if a.figma_step == "connected" {
+            if a.figma_loading {
+                imports_skeleton(mut v)
+            } else {
+                imports_card(mut v, "card", { mut v =>
+                    kit.row(mut v, "status", kit.Style { w: .Hug, h: .Px(28.0), radius: 14.0, bg: CARD, pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+                        kit.col(mut v, "dot", kit.Style { w: .Px(7.0), h: .Px(7.0), radius: 3.5, bg: IMPORTS_GREEN }) { _v => }
+                        let label = imports_connected_label(a.figma_by.clone())
+                        let team = if a.figma_team.len() > 0 { "${label} for ${a.figma_team}" } else { label }
+                        kit.text(mut v, "t", team, kit.Style { size: 11.0, weight: .Medium, fg: TEXT_2 })
+                    }
+                    let trim = a.figma_file.trim()
+                    kit.col(mut v, "hero", kit.Style { w: .Fill, mt: 8.0, gap: 12.0 }) { mut v =>
+                        kit.field(mut v, "file", "https://www.figma.com/design/…", a.figma_file.clone(), kit.Style { w: .Fill, h: .Px(46.0), size: 13.0, fg: TEXT_1, bg: CARD, radius: 23.0, pl: 18.0, pr: 18.0 }, { move t => .ImportsArea(.FigmaFile(move t)) })
+                        imports_hero_primary(mut v, "read", "Read my file", trim.len() > 0, .ImportsArea(.FigmaRead))
+                        v.on_key(.Enter, ui.Mods {}, .ImportsArea(.FigmaRead))
+                    }
+                })
+                if !a.figma_loading { imports_paste_note(mut v) }
+                imports_error(mut v, "err", a.figma_error.clone(), true)
+            }
+        } else if a.figma_loading {
+            imports_skeleton(mut v)
+        } else {
+            imports_error(mut v, "err", a.figma_error.clone(), true)
+        }
+    }
+}
+
+priv fn imports_token_row(t: ImportsToken, at: u64, mut v: ui.View<Msg>) {
+    let key = t.key.clone()
+    let same = t.action == "skip"
+    kit.row(mut v, "tr${at}", kit.Style { w: .Fill, h: .Px(32.0), radius: 4.0, pl: 8.0, pr: 8.0, gap: 12.0, align: .Center, hover_bg: if same { kit.NONE } else { INPUT }, opacity: if same { 0.3 } else { 1.0 } }) { mut v =>
+        kit.row(mut v, "c", kit.Style { w: .Px(18.0), h: .Px(18.0), align: .Center, justify: .Center }) { mut v =>
+            imports_check(mut v, "cb", t.selected, !same, .ImportsArea(.FigmaTokenToggle(key.clone())))
+        }
+        kit.row(mut v, "n", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", t.name.clone(), kit.Style { w: if t.mode.len() > 0 { .Hug } else { .Fill }, size: 12.0, mono: true, fg: TEXT_1 })
+            if t.mode.len() > 0 {
+                kit.text(mut v, "m", t.mode.clone(), kit.Style { size: 10.0, mono: true, fg: TEXT_2, bg: INPUT, radius: 2.0, pl: 6.0, pr: 6.0 })
+            }
+        }
+        kit.row(mut v, "f", kit.Style { w: .Px(124.0), gap: 6.0, align: .Center }) { mut v =>
+            if !t.has_figma {
+                kit.text(mut v, "x", "none", kit.Style { size: 11.0, fg: TEXT_2 })
+            } else {
+                if t.kind == "color" { imports_swatch(mut v, "sw", t.figma.clone()) }
+                kit.text(mut v, "v", t.figma.clone(), kit.Style { w: .Fill, size: 11.0, mono: true, fg: TEXT_1 })
+            }
+        }
+        kit.row(mut v, "cd", kit.Style { w: .Px(124.0), gap: 6.0, align: .Center }) { mut v =>
+            if !t.has_code {
+                kit.text(mut v, "x", "none", kit.Style { size: 11.0, fg: TEXT_2 })
+            } else {
+                if t.kind == "color" { imports_swatch(mut v, "sw", t.code.clone()) }
+                kit.text(mut v, "v", t.code.clone(), kit.Style { w: .Fill, size: 11.0, mono: true, fg: TEXT_1 })
+            }
+        }
+        kit.row(mut v, "a", kit.Style { w: .Px(58.0), justify: .End, align: .Center }) { mut v =>
+            let label = if t.action == "add" { "Add".clone() } else if t.action == "update" { "Update".clone() } else { "Same".clone() }
+            let bg = if t.action == "add" { IMPORTS_ADD_BG } else if t.action == "update" { IMPORTS_UPD_BG } else { INPUT }
+            let fg = if t.action == "add" { IMPORTS_GREEN } else if t.action == "update" { IMPORTS_AMBER } else { TEXT_2 }
+            kit.text(mut v, "p", label, kit.Style { size: 11.0, weight: .Semibold, fg, bg, radius: 12.0, pl: 8.0, pr: 8.0, pt: 1.0, pb: 1.0 })
+        }
+    }
+}
+
+priv fn imports_tokens_table(a: ImportsArea, mut v: ui.View<Msg>) {
+    let changing = 0u64
+    let total = a.figma_tokens.len()
+    for i in 0..total { if a.figma_tokens[i].action != "skip" { changing += 1 } }
+    let all = changing > 0 && imports_keys(a).len() == changing
+    let groups = imports_groups(a)
+    kit.col(mut v, "table", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        kit.row(mut v, "thead", kit.Style { w: .Fill, h: .Px(32.0), radius: 4.0, pl: 8.0, pr: 8.0, gap: 12.0, align: .Center }) { mut v =>
+            kit.row(mut v, "c", kit.Style { w: .Px(18.0), h: .Px(18.0), align: .Center, justify: .Center }) { mut v =>
+                imports_check(mut v, "cb", all, changing > 0, .ImportsArea(.FigmaTokenAll))
+            }
+            kit.text(mut v, "h1", "Token", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+            kit.text(mut v, "h2", if a.source == 1 { "Penpot".clone() } else { "Figma".clone() }, kit.Style { w: .Px(124.0), size: 11.0, fg: TEXT_2 })
+            kit.text(mut v, "h3", "Code", kit.Style { w: .Px(124.0), size: 11.0, fg: TEXT_2 })
+            kit.row(mut v, "h4", kit.Style { w: .Px(58.0), justify: .End }) { mut v =>
+                kit.text(mut v, "t", "Action", kit.Style { size: 11.0, fg: TEXT_2 })
+            }
+        }
+        for gi in 0..groups.len() {
+            let g = groups[gi].clone()
+            let count = {
+                let n = 0u64
+                for i in 0..total {
+                    let t = a.figma_tokens[i]
+                    if t.action != "skip" && imports_group_of(t.kind.clone()) == g { n += 1 }
+                }
+                n
+            }
+            kit.row(mut v, "g${gi}", kit.Style { w: .Fill, pl: 8.0, pr: 8.0, mt: 12.0, mb: 2.0, gap: 4.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", g.clone(), kit.Style { size: 11.0, weight: .Semibold, fg: TEXT_2 })
+                kit.text(mut v, "n", "${count}", kit.Style { size: 11.0, fg: TEXT_2 })
+            }
+            for i in 0..total {
+                let t = a.figma_tokens[i]
+                if t.action != "skip" && imports_group_of(t.kind.clone()) == g {
+                    imports_token_row(t, i, mut v)
+                }
+            }
+        }
+        if a.figma_show_same {
+            for i in 0..total {
+                if a.figma_tokens[i].action == "skip" { imports_token_row(a.figma_tokens[i], i, mut v) }
+            }
+        }
+    }
+}
+
+priv fn imports_shown_comps(a: ImportsArea) -> Vec<ImportsComp> {
+    let out: Vec<ImportsComp> = []
+    if a.figma_has_parts && a.figma_comp_unsupported.len() == 0 && a.figma_comp_error.len() == 0 {
+        for i in 0..a.figma_comps.len() { out.push(a.figma_comps[i].clone()) }
+    }
+    out
+}
+
+priv fn imports_screen_card(sc: ImportsScreen, at: u64, mut v: ui.View<Msg>) {
+    let mode = sc.mode.clone()
+    let id = sc.id.clone()
+    kit.col(mut v, "sc${at}", kit.Style { w: .Fill, bg: INPUT, radius: 6.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 16.0 }) { mut v =>
+        kit.row(mut v, "r", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+            kit.row(mut v, "shots", kit.Style { w: .Fill, gap: 12.0, align: .Start, opacity: if mode == "skip" { 0.2 } else { 1.0 } }) { mut v =>
+                for si in 0..sc.shots.len() {
+                    let shot = sc.shots[si]
+                    kit.col(mut v, "sh${si}", kit.Style { w: if shot.size == "desktop" { .Fill } else { .Px(157.0) }, gap: 4.0 }) { mut v =>
+                        kit.col(mut v, "sk", kit.Style { w: .Fill, h: .Px(340.0), bg: IMPORTS_PREVIEW_BG, radius: 4.0, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "t", "preview not drawn", kit.Style { size: 11.0, fg: TEXT_3 })
+                        }
+                        kit.text(mut v, "cap", "${shot.size} ${shot.width.to_i64()}", kit.Style { size: 11.0, fg: TEXT_2, pl: 4.0 })
+                    }
+                }
+            }
+            kit.col(mut v, "meta", kit.Style { w: .Px(280.0), gap: 12.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0 }) { mut v =>
+                kit.text(mut v, "name", sc.name.clone(), kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                kit.row(mut v, "seg", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 14.0, gap: 2.0, align: .Center }) { mut v =>
+                    let modes: [str; 3] = ["page", "board", "skip"]
+                    let labels: [str; 3] = ["Page", "Board", "Skip"]
+                    for mi in 0..3u64 {
+                        let on = mode == modes[mi]
+                        kit.tap(mut v, "m${mi}", kit.Style { w: .Fill, h: .Px(24.0), radius: 12.0, pl: 6.0, pr: 6.0, align: .Center, justify: .Center, bg: if on { kit.rgb(0x575757) } else { kit.NONE }, hover_bg: RAISED_BG }, true, .ImportsArea(.FigmaScreenMode(id.clone(), modes[mi].clone()))) { mut v =>
+                            kit.text(mut v, "t", labels[mi].clone(), kit.Style { size: 11.0, weight: .Regular, fg: if on { TEXT_1 } else { TEXT_2 } })
+                        }
+                    }
+                }
+                if mode == "page" {
+                    kit.col(mut v, "route", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                        kit.text(mut v, "l", "Route", kit.Style { size: 11.0, fg: TEXT_2 })
+                        kit.field(mut v, "r", "/", sc.route.clone(), kit.Style { w: .Fill, h: .Px(32.0), size: 12.0, fg: TEXT_1, bg: PANEL, radius: 4.0, pl: 12.0, pr: 12.0 }, { move t => .ImportsArea(.FigmaScreenRoute(id.clone(), move t)) })
+                    }
+                    if sc.clash {
+                        let saved = sc.saved.clone()
+                        kit.text(mut v, "clash", "${sc.route} already exists. This one is saved as ${saved}, nothing is overwritten.", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: IMPORTS_WARN })
+                    } else if sc.why.len() > 0 {
+                        kit.text(mut v, "why", sc.why.clone(), kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: TEXT_2 })
+                    }
+                }
+                if sc.warnings.len() > 0 {
+                    kit.text(mut v, "warn", sc.warnings.clone(), kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: TEXT_2 })
+                }
+            }
+        }
+    }
+}
+
+priv fn imports_comp_matches(c: ImportsComp, query: str) -> bool {
+    let q = query.trim()
+    if q.len() == 0 { return true }
+    std.text.lower(c.name.clone()).contains(std.text.lower(q))
+}
+
+priv fn imports_comp_group(name: str) -> str {
+    let n = std.text.lower(name.clone())
+    if n.contains("button") || n.contains("action") || n.contains("cta") { return "Buttons".clone() }
+    if n.contains("input") || n.contains("select") || n.contains("checkbox") || n.contains("radio") || n.contains("toggle") || n.contains("switch") || n.contains("field") || n.contains("slider") { return "Inputs".clone() }
+    if n.contains("card") || n.contains("panel") || n.contains("tile") { return "Cards".clone() }
+    if n.contains("nav") || n.contains("menu") || n.contains("tab") || n.contains("header") || n.contains("footer") || n.contains("breadcrumb") { return "Navigation".clone() }
+    "More".clone()
+}
+
+priv fn imports_target_name(a: ImportsArea, file: str) -> str {
+    for i in 0..a.figma_targets.len() {
+        if a.figma_targets[i].file == file { return a.figma_targets[i].name.clone() }
+    }
+    "".clone()
+}
+
+priv fn imports_target_props(a: ImportsArea, file: str, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..a.figma_targets.len() {
+        if a.figma_targets[i].file == file {
+            for j in 0..a.figma_targets[i].props.len() {
+                if a.figma_targets[i].props[j].key == key {
+                    for k in 0..a.figma_targets[i].props[j].options.len() { out.push(a.figma_targets[i].props[j].options[k].clone()) }
+                    return out
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn imports_map_value(map: ImportsMap, want: str) -> str {
+    for i in 0..map.options.len() {
+        if map.options[i].option == want { return map.options[i].value.clone() }
+    }
+    "".clone()
+}
+
+priv fn imports_figma_line(c: ImportsComp) -> str {
+    let parts: Vec<str> = []
+    for i in 0..c.maps.len() {
+        let m = c.maps[i]
+        let opts: Vec<str> = []
+        for j in 0..m.options.len() { opts.push(m.options[j].option.clone()) }
+        if opts.len() > 0 { parts.push("${m.from}: ${std.text.join(opts, ", ")}") } else { parts.push(m.from.clone()) }
+    }
+    std.text.join(parts, " · ")
+}
+
+priv fn imports_yours_line(a: ImportsArea, file: str) -> str {
+    let segs = std.text.split(file, "/")
+    let base = if segs.len() > 0 { segs[segs.len() - 1].clone() } else { file.clone() }
+    let parts: Vec<str> = []
+    for i in 0..a.figma_targets.len() {
+        if a.figma_targets[i].file != file { continue }
+        for j in 0..a.figma_targets[i].props.len() {
+            let prop = a.figma_targets[i].props[j]
+            let detail: Vec<str> = []
+            for k in 0..prop.options.len() { detail.push(prop.options[k].clone()) }
+            if detail.len() > 0 { parts.push("${prop.key}: ${std.text.join(detail, ", ")}") } else { parts.push(prop.key.clone()) }
+        }
+    }
+    if parts.len() == 0 { base } else { "${base} · ${std.text.join(parts, " · ")}" }
+}
+
+priv fn imports_comp_tick(c: ImportsComp, at: u64, mut v: ui.View<Msg>) {
+    let on = c.action != "skip"
+    if on {
+        kit.col(mut v, "tick${at}", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, bg: ACCENT_BLUE, align: .Center, justify: .Center }) { mut v =>
+            imports_checkmark(mut v, "i", 14.0, kit.rgb(0xFFFFFF))
+        }
+    } else {
+        kit.col(mut v, "tick${at}", kit.Style { w: .Px(24.0), h: .Px(24.0), radius: 12.0, bg: kit.rgba(0x000000, 0.35), border: kit.rgba(0xFFFFFF, 0.5), border_w: 1.5 }) { _v => }
+    }
+}
+
+priv fn imports_comp_card(c: ImportsComp, at: u64, mut v: ui.View<Msg>) {
+    let off = c.action == "skip"
+    let id = c.id.clone()
+    let var_label = if c.variants == 1 { "1 variant".clone() } else { "${c.variants} variants" }
+    kit.tap(mut v, "comp${at}", kit.Style { w: .Fill, bg: INPUT, radius: 6.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 12.0, opacity: if off { 0.2 } else { 1.0 } }, false, .ImportsArea(.FigmaCompToggle(id.clone()))) { mut v =>
+        v.stack("sk${at}", ui.Box { w: .Fill, h: .Fixed { pt: 200.0 }, style: v.style(ui.Style { bg: .Some(imports_ink(IMPORTS_PREVIEW_BG)), radius: 4.0 }) }) { mut v =>
+            kit.col(mut v, "mid", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                kit.text(mut v, "t", "preview not drawn", kit.Style { size: 11.0, fg: TEXT_3 })
+            }
+            kit.row(mut v, "tr", kit.Style { w: .Fill, h: .Fill, justify: .End, align: .Start, pt: 6.0, pr: 6.0 }) { mut v =>
+                imports_comp_tick(c, at, mut v)
+            }
+        }
+        kit.row(mut v, "meta${at}", kit.Style { w: .Fill, gap: 12.0, align: .Center, pl: 4.0, pr: 4.0 }) { mut v =>
+            kit.text(mut v, "name", c.name.clone(), kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+            kit.tap(mut v, "vbtn${at}", kit.Style { w: .Hug, h: .Hug }, false, .ImportsArea(.FigmaCompOpen(id.clone()))) { mut v =>
+                kit.text(mut v, "v", var_label.clone(), kit.Style { size: 11.0, fg: TEXT_2 })
+            }
+        }
+        kit.row(mut v, "chips${at}", kit.Style { w: .Fill, min_h: 26.0, pl: 4.0, pr: 4.0, align: .Center }) { mut v =>
+            if c.chip.len() > 0 {
+                kit.tap(mut v, "chip${at}", kit.Style { w: .Hug, h: .Px(24.0), radius: 12.0, pl: 10.0, pr: 10.0, bg: PANEL, align: .Center, justify: .Center }, true, .ImportsArea(.FigmaCompPanel(id.clone()))) { mut v =>
+                    kit.text(mut v, "t", c.chip.clone(), kit.Style { size: 11.0, fg: if c.chip_ask { IMPORTS_WARN } else { TEXT_2 } })
+                }
+            }
+        }
+    }
+}
+
+priv fn imports_comp_variants(c: ImportsComp, at: u64, mut v: ui.View<Msg>) {
+    kit.col(mut v, "vvar${at}", kit.Style { w: .Fill, bg: INPUT, radius: 6.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 12.0 }) { mut v =>
+        let n = c.variants_labels.len()
+        if n > 0 {
+            let cols = 4u64
+            let rows = (n + cols - 1) / cols
+            for r in 0..rows {
+                kit.row(mut v, "vr${r}", kit.Style { w: .Fill, gap: 12.0, align: .Start }) { mut v =>
+                    for col in 0..cols {
+                        let idx = r * cols + col
+                        if idx >= n { continue }
+                        kit.col(mut v, "vf${idx}", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                            kit.col(mut v, "sk", kit.Style { w: .Fill, h: .Px(110.0), bg: IMPORTS_PREVIEW_BG, radius: 4.0, align: .Center, justify: .Center }) { mut v =>
+                                kit.text(mut v, "t", "preview not drawn", kit.Style { size: 11.0, fg: TEXT_3 })
+                            }
+                            kit.text(mut v, "cap", c.variants_labels[idx].clone(), kit.Style { size: 11.0, fg: TEXT_2 })
+                        }
+                    }
+                }
+            }
+        }
+        if c.states.len() > 0 {
+            kit.text(mut v, "states", "States: ${c.states}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+        }
+    }
+}
+
+priv fn imports_comp_section(title: str, count: u64, items: Vec<u64>, a: ImportsArea, mut v: ui.View<Msg>) {
+    if title.len() > 0 {
+        kit.row(mut v, "ctitle${title}", kit.Style { w: .Fill, pl: 4.0, pr: 4.0, gap: 6.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", title.clone(), kit.Style { size: 13.0, weight: .Semibold, fg: TEXT_1 })
+            kit.text(mut v, "n", "${count}", kit.Style { size: 13.0, fg: TEXT_2 })
+        }
+    }
+    let cols = 3u64
+    let n = items.len()
+    let rows = (n + cols - 1) / cols
+    for r in 0..rows {
+        kit.row(mut v, "cr${title}${r}", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+            for col in 0..cols {
+                let idx = r * cols + col
+                if idx < n { imports_comp_card(a.figma_comps[items[idx]].clone(), items[idx], mut v) }
+            }
+        }
+    }
+    for idx in 0..n {
+        let at = items[idx]
+        let c = a.figma_comps[at]
+        if a.comp_variants == c.id { imports_comp_variants(c, at, mut v) }
+    }
+}
+
+priv fn imports_components_section(a: ImportsArea, mut v: ui.View<Msg>) {
+    if !a.figma_has_parts { return }
+    if a.figma_comp_unsupported.len() > 0 {
+        kit.col(mut v, "note", kit.Style { w: .Fill, bg: INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
+            kit.text(mut v, "t", a.figma_comp_unsupported.clone(), kit.Style { w: .Fill, size: 12.0, line: 17.4, fg: TEXT_2 })
+        }
+        return
+    }
+    if a.figma_comp_error.len() > 0 {
+        kit.text(mut v, "cerr", a.figma_comp_error.clone(), kit.Style { w: .Fill, size: 12.0, line: 17.4, fg: IMPORTS_ERROR })
+        return
+    }
+    let shown = imports_shown_comps(a)
+    if shown.len() == 0 {
+        kit.text(mut v, "cempty", "No components in that file.", kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+        return
+    }
+    if shown.len() > 1 {
+        kit.row(mut v, "ctools", kit.Style { w: .Fill, gap: 12.0, align: .Center, mb: 16.0 }) { mut v =>
+            if shown.len() > 12 {
+                kit.field(mut v, "csearch", "Search components", a.comp_query.clone(), kit.Style { w: .Px(320.0), h: .Px(36.0), size: 13.0, fg: TEXT_1, bg: INPUT, radius: 18.0, pl: 14.0, pr: 14.0 }, { move t => .ImportsArea(.FigmaCompSearch(move t)) })
+            }
+            kit.grow(mut v, "g")
+            kit.tap(mut v, "call", kit.Style { w: .Hug, h: .Px(32.0), radius: 16.0, pl: 12.0, pr: 12.0, bg: INPUT, hover_bg: HOVER_BG, align: .Center, justify: .Center }, true, .ImportsArea(.FigmaCompAll(true))) { mut v =>
+                kit.text(mut v, "t", "All", kit.Style { size: 12.0, fg: TEXT_2 })
+            }
+            kit.tap(mut v, "cnone", kit.Style { w: .Hug, h: .Px(32.0), radius: 16.0, pl: 12.0, pr: 12.0, bg: INPUT, hover_bg: HOVER_BG, align: .Center, justify: .Center }, true, .ImportsArea(.FigmaCompAll(false))) { mut v =>
+                kit.text(mut v, "t", "None", kit.Style { size: 12.0, fg: TEXT_2 })
+            }
+        }
+    }
+    let items: Vec<u64> = []
+    for i in 0..a.figma_comps.len() {
+        let c = a.figma_comps[i]
+        if a.figma_has_parts && a.figma_comp_unsupported.len() == 0 && a.figma_comp_error.len() == 0 && imports_comp_matches(c, a.comp_query.clone()) { items.push(i) }
+    }
+    let grouped = a.figma_comps.len() > 8
+    if grouped {
+        let names: [str; 5] = ["Buttons", "Inputs", "Cards", "Navigation", "More"]
+        for gi in 0..5u64 {
+            let title = names[gi].clone()
+            let sub: Vec<u64> = []
+            for k in 0..items.len() {
+                let c = a.figma_comps[items[k]]
+                if imports_comp_group(c.name.clone()) == title { sub.push(items[k]) }
+            }
+            if sub.len() > 0 { imports_comp_section(title, sub.len(), sub, a, mut v) }
+        }
+    } else {
+        imports_comp_section("".clone(), items.len(), items, a, mut v)
+    }
+    if a.figma_img_saved > 0 || a.figma_img_fails.len() > 0 {
+        let saved = if a.figma_img_saved == 1 { "1 image".clone() } else { "${a.figma_img_saved} images" }
+        let line = if a.figma_img_saved > 0 { "${saved} saved to ${a.figma_img_folder}" } else { "".clone() }
+        let failed = if a.figma_img_fails.len() == 1 { "1 image could not be read".clone() } else { "${a.figma_img_fails.len()} images could not be read" }
+        let text = if line.len() > 0 && failed.len() > 0 { "${line}. ${failed}" } else if line.len() > 0 { line } else { failed }
+        kit.text(mut v, "inote", text, kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+        for i in 0..a.figma_img_fails.len() {
+            let fail = a.figma_img_fails[i]
+            kit.text(mut v, "ifail${i}", "${fail.layer}: ${fail.reason}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+        }
+    }
+}
+
+priv fn imports_comp_map_row(a: ImportsArea, c: ImportsComp, map: ImportsMap, opt: ImportsMapOpt, at: u64, mut v: ui.View<Msg>) {
+    let id = c.id.clone()
+    let from = map.from.clone()
+    let option = opt.option.clone()
+    let mapkey = "${c.id}|${map.from}|${opt.option}"
+    let current = imports_map_value(map, option.clone())
+    let open = a.map_open == mapkey
+    let shown = if current.len() > 0 { current.clone() } else { "not in yours".clone() }
+    let target_props: Vec<str> = []
+    if c.target.len() > 0 && map.to_set { target_props = imports_target_props(a, c.target.clone(), map.to.clone()) }
+    kit.col(mut v, "ask${at}", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.text(mut v, "w", "${option} in Figma is", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: TEXT_1 })
+        kit.col(mut v, "pick${at}", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+            kit.tap(mut v, "trg${at}", kit.Style { w: .Fill, h: .Px(28.0), radius: 4.0, bg: INPUT, pl: 8.0, pr: 8.0, gap: 6.0, align: .Center, justify: .Between }, true, .ImportsArea(.FigmaMapOpen(mapkey.clone()))) { mut v =>
+                kit.text(mut v, "v", shown.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                imports_icon(mut v, "chev", .ChevronDown, 12.0, TEXT_2)
+            }
+            if open {
+                kit.col(mut v, "menu${at}", kit.Style { w: .Fill, bg: INPUT, radius: 4.0, pt: 4.0, pb: 4.0 }) { mut v =>
+                    kit.tap(mut v, "o-none", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .ImportsArea(.FigmaMap(id.clone(), from.clone(), option.clone(), "".clone()))) { mut v =>
+                        kit.text(mut v, "t", "not in yours", kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                    }
+                    for oi in 0..target_props.len() {
+                        let val = target_props[oi].clone()
+                        kit.tap(mut v, "o${oi}", kit.Style { w: .Fill, h: .Px(28.0), pl: 8.0, pr: 8.0, align: .Center, hover_bg: HOVER_BG }, true, .ImportsArea(.FigmaMap(id.clone(), from.clone(), option.clone(), val.clone()))) { mut v =>
+                            kit.text(mut v, "t", val.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                        }
+                    }
+                }
+            }
+        }
+        kit.text(mut v, "w2", "in yours", kit.Style { size: 11.0, fg: TEXT_2 })
+    }
+}
+
+priv fn imports_comp_panel(a: ImportsArea, mut v: ui.View<Msg>) {
+    if a.comp_panel.len() == 0 { return }
+    let found = false
+    let idx = 0u64
+    for i in 0..a.figma_comps.len() {
+        if a.figma_comps[i].id == a.comp_panel { found = true; idx = i; break }
+    }
+    if !found { return }
+    let c = a.figma_comps[idx]
+    let st = v.style(ui.Style { bg: .Some(imports_ink(INPUT)), shadow_blur: 48.0, shadow_dy: 0.0, shadow_alpha: 0.35 })
+    kit.col(mut v, "cplayer", kit.Style { w: .Fill, h: .Fill, align: .End }) { mut v =>
+        v.col("cpshell", ui.Box { w: .Fixed { pt: 400.0 }, h: .Fill, style: st }) { mut v =>
+            kit.scroll(mut v, "cpscroll", kit.Style { w: .Fill, h: .Fill, pl: 20.0, pr: 20.0, pt: 20.0, pb: 20.0, gap: 16.0 }) { mut v =>
+                kit.row(mut v, "cphead", kit.Style { w: .Fill, gap: 12.0, align: .Center, justify: .Between }) { mut v =>
+                    kit.text(mut v, "name", c.name.clone(), kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                    kit.tap(mut v, "cpclose", kit.Style { w: .Hug }, false, .ImportsArea(.FigmaCompClose)) { mut v =>
+                        kit.text(mut v, "t", "Close", kit.Style { size: 11.0, fg: TEXT_2 })
+                    }
+                }
+                kit.col(mut v, "cpsk", kit.Style { w: .Fill, h: .Px(200.0), bg: IMPORTS_PREVIEW_BG, radius: 4.0, align: .Center, justify: .Center }) { mut v =>
+                    kit.text(mut v, "t", "preview not drawn", kit.Style { size: 11.0, fg: TEXT_3 })
+                }
+                let target_name = if c.target.len() > 0 { imports_target_name(a, c.target.clone()) } else { "".clone() }
+                if target_name.len() > 0 {
+                    let line = if c.action == "link" { "We'll use your ${target_name}" } else { "You already have ${target_name}" }
+                    kit.col(mut v, "cpmatch", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                        kit.text(mut v, "line", line, kit.Style { w: .Fill, pl: 4.0, size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                        kit.row(mut v, "pair", kit.Style { w: .Fill, gap: 8.0, align: .Start }) { mut v =>
+                            kit.col(mut v, "inf", kit.Style { w: .Fill, bg: PANEL, radius: 4.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 2.0 }) { mut v =>
+                                kit.text(mut v, "b", "In Figma", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: TEXT_2 })
+                                kit.text(mut v, "v", imports_figma_line(c), kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                            }
+                            kit.col(mut v, "iny", kit.Style { w: .Fill, bg: PANEL, radius: 4.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0, gap: 2.0 }) { mut v =>
+                                kit.text(mut v, "b", "Yours", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: TEXT_2 })
+                                kit.text(mut v, "v", imports_yours_line(a, c.target.clone()), kit.Style { w: .Fill, size: 11.0, fg: TEXT_1 })
+                            }
+                        }
+                        let mine_on = c.action != "add"
+                        kit.row(mut v, "seg", kit.Style { w: .Fill, h: .Px(28.0), bg: INPUT, radius: 14.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 2.0, align: .Center }) { mut v =>
+                            kit.tap(mut v, "mine", kit.Style { w: .Fill, h: .Px(24.0), radius: 12.0, bg: if mine_on { kit.rgb(0x575757) } else { kit.NONE }, align: .Center, justify: .Center }, true, .ImportsArea(.FigmaCompChoose(c.id.clone(), true))) { mut v =>
+                                kit.text(mut v, "t", "Use mine", kit.Style { size: 11.0, fg: if mine_on { TEXT_1 } else { TEXT_2 } })
+                            }
+                            kit.tap(mut v, "addnew", kit.Style { w: .Fill, h: .Px(24.0), radius: 12.0, bg: if mine_on { kit.NONE } else { kit.rgb(0x575757) }, align: .Center, justify: .Center }, true, .ImportsArea(.FigmaCompChoose(c.id.clone(), false))) { mut v =>
+                                kit.text(mut v, "t", "Add as new", kit.Style { size: 11.0, fg: if mine_on { TEXT_2 } else { TEXT_1 } })
+                            }
+                        }
+                    }
+                }
+                let ask_n = 0u64
+                let asks: Vec<ImportsMap> = []
+                let opts: Vec<ImportsMapOpt> = []
+                for mi in 0..c.maps.len() {
+                    let m = c.maps[mi]
+                    if c.action != "link" || !m.uncertain { continue }
+                    for oi in 0..m.options.len() {
+                        if m.options[oi].value.len() > 0 { continue }
+                        asks.push(m.clone())
+                        opts.push(m.options[oi].clone())
+                        ask_n += 1
+                    }
+                }
+                if ask_n > 0 {
+                    kit.col(mut v, "cpasks", kit.Style { w: .Fill, bg: PANEL, radius: 4.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 12.0 }) { mut v =>
+                        for ai in 0..ask_n {
+                            imports_comp_map_row(a, c, asks[ai], opts[ai], ai, mut v)
+                        }
+                    }
+                }
+                if !c.confirmed {
+                    kit.col(mut v, "confirmwrap", kit.Style { w: .Fill, align: .Start }) { mut v =>
+                        kit.button(mut v, "cpconfirm", "Looks right", kit.Style { w: .Hug, h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, size: 11.0, weight: .Semibold, fg: TEXT_1, bg: INPUT, hover_bg: HOVER_BG }, .ImportsArea(.FigmaConfirm(c.id.clone())))
+                    }
+                }
+                if c.note.len() > 0 {
+                    kit.row(mut v, "cpnoterow", kit.Style { w: .Fill, gap: 6.0, align: .Start, pl: 4.0, pr: 4.0 }) { mut v =>
+                        kit.text(mut v, "n", c.note.clone(), kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                        kit.tap(mut v, "cpdet", kit.Style { w: .Hug }, false, .ImportsArea(.FigmaCompDetails)) { mut v =>
+                            kit.text(mut v, "t", if a.comp_details { "Hide".clone() } else { "Details".clone() }, kit.Style { size: 11.0, fg: TEXT_2 })
+                        }
+                    }
+                    if a.comp_details {
+                        kit.col(mut v, "cpdetails", kit.Style { w: .Fill, pl: 16.0, gap: 4.0 }) { mut v =>
+                            for wi in 0..c.warnings.len() {
+                                kit.text(mut v, "w${wi}", "• ${c.warnings[wi]}", kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn imports_diff_body(a: ImportsArea, mut v: ui.View<Msg>) {
+    let shown = imports_shown_comps(a)
+    let empty = a.figma_tokens.len() == 0 && shown.len() == 0 && a.figma_screens.len() == 0
+    kit.scroll(mut v, "fbody", kit.Style { w: .Fill, h: .Fill, pt: 8.0, pb: 32.0, gap: 12.0 }) { mut v =>
+        if a.figma_note.len() > 0 {
+            kit.col(mut v, "note", kit.Style { w: .Fill, bg: INPUT, radius: 4.0, pt: 8.0, pb: 11.0, pl: 10.0, pr: 10.0 }) { mut v =>
+                kit.text(mut v, "t", a.figma_note.clone(), kit.Style { w: .Fill, size: 12.0, line: 17.4, fg: TEXT_2 })
+            }
+        }
+        if empty {
+            let msg = if a.figma_has_parts { "No tokens or components found in that file.".clone() } else { "No tokens found in that file.".clone() }
+            kit.text(mut v, "empty", msg, kit.Style { w: .Fill, size: 12.0, fg: TEXT_2 })
+        }
+        if a.figma_tokens.len() > 0 && a.figma_has_parts {
+            let n = a.figma_tokens.len()
+            kit.tap(mut v, "strip", kit.Style { w: .Fill, h: .Hug, bg: INPUT, radius: 6.0, pt: 12.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 16.0, align: .Center }, true, .ImportsArea(.FigmaTokenOpen)) { mut v =>
+                kit.text(mut v, "label", "Tokens ${n}", kit.Style { size: 12.0, weight: .Semibold, fg: TEXT_1 })
+                kit.row(mut v, "sw", kit.Style { w: .Hug, gap: 0.0 }) { mut v =>
+                    let seen: Vec<str> = []
+                    for i in 0..n {
+                        let t = a.figma_tokens[i]
+                        if t.kind == "color" && t.has_figma && !seen.contains(t.figma.clone()) && seen.len() < 12 {
+                            let first = seen.len() == 0
+                            seen.push(t.figma.clone())
+                            imports_strip_swatch(mut v, "s${i}", t.figma.clone(), first)
+                        }
+                    }
+                }
+                for i in 0..n {
+                    if a.figma_tokens[i].kind == "font" && a.figma_tokens[i].has_figma {
+                        kit.row(mut v, "ty", kit.Style { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                            kit.text(mut v, "a", "Aa", kit.Style { size: 14.0, weight: .Semibold, fg: TEXT_1 })
+                            kit.text(mut v, "f", a.figma_tokens[i].figma.clone(), kit.Style { size: 11.0, fg: TEXT_2 })
+                        }
+                        break
+                    }
+                }
+                kit.grow(mut v, "g")
+                kit.text(mut v, "count", imports_strip_label(a), kit.Style { size: 11.0, fg: TEXT_2 })
+                imports_icon(mut v, "chev", .ChevronDown, 14.0, TEXT_2)
+            }
+        }
+        if a.figma_tokens.len() > 0 && (!a.figma_has_parts || a.figma_tokens_open) {
+            if a.figma_fresh.len() > 0 && !a.figma_answered {
+                kit.row(mut v, "ask", kit.Style { w: .Fill, bg: CARD, radius: 6.0, pt: 10.0, pb: 10.0, pl: 14.0, pr: 14.0, gap: 10.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "t", "${a.figma_fresh.len()} new colours and styles. Use your closest ones, or add these?", kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                    kit.tap(mut v, "minebtn", kit.Style { w: .Hug, h: .Px(32.0), radius: 4.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ImportsArea(.FigmaAskMine)) { mut v =>
+                        kit.text(mut v, "l", "use my closest", kit.Style { size: 12.0, weight: .Semibold, fg: TEXT_2 })
+                    }
+                    kit.tap(mut v, "addbtn", kit.Style { w: .Hug, h: .Px(32.0), radius: 4.0, pl: 14.0, pr: 14.0, align: .Center, justify: .Center, bg: ACCENT_BLUE }, true, .ImportsArea(.FigmaAskAdd)) { mut v =>
+                        kit.text(mut v, "l", "add these", kit.Style { size: 12.0, weight: .Semibold, fg: kit.rgb(0xFFFFFF) })
+                    }
+                }
+            }
+            imports_tokens_table(a, mut v)
+            let same = 0u64
+            for i in 0..a.figma_tokens.len() { if a.figma_tokens[i].action == "skip" { same += 1 } }
+            if same > 0 {
+                kit.tap(mut v, "same", kit.Style { w: .Hug, h: .Px(28.0), radius: 4.0, pl: 8.0, pr: 8.0, align: .Center, justify: .Center, hover_bg: INPUT }, true, .ImportsArea(.FigmaShowSame)) { mut v =>
+                    kit.text(mut v, "t", if same == 1 { "1 unchanged".clone() } else { "${same} unchanged" }, kit.Style { size: 11.0, fg: TEXT_2 })
+                }
+            }
+        }
+        if a.figma_screens.len() > 0 {
+            kit.text(mut v, "sctitle", "Screens ${a.figma_screens.len()}", kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: TEXT_1, mt: 12.0, mb: 12.0 })
+            kit.col(mut v, "screens", kit.Style { w: .Fill, gap: 16.0, mb: 20.0 }) { mut v =>
+                for i in 0..a.figma_screens.len() {
+                    imports_screen_card(a.figma_screens[i], i, mut v)
+                }
+            }
+        }
+        imports_components_section(a, mut v)
+        imports_error(mut v, "err", a.figma_error.clone(), false)
+    }
+}
+
+priv fn imports_made_body(a: ImportsArea, mut v: ui.View<Msg>) {
+    kit.scroll(mut v, "madebody", kit.Style { w: .Fill, h: .Fill, pt: 8.0, pb: 32.0, gap: 12.0 }) { mut v =>
+        if a.figma_made.len() > 0 {
+            kit.col(mut v, "made", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                for i in 0..a.figma_made.len() {
+                    let m = a.figma_made[i]
+                    kit.col(mut v, "one${i}", kit.Style { w: .Fill, bg: INPUT, radius: 6.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, gap: 12.0 }) { mut v =>
+                        if m.shots.len() > 0 {
+                            kit.row(mut v, "shots${i}", kit.Style { w: .Fill, gap: 12.0, align: .Start }) { mut v =>
+                                for si in 0..m.shots.len() {
+                                    let shot = m.shots[si]
+                                    kit.col(mut v, "sh${si}", kit.Style { w: if shot.size == "desktop" { .Fill } else { .Px(228.0) } }) { mut v =>
+                                        kit.col(mut v, "sk", kit.Style { w: .Fill, h: .Px(380.0), bg: IMPORTS_PREVIEW_BG, radius: 4.0, align: .Center, justify: .Center }) { mut v =>
+                                            kit.text(mut v, "t", "preview not drawn", kit.Style { size: 11.0, fg: TEXT_3 })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        kit.row(mut v, "nm", kit.Style { w: .Fill, gap: 8.0, align: .Center, pl: 4.0 }) { mut v =>
+                            kit.text(mut v, "n", m.name.clone(), kit.Style { size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                            kit.text(mut v, "w", m.where.clone(), kit.Style { size: 13.0, fg: TEXT_2 })
+                        }
+                    }
+                }
+            }
+        }
+        if a.figma_arrived.len() > 0 {
+            kit.col(mut v, "arrived", kit.Style { w: .Fill, gap: 16.0 }) { mut v =>
+                for i in 0..a.figma_arrived.len() {
+                    kit.col(mut v, "a${i}", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                        kit.col(mut v, "sk", kit.Style { w: .Fill, h: .Px(190.0), bg: IMPORTS_PREVIEW_BG, radius: 10.0, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "t", "preview not drawn", kit.Style { size: 11.0, fg: TEXT_3 })
+                        }
+                        kit.text(mut v, "cap", a.figma_arrived[i].name.clone(), kit.Style { size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+        if a.figma_applied_count > 0 || a.figma_img_saved > 0 {
+            kit.col(mut v, "where", kit.Style { w: .Px(760.0), mt: 20.0, gap: 12.0, center: true }) { mut v =>
+                if a.figma_applied_count > 0 {
+                    let where = if a.figma_applied_created.len() > 0 { "a new file, ${a.figma_applied_created}".clone() } else { "your styles".clone() }
+                    let text = "${imports_applied_label(a)}, in ${where}"
+                    kit.row(mut v, "w1", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+                        kit.text(mut v, "b", "Tokens", kit.Style { w: .Px(110.0), size: 12.0, weight: .Semibold, fg: TEXT_2 })
+                        kit.text(mut v, "t", text, kit.Style { w: .Fill, size: 12.0, line: 17.4, fg: TEXT_1 })
+                    }
+                }
+                if a.figma_img_saved > 0 {
+                    kit.row(mut v, "w2", kit.Style { w: .Fill, gap: 16.0, align: .Start }) { mut v =>
+                        kit.text(mut v, "b", "Images", kit.Style { w: .Px(110.0), size: 12.0, weight: .Semibold, fg: TEXT_2 })
+                        kit.text(mut v, "t", "Saved to ${a.figma_img_folder}", kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                    }
+                }
+            }
+        }
+        for i in 0..a.figma_skips.len() {
+            let m = a.figma_skips[i]
+            kit.col(mut v, "skip${i}", kit.Style { w: .Fill, bg: INPUT, radius: 4.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
+                kit.text(mut v, "t", "${m.name}: ${m.reason}", kit.Style { w: .Fill, size: 12.0, line: 17.4, fg: TEXT_2 })
+            }
+        }
+        imports_error(mut v, "err", a.figma_error.clone(), false)
+    }
+}
+
+priv fn imports_figma_footer(a: ImportsArea, mut v: ui.View<Msg>) {
+    let shown = imports_shown_comps(a)
+    let empty = a.figma_tokens.len() == 0 && shown.len() == 0 && a.figma_screens.len() == 0
+    if a.figma_step == "diff" && !empty {
+        kit.row(mut v, "ffoot", kit.Style { w: .Fill, pt: 16.0, pb: 16.0, gap: 8.0, justify: .Center, align: .Center, bg: BG }) { mut v =>
+            imports_ghost(mut v, "cancel", "Cancel", .ImportsArea(.Close))
+            let q = imports_questions(a)
+            if q > 0 {
+                let label = if q == 1 { "1 question left".clone() } else { "${q} questions left" }
+                imports_primary(mut v, "applyq", label, true, false, true, .ImportsArea(.FigmaOpenQuestions))
+            } else {
+                let enabled = imports_keys(a).len() > 0 || imports_kept(a) > 0 || imports_screens_kept(a) > 0
+                imports_primary(mut v, "apply", imports_apply_label(a), enabled, false, true, .ImportsArea(.FigmaApply))
+            }
+        }
+    } else if a.figma_step == "applied" {
+        kit.row(mut v, "ffoot", kit.Style { w: .Fill, pt: 16.0, pb: 16.0, gap: 8.0, justify: .Center, align: .Center, bg: BG }) { mut v =>
+            imports_ghost(mut v, "undo", "Undo", .ImportsArea(.FigmaUndo))
+            imports_ghost(mut v, "done", "Done", .ImportsArea(.Close))
+            if a.figma_made.len() > 0 {
+                let has_page = a.figma_made[0].where != "board"
+                let label = if has_page { "Open the page".clone() } else { "Open the board".clone() }
+                imports_primary(mut v, "open", label, true, false, true, .ImportsArea(.FigmaOpenMade))
+            }
+            if a.figma_arrived.len() > 0 {
+                if a.figma_made.len() > 0 {
+                    imports_ghost(mut v, "place", "Put one on the page", .ImportsArea(.FigmaOpenMade))
+                } else {
+                    imports_primary(mut v, "place", "Put one on the page", true, false, true, .ImportsArea(.FigmaOpenMade))
+                }
+            }
+        }
+    }
+}
+
+priv fn imports_figma_main(a: ImportsArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "fmain", kit.Style { w: .Fill, h: .Fill, pl: 32.0, pr: 32.0 }) { mut v =>
+        imports_figma_header(a, mut v)
+        if a.figma_step == "diff" {
+            imports_diff_body(a, mut v)
+            imports_figma_footer(a, mut v)
+        } else if a.figma_step == "applied" {
+            imports_made_body(a, mut v)
+            imports_figma_footer(a, mut v)
+        } else if a.source != 1 {
+            imports_figma_stage(a, mut v)
+        }
+    }
+}
+
+priv fn imports_current_penpot_step(a: ImportsArea) -> str {
+    if a.penpot_force_key { return "key".clone() }
+    if a.penpot_step.len() > 0 { return a.penpot_step.clone() }
+    "key".clone()
+}
+
+priv fn imports_penpot_steps(mut v: ui.View<Msg>, current: u64) {
+    let labels: [str; 4] = ["Access token", "File link", "Choose", "Review"]
+    kit.row(mut v, "psteps", kit.Style { w: .Hug, gap: 16.0, align: .Center }) { mut v =>
+        for i in 0..4u64 {
+            imports_penpot_step(mut v, "ps${i}", i + 1, labels[i].clone(), current == i + 1)
+        }
+    }
+}
+
+priv fn imports_board_label(a: ImportsArea) -> str {
+    for i in 0..a.penpot_boards.len() {
+        if a.penpot_boards[i].id == a.penpot_board {
+            return "${a.penpot_boards[i].page} / ${a.penpot_boards[i].name}"
+        }
+    }
+    if a.penpot_boards.len() > 0 { return "${a.penpot_boards[0].page} / ${a.penpot_boards[0].name}" }
+    "".clone()
+}
+
+priv fn imports_penpot_card(a: ImportsArea, step: str, at: str, mut v: ui.View<Msg>) {
+    kit.col(mut v, "pcard", kit.Style { w: .Fill, bg: CARD, radius: 8.0, pt: 25.3, pb: 25.8, pl: 25.0, pr: 25.0, gap: 12.0 }) { mut v =>
+        if step == "key" {
+            kit.text(mut v, "lead", "Add a Penpot access token.", kit.Style { w: .Fill, mb: 2.8, size: 13.0, weight: .Medium, line: 18.85, fg: TEXT_1 })
+            kit.text(mut v, "muted", "Create one in Penpot under Your account, Integrations, or set PENPOT_TOKEN in .env. Feega keeps it on this computer and sends it only to ${a.penpot_instance}.", kit.Style { w: .Fill, mb: 2.7, size: 12.0, line: 17.4, fg: TEXT_2 })
+            let ready = a.penpot_instance.trim().len() > 0 && a.penpot_key.trim().len() > 0 && !a.penpot_loading
+            kit.col(mut v, "form", kit.Style { w: .Fill, mt: 4.0, gap: 10.0 }) { mut v =>
+                kit.field(mut v, "inst", "https://design.penpot.app", a.penpot_instance.clone(), kit.Style { w: .Fill, h: .Px(40.0), size: 13.0, fg: TEXT_1, bg: PANEL, radius: 6.0, pl: 12.0, pr: 12.0 }, { move t => .ImportsArea(.PenpotInstance(move t)) })
+                kit.field(mut v, "key", "Access token", a.penpot_key.clone(), kit.Style { w: .Fill, h: .Px(40.0), size: 13.0, fg: TEXT_1, bg: PANEL, radius: 6.0, pl: 12.0, pr: 12.0 }, { move t => .ImportsArea(.PenpotKeyValue(move t)) })
+                imports_primary(mut v, "save", "Continue", ready, true, false, .ImportsArea(.PenpotSaveKey))
+                v.on_key(.Enter, ui.Mods {}, .ImportsArea(.PenpotSaveKey))
+            }
+            kit.row(mut v, "meta", kit.Style { w: .Fill, pt: 4.0, gap: 8.0, align: .Center }) { mut v =>
+                imports_link(mut v, "visit", "Open Penpot", 70.98, .ImportsArea(.PenpotOpenSite))
+            }
+        } else if step == "file" {
+            kit.text(mut v, "lead", "Paste the address of a Penpot file.", kit.Style { w: .Fill, mb: 2.8, size: 13.0, weight: .Medium, line: 18.85, fg: TEXT_1 })
+            kit.text(mut v, "muted", "Works with design.penpot.app and with your own instance. No Feega account needed.", kit.Style { w: .Fill, mb: 2.7, size: 12.0, line: 17.4, fg: TEXT_2 })
+            let ready = a.penpot_file.trim().len() > 0 && !a.penpot_loading
+            kit.col(mut v, "form", kit.Style { w: .Fill, mt: 4.0, gap: 10.0 }) { mut v =>
+                kit.field(mut v, "file", "https://design.penpot.app/…", a.penpot_file.clone(), kit.Style { w: .Fill, h: .Px(40.0), size: 13.0, fg: TEXT_1, bg: PANEL, radius: 6.0, pl: 12.0, pr: 12.0 }, { move t => .ImportsArea(.PenpotFile(move t)) })
+                imports_primary(mut v, "read", if a.penpot_loading { "Reading".clone() } else { "Read tokens".clone() }, ready, true, false, .ImportsArea(.PenpotRead))
+                v.on_key(.Enter, ui.Mods {}, .ImportsArea(.PenpotRead))
+            }
+            if a.penpot_env_for.len() > 0 {
+                kit.col(mut v, "callout", kit.Style { w: .Fill, bg: PANEL, radius: 8.0, pt: 12.0, pb: 12.0, pl: 14.0, pr: 14.0, gap: 10.0 }) { mut v =>
+                    kit.text(mut v, "m", "The token from .env has not been confirmed for ${a.penpot_env_for}. Send it there, once, or use another token.", kit.Style { w: .Fill, size: 12.0, line: 17.4, fg: TEXT_2 })
+                    kit.row(mut v, "brow", kit.Style { w: .Fill }) { mut v =>
+                        imports_secondary(mut v, "send", "Send it here", !a.penpot_loading, .ImportsArea(.PenpotConsent))
+                    }
+                }
+            }
+            kit.row(mut v, "meta", kit.Style { w: .Fill, pt: 4.0, gap: 8.0, align: .Center, justify: .Between }) { mut v =>
+                let hint = if a.penpot_key_from == "typed" { "Using the token you typed.".clone() } else if a.penpot_key_from == "env" { "Using PENPOT_TOKEN from .env or the Cloud variables of the project.".clone() } else if a.penpot_key_from == "local" { "Using the token saved on this computer.".clone() } else { "".clone() }
+                if hint.len() > 0 {
+                    kit.text(mut v, "hint", hint, kit.Style { w: .Fill, size: 11.0, fg: TEXT_2 })
+                } else {
+                    kit.grow(mut v, "g")
+                }
+                imports_link(mut v, "other", "Use another token", 94.0, .ImportsArea(.PenpotUseAnother))
+            }
+        } else if step == "choose" {
+            kit.text(mut v, "lead", "What do you want from this file?", kit.Style { w: .Fill, mb: 2.8, size: 13.0, weight: .Medium, line: 18.85, fg: TEXT_1 })
+            kit.col(mut v, "tokenswrap", kit.Style { w: .Fill, mt: 4.0 }) { mut v =>
+                imports_primary(mut v, "tokensbtn", "Import the file", !a.penpot_loading, true, false, .ImportsArea(.PenpotTokens))
+            }
+            if a.penpot_boards.len() > 0 {
+                kit.col(mut v, "div", kit.Style { w: .Fill, h: .Px(1.0), bg: IMPORTS_DIV, mt: 4.0, mb: 4.0 }) { _v => }
+                kit.text(mut v, "muted", "Or put a board in code, right after the element selected in the page.", kit.Style { w: .Fill, mb: 2.7, size: 12.0, line: 17.4, fg: TEXT_2 })
+                let current = imports_board_label(a)
+                kit.row(mut v, "boardrow", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.tap(mut v, "select", kit.Style { w: .Fill, h: .Px(36.0), bg: PANEL, radius: 6.0, pl: 10.0, pr: 10.0, gap: 8.0, align: .Center, hover_bg: INPUT }, true, .ImportsArea(.PenpotBoardMenu)) { mut v =>
+                        kit.text(mut v, "t", current.clone(), kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                        imports_icon(mut v, "c", .ChevronDown, 12.0, TEXT_2)
+                    }
+                    imports_secondary(mut v, "insert", "Insert board", a.penpot_board.len() > 0 && !a.penpot_loading, .ImportsArea(.PenpotBoardInsert(at.clone())))
+                }
+                if a.penpot_boards_open {
+                    kit.col(mut v, "menu", kit.Style { w: .Fill, bg: PANEL, radius: 6.0, pt: 4.0, pb: 4.0 }) { mut v =>
+                        for i in 0..a.penpot_boards.len() {
+                            let b = a.penpot_boards[i]
+                            kit.tap(mut v, "b${i}", kit.Style { w: .Fill, h: .Px(32.0), pl: 10.0, pr: 10.0, align: .Center, hover_bg: INPUT }, true, .ImportsArea(.PenpotBoardPick(b.id.clone()))) { mut v =>
+                                kit.text(mut v, "t", "${b.page} / ${b.name}", kit.Style { w: .Fill, size: 12.0, fg: TEXT_1 })
+                            }
+                        }
+                    }
+                }
+            }
+        } else if step == "inserted" {
+            kit.text(mut v, "lead", "${a.penpot_inserted} is in the page. Undo takes it out.", kit.Style { w: .Fill, mb: 2.8, size: 13.0, weight: .Medium, line: 18.85, fg: TEXT_1 })
+            if a.penpot_note.len() > 0 {
+                kit.text(mut v, "note", a.penpot_note.clone(), kit.Style { w: .Fill, size: 12.0, line: 17.4, fg: TEXT_2 })
+            }
+        }
+    }
+}
+
+priv fn imports_penpot_modal(a: ImportsArea, at: str, mut v: ui.View<Msg>) {
+    let step = imports_current_penpot_step(a)
+    let current = if step == "key" { 1u64 } else if step == "file" { 2u64 } else if step == "choose" { 3u64 } else { 4u64 }
+    let st = v.style(ui.Style { bg: .Some(imports_ink(PANEL)), radius: 10.0, border: .Some(imports_ink(IMPORTS_SOFT_BD)), border_w: 1.0, shadow_blur: 64.0, shadow_dy: 24.0, shadow_alpha: 0.4 })
+    kit.col(mut v, "pbox", kit.Style { w: .Px(IMPORTS_PENPOT_W) }) { mut v =>
+        v.col("pboxinner", ui.Box { w: .Fill, gap: 0.0, pad: ui.Insets { left: 1.0, top: 0.0, right: 1.0, bottom: 0.0 }, style: st }) { mut v =>
+            kit.row(mut v, "phead", kit.Style { w: .Fill, h: .Px(60.0), pl: 24.0, pr: 24.0, gap: 16.0, align: .Center }) { mut v =>
+                kit.text(mut v, "title", "Import from Penpot", kit.Style { size: 13.0, weight: .Semibold, fg: TEXT_1 })
+                kit.grow(mut v, "g")
+                imports_penpot_steps(mut v, current)
+                imports_close_btn(mut v, "close", "")
+            }
+            kit.col(mut v, "pbody", kit.Style { w: .Fill, pt: 8.0, pb: 24.0, pl: 24.0, pr: 24.0, gap: 12.0 }) { mut v =>
+                imports_penpot_card(a, step, at.clone(), mut v)
+                imports_error(mut v, "perr", a.penpot_error.clone(), false)
+            }
+            v.on_click(.ImportsArea(.Idle))
+        }
+    }
 }
 
 pub fn imports_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.imports
+    if !a.open { return }
+    let at = if s.pick is .Some(p) { p.id.clone() } else { "".clone() }
+    let left = imports_stage_left(s)
+    panel_box(mut v, "importspos", 70u32, -left, -IMPORTS_TOP_Y, IMPORTS_WIN_W, IMPORTS_WIN_H) { mut v =>
+        let over = v.style(ui.Style { overlay: true, blocks_input: true })
+        v.stack("importsscreen", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+            let bg = v.style(ui.Style { bg: .Some(imports_ink(BG)) })
+            v.col("importsfill", ui.Box { w: .Fill, h: .Fill, style: bg }) { mut v =>
+                imports_figma_main(a, mut v)
+            }
+            v.col("closewrap", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .Start, pad: ui.Insets { left: 0.0, top: 20.0, right: 32.0, bottom: 0.0 } }) { mut v =>
+                imports_close_btn(mut v, "fclose", "Close")
+            }
+            if a.figma_step == "diff" && a.comp_panel.len() > 0 { imports_comp_panel(a, mut v) }
+            if a.source == 1 && a.figma_step != "diff" && a.figma_step != "applied" {
+                v.stack("penpotlayer", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                    kit.tap(mut v, "scrim", kit.Style { w: .Fill, h: .Fill, bg: IMPORTS_SCRIM }, true, .ImportsArea(.Close)) { _v => }
+                    kit.col(mut v, "pcenter", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        imports_penpot_modal(a, at.clone(), mut v)
+                    }
+                }
+            }
+        }
+    }
+    v.on_key(.Escape, ui.Mods {}, .ImportsArea(.Close))
 }
