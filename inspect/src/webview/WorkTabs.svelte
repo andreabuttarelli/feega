@@ -15,6 +15,7 @@
   import TabActions from './TabActions.svelte';
   import X from '@lucide/svelte/icons/x';
   import { SideTab } from './chat-layout';
+  import { kindShown } from './app-state.svelte';
   import { TABS } from './chat-registry.svelte';
   import { holdOpen } from './open-panels';
   import { view } from './view-actions.svelte';
@@ -65,7 +66,7 @@
 
   const MIDDLE = 1;
 
-  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present)));
+  const kinds = $derived(Object.values(SideTab).filter((one) => one !== SideTab.Compare && one !== SideTab.Document && one !== SideTab.Plugin && (one !== SideTab.Studio || studio.present) && kindShown(one)));
 
   let menu = $state(false);
   let kind = $state<SideTab | null>(null);
@@ -703,9 +704,7 @@
     color: var(--ui-text-3);
   }
   .fresh {
-    position: absolute;
-    top: 9px;
-    left: 9px;
+    flex: none;
     width: 7px;
     height: 7px;
     border-radius: 50%;

@@ -35,7 +35,7 @@ A new board's folder in `.feega/boards` follows its title until you add somethin
 
 ## Graphic frames
 
-The frame button in the bottom bar adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a project of another framework the frame button is disabled and says why.
+The frame button in the bottom bar adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a folder without an app, or with another framework, a frame is a plain `.html` file.
 
 Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to finish editing a text and stay inside, and `Esc` again to go back to the frame.
 

@@ -3,7 +3,8 @@ import type { FrameSize } from './frame';
 export enum FrameFlavor {
   React = 'react',
   Svelte = 'svelte',
-  Vue = 'vue'
+  Vue = 'vue',
+  Html = 'html'
 }
 
 export type FrameSupport = { ok: true; flavor: FrameFlavor; ext: string } | { ok: false; reason: string };
@@ -73,29 +74,35 @@ const FLAVORS: Record<FrameFlavor, Flavor> = {
     deps: ['vue', 'nuxt'],
     source: (size) => `<template>\n${markup(size, '  ')}\n</template>\n`,
     mismatch: (code) => (looksReact(code) || !TEMPLATE_OPEN.test(code) ? 'This project uses Vue: write the frame as a .vue file, a <template> with style="..." attributes on one root element, no React.' : null)
+  },
+  [FrameFlavor.Html]: {
+    ext: 'html',
+    label: 'HTML',
+    guide: 'a .html file: plain HTML with one root element whose style="width: <w>px; height: <h>px; ..." attribute states the size. A <style> block next to it is fine. No <html>, no <body>, no framework. A picture of the folder is <img src="pictures/one.png">, the path from the project folder with no slash in front.',
+    deps: [],
+    source: (size) => `${markup(size, '')}\n`,
+    mismatch: (code) => (looksReact(code) || TEMPLATE_OPEN.test(code) ? 'This folder has no app: write the frame as plain HTML, one root element with a style="..." attribute, no framework.' : null)
   }
 };
 
-const ORDER = [FrameFlavor.Svelte, FrameFlavor.Vue, FrameFlavor.React];
-
-const UNSUPPORTED = 'Graphic frames work in React, Svelte or Vue projects. This project uses another framework.';
+const ORDER = [FrameFlavor.Svelte, FrameFlavor.Vue, FrameFlavor.React, FrameFlavor.Html];
 
 const supported = (flavor: FrameFlavor): FrameSupport => ({ ok: true, flavor, ext: FLAVORS[flavor].ext });
 
 export function supportOf(manifestText: string | null): FrameSupport {
   if (manifestText === null) {
-    return supported(FrameFlavor.React);
+    return supported(FrameFlavor.Html);
   }
   let deps: Record<string, unknown>;
   try {
     const manifest = JSON.parse(manifestText);
     deps = { ...manifest.dependencies, ...manifest.devDependencies };
   } catch {
-    return { ok: false, reason: UNSUPPORTED };
+    return supported(FrameFlavor.Html);
   }
   const flavor = ORDER.find((one) => FLAVORS[one].deps.some((dep) => dep in deps));
 
-  return flavor ? supported(flavor) : { ok: false, reason: UNSUPPORTED };
+  return supported(flavor ?? FrameFlavor.Html);
 }
 
 const BUNDLED = ['next', 'react-scripts', 'gatsby'];

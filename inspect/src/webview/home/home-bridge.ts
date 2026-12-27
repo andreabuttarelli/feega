@@ -34,7 +34,7 @@ export type HomeView = {
 
 export type AskOutcome = { kind: 'reply'; text: string } | { kind: 'signed-out'; label: string } | { kind: 'none' };
 
-export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void };
+export type ProductBridge = HostBridge & { designRead: (file: string) => Promise<DesignRead>; designConnect: () => Promise<{ kind: string }>; pickParent: () => Promise<string | null>; holdNewAsk: (text: string) => void; freeFolder: (parent: string, text: string) => Promise<string> };
 
 export type DesignSource = 'figma' | 'penpot';
 
@@ -60,5 +60,6 @@ export type HomeBridge = {
   product: ProductBridge;
   onFlush: (handle: () => void) => void;
   flushed: () => void;
+  fills?: (on: boolean) => void;
   keepStage: (key: string, spots: StageSpot[]) => void;
 };

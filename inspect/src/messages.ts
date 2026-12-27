@@ -1,3 +1,4 @@
+import type { AppPresence } from './app-presence';
 import type { RefCard, RefFact, RefSee } from './git-ref';
 import type { CloudAct, CloudWork } from './cloud-work';
 import type { TalkEvent } from './talk/timeline';
@@ -302,7 +303,8 @@ export enum ServerAction {
   ChangeCommand = 'change-command',
   RestartUnderFeega = 'restart-under-feega',
   Cancel = 'cancel',
-  ChooseApp = 'choose-app'
+  ChooseApp = 'choose-app',
+  LookAgain = 'look-again'
 }
 
 export type DevStop = { headline: string; detail: string; output: string; action: { kind: ServerAction; label: string } | null };
@@ -1108,6 +1110,7 @@ export enum ToView {
   Server = 'server',
   BrowserSignIn = 'browser-sign-in',
   Phase = 'phase',
+  Presence = 'presence',
   Settings = 'settings',
   History = 'history',
   Session = 'session',
@@ -1729,6 +1732,7 @@ export type ViewMessage =
   | { kind: ToView.Server; state: ServerState; reason?: string; problem?: StartProblem; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
+  | { kind: ToView.Presence; presence: AppPresence; line: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }
   | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }

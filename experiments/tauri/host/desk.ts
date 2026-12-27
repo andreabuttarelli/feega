@@ -2,10 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { mergePaths } from '../../../packages/dev-run/src/tool-path';
-import { chosenApp } from '../../../inspect/src/host/app-root';
 import { Asker, askingLine, deniedLine, FolderAccess, folderAccess, type FolderDoor } from '../../../inspect/src/host/folder-access';
 import type { Arrival, OpenAnswer } from '../../../inspect/src/webview/home/home-bridge';
-import { diskTree } from '../../../desktop/src/main/app-tree';
+import { projectRootAt } from '../../../desktop/src/main/app-tree';
 import { cliEnv, type EnvOptions } from '../../../desktop/src/main/cli-env';
 import { startCli, type CliEvents, type CliShell } from '../../../desktop/src/main/cli-process';
 import { deskState } from '../../../desktop/src/main/desk';
@@ -111,8 +110,8 @@ const SYSTEM_TICK_MS = 5000;
 const WEIGH_MS = 5000;
 const KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Try again, or see why below.';
 const KEEPS_CLOSING = 'The editor keeps closing by itself. Your saved edits are in your files. Try again to open it.';
+const GONE = 'this folder is not there anymore.';
 const USED_TOO_MUCH = 'The editor used too much memory, so Feega restarted it. Your files are saved.';
-const NO_APP = 'no web app (package.json) found in this folder';
 const NO_STORE = 'The store is not in this version of Feega.';
 const OPENED: OpenAnswer = { ok: true };
 const LOGIN_PATH_FILE = 'login-path.txt';
@@ -125,6 +124,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   let wanted: string | null = null;
   let quitting = false;
   let asksProduct = false;
+  let beforeNew: string | null = null;
   let update = UpdateState.Idle;
   const filled = new Set<string>();
   const starting = new Set<Promise<void>>();
@@ -196,8 +196,7 @@ export function deskService({ store, platform, send, closed, start, home, access
       return;
     }
     project.told = true;
-    const root = await chosenApp(project.dir, project.dir, diskTree);
-    const arrival = await home.arrive(project.dir, root ?? project.dir);
+    const arrival = await home.arrive(project.dir, await projectRootAt(project.dir));
     send({ do: Order.Push, label: project.label, event: 'arrival', payload: arrival });
   };
 
@@ -340,11 +339,11 @@ export function deskService({ store, platform, send, closed, start, home, access
     if (answer === FolderAccess.Denied) {
       return { ok: false, reason: deniedLine(Asker.Feega) };
     }
-    const root = await chosenApp(dir, dir, diskTree);
-    const project = spare;
-    if (!root) {
-      return { ok: false, reason: NO_APP };
+    if (!existsSync(dir)) {
+      return { ok: false, reason: GONE };
     }
+    const root = await projectRootAt(dir);
+    const project = spare;
     if (!project || !home) {
       return open(dir);
     }
@@ -430,6 +429,7 @@ export function deskService({ store, platform, send, closed, start, home, access
   };
 
   const newProduct = () => {
+    beforeNew = current;
     asksProduct = true;
     rest();
     spare?.loaded && offerProduct(spare);
@@ -526,6 +526,10 @@ export function deskService({ store, platform, send, closed, start, home, access
     [DeskAct.OpenCloud]: (key) => home?.openCloud(key),
     [DeskAct.CloudHome]: () => home?.openCloud(null),
     [DeskAct.NewProduct]: newProduct,
+    [DeskAct.Back]: () => {
+      const project = projects.find((one) => one.label === beforeNew);
+      project && switchTo(project);
+    },
     [DeskAct.CancelSignIn]: () => home?.cancelSignIn(),
     [DeskAct.SignOut]: () => home?.signOut(),
     [DeskAct.Store]: () => send({ do: Order.Say, why: NO_STORE })

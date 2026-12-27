@@ -1,1 +1,1 @@
-export { diskTree } from '../../../inspect/src/host/disk-tree';
+export { diskTree, projectRootAt } from '../../../inspect/src/host/disk-tree';

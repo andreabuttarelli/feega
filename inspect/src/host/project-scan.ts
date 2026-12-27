@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
+import { isCrowded } from './crowded';
 
 export const SKIPPED_DIRS = new Set(['node_modules', '.git', '.svelte-kit', '.next', '.nuxt', '.astro', '.output', '.vercel', '.turbo', '.feega', 'dist', 'build', 'out', 'coverage']);
 const SOURCE_FILE = /\.(tsx|jsx|ts|js|svelte|vue|astro|html)$/;
@@ -55,6 +56,9 @@ async function walk(dir: string, depth: number, found: Scan, max: number): Promi
 
 export async function scanProject(root: string, max = MAX_FILES): Promise<Scan> {
   const found: Scan = { sheets: [], sources: [] };
+  if (isCrowded(root)) {
+    return found;
+  }
   const native = loadNative();
   if (native) {
     for (const rel of native.scanProject(root)) {
@@ -98,6 +102,9 @@ async function collect(dir: string, depth: number, accept: RegExp, found: string
 }
 
 export async function listFiles(root: string, accept: RegExp, max: number): Promise<string[]> {
+  if (isCrowded(root)) {
+    return [];
+  }
   const found: string[] = [];
   const native = loadNative();
   if (native) {

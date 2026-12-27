@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Framework } from '@feega/dev-run/run-plan';
 
@@ -17,10 +18,17 @@ const FRAMEWORK_BIN: Record<Framework, string | null> = {
   [Framework.Generic]: null
 };
 
+const needsInstall = (appRoot: string): Promise<boolean> =>
+  readFile(join(appRoot, 'package.json'), 'utf8').then((text) => {
+    const { dependencies, devDependencies } = JSON.parse(text) as { dependencies?: object; devDependencies?: object };
+
+    return Object.keys({ ...dependencies, ...devDependencies }).length > 0;
+  }).catch(() => true);
+
 export async function depsMissing(appRoot: string, workspace: string, framework: Framework, has: Exists): Promise<boolean> {
   const bin = FRAMEWORK_BIN[framework];
   if (!bin) {
-    return !(await has(join(appRoot, 'node_modules')));
+    return !(await has(join(appRoot, 'node_modules'))) && (await needsInstall(appRoot));
   }
   for (let dir = appRoot; dir.startsWith(workspace); dir = dirname(dir)) {
     if (await has(join(dir, 'node_modules', '.bin', bin))) {

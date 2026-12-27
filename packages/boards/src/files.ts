@@ -5,7 +5,7 @@ import { join, parse } from 'node:path';
 import { parseComponent, type ComponentSpec } from './component';
 import { FrameFlavor, flavorOfFile, mismatchOf, supportOf, type FrameSupport } from './frame-flavor';
 import { stampedTree, type Reader, type Stamped } from './frame-tree';
-import { compilerOf, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
+import { compilerOf, readHtmlTree, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { pictureSize, sizeAsked } from './picture';
 import { unfurl,type Fetch } from './unfurl';
@@ -326,7 +326,8 @@ async function componentTree(root: string, spec: ComponentSpec): Promise<Reply> 
 
 const READERS: Partial<Record<FrameFlavor, (root: string) => Reader>> = {
   [FrameFlavor.Svelte]: (root) => (code, file) => readSvelteTree(code, file, compilerOf<SvelteCompiler>(root, 'svelte/compiler')),
-  [FrameFlavor.Vue]: (root) => (code, file) => readVueTree(code, file, compilerOf<VueCompiler>(root, 'vue/compiler-sfc'))
+  [FrameFlavor.Vue]: (root) => (code, file) => readVueTree(code, file, compilerOf<VueCompiler>(root, 'vue/compiler-sfc')),
+  [FrameFlavor.Html]: () => readHtmlTree
 };
 
 const readerOf = (root: string, source: string): Reader | undefined => READERS[flavorOfFile(source)]?.(root);
