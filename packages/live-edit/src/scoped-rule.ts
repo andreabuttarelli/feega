@@ -235,7 +235,7 @@ export function ruleSelector(body: string, name: string): string | null {
 
 export const hasRule = (body: string, selector: string) => new RegExp(`(^|\\n)[ \\t]*${escaped(selector)}\\s*\\{`).test(body);
 
-export const usesOf = (source: string, name: string) => [...source.matchAll(/\sclass="([^"{}]*)"/g)].filter((m) => m[1].split(/\s+/).includes(name)).length;
+export const usesOf = (source: string, name: string) => [...source.matchAll(/\sclass=(["'])([^"{}]*)\1/g)].filter((m) => m[2].split(/\s+/).includes(name)).length;
 
 function classFor(classes: string[], source: string, base: string, scope: Scope): { name: string; added: boolean } {
   if (scope === Scope.Class && classes.length) {
