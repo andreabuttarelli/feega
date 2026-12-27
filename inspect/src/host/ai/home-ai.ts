@@ -86,7 +86,7 @@ export function homeAi(deps: HomeAiDeps): HomeAi {
     configured: () => undefined,
     mcp: () => [],
     agents: async () => [],
-    alerts: { raise: () => undefined, clear: () => undefined }
+    alerts: { raise: async () => undefined, clear: () => undefined }
   });
 
   const handles = (message: HostMessage): boolean => HOME_AI_KINDS.has(message.kind);

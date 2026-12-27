@@ -1130,7 +1130,7 @@
         {/if}
         {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{cutOffAsk(store.items) ? TRY_AGAIN : phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
-        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{column ? noteView(item.text).shown && noteView(item.text).text : item.text}</p>{#if item === store.items.at(-1) && cutOffAsk(store.items)}<button type="button" class="retry" data-testid="ai-retry" disabled={busy} onclick={retry}>{TRY_AGAIN}</button>{/if}{/if}
+        {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}{@const note = noteView(item.text)}<p class="note">{column && note.shown ? note.text : item.text}</p>{#if item === store.items.at(-1) && cutOffAsk(store.items)}<button type="button" class="retry" data-testid="ai-retry" disabled={busy} onclick={retry}>{TRY_AGAIN}</button>{/if}{/if}
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
       {#if (changed || (column && steps.get(i))) && !(busy && i === store.items.length - 1)}

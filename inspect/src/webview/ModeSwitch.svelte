@@ -4,7 +4,7 @@
   import { Mode } from '../messages';
   import { MODE_KEYS } from './modes';
 
-  const SEGMENTS = [
+  const SEGMENTS: { mode: keyof typeof MODE_KEYS; label: string; icon: typeof PenTool }[] = [
     { mode: Mode.Design, label: 'Edit', icon: PenTool },
     { mode: Mode.Navigate, label: 'Move', icon: Hand }
   ];
