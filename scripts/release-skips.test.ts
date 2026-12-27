@@ -56,3 +56,18 @@ describe('no release job waits on a workflow that waits on it', () => {
     expect(POLL_BUDGET_SECONDS).toBeLessThan(JOB_TIMEOUT_SECONDS);
   });
 });
+
+describe('the Mac app stays on Electron until the switch is turned', () => {
+  const job = (name: string) => DESKTOP.split(`\n  ${name}:\n`)[1].split(/\n  [a-z-]+:\n/)[0];
+
+  it('builds Tauri only when the switch says so', () => {
+    expect(job('mac-tauri')).toMatch(/^    if: .*vars\.MAC_SHELL == 'tauri'/m);
+    expect(job('build')).toMatch(/vars\.MAC_SHELL == 'tauri' && '\[\{"os":"windows-latest"/);
+    expect(job('build')).toMatch(/"name":"mac-arm64"/);
+  });
+
+  it('releases Windows and Linux when the Tauri build is skipped', () => {
+    expect(job('release')).toMatch(/!cancelled\(\) && needs\.build\.result == 'success'/);
+    expect(job('release')).toMatch(/\["success","skipped"\]'\), needs\.mac-tauri\.result/);
+  });
+});

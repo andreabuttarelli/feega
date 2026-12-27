@@ -297,6 +297,7 @@
         cancelAnimationFrame(sweepRaf);
         sweepRaf = 0;
       }
+      flushSweep();
       marquee = null;
       moved || (boards.selected = base);
     };
