@@ -1,22 +1,2714 @@
 namespace app
 
-@derive(Eq) pub enum ChangesAreaMsg { Idle, Open, Close }
+const CHANGES_BG: kit.Color = kit.rgb(0x161616)
+const CHANGES_PANEL: kit.Color = kit.rgb(0x141414)
+const CHANGES_CARD: kit.Color = kit.rgb(0x1C1C1C)
+const CHANGES_INPUT: kit.Color = kit.rgb(0x1F1F1F)
+const CHANGES_HOVER: kit.Color = kit.rgb(0x262626)
+const CHANGES_RAISED: kit.Color = kit.rgb(0x2A2A2A)
+const CHANGES_TEXT1: kit.Color = kit.rgb(0xF1EFE9)
+const CHANGES_TEXT2: kit.Color = kit.rgb(0xB9B4AA)
+const CHANGES_TEXT3: kit.Color = kit.rgb(0x8B877F)
+const CHANGES_WARM: kit.Color = kit.rgb(0xFF5100)
+const CHANGES_WARM_HOVER: kit.Color = kit.rgb(0xFF6A26)
+const CHANGES_BLUE: kit.Color = kit.rgb(0x1F5EFF)
+const CHANGES_GREEN: kit.Color = kit.rgb(0x2A9D4A)
+const CHANGES_RED: kit.Color = kit.rgb(0xD33)
+const CHANGES_ORANGE: kit.Color = kit.rgb(0xFF9F0A)
+const CHANGES_WHITE: kit.Color = kit.rgb(0xFFFFFF)
+const CHANGES_DEEP: kit.Color = kit.rgb(0x080808)
+const CHANGES_SEG_ACTIVE: kit.Color = kit.rgb(0x575757)
+const CHANGES_TRACK: kit.Color = kit.rgb(0x181818)
+const CHANGES_POP: kit.Color = kit.rgb(0x1C1C1C)
+const CHANGES_POP_TEXT: kit.Color = kit.rgb(0xCCCCCC)
+const CHANGES_GHOST: kit.Color = kit.rgba(0xF1EFE9, 0.09)
+const CHANGES_GHOST_HOVER: kit.Color = kit.rgba(0xF1EFE9, 0.15)
+const CHANGES_SOFT: kit.Color = kit.rgba(0xF1EFE9, 0.07)
+const CHANGES_ADDED_BG: kit.Color = kit.rgba(0x2A9D4A, 0.18)
+const CHANGES_REMOVED_BG: kit.Color = kit.rgba(0xD33, 0.18)
+const CHANGES_SLOT: u32 = 40u32
+const CHANGES_HOST_COMMAND: str = "npx feega host"
+
+@derive(Eq, std.Json) pub struct ChangesGFile { scope: u64, path: str }
+@derive(Eq, std.Json) pub struct ChangesBranch { name: str, current: bool }
+@derive(Eq, std.Json) pub struct ChangesWorktree { path: str, folder: str, branch: str, current: bool }
+@derive(Eq, std.Json) pub struct ChangesCommit { sha: str, short: str, subject: str, meta: str }
+@derive(Eq, std.Json) pub struct ChangesSection { key: str, has_cp: bool, title: str, when: str, ref: str, line: str, first: u64, count: u64 }
+@derive(Eq, std.Json) pub struct ChangesEntry { id: str, title: str, byline: str, line: str, undo: bool, has_shot: bool, shot_id: u64, files: str }
+@derive(Eq, std.Json) pub struct ChangesChange {
+    id: u64, at: str, prop: str, value: str, summary: str, scope: str, time: str, by: str, agent: bool,
+    rv_state: str, rv_kind: str, rv_reason: str, rv_suggestion: str, was: str, now: str, blast: str,
+    has_src: bool, src_file: str, src_line: u64, src_col: u64, has_text: bool, has_diffs: bool, has_shots: bool,
+    nfiles: u64, files_joined: str
+}
+@derive(Eq, std.Json) pub struct ChangesStat { id: u64, counts: str, path: str }
+@derive(Eq, std.Json) pub struct ChangesDiffFile { id: u64, path: str, added: u64, removed: u64, truncated: bool }
+@derive(Eq, std.Json) pub struct ChangesDiffLine { id: u64, path: str, gap: bool, kind: str, no: u64, text: str }
+@derive(Eq, std.Json) pub struct ChangesVis { id: u64, loaded: bool, before: bool, after: bool }
+@derive(Eq, std.Json) pub struct ChangesRevLine { file: str, text: str }
+@derive(Eq, std.Json) pub struct ChangesProposal {
+    id: str, agent: str, route: str, line: str, state: str, at: str, nfiles: u64, added: u64, removed: u64,
+    stale: str, is_data: bool, pb_state: str, pb_reason: str, pa_state: str, pa_reason: str
+}
+@derive(Eq, std.Json) pub struct ChangesSwipe { id: str, title: str, line: str, yes: str, shape: str, kind: str, risk: str, agent: str, yes_undoable: bool }
+@derive(Eq, std.Json) pub struct ChangesUndoRec { id: str, decision: str }
+@derive(Eq, std.Json) pub struct ChangesRoutine { id: str, name: str, meta: str, enabled: bool, next_text: str, cap: str, hook_url: str, hook_secret: str, needs_host: bool, history_n: u64 }
+@derive(Eq, std.Json) pub struct ChangesRoutineRun { id: str, when: str, what: str }
+@derive(Eq, std.Json) pub struct ChangesProblem { id: str, problem: str }
+@derive(Eq, std.Json) pub struct ChangesNote { id: str, route: str, persona: str, text: str, severity: str, status: str, source: str, when: str }
+@derive(Eq, std.Json) pub struct ChangesRefFile { path: str }
+@derive(Eq, std.Json) pub struct ChangesTreeRow { branch: str, path: str, current: bool, primary: bool, running: bool, pr_n: u64, run: str }
+@derive(Eq, std.Json) pub struct ChangesCmpFile { path: str, added: str, removed: str }
+@derive(Eq, std.Json) pub struct ChangesPreview { path: str, state: str, url: str, reason: str }
+
+@derive(Eq) pub enum ChangesAreaMsg {
+    Idle, Open, Close, Toggle, Back, ToolsToggle, Tool(u64), ClearNote,
+    CheckpointNow, CheckpointBack(str), UndoEntry(str), PickEntry(str), DetailBack,
+    StageMode(u64), StageDevice(u64), StageTheme(u64), StageLang(u64), StageHold(bool), StageSlide(f32), StageCode,
+    HistoryToggle(u64), HistoryVisual(u64), HistoryReview(u64), HistoryOpen(u64), HistoryDiff(u64), HistoryApply(u64),
+    RevertAsk(u64), RevertYes(u64), RevertNo, RevertAllAsk, RevertAllYes, RevertAllNo, RevertThroughYes, RevertNeedsCancel,
+    CopySession, CopyText(str), OpenUrl(str),
+    GitMessage(str), GitToggle, GitScope(u64), GitQuick, GitOnly, GitScm, GitFixResult, GitFixNotice,
+    IdentityName(str), IdentityEmail(str), SyncAction, PrResolve, PrRefresh,
+    BranchToggle, BranchQuery(str), BranchClose, BranchRefresh, BranchSwitch(str), BranchCreate(str), BranchCheckout(str), BranchWorktree(str), BranchCommitFirst, BranchCancel,
+    PropPictures(str), PropAccept(str), PropDiscard(str),
+    SwipeYes, SwipeNo, SwipeConfirm, SwipeUndo, SwipeHush, SwipeChange,
+    RoutineRun(str), RoutineEnable(str, bool), RoutineCopy(str), RoutineHistory,
+    ReviewResolve(str), ReviewAgain(str), ReviewFix(str),
+    RefQuery(str), RefLookup, RefClose, RefConfirm, RefSee(bool),
+    CompareOpen(str), CompareSwap, CompareRoute(str), CompareClose, CompareDiff, CompareMergeAsk(str), CompareMergeGo(str), CompareConfirmMerge, CompareDiscardAsk(str), CompareConfirmDiscard, CompareForceDiscard, CompareCancel,
+    CloudSave, CloudPull, CloudBarAct(str),
+}
+
+@derive(Eq, std.Json) priv struct ChangesAsk { kind: str, op: str }
+@derive(Eq, std.Json) priv struct ChangesAskStr { kind: str, op: str, id: str }
+@derive(Eq, std.Json) priv struct ChangesAskNum { kind: str, op: str, id: u64 }
+@derive(Eq, std.Json) priv struct ChangesAskIdNum { kind: str, op: str, id: u64, all: bool }
+@derive(Eq, std.Json) priv struct ChangesAskText { kind: str, op: str, text: str }
+@derive(Eq, std.Json) priv struct ChangesAskGitCommit { kind: str, op: str, message: str, scope: str, after: str }
+@derive(Eq, std.Json) priv struct ChangesAskOpen { kind: str, op: str, open: bool }
+@derive(Eq, std.Json) priv struct ChangesAskFix { kind: str, op: str, fix: str, name: str, email: str }
+@derive(Eq, std.Json) priv struct ChangesAskName { kind: str, op: str, name: str }
+@derive(Eq, std.Json) priv struct ChangesAskSha { kind: str, op: str, sha: str }
+@derive(Eq, std.Json) priv struct ChangesAskPath { kind: str, op: str, path: str }
+@derive(Eq, std.Json) priv struct ChangesAskRef { kind: str, op: str, ref: str }
+@derive(Eq, std.Json) priv struct ChangesAskDecision { kind: str, op: str, id: str, decision: str }
+@derive(Eq, std.Json) priv struct ChangesAskEnable { kind: str, op: str, id: str, enabled: bool }
+@derive(Eq, std.Json) priv struct ChangesAskStatus { kind: str, op: str, id: str, status: str }
+@derive(Eq, std.Json) priv struct ChangesAskTokenSee { kind: str, op: str, token: str, confirmed: bool }
+@derive(Eq, std.Json) priv struct ChangesAskAt { kind: str, op: str, file: str, line: u64, col: u64 }
+@derive(Eq, std.Json) priv struct ChangesAskCloud { kind: str, op: str, act: str }
+@derive(Eq, std.Json) priv struct ChangesAskCompare { kind: str, op: str, branch: str }
+@derive(Eq, std.Json) priv struct ChangesAskMerge { kind: str, op: str, base: str, path: str, mode: str }
+@derive(Eq, std.Json) priv struct ChangesAskDiscard { kind: str, op: str, path: str, force: bool }
 
 @derive(Eq, std.Json) pub struct ChangesArea {
-    open: bool = false
+    open: bool = false,
+    tools: bool = false,
+    tool: u64 = 0,
+    linked: bool = false,
+    project: str = "",
+    route: str = "",
+    copyable: bool = false,
+    agent_label: str = "",
+    git_has: bool = false,
+    git_state: str = "",
+    git_branch: str = "",
+    git_branch_has: bool = false,
+    git_dirty: u64 = 0,
+    git_idle: bool = false,
+    git_header_f: str = "",
+    git_header_a: str = "",
+    git_summary_f: str = "",
+    git_summary_a: str = "",
+    git_notice_f: str = "",
+    git_notice_fix_f: str = "",
+    git_notice_label_f: str = "",
+    git_att_f: bool = false,
+    git_notice_a: str = "",
+    git_notice_fix_a: str = "",
+    git_notice_label_a: str = "",
+    git_att_a: bool = false,
+    git_branch_line: str = "",
+    git_primary_push: bool = false,
+    git_can_push: bool = false,
+    git_feega_n: u64 = 0,
+    git_others_n: u64 = 0,
+    git_changes_n: u64 = 0,
+    git_has_remote: bool = false,
+    git_open: bool = false,
+    git_msg_view: str = "",
+    git_upstream: str = "",
+    git_remote: str = "",
+    git_ahead: u64 = 0,
+    git_behind: u64 = 0,
+    git_host: str = "",
+    git_cloud: str = "",
+    git_pending: bool = false,
+    git_files: Vec<ChangesGFile> = [],
+    git_res_has: bool = false,
+    git_res_action: str = "",
+    git_res_ok: bool = true,
+    git_res_text: str = "",
+    git_res_fix: str = "",
+    git_res_label: str = "",
+    sync_kind: str = "",
+    sync_text: str = "",
+    pr_has: bool = false,
+    pr_text: str = "",
+    pr_url: str = "",
+    pr_label: str = "",
+    pr_agent: bool = false,
+    pr_files: Vec<str> = [],
+    branch_has_view: bool = false,
+    branch_state: str = "",
+    branch_trigger: str = "",
+    branch_detached: bool = false,
+    branch_dirty: u64 = 0,
+    branch_dirty_label: str = "",
+    branch_can_open_worktree: bool = false,
+    branches: Vec<ChangesBranch> = [],
+    worktrees: Vec<ChangesWorktree> = [],
+    commits: Vec<ChangesCommit> = [],
+    branch_res_has: bool = false,
+    branch_res_outcome: str = "",
+    branch_res_text: str = "",
+    branch_open: bool = false,
+    branch_query: str = "",
+    cp_loaded: bool = false,
+    cp_possible: bool = false,
+    cp_say: str = "",
+    said_has: bool = false,
+    said_ok: bool = false,
+    said_text: str = "",
+    said_undo_has: bool = false,
+    said_undo: str = "",
+    sections: Vec<ChangesSection> = [],
+    entries: Vec<ChangesEntry> = [],
+    hist_loaded: bool = false,
+    can_undo: bool = false,
+    can_redo: bool = false,
+    changes: Vec<ChangesChange> = [],
+    stats: Vec<ChangesStat> = [],
+    diffs: Vec<ChangesDiffFile> = [],
+    diff_lines: Vec<ChangesDiffLine> = [],
+    visuals: Vec<ChangesVis> = [],
+    rev_has: bool = false,
+    rev_id: u64 = 0,
+    rev_count: u64 = 0,
+    rev_more: u64 = 0,
+    rev_lines: Vec<ChangesRevLine> = [],
+    picked_entry: str = "",
+    picked_index: u64 = 0,
+    has_picked: bool = false,
+    detail_mode: u64 = 0,
+    detail_device: u64 = 0,
+    detail_theme: u64 = 0,
+    detail_lang: u64 = 0,
+    detail_at: f32 = 50.0,
+    detail_holding: bool = false,
+    detail_code: bool = false,
+    expanded_has: bool = false,
+    expanded_id: u64 = 0,
+    showing_has: bool = false,
+    showing_id: u64 = 0,
+    confirm_has: bool = false,
+    confirm_id: u64 = 0,
+    reverting_has: bool = false,
+    reverting_id: u64 = 0,
+    discarding: bool = false,
+    git_typed: bool = false,
+    git_scope_all: bool = false,
+    git_msg: str = "",
+    id_name: str = "",
+    id_email: str = "",
+    note: str = "",
+    proposals: Vec<ChangesProposal> = [],
+    prover_refused: str = "",
+    prover_decided: u64 = 0,
+    prover_sugg: u64 = 0,
+    swipes: Vec<ChangesSwipe> = [],
+    swipe_undo: Vec<ChangesUndoRec> = [],
+    swipe_waiting: bool = false,
+    swipe_action: str = "",
+    swipe_last_id: str = "",
+    swipe_last_dec: str = "",
+    swipe_confirm: bool = false,
+    swipe_out_has: bool = false,
+    swipe_out_ok: bool = true,
+    swipe_out_reason: str = "",
+    swipe_error: str = "",
+    routines: Vec<ChangesRoutine> = [],
+    routine_runs: Vec<ChangesRoutineRun> = [],
+    routine_problems: Vec<ChangesProblem> = [],
+    routine_note: str = "",
+    notes: Vec<ChangesNote> = [],
+    ref_open: bool = false,
+    ref_token: str = "",
+    ref_query: str = "",
+    ref_state: str = "",
+    ref_title: str = "",
+    ref_author: str = "",
+    ref_card_state: str = "",
+    ref_url: str = "",
+    ref_fork: str = "",
+    ref_confirming: bool = false,
+    ref_asking: bool = false,
+    ref_note: str = "",
+    ref_has_card: bool = false,
+    ref_can_see: bool = false,
+    ref_files: Vec<ChangesRefFile> = [],
+    cloud_has: bool = false,
+    cloud_project: str = "",
+    cloud_bar_text: str = "",
+    cloud_bar_href: str = "",
+    cloud_said_has: bool = false,
+    cloud_said_ok: bool = false,
+    cloud_said_text: str = "",
+    cloud_said_url: str = "",
+    cloud_pending: str = "",
+    tree_state: str = "",
+    tree_current: str = "",
+    tree_base: str = "",
+    tree_rows: Vec<ChangesTreeRow> = [],
+    cmp_has: bool = false,
+    cmp_base: str = "",
+    cmp_tree: str = "",
+    cmp_route: str = "",
+    cmp_base_kind: str = "",
+    cmp_tree_kind: str = "",
+    cmp_review_has: bool = false,
+    cmp_review_base: str = "",
+    cmp_ahead: u64 = 0,
+    cmp_behind: u64 = 0,
+    cmp_clean: bool = false,
+    cmp_can_ff: bool = false,
+    cmp_merge_branch: str = "",
+    cmp_merge_into: str = "",
+    cmp_discard_branch: str = "",
+    cmp_merge_path: str = "",
+    cmp_discard_path: str = "",
+    routine_hist_open: bool = false,
+    cmp_note_outcome: str = "",
+    cmp_note_text: str = "",
+    cmp_note_path: str = "",
+    cmp_files: Vec<ChangesCmpFile> = [],
+    cmp_previews: Vec<ChangesPreview> = [],
+    cmp_confirm: u64 = 0,
+    cmp_merge_mode: str = "",
+    cmp_discard_branch_pick: str = "",
+}
+
+priv fn changes_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, ((c.argb >> 24) & 0xFF).to_f32() / 255.0)
+}
+
+priv fn changes_icon(mut v: ui.View<Msg>, key: str, i: app.icons.Icon, size: f32, c: kit.Color) {
+    app.icons.draw(mut v, key, i, size, changes_ink(c))
+}
+
+priv fn changes_num(t: str) -> u64 {
+    let x = kit.parse(t)
+    if x.is_nan() || x < 0.0 { 0u64 } else { x.to_u64() }
+}
+
+priv fn changes_f(t: str) -> f32 {
+    let x = kit.parse(t)
+    if x.is_nan() { 0.0 } else { x.to_f32() }
+}
+
+priv fn changes_b(t: str) -> bool {
+    t == "1"
+}
+
+priv fn changes_at(f: Vec<str>, i: u64) -> str {
+    if i < f.len() { f[i].clone() } else { "" }
+}
+
+priv fn changes_plural(n: u64, word: str) -> str {
+    if n == 1u64 { "${n} ${word}" } else { "${n} ${word}s" }
+}
+
+priv fn changes_place(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    if w <= 0.0 || h <= 0.0 || x + w <= 0.0 || y + h <= 0.0 { return }
+    v.col(key, ui.Box { w: ui.Sizing.Fixed { pt: x + w }, h: ui.Sizing.Fixed { pt: y + h }, align: .End, justify: .End }) { mut v =>
+        v.stack("at", ui.Box { w: ui.Sizing.Fixed { pt: w }, h: ui.Sizing.Fixed { pt: h } }) { mut v => body(mut v) }
+    }
+}
+
+priv fn changes_glyph(mut v: ui.View<Msg>, key: str, kind: u64, size: f32, c: kit.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv =>
+        let st = ui.canvas.StrokeStyle { width: 1.4, ink: changes_ink(c) }
+        let k = size / 24.0
+        if kind == 0u64 {
+            cv.arc(ui.canvas.Pt { x: 6.0 * k, y: 6.0 * k }, 2.6 * k, 0.0, 6.283185, st)
+            cv.arc(ui.canvas.Pt { x: 18.0 * k, y: 18.0 * k }, 2.6 * k, 0.0, 6.283185, st)
+            cv.line(ui.canvas.Pt { x: 6.0 * k, y: 8.6 * k }, ui.canvas.Pt { x: 6.0 * k, y: 18.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 8.6 * k, y: 18.0 * k }, ui.canvas.Pt { x: 15.4 * k, y: 18.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 18.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 18.0 * k, y: 15.4 * k }, st)
+            cv.line(ui.canvas.Pt { x: 6.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 12.0 * k }, st)
+        } else if kind == 1u64 {
+            cv.line(ui.canvas.Pt { x: 4.0 * k, y: 12.5 * k }, ui.canvas.Pt { x: 9.5 * k, y: 18.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 9.5 * k, y: 18.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 6.0 * k }, st)
+        } else if kind == 2u64 {
+            cv.arc(ui.canvas.Pt { x: 12.0 * k, y: 12.0 * k }, 3.2 * k, 0.0, 6.283185, st)
+            cv.line(ui.canvas.Pt { x: 1.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 8.8 * k, y: 12.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 15.2 * k, y: 12.0 * k }, ui.canvas.Pt { x: 23.0 * k, y: 12.0 * k }, st)
+        } else if kind == 3u64 {
+            cv.arc(ui.canvas.Pt { x: 5.0 * k, y: 6.0 * k }, 2.4 * k, 0.0, 6.283185, st)
+            cv.arc(ui.canvas.Pt { x: 19.0 * k, y: 6.0 * k }, 2.4 * k, 0.0, 6.283185, st)
+            cv.arc(ui.canvas.Pt { x: 19.0 * k, y: 18.0 * k }, 2.4 * k, 0.0, 6.283185, st)
+            cv.line(ui.canvas.Pt { x: 7.4 * k, y: 6.0 * k }, ui.canvas.Pt { x: 16.6 * k, y: 6.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 19.0 * k, y: 8.4 * k }, ui.canvas.Pt { x: 19.0 * k, y: 15.6 * k }, st)
+            cv.line(ui.canvas.Pt { x: 5.0 * k, y: 8.4 * k }, ui.canvas.Pt { x: 5.0 * k, y: 13.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 5.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 16.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 8.0 * k, y: 16.0 * k }, ui.canvas.Pt { x: 16.6 * k, y: 16.0 * k }, st)
+        } else if kind == 4u64 {
+            cv.line(ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 7.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 10.0 * k, y: 7.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 9.5 * k }, st)
+            cv.line(ui.canvas.Pt { x: 12.0 * k, y: 9.5 * k }, ui.canvas.Pt { x: 21.0 * k, y: 9.5 * k }, st)
+            cv.line(ui.canvas.Pt { x: 21.0 * k, y: 9.5 * k }, ui.canvas.Pt { x: 21.0 * k, y: 19.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 21.0 * k, y: 19.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 19.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 3.0 * k, y: 19.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 7.0 * k }, st)
+        } else if kind == 5u64 {
+            cv.line(ui.canvas.Pt { x: 8.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 3.0 * k, y: 12.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 3.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 8.0 * k, y: 18.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 16.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 21.0 * k, y: 12.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 21.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 18.0 * k }, st)
+        } else if kind == 6u64 {
+            cv.line(ui.canvas.Pt { x: 14.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 4.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 6.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 6.0 * k, y: 20.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 6.0 * k, y: 20.0 * k }, ui.canvas.Pt { x: 18.0 * k, y: 20.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 14.0 * k, y: 4.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 10.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 20.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 10.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 14.0 * k, y: 10.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 4.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 9.0 * k, y: 13.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 13.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 9.0 * k, y: 16.5 * k }, ui.canvas.Pt { x: 14.0 * k, y: 16.5 * k }, st)
+        } else if kind == 7u64 {
+            cv.line(ui.canvas.Pt { x: 4.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 12.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 10.0 * k, y: 6.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 12.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 4.0 * k, y: 12.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 18.0 * k }, st)
+        } else if kind == 8u64 {
+            cv.line(ui.canvas.Pt { x: 4.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 16.0 * k, y: 9.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 20.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 15.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 4.0 * k, y: 15.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 15.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 10.0 * k, y: 5.0 * k }, ui.canvas.Pt { x: 4.0 * k, y: 9.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 4.0 * k, y: 9.0 * k }, ui.canvas.Pt { x: 10.0 * k, y: 13.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 14.0 * k, y: 11.0 * k }, ui.canvas.Pt { x: 20.0 * k, y: 15.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 20.0 * k, y: 15.0 * k }, ui.canvas.Pt { x: 14.0 * k, y: 19.0 * k }, st)
+        } else if kind == 9u64 {
+            cv.line(ui.canvas.Pt { x: 5.0 * k, y: 15.0 * k }, ui.canvas.Pt { x: 12.0 * k, y: 8.0 * k }, st)
+            cv.line(ui.canvas.Pt { x: 12.0 * k, y: 8.0 * k }, ui.canvas.Pt { x: 19.0 * k, y: 15.0 * k }, st)
+        }
+    }
+}
+
+fn ChangesArea.reset_ui(mut a: ChangesArea) {
+    a.open = false
+    a.tools = false
+    a.tool = 0
+    a.branch_open = false
+    a.branch_query = ""
+    a.picked_entry = ""
+    a.has_picked = false
+    a.detail_code = false
+    a.detail_mode = 0
+    a.detail_device = 0
+    a.detail_theme = 0
+    a.detail_lang = 0
+    a.detail_at = 50.0
+    a.detail_holding = false
+    a.expanded_has = false
+    a.showing_has = false
+    a.confirm_has = false
+    a.reverting_has = false
+    a.discarding = false
+    a.git_typed = false
+    a.git_scope_all = false
+    a.git_msg = ""
+    a.id_name = ""
+    a.id_email = ""
+    a.note = ""
+    a.swipe_undo = []
+    a.swipe_waiting = false
+    a.swipe_action = ""
+    a.swipe_confirm = false
+    a.swipe_error = ""
+    a.ref_open = false
+    a.ref_query = ""
+    a.ref_confirming = false
+    a.ref_asking = false
+    a.ref_note = ""
+    a.cmp_confirm = 0
+    a.cmp_merge_mode = ""
+    a.cmp_discard_branch_pick = ""
+}
+
+fn ChangesArea.reset_data(mut a: ChangesArea) {
+    a.git_has = false
+    a.git_state = ""
+    a.git_branch = ""
+    a.git_branch_has = false
+    a.git_dirty = 0
+    a.git_idle = false
+    a.git_header_f = ""
+    a.git_header_a = ""
+    a.git_summary_f = ""
+    a.git_summary_a = ""
+    a.git_notice_f = ""
+    a.git_notice_fix_f = ""
+    a.git_notice_label_f = ""
+    a.git_att_f = false
+    a.git_notice_a = ""
+    a.git_notice_fix_a = ""
+    a.git_notice_label_a = ""
+    a.git_att_a = false
+    a.git_branch_line = ""
+    a.git_primary_push = false
+    a.git_can_push = false
+    a.git_feega_n = 0
+    a.git_others_n = 0
+    a.git_changes_n = 0
+    a.git_has_remote = false
+    a.git_open = false
+    a.git_msg_view = ""
+    a.git_upstream = ""
+    a.git_remote = ""
+    a.git_ahead = 0
+    a.git_behind = 0
+    a.git_host = ""
+    a.git_cloud = ""
+    a.git_pending = false
+    a.git_files = []
+    a.git_res_has = false
+    a.git_res_action = ""
+    a.git_res_ok = true
+    a.git_res_text = ""
+    a.git_res_fix = ""
+    a.git_res_label = ""
+    a.sync_kind = ""
+    a.sync_text = ""
+    a.pr_has = false
+    a.pr_text = ""
+    a.pr_url = ""
+    a.pr_label = ""
+    a.pr_agent = false
+    a.pr_files = []
+    a.branch_has_view = false
+    a.branch_state = ""
+    a.branch_trigger = ""
+    a.branch_detached = false
+    a.branch_dirty = 0
+    a.branch_dirty_label = ""
+    a.branch_can_open_worktree = false
+    a.branches = []
+    a.worktrees = []
+    a.commits = []
+    a.branch_res_has = false
+    a.branch_res_outcome = ""
+    a.branch_res_text = ""
+    a.cp_loaded = false
+    a.cp_possible = false
+    a.cp_say = ""
+    a.said_has = false
+    a.said_ok = false
+    a.said_text = ""
+    a.said_undo_has = false
+    a.said_undo = ""
+    a.sections = []
+    a.entries = []
+    a.hist_loaded = false
+    a.can_undo = false
+    a.can_redo = false
+    a.changes = []
+    a.stats = []
+    a.diffs = []
+    a.diff_lines = []
+    a.visuals = []
+    a.rev_has = false
+    a.rev_lines = []
+    a.proposals = []
+    a.prover_refused = ""
+    a.prover_decided = 0
+    a.prover_sugg = 0
+    a.swipes = []
+    a.swipe_out_has = false
+    a.routines = []
+    a.routine_runs = []
+    a.routine_problems = []
+    a.routine_note = ""
+    a.notes = []
+    a.ref_files = []
+    a.cloud_has = false
+    a.cloud_project = ""
+    a.cloud_bar_text = ""
+    a.cloud_bar_href = ""
+    a.cloud_said_has = false
+    a.cloud_said_ok = false
+    a.cloud_said_text = ""
+    a.cloud_said_url = ""
+    a.cloud_pending = ""
+    a.tree_state = ""
+    a.tree_current = ""
+    a.tree_base = ""
+    a.tree_rows = []
+    a.cmp_has = false
+    a.cmp_base = ""
+    a.cmp_tree = ""
+    a.cmp_route = ""
+    a.cmp_base_kind = ""
+    a.cmp_tree_kind = ""
+    a.cmp_review_has = false
+    a.cmp_ahead = 0
+    a.cmp_behind = 0
+    a.cmp_clean = false
+    a.cmp_can_ff = false
+    a.cmp_merge_branch = ""
+    a.cmp_merge_into = ""
+    a.cmp_discard_branch = ""
+    a.cmp_merge_path = ""
+    a.cmp_discard_path = ""
+    a.cmp_note_outcome = ""
+    a.cmp_note_text = ""
+    a.cmp_note_path = ""
+    a.cmp_files = []
+    a.cmp_previews = []
 }
 
 fn ChangesArea.hear(mut a: ChangesArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        let f = std.text.split(rows[i], "\t")
+        if f.len() == 0 { continue }
+        let tag = f[0].clone()
+        if tag == "reset" {
+            a.reset_ui()
+            continue
+        }
+        if tag == "state" {
+            a.reset_data()
+            a.linked = changes_b(changes_at(f, 1))
+            a.project = changes_at(f, 2)
+            a.route = changes_at(f, 3)
+            a.copyable = changes_b(changes_at(f, 4))
+            a.agent_label = changes_at(f, 5)
+            continue
+        }
+        if tag == "g" && f.len() >= 36 {
+            a.git_has = true
+            a.git_state = changes_at(f, 1)
+            a.git_branch_has = changes_b(changes_at(f, 2))
+            a.git_branch = changes_at(f, 3)
+            a.git_dirty = changes_num(changes_at(f, 4))
+            a.git_idle = changes_b(changes_at(f, 5))
+            a.git_header_f = changes_at(f, 6)
+            a.git_header_a = changes_at(f, 7)
+            a.git_summary_f = changes_at(f, 8)
+            a.git_summary_a = changes_at(f, 9)
+            a.git_notice_f = changes_at(f, 10)
+            a.git_notice_fix_f = changes_at(f, 11)
+            a.git_notice_label_f = changes_at(f, 12)
+            a.git_att_f = changes_b(changes_at(f, 13))
+            a.git_notice_a = changes_at(f, 14)
+            a.git_notice_fix_a = changes_at(f, 15)
+            a.git_notice_label_a = changes_at(f, 16)
+            a.git_att_a = changes_b(changes_at(f, 17))
+            a.git_branch_line = changes_at(f, 18)
+            a.git_primary_push = changes_b(changes_at(f, 19))
+            a.git_can_push = changes_b(changes_at(f, 20))
+            a.git_feega_n = changes_num(changes_at(f, 21))
+            a.git_others_n = changes_num(changes_at(f, 22))
+            a.git_changes_n = changes_num(changes_at(f, 23))
+            a.git_has_remote = changes_b(changes_at(f, 24))
+            a.git_open = changes_b(changes_at(f, 25))
+            a.git_msg_view = changes_at(f, 26)
+            if !a.git_typed { a.git_msg = f[26].clone() }
+            a.git_upstream = changes_at(f, 27)
+            a.git_remote = changes_at(f, 28)
+            a.git_ahead = changes_num(changes_at(f, 29))
+            a.git_behind = changes_num(changes_at(f, 30))
+            a.git_host = changes_at(f, 31)
+            a.git_cloud = changes_at(f, 32)
+            a.git_pending = changes_b(changes_at(f, 35))
+            continue
+        }
+        if tag == "gf" && f.len() >= 3 {
+            a.git_files.push(ChangesGFile { scope: changes_num(changes_at(f, 1)), path: changes_at(f, 2) })
+            continue
+        }
+        if tag == "gres" && f.len() >= 7 {
+            a.git_res_has = changes_b(changes_at(f, 1))
+            a.git_res_action = changes_at(f, 2)
+            a.git_res_ok = changes_b(changes_at(f, 3))
+            a.git_res_text = changes_at(f, 4)
+            a.git_res_fix = changes_at(f, 5)
+            a.git_res_label = changes_at(f, 6)
+            continue
+        }
+        if tag == "sync" && f.len() >= 3 {
+            a.sync_kind = changes_at(f, 1)
+            a.sync_text = changes_at(f, 2)
+            continue
+        }
+        if tag == "pr" && f.len() >= 5 {
+            a.pr_has = changes_at(f, 1).len() > 0
+            a.pr_text = changes_at(f, 1)
+            a.pr_url = changes_at(f, 2)
+            a.pr_label = changes_at(f, 3)
+            a.pr_agent = changes_b(changes_at(f, 4))
+            continue
+        }
+        if tag == "prf" && f.len() >= 2 {
+            a.pr_files.push(changes_at(f, 1))
+            continue
+        }
+        if tag == "bv" && f.len() >= 8 {
+            a.branch_has_view = changes_b(changes_at(f, 1))
+            a.branch_state = changes_at(f, 2)
+            a.branch_trigger = changes_at(f, 3)
+            a.branch_detached = changes_b(changes_at(f, 4))
+            a.branch_dirty = changes_num(changes_at(f, 5))
+            a.branch_dirty_label = changes_at(f, 6)
+            a.branch_can_open_worktree = changes_b(changes_at(f, 7))
+            continue
+        }
+        if tag == "br" && f.len() >= 3 {
+            a.branches.push(ChangesBranch { name: changes_at(f, 1), current: changes_b(changes_at(f, 2)) })
+            continue
+        }
+        if tag == "wt" && f.len() >= 5 {
+            a.worktrees.push(ChangesWorktree { path: changes_at(f, 1), folder: changes_at(f, 2), branch: changes_at(f, 3), current: changes_b(changes_at(f, 4)) })
+            continue
+        }
+        if tag == "cm" && f.len() >= 5 {
+            a.commits.push(ChangesCommit { sha: changes_at(f, 1), short: changes_at(f, 2), subject: changes_at(f, 3), meta: changes_at(f, 4) })
+            continue
+        }
+        if tag == "bres" && f.len() >= 4 {
+            a.branch_res_has = changes_b(changes_at(f, 1))
+            a.branch_res_outcome = changes_at(f, 2)
+            a.branch_res_text = changes_at(f, 3)
+            continue
+        }
+        if tag == "cp" && f.len() >= 8 {
+            a.cp_loaded = true
+            a.cp_possible = changes_b(changes_at(f, 1))
+            a.cp_say = changes_at(f, 2)
+            a.said_has = changes_b(changes_at(f, 3))
+            a.said_ok = changes_b(changes_at(f, 4))
+            a.said_text = changes_at(f, 5)
+            a.said_undo_has = changes_b(changes_at(f, 6))
+            a.said_undo = changes_at(f, 7)
+            continue
+        }
+        if tag == "sec" && f.len() >= 9 {
+            a.sections.push(ChangesSection { key: changes_at(f, 1), has_cp: changes_b(changes_at(f, 2)), title: changes_at(f, 3), when: changes_at(f, 4), ref: changes_at(f, 5), line: changes_at(f, 6), first: changes_num(changes_at(f, 7)), count: changes_num(changes_at(f, 8)) })
+            continue
+        }
+        if tag == "cent" && f.len() >= 8 {
+            let shot = changes_at(f, 6)
+            let has_shot = shot.len() > 0 && shot != "-1"
+            a.entries.push(ChangesEntry { id: changes_at(f, 1), title: changes_at(f, 2), byline: changes_at(f, 3), line: changes_at(f, 4), undo: changes_b(changes_at(f, 5)), has_shot, shot_id: if has_shot { changes_num(shot) } else { 0u64 }, files: changes_at(f, 7) })
+            continue
+        }
+        if tag == "hist" && f.len() >= 4 {
+            a.hist_loaded = true
+            a.reverting_has = false
+            a.can_undo = changes_b(changes_at(f, 1))
+            a.can_redo = changes_b(changes_at(f, 2))
+            a.changes = []
+            a.stats = []
+            a.diffs = []
+            a.diff_lines = []
+            a.visuals = []
+            continue
+        }
+        if tag == "chg" && f.len() >= 26 {
+            a.changes.push(ChangesChange {
+                id: changes_num(changes_at(f, 1)), at: changes_at(f, 2), prop: changes_at(f, 3), value: changes_at(f, 4), summary: changes_at(f, 5),
+                scope: changes_at(f, 6), time: changes_at(f, 7), by: changes_at(f, 8), agent: changes_b(changes_at(f, 9)), rv_state: changes_at(f, 10),
+                rv_kind: changes_at(f, 11), rv_reason: changes_at(f, 12), rv_suggestion: changes_at(f, 13), was: changes_at(f, 14), now: changes_at(f, 15),
+                blast: changes_at(f, 16), has_src: changes_b(changes_at(f, 17)), src_file: changes_at(f, 18), src_line: changes_num(changes_at(f, 19)),
+                src_col: changes_num(changes_at(f, 20)), has_text: changes_b(changes_at(f, 21)), has_diffs: changes_b(changes_at(f, 22)),
+                has_shots: changes_b(changes_at(f, 23)), nfiles: changes_num(changes_at(f, 24)), files_joined: changes_at(f, 25)
+            })
+            continue
+        }
+        if tag == "cstat" && f.len() >= 4 {
+            a.stats.push(ChangesStat { id: changes_num(changes_at(f, 1)), counts: changes_at(f, 2), path: changes_at(f, 3) })
+            continue
+        }
+        if tag == "cdiff" && f.len() >= 6 {
+            a.diffs.push(ChangesDiffFile { id: changes_num(changes_at(f, 1)), path: changes_at(f, 2), added: changes_num(changes_at(f, 3)), removed: changes_num(changes_at(f, 4)), truncated: changes_b(changes_at(f, 5)) })
+            continue
+        }
+        if tag == "dline" && f.len() >= 7 {
+            a.diff_lines.push(ChangesDiffLine { id: changes_num(changes_at(f, 1)), path: changes_at(f, 2), gap: changes_b(changes_at(f, 3)), kind: changes_at(f, 4), no: changes_num(changes_at(f, 5)), text: changes_at(f, 6) })
+            continue
+        }
+        if tag == "vis" && f.len() >= 5 {
+            let id = changes_num(changes_at(f, 1))
+            let loaded = changes_b(changes_at(f, 2))
+            let before = changes_b(changes_at(f, 3))
+            let after = changes_b(changes_at(f, 4))
+            let found = false
+            for j in 0..a.visuals.len() {
+                if a.visuals[j].id == id {
+                    a.visuals[j] = ChangesVis { id, loaded, before, after }
+                    found = true
+                }
+            }
+            if !found { a.visuals.push(ChangesVis { id, loaded, before, after }) }
+            continue
+        }
+        if tag == "rn" && f.len() >= 5 {
+            a.rev_has = changes_b(changes_at(f, 1))
+            a.rev_id = changes_num(changes_at(f, 2))
+            a.rev_count = changes_num(changes_at(f, 3))
+            a.rev_more = changes_num(changes_at(f, 4))
+            a.rev_lines = []
+            continue
+        }
+        if tag == "rnl" && f.len() >= 3 {
+            a.rev_lines.push(ChangesRevLine { file: changes_at(f, 1), text: changes_at(f, 2) })
+            continue
+        }
+        if tag == "prover" && f.len() >= 5 {
+            a.prover_refused = changes_at(f, 1)
+            a.prover_decided = changes_num(changes_at(f, 2))
+            a.prover_sugg = changes_num(changes_at(f, 3))
+            continue
+        }
+        if tag == "prp" && f.len() >= 16 {
+            a.proposals.push(ChangesProposal {
+                id: changes_at(f, 1), agent: changes_at(f, 2), route: changes_at(f, 3), line: changes_at(f, 4), state: changes_at(f, 5), at: changes_at(f, 6),
+                nfiles: changes_num(changes_at(f, 7)), added: changes_num(changes_at(f, 8)), removed: changes_num(changes_at(f, 9)), stale: changes_at(f, 10),
+                is_data: changes_b(changes_at(f, 11)), pb_state: changes_at(f, 12), pb_reason: changes_at(f, 13), pa_state: changes_at(f, 14), pa_reason: changes_at(f, 15)
+            })
+            continue
+        }
+        if tag == "sw" && f.len() >= 10 {
+            a.swipes.push(ChangesSwipe { id: changes_at(f, 1), title: changes_at(f, 2), line: changes_at(f, 3), yes: changes_at(f, 4), shape: changes_at(f, 5), kind: changes_at(f, 6), risk: changes_at(f, 7), agent: changes_at(f, 8), yes_undoable: changes_b(changes_at(f, 9)) })
+            continue
+        }
+        if tag == "swres" && f.len() >= 4 {
+            let has = changes_b(changes_at(f, 1))
+            let ok = changes_b(changes_at(f, 2))
+            let reason = changes_at(f, 3)
+            if has && a.swipe_waiting {
+                a.swipe_waiting = false
+                a.swipe_out_has = true
+                a.swipe_out_ok = ok
+                a.swipe_out_reason = reason.clone()
+                if ok {
+                    a.swipe_error = ""
+                    if a.swipe_action == "run" {
+                        let decision = a.swipe_last_dec.clone()
+                        let cid = a.swipe_last_id.clone()
+                        a.swipe_undo.push(ChangesUndoRec { id: cid, decision })
+                    } else if a.swipe_action == "revert" {
+                        let n = a.swipe_undo.len()
+                        if n > 0u64 {
+                            let kept: Vec<ChangesUndoRec> = []
+                            for k in 0..n - 1u64 { kept.push(a.swipe_undo[k].clone()) }
+                            a.swipe_undo = kept
+                        }
+                    }
+                } else {
+                    a.swipe_error = reason.clone()
+                }
+            }
+            continue
+        }
+        if tag == "rtnote" && f.len() >= 2 {
+            a.routine_note = changes_at(f, 1)
+            continue
+        }
+        if tag == "rtp" && f.len() >= 3 {
+            a.routine_problems.push(ChangesProblem { id: changes_at(f, 1), problem: changes_at(f, 2) })
+            continue
+        }
+        if tag == "rt" && f.len() >= 11 {
+            a.routines.push(ChangesRoutine { id: changes_at(f, 1), name: changes_at(f, 2), meta: changes_at(f, 3), enabled: changes_b(changes_at(f, 4)), next_text: changes_at(f, 5), cap: changes_at(f, 6), hook_url: changes_at(f, 7), hook_secret: changes_at(f, 8), needs_host: changes_b(changes_at(f, 9)), history_n: changes_num(changes_at(f, 10)) })
+            continue
+        }
+        if tag == "rth" && f.len() >= 4 {
+            a.routine_runs.push(ChangesRoutineRun { id: changes_at(f, 1), when: changes_at(f, 2), what: changes_at(f, 3) })
+            continue
+        }
+        if tag == "note" && f.len() >= 9 {
+            a.notes.push(ChangesNote { id: changes_at(f, 1), route: changes_at(f, 2), persona: changes_at(f, 3), text: changes_at(f, 4), severity: changes_at(f, 5), status: changes_at(f, 6), source: changes_at(f, 7), when: changes_at(f, 8) })
+            continue
+        }
+        if tag == "rf" && f.len() >= 14 {
+            a.ref_open = changes_b(changes_at(f, 1))
+            a.ref_token = changes_at(f, 2)
+            a.ref_state = changes_at(f, 3)
+            a.ref_title = changes_at(f, 4)
+            a.ref_author = changes_at(f, 5)
+            a.ref_card_state = changes_at(f, 6)
+            a.ref_url = changes_at(f, 7)
+            a.ref_fork = changes_at(f, 8)
+            a.ref_confirming = changes_b(changes_at(f, 9))
+            a.ref_asking = changes_b(changes_at(f, 10))
+            a.ref_note = changes_at(f, 11)
+            a.ref_has_card = changes_b(changes_at(f, 12))
+            a.ref_can_see = changes_b(changes_at(f, 13))
+            continue
+        }
+        if tag == "rff" && f.len() >= 2 {
+            a.ref_files.push(ChangesRefFile { path: changes_at(f, 1) })
+            continue
+        }
+        if tag == "cloud" && f.len() >= 10 {
+            a.cloud_has = changes_b(changes_at(f, 1))
+            a.cloud_project = changes_at(f, 2)
+            a.cloud_bar_text = changes_at(f, 3)
+            a.cloud_bar_href = changes_at(f, 4)
+            a.cloud_said_has = changes_b(changes_at(f, 5))
+            a.cloud_said_ok = changes_b(changes_at(f, 6))
+            a.cloud_said_text = changes_at(f, 7)
+            a.cloud_said_url = changes_at(f, 8)
+            a.cloud_pending = changes_at(f, 9)
+            continue
+        }
+        if tag == "tree" && f.len() >= 5 {
+            a.tree_state = changes_at(f, 1)
+            a.tree_current = changes_at(f, 2)
+            a.tree_base = changes_at(f, 4)
+            continue
+        }
+        if tag == "trow" && f.len() >= 8 {
+            a.tree_rows.push(ChangesTreeRow { branch: changes_at(f, 1), path: changes_at(f, 2), current: changes_b(changes_at(f, 3)), primary: changes_b(changes_at(f, 4)), running: changes_b(changes_at(f, 5)), pr_n: changes_num(changes_at(f, 6)), run: changes_at(f, 7) })
+            continue
+        }
+        if tag == "cmp" && f.len() >= 21 {
+            a.cmp_has = changes_b(changes_at(f, 1))
+            a.cmp_base = changes_at(f, 2)
+            a.cmp_tree = changes_at(f, 3)
+            let route = changes_at(f, 4)
+            if a.cmp_route.len() == 0 { a.cmp_route = route.clone() }
+            a.cmp_base_kind = changes_at(f, 5)
+            a.cmp_tree_kind = changes_at(f, 6)
+            a.cmp_review_has = changes_b(changes_at(f, 7))
+            a.cmp_review_base = changes_at(f, 8)
+            a.cmp_ahead = changes_num(changes_at(f, 9))
+            a.cmp_behind = changes_num(changes_at(f, 10))
+            a.cmp_clean = changes_b(changes_at(f, 11))
+            a.cmp_can_ff = changes_b(changes_at(f, 12))
+            a.cmp_merge_branch = changes_at(f, 13)
+            a.cmp_merge_into = changes_at(f, 14)
+            a.cmp_discard_branch = changes_at(f, 15)
+            a.cmp_merge_path = changes_at(f, 16)
+            a.cmp_discard_path = changes_at(f, 17)
+            a.cmp_note_outcome = changes_at(f, 18)
+            a.cmp_note_text = changes_at(f, 19)
+            a.cmp_note_path = changes_at(f, 20)
+            continue
+        }
+        if tag == "cmpf" && f.len() >= 4 {
+            a.cmp_files.push(ChangesCmpFile { path: changes_at(f, 1), added: changes_at(f, 2), removed: changes_at(f, 3) })
+            continue
+        }
+        if tag == "tprev" && f.len() >= 5 {
+            a.cmp_previews.push(ChangesPreview { path: changes_at(f, 1), state: changes_at(f, 2), url: changes_at(f, 3), reason: changes_at(f, 4) })
+            continue
+        }
+    }
+}
+
+priv fn changes_local(op: str) -> str {
+    std.json.encode(ChangesAsk { kind: "changes-local", op: op.clone() })
+}
+
+priv fn changes_local_str(op: str, id: str) -> str {
+    std.json.encode(ChangesAskStr { kind: "changes-local", op: op.clone(), id: id.clone() })
+}
+
+priv fn changes_local_num(op: str, id: u64) -> str {
+    std.json.encode(ChangesAskNum { kind: "changes-local", op: op.clone(), id })
+}
+
+priv fn changes_send_commit(mut a: ChangesArea, after: str) -> str {
+    let msg = a.git_msg.trim()
+    let files = if a.git_scope_all { a.git_feega_n + a.git_others_n } else { a.git_feega_n }
+    if msg.len() == 0 || files == 0 || a.git_pending { return "" }
+    a.git_typed = false
+    a.git_pending = true
+    let scope = if a.git_scope_all { "all" } else { "feega" }
+    std.json.encode(ChangesAskGitCommit { kind: "changes-local", op: "git-commit", message: msg.clone(), scope, after: after.clone() })
+}
+
+priv fn changes_find_entry(a: ChangesArea, id: str) -> Option<u64> {
+    for i in 0..a.entries.len() {
+        if a.entries[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn changes_find_change(a: ChangesArea, id: u64) -> Option<u64> {
+    for i in 0..a.changes.len() {
+        if a.changes[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn changes_vis(a: ChangesArea, id: u64) -> Option<ChangesVis> {
+    for v in a.visuals {
+        if v.id == id { return .Some(v.clone()) }
+    }
+    .None
 }
 
 fn ChangesArea.update(mut a: ChangesArea, move m: ChangesAreaMsg) -> str {
-    match m {
+    let out = ""
+    match move m {
         .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+        .Open => {
+            a.open = true
+            a.tools = false
+            a.tool = 0
+            a.note = ""
+            out = changes_local("open")
+        }
+        .Close => {
+            a.open = false
+            a.branch_open = false
+            a.tools = false
+            a.tool = 0
+            a.picked_entry = ""
+            a.has_picked = false
+            a.note = ""
+        }
+        .Toggle => {
+            if a.open {
+                a.open = false
+                a.branch_open = false
+                a.tools = false
+                a.tool = 0
+                a.picked_entry = ""
+                a.has_picked = false
+                a.note = ""
+            } else {
+                a.open = true
+                a.tools = false
+                a.tool = 0
+                a.note = ""
+                out = changes_local("open")
+            }
+        }
+        .Back => {
+            if a.tool != 0 {
+                a.tool = 0
+                a.note = ""
+            } else if a.has_picked {
+                a.has_picked = false
+                a.picked_entry = ""
+                a.detail_code = false
+            } else {
+                a.tools = false
+                a.branch_open = false
+            }
+        }
+        .ToolsToggle => {
+            a.tools = !a.tools
+            a.branch_open = false
+            a.note = ""
+        }
+        .Tool(n) => {
+            a.tool = n
+            a.tools = false
+            a.note = ""
+            if n == 1u64 { out = changes_local("refresh-proposals") }
+            else if n == 2u64 { out = changes_local("refresh-swipes") }
+            else if n == 3u64 { out = changes_local("refresh-routines") }
+            else if n == 5u64 { out = changes_local("refresh-trees") }
+        }
+        .ClearNote => { a.note = "" }
+        .CheckpointNow => { out = changes_local("checkpoint-now") }
+        .CheckpointBack(r) => { out = std.json.encode(ChangesAskRef { kind: "changes-local", op: "checkpoint-back", ref: move r }) }
+        .UndoEntry(id) => { out = changes_local_str("undo-one", id.clone()) }
+        .PickEntry(id) => {
+            if a.picked_entry == id {
+                a.has_picked = true
+            } else {
+                a.picked_entry = move id
+                a.has_picked = true
+                a.detail_mode = 0
+                a.detail_device = 0
+                a.detail_theme = 0
+                a.detail_lang = 0
+                a.detail_at = 50.0
+                a.detail_holding = false
+                a.detail_code = false
+            }
+            if changes_find_entry(a, a.picked_entry.clone()) is .Some(ix) {
+                a.picked_index = ix
+                let e = a.entries[ix].clone()
+                if e.has_shot {
+                    let shot = e.shot_id
+                    let loaded = changes_vis(a, shot) is .Some(_)
+                    if !loaded { out = changes_local_num("visual-get", shot) }
+                }
+            }
+        }
+        .DetailBack => {
+            a.has_picked = false
+            a.picked_entry = ""
+            a.detail_code = false
+        }
+        .StageMode(v) => { a.detail_mode = v }
+        .StageDevice(v) => { a.detail_device = v }
+        .StageTheme(v) => { a.detail_theme = v }
+        .StageLang(v) => { a.detail_lang = v }
+        .StageHold(on) => { a.detail_holding = on }
+        .StageSlide(x) => { a.detail_at = std.f32.clamp(x, 0.0, 100.0) }
+        .StageCode => { a.detail_code = !a.detail_code }
+        .HistoryToggle(id) => {
+            if a.expanded_has && a.expanded_id == id {
+                a.expanded_has = false
+            } else {
+                a.expanded_has = true
+                a.expanded_id = id
+            }
+        }
+        .HistoryVisual(id) => {
+            if a.showing_has && a.showing_id == id {
+                a.showing_has = false
+            } else {
+                a.showing_has = true
+                a.showing_id = id
+                out = changes_local_num("visual-get", id)
+            }
+        }
+        .HistoryReview(id) => { out = changes_local_num("review-ask", id) }
+        .HistoryOpen(id) => {
+            if changes_find_change(a, id) is .Some(ix) {
+                let c = a.changes[ix].clone()
+                if c.has_src {
+                    out = std.json.encode(ChangesAskAt { kind: "changes-local", op: "open-at", file: c.src_file.clone(), line: c.src_line, col: c.src_col })
+                }
+            }
+        }
+        .HistoryDiff(id) => { out = changes_local_num("diff", id) }
+        .HistoryApply(id) => {
+            a.note = "fixing a review suggestion from the agent is not wired in this build"
+        }
+        .RevertAsk(id) => {
+            a.confirm_has = true
+            a.confirm_id = id
+        }
+        .RevertYes(id) => {
+            a.confirm_has = false
+            a.reverting_has = true
+            a.reverting_id = id
+            out = std.json.encode(ChangesAskIdNum { kind: "changes-local", op: "revert", id, all: false })
+        }
+        .RevertNo => { a.confirm_has = false }
+        .RevertAllAsk => { a.discarding = true }
+        .RevertAllYes => {
+            a.discarding = false
+            a.reverting_has = true
+            a.reverting_id = 0u64
+            out = std.json.encode(ChangesAskIdNum { kind: "changes-local", op: "revert", id: 0u64, all: true })
+        }
+        .RevertAllNo => { a.discarding = false }
+        .RevertThroughYes => {
+            let id = a.rev_id
+            a.rev_has = false
+            a.rev_lines = []
+            out = changes_local_num("revert-through", id)
+        }
+        .RevertNeedsCancel => {
+            a.rev_has = false
+            a.rev_lines = []
+            out = changes_local("revert-cancel")
+        }
+        .CopySession => { out = changes_local("copy-session") }
+        .CopyText(t) => { out = std.json.encode(ChangesAskText { kind: "changes-local", op: "copy", text: move t }) }
+        .OpenUrl(u) => { out = std.json.encode(ChangesAskText { kind: "changes-local", op: "open-url", text: move u }) }
+        .GitMessage(t) => {
+            a.git_msg = move t
+            a.git_typed = true
+        }
+        .GitToggle => {
+            let next = !a.expanded_git()
+            a.git_open = next
+            out = std.json.encode(ChangesAskOpen { kind: "changes-local", op: "git-open", open: next })
+        }
+        .GitScope(s) => { a.git_scope_all = s == 1u64 }
+        .GitQuick => {
+            let after = if a.git_primary_push { "push" } else { "stay" }
+            out = changes_send_commit(mut a, after)
+        }
+        .GitOnly => { out = changes_send_commit(mut a, "stay") }
+        .GitScm => { out = changes_local("source-control") }
+        .GitFixResult => {
+            if a.git_res_has && a.git_res_label.len() > 0 {
+                a.git_res_has = false
+                let fix = a.git_res_fix.clone()
+                if fix == "sync" || fix == "agent" {
+                    a.note = "asking the agent from Changes is not wired in this build"
+                } else {
+                    out = std.json.encode(ChangesAskFix { kind: "changes-local", op: "git-fix", fix, name: a.id_name.clone(), email: a.id_email.clone() })
+                }
+            }
+        }
+        .GitFixNotice => {
+            let fix = if a.git_scope_all { a.git_notice_fix_a.clone() } else { a.git_notice_fix_f.clone() }
+            let label = if a.git_scope_all { a.git_notice_label_a.clone() } else { a.git_notice_label_f.clone() }
+            if fix.len() > 0 && fix != "none" && label.len() > 0 {
+                if fix == "sync" || fix == "agent" {
+                    a.note = "asking the agent from Changes is not wired in this build"
+                } else {
+                    out = std.json.encode(ChangesAskFix { kind: "changes-local", op: "git-fix", fix, name: a.id_name.clone(), email: a.id_email.clone() })
+                }
+            }
+        }
+        .IdentityName(t) => { a.id_name = move t }
+        .IdentityEmail(t) => { a.id_email = move t }
+        .SyncAction => {
+            if a.sync_kind == "update" { out = changes_local("git-update") }
+            else if a.sync_kind == "push" { out = changes_local("git-push") }
+        }
+        .PrResolve => { if a.pr_agent { out = changes_local("git-resolve-pr") } }
+        .PrRefresh => { out = changes_local("git-pr-refresh") }
+        .BranchToggle => {
+            a.branch_open = !a.branch_open
+            a.branch_query = ""
+            a.tools = false
+            a.branch_res_has = false
+            a.branch_res_outcome = ""
+            a.branch_res_text = ""
+            if a.branch_open { out = changes_local("branch-list") }
+        }
+        .BranchQuery(q) => { a.branch_query = move q }
+        .BranchClose => { a.branch_open = false }
+        .BranchRefresh => { out = changes_local("branch-list") }
+        .BranchSwitch(name) => {
+            a.branch_res_has = false
+            a.branch_res_outcome = ""
+            a.branch_res_text = ""
+            out = std.json.encode(ChangesAskName { kind: "changes-local", op: "branch-switch", name: move name })
+        }
+        .BranchCreate(name) => {
+            a.branch_res_has = false
+            a.branch_res_outcome = ""
+            a.branch_res_text = ""
+            out = std.json.encode(ChangesAskName { kind: "changes-local", op: "branch-new", name: move name })
+        }
+        .BranchCheckout(sha) => {
+            a.branch_res_has = false
+            a.branch_res_outcome = ""
+            a.branch_res_text = ""
+            out = std.json.encode(ChangesAskSha { kind: "changes-local", op: "branch-checkout", sha: move sha })
+        }
+        .BranchWorktree(path) => {
+            a.branch_res_has = false
+            a.branch_res_outcome = ""
+            a.branch_res_text = ""
+            out = std.json.encode(ChangesAskPath { kind: "changes-local", op: "branch-worktree", path: move path })
+        }
+        .BranchCommitFirst => {
+            a.branch_open = false
+            a.branch_res_has = false
+            a.git_open = true
+            out = std.json.encode(ChangesAskOpen { kind: "changes-local", op: "git-open", open: true })
+        }
+        .BranchCancel => {
+            a.branch_res_has = false
+            a.branch_res_outcome = ""
+            a.branch_res_text = ""
+        }
+        .PropPictures(id) => { out = changes_local_str("prop-pictures", id.clone()) }
+        .PropAccept(id) => { out = changes_local_str("prop-accept", id.clone()) }
+        .PropDiscard(id) => { out = changes_local_str("prop-discard", id.clone()) }
+        .SwipeYes => { out = changes_swipe_decide(mut a, "yes") }
+        .SwipeNo => {
+            a.swipe_confirm = false
+            out = changes_swipe_decide(mut a, "no")
+        }
+        .SwipeConfirm => {
+            a.swipe_confirm = false
+            out = changes_swipe_decide(mut a, "yes")
+        }
+        .SwipeUndo => {
+            if a.swipe_undo.len() > 0 && !a.swipe_waiting {
+                let rec = a.swipe_undo[a.swipe_undo.len() - 1].clone()
+                a.swipe_waiting = true
+                a.swipe_action = "revert"
+                a.swipe_last_id = rec.id.clone()
+                a.swipe_last_dec = rec.decision.clone()
+                out = std.json.encode(ChangesAskDecision { kind: "changes-local", op: "swipe-revert", id: rec.id, decision: rec.decision })
+            }
+        }
+        .SwipeHush => {
+            if a.swipes.len() > 0 {
+                let kind = a.swipes[0].kind.clone()
+                out = std.json.encode(ChangesAskText { kind: "changes-local", op: "swipe-hush", text: kind })
+            }
+        }
+        .SwipeChange => {
+            if a.swipes.len() > 0 {
+                a.note = "talking about a card with the agent is not wired in this build"
+            }
+        }
+        .RoutineRun(id) => { out = changes_local_str("routine-run", id.clone()) }
+        .RoutineEnable(id, on) => { out = std.json.encode(ChangesAskEnable { kind: "changes-local", op: "routine-enable", id: move id, enabled: on }) }
+        .RoutineCopy(text) => { out = std.json.encode(ChangesAskText { kind: "changes-local", op: "copy", text: move text }) }
+        .RoutineHistory => { a.routine_hist_open = !a.routine_hist_open }
+        .ReviewResolve(id) => { out = std.json.encode(ChangesAskStatus { kind: "changes-local", op: "review-update", id: move id, status: "resolved" }) }
+        .ReviewAgain(id) => { a.note = "re-reviewing a note with the agent is not wired in this build" }
+        .ReviewFix(id) => { a.note = "fixing a review note with the agent is not wired in this build" }
+        .RefQuery(t) => { a.ref_query = move t }
+        .RefLookup => {
+            let token = a.ref_query.trim()
+            if token.len() > 0 {
+                out = std.json.encode(ChangesAskTokenSee { kind: "changes-local", op: "ref-lookup", token: token.clone(), confirmed: false })
+            }
+        }
+        .RefClose => {
+            a.ref_open = false
+            a.ref_query = ""
+            out = changes_local("ref-close")
+        }
+        .RefConfirm => { out = changes_local("ref-confirm") }
+        .RefSee(confirmed) => {
+            out = std.json.encode(ChangesAskTokenSee { kind: "changes-local", op: "ref-see", token: a.ref_token.clone(), confirmed })
+        }
+        .CompareOpen(branch) => {
+            a.cmp_confirm = 0
+            a.cmp_route = ""
+            out = std.json.encode(ChangesAskCompare { kind: "changes-local", op: "compare-open", branch: move branch })
+        }
+        .CompareSwap => { out = changes_local("compare-swap") }
+        .CompareRoute(t) => {
+            a.cmp_route = move t
+        }
+        .CompareClose => {
+            a.cmp_confirm = 0
+            out = changes_local("compare-close")
+        }
+        .CompareDiff => { a.note = "pixel diff is not wired in this build" }
+        .CompareMergeAsk(mode) => {
+            a.cmp_confirm = 1u64
+            a.cmp_merge_mode = move mode
+        }
+        .CompareMergeGo(mode) => {
+            a.cmp_confirm = 0
+            a.cmp_merge_mode = move mode
+            if a.cmp_merge_branch.len() > 0 {
+                out = std.json.encode(ChangesAskMerge { kind: "changes-local", op: "compare-merge", base: a.cmp_merge_into.clone(), path: a.cmp_merge_path.clone(), mode: a.cmp_merge_mode.clone() })
+            }
+        }
+        .CompareConfirmMerge => {
+            a.cmp_confirm = 0
+            if a.cmp_merge_branch.len() > 0 {
+                out = std.json.encode(ChangesAskMerge { kind: "changes-local", op: "compare-merge", base: a.cmp_merge_into.clone(), path: a.cmp_merge_path.clone(), mode: a.cmp_merge_mode.clone() })
+            }
+        }
+        .CompareDiscardAsk(branch) => {
+            a.cmp_confirm = 2u64
+            a.cmp_discard_branch_pick = move branch
+        }
+        .CompareConfirmDiscard => {
+            a.cmp_confirm = 0
+            out = std.json.encode(ChangesAskDiscard { kind: "changes-local", op: "compare-discard", path: a.cmp_discard_path.clone(), force: false })
+        }
+        .CompareForceDiscard => {
+            a.cmp_confirm = 0
+            out = std.json.encode(ChangesAskDiscard { kind: "changes-local", op: "compare-discard", path: a.cmp_discard_path.clone(), force: true })
+        }
+        .CompareCancel => {
+            a.cmp_confirm = 0
+            a.cmp_merge_mode = ""
+            a.cmp_discard_branch_pick = ""
+        }
+        .CloudSave => { out = changes_cloud("save") }
+        .CloudPull => { out = changes_cloud("pull") }
+        .CloudBarAct(action) => { out = std.json.encode(ChangesAskText { kind: "changes-local", op: "cloud-bar", text: move action }) }
     }
-    ""
+    out
+}
+
+priv fn changes_cloud(act: str) -> str {
+    std.json.encode(ChangesAskCloud { kind: "changes-local", op: "cloud", act: act.clone() })
+}
+
+priv fn changes_swipe_decide(mut a: ChangesArea, decision: str) -> str {
+    if a.swipes.len() == 0 || a.swipe_waiting { return "" }
+    let card = a.swipes[0].clone()
+    if decision == "yes" && card.risk == "leaves" && !a.swipe_confirm {
+        a.swipe_confirm = true
+        return ""
+    }
+    a.swipe_confirm = false
+    a.swipe_waiting = true
+    a.swipe_error = ""
+    a.swipe_action = "run"
+    a.swipe_last_id = card.id.clone()
+    a.swipe_last_dec = decision.clone()
+    std.json.encode(ChangesAskDecision { kind: "changes-local", op: "swipe-run", id: card.id.clone(), decision: decision.clone() })
+}
+
+fn ChangesArea.expanded_git(a: ChangesArea) -> bool {
+    if a.git_state != "ready" { return false }
+    let att = if a.git_scope_all { a.git_att_a } else { a.git_att_f }
+    a.git_open || att || (a.git_res_has && !a.git_res_ok)
+}
+
+
+priv fn changes_file_count(a: ChangesArea) -> u64 {
+    let names: Vec<str> = []
+    for c in a.changes {
+        for one in std.text.split(c.files_joined.clone(), " | ") {
+            if one.len() > 0 && !names.contains(one) { names.push(one.clone()) }
+        }
+    }
+    if names.len() == 0 { a.changes.len() } else { names.len() }
+}
+
+priv fn changes_scope_files(a: ChangesArea) -> u64 {
+    if a.git_scope_all { a.git_feega_n + a.git_others_n } else { a.git_feega_n }
+}
+
+priv fn changes_short_at(at: str) -> str {
+    let last = at.clone()
+    for part in std.text.split(at, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    last
+}
+
+priv fn changes_has_stat(a: ChangesArea, id: u64) -> bool {
+    for st in a.stats {
+        if st.id == id { return true }
+    }
+    false
+}
+
+priv fn changes_diff_lines_count(a: ChangesArea, id: u64) -> u64 {
+    let n = 0u64
+    for l in a.diff_lines {
+        if l.id == id { n += 1u64 }
+    }
+    n
+}
+
+priv fn changes_tab_box(mut v: ui.View<Msg>, key: str, x: f32, w: f32, active: bool, icon_kind: u64, label: str, msg: Msg) {
+    changes_place(mut v, key, x, -32.0, w, 33.0) { mut v =>
+        let bg = if active { CHANGES_HOVER } else { kit.NONE }
+        let fg = if active { CHANGES_TEXT1 } else { CHANGES_TEXT2 }
+        kit.tap(mut v, "t", kit.Style { w: .Fill, h: .Px(28.0), radius: 16.0, pl: 12.0, pr: 12.0, gap: 7.0, align: .Center, bg, hover_bg: CHANGES_HOVER }, true, msg.clone()) { mut v =>
+            if icon_kind == 20u64 {
+                changes_icon(mut v, "i", .File, 14.0, fg)
+            } else if icon_kind == 21u64 {
+                changes_icon(mut v, "i", .Workflow, 14.0, fg)
+            } else if icon_kind == 22u64 {
+                changes_icon(mut v, "i", .Plus, 16.0, fg)
+            } else {
+                changes_glyph(mut v, "i", 0u64, 14.0, fg)
+            }
+            kit.text(mut v, "t", label, kit.Style { size: 13.0, fg })
+        }
+    }
+}
+
+priv fn changes_tabs(s: State, a: ChangesArea, mut v: ui.View<Msg>) {
+    let title = f_route_title(s.project.route)
+    let hw = home_w(title)
+    if a.open {
+        changes_place(mut v, "tabsbg", -20.0, -32.0, 400.0, 33.0) { mut v =>
+            kit.col(mut v, "b", kit.Style { w: .Fill, h: .Px(28.0), bg: CHANGES_DEEP }) { _v => }
+        }
+        changes_tab_box(mut v, "tabhome", 0.0, 116.0, false, 20u64, title, .ChangesArea(.Close))
+        changes_tab_box(mut v, "tabchanges", 120.0, 116.0, true, 0u64, "changes", .ChangesArea(.Idle))
+        changes_place(mut v, "tabplus", 240.0, -32.0, 28.0, 33.0) { mut v =>
+            kit.tap(mut v, "p", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.ToolsToggle)) { mut v =>
+                changes_icon(mut v, "i", .Plus, 16.0, CHANGES_TEXT2)
+            }
+        }
+        return
+    }
+    let base = hw + 8.0
+    changes_place(mut v, "tabsbg2", base - 4.0, -32.0, 268.0, 33.0) { mut v =>
+        kit.col(mut v, "b", kit.Style { w: .Fill, h: .Px(28.0), bg: CHANGES_DEEP }) { _v => }
+    }
+    changes_tab_box(mut v, "tabflows", base, 112.0, false, 21u64, "app flows", .Nothing)
+    changes_tab_box(mut v, "tabchanges", base + 116.0, 108.0, false, 0u64, "changes", .ChangesArea(.Open))
+    changes_place(mut v, "tabplus2", base + 228.0, -32.0, 28.0, 33.0) { mut v =>
+        kit.tap(mut v, "p", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .Nothing) { mut v =>
+            changes_icon(mut v, "i", .Plus, 16.0, CHANGES_TEXT2)
+        }
+    }
+}
+
+priv fn changes_small_btn(mut v: ui.View<Msg>, key: str, label: str, c: kit.Color, bg: kit.Color, hover: kit.Color, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, align: .Center, justify: .Center, gap: 5.0, bg, hover_bg: hover }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: c })
+    }
+}
+
+priv fn changes_git_area(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "git-area", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        if a.branch_has_view && a.branch_state == "ready" {
+            kit.tap(mut v, "branch-pill", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: CHANGES_CARD, hover_bg: CHANGES_RAISED, pl: 14.0, pr: 14.0, gap: 4.0, align: .Center }, true, .ChangesArea(.BranchToggle)) { mut v =>
+                changes_icon(mut v, "i", .GitBranch, 12.0, CHANGES_TEXT1)
+                kit.text(mut v, "n", a.branch_trigger, kit.Style { size: 12.0, fg: if a.branch_detached { CHANGES_WARM } else { CHANGES_TEXT1 } })
+                if a.branch_dirty > 0 {
+                    kit.col(mut v, "d", kit.Style { w: .Px(6.0), h: .Px(6.0), radius: 3.0, bg: CHANGES_WARM }) { _v => }
+                }
+                kit.grow(mut v, "g")
+                changes_icon(mut v, "c", .ChevronDown, 12.0, CHANGES_TEXT3)
+            }
+        }
+        if a.cloud_has {
+            changes_cloud_save(a, mut v)
+        } else {
+            changes_git_commit(a, mut v)
+        }
+        if a.hist_loaded && (a.changes.len() > 0 || a.copyable) {
+            changes_session(a, mut v)
+        }
+    }
+}
+
+priv fn changes_git_alert(a: ChangesArea, text: str, fix: str, label: str, bad: bool, is_result: bool, mut v: ui.View<Msg>) {
+    kit.col(mut v, "alert", kit.Style { w: .Fill, bg: CHANGES_CARD, radius: 18.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 6.0 }) { mut v =>
+        kit.text(mut v, "t", text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: if bad { CHANGES_TEXT1 } else { CHANGES_TEXT2 } })
+        if fix == "identity" {
+            if a.branch_open || a.rev_has || a.tools {
+                kit.row(mut v, "ids", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "n", a.id_name, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT1 })
+                    kit.text(mut v, "e", a.id_email, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT1 })
+                }
+            } else {
+                kit.col(mut v, "identity", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                    kit.field(mut v, "name", "Your name", a.id_name, kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: CHANGES_INPUT, size: 12.0, fg: CHANGES_TEXT1, pl: 10.0, pr: 10.0 }, { move t => .ChangesArea(.IdentityName(move t)) })
+                    kit.field(mut v, "email", "you@example.com", a.id_email, kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: CHANGES_INPUT, size: 12.0, fg: CHANGES_TEXT1, pl: 10.0, pr: 10.0 }, { move t => .ChangesArea(.IdentityEmail(move t)) })
+                }
+            }
+        }
+        if label.len() > 0 {
+            let msg: Msg = if is_result { .ChangesArea(.GitFixResult) } else { .ChangesArea(.GitFixNotice) }
+            kit.tap(mut v, "fix", kit.Style { h: .Px(28.0), pl: 10.0, pr: 10.0, radius: 14.0, align: .Center, justify: .Center, bg: CHANGES_HOVER, hover_bg: CHANGES_RAISED }, true, msg) { mut v =>
+                kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: CHANGES_BLUE })
+            }
+        }
+    }
+}
+
+priv fn changes_git_commit(a: ChangesArea, mut v: ui.View<Msg>) {
+    if !a.git_has {
+        kit.col(mut v, "git-skeleton", kit.Style { w: .Fill, h: .Px(36.0) }) { _v => }
+        return
+    }
+    if a.git_state == "off" { return }
+    let expanded = a.expanded_git()
+    let scope_all = a.git_scope_all
+    let header = if scope_all { a.git_header_a.clone() } else { a.git_header_f.clone() }
+    let notice = if scope_all { a.git_notice_a.clone() } else { a.git_notice_f.clone() }
+    let notice_fix = if scope_all { a.git_notice_fix_a.clone() } else { a.git_notice_fix_f.clone() }
+    let notice_label = if scope_all { a.git_notice_label_a.clone() } else { a.git_notice_label_f.clone() }
+    let files_n = changes_scope_files(a)
+    let can_commit = files_n > 0u64 && a.git_msg.trim().len() > 0 && !a.git_pending
+    let quick_label = if a.git_primary_push { "Commit & push" } else { "Commit" }
+    let quick_after_push = a.git_primary_push
+    let ready = a.git_state == "ready"
+    let failed = a.git_res_has && !a.git_res_ok
+    let hide_fields = a.branch_open || a.rev_has || a.tools
+    if ready && a.git_idle {
+        kit.text(mut v, "idle", "No changes to commit", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0 })
+        if failed {
+            changes_git_alert(a, a.git_res_text.clone(), a.git_res_fix.clone(), a.git_res_label.clone(), true, true, mut v)
+        }
+        if notice.len() > 0 && notice_fix != "none" {
+            changes_git_alert(a, notice.clone(), notice_fix.clone(), notice_label.clone(), false, false, mut v)
+        }
+        if a.git_res_has && a.git_res_ok {
+            kit.text(mut v, "ok", a.git_res_text.clone(), kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT2, pl: 12.0, pr: 12.0, pb: 8.0 })
+        }
+        return
+    }
+    if expanded && !a.git_idle {
+        kit.col(mut v, "gbody", kit.Style { w: .Fill, gap: 6.0, pt: 8.0 }) { mut v =>
+            if ready {
+                kit.text(mut v, "hdr", header, kit.Style { w: .Fill, size: 11.0, weight: .Medium, fg: CHANGES_TEXT2 })
+                if hide_fields {
+                    kit.col(mut v, "msg3s", kit.Style { w: .Fill, h: .Px(71.0), radius: 16.0, bg: CHANGES_CARD, pl: 14.0, pr: 14.0, pt: 10.0, pb: 10.0 }) { mut v =>
+                        kit.text(mut v, "t", if a.git_msg.len() > 0 { a.git_msg.clone() } else { "Commit message".clone() }, kit.Style { size: 12.0, fg: if a.git_msg.len() > 0 { CHANGES_TEXT1 } else { CHANGES_TEXT3 } })
+                    }
+                } else {
+                    kit.field(mut v, "msg3", "Commit message", a.git_msg, kit.Style { w: .Fill, h: .Px(71.0), radius: 16.0, bg: CHANGES_CARD, size: 12.0, fg: CHANGES_TEXT1, pl: 14.0, pr: 14.0, pt: 10.0, pb: 10.0 }, { move t => .ChangesArea(.GitMessage(move t)) })
+                }
+                changes_seg(mut v, "scope", ["Feega edits".clone(), "All changes".clone()], if scope_all { 1u64 } else { 0u64 }, true, { i => .ChangesArea(.GitScope(i)) })
+                if scope_all && a.git_others_n > 0 {
+                    kit.text(mut v, "hint", "Includes ${a.git_others_n} ${if a.git_others_n == 1u64 { "file" } else { "files" }} you edited outside Feega.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+                }
+                let shown = changes_git_file_count(a)
+                if shown > 0 {
+                    let list_h = std.f32.min(shown.to_f32() * 15.0 + 2.0, 84.0)
+                    kit.scroll(mut v, "gfiles", kit.Style { w: .Fill, h: .Px(list_h), gap: 2.0 }) { mut v =>
+                        let shown_n = 0u64
+                        for i in 0..a.git_files.len() {
+                            let file = a.git_files[i]
+                            if !scope_all && file.scope != 0u64 { continue }
+                            if scope_all && file.scope == 1u64 && shown_n >= 120u64 { continue }
+                            shown_n += 1u64
+                            kit.text(mut v, "f${i}", file.path, kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT2 })
+                        }
+                    }
+                }
+                kit.row(mut v, "gbuttons", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    if a.git_primary_push {
+                        let op = if can_commit { 1.0 } else { 0.45 }
+                        kit.button(mut v, "only", "Commit only", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, radius: 14.0, size: 12.0, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER, fg: CHANGES_TEXT1, opacity: op }, .ChangesArea(.GitOnly))
+                    }
+                    kit.grow(mut v, "g")
+                    kit.tap(mut v, "scm", kit.Style { h: .Px(28.0), pl: 4.0, pr: 4.0, radius: 14.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.GitScm)) { mut v =>
+                        kit.text(mut v, "t", "Open in Source Control", kit.Style { size: 11.0, fg: CHANGES_TEXT2 })
+                    }
+                }
+            }
+            if failed {
+                changes_git_alert(a, a.git_res_text.clone(), a.git_res_fix.clone(), a.git_res_label.clone(), true, true, mut v)
+            }
+            if notice.len() > 0 {
+                changes_git_alert(a, notice.clone(), notice_fix.clone(), notice_label.clone(), false, false, mut v)
+            }
+        }
+    }
+    if a.git_res_has && a.git_res_ok {
+        kit.text(mut v, "ok", a.git_res_text.clone(), kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT2, pl: 12.0, pr: 12.0, pb: 8.0 })
+    }
+    kit.row(mut v, "gbar", kit.Style { w: .Fill, pt: 6.0, pb: 6.0, gap: 6.0, align: .Center }) { mut v =>
+        if ready {
+            if !expanded {
+                if hide_fields {
+                    kit.row(mut v, "msg1s", kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: CHANGES_CARD, pl: 14.0, pr: 14.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "t", if a.git_msg.len() > 0 { a.git_msg.clone() } else { "Commit message".clone() }, kit.Style { size: 12.0, fg: if a.git_msg.len() > 0 { CHANGES_TEXT1 } else { CHANGES_TEXT3 } })
+                    }
+                } else {
+                    kit.field(mut v, "msg1", "Commit message", a.git_msg, kit.Style { w: .Fill, h: .Px(28.0), radius: 14.0, bg: CHANGES_CARD, size: 12.0, fg: CHANGES_TEXT1, pl: 14.0, pr: 14.0 }, { move t => .ChangesArea(.GitMessage(move t)) })
+                }
+            } else {
+                kit.grow(mut v, "g")
+            }
+            let op = if can_commit { 1.0 } else { 0.45 }
+            let quick_style = kit.Style { h: .Px(28.0), pl: 14.0, pr: 14.0, radius: 14.0, size: 12.0, weight: .Medium, bg: CHANGES_WARM, hover_bg: CHANGES_WARM_HOVER, fg: CHANGES_WHITE, opacity: op }
+            if can_commit && quick_after_push {
+                kit.button(mut v, "quick", quick_label, quick_style, .ChangesArea(.GitQuick))
+            } else if can_commit {
+                kit.button(mut v, "quick", quick_label, quick_style, .ChangesArea(.GitQuick))
+            } else {
+                kit.button(mut v, "quick", quick_label, quick_style, .Nothing)
+            }
+        } else {
+            kit.text(mut v, "br", if notice.len() > 0 { notice.clone() } else { a.git_branch_line.clone() }, kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+        }
+            kit.tap(mut v, "gtoggle", kit.Style { w: .Px(28.0), h: .Px(28.0), radius: 14.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.GitToggle)) { mut v =>
+            if expanded { changes_glyph(mut v, "i", 9u64, 14.0, CHANGES_TEXT2) } else { changes_icon(mut v, "i", .ChevronDown, 14.0, CHANGES_TEXT2) }
+        }
+    }
+}
+
+priv fn changes_git_file_count(a: ChangesArea) -> u64 {
+    let n = 0u64
+    for file in a.git_files {
+        if !a.git_scope_all && file.scope != 0u64 { continue }
+        n += 1u64
+    }
+    if a.git_scope_all {
+        if n < a.git_feega_n + a.git_others_n { n = a.git_feega_n + a.git_others_n }
+    } else if n < a.git_feega_n { n = a.git_feega_n }
+    std.num.min(n, 121u64)
+}
+
+priv fn changes_seg(mut v: ui.View<Msg>, key: str, labels: Vec<str>, active: u64, full: bool, pick: |u64| -> Msg) {
+    kit.row(mut v, key, kit.Style { w: if full { .Fill } else { .Hug }, h: .Px(if full { 32.0 } else { 28.0 }), bg: if full { CHANGES_INPUT } else { CHANGES_INPUT }, radius: 14.0, pt: 2.0, pb: 2.0, pl: 2.0, pr: 2.0, gap: 0.0, align: .Center }) { mut v =>
+        for i in 0..labels.len() {
+            let on = i == active
+            kit.tap(mut v, "o${i}", kit.Style { w: if full { .Fill } else { .Hug }, h: .Px(28.0), radius: 12.0, pl: if full { 4.0 } else { 10.0 }, pr: if full { 4.0 } else { 10.0 }, align: .Center, justify: .Center, bg: if on { CHANGES_SEG_ACTIVE } else { kit.NONE }, hover_bg: if on { CHANGES_SEG_ACTIVE } else { CHANGES_CARD } }, true, pick(i)) { mut v =>
+                kit.text(mut v, "t", labels[i].clone(), kit.Style { size: 12.0, fg: if on { CHANGES_WHITE } else { CHANGES_TEXT2 } })
+            }
+        }
+    }
+}
+
+priv fn changes_cloud_save(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "cloud-save", kit.Style { w: .Fill, gap: 8.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        if a.cloud_bar_text.len() > 0 {
+            kit.text(mut v, "line", a.cloud_bar_text, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT2 })
+        }
+        if a.cloud_said_has {
+            kit.row(mut v, "said", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", a.cloud_said_text, kit.Style { size: 12.0, fg: if a.cloud_said_ok { CHANGES_TEXT2 } else { CHANGES_RED } })
+                if a.cloud_said_url.len() > 0 {
+                    kit.tap(mut v, "open", kit.Style { h: .Px(22.0), pl: 4.0, pr: 4.0, align: .Center }, true, .ChangesArea(.OpenUrl(a.cloud_said_url.clone()))) { mut v =>
+                        kit.text(mut v, "o", "Open it", kit.Style { size: 12.0, fg: CHANGES_TEXT2, border: CHANGES_TEXT2, border_w: 0.0 })
+                    }
+                }
+            }
+        }
+        kit.row(mut v, "buttons", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+            let saving = a.cloud_pending == "save"
+            let pulling = a.cloud_pending == "pull"
+            kit.tap(mut v, "save", kit.Style { h: .Px(32.0), pl: 14.0, pr: 14.0, radius: 16.0, align: .Center, justify: .Center, bg: CHANGES_WARM, hover_bg: CHANGES_WARM_HOVER, opacity: if a.cloud_pending.len() > 0 { 0.6 } else { 1.0 } }, true, if a.cloud_pending.len() > 0 { .Nothing } else { .ChangesArea(.CloudSave) }) { mut v =>
+                kit.text(mut v, "t", if saving { "Saving…" } else { "Save to GitHub" }, kit.Style { size: 12.0, weight: .Medium, fg: CHANGES_WHITE })
+            }
+            kit.tap(mut v, "pull", kit.Style { h: .Px(32.0), pl: 14.0, pr: 14.0, radius: 16.0, align: .Center, justify: .Center, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER, border: kit.rgba(0xF1EFE9, 0.12), border_w: 1.0, opacity: if a.cloud_pending.len() > 0 { 0.6 } else { 1.0 } }, true, if a.cloud_pending.len() > 0 { .Nothing } else { .ChangesArea(.CloudPull) }) { mut v =>
+                kit.text(mut v, "t", if pulling { "Opening…" } else { "Open pull request" }, kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+            }
+        }
+    }
+}
+
+priv fn changes_session(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "session", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        if a.discarding {
+            let n = changes_file_count(a)
+            kit.col(mut v, "confirm", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                kit.text(mut v, "p", "Discard changes in ${n} ${if n == 1u64 { "file" } else { "files" }}? This can't be undone.", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT2 })
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                    kit.tap(mut v, "yes", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 8.0, align: .Center, justify: .Center, bg: CHANGES_CARD, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.RevertAllYes)) { mut v =>
+                        kit.text(mut v, "t", "discard", kit.Style { size: 13.0, fg: CHANGES_RED })
+                    }
+                    kit.tap(mut v, "no", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 8.0, align: .Center, justify: .Center, bg: CHANGES_CARD, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.RevertAllNo)) { mut v =>
+                        kit.text(mut v, "t", "cancel", kit.Style { size: 13.0, fg: CHANGES_TEXT1 })
+                    }
+                }
+            }
+        } else {
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                kit.tap(mut v, "copy", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 8.0, align: .Center, justify: .Center, bg: CHANGES_CARD, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.CopySession)) { mut v =>
+                    kit.text(mut v, "t", "copy for agent", kit.Style { size: 13.0, fg: CHANGES_TEXT1 })
+                }
+                if a.changes.len() > 0 {
+                    kit.tap(mut v, "all", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 8.0, align: .Center, justify: .Center, bg: CHANGES_CARD, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.RevertAllAsk)) { mut v =>
+                        kit.text(mut v, "t", "discard all changes", kit.Style { size: 13.0, fg: CHANGES_RED })
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_entry_row(a: ChangesArea, j: u64, mut v: ui.View<Msg>) {
+    let e = a.entries[j]
+    let picked = a.has_picked && a.picked_entry == e.id
+    kit.row(mut v, "entry${j}", kit.Style { w: .Fill, pl: 10.0, pr: 8.0, radius: 8.0, gap: 8.0, align: .Center, bg: if picked { CHANGES_HOVER } else { kit.NONE } }) { mut v =>
+        kit.tap(mut v, "what", kit.Style { w: .Fill, gap: 10.0, align: .Center, pt: 8.0, pb: 8.0 }, true, .ChangesArea(.PickEntry(e.id.clone()))) { mut v =>
+            if e.has_shot {
+                kit.row(mut v, "thumb", kit.Style { w: .Px(30.0), h: .Px(30.0), radius: 8.0, bg: CHANGES_PANEL, align: .Center, justify: .Center }) { mut v =>
+                    changes_icon(mut v, "i", .Image, 14.0, CHANGES_TEXT3)
+                }
+            }
+            kit.col(mut v, "words", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                kit.text(mut v, "t", e.title, kit.Style { w: .Fill, size: 13.0, weight: .Medium, fg: CHANGES_TEXT1 })
+                kit.text(mut v, "b", e.byline, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+                if e.line.len() > 0 {
+                    kit.text(mut v, "l", e.line, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+                }
+            }
+        }
+        if e.undo {
+            kit.tap(mut v, "undo", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.UndoEntry(e.id.clone()))) { mut v =>
+                kit.text(mut v, "t", "undo this", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+            }
+        }
+    }
+}
+
+priv fn changes_sections(a: ChangesArea, mut v: ui.View<Msg>) {
+    if a.said_has && a.said_text.len() > 0 {
+        kit.row(mut v, "said", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.text(mut v, "t", a.said_text, kit.Style { size: 12.0, fg: if a.said_ok { CHANGES_TEXT2 } else { CHANGES_TEXT1 } })
+            if a.said_undo_has {
+                kit.tap(mut v, "undo", kit.Style { h: .Px(22.0), pl: 8.0, pr: 8.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.CheckpointBack(a.said_undo.clone()))) { mut v =>
+                    kit.text(mut v, "t", "undo", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                }
+            }
+        }
+    }
+    if !a.cp_possible && a.cp_say.len() > 0 {
+        kit.text(mut v, "say", a.cp_say, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT2 })
+    }
+    for i in 0..a.sections.len() {
+        let sec = a.sections[i]
+        kit.col(mut v, "sec${i}", kit.Style { w: .Fill, gap: 2.0, mt: 12.0 }) { mut v =>
+            kit.row(mut v, "head", kit.Style { w: .Fill, pl: 10.0, pr: 10.0, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "t", sec.title, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+                kit.text(mut v, "w", sec.when, kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                if sec.has_cp {
+                    kit.tap(mut v, "back", kit.Style { h: .Px(22.0), pl: 8.0, pr: 8.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.CheckpointBack(sec.ref.clone()))) { mut v =>
+                        kit.text(mut v, "b", "go back here", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                    }
+                }
+            }
+            if sec.line.len() > 0 {
+                kit.text(mut v, "l", sec.line, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3, pl: 10.0, pr: 10.0 })
+            }
+            let end = sec.first + sec.count
+            for j in sec.first..end {
+                if j < a.entries.len() {
+                    changes_entry_row(a, j, mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_edits(a: ChangesArea, mut v: ui.View<Msg>) {
+    if !a.hist_loaded || a.changes.len() == 0 { return }
+    kit.col(mut v, "edits", kit.Style { w: .Fill, gap: 0.0, mt: 12.0 }) { mut v =>
+        for ci in 0..a.changes.len() {
+            let c = a.changes[ci]
+            let expanded = a.expanded_has && a.expanded_id == c.id
+            let showing = a.showing_has && a.showing_id == c.id
+            kit.col(mut v, "ch${ci}", kit.Style { w: .Fill, gap: 2.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0 }) { mut v =>
+                if c.summary.len() > 0 {
+                    kit.text(mut v, "sum", c.summary, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT1 })
+                } else {
+                    kit.row(mut v, "what", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "p", c.prop, kit.Style { size: 12.0, weight: .Bold, fg: CHANGES_TEXT1 })
+                        kit.text(mut v, "v", c.value, kit.Style { max_w: 140.0, size: 12.0, fg: CHANGES_TEXT2 })
+                    }
+                }
+                if c.has_shots {
+                    kit.row(mut v, "thumbs", kit.Style { w: .Fill, gap: 8.0, align: .Center, mt: 2.0 }) { mut v =>
+                        kit.row(mut v, "tb", kit.Style { w: .Px(48.0), h: .Px(32.0), radius: 4.0, bg: CHANGES_INPUT, border: kit.rgba(0xF1EFE9, 0.08), border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "t", "before", kit.Style { size: 9.0, fg: CHANGES_TEXT3 })
+                        }
+                        kit.row(mut v, "ta", kit.Style { w: .Px(48.0), h: .Px(32.0), radius: 4.0, bg: CHANGES_INPUT, border: kit.rgba(0xF1EFE9, 0.08), border_w: 1.0, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "t", "after", kit.Style { size: 9.0, fg: CHANGES_TEXT3 })
+                        }
+                    }
+                }
+                kit.row(mut v, "meta", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    if c.agent {
+                        kit.text(mut v, "ag", "by agent", kit.Style { size: 11.0, fg: CHANGES_BLUE, bg: kit.rgba(0x1F5EFF, 0.18), radius: 6.0, pl: 5.0, pr: 5.0 })
+                    }
+                    let meta = "${changes_short_at(c.at.clone())}${if c.scope.len() > 0 { " · " } else { "" }}${c.scope}"
+                    kit.text(mut v, "m", meta, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+                    for st in a.stats {
+                        if st.id == c.id {
+                            kit.tap(mut v, "st${st.path}", kit.Style { h: .Px(20.0), pl: 2.0, pr: 2.0, align: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.HistoryToggle(c.id))) { mut v =>
+                                kit.text(mut v, "t", st.counts, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+                            }
+                        }
+                    }
+                    let when = "${c.time}${if c.by.len() > 0 { " · by " } else { "" }}${c.by}"
+                    kit.text(mut v, "w", when, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+                    if c.has_diffs || c.has_shots {
+                        kit.tap(mut v, "vis", kit.Style { h: .Px(20.0), pl: 8.0, pr: 8.0, radius: 10.0, align: .Center, justify: .Center, bg: if showing { CHANGES_GHOST_HOVER } else { CHANGES_GHOST }, hover_bg: CHANGES_GHOST_HOVER }, true, .ChangesArea(.HistoryVisual(c.id))) { mut v =>
+                            kit.text(mut v, "t", "Visual", kit.Style { size: 11.0, fg: if showing { CHANGES_TEXT1 } else { CHANGES_TEXT2 } })
+                        }
+                    }
+                    if c.blast.len() > 0 {
+                        kit.text(mut v, "bl", c.blast, kit.Style { size: 11.0, fg: CHANGES_BLUE })
+                    }
+                }
+                if expanded {
+                    changes_diff_view(a, c, mut v)
+                }
+                if showing {
+                    changes_visual_panel(a, c, mut v)
+                }
+                kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center, mt: 10.0, pt: 8.0 }) { mut v =>
+                    let running = c.rv_state == "running"
+                    let label = if c.rv_state.len() > 0 { "Review again" } else { "Ask agent to review" }
+                    let prim_bg = if running { CHANGES_GHOST } else { CHANGES_GHOST }
+                    kit.tap(mut v, "review", kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, gap: 5.0, align: .Center, justify: .Center, bg: prim_bg, hover_bg: CHANGES_GHOST_HOVER, opacity: if running { 0.45 } else { 1.0 } }, true, if running { .Nothing } else { .ChangesArea(.HistoryReview(c.id)) }) { mut v =>
+                        changes_icon(mut v, "i", .Sparkles, 13.0, CHANGES_TEXT1)
+                        kit.text(mut v, "t", label, kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+                    }
+                    if c.has_src {
+                        kit.tap(mut v, "open", kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, gap: 5.0, align: .Center, justify: .Center, hover_bg: CHANGES_RAISED }, true, .ChangesArea(.HistoryOpen(c.id))) { mut v =>
+                            changes_glyph(mut v, "i", 6u64, 13.0, CHANGES_TEXT2)
+                            kit.text(mut v, "t", "Open", kit.Style { size: 12.0, fg: CHANGES_TEXT2 })
+                        }
+                    }
+                    kit.tap(mut v, "diff", kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, gap: 5.0, align: .Center, justify: .Center, hover_bg: CHANGES_RAISED }, true, .ChangesArea(.HistoryDiff(c.id))) { mut v =>
+                        changes_glyph(mut v, "i", 5u64, 13.0, CHANGES_TEXT2)
+                        kit.text(mut v, "t", "Diff", kit.Style { size: 12.0, fg: CHANGES_TEXT2 })
+                    }
+                    kit.grow(mut v, "g")
+                    if a.confirm_has && a.confirm_id == c.id {
+                        kit.text(mut v, "ask", "Revert this edit?", kit.Style { size: 11.0, fg: CHANGES_TEXT2 })
+                        changes_small_btn(mut v, "ryes", "Revert", CHANGES_RED, kit.rgba(0xE5484D, 0.14), kit.rgba(0xE5484D, 0.24), .ChangesArea(.RevertYes(c.id)))
+                        changes_small_btn(mut v, "rno", "Cancel", CHANGES_TEXT2, kit.NONE, CHANGES_RAISED, .ChangesArea(.RevertNo))
+                    } else {
+                        let reverting = a.reverting_has && a.reverting_id == c.id
+                        kit.tap(mut v, "rev", kit.Style { h: .Px(26.0), pl: 8.0, pr: 8.0, radius: 6.0, gap: 5.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, if a.reverting_has { .Nothing } else { .ChangesArea(.RevertAsk(c.id)) }) { mut v =>
+                            changes_icon(mut v, "i", .Undo2, 13.0, CHANGES_TEXT3)
+                            kit.text(mut v, "t", if reverting { "Reverting…" } else { "Revert" }, kit.Style { size: 12.0, fg: if reverting { CHANGES_TEXT1 } else { CHANGES_TEXT3 } })
+                        }
+                    }
+                }
+                if c.rv_state.len() > 0 {
+                    changes_verdict(a, c, mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_verdict(a: ChangesArea, c: ChangesChange, mut v: ui.View<Msg>) {
+    let state = if c.rv_state == "done" { c.rv_kind.clone() } else { c.rv_state.clone() }
+    let bg = if state == "good" { kit.rgba(0x2A9D4A, 0.15) } else if state == "issue" || state == "failed" { kit.rgba(0xFF5100, 0.16) } else { kit.rgba(0xF1EFE9, 0.07) }
+    let fg = if state == "good" { CHANGES_GREEN } else if state == "issue" || state == "failed" { CHANGES_TEXT1 } else { CHANGES_TEXT2 }
+    kit.row(mut v, "verdict", kit.Style { w: .Fill, gap: 8.0, align: .Center, mt: 8.0, pt: 3.0, pb: 3.0, pl: 8.0, pr: 4.0, radius: 6.0, bg }) { mut v =>
+        if c.rv_state == "running" {
+            kit.text(mut v, "t", "Reviewing…", kit.Style { size: 11.0, fg })
+        } else if c.rv_state == "failed" {
+            kit.text(mut v, "t", "⚠ ${c.rv_reason}", kit.Style { w: .Fill, size: 11.0, fg })
+        } else if c.rv_kind == "good" {
+            kit.text(mut v, "t", "✓ Looks good", kit.Style { size: 11.0, fg })
+        } else if c.rv_kind == "issue" {
+            kit.text(mut v, "t", "⚠ ${c.rv_reason}", kit.Style { w: .Fill, size: 11.0, fg })
+            if c.rv_suggestion.len() > 0 {
+                changes_small_btn(mut v, "apply", "Apply suggestion", CHANGES_TEXT1, CHANGES_GHOST, CHANGES_GHOST_HOVER, .ChangesArea(.HistoryApply(c.id)))
+            }
+        } else {
+            kit.text(mut v, "t", "? Could not read the review", kit.Style { size: 11.0, fg })
+        }
+    }
+}
+
+priv fn changes_diff_view(a: ChangesArea, c: ChangesChange, mut v: ui.View<Msg>) {
+    let any = false
+    for file in a.diffs {
+        if file.id != c.id { continue }
+        any = true
+        kit.text(mut v, "fp${file.path}", file.path, kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3, mt: 4.0 })
+        kit.col(mut v, "pre${file.path}", kit.Style { w: .Fill, bg: CHANGES_INPUT, radius: 6.0, pt: 2.0, pb: 2.0, gap: 0.0 }) { mut v =>
+            for l in a.diff_lines {
+                if l.id != c.id || l.path != file.path { continue }
+                if l.gap {
+                    kit.text(mut v, "gap${l.no}", "⋯", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3, pl: 6.0, mono: true })
+                }
+                let (line_bg, line_fg, mark) = if l.kind == "a" { (CHANGES_ADDED_BG, CHANGES_GREEN, "+") } else if l.kind == "r" { (CHANGES_REMOVED_BG, CHANGES_RED, "−") } else { (kit.NONE, CHANGES_TEXT2, " ") }
+                kit.row(mut v, "ln${l.no}", kit.Style { w: .Fill, bg: line_bg, gap: 6.0, align: .Start }) { mut v =>
+                    kit.text(mut v, "n", "${l.no}", kit.Style { w: .Px(24.0), size: 11.0, mono: true, fg: CHANGES_TEXT3, text: .End })
+                    kit.text(mut v, "t", "${mark} ${l.text}", kit.Style { w: .Fill, size: 11.0, mono: true, fg: line_fg })
+                }
+            }
+            if file.truncated {
+                kit.text(mut v, "tr", "… more lines in the file", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3, pl: 6.0, mono: true })
+            }
+        }
+    }
+}
+
+priv fn changes_visual_panel(a: ChangesArea, c: ChangesChange, mut v: ui.View<Msg>) {
+    kit.col(mut v, "visual", kit.Style { w: .Fill, gap: 8.0, mt: 4.0 }) { mut v =>
+        if c.has_text {
+            kit.col(mut v, "textdiff", kit.Style { w: .Fill, gap: 0.0, bg: kit.rgba(0xF1EFE9, 0.05), radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
+                kit.text(mut v, "was", c.was, kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: CHANGES_RED, bg: CHANGES_REMOVED_BG, radius: 4.0, pl: 3.0, pr: 3.0 })
+                kit.text(mut v, "now", c.now, kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: CHANGES_GREEN, bg: CHANGES_ADDED_BG, radius: 4.0, pl: 3.0, pr: 3.0 })
+            }
+        }
+        let vis = changes_vis(a, c.id)
+        let loaded = vis is .Some(_)
+        let has_both = false
+        let before = false
+        let after = false
+        if vis is .Some(vv) {
+            has_both = vv.before && vv.after
+            before = vv.before
+            after = vv.after
+        }
+        let (word_before, word_after) = if !loaded { ("Loading…".clone(), "Loading…".clone()) } else if has_both { ("picture ready (not drawn in this build)".clone(), "picture ready (not drawn in this build)".clone()) } else { ("No preview".clone(), "No preview".clone()) }
+        kit.row(mut v, "pair", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            changes_preview_card("Before".clone(), word_before, mut v)
+            kit.text(mut v, "arrow", "→", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+            changes_preview_card("After".clone(), word_after, mut v)
+        }
+    }
+}
+
+priv fn changes_preview_card(side: str, word: str, mut v: ui.View<Msg>) {
+    kit.col(mut v, "card-${side}", kit.Style { w: .Fill, gap: 4.0, bg: kit.rgb(0x777777), radius: 8.0, pt: 6.0, pb: 8.0, pl: 8.0, pr: 8.0, align: .Center }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, pt: 2.0, pb: 2.0 }) { mut v =>
+            kit.text(mut v, "chip", side, kit.Style { size: 10.0, fg: CHANGES_WHITE, bg: kit.rgba(0x000000, 0.25), radius: 8.0, pl: 6.0, pr: 6.0, pt: 1.0, pb: 1.0 })
+        }
+        kit.col(mut v, "pic", kit.Style { w: .Fill, min_h: 64.0, align: .Center, justify: .Center, bg: kit.rgba(0x000000, 0.12), radius: 6.0 }) { mut v =>
+            kit.text(mut v, "w", word, kit.Style { size: 11.0, fg: CHANGES_WHITE })
+        }
+    }
+}
+
+priv fn changes_main_list(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "mainlist", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_BG, clip: true }) { mut v =>
+        kit.scroll(mut v, "changes-scroll", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
+            if a.sync_kind.len() > 0 { changes_sync_notice(a, mut v) }
+            if a.pr_has { changes_pr_notice(a, mut v) }
+            kit.row(mut v, "head", kit.Style { w: .Fill, h: .Px(30.0), align: .Center, gap: 8.0 }) { mut v =>
+                kit.text(mut v, "h1", "changes", kit.Style { size: 20.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+                kit.grow(mut v, "g")
+                if a.cp_loaded && a.cp_possible {
+                    kit.tap(mut v, "savecp", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 8.0, align: .Center, justify: .Center, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.CheckpointNow)) { mut v =>
+                        kit.text(mut v, "t", "save a checkpoint", kit.Style { size: 13.0, fg: CHANGES_TEXT1 })
+                    }
+                }
+            }
+            changes_git_area(a, mut v)
+            changes_sections(a, mut v)
+            changes_edits(a, mut v)
+        }
+    }
+}
+
+priv fn changes_sync_notice(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "sync", kit.Style { w: .Fill, gap: 8.0, align: .Center, bg: CHANGES_INPUT, border: CHANGES_BLUE, border_w: 1.0, radius: 18.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        kit.text(mut v, "t", a.sync_text, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+        kit.button(mut v, "go", if a.sync_kind == "update" { "Update" } else { "Push" }, kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, size: 12.0, weight: .Medium, bg: CHANGES_BLUE, hover_bg: CHANGES_BLUE, fg: CHANGES_WHITE }, .ChangesArea(.SyncAction))
+    }
+}
+
+priv fn changes_pr_notice(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.col(mut v, "prnotice", kit.Style { w: .Fill, gap: 8.0, bg: CHANGES_INPUT, border: CHANGES_BLUE, border_w: 1.0, radius: 18.0, pt: 8.0, pb: 8.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        kit.row(mut v, "head", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "link", kit.Style { w: .Fill, h: .Px(24.0), align: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.OpenUrl(a.pr_url.clone()))) { mut v =>
+                kit.text(mut v, "t", a.pr_text, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+            }
+            kit.button(mut v, "resolve", a.pr_label, kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, size: 12.0, weight: .Medium, bg: CHANGES_BLUE, hover_bg: CHANGES_BLUE, fg: CHANGES_WHITE, opacity: if a.pr_agent { 1.0 } else { 0.45 } }, if a.pr_agent { .ChangesArea(.PrResolve) } else { .Nothing })
+        }
+        for i in 0..a.pr_files.len() {
+            kit.text(mut v, "f${i}", a.pr_files[i], kit.Style { w: .Fill, size: 11.0, mono: true, fg: CHANGES_TEXT3 })
+        }
+    }
+}
+
+
+priv fn changes_branch_match(name: str, q: str) -> bool {
+    if q.len() == 0 { return true }
+    std.text.lower(name).contains(q)
+}
+
+priv fn changes_branch_creatable(a: ChangesArea) -> str {
+    let name = a.branch_query.trim()
+    if name.len() == 0 { return "" }
+    for b in a.branches {
+        if b.name == name { return "" }
+    }
+    name.clone()
+}
+
+priv fn changes_branch_shown(a: ChangesArea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let q = std.text.lower(a.branch_query.trim())
+    for i in 0..a.branches.len() {
+        if changes_branch_match(a.branches[i].name.clone(), q.clone()) { out.push(i) }
+    }
+    out
+}
+
+priv fn changes_branch_pop(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
+    if !a.branch_open { return }
+    let shown = changes_branch_shown(a)
+    let creatable = changes_branch_creatable(a)
+    let nrows = shown.len() + if creatable.len() > 0 { 1u64 } else { 0u64 }
+    let blh = if nrows == 0 { 20.0 } else { std.f32.min(nrows.to_f32() * 25.0 + 2.0, 150.0) }
+    let wlh = if a.worktrees.len() == 0 { 20.0 } else { std.f32.min(a.worktrees.len().to_f32() * 25.0 + 2.0, 150.0) }
+    let clh = if a.commits.len() == 0 { 20.0 } else { std.f32.min(a.commits.len().to_f32() * 38.0, 150.0) }
+    let extra = if a.branch_detached { 46.0 } else { 0.0 }
+    let extra2 = if a.branch_res_has && a.branch_res_outcome == "dirty" { 76.0 } else if a.branch_res_has && a.branch_res_outcome == "failed" { 40.0 } else { 0.0 }
+    let h = 270.0 + extra + extra2 + blh + wlh + clh - 86.0
+    let hh = std.f32.min(std.f32.max(h, 180.0), ph - 90.0)
+    changes_place(mut v, "branchscrim", 0.0, 0.0, pw, ph) { mut v =>
+        kit.tap(mut v, "s", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.001) }, true, .ChangesArea(.BranchClose)) { _v => }
+    }
+    changes_place(mut v, "branchpop", 12.0, 82.0, pw - 24.0, hh) { mut v =>
+        kit.col(mut v, "pop", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_POP, radius: 14.0, clip: true, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 0.0 }) { mut v =>
+            kit.col(mut v, "inner", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                kit.text(mut v, "state", a.branch_dirty_label, kit.Style { w: .Fill, size: 12.0, fg: if a.branch_dirty > 0 { CHANGES_ORANGE } else { CHANGES_TEXT3 } })
+                if a.branch_detached {
+                    kit.col(mut v, "detached", kit.Style { w: .Fill, bg: CHANGES_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                        kit.text(mut v, "t", "HEAD is detached at ${a.branch_trigger}. New commits belong to no branch until you create one.", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CHANGES_TEXT2 })
+                    }
+                }
+                if a.branch_res_has && a.branch_res_outcome == "dirty" {
+                    kit.col(mut v, "refusal", kit.Style { w: .Fill, bg: kit.rgba(0xFF9F0A, 0.14), radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0, gap: 6.0 }) { mut v =>
+                        kit.text(mut v, "t", a.branch_res_text, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CHANGES_TEXT1 })
+                        kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                            kit.tap(mut v, "first", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, align: .Center, justify: .Center, bg: CHANGES_BLUE, hover_bg: CHANGES_BLUE }, true, .ChangesArea(.BranchCommitFirst)) { mut v =>
+                                kit.text(mut v, "t", "Commit first", kit.Style { size: 12.0, fg: CHANGES_WHITE })
+                            }
+                            kit.tap(mut v, "cancel", kit.Style { h: .Px(24.0), pl: 10.0, pr: 10.0, radius: 4.0, align: .Center, justify: .Center, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.BranchCancel)) { mut v =>
+                                kit.text(mut v, "t", "Cancel", kit.Style { size: 12.0, fg: CHANGES_POP_TEXT })
+                            }
+                        }
+                    }
+                } else if a.branch_res_has && a.branch_res_outcome == "failed" {
+                    kit.col(mut v, "problem", kit.Style { w: .Fill, bg: kit.rgba(0xFF9F0A, 0.14), radius: 4.0, pt: 8.0, pb: 8.0, pl: 8.0, pr: 8.0 }) { mut v =>
+                        kit.text(mut v, "t", a.branch_res_text, kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CHANGES_TEXT1 })
+                    }
+                }
+                kit.text(mut v, "hb", "BRANCHES", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: CHANGES_TEXT3, mt: 8.0, mb: 2.0 })
+                kit.field(mut v, "bsearch", "Search or name a new branch", a.branch_query, kit.Style { w: .Fill, h: .Px(26.0), radius: 4.0, bg: CHANGES_TRACK, border: CHANGES_BLUE, border_w: 1.0, size: 12.0, fg: CHANGES_POP_TEXT, pl: 8.0, pr: 8.0 }, { move t => .ChangesArea(.BranchQuery(move t)) })
+                kit.col(mut v, "bgap", kit.Style { w: .Fill, h: .Px(4.0) }) { _v => }
+                if nrows == 0 {
+                    kit.text(mut v, "none", "No branch matches.", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+                } else {
+                    kit.scroll(mut v, "blist", kit.Style { w: .Fill, h: .Px(blh), gap: 0.0 }) { mut v =>
+                        for k in 0..shown.len() {
+                            let b = a.branches[shown[k]]
+                            if b.current {
+                                kit.row(mut v, "b${k}", kit.Style { w: .Fill, h: .Px(25.0), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, opacity: 0.55 }) { mut v =>
+                                    kit.col(mut v, "m", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v => changes_glyph(mut v, "c", 1u64, 12.0, CHANGES_TEXT3) }
+                                    kit.text(mut v, "n", b.name, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_POP_TEXT })
+                                }
+                            } else {
+                                kit.tap(mut v, "b${k}", kit.Style { w: .Fill, h: .Px(25.0), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: CHANGES_INPUT }, true, .ChangesArea(.BranchSwitch(b.name.clone()))) { mut v =>
+                                    kit.col(mut v, "m", kit.Style { w: .Px(14.0), h: .Px(16.0) }) { _v => }
+                                    kit.text(mut v, "n", b.name, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_POP_TEXT })
+                                }
+                            }
+                        }
+                        if creatable.len() > 0 {
+                            kit.tap(mut v, "create", kit.Style { w: .Fill, h: .Px(25.0), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: CHANGES_INPUT }, true, .ChangesArea(.BranchCreate(creatable.clone()))) { mut v =>
+                                kit.col(mut v, "m", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v => changes_icon(mut v, "i", .Plus, 12.0, CHANGES_TEXT3) }
+                                kit.text(mut v, "n", "Create ${creatable} from ${a.branch_trigger}", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_POP_TEXT })
+                            }
+                        }
+                    }
+                }
+                kit.text(mut v, "hw", "WORKTREES", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: CHANGES_TEXT3, mt: 8.0, mb: 2.0 })
+                if a.worktrees.len() == 0 {
+                    kit.text(mut v, "none", "No worktrees.", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+                } else {
+                    kit.scroll(mut v, "wlist", kit.Style { w: .Fill, h: .Px(wlh), gap: 0.0 }) { mut v =>
+                        for k in 0..a.worktrees.len() {
+                            let w = a.worktrees[k]
+                            if w.current || !a.branch_can_open_worktree {
+                                kit.row(mut v, "w${k}", kit.Style { w: .Fill, h: .Px(25.0), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, opacity: 0.55 }) { mut v =>
+                                    kit.col(mut v, "m", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v => if w.current { changes_glyph(mut v, "c", 1u64, 12.0, CHANGES_TEXT3) } else { changes_glyph(mut v, "f", 4u64, 12.0, CHANGES_TEXT3) } }
+                                    kit.text(mut v, "f", w.folder, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_POP_TEXT })
+                                    kit.text(mut v, "b", w.branch, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+                                }
+                            } else {
+                                kit.tap(mut v, "w${k}", kit.Style { w: .Fill, h: .Px(25.0), radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: CHANGES_INPUT }, true, .ChangesArea(.BranchWorktree(w.path.clone()))) { mut v =>
+                                    kit.col(mut v, "m", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v => changes_glyph(mut v, "f", 4u64, 12.0, CHANGES_TEXT3) }
+                                    kit.text(mut v, "f", w.folder, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_POP_TEXT })
+                                    kit.text(mut v, "b", w.branch, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+                                }
+                            }
+                        }
+                    }
+                }
+                kit.text(mut v, "hc", "RECENT COMMITS", kit.Style { w: .Fill, size: 11.0, weight: .Semibold, fg: CHANGES_TEXT3, mt: 8.0, mb: 2.0 })
+                kit.text(mut v, "hint", "Checking out a commit detaches HEAD.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+                if a.commits.len() == 0 {
+                    kit.text(mut v, "none", "No commits yet.", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3, pl: 6.0, pr: 6.0, pt: 2.0, pb: 2.0 })
+                } else {
+                    kit.scroll(mut v, "clist", kit.Style { w: .Fill, h: .Px(clh), gap: 0.0 }) { mut v =>
+                        for k in 0..a.commits.len() {
+                            let cm = a.commits[k]
+                            kit.tap(mut v, "cm${k}", kit.Style { w: .Fill, min_h: 34.0, radius: 4.0, pt: 5.0, pb: 5.0, pl: 6.0, pr: 6.0, gap: 8.0, align: .Center, hover_bg: CHANGES_INPUT }, true, .ChangesArea(.BranchCheckout(cm.sha.clone()))) { mut v =>
+                                kit.col(mut v, "m", kit.Style { w: .Px(14.0), h: .Px(16.0), align: .Center, justify: .Center }) { mut v => changes_glyph(mut v, "i", 2u64, 12.0, CHANGES_TEXT3) }
+                                kit.col(mut v, "g", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                                    kit.text(mut v, "s", cm.subject, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_POP_TEXT })
+                                    kit.text(mut v, "m", "${cm.short} · ${cm.meta}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_detail_vis_kind(a: ChangesArea, e: ChangesEntry) -> u64 {
+    if !e.has_shot { return 0u64 }
+    let found = changes_vis(a, e.shot_id)
+    if found is .None { return 1u64 }
+    let v = match found { .Some(x) => x, .None => ChangesVis { id: 0u64, loaded: false, before: false, after: false } }
+    if !v.loaded { return 1u64 }
+    if a.detail_device != 0u64 || a.detail_theme != 0u64 || a.detail_lang != 0u64 { return 2u64 }
+    if v.before && v.after { return 3u64 }
+    0u64
+}
+
+priv fn changes_detail(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
+    let found = changes_find_entry(a, a.picked_entry.clone())
+    if found is .None { return }
+    let ix = match found { .Some(i) => i, .None => 0u64 }
+    if ix >= a.entries.len() { return }
+    let e = a.entries[ix]
+    kit.col(mut v, "detail", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_BG, clip: true }) { mut v =>
+        kit.row(mut v, "backrow", kit.Style { w: .Fill, h: .Px(30.0), pl: 12.0, pr: 12.0, align: .Center }) { mut v =>
+            kit.tap(mut v, "back", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 8.0, gap: 6.0, align: .Center, justify: .Center, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.DetailBack)) { mut v =>
+                changes_glyph(mut v, "i", 7u64, 16.0, CHANGES_TEXT1)
+                kit.text(mut v, "t", "changes", kit.Style { size: 13.0, fg: CHANGES_TEXT1 })
+            }
+        }
+        kit.col(mut v, "stage", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
+            kit.col(mut v, "canvas", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_PANEL, radius: 16.0, align: .Center, justify: .Center, clip: true }) { mut v =>
+                let kind = changes_detail_vis_kind(a, e.clone())
+                if kind == 3u64 && a.detail_mode == 1u64 {
+                    kit.row(mut v, "side", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0, align: .Center }) { mut v =>
+                        changes_preview_card("before".clone(), "picture ready (not drawn in this build)".clone(), mut v)
+                        changes_preview_card("now".clone(), "picture ready (not drawn in this build)".clone(), mut v)
+                    }
+                } else if kind == 3u64 {
+                    let fw = std.f32.min(520.0, pw - 56.0)
+                    let fh = std.f32.min(300.0, std.f32.max(ph - 250.0, 120.0))
+                    let pct = if a.detail_holding { 100.0 } else { a.detail_at }
+                    v.stack("frame", ui.Box { w: ui.Sizing.Fixed { pt: fw }, h: ui.Sizing.Fixed { pt: fh } }) { mut v =>
+                        kit.col(mut v, "fbg", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0 }) { _v => }
+                        kit.col(mut v, "fhint", kit.Style { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                            kit.text(mut v, "t", "before and after pictures from the engine are not drawn in this build", kit.Style { w: .Px(fw - 40.0), size: 12.0, line: 18.0, fg: CHANGES_TEXT3, text: .Center })
+                        }
+                        changes_place(mut v, "tagl", 8.0, fh - 36.0, 70.0, 26.0) { mut v =>
+                            kit.row(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0, align: .Center, justify: .Center }) { mut v =>
+                                kit.text(mut v, "x", "before", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+                            }
+                        }
+                        changes_place(mut v, "tagr", fw - 60.0, fh - 36.0, 52.0, 26.0) { mut v =>
+                            kit.row(mut v, "t", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, radius: 12.0, align: .Center, justify: .Center }) { mut v =>
+                                kit.text(mut v, "x", "now", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+                            }
+                        }
+                        changes_place(mut v, "line", fw * pct / 100.0 - 1.5, 0.0, 3.0, fh) { mut v =>
+                            kit.col(mut v, "l", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_BLUE }) { _v => }
+                        }
+                    }
+                } else {
+                    let word = if kind == 1u64 { "loading" } else if kind == 2u64 { "no before for this one" } else { "no picture was taken for this change" }
+                    kit.text(mut v, "word", word, kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+                }
+            }
+            kit.col(mut v, "bar", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+                kit.row(mut v, "b1", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    changes_seg(mut v, "mode", ["slide".clone(), "side by side".clone()], a.detail_mode, false, { i => .ChangesArea(.StageMode(i)) })
+                    kit.tap(mut v, "hold", kit.Style { h: .Px(28.0), pl: 10.0, pr: 10.0, radius: 14.0, align: .Center, justify: .Center, bg: if a.detail_holding { CHANGES_HOVER } else { CHANGES_CARD }, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.StageHold(!a.detail_holding))) { mut v =>
+                        kit.text(mut v, "t", "hold for before", kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+                    }
+                    kit.text(mut v, "ls", "split", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                    kit.slider(mut v, "split", a.detail_at, 0.0, 100.0, CHANGES_BLUE, .Default, { x => .ChangesArea(.StageSlide(x)) })
+                }
+                kit.row(mut v, "b2", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "ld", "device", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                    changes_seg(mut v, "dev", ["taken".clone(), "desktop".clone(), "tablet".clone(), "phone".clone()], a.detail_device, false, { i => .ChangesArea(.StageDevice(i)) })
+                }
+                kit.row(mut v, "b3", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "lt", "theme", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                    changes_seg(mut v, "thm", ["taken".clone(), "light".clone(), "dark".clone()], a.detail_theme, false, { i => .ChangesArea(.StageTheme(i)) })
+                    kit.text(mut v, "ll", "lang", kit.Style { size: 12.0, fg: CHANGES_TEXT3 })
+                    changes_seg(mut v, "lng", ["taken".clone(), "en".clone(), "it".clone()], a.detail_lang, false, { i => .ChangesArea(.StageLang(i)) })
+                }
+            }
+        }
+        kit.row(mut v, "coderow", kit.Style { w: .Fill, pl: 12.0, pr: 12.0, pb: 6.0 }) { mut v =>
+            kit.tap(mut v, "code", kit.Style { h: .Px(30.0), pl: 10.0, pr: 10.0, radius: 8.0, align: .Center, justify: .Center, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.StageCode)) { mut v =>
+                kit.text(mut v, "t", "code", kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+            }
+        }
+        if a.detail_code && e.files.len() > 0 {
+            kit.col(mut v, "files", kit.Style { w: .Fill, ml: 12.0, mr: 12.0, mb: 12.0, bg: CHANGES_PANEL, radius: 8.0, pt: 10.0, pb: 10.0, pl: 10.0, pr: 10.0 }) { mut v =>
+                kit.text(mut v, "t", e.files, kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: CHANGES_TEXT2 })
+            }
+        }
+    }
+}
+
+
+priv fn changes_tool_title(tool: u64) -> str {
+    if tool == 1u64 { "proposals" } else if tool == 2u64 { "swipes" } else if tool == 3u64 { "routines" } else if tool == 4u64 { "git refs" } else if tool == 5u64 { "compare" } else if tool == 6u64 { "review notes" } else { "" }
+}
+
+priv fn changes_tools_header(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "thead", kit.Style { w: .Fill, h: .Px(44.0), pl: 12.0, pr: 12.0, gap: 8.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "back", kit.Style { h: .Px(28.0), pl: 8.0, pr: 8.0, radius: 14.0, gap: 6.0, align: .Center, justify: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.Back)) { mut v =>
+            changes_glyph(mut v, "i", 7u64, 15.0, CHANGES_TEXT1)
+            kit.text(mut v, "t", "changes", kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+        }
+        kit.text(mut v, "tc", changes_tool_title(a.tool), kit.Style { w: .Fill, size: 20.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+    }
+}
+
+priv fn changes_pill(mut v: ui.View<Msg>, key: str, label: str, primary: bool, small: bool, move msg: Msg) {
+    let h = if small { 24.0 } else { 28.0 }
+    let bg = if primary { CHANGES_BLUE } else { CHANGES_INPUT }
+    let fg = if primary { CHANGES_WHITE } else { CHANGES_TEXT2 }
+    kit.tap(mut v, key, kit.Style { h: .Px(h), pl: 9.0, pr: 9.0, radius: 6.0, align: .Center, justify: .Center, bg, hover_bg: if primary { CHANGES_BLUE } else { CHANGES_HOVER } }, true, msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: if small { 11.0 } else { 12.0 }, fg })
+    }
+}
+
+priv fn changes_proposals(a: ChangesArea, mut v: ui.View<Msg>) {
+    if a.prover_refused.len() > 0 {
+        kit.text(mut v, "refused", a.prover_refused, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_RED })
+    }
+    if a.proposals.len() == 0 {
+        kit.text(mut v, "empty", "No proposals yet. When an agent proposes a page change it shows up here.", kit.Style { w: .Fill, size: 12.0, line: 18.0, fg: CHANGES_TEXT3 })
+        return
+    }
+    for i in 0..a.proposals.len() {
+        let pr = a.proposals[i]
+        kit.col(mut v, "p${i}", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0 }) { mut v =>
+            kit.text(mut v, "line", pr.line, kit.Style { w: .Fill, size: 13.0, fg: CHANGES_TEXT1 })
+            kit.text(mut v, "meta", "${pr.agent} · ${pr.route} · ${pr.state}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+            if pr.stale.len() > 0 {
+                kit.text(mut v, "stale", "${pr.stale} changed since this was made.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_ORANGE })
+            }
+            if !pr.is_data && (pr.nfiles > 0 || pr.added > 0 || pr.removed > 0) {
+                kit.text(mut v, "shape", "${pr.nfiles} ${if pr.nfiles == 1u64 { "file" } else { "files" }} · +${pr.added} −${pr.removed}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+            }
+            if pr.is_data {
+                kit.text(mut v, "data", "This proposal changes data, not a page.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+            }
+            if pr.pb_state.len() > 0 || pr.pa_state.len() > 0 {
+                let bs = if pr.pb_state == "ready" { "ready".clone() } else if pr.pb_state == "loading" { "loading".clone() } else if pr.pb_state.len() > 0 { "${pr.pb_state}: ${pr.pb_reason}".clone() } else { "".clone() }
+                let as = if pr.pa_state == "ready" { "ready".clone() } else if pr.pa_state == "loading" { "loading".clone() } else if pr.pa_state.len() > 0 { "${pr.pa_state}: ${pr.pa_reason}".clone() } else { "".clone() }
+                kit.text(mut v, "pics", "Pictures: before ${bs} · after ${as}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+            }
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                if !pr.is_data { changes_pill(mut v, "pic", "Open picture", false, true, .ChangesArea(.PropPictures(pr.id.clone()))) }
+                changes_pill(mut v, "ok", "Accept", true, true, .ChangesArea(.PropAccept(pr.id.clone())))
+                changes_pill(mut v, "no", "Discard", false, true, .ChangesArea(.PropDiscard(pr.id.clone())))
+            }
+        }
+    }
+}
+
+priv fn changes_swipes(a: ChangesArea, mut v: ui.View<Msg>) {
+    let done = a.swipe_undo.len()
+    if a.swipes.len() == 0 {
+        kit.col(mut v, "end", kit.Style { w: .Fill, gap: 12.0, align: .Center, pt: 30.0 }) { mut v =>
+            kit.text(mut v, "t", "that is all", kit.Style { size: 18.0, weight: .Medium, fg: CHANGES_TEXT1 })
+            if a.swipe_error.len() > 0 {
+                kit.text(mut v, "e", a.swipe_error, kit.Style { size: 12.0, fg: CHANGES_ORANGE })
+            }
+        }
+        return
+    }
+    let card = a.swipes[0]
+    kit.row(mut v, "swhead", kit.Style { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+        kit.text(mut v, "count", "${done + 1u64} of ${done + a.swipes.len()}", kit.Style { size: 13.0, fg: CHANGES_TEXT2 })
+        kit.grow(mut v, "g")
+        if done > 0 {
+            changes_pill(mut v, "undo", "undo", false, false, .ChangesArea(.SwipeUndo))
+        }
+    }
+    kit.col(mut v, "card", kit.Style { w: .Fill, gap: 10.0, bg: CHANGES_CARD, radius: 22.0, pt: 20.0, pb: 20.0, pl: 20.0, pr: 20.0 }) { mut v =>
+        kit.text(mut v, "title", card.title, kit.Style { w: .Fill, size: 22.0, line: 26.0, weight: .Medium, fg: CHANGES_TEXT1 })
+        if card.line.len() > 0 {
+            kit.text(mut v, "line", card.line, kit.Style { w: .Fill, size: 13.0, line: 19.0, fg: CHANGES_TEXT2 })
+        }
+        kit.text(mut v, "who", "${card.agent} · ${card.kind}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+        if a.swipe_error.len() > 0 {
+            kit.text(mut v, "err", a.swipe_error, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_ORANGE })
+        }
+        kit.row(mut v, "actions", kit.Style { w: .Fill, gap: 10.0, align: .Center, mt: 6.0 }) { mut v =>
+            kit.tap(mut v, "no", kit.Style { w: .Px(44.0), h: .Px(44.0), radius: 22.0, align: .Center, justify: .Center, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.SwipeNo)) { mut v =>
+                changes_icon(mut v, "i", .X, 16.0, CHANGES_TEXT1)
+            }
+            let label = if a.swipe_confirm { "sure? ${card.yes}" } else { card.yes.clone() }
+            kit.tap(mut v, "yes", kit.Style { h: .Px(44.0), pl: 18.0, pr: 18.0, radius: 22.0, align: .Center, justify: .Center, bg: CHANGES_WARM, hover_bg: CHANGES_WARM_HOVER }, true, if a.swipe_confirm { .ChangesArea(.SwipeConfirm) } else { .ChangesArea(.SwipeYes) }) { mut v =>
+                kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: CHANGES_WHITE })
+            }
+            kit.grow(mut v, "g")
+            changes_pill(mut v, "hush", "hide kind", false, true, .ChangesArea(.SwipeHush))
+        }
+    }
+}
+
+priv fn changes_routines(a: ChangesArea, mut v: ui.View<Msg>) {
+    if a.routine_note.len() > 0 {
+        kit.text(mut v, "note", a.routine_note, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT2 })
+    }
+    for i in 0..a.routine_problems.len() {
+        let pr = a.routine_problems[i]
+        kit.col(mut v, "prob${i}", kit.Style { w: .Fill, border: CHANGES_ORANGE, border_w: 1.0, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
+            kit.text(mut v, "t", "${pr.id}.json is ignored. ${pr.problem}", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CHANGES_ORANGE })
+        }
+    }
+    if a.routines.len() == 0 {
+        kit.text(mut v, "empty", "No routines yet. Add one as a JSON file in .feega/routines.", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+        return
+    }
+    for i in 0..a.routines.len() {
+        let r = a.routines[i]
+        kit.col(mut v, "rt${i}", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0 }) { mut v =>
+            kit.row(mut v, "top", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                kit.col(mut v, "titles", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+                    kit.text(mut v, "n", r.name, kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+                    kit.text(mut v, "m", r.meta, kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+                }
+                changes_pill(mut v, "run", "Run now", false, true, .ChangesArea(.RoutineRun(r.id.clone())))
+                let on = r.enabled
+                kit.tap(mut v, "tog", kit.Style { h: .Px(24.0), pl: 8.0, pr: 8.0, radius: 6.0, align: .Center, justify: .Center, bg: if on { CHANGES_PANEL } else { CHANGES_GHOST }, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.RoutineEnable(r.id.clone(), !on))) { mut v =>
+                    kit.text(mut v, "t", if on { "On" } else { "Off" }, kit.Style { size: 11.0, weight: .Medium, fg: if on { CHANGES_TEXT1 } else { CHANGES_TEXT2 } })
+                }
+            }
+            kit.row(mut v, "facts", kit.Style { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+                kit.text(mut v, "next", r.next_text, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+                kit.text(mut v, "cap", r.cap, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+            }
+            if r.hook_url.len() > 0 {
+                kit.row(mut v, "hook", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "url", r.hook_url, kit.Style { w: .Fill, size: 11.0, mono: true, fg: CHANGES_TEXT2 })
+                    changes_pill(mut v, "curl", "URL", false, true, .ChangesArea(.RoutineCopy(r.hook_url.clone())))
+                    changes_pill(mut v, "csec", "Secret", false, true, .ChangesArea(.RoutineCopy(r.hook_secret.clone())))
+                }
+            } else if r.enabled && r.needs_host {
+                kit.col(mut v, "needs", kit.Style { w: .Fill, gap: 4.0 }) { mut v =>
+                    kit.text(mut v, "t", "No host is receiving events for this routine. Run this on a computer that stays on:", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CHANGES_TEXT3 })
+                    kit.row(mut v, "cmd", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        kit.text(mut v, "c", CHANGES_HOST_COMMAND, kit.Style { w: .Fill, size: 11.0, mono: true, fg: CHANGES_TEXT2 })
+                        changes_pill(mut v, "cc", "Command", false, true, .ChangesArea(.RoutineCopy(CHANGES_HOST_COMMAND.clone())))
+                    }
+                }
+            }
+            kit.tap(mut v, "hist", kit.Style { h: .Px(22.0), align: .Center, justify: .Start }, true, .ChangesArea(.RoutineHistory)) { mut v =>
+                kit.text(mut v, "t", "History (${r.history_n})", kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+            }
+            if a.routine_hist_open {
+                let shown = 0u64
+                for run in a.routine_runs {
+                    if run.id != r.id || shown >= 5u64 { continue }
+                    shown += 1u64
+                    kit.row(mut v, "run${shown}", kit.Style { w: .Fill, gap: 8.0, pl: 12.0 }) { mut v =>
+                        kit.text(mut v, "w", run.when, kit.Style { w: .Px(28.0), size: 11.0, fg: CHANGES_TEXT3 })
+                        kit.text(mut v, "t", run.what, kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT2 })
+                    }
+                }
+                if r.history_n == 0 {
+                    kit.text(mut v, "none", "No runs yet.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3, pl: 12.0 })
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_refs(a: ChangesArea, mut v: ui.View<Msg>) {
+    kit.row(mut v, "lookup", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+        kit.field(mut v, "token", "Pull request, commit or branch", a.ref_query, kit.Style { w: .Fill, h: .Px(30.0), radius: 15.0, bg: CHANGES_INPUT, border: CHANGES_CARD, border_w: 1.0, size: 12.0, fg: CHANGES_TEXT1, pl: 12.0, pr: 12.0 }, { move t => .ChangesArea(.RefQuery(move t)) })
+        changes_pill(mut v, "look", "Look up", true, false, .ChangesArea(.RefLookup))
+        if a.ref_open {
+            changes_pill(mut v, "close", "Close", false, false, .ChangesArea(.RefClose))
+        }
+    }
+    if !a.ref_open { return }
+    kit.col(mut v, "refcard", kit.Style { w: .Fill, gap: 6.0, bg: CHANGES_CARD, radius: 14.0, pt: 12.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        if a.ref_state.len() == 0 || a.ref_state == "loading" {
+            kit.text(mut v, "t", "Loading", kit.Style { size: 12.0, fg: CHANGES_TEXT2 })
+        } else if !a.ref_has_card {
+            kit.text(mut v, "t", "Nothing found for this reference.", kit.Style { size: 12.0, fg: CHANGES_TEXT2 })
+        } else {
+            kit.row(mut v, "head", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+                kit.text(mut v, "tok", a.ref_token, kit.Style { w: .Fill, size: 12.0, mono: true, fg: CHANGES_BLUE })
+                if a.ref_card_state.len() > 0 {
+                    kit.text(mut v, "st", a.ref_card_state, kit.Style { size: 11.0, fg: CHANGES_TEXT2, bg: CHANGES_INPUT, radius: 10.0, pl: 8.0, pr: 8.0, pt: 1.0, pb: 1.0 })
+                }
+            }
+            kit.text(mut v, "title", a.ref_title, kit.Style { w: .Fill, size: 13.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+            if a.ref_author.len() > 0 {
+                kit.text(mut v, "author", a.ref_author, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT2 })
+            }
+            if a.ref_files.len() > 0 {
+                kit.col(mut v, "files", kit.Style { w: .Fill, gap: 2.0 }) { mut v =>
+                    let n = 0u64
+                    for file in a.ref_files {
+                        if n >= 6u64 { continue }
+                        n += 1u64
+                        kit.text(mut v, "f${n}", file.path, kit.Style { w: .Fill, size: 11.0, mono: true, fg: CHANGES_TEXT2 })
+                    }
+                    if a.ref_files.len() > 6u64 {
+                        kit.text(mut v, "more", "and ${a.ref_files.len() - 6u64} more", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+                    }
+                }
+            }
+            if a.ref_confirming && a.ref_fork.len() > 0 {
+                kit.text(mut v, "warn", "This pull request comes from a fork by ${a.ref_fork}. Showing it runs their code on your computer. Show it anyway?", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CHANGES_ORANGE })
+            }
+            if a.ref_note.len() > 0 {
+                kit.text(mut v, "note", a.ref_note, kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CHANGES_ORANGE })
+            }
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center, mt: 4.0 }) { mut v =>
+                if a.ref_url.len() > 0 {
+                    kit.tap(mut v, "gh", kit.Style { h: .Px(28.0), pl: 10.0, pr: 10.0, radius: 6.0, align: .Center, justify: .Center, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.OpenUrl(a.ref_url.clone()))) { mut v =>
+                        kit.text(mut v, "t", "Open on GitHub", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+                    }
+                }
+                if a.ref_can_see {
+                    let label = if a.ref_confirming { "Show it".clone() } else if a.ref_asking { "Opening".clone() } else { "See in Feega".clone() }
+                    let msg: Msg = if a.ref_fork.len() > 0 && !a.ref_confirming { .ChangesArea(.RefConfirm) } else { .ChangesArea(.RefSee(a.ref_confirming)) }
+                    changes_pill(mut v, "see", label, true, false, msg)
+                    if a.ref_confirming {
+                        changes_pill(mut v, "cancel", "Cancel", false, false, .ChangesArea(.RefConfirm))
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_compare(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
+    if !a.cmp_has {
+        let others = 0u64
+        for row in a.tree_rows {
+            if !row.current { others += 1u64 }
+        }
+        if others == 0 {
+            kit.text(mut v, "empty", "Compare needs a second worktree or branch.", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+            return
+        }
+        kit.text(mut v, "pick", "Pick a branch to compare with ${a.tree_current}:", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT2 })
+        for i in 0..a.tree_rows.len() {
+            let row = a.tree_rows[i]
+            if row.current { continue }
+            kit.tap(mut v, "pick${i}", kit.Style { w: .Fill, h: .Px(32.0), pl: 10.0, pr: 10.0, radius: 8.0, align: .Center, hover_bg: CHANGES_CARD }, true, .ChangesArea(.CompareOpen(row.branch.clone()))) { mut v =>
+                kit.text(mut v, "t", row.branch, kit.Style { w: .Fill, size: 13.0, fg: CHANGES_TEXT1 })
+                kit.text(mut v, "k", if row.path.len() > 0 { if row.primary { "main" } else { "worktree" } } else { "branch" }, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+            }
+        }
+        return
+    }
+    kit.row(mut v, "panes", kit.Style { w: .Fill, gap: 8.0 }) { mut v =>
+        kit.col(mut v, "pane1", kit.Style { w: .Fill, gap: 4.0, bg: CHANGES_PANEL, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
+            kit.text(mut v, "b", a.cmp_base, kit.Style { w: .Fill, size: 12.0, mono: true, fg: CHANGES_TEXT1 })
+            kit.text(mut v, "k", a.cmp_base_kind, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+            kit.text(mut v, "pr", "Preview is not connected in this build.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+        }
+        kit.tap(mut v, "swap", kit.Style { w: .Px(36.0), h: .Px(36.0), radius: 18.0, align: .Center, justify: .Center, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.CompareSwap)) { mut v =>
+            changes_glyph(mut v, "i", 8u64, 16.0, CHANGES_TEXT1)
+        }
+        kit.col(mut v, "pane2", kit.Style { w: .Fill, gap: 4.0, bg: CHANGES_PANEL, radius: 8.0, pt: 8.0, pb: 8.0, pl: 10.0, pr: 10.0 }) { mut v =>
+            kit.text(mut v, "b", a.cmp_tree, kit.Style { w: .Fill, size: 12.0, mono: true, fg: CHANGES_TEXT1 })
+            kit.text(mut v, "k", a.cmp_tree_kind, kit.Style { size: 11.0, fg: CHANGES_TEXT3 })
+            kit.text(mut v, "pr", "Preview is not connected in this build.", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+        }
+    }
+    kit.row(mut v, "tools", kit.Style { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+        kit.text(mut v, "lr", "Route", kit.Style { size: 11.0, fg: CHANGES_TEXT2 })
+        if a.cmp_confirm != 0u64 {
+            kit.text(mut v, "rt", a.cmp_route, kit.Style { w: .Px(200.0), size: 12.0, mono: true, fg: CHANGES_TEXT1 })
+        } else {
+            kit.field(mut v, "route", "/", a.cmp_route, kit.Style { w: .Px(200.0), h: .Px(24.0), radius: 4.0, bg: CHANGES_INPUT, border: CHANGES_CARD, border_w: 1.0, size: 12.0, fg: CHANGES_TEXT1, pl: 8.0, pr: 8.0, mono: true }, { move t => .ChangesArea(.CompareRoute(move t)) })
+        }
+        changes_pill(mut v, "pdiff", "Pixel diff", false, true, .ChangesArea(.CompareDiff))
+        changes_pill(mut v, "close", "Close", false, true, .ChangesArea(.CompareClose))
+    }
+    kit.col(mut v, "review", kit.Style { w: .Fill, gap: 4.0, bg: CHANGES_PANEL, radius: 8.0, pt: 10.0, pb: 10.0, pl: 12.0, pr: 12.0 }) { mut v =>
+        kit.text(mut v, "h", "Files changed", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+        if a.cmp_review_has {
+            kit.text(mut v, "meta", "${a.cmp_ahead} ahead, ${a.cmp_behind} behind ${a.cmp_review_base}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT2 })
+            if a.cmp_files.len() == 0 {
+                kit.text(mut v, "none", "No changes against ${a.cmp_review_base}", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+            }
+            for i in 0..a.cmp_files.len() {
+                let f = a.cmp_files[i]
+                kit.row(mut v, "f${i}", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    kit.text(mut v, "p", f.path, kit.Style { w: .Fill, size: 11.0, mono: true, fg: CHANGES_TEXT1 })
+                    kit.text(mut v, "a", f.added, kit.Style { size: 11.0, mono: true, fg: CHANGES_GREEN })
+                    kit.text(mut v, "d", f.removed, kit.Style { size: 11.0, mono: true, fg: CHANGES_RED })
+                }
+            }
+        } else {
+            kit.text(mut v, "meta", "Reading changes…", kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT2 })
+        }
+        if a.cmp_note_text.len() > 0 && (a.cmp_note_path.len() == 0 || a.cmp_note_path == a.cmp_merge_path || a.cmp_note_path == a.cmp_discard_path) {
+            kit.text(mut v, "note", a.cmp_note_text, kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: if a.cmp_note_outcome == "done" { CHANGES_TEXT2 } else { CHANGES_RED } })
+            if a.cmp_note_outcome != "done" && a.cmp_note_text.contains("Discard anyway") && a.cmp_discard_path.len() > 0 {
+                changes_pill(mut v, "force", "Discard anyway", false, true, .ChangesArea(.CompareForceDiscard))
+            }
+        }
+        kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center, mt: 6.0 }) { mut v =>
+            if a.cmp_merge_branch.len() > 0 {
+                let can = a.cmp_review_has && a.cmp_ahead > 0u64
+                let op = if can { 1.0 } else { 0.5 }
+                kit.tap(mut v, "merge", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, align: .Center, justify: .Center, bg: CHANGES_BLUE, hover_bg: CHANGES_BLUE, opacity: op }, true, if can { .ChangesArea(.CompareMergeAsk(if a.cmp_can_ff { "fast-forward".clone() } else { "commit".clone() })) } else { .Nothing }) { mut v =>
+                    kit.text(mut v, "t", "Merge ${a.cmp_merge_branch} into ${a.cmp_merge_into}", kit.Style { size: 12.0, fg: CHANGES_WHITE })
+                }
+            }
+            if a.cmp_discard_branch.len() > 0 {
+                kit.tap(mut v, "disc", kit.Style { h: .Px(28.0), pl: 12.0, pr: 12.0, radius: 4.0, align: .Center, justify: .Center, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.CompareDiscardAsk(a.cmp_discard_branch.clone()))) { mut v =>
+                    kit.text(mut v, "t", "Discard ${a.cmp_discard_branch}", kit.Style { size: 12.0, fg: CHANGES_RED })
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_notes(a: ChangesArea, mut v: ui.View<Msg>) {
+    if a.notes.len() == 0 {
+        kit.text(mut v, "empty", "No review notes yet.", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+        return
+    }
+    for i in 0..a.notes.len() {
+        let n = a.notes[i]
+        kit.col(mut v, "n${i}", kit.Style { w: .Fill, gap: 4.0, pt: 8.0, pb: 8.0 }) { mut v =>
+            kit.text(mut v, "t", n.text, kit.Style { w: .Fill, size: 13.0, fg: CHANGES_TEXT1 })
+            let meta = "${n.persona} · ${n.route} · ${n.when} · ${n.status}"
+            kit.text(mut v, "m", meta, kit.Style { w: .Fill, size: 11.0, fg: CHANGES_TEXT3 })
+            if n.source.len() > 0 {
+                kit.text(mut v, "s", n.source, kit.Style { w: .Fill, size: 11.0, mono: true, fg: CHANGES_TEXT3 })
+            }
+            kit.row(mut v, "acts", kit.Style { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                if n.status == "maybe-fixed" {
+                    changes_pill(mut v, "again", "Re-review", false, true, .ChangesArea(.ReviewAgain(n.id.clone())))
+                }
+                changes_pill(mut v, "fix", "Fix with agent", false, true, .ChangesArea(.ReviewFix(n.id.clone())))
+                changes_pill(mut v, "res", "Resolve", true, true, .ChangesArea(.ReviewResolve(n.id.clone())))
+            }
+        }
+    }
+}
+
+priv fn changes_compare_confirm(a: ChangesArea, pw: f32, mut v: ui.View<Msg>) {
+    if a.cmp_confirm == 0 { return }
+    let w = std.f32.min(360.0, pw - 32.0)
+    let x = pw / 2.0 - w / 2.0
+    changes_place(mut v, "cmpcscrim", 0.0, 0.0, pw, 4000.0) { mut v =>
+        kit.tap(mut v, "s", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.45) }, true, .ChangesArea(.CompareCancel)) { _v => }
+    }
+    changes_place(mut v, "cmpccard", x, 150.0, w, 190.0) { mut v =>
+        kit.col(mut v, "card", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_PANEL, border: kit.rgba(0xFFFFFF, 0.12), border_w: 1.0, radius: 8.0, pt: 16.0, pb: 16.0, pl: 16.0, pr: 16.0, gap: 8.0 }) { mut v =>
+            if a.cmp_confirm == 1u64 {
+                kit.text(mut v, "h", "Merge ${a.cmp_merge_branch} into ${a.cmp_merge_into}?", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+                kit.text(mut v, "p", "${a.cmp_files.len()} ${if a.cmp_files.len() == 1u64 { "file changes" } else { "files change" }} in ${a.cmp_merge_into}. ${if !a.cmp_can_ff { "${a.cmp_merge_into} moved on, so only a merge commit works." } else { "A fast-forward keeps history linear." }}", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CHANGES_TEXT2 })
+                kit.row(mut v, "b", kit.Style { w: .Fill, gap: 6.0, align: .Center, justify: .End, mt: 6.0 }) { mut v =>
+                    changes_pill(mut v, "c", "Cancel", false, true, .ChangesArea(.CompareCancel))
+                    if a.cmp_can_ff {
+                        changes_pill(mut v, "ff", "Fast-forward", false, true, .ChangesArea(.CompareMergeGo("fast-forward".clone())))
+                    }
+                    changes_pill(mut v, "mc", "Merge commit", true, true, .ChangesArea(.CompareMergeGo("commit".clone())))
+                }
+            } else {
+                kit.text(mut v, "h", "Discard ${a.cmp_discard_branch}?", kit.Style { w: .Fill, size: 12.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+                kit.text(mut v, "p", "Removes the worktree folder and deletes the branch. A branch with unmerged commits is kept unless you confirm again.", kit.Style { w: .Fill, size: 11.0, line: 16.0, fg: CHANGES_TEXT2 })
+                kit.row(mut v, "b", kit.Style { w: .Fill, gap: 6.0, align: .Center, justify: .End, mt: 6.0 }) { mut v =>
+                    changes_pill(mut v, "c", "Cancel", false, true, .ChangesArea(.CompareCancel))
+                    changes_pill(mut v, "d", "Discard", true, true, .ChangesArea(.CompareConfirmDiscard))
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_tools(a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
+    v.stack("toolstack", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        kit.col(mut v, "tbg", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_BG }) { _v => }
+        kit.col(mut v, "tcol", kit.Style { w: .Fill, h: .Fill }) { mut v =>
+            changes_tools_header(a, mut v)
+            kit.scroll(mut v, "tbody", kit.Style { w: .Fill, h: .Fill, gap: 8.0, pt: 4.0, pb: 12.0, pl: 12.0, pr: 12.0 }) { mut v =>
+                if a.tool == 1u64 { changes_proposals(a, mut v) }
+                else if a.tool == 2u64 { changes_swipes(a, mut v) }
+                else if a.tool == 3u64 { changes_routines(a, mut v) }
+                else if a.tool == 4u64 { changes_refs(a, mut v) }
+                else if a.tool == 5u64 { changes_compare(a, pw, ph, mut v) }
+                else if a.tool == 6u64 { changes_notes(a, mut v) }
+            }
+        }
+        if a.tool == 5u64 { changes_compare_confirm(a, pw, mut v) }
+    }
+}
+
+priv fn changes_tools_menu(a: ChangesArea, mut v: ui.View<Msg>) {
+    if !a.tools { return }
+    v.stack("toolsmenu", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        kit.tap(mut v, "mscrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.001) }, true, .ChangesArea(.ToolsToggle)) { _v => }
+        changes_place(mut v, "tmenu", 58.0, 0.0, 220.0, 194.0) { mut v =>
+            kit.col(mut v, "m", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, border: kit.rgba(0xF1EFE9, 0.12), border_w: 1.0, radius: 10.0, pt: 4.0, pb: 4.0, pl: 4.0, pr: 4.0, gap: 1.0 }) { mut v =>
+                changes_menu_item(mut v, "m1", "Proposals (${a.proposals.len()})", 1u64)
+                changes_menu_item(mut v, "m2", "Swipes (${a.swipes.len()})", 2u64)
+                changes_menu_item(mut v, "m3", "Routines (${a.routines.len()})", 3u64)
+                changes_menu_item(mut v, "m4", "Git refs", 4u64)
+                changes_menu_item(mut v, "m5", "Compare", 5u64)
+                changes_menu_item(mut v, "m6", "Review notes (${a.notes.len()})", 6u64)
+            }
+        }
+    }
+}
+
+priv fn changes_menu_item(mut v: ui.View<Msg>, key: str, label: str, tool: u64) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(30.0), radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, hover_bg: CHANGES_INPUT }, true, .ChangesArea(.Tool(tool))) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { size: 13.0, fg: CHANGES_TEXT1 })
+    }
+}
+
+priv fn changes_revert_dialog(a: ChangesArea, pw: f32, mut v: ui.View<Msg>) {
+    if !a.rev_has { return }
+    let w = std.f32.min(440.0, pw - 32.0)
+    let x = pw / 2.0 - w / 2.0
+    let h = 160.0 + a.rev_lines.len().to_f32() * 30.0 + if a.rev_more > 0 { 26.0 } else { 0.0 }
+    kit.col(mut v, "revscrim", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.45) }) { mut v =>
+        kit.tap(mut v, "scrimtap", kit.Style { w: .Fill, h: .Fill, bg: kit.rgba(0x000000, 0.001) }, true, .ChangesArea(.RevertNeedsCancel)) { _v => }
+    }
+    changes_place(mut v, "revcard", x, 130.0, w, h) { mut v =>
+        kit.col(mut v, "card", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_PANEL, border: kit.rgba(0xFFFFFF, 0.08), border_w: 1.0, radius: 12.0, pt: 20.0, pb: 20.0, pl: 20.0, pr: 20.0, gap: 12.0 }) { mut v =>
+            kit.text(mut v, "h", "Later edits depend on this change", kit.Style { w: .Fill, size: 14.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+            kit.text(mut v, "p", "These were made after it, in the same files. Reverting this one means reverting them first.", kit.Style { w: .Fill, size: 12.0, line: 17.0, fg: CHANGES_TEXT2 })
+            kit.col(mut v, "list", kit.Style { w: .Fill, gap: 6.0 }) { mut v =>
+                let n = 0u64
+                for l in a.rev_lines {
+                    if n >= 4u64 { continue }
+                    n += 1u64
+                    kit.row(mut v, "l${n}", kit.Style { w: .Fill, bg: CHANGES_INPUT, radius: 4.0, pt: 6.0, pb: 6.0, pl: 10.0, pr: 10.0 }) { mut v =>
+                        kit.text(mut v, "f", l.file, kit.Style { size: 12.0, weight: .Semibold, fg: CHANGES_TEXT1 })
+                        kit.text(mut v, "t", l.text, kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+                    }
+                }
+                if a.rev_more > 0 {
+                    kit.text(mut v, "more", "+${a.rev_more} more", kit.Style { w: .Fill, size: 12.0, fg: CHANGES_TEXT3 })
+                }
+            }
+            kit.row(mut v, "foot", kit.Style { w: .Fill, gap: 10.0, align: .Center, justify: .End }) { mut v =>
+                kit.tap(mut v, "cancel", kit.Style { h: .Px(30.0), pl: 14.0, pr: 14.0, radius: 4.0, align: .Center, justify: .Center, bg: CHANGES_INPUT, hover_bg: CHANGES_HOVER }, true, .ChangesArea(.RevertNeedsCancel)) { mut v =>
+                    kit.text(mut v, "t", "Cancel", kit.Style { size: 12.0, fg: CHANGES_TEXT1 })
+                }
+                kit.tap(mut v, "confirm", kit.Style { h: .Px(30.0), pl: 14.0, pr: 14.0, radius: 4.0, align: .Center, justify: .Center, bg: CHANGES_TEXT1, hover_bg: CHANGES_WHITE }, true, .ChangesArea(.RevertThroughYes)) { mut v =>
+                    kit.text(mut v, "t", "Revert this and the ${a.rev_count} later ${if a.rev_count == 1u64 { "edit" } else { "edits" }}", kit.Style { size: 12.0, weight: .Medium, fg: CHANGES_PANEL })
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_body(s: State, a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
+    v.stack("chbody", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        if a.tool != 0 {
+            changes_tools(a, pw, ph, mut v)
+        } else if a.has_picked && (changes_find_entry(a, a.picked_entry.clone()) is .Some(_)) {
+            changes_detail(a, pw, ph, mut v)
+        } else {
+            changes_main_list(a, mut v)
+        }
+        changes_branch_pop(a, pw, ph, mut v)
+        changes_tools_menu(a, mut v)
+        changes_revert_dialog(a, pw, mut v)
+        if a.note.len() > 0 {
+            changes_place(mut v, "note", 60.0, ph - 46.0, pw - 120.0, 28.0) { mut v =>
+                kit.tap(mut v, "n", kit.Style { w: .Fill, h: .Fill, bg: CHANGES_CARD, border: kit.rgba(0xF1EFE9, 0.12), border_w: 1.0, radius: 8.0, pl: 10.0, pr: 10.0, align: .Center, justify: .Start }, true, .ChangesArea(.ClearNote)) { mut v =>
+                    kit.text(mut v, "t", a.note, kit.Style { size: 11.0, fg: CHANGES_TEXT2 })
+                }
+            }
+        }
+    }
+}
+
+priv fn changes_panel(s: State, a: ChangesArea, pw: f32, ph: f32, mut v: ui.View<Msg>) {
+    panel_box(mut v, "changes-panel", CHANGES_SLOT, 0.0, 0.0, pw, ph) { mut v =>
+        changes_body(s, a, pw, ph, mut v)
+    }
 }
 
 pub fn changes_pane(s: State, mut v: ui.View<Msg>) {
+    let a = s.changes
+    let vp = v.vp()
+    let chat_w = if s.chat { s.width() } else { 0.0 }
+    let gap = if s.chat { 8.0 } else { 0.0 }
+    let pw = vp.w - 52.0 - 8.0 - chat_w - gap
+    let ph = vp.h - 52.0
+    if pw <= 0.0 || ph <= 0.0 { return }
+    if !s.flows.open { changes_tabs(s, a, mut v) }
+    if a.open {
+        changes_panel(s, a, pw, ph, mut v)
+    }
+    if a.open {
+        v.on_key(.Escape, ui.Mods {}, if a.branch_open { .ChangesArea(.BranchClose) } else if a.tools { .ChangesArea(.ToolsToggle) } else if a.tool != 0 { .ChangesArea(.Back) } else if a.has_picked { .ChangesArea(.DetailBack) } else { .ChangesArea(.Back) })
+    }
 }
