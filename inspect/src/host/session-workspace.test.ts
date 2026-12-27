@@ -328,6 +328,18 @@ describe('one history across projects', () => {
   });
 });
 
+describe('the first page is slow to compile', () => {
+  const FAST_START_MS = 1000;
+
+  it('start does not wait for it', async () => {
+    const began = Date.now();
+
+    await opened(SIBLING_FILES);
+
+    expect(Date.now() - began).toBeLessThan(FAST_START_MS);
+  });
+});
+
 describe('the page of each project', () => {
   const routeShown = (t: Awaited<ReturnType<typeof opened>>) => t.sent.filter((m): m is Extract<ViewMessage, { kind: ToView.App }> => m.kind === ToView.App).at(-1)?.route;
 
