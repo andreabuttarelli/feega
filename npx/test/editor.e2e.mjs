@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { skipOnboarding, openDesign, pageFrame, undo } from './intro.mjs';
+import { skipOnboarding, pageFrame, undo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = process.env.FEEGA_E2E_APP ? resolve(process.env.FEEGA_E2E_APP) : here('../../landing');
@@ -28,8 +28,6 @@ writeFileSync(SETTINGS, JSON.stringify({ 'feegaInspect.autoReplayFlows': false }
 const ONBOARDING_MS = 3000;
 const COLOUR = '#0078d4';
 const PICK_WAIT_MS = 30_000;
-const DESIGN_LOCK_MS = 3000;
-const DESIGN_CLICK_MS = 5000;
 const DESIGN_FRAMES_MS = 20_000;
 const WRITE_WAIT_MS = 15_000;
 const UNDO_WAIT_MS = 15_000;
@@ -59,7 +57,7 @@ async function stopped(cli) {
 }
 
 function started() {
-  const cli = spawn(process.execPath, [CLI, APP, '--port', String(PORT), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', FEEGA_SETTINGS_FILE: SETTINGS } });
+  const cli = spawn(process.execPath, [CLI, APP, '--port', String(PORT), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', FEEGA_SETTINGS_FILE: SETTINGS } });
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('the editor did not start')), READY_MS);
     cli.stdout.on('data', (data) => {
@@ -100,20 +98,19 @@ try {
   page.on('console', (message) => console.log(`BROWSER ${message.type()} ${message.text()}`));
   await page.goto(url);
   const frame = pageFrame(page);
-  await page.getByTestId('design-mode').click({ timeout: DESIGN_CLICK_MS }).catch(async () => {
-    await skipOnboarding(page);
-    await page.getByTestId('design-mode').click();
-  });
-  await page.waitForTimeout(DESIGN_LOCK_MS);
-  assert.equal(await page.getByTestId('design-mode').getAttribute('aria-checked'), 'true', 'Design stays picked when it is clicked right after the load');
+  await page.getByTestId('chat-stage').waitFor({ timeout: READY_MS });
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.layout), 'chat', 'the editor opens in the chat layout without a flag');
+  for (const id of ['chat-shell', 'tab-bar', 'tab-plus', 'device-name', 'pill-edit']) {
+    await page.getByTestId(id).first().waitFor({ timeout: READY_MS });
+  }
   await page.locator('[data-testid=pages-canvas] iframe').first().waitFor({ state: 'attached', timeout: DESIGN_FRAMES_MS });
-  await openDesign(page);
   await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await page.getByTestId('welcome').waitFor({ timeout: ONBOARDING_MS }).then(() => skipOnboarding(page), () => undefined);
   await shot(page, '1-open');
 
   await page.locator('[data-testid=pages-canvas] iframe[data-ready="true"]').first().waitFor({ timeout: READY_MS });
+  await page.getByTestId('pill-edit').click();
   const field = page.locator('[data-row="text-fill-0"] input[aria-label="Fill hex"]');
   await frame.locator('h1').first().click();
   await field.waitFor({ timeout: PICK_WAIT_MS });

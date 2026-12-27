@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { skipOnboarding, openDesign, pageFrame } from './intro.mjs';
+import { CLASSIC_LAYOUT, skipOnboarding, openDesign, pageFrame } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = process.env.FEEGA_E2E_APP ? resolve(process.env.FEEGA_E2E_APP) : here('../../inspect/test/fixtures/vite-vanilla');
@@ -20,7 +20,7 @@ const home = mkdtempSync(join(tmpdir(), 'feega-mcp-'));
 const env = { ...process.env, HOME: home, USERPROFILE: home, FEEGA_STOP_ON_STDIN_END: '1', FEEGA_TELEMETRY: '0' };
 
 function started(port) {
-  const cli = spawn(process.execPath, [CLI, APP, '--port', String(port), '--no-open'], { stdio: ['pipe', 'pipe', 'inherit'], env });
+  const cli = spawn(process.execPath, [CLI, APP, '--port', String(port), '--no-open', CLASSIC_LAYOUT], { stdio: ['pipe', 'pipe', 'inherit'], env });
   return new Promise((done, fail) => {
     const timer = setTimeout(() => fail(new Error('the editor did not start')), READY_MS);
     cli.stdout.on('data', (data) => {
