@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE_PATHS } from './paths';
 import { llmsFullTxt } from './llms';
+import { IPHONE_URL } from './links';
 import { redirect } from './redirect-rules';
 
 const BLOG_URL = 'https://blog.feega.app/';
@@ -105,6 +106,6 @@ describe('no page points at a redirected URL', () => {
 
 describe('the iPhone app link', () => {
   it('stays temporary, so its target can change without an app update', () => {
-    expect(redirect('/download/mobile/apple')).toEqual({ to: '/download', status: TEMPORARY });
+    expect(redirect('/download/mobile/apple')).toEqual({ to: IPHONE_URL, status: TEMPORARY });
   });
 });

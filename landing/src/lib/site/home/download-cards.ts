@@ -1,7 +1,7 @@
 import { thanksPath } from '../download/path';
 import { EDITOR_ICONS } from '../editor-icons';
-import { DESKTOP_DMGS, EDITORS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_WINDOWS, DOCS_URL, DOWNLOAD_PATH, FEEGA_VERSION, MARKETPLACE_URL, NODE_REQUIREMENT, NPX_COMMAND, OPEN_VSX_URL, VSCODE_REQUIREMENT } from '../links';
-import { APPLE_ICON, LINUX_ICON, WINDOWS_ICON } from '../social-icons';
+import { DESKTOP_DMGS, EDITORS, DESKTOP_LINUX, DESKTOP_LINUX_DEB, DESKTOP_WINDOWS, DOCS_URL, DOWNLOAD_PATH, FEEGA_VERSION, IPHONE_URL, MARKETPLACE_URL, NODE_REQUIREMENT, NPX_COMMAND, OPEN_VSX_URL, VSCODE_REQUIREMENT } from '../links';
+import { ANDROID_ICON, APPLE_ICON, LINUX_ICON, WINDOWS_ICON } from '../social-icons';
 import { Scene } from './dither';
 
 export enum GridPlacement {
@@ -32,6 +32,7 @@ export interface DownloadCard {
 
 const AVAILABLE = 'available';
 const BETA = 'beta';
+const COMING_SOON = 'coming soon';
 
 const NPM_ICON = `<svg aria-hidden="true" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M1.763 0C.786 0 0 .786 0 1.763v20.474C0 23.214.786 24 1.763 24h20.474c.977 0 1.763-.786 1.763-1.763V1.763C24 .786 23.214 0 22.237 0zM5.13 5.323l13.837.019-.009 13.836h-3.464l.01-10.382h-3.456L12.04 19.17H5.113z"/></svg>`;
 
@@ -63,6 +64,22 @@ export const DOWNLOAD_CARDS: readonly DownloadCard[] = [
     spec: `.deb and AppImage · ${FEEGA_VERSION}`,
     links: [download('.deb', DESKTOP_LINUX_DEB.target), download('AppImage', DESKTOP_LINUX.target)],
     scene: Scene.Skyline
+  },
+  {
+    name: 'iPhone',
+    icon: APPLE_ICON,
+    badge: BETA,
+    spec: 'works with Feega 0.9.1 or newer on your computer',
+    links: [external('TestFlight', IPHONE_URL)],
+    scene: Scene.Sunset
+  },
+  {
+    name: 'Android',
+    icon: ANDROID_ICON,
+    badge: COMING_SOON,
+    spec: 'the same app, on its way',
+    links: [],
+    scene: Scene.Trail
   },
   {
     name: 'VS Code',
