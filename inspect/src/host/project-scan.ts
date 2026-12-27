@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 
-export const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.nuxt', '.svelte-kit', '.output', 'coverage']);
+export const SKIPPED_DIRS = new Set(['node_modules', '.git', '.svelte-kit', '.next', '.nuxt', '.astro', '.output', '.vercel', '.turbo', '.feega', 'dist', 'build', 'out', 'coverage']);
 const SOURCE_FILE = /\.(tsx|jsx|ts|js|svelte|vue|astro|html)$/;
 const MAX_FILES = 200;
 const MAX_DEPTH = 6;

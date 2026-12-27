@@ -18,6 +18,11 @@ const SKIPPED_DIRS: &[&str] = &[
     ".nuxt",
     ".output",
     "coverage",
+    ".astro",
+    ".vercel",
+    ".turbo",
+    ".feega",
+    "out",
 ];
 
 #[napi(object)]

@@ -22,4 +22,11 @@ describe('scanning a project, with or without the native addon', () => {
     expect(await found(Infinity)).toEqual(['a/deep/c.css', 'b.css', 'gen/theme.css', 'src/z.css']);
     expect(await found(2)).toEqual(['a/deep/c.css', 'b.css']);
   });
+
+  it('skips tool output folders such as .vercel', async () => {
+    const root = projectOf({ 'app.css': '', '.vercel/output/app.css': '', '.turbo/a.ts': '', '.astro/a.ts': '', '.feega/boards/a.html': '', 'out/a.js': '' });
+    const found = await scanProject(root);
+
+    expect([...found.sheets, ...found.sources].map((path) => relative(root, path))).toEqual(['app.css']);
+  });
 });
