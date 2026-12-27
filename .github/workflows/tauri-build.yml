@@ -137,6 +137,7 @@ jobs:
       - name: Version
         if: inputs.version != ''
         working-directory: desktop
+        shell: bash
         env:
           VERSION: ${{ inputs.version }}
         run: npm version --no-git-tag-version --allow-same-version "${VERSION#*-v}"

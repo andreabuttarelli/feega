@@ -176,7 +176,8 @@ export function withAttribute(text: string, start: number, name: string, value: 
   if (value === null) {
     return removeAttribute(text, found);
   }
-  if (found.delimiter === Delimiter.Brace) {
+  const keepsQuote = found.delimiter === Delimiter.Double || (found.delimiter === Delimiter.Single && !value.includes(Delimiter.Single));
+  if (!keepsQuote) {
     return text.slice(0, found.start) + `${name}="${value}"` + text.slice(found.end);
   }
   return text.slice(0, found.valueStart) + value + text.slice(found.valueEnd);

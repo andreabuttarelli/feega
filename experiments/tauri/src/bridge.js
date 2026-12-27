@@ -57,6 +57,17 @@
     heldArrival = land ? null : arrival;
     land?.(arrival);
   });
+  let heldNotice = null;
+  let showNotice = null;
+  on('notice')((text) => {
+    heldNotice = showNotice ? null : text;
+    showNotice?.(text);
+  });
+  shell.onNotice = (handle) => {
+    showNotice = handle;
+    heldNotice && handle(heldNotice);
+    heldNotice = null;
+  };
   shell.home = {
     landing: () => {
       const arrival = JSON.parse(sessionStorage.getItem(ARRIVAL) ?? 'null');
@@ -99,7 +110,8 @@
       designRead: (file) => call('designRead', file),
       designConnect: () => call('designConnect'),
       pickParent: () => call('pickParent'),
-      holdNewAsk: (text) => send('holdNewAsk', text)
+      holdNewAsk: (text) => send('holdNewAsk', text),
+      freeFolder: (parent, text) => call('freeFolder', parent, text)
     },
     onFlush: on('flush'),
     flushed: () => send('flushed'),

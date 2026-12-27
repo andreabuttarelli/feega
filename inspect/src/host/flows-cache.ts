@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { StoredSnap } from '../webview/canvas-snaps';
+import { SKIPPED_DIRS } from './project-scan';
 
 export const CACHE_LIMIT = 400;
 export const CACHE_BYTES = 100 * 1024 * 1024;
@@ -40,7 +41,6 @@ async function readStored(file: string): Promise<Stored | null> {
 }
 
 const SOURCE_FILE = /\.(svelte|vue|astro|[cm]?[jt]sx?|mdx?|css|scss|sass|less|html)$/;
-const SKIPPED_FOLDERS = new Set(['node_modules', '.git', '.svelte-kit', '.next', '.nuxt', '.astro', '.output', '.vercel', '.turbo', '.feega', 'dist', 'build', 'out', 'coverage']);
 const WALK_LIMIT = 20000;
 
 async function newestSourceMs(root: string): Promise<number> {
@@ -51,7 +51,7 @@ async function newestSourceMs(root: string): Promise<number> {
     const folder = pending.pop()!;
     for (const item of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
       seen++;
-      if (item.isDirectory() && !SKIPPED_FOLDERS.has(item.name)) {
+      if (item.isDirectory() && !SKIPPED_DIRS.has(item.name)) {
         pending.push(join(folder, item.name));
       }
       if (item.isFile() && SOURCE_FILE.test(item.name)) {

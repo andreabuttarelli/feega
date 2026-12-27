@@ -5,7 +5,7 @@ import { UNTRACKED_ELEMENT } from './refusal';
 
 export type Css = Record<string, string>;
 
-const STYLE_LITERAL = /(\sstyle=)"([^"{}]*)"/;
+const STYLE_LITERAL = /(\sstyle=)(["'])((?:(?!\2)[^{}])*)\2/;
 const JSX_STYLE_LITERAL = /(\sstyle=)\{\{([^{}]*)\}\}/;
 const JSX_ENTRY = /^\s*([A-Za-z]+|'--[\w-]+'):\s*('[^']*'|-?\d+(?:\.\d+)?)\s*$/;
 const CUSTOM = /^--/;
@@ -40,12 +40,18 @@ function jsxDeclarations(text: string): Map<string, string> | null {
   return new Map(entries.map((e) => [kebab(e![1]), e![2]]));
 }
 
+function styleLiteral(all: Map<string, string>, quote: string): string {
+  const inner = quote === '"' ? "'" : '"';
+  return `${quote}${cssText(all).replaceAll(quote, inner)}${quote}`;
+}
+
 function restyled(open: string, file: string, css: Css): string | null {
   const literal = open.match(STYLE_LITERAL);
   if (literal) {
-    const all = declarations(literal[2]);
+    const [, prefix, quote, body] = literal;
+    const all = declarations(body);
     Object.entries(css).forEach(([name, value]) => (value === REMOVED ? all.delete(name) : all.set(name, value)));
-    return all.size ? open.replace(STYLE_LITERAL, `$1"${cssText(all)}"`) : open.replace(STYLE_LITERAL, '');
+    return open.replace(STYLE_LITERAL, () => (all.size ? `${prefix}${styleLiteral(all, quote)}` : ''));
   }
   const jsx = open.match(JSX_STYLE_LITERAL);
   const jsxAll = jsx ? jsxDeclarations(jsx[2]) : null;
@@ -63,7 +69,7 @@ function restyled(open: string, file: string, css: Css): string | null {
   }
   css = added;
   const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
-  const attr = JSX_FILE.test(file) ? `style=${jsxStyle(Object.fromEntries(Object.entries(css).map(([name, value]) => [name, quoted(value)])))}` : `style="${cssText(new Map(Object.entries(css)))}"`;
+  const attr = JSX_FILE.test(file) ? `style=${jsxStyle(Object.fromEntries(Object.entries(css).map(([name, value]) => [name, quoted(value)])))}` : `style=${styleLiteral(new Map(Object.entries(css)), '"')}`;
   return `${open.slice(0, closing).trimEnd()} ${attr}${open.slice(closing)}`;
 }
 

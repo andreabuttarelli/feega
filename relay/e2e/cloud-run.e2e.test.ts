@@ -16,6 +16,7 @@ import { HOUR_S, LOOPBACK, SECRET, bootRelay, nowS, sleep, token, type Relay } f
 const SHOTS = process.env.SHOTS_DIR ?? tmpdir();
 const FIXTURE = join(__dirname, '../../inspect/src/host/impact-fixtures/react');
 const CLI = join(__dirname, '../../npx/dist/cli.cjs');
+const CLASSIC_LAYOUT = '--layout=classic';
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
@@ -42,8 +43,9 @@ describe('Feego in a Cloud machine, with the built feega, the local relay and a 
     home = mkdtempSync(join(tmpdir(), 'feega-home-'));
     project = mkdtempSync(join(tmpdir(), 'feega-project-'));
     cpSync(FIXTURE, project, { recursive: true });
+    writeFileSync(join(project, 'index.html'), '<h1>Home</h1>');
     const hostToken = await token(sid, 'host', 'host-1', 'Feega Cloud');
-    cli = spawn(process.execPath, [CLI, '--no-open', project], {
+    cli = spawn(process.execPath, [CLI, '--no-open', CLASSIC_LAYOUT, project], {
       cwd: project,
       env: { ...process.env, HOME: home, FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: origin(), FEEGA_SHARE_EXPIRES_AT: new Date(Date.now() + HOUR_S * 1000).toISOString(), FEEGA_CLOUD_PROJECT: 'proj-1', FEEGA_RELAY_URL: `ws://${LOOPBACK}:${relay.port}/host`, FEEGA_WEB_URL: 'http://web.test' },
       stdio: ['ignore', 'pipe', 'pipe']

@@ -1,3 +1,4 @@
+import type { AppPresence } from './app-presence';
 import type { RefCard, RefFact, RefSee } from './git-ref';
 import type { CloudAct, CloudWork } from './cloud-work';
 import type { TalkEvent } from './talk/timeline';
@@ -94,6 +95,7 @@ import type { ComponentRow } from './host/component-list';
 import type { CachedPreview, PreviewVariant } from './host/component-previews';
 import type { ComponentExample } from './host/component-examples';
 import type { SavedComponents } from './webview/component-props';
+import type { Saved as SavedChatWindows } from './webview/chat-windows';
 import type { LastSession } from './webview/last-session';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
 import type { AgentEvent, ChatUsage, ConfigView, ImageRef, ModeView, Picture } from './host/ai/agent-session';
@@ -302,7 +304,8 @@ export enum ServerAction {
   ChangeCommand = 'change-command',
   RestartUnderFeega = 'restart-under-feega',
   Cancel = 'cancel',
-  ChooseApp = 'choose-app'
+  ChooseApp = 'choose-app',
+  LookAgain = 'look-again'
 }
 
 export type DevStop = { headline: string; detail: string; output: string; action: { kind: ServerAction; label: string } | null };
@@ -492,6 +495,7 @@ export enum ToHost {
   External = 'external',
   Prefs = 'prefs',
   WorkSave = 'work-save',
+  DraftSave = 'draft-save',
   Setting = 'setting',
   Move = 'move',
   Structure = 'structure',
@@ -970,7 +974,7 @@ export type ChangeEntryRow = { id: string; title: string; line: string | null; w
 
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
-export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: { list: { slug: string; state: string; back: string; rect: { x: number; y: number; w: number; h: number }; dockWidth: number }[]; order: string[]; width?: number; preview?: boolean }; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
+export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: SavedChatWindows; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number; pageHeight?: string; pageHeightNoticeDone?: boolean };
 
 export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
 
@@ -1084,6 +1088,7 @@ export enum TabRow {
 
 export enum ToView {
   WorkSaved = 'work-saved',
+  Draft = 'draft',
   StillThere = 'still-there',
   CloudWork = 'cloud-work',
   FieldHolds = 'field-holds',
@@ -1106,6 +1111,7 @@ export enum ToView {
   Server = 'server',
   BrowserSignIn = 'browser-sign-in',
   Phase = 'phase',
+  Presence = 'presence',
   Settings = 'settings',
   History = 'history',
   Session = 'session',
@@ -1393,6 +1399,7 @@ export type HostMessage =
   | { kind: ToHost.External; url: string }
   | { kind: ToHost.Prefs; prefs: Prefs }
   | { kind: ToHost.WorkSave; work: object }
+  | { kind: ToHost.DraftSave; text: string }
   | { kind: ToHost.Setting; key: SettingKey; value: SettingValue }
   | { kind: ToHost.LogsClear }
   | { kind: ToHost.MotionScan }
@@ -1718,6 +1725,7 @@ export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
   | { kind: ToView.WorkSaved }
+  | { kind: ToView.Draft; text: string }
   | { kind: ToView.App; startNote?: string; url: string; generation?: number; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
   | { kind: ToView.Workspace; layout: Layout; projects: Project[]; hosts: Record<string, string>; current: string | null }
@@ -1725,6 +1733,7 @@ export type ViewMessage =
   | { kind: ToView.Server; state: ServerState; reason?: string; problem?: StartProblem; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
+  | { kind: ToView.Presence; presence: AppPresence; line: string | null }
   | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }
   | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }

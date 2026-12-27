@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -175,3 +176,22 @@ describe('the cloud rows', () => {
   });
 });
 
+describe.skipIf(process.platform === 'win32')('a recent folder that does not answer', () => {
+  it('shows the home screen at once, and again when the folder answers', async () => {
+    const shop = join(root, 'shop');
+    const config = join(shop, '.git', 'config');
+    mkdirSync(join(shop, '.git'), { recursive: true });
+    execFileSync('mkfifo', [config]);
+    settingsStore(join(root, 'data')).visit(shop);
+    const home = service();
+
+    const view = await home.view();
+    expect(view.recents).toEqual([expect.objectContaining({ dir: shop })]);
+
+    expect(sent).toEqual([]);
+
+    appendFileSync(config, '[remote "origin"]\n\turl = https://github.com/acme/shop.git\n');
+    await expect.poll(() => sent).toContainEqual(expect.objectContaining({ event: 'state' }));
+    appendFileSync(config, '\n');
+  });
+});

@@ -30,7 +30,7 @@ export type Item =
   | { kind: ItemKind.Plan; entries: PlanEntryView[] }
   | { kind: ItemKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string; answer?: string }
   | { kind: ItemKind.Error; text: string }
-  | { kind: ItemKind.Note; text: string }
+  | { kind: ItemKind.Note; text: string; cutOff?: true }
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
 
 export const CANCELLED = 'cancelled';
@@ -130,3 +130,14 @@ export const reopened = (items: Item[]): Item[] => {
 
   return kept;
 };
+
+const isCutOff = (item: Item | undefined): boolean => (item?.kind === ItemKind.Note && item.cutOff === true) || (item?.kind === ItemKind.Error && item.text === INTERRUPTED_LINE);
+
+export function cutOffAsk(items: Item[]): Extract<Item, { kind: ItemKind.User }> | null {
+  if (!isCutOff(items.at(-1))) {
+    return null;
+  }
+  const asked = items.findLast((item) => item.kind === ItemKind.User || item.kind === ItemKind.Peer);
+
+  return asked?.kind === ItemKind.User ? asked : null;
+}

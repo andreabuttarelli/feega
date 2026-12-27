@@ -21,6 +21,8 @@ type Row = { pattern: RegExp; problem: (found: Found) => StartProblem };
 
 const PACKAGE_JSON: Source = { file: 'package.json', line: 1, col: 0 };
 const NODE_DOWNLOAD = 'https://nodejs.org/en/download';
+export const NODE_NOT_GOT = 'Feega could not download Node from nodejs.org. check the network or the proxy.';
+export const nodeNeedsMacOS = (version: string): string => `this site needs Node. Feega can get it on macOS ${version} or newer.`;
 const FILE_URL = /^file:\/\//;
 
 const missingPackage = ([name]: Found): StartProblem => ({
@@ -31,6 +33,16 @@ const missingPackage = ([name]: Found): StartProblem => ({
 const noNetwork = (): StartProblem => ({
   sentence: 'there is no network, so the packages cannot be downloaded.',
   action: { label: 'try again', do: ProblemAction.Retry }
+});
+
+const nodeNotGot = (): StartProblem => ({
+  sentence: NODE_NOT_GOT,
+  action: { label: 'try again', do: ProblemAction.Retry }
+});
+
+const macOSTooOld = ([version]: Found): StartProblem => ({
+  sentence: nodeNeedsMacOS(version),
+  action: { label: 'get Node', do: ProblemAction.Link, url: NODE_DOWNLOAD }
 });
 
 const portBusy = ([port]: Found): StartProblem => ({
@@ -67,6 +79,8 @@ const NOT_INSTALLED = /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)|(?:vi
 const CONFIG_FILE = /((?:file:\/\/)?[^\s()'"?]*(?:svelte|vite|next|nuxt|astro|tailwind|postcss|webpack)\.config\.[cm]?[jt]s)\??[^\s:)]*:(\d+)(?::(\d+))?/;
 
 const ROWS: Row[] = [
+  { pattern: new RegExp(NODE_NOT_GOT), problem: nodeNotGot },
+  { pattern: /Feega can get it on macOS ([\d.]+) or newer/, problem: macOSTooOld },
   { pattern: PORT, problem: portBusy },
   { pattern: NODE_NEEDED, problem: wrongNode },
   { pattern: NO_PACKAGE, problem: missingPackage },

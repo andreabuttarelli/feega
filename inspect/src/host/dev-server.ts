@@ -20,7 +20,8 @@ import { appErrorReport, isServerError } from './app-error';
 import { elapsedOf, failureReport, installingLine, managerOfArgv, missingReport, skippedReport } from './install-report';
 import { STILL_STARTING_EVERY_MS, readyBudgetMs, stillStartingLine } from './ready-budget';
 import { Failure, FailureAction, INSTALL_FAILURES, failureOf, localUrlOf, type Failed } from './dev-output';
-import { killTree } from './process-tree';
+import { isCrowded } from './crowded';
+import { endWithEngine, killTree } from './process-tree';
 import { copyLauncher } from './launcher-copy';
 import { Launch } from './launch';
 import { firstReply } from './first-reply';
@@ -67,13 +68,16 @@ const WARMUPS: Partial<Record<Framework, (url: string) => Promise<void>>> = {
   [Framework.Expo]: firstBundle
 };
 
-export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: (path: string) => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void };
+export type Running = { url: string; upstream: string; jar?: CookieJar; onLogin?: (listener: (path: string) => void) => void; plan: RunPlan; launch: Launch; attached: boolean; pid: number | null; command: string; stop: () => void; exited: (then: (exit: Exit) => void) => void; verdict?: Promise<Refused | null> };
+
+export const servesFiles = ({ command, pid, attached }: Running): boolean => pid === null && !attached && command.startsWith(STATIC_SITE);
 
 export enum Attach {
   IfRunning = 'if-running',
   Never = 'never'
 }
 
+const STATIC_SITE = 'static site';
 const HOST = '127.0.0.1';
 export const LAUNCHER_DIR = 'node_modules/.feega-inspect';
 const LAUNCHER = 'launch.mjs';
@@ -87,7 +91,7 @@ const ATTACH_PROBE_MS = 10_000;
 const READY_POLL_MS = 100;
 
 async function filesUnder(root: string, dir = '', depth = 0): Promise<string[]> {
-  if (depth > MAX_DEPTH) {
+  if (depth > (isCrowded(root) ? 0 : MAX_DEPTH)) {
     return [];
   }
   const entries = await readdir(join(root, dir), { withFileTypes: true }).catch(() => []);
@@ -221,6 +225,7 @@ function installOnce(dir: string, argv: string[], hooks: StartHooks, why: string
   }
   const [bin, ...args] = run.argv;
   const child = spawn(bin, args, { cwd: dir, env: { ...env, ...run.env }, detached: process.platform !== 'win32', shell: process.platform === 'win32' });
+  endWithEngine(child);
   const seen = watchOutput(child, INSTALL_FAILURES);
   let last = '';
   let output = '';
@@ -291,11 +296,11 @@ async function staticSite(root: string, folder: string, launcherSource: string, 
   const site = await serveStatic(join(root, folder), (page, path) => stampFile(page, posix.join(folder, path)));
   const bridgeDir = join(root, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
-  const proxy = await devProxy(site.url, bridgeDir, undefined, { stable: root });
+  const proxy = await devProxy(site.url, bridgeDir, undefined, { stable: root, folder: root });
   const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, why: '', notice: null, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
   hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
 
-  return { url: proxy.url, upstream: site.url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: Launch.Script, attached: false, pid: null, command: `static site${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
+  return { url: proxy.url, upstream: site.url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: Launch.Script, attached: false, pid: null, command: `${STATIC_SITE}${folder ? ` (${folder})` : ''}`, stop: () => (proxy.close(), site.close()), exited: () => undefined };
 }
 
 async function generatePrisma(appRoot: string, workspace: string, exec: string[], installedNow: boolean, hooks: StartHooks): Promise<void> {
@@ -314,6 +319,7 @@ async function generatePrisma(appRoot: string, workspace: string, exec: string[]
   const child = spawn(bin, args, { cwd: appRoot, env: { ...env, ...run.env }, shell: process.platform === 'win32', detached: GROUPED });
   child.stdout?.on('data', (d) => hooks.log(String(d)));
   child.stderr?.on('data', (d) => hooks.log(String(d), LogStream.Err));
+  endWithEngine(child);
   const cancel = () => stopGroup(child);
   hooks.signal.addEventListener('abort', cancel, { once: true });
   await new Promise<void>((done) => {
@@ -337,7 +343,7 @@ async function pageOf(url: string): Promise<string | null> {
 async function attachedTo(url: string, plan: RunPlan, appRoot: string, launcherSource: string): Promise<Running> {
   const bridgeDir = join(appRoot, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
-  const proxy = await devProxy(url, bridgeDir, textStamp(appRoot), { stable: appRoot });
+  const proxy = await devProxy(url, bridgeDir, textStamp(appRoot), { stable: appRoot, folder: appRoot });
   return { url: proxy.url, upstream: url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: LAUNCH[plan.framework], attached: true, pid: null, command: `already running on ${url}`, stop: proxy.close, exited: () => undefined };
 }
 
@@ -368,7 +374,17 @@ async function plannedFor(root: string, asked: string | null, command: string, p
   return runPlan(facts, asked, listen, scriptOfCommand(command, plan.scripts ?? []), PortPolicy.Respect);
 }
 
-export async function startDev(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null, port: number | null = null): Promise<Running | Refused> {
+export async function startDev(...args: Parameters<typeof startDevNow>): Promise<Running | Refused> {
+  const started = await startDevNow(...args);
+  const refusal = 'refused' in started ? null : await started.verdict;
+  if (refusal && !('refused' in started)) {
+    started.stop();
+  }
+
+  return refusal ?? started;
+}
+
+export async function startDevNow(root: string, launcherSource: string, hooks: StartHooks, command = '', attach = Attach.IfRunning, asked: string | null = null, port: number | null = null): Promise<Running | Refused> {
   const first = await attempt(root, launcherSource, hooks, command, attach, asked, port);
   if (!('refused' in first) || !first.install || hooks.install === InstallPolicy.Skip) {
     return first;
@@ -445,6 +461,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
   const pid = child.pid;
   if (pid) {
     spawnedPids.add(pid);
+    endWithEngine(child);
     child.once('exit', () => spawnedPids.delete(pid));
     hooks.spawned(pid);
   }
@@ -469,19 +486,23 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     return { refused: exited ? `the dev server exited (${child.exitCode})` : `the dev server did not answer on port ${port}`, cause: exited ? StartCause.Exited : StartCause.Timeout, framework: planned.framework };
   }
   const opened = await reachableLoopback(ready);
+  time.mark('loopback');
   hooks.log(`feega: started the dev server on ${opened}\n`);
   await WARMUPS[planned.framework]?.(opened);
-  const reply = await replyOf(opened);
-  if (reply && answersAsApi(reply.status, reply.type)) {
-    stopGroup(child);
-    return { refused: apiMessage(ANSWERS_JSON), cause: StartCause.NotWeb, framework: planned.framework };
-  }
-  if (reply && isServerError(reply.status)) {
-    hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
-  }
+  const verdict = replyOf(opened).then((reply): Refused | null => {
+    if (reply && answersAsApi(reply.status, reply.type)) {
+      return { refused: apiMessage(ANSWERS_JSON), cause: StartCause.NotWeb, framework: planned.framework };
+    }
+    if (reply && isServerError(reply.status)) {
+      hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
+    }
+
+    return null;
+  });
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);
-  const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge, stable: appRoot });
+  const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge, stable: appRoot, folder: appRoot });
+  time.mark('proxy');
   const stop = () => (proxy.close(), stopGroup(child));
   time.done('started');
-  return { url: proxy.url, upstream: opened, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
+  return { url: proxy.url, upstream: opened, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child), verdict };
 }

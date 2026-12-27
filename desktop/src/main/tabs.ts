@@ -1,8 +1,8 @@
 import { session, WebContentsView, webFrameMain, type BrowserWindow, type WebContents } from 'electron';
+import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { chosenApp } from '../../../inspect/src/host/app-root';
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
-import { diskTree } from './app-tree';
+import { projectRootAt } from './app-tree';
 import { startCli, type CliOptions } from './cli-process';
 import { electronShell } from './cli-electron';
 import { type PidFile } from './pid-file';
@@ -34,7 +34,8 @@ const HANDED_OVER = `new Promise((done) => {
   const look = () => (document.body?.getAttribute('data-host') === 'open' ? done() : setTimeout(look, 100));
   look();
 })`;
-const NO_APP = 'no web app (package.json) found in this folder';
+const GONE = 'this folder is not there anymore.';
+const CLOSED = 'the project was closed';
 const EDITOR_READY = /editor ready on/;
 const SPARE_AFTER_READY_MS = 2500;
 const SPARE_AFTER_OPEN_MS = 15_000;
@@ -66,6 +67,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let next = 0;
   let overlay = false;
   let immersive = false;
+  let filled = false;
   let quitting = false;
   const playing = new Set<string>();
 
@@ -78,7 +80,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     const shown = shownId();
     const [width, height] = window.getContentSize();
     const top = immersive ? 0 : (config.top?.() ?? CHROME_HEIGHT);
-    const left = immersive ? 0 : (config.left?.() ?? 0);
+    const left = immersive || (filled && shown === spare) ? 0 : (config.left?.() ?? 0);
     for (const [id, tab] of tabs) {
       if (!tab.view) {
         continue;
@@ -253,14 +255,14 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
       return plan.step === OpenStep.Focus ? plan.id : null;
     };
-    const root = focus() ? null : await chosenApp(dir, dir, diskTree);
+    const root = focus() ? null : await projectRootAt(dir);
     const open = focus();
     if (open) {
       activate(open);
       return { ok: true };
     }
-    if (!root) {
-      return { ok: false, reason: NO_APP };
+    if (!root || !existsSync(dir)) {
+      return { ok: false, reason: GONE };
     }
     seat(dir, root, (id) => order.push(id));
 
@@ -269,13 +271,13 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
 
   const wake = async (id: string) => {
     const { dir } = tabs.get(id)!.info;
-    const root = await chosenApp(dir, dir, diskTree);
+    const root = await projectRootAt(dir);
     if (!tabs.has(id)) {
       return;
     }
-    if (!root) {
+    if (!existsSync(dir)) {
       active = id;
-      patch(id, { status: TabStatus.Failed, message: NO_APP });
+      patch(id, { status: TabStatus.Failed, message: GONE });
       return;
     }
     seat(dir, root, (seated) => {
@@ -436,14 +438,14 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     layout();
     changed();
 
-    const root = await chosenApp(dir, dir, diskTree);
+    const root = await projectRootAt(dir);
     const tab = tabs.get(id);
     if (!tab) {
-      return { ok: false, reason: NO_APP };
+      return { ok: false, reason: CLOSED };
     }
-    if (!root) {
-      patch(id, { status: TabStatus.Failed, message: NO_APP });
-      return { ok: false, reason: NO_APP };
+    if (!existsSync(dir)) {
+      patch(id, { status: TabStatus.Failed, message: GONE });
+      return { ok: false, reason: GONE };
     }
     tab.root = root;
     patch(id, { status: TabStatus.Starting, name: basename(root), message: 'starting dev server' });
@@ -523,6 +525,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     immersive: (on: boolean) => {
       immersive = on;
       window.setFullScreen(on);
+      layout();
+    },
+    fills: (on: boolean) => {
+      filled = on;
       layout();
     },
     overlay: async (open: boolean) => {

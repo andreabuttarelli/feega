@@ -14,7 +14,7 @@ export enum Badge {
   Sample = 'sample'
 }
 
-export type Control = { name: string; kind: string; required: boolean; options?: unknown[]; default?: unknown };
+export type Control = { name: string; kind: string; required?: boolean; options?: unknown[]; default?: unknown };
 
 export type Controls = Control[] | null;
 

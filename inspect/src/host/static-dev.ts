@@ -1,5 +1,7 @@
 import { access, readFile, readdir, realpath, stat } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { createServer, type Server, type ServerResponse } from 'node:http';
+import { relayBody } from './body-relay';
 import { rejectsRequest } from './local-guard';
 import { extname, join, normalize, sep } from 'node:path';
 
@@ -29,7 +31,7 @@ const NOT_FOUND = 404;
 const FORBIDDEN = 403;
 const OK = 200;
 
-const MIME: Record<string, string> = {
+export const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -82,7 +84,7 @@ export async function staticFolderOf(root: string): Promise<string | null> {
 
 const inside = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
 
-async function fileOf(dir: string, urlPath: string, entry: string): Promise<string | null | 'forbidden'> {
+export async function fileOf(dir: string, urlPath: string, entry: string): Promise<string | null | 'forbidden'> {
   const relative = normalize(decodeURIComponent(urlPath.split('?')[0])).replace(/^[\\/]+/, '');
   if (relative.startsWith('..') || HIDDEN.test(relative)) {
     return 'forbidden';
@@ -112,10 +114,17 @@ export type PageStamp = (page: string, path: string) => string;
 
 const unstamped: PageStamp = (page) => page;
 
-async function bodyOf(dir: string, file: string, stamp: PageStamp): Promise<Buffer | string> {
-  const bytes = await readFile(file);
+async function send(dir: string, file: string, stamp: PageStamp, reply: ServerResponse) {
+  const head = { 'content-type': MIME[extname(file).toLowerCase()] ?? FALLBACK_MIME, 'cache-control': 'no-store' };
+  if (PAGE.test(file)) {
+    const page = await readFile(file, 'utf8');
+    reply.writeHead(OK, head).end(stamp(page, file.slice(dir.length + 1).split(sep).join('/')));
+    return;
+  }
 
-  return PAGE.test(file) ? stamp(bytes.toString('utf8'), file.slice(dir.length + 1).split(sep).join('/')) : bytes;
+  const { size } = await stat(file);
+  reply.writeHead(OK, { ...head, 'content-length': size });
+  relayBody(createReadStream(file), reply);
 }
 
 export async function serveStatic(dir: string, stamp: PageStamp = unstamped): Promise<Served> {
@@ -132,7 +141,7 @@ export async function serveStatic(dir: string, stamp: PageStamp = unstamped): Pr
       return void reply.writeHead(NOT_FOUND, { 'content-type': MIME['.txt'] }).end('Not found');
     }
 
-    reply.writeHead(OK, { 'content-type': MIME[extname(file).toLowerCase()] ?? FALLBACK_MIME, 'cache-control': 'no-store' }).end(await bodyOf(dir, file, stamp));
+    await send(dir, file, stamp, reply);
   });
 
   return new Promise((resolve, reject) => {

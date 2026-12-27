@@ -1,6 +1,6 @@
 type Parsed = { core: number[]; pre: string | null };
 
-const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/;
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 const parse = (raw: string): Parsed | null => {
   const match = SEMVER.exec(raw.trim());

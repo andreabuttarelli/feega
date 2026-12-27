@@ -39,6 +39,7 @@
     address = playNav.route;
   });
 
+  let full = $state(false);
   const area = $state({ top: 0, left: 0, right: 0, bottom: 0 });
 
   function measure() {
@@ -133,7 +134,6 @@
   });
 
   let stage = $state({ w: 0, h: 0 });
-  let full = $state(false);
   const shellFull = desktopShell?.desk?.shell === 'tauri';
   let idle = $state(false);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;

@@ -14,7 +14,7 @@ import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
-import { ItemKind } from './transcript';
+import { cutOffAsk, ItemKind } from './transcript';
 import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
 import { Policy } from './permission-policy';
 import { basename } from 'node:path';
@@ -1664,6 +1664,67 @@ describe('loading models for held and switched providers', () => {
     await eventually(() => t.sent.slice(before).some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Config));
 
     expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
+describe('an answer cut off by a restart', () => {
+  const PICTURE = { mimeType: 'image/png', data: 'aGVsbG8=' };
+
+  const cutOff = async (text = 'slow 30000') => {
+    const first = setup({ flags: ['images'] });
+    await first.chat.start(AcpId.OpenCode);
+    void first.chat.send(text, 'the title', [PICTURE]);
+    await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Text));
+    const saved = structuredClone(first.saved());
+    first.chat.close();
+
+    return { saved, imagesDir: first.imagesDir };
+  };
+  const asked = (t: ReturnType<typeof setup>) => t.saved()[0]!.items.filter((item) => item.kind === ItemKind.User);
+  const offers = (t: ReturnType<typeof setup>) => cutOffAsk(t.saved()[0]!.items) !== null;
+
+  it('says so when the agent ended with the editor, and sends nothing by itself', async () => {
+    const t = setup(await cutOff());
+    await t.chat.reattach();
+    t.chat.list();
+
+    expect(t.saved()[0]!.items.at(-1)).toMatchObject({ kind: ItemKind.Note, text: expect.stringMatching(/interrupted/i) });
+    expect(offers(t)).toBe(true);
+    expect(asked(t)).toHaveLength(1);
+    expect(t.opened).toEqual([]);
+    t.chat.close();
+  });
+
+  it('sends the same message once, picture included, when the person asks twice', async () => {
+    const { saved, imagesDir } = await cutOff();
+    saved[0]!.items = saved[0]!.items.map((item) => (item.kind === ItemKind.User ? { ...item, text: 'echo' } : item));
+    const t = setup({ saved, imagesDir, flags: ['images'] });
+    await t.chat.reattach();
+
+    await Promise.all([t.chat.retry(), t.chat.retry()]);
+    await done(t, 1);
+
+    const [before, again, ...more] = asked(t);
+    expect(more).toEqual([]);
+    expect(again).toEqual(before);
+    expect(again).toMatchObject({ context: 'the title', images: [{ mimeType: PICTURE.mimeType }] });
+    expect(offers(t)).toBe(false);
+    t.chat.close();
+  });
+
+  it('says nothing about an answer that had ended', async () => {
+    const first = setup();
+    await first.chat.start(AcpId.OpenCode);
+    await first.chat.send('echo', null);
+    await done(first, 1);
+    const saved = structuredClone(first.saved());
+    first.chat.close();
+
+    const t = setup({ saved });
+    await t.chat.reattach();
+
+    expect(t.saved()[0]!.items.some((item) => item.kind === ItemKind.Note)).toBe(false);
     t.chat.close();
   });
 });

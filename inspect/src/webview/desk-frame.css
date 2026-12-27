@@ -25,13 +25,10 @@
   --rail-gap: 0px;
 }
 
-.chat-shell > .chat-column {
-  margin: var(--sh-gap) 0 8px var(--rail-gap);
-}
-
 .shell.chat-layout [data-testid='tab-bar'] {
   height: var(--sh-h32);
-  margin: var(--sh-gap) 12px 0;
+  margin: var(--sh-gap) var(--sh-gap) 0;
+  padding: 0;
   border-radius: 0;
   background: none;
   -webkit-app-region: drag;
@@ -41,7 +38,9 @@
   -webkit-app-region: no-drag;
 }
 
-.shell.chat-layout.desk-pc [data-testid='tab-bar'] {
+.shell.chat-layout.desk-pc .chat-shell:not(.chat-right) .strip:has([data-testid='tab-actions']) [data-testid='tab-bar'],
+.shell.chat-layout.desk-pc .chat-right:not(.floating) [data-testid='chat-header'],
+.shell.chat-layout.desk-pc .chat-right.floating .strip:has([data-testid='tab-actions']) [data-testid='tab-bar'] {
   padding-right: 150px;
 }
 

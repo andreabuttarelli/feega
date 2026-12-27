@@ -14,6 +14,7 @@
   import type { ComponentRow } from '../host/component-list';
   import { Size } from './sizes';
   import { BoardTool, splitTools } from './board-bar';
+  import { toolShown } from './app-state.svelte';
   import { boardTools } from './board-tools.svelte';
   import { boards } from './boards-state.svelte';
   import ComponentPicker from './ComponentPicker.svelte';
@@ -50,7 +51,8 @@
   };
 
   const api = $derived(boardTools.api);
-  const split = $derived(splitTools(room));
+  let stage = $state<number | null>(null);
+  const split = $derived(splitTools(stage ?? room));
   let open = $state<Open>(null);
   let shownTool = $state<BoardTool | null>(null);
   let anchor = $state<HTMLElement | null>(null);
@@ -60,6 +62,17 @@
   let route = $state('/');
   let device = $state<Size>(Size.Phone);
   let group = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    const around = group?.closest('[data-testid=action-pill]')?.closest<HTMLElement>('[data-testid=chat-stage]');
+    if (!around) {
+      return;
+    }
+    const watch = new ResizeObserver(() => (stage = around.clientWidth - 2 * EDGE_PX));
+    watch.observe(around);
+
+    return () => watch.disconnect();
+  });
 
   const frameBlocked = $derived(boards.frames?.ok === false ? boards.frames.reason : null);
   const needsPopover = (tool: BoardTool) => [BoardTool.Link, BoardTool.View, BoardTool.Frame, BoardTool.Component].includes(tool);
@@ -198,7 +211,7 @@
 {#if adds}
 <span class="sep" aria-hidden="true"></span>
 <div class="group" role="toolbar" aria-label="Add to board" data-testid="board-adder" bind:this={group} onkeydown={arrows}>
-  {#each split.shown as tool (tool)}
+  {#each split.shown.filter(toolShown) as tool (tool)}
     {@const Icon = ICON[tool]}
     <button
       type="button"
@@ -211,7 +224,7 @@
       onclick={(e) => choose(tool, e.currentTarget)}
     ><Icon size={15} /></button>
   {/each}
-  {#if split.hidden.length}
+  {#if split.hidden.some(toolShown)}
     <button type="button" class="tip" class:on={open === MORE} aria-label="More tools" aria-haspopup="menu" aria-expanded={open === MORE} data-tip="More tools" data-testid="board-more" onclick={(e) => more(e.currentTarget)}><Ellipsis size={15} /></button>
   {/if}
 </div>
@@ -226,7 +239,7 @@
   <div class="pop" bind:this={pop} style={`left:${left}px`} role="presentation" data-testid="board-popover">
     {#if open === MORE}
       <div class="menu" role="menu" aria-label="More tools" data-testid="board-more-menu">
-        {#each split.hidden as tool (tool)}
+        {#each split.hidden.filter(toolShown) as tool (tool)}
           {@const Icon = ICON[tool]}
           <button type="button" role="menuitem" disabled={tool === BoardTool.Frame && frameBlocked !== null} data-testid={`board-more-${tool}`} onclick={() => fromMenu(tool)}><Icon size={14} /><span>{LABEL[tool]}</span></button>
         {/each}

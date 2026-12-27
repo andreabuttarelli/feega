@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { devProxy, type ProxyOptions } from './dev-proxy';
 
 const PAGE = '<html><head></head><body><h1>Hi</h1></body></html>';
@@ -136,6 +136,30 @@ describe('a page opened while the dev server is still starting', () => {
 
     expect(reply.status).toBe(404);
     expect(await reply.text()).toContain('Not Found');
+  });
+
+  it('does not hide a page that really is missing for the whole first compile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    closers.push(() => vi.useRealTimers());
+    const url = await previewOf(await appAnswering(() => ({ status: 404, body: '<h1>Not Found</h1>' })));
+    await fetch(url, { headers: DOCUMENT });
+
+    vi.setSystemTime(Date.now() + 15_000);
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(404);
+  });
+
+  it('shows a 500 from the start after ten seconds, not after the whole first compile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    closers.push(() => vi.useRealTimers());
+    const url = await previewOf(await appAnswering(() => ({ status: 500, body: '<h1>boom</h1>' })));
+    await fetch(url, { headers: DOCUMENT });
+
+    vi.setSystemTime(Date.now() + 15_000);
+    const reply = await fetch(url, { headers: DOCUMENT });
+
+    expect(reply.status).toBe(500);
   });
 
   it('keeps 502 for what is not a page', async () => {

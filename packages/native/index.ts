@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 export type NativeJsxTag = { offset: number; line: number; col: number; name: string };
 
 export type FeegaNative = {
-  scanProject: (root: string, maxFiles: number) => string[];
+  scanProject: (root: string) => string[];
   jsxTags: (source: string, filename: string) => NativeJsxTag[];
 };
 

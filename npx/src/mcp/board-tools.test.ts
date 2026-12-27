@@ -6,6 +6,7 @@ import { BOARD_INSTRUCTIONS, boardTools } from './board-tools';
 
 async function rig(note: string | null = null) {
   const root = await mkdtemp(join(tmpdir(), 'boards-mcp-'));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ dependencies: { react: '19' } }));
   const shown: string[] = [];
   const tools = boardTools(async (path) => (path === '/root' ? { root } : (shown.push(path), path.includes('facts=1') ? { png: null, note } : { png: 'AAAA' })), root);
 
@@ -69,13 +70,13 @@ describe('board tools', () => {
     expect(frames.write).toContain('.svelte file');
   });
 
-  it('says there are no frames in a project of another framework', async () => {
+  it('writes plain html frames in a project of another framework', async () => {
     const { root, tools } = await rig();
     await writeFile(join(root, 'package.json'), JSON.stringify({ dependencies: { astro: '5' } }));
 
-    const { frames } = (await tools.feega_board_list.run({})) as { frames: { unsupported: string } };
+    const { frames } = (await tools.feega_board_list.run({})) as { frames: { file: string } };
 
-    expect(frames.unsupported).toContain('React, Svelte or Vue');
+    expect(frames.file).toBe('.html');
   });
 
   it('keeps an agent Svelte frame as a svelte file sized by its style', async () => {

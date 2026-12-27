@@ -1,6 +1,9 @@
 import { SideTab } from './chat-layout';
+import type { Views } from './pane-layout';
 
 export type Tab = { id: string; kind: SideTab; arg: string | null; title: string; pinned: boolean; locale?: string };
+
+export type BarTab = Tab & { views?: Views };
 
 export type Entry = { key: string; label: string; hint?: string; title?: string };
 
@@ -14,7 +17,7 @@ export enum Pick {
   Typed = 'typed'
 }
 
-export type Saved = { tabs: Tab[]; active: string; closed: Tab[] };
+export type Saved = { tabs: Tab[]; active: string; closed: Tab[]; layout?: unknown; bar?: unknown };
 
 const CLOSED_KEPT = 20;
 
@@ -22,11 +25,11 @@ let counter = 0;
 
 export const newTab = (kind: SideTab, arg: string | null, title: string): Tab => ({ id: `tab${Date.now().toString(36)}${(counter += 1)}`, kind, arg, title, pinned: false });
 
-export const ordered = (tabs: Tab[]): Tab[] => [...tabs.filter((tab) => tab.pinned), ...tabs.filter((tab) => !tab.pinned)];
+export const ordered = <T extends Tab>(tabs: T[]): T[] => [...tabs.filter((tab) => tab.pinned), ...tabs.filter((tab) => !tab.pinned)];
 
 export const pinned = (tabs: Tab[], id: string): Tab[] => ordered(tabs.map((tab) => (tab.id === id ? { ...tab, pinned: !tab.pinned } : tab)));
 
-export const moved = (tabs: Tab[], dragged: string, onto: string): Tab[] => {
+export const moved = <T extends Tab>(tabs: T[], dragged: string, onto: string): T[] => {
   const from = tabs.find((tab) => tab.id === dragged);
   const at = tabs.findIndex((tab) => tab.id === onto);
   if (!from || at < 0 || dragged === onto) {
@@ -40,7 +43,7 @@ export const moved = (tabs: Tab[], dragged: string, onto: string): Tab[] => {
 
 export type Closing = { tabs: Tab[]; active: string; gone: Tab | null; fresh: Tab | null };
 
-export const closed = (tabs: Tab[], id: string, active: string): Closing => {
+export const closed = (tabs: Tab[], id: string, active: string, left: SideTab = SideTab.Page): Closing => {
   const at = tabs.findIndex((tab) => tab.id === id);
   if (at < 0) {
     return { tabs, active, gone: null, fresh: null };
@@ -49,7 +52,7 @@ export const closed = (tabs: Tab[], id: string, active: string): Closing => {
   const gone = tabs[at];
   const rest = tabs.filter((tab) => tab.id !== id);
   if (rest.length === 0) {
-    const fresh = newTab(SideTab.Page, null, 'page');
+    const fresh = newTab(left, null, left);
 
     return { tabs: [fresh], active: fresh.id, gone, fresh };
   }

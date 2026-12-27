@@ -264,7 +264,7 @@
     box-sizing: border-box;
     min-width: 0;
     height: 29px;
-    padding: 0 5px 0 0;
+    padding: 0 2px 0 0;
     border: 1px solid var(--ui-field-border);
     border-radius: 7px;
     background: var(--ui-input);
@@ -288,9 +288,8 @@
     display: grid;
     place-items: center;
     flex: none;
-    min-width: 24px;
+    min-width: 20px;
     height: 100%;
-    padding-left: 2px;
     color: var(--ui-text-3);
     font-size: 11px;
     font-weight: 500;
@@ -301,7 +300,6 @@
 
   .prefix:empty {
     min-width: 9px;
-    padding-left: 0;
     cursor: text;
   }
 
@@ -333,7 +331,7 @@
     flex: none;
     max-width: 42px;
     height: 20px;
-    padding: 0 4px !important;
+    padding: 0 2px !important;
     border: 0;
     border-radius: 4px;
     background: none;
@@ -347,6 +345,10 @@
     appearance: none;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .unit:not(.keyword) {
+    width: 22px;
   }
 
   .unit-text {

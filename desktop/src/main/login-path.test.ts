@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { pathFromShellOutput, readLoginPath } from './login-path';
+import { pathFromShellOutput, readLoginPath, runShell } from './login-path';
 
 describe('login path', () => {
   it('takes the last line of shell output as the PATH', () => {
     expect(pathFromShellOutput('Last login: x\nwelcome\n/usr/local/bin:/usr/bin\n')).toBe('/usr/local/bin:/usr/bin');
+  });
+
+  it('keeps a PATH with a space in a folder name', () => {
+    const path = '/Applications/Visual Studio Code.app/Contents/Resources/app/bin:/opt/mise/node/bin:/usr/bin';
+
+    expect(pathFromShellOutput(`welcome\n${path}\n`)).toBe(path);
+  });
+
+  it('takes no greeting that names a folder for a PATH', () => {
+    expect(pathFromShellOutput('see /etc/motd: hello\n')).toBeNull();
   });
 
   it('ignores output that is not a path list', () => {
@@ -16,7 +26,7 @@ describe('login path', () => {
     const env = { SHELL: '/bin/zsh', PATH: '/usr/bin' } as NodeJS.ProcessEnv;
     await readLoginPath({ platform: 'darwin', env, run: async (shell, args) => (asked.push([shell, ...args]), '/opt/homebrew/bin:/usr/bin\n'), exists: () => false });
 
-    expect(asked).toEqual([['/bin/zsh', '-ilc', 'echo $PATH']]);
+    expect(asked).toEqual([['/bin/zsh', '-ilc', 'printenv PATH']]);
     expect(env.PATH).toBe('/opt/homebrew/bin:/usr/bin');
   });
 
@@ -48,5 +58,16 @@ describe('login path', () => {
     await readLoginPath({ platform: 'darwin', env, run: async () => '/custom/bin:/usr/bin\n', list: () => [], exists: (bin) => bin === '/h/.bun/bin' });
 
     expect(env.PATH).toBe('/custom/bin:/usr/bin:/h/.bun/bin');
+  });
+});
+
+describe.skipIf(process.platform !== 'darwin')('a shell that hangs', () => {
+  const PATIENCE_MS = 300;
+
+  it('is stopped, though an interactive shell ignores a polite stop', async () => {
+    const begun = Date.now();
+    await expect(runShell('/bin/zsh', ['-fic', 'sleep 4; echo late'], PATIENCE_MS)).rejects.toThrow();
+
+    expect(Date.now() - begun).toBeLessThan(3000);
   });
 });

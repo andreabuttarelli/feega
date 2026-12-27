@@ -117,7 +117,7 @@
     <div class="fm-group">
       <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length} class:cursor={cursor === shown.length} onmouseenter={() => (cursor = shown.length)} onclick={() => rows[shown.length].run()}><FolderOpen size={18} /><span class="fm-name">Open a folder</span></button>
       <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length + 1} class:cursor={cursor === shown.length + 1} onmouseenter={() => (cursor = shown.length + 1)} onclick={() => rows[shown.length + 1].run()}><Cloud size={18} /><span class="fm-name">Cloud projects</span><span class="fm-value">{snapshot.signedIn ? snapshot.cloud.length : 'sign in'}</span><ChevronRight size={18} /></button>
-      <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length + 2} class:cursor={cursor === shown.length + 2} onmouseenter={() => (cursor = shown.length + 2)} onclick={() => rows[shown.length + 2].run()}><Sparkles size={18} /><span class="fm-name">New product</span></button>
+      <button type="button" class="fm-row" role="menuitem" data-cursor={cursor === shown.length + 2} class:cursor={cursor === shown.length + 2} onmouseenter={() => (cursor = shown.length + 2)} onclick={() => rows[shown.length + 2].run()}><Sparkles size={18} /><span class="fm-name">New project</span></button>
       <button type="button" class="fm-row" role="menuitem" data-testid="project-clone" data-cursor={cursor === shown.length + 3} class:cursor={cursor === shown.length + 3} onmouseenter={() => (cursor = shown.length + 3)} onclick={() => rows[shown.length + 3].run()}><GitBranch size={18} /><span class="fm-name">Clone a repository</span></button>
     </div>
     {#if appOffers.apps.length > 1}
