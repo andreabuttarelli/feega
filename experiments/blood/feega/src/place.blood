@@ -1,0 +1,21 @@
+namespace app
+
+pub fn app_body(s: State, mut v: ui.View<Msg>) {
+    kit.row(mut v, "app", kit.Style { w: .Fill, h: .Fill, bg: BACK }) { mut v =>
+        left_rail_of(s.project, mut v)
+        kit.row(mut v, "body", kit.Style { w: .Fill, h: .Fill, pt: 8.0, pb: 8.0, pr: 8.0, gap: 8.0 }) { mut v =>
+            if s.start.open {
+                start_pane(s, mut v)
+            } else {
+                if s.chat {
+                    v.stack("left", ui.Box { w: .Fixed(s.width()), h: .Fill }) { mut v =>
+                        talk_pane(s, mut v)
+                        if s.mode == EDIT { inspector_pane(s, mut v) }
+                        sheet_pane(s, mut v)
+                    }
+                }
+                right_pane(s, mut v)
+            }
+        }
+    }
+}
