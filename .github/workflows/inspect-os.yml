@@ -133,7 +133,7 @@ jobs:
         working-directory: relay
       - run: npm run build
         working-directory: npx
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
         working-directory: relay
 
