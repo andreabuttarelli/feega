@@ -801,8 +801,8 @@ priv fn t_empty(t: Talk, mut v: ui.View<Msg>) {
         t_ghost(mut v)
         kit.text(mut v, "q", "what are we changing?", kit.Style { size: 15.0, fg: TEXT_2 })
         kit.row(mut v, "from", kit.Style { w: .Fill, gap: 8.0, justify: .Center, mt: 8.0 }) { mut v =>
-            t_pill(mut v, "f", 0u64, "Figma", .Import(0))
-            t_pill(mut v, "p", 1u64, "Penpot", .Import(1))
+            t_pill(mut v, "f", 0u64, "Figma", .ImportsArea(.Open(0u64)))
+            t_pill(mut v, "p", 1u64, "Penpot", .ImportsArea(.Open(1u64)))
         }
         if !t.linked {
             kit.text(mut v, "off", "engine not connected", kit.Style { size: 12.0, fg: TEXT_3, mt: 6.0 })
