@@ -1,22 +1,644 @@
 namespace app
 
-@derive(Eq) pub enum PlusAreaMsg { Idle, Open, Close }
+const PLUS_MENU_W: f32 = 260.0
+const PLUS_PAGE_W: f32 = 320.0
+const PLUS_ROW_H: f32 = 30.0
+const PLUS_ROW_R: f32 = 8.0
+const PLUS_MENU_GAP: f32 = 5.0
+const PLUS_ROW_PAD: f32 = 10.0
+const PLUS_ICON: f32 = 16.0
+const PLUS_TEXT: f32 = 13.0
+const PLUS_TAU: f32 = 6.283185
+const PLUS_TAB_GAP: f32 = 4.0
+const PLUS_KINDS: [str; 7] = ["designs", "page", "app flows", "boards", "design system", "data", "changes"]
+const PLUS_CHIP_W: f32 = 260.0
+const PLUS_CHIP_X: f32 = 16.0
+const PLUS_CHIP_ROWS: f32 = 4.0
+const PLUS_CHIP_CHECK: f32 = 14.0
+
+@derive(Eq) pub enum PlusAreaMsg {
+    Idle,
+    Open { seq: u64, flows: bool, add: bool, boards: bool, system: bool, data: bool, changes: bool, route: str },
+    OpenChip { seq: u64, flows: bool, add: bool, boards: bool, system: bool, data: bool, changes: bool, route: str },
+    Chip(str),
+    Close,
+    Kind(str),
+    Back,
+    Query(str),
+    PageQuery(str),
+    Group(str),
+    Designs,
+}
 
 @derive(Eq, std.Json) pub struct PlusArea {
     open: bool = false
+    kind: str = ""
+    chip: bool = false
+    chip_expand: bool = false
+    chip_note: str = ""
+    flows_tab: bool = false
+    query: str = ""
+    page_query: str = ""
+    expanded: Vec<str> = []
+    note: str = ""
+    seq: u64 = 0
+    flows_open: bool = false
+    add_open: bool = false
+    boards_open: bool = false
+    system_open: bool = false
+    data_open: bool = false
+    changes_open: bool = false
+    route: str = ""
 }
 
 fn PlusArea.hear(mut a: PlusArea, rows: Vec<str>) {
+    for i in 1..rows.len() {
+        if rows[i] == "flows-tab" { a.flows_tab = true }
+    }
+}
+
+fn plus_reset(mut a: PlusArea) {
+    a.open = false
+    a.kind = ""
+    a.chip = false
+    a.chip_expand = false
+    a.chip_note = ""
+    a.query = ""
+    a.page_query = ""
+    a.expanded = []
+    a.note = ""
 }
 
 fn PlusArea.update(mut a: PlusArea, move m: PlusAreaMsg) -> str {
-    match m {
+    match move m {
         .Idle => {}
-        .Open => { a.open = true }
-        .Close => { a.open = false }
+        .Open { seq, flows, add, boards, system, data, changes, route } => {
+            plus_reset(mut a)
+            a.open = true
+            a.seq = seq
+            a.flows_open = flows
+            a.add_open = add
+            a.boards_open = boards
+            a.system_open = system
+            a.data_open = data
+            a.changes_open = changes
+            a.route = move route
+        }
+        .OpenChip { seq, flows, add, boards, system, data, changes, route } => {
+            plus_reset(mut a)
+            a.open = true
+            a.chip = true
+            a.seq = seq
+            a.flows_open = flows
+            a.add_open = add
+            a.boards_open = boards
+            a.system_open = system
+            a.data_open = data
+            a.changes_open = changes
+            a.route = move route
+        }
+        .Chip(action) => {
+            if action == "add to board" {
+                a.chip_expand = !a.chip_expand
+                a.chip_note = ""
+            } else {
+                a.chip_expand = false
+                if action == "new board" { a.chip_note = "boards: not connected" }
+                else if action == "new page" { a.chip_note = "new page: not connected" }
+                else if action == "web pages" { a.chip_note = "web pages: not connected" }
+                else { a.chip_note = "SEO: not connected" }
+            }
+        }
+        .Close => { plus_reset(mut a) }
+        .Kind(k) => {
+            a.kind = move k
+            a.query = ""
+            a.page_query = ""
+            a.note = ""
+        }
+        .Back => {
+            a.kind = ""
+            a.query = ""
+            a.page_query = ""
+            a.note = ""
+        }
+        .Query(q) => { a.query = move q }
+        .PageQuery(q) => { a.page_query = move q }
+        .Group(id) => {
+            if a.expanded.contains(id) { a.expanded.retain { x => x != id } } else { a.expanded.push(move id) }
+        }
+        .Designs => { a.note = "designs: not connected" }
     }
     ""
 }
 
+pub fn plus_shown(s: State) -> bool {
+    let a = s.plus
+    if !a.open { return false }
+    if s.seq != a.seq { return false }
+    if s.flows.open != a.flows_open { return false }
+    if s.add.open != a.add_open { return false }
+    if s.boards.open != a.boards_open { return false }
+    if s.system.open != a.system_open { return false }
+    if s.data.open != a.data_open { return false }
+    if s.changes.open != a.changes_open { return false }
+    s.project.route == a.route
+}
+
+pub fn plus_knob_msg(s: State) -> Msg {
+    if plus_shown(s) && !s.plus.chip { .PlusArea(.Close) } else { .PlusArea(.Open { seq: s.seq, flows: s.flows.open, add: s.add.open, boards: s.boards.open, system: s.system.open, data: s.data.open, changes: s.changes.open, route: s.project.route.clone() }) }
+}
+
+pub fn plus_chip_msg(s: State) -> Msg {
+    if plus_shown(s) && s.plus.chip { .PlusArea(.Close) } else { .PlusArea(.OpenChip { seq: s.seq, flows: s.flows.open, add: s.add.open, boards: s.boards.open, system: s.system.open, data: s.data.open, changes: s.changes.open, route: s.project.route.clone() }) }
+}
+
+priv fn plus_ink(c: kit.Color) -> ui.Color {
+    ui.Color.from_rgb(c.argb & 0x00FF_FFFF, (c.argb >> 24).to_f32() / 255.0)
+}
+
+priv fn plus_l(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32) {
+    c.line(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, st)
+}
+
+priv fn plus_b(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, x3: f32, y3: f32) {
+    c.cubic_bezier(ui.canvas.Pt { x: x0 * k, y: y0 * k }, ui.canvas.Pt { x: x1 * k, y: y1 * k }, ui.canvas.Pt { x: x2 * k, y: y2 * k }, ui.canvas.Pt { x: x3 * k, y: y3 * k }, st)
+}
+
+priv fn plus_strokes(mut c: ui.canvas.Ctx, kind: u64, k: f32, st: ui.canvas.StrokeStyle) {
+    if kind == 0u64 {
+        plus_l(mut c, k, st, 7.0, 6.2, 7.0, 10.5)
+        plus_l(mut c, k, st, 7.0, 10.5, 12.0, 13.5)
+        plus_l(mut c, k, st, 12.0, 13.5, 17.0, 10.5)
+        plus_l(mut c, k, st, 17.0, 10.5, 17.0, 6.2)
+        plus_l(mut c, k, st, 17.0, 6.2, 12.0, 3.2)
+        plus_l(mut c, k, st, 12.0, 3.2, 7.0, 6.2)
+        plus_l(mut c, k, st, 7.0, 6.2, 12.0, 9.0)
+        plus_l(mut c, k, st, 17.0, 6.2, 12.0, 9.0)
+        plus_l(mut c, k, st, 12.0, 9.0, 12.0, 13.5)
+        plus_l(mut c, k, st, 2.0, 14.6, 2.0, 17.9)
+        plus_l(mut c, k, st, 2.0, 17.9, 6.0, 21.4)
+        plus_l(mut c, k, st, 6.0, 21.4, 8.0, 21.4)
+        plus_l(mut c, k, st, 8.0, 21.4, 12.0, 19.0)
+        plus_l(mut c, k, st, 12.0, 19.0, 12.0, 13.5)
+        plus_l(mut c, k, st, 12.0, 13.5, 7.0, 10.5)
+        plus_l(mut c, k, st, 7.0, 10.5, 2.0, 12.9)
+        plus_l(mut c, k, st, 2.0, 12.9, 2.0, 14.6)
+        plus_l(mut c, k, st, 7.0, 16.5, 2.3, 13.7)
+        plus_l(mut c, k, st, 7.0, 16.5, 12.0, 13.5)
+        plus_l(mut c, k, st, 7.0, 16.5, 7.0, 21.4)
+        plus_l(mut c, k, st, 12.0, 13.5, 12.0, 19.0)
+        plus_l(mut c, k, st, 12.0, 19.0, 16.0, 21.4)
+        plus_l(mut c, k, st, 16.0, 21.4, 18.0, 21.4)
+        plus_l(mut c, k, st, 18.0, 21.4, 22.0, 17.9)
+        plus_l(mut c, k, st, 22.0, 17.9, 22.0, 14.6)
+        plus_l(mut c, k, st, 22.0, 14.6, 17.0, 10.5)
+        plus_l(mut c, k, st, 17.0, 10.5, 12.0, 13.5)
+        plus_l(mut c, k, st, 17.0, 16.5, 12.0, 13.5)
+        plus_l(mut c, k, st, 17.0, 16.5, 21.7, 13.7)
+        plus_l(mut c, k, st, 17.0, 16.5, 17.0, 21.4)
+    } else if kind == 1u64 {
+        plus_l(mut c, k, st, 22.0, 6.0, 2.0, 6.0)
+        plus_l(mut c, k, st, 22.0, 18.0, 2.0, 18.0)
+        plus_l(mut c, k, st, 6.0, 2.0, 6.0, 22.0)
+        plus_l(mut c, k, st, 18.0, 2.0, 18.0, 22.0)
+    } else if kind == 6u64 {
+        plus_b(mut c, k, st, 3.0, 5.0, 3.0, 3.343, 7.03, 2.0, 12.0, 2.0)
+        plus_b(mut c, k, st, 12.0, 2.0, 16.97, 2.0, 21.0, 3.343, 21.0, 5.0)
+        plus_b(mut c, k, st, 21.0, 5.0, 21.0, 6.657, 16.97, 8.0, 12.0, 8.0)
+        plus_b(mut c, k, st, 12.0, 8.0, 7.03, 8.0, 3.0, 6.657, 3.0, 5.0)
+        plus_l(mut c, k, st, 3.0, 5.0, 3.0, 19.0)
+        plus_b(mut c, k, st, 3.0, 19.0, 3.0, 20.66, 7.03, 22.0, 12.0, 22.0)
+        plus_b(mut c, k, st, 12.0, 22.0, 16.97, 22.0, 21.0, 20.66, 21.0, 19.0)
+        plus_l(mut c, k, st, 21.0, 19.0, 21.0, 5.0)
+        plus_b(mut c, k, st, 3.0, 12.0, 3.0, 13.66, 7.03, 15.0, 12.0, 15.0)
+        plus_b(mut c, k, st, 12.0, 15.0, 16.97, 15.0, 21.0, 13.66, 21.0, 12.0)
+    } else if kind == 7u64 {
+        c.arc(ui.canvas.Pt { x: 18.0 * k, y: 18.0 * k }, 3.0 * k, 0.0, PLUS_TAU, st)
+        c.arc(ui.canvas.Pt { x: 6.0 * k, y: 6.0 * k }, 3.0 * k, 0.0, PLUS_TAU, st)
+        plus_l(mut c, k, st, 13.0, 6.0, 15.0, 6.0)
+        plus_b(mut c, k, st, 15.0, 6.0, 16.66, 6.0, 18.0, 7.34, 18.0, 9.0)
+        plus_l(mut c, k, st, 18.0, 9.0, 18.0, 15.0)
+        plus_l(mut c, k, st, 11.0, 18.0, 9.0, 18.0)
+        plus_b(mut c, k, st, 9.0, 18.0, 7.34, 18.0, 6.0, 16.66, 6.0, 15.0)
+        plus_l(mut c, k, st, 6.0, 15.0, 6.0, 9.0)
+    } else if kind == 8u64 {
+        plus_l(mut c, k, st, 20.0, 6.0, 9.0, 17.0)
+        plus_l(mut c, k, st, 9.0, 17.0, 4.0, 12.0)
+    }
+}
+
+priv fn plus_icon(mut v: ui.View<Msg>, key: str, kind: u64, size: f32, c: kit.Color) {
+    if kind == 2u64 {
+        app.icons.draw(mut v, key, .File, size, plus_ink(c))
+    } else if kind == 3u64 {
+        app.icons.draw(mut v, key, .Workflow, size, plus_ink(c))
+    } else if kind == 4u64 {
+        app.icons.draw(mut v, key, .LayoutDashboard, size, plus_ink(c))
+    } else if kind == 5u64 {
+        app.icons.draw(mut v, key, .Palette, size, plus_ink(c))
+    } else if kind == 9u64 {
+        app.icons.draw(mut v, key, .ChevronRight, size, plus_ink(c))
+    } else if kind == 10u64 {
+        app.icons.draw(mut v, key, .ChevronDown, size, plus_ink(c))
+    } else {
+        let st = ui.canvas.StrokeStyle { width: size * 1.75 / 24.0, ink: plus_ink(c) }
+        v.canvas_static(key, ui.Size { w: size, h: size }) { mut cv => plus_strokes(mut cv, kind, size / 24.0, st) }
+    }
+}
+
+priv fn plus_char_w(b: u8) -> f32 {
+    if b == 109u8 || b == 119u8 { 10.4 }
+    else if b == 105u8 || b == 108u8 || b == 116u8 || b == 102u8 || b == 114u8 || b == 106u8 || b == 32u8 { 4.2 }
+    else if b == 115u8 || b == 99u8 || b == 122u8 { 6.4 }
+    else { 7.2 }
+}
+
+priv fn plus_text_w(t: str) -> f32 {
+    let sum = 0.0f32
+    for i in 0..t.len() { sum += plus_char_w(std.text.byte(t, i)) }
+    sum * 1.09
+}
+
+pub fn plus_route_title(route: str) -> str {
+    let r = route.trim()
+    if r.len() == 0 || r == "/" { return "home" }
+    let last = ""
+    for part in std.text.split(r, "/") {
+        if part.len() > 0 { last = part.clone() }
+    }
+    if last.len() == 0 { return "home" }
+    let spaced = std.text.replace(std.text.replace(last, "-", " "), "_", " ")
+    std.text.lower(spaced)
+}
+
+pub fn plus_chip_w(title: str) -> f32 {
+    std.f32.max(92.0, (81.0 + plus_text_w(title)).round())
+}
+
+pub fn plus_flows_w() -> f32 {
+    (52.5 + plus_text_w("app flows")).round()
+}
+
+priv fn plus_word(word: str) -> str {
+    let t = std.text.replace(std.text.replace(word, "-", " "), "_", " ").trim()
+    if t.len() == 0 { return t }
+    let first = t.floor_char_boundary(1u64)
+    let out = if first > 0u64 { "${std.text.upper(t[0..first].clone())}${t[first..t.len()].clone()}" } else { t.clone() }
+    std.text.lower(out)
+}
+
+priv fn plus_parts(route: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in std.text.split(route.trim(), "/") {
+        if p.len() > 0 { out.push(p.clone()) }
+    }
+    out
+}
+
+pub fn plus_page_name(route: str) -> str {
+    let parts = plus_parts(route)
+    if parts.len() == 0 { return "home" }
+    let out = ""
+    for i in 0..parts.len() {
+        if i > 0u64 { out = "${out} / " }
+        out = "${out}${plus_word(parts[i])}"
+    }
+    out
+}
+
+pub fn plus_group_of(routes: Vec<str>, route: str) -> str {
+    let seg = plus_first_seg(route)
+    if seg.len() == 0 { return "" }
+    let count = plus_seg_count(routes, seg)
+    if count <= 1u64 { return "" }
+    plus_word(seg)
+}
+
+priv fn plus_sub_name(route: str) -> str {
+    let parts = plus_parts(route)
+    if parts.len() <= 1u64 { return plus_page_name(route) }
+    let out = ""
+    for i in 1..parts.len() {
+        if i > 1u64 { out = "${out} / " }
+        out = "${out}${plus_word(parts[i])}"
+    }
+    out
+}
+
+priv fn plus_first_seg(route: str) -> str {
+    let parts = plus_parts(route)
+    if parts.len() == 0 { return "" }
+    parts[0].clone()
+}
+
+priv fn plus_seg_count(routes: Vec<str>, seg: str) -> u64 {
+    let n = 0u64
+    for i in 0..routes.len() { if plus_first_seg(routes[i]) == seg { n += 1 } }
+    n
+}
+
+priv fn plus_seg_has(routes: Vec<str>, seg: str, id: str) -> bool {
+    for i in 0..routes.len() {
+        if plus_first_seg(routes[i]) == seg && routes[i] == id { return true }
+    }
+    false
+}
+
+priv fn plus_route_index(routes: Vec<str>, route: str) -> i64 {
+    for i in 0..routes.len() { if routes[i] == route { return i.to_i64() } }
+    -1i64
+}
+
+priv fn plus_kind_msg(j: u64) -> Msg {
+    if j == 0u64 { .PlusArea(.Designs) }
+    else if j == 1u64 { .PlusArea(.Kind("page")) }
+    else if j == 2u64 { .FlowsArea(.Toggle) }
+    else if j == 3u64 { .BoardsArea(.Open) }
+    else if j == 4u64 { .SystemArea(.Open) }
+    else if j == 5u64 { .DataArea(.Open) }
+    else if j == 6u64 { .ChangesArea(.Open) }
+    else { .Nothing }
+}
+
+priv fn plus_kind_icon(j: u64) -> u64 { j + 1u64 }
+
+priv fn plus_found_pages(s: State, needle: str) -> u64 {
+    let n = 0u64
+    for i in 0..s.project.routes.len() {
+        let r = s.project.routes[i]
+        if std.text.lower("${plus_page_name(r)} ${r}").contains(needle) { n += 1 }
+    }
+    n
+}
+
+priv fn plus_found_count(s: State, needle: str) -> u64 {
+    let n = 0u64
+    for j in 0..7u64 { if std.text.lower(PLUS_KINDS[j]).contains(needle) { n += 1 } }
+    n + plus_found_pages(s, needle)
+}
+
+priv fn plus_page_matches(s: State, needle: str) -> u64 {
+    let n = 0u64
+    for i in 0..s.project.routes.len() {
+        let r = s.project.routes[i]
+        if std.text.lower("${plus_page_name(r)} ${r}").contains(needle) { n += 1 }
+    }
+    n
+}
+
+priv fn plus_page_rows(s: State, a: PlusArea) -> u64 {
+    let q = std.text.lower(a.page_query.trim())
+    if q.len() > 0 { return plus_page_matches(s, q) }
+    let routes = s.project.routes
+    let segs: Vec<str> = []
+    for i in 0..routes.len() {
+        let seg = plus_first_seg(routes[i])
+        if !segs.contains(seg) { segs.push(seg) }
+    }
+    let n = 0u64
+    for seg in segs {
+        let count = plus_seg_count(routes, seg)
+        if count <= 1u64 { n += 1 }
+        else {
+            n += 1
+            let id = "/${seg}"
+            let own = if plus_seg_has(routes, seg, id) { 1u64 } else { 0u64 }
+            if a.expanded.contains(id) { n += count - own }
+        }
+    }
+    n
+}
+
+priv fn plus_menu_x(s: State) -> f32 {
+    let x = plus_chip_w(plus_route_title(s.project.route)) + PLUS_TAB_GAP
+    if s.flows.open || s.plus.flows_tab { x + plus_flows_w() + PLUS_TAB_GAP } else { x }
+}
+
+priv fn plus_row(mut v: ui.View<Msg>, key: str, label: str, icon: u64, trailing: u64, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), radius: PLUS_ROW_R, pl: PLUS_ROW_PAD, pr: PLUS_ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.col(mut v, "ic", kit.Style { w: .Px(PLUS_ICON), h: .Px(PLUS_ICON), align: .Center, justify: .Center }) { mut v =>
+            plus_icon(mut v, "i", icon, PLUS_ICON, TEXT_2)
+        }
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: PLUS_TEXT, fg: TEXT_1 })
+        if trailing != 0u64 {
+            kit.col(mut v, "tr", kit.Style { w: .Px(PLUS_ICON), h: .Px(PLUS_ICON), align: .Center, justify: .Center }) { mut v =>
+                plus_icon(mut v, "i", trailing, PLUS_ICON, TEXT_2)
+            }
+        }
+    }
+}
+
+priv fn plus_found_row(mut v: ui.View<Msg>, key: str, label: str, where: str, icon: u64, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), radius: PLUS_ROW_R, pl: PLUS_ROW_PAD, pr: PLUS_ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.col(mut v, "ic", kit.Style { w: .Px(PLUS_ICON), h: .Px(PLUS_ICON), align: .Center, justify: .Center }) { mut v =>
+            plus_icon(mut v, "i", icon, PLUS_ICON, TEXT_2)
+        }
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: PLUS_TEXT, fg: TEXT_1 })
+        if where.len() > 0 {
+            kit.text(mut v, "w", where, kit.Style { size: PLUS_TEXT, fg: TEXT_3 })
+        }
+    }
+}
+
+priv fn plus_page_row(mut v: ui.View<Msg>, key: str, label: str, value: str, on: bool, child: bool, move msg: Msg) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), radius: PLUS_ROW_R, pl: if child { 20.0 } else { 10.0 }, pr: 10.0, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, move msg) { mut v =>
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: PLUS_TEXT, fg: TEXT_1 })
+        if value.len() > 0 {
+            kit.text(mut v, "v", value, kit.Style { size: PLUS_TEXT, fg: TEXT_3 })
+        }
+        if on {
+            kit.col(mut v, "ck", kit.Style { w: .Px(PLUS_ICON), h: .Px(PLUS_ICON), align: .Center, justify: .Center }) { mut v =>
+                plus_icon(mut v, "i", 8u64, PLUS_ICON, TEXT_2)
+            }
+        }
+    }
+}
+
+priv fn plus_group_row(mut v: ui.View<Msg>, key: str, label: str, count: u64, open: bool, own: bool, own_active: bool, own_idx: i64, group_id: str) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), gap: 2.0, align: .Center }) { mut v =>
+        kit.tap(mut v, "n", kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), radius: PLUS_ROW_R, pl: 10.0, pr: 10.0, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, if own { .Page(own_idx.to_u64()) } else { .PlusArea(.Group(group_id.clone())) }) { mut v =>
+            kit.text(mut v, "t", label, kit.Style { w: .Fill, size: PLUS_TEXT, fg: TEXT_1 })
+            if own && own_active {
+                kit.col(mut v, "ck", kit.Style { w: .Px(PLUS_ICON), h: .Px(PLUS_ICON), align: .Center, justify: .Center }) { mut v =>
+                    plus_icon(mut v, "i", 8u64, PLUS_ICON, TEXT_2)
+                }
+            }
+        }
+        kit.tap(mut v, "m", kit.Style { w: .Px(64.0), h: .Px(PLUS_ROW_H), radius: PLUS_ROW_R, pl: 0.0, pr: 10.0, gap: 6.0, align: .Center, justify: .End, hover_bg: HOVER_BG }, true, .PlusArea(.Group(group_id.clone()))) { mut v =>
+            kit.text(mut v, "c", "${count}", kit.Style { size: PLUS_TEXT, fg: TEXT_3 })
+            plus_icon(mut v, "i", if open { 10u64 } else { 9u64 }, PLUS_ICON, TEXT_2)
+        }
+    }
+}
+
+priv fn plus_note(mut v: ui.View<Msg>, key: str, text: str) {
+    kit.row(mut v, key, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), pl: PLUS_ROW_PAD, pr: PLUS_ROW_PAD, align: .Center }) { mut v =>
+        kit.text(mut v, "t", text, kit.Style { w: .Fill, size: PLUS_TEXT, fg: TEXT_3 })
+    }
+}
+
+priv fn plus_search(mut v: ui.View<Msg>, hint: str, value: str, page: bool) {
+    if page {
+        kit.field(mut v, "q", hint, value, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), size: PLUS_TEXT, fg: TEXT_1, bg: HOVER_BG, radius: PLUS_ROW_R, pl: PLUS_ROW_PAD, pr: PLUS_ROW_PAD }, { move t => .PlusArea(.PageQuery(move t)) })
+    } else {
+        kit.field(mut v, "q", hint, value, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), size: PLUS_TEXT, fg: TEXT_1, bg: HOVER_BG, radius: PLUS_ROW_R, pl: PLUS_ROW_PAD, pr: PLUS_ROW_PAD }, { move t => .PlusArea(.Query(move t)) })
+    }
+}
+
+priv fn plus_root(s: State, a: PlusArea, mut v: ui.View<Msg>) {
+    let needle = std.text.lower(a.query.trim())
+    plus_search(mut v, "Search everything", a.query, false)
+    if needle.len() > 0 {
+        kit.col(mut v, "list", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+            let shown = 0u64
+            for j in 0..7u64 {
+                let label = PLUS_KINDS[j]
+                if std.text.lower(label).contains(needle) {
+                    plus_found_row(mut v, "k${j}", label, "", plus_kind_icon(j), plus_kind_msg(j))
+                    shown += 1
+                }
+            }
+            for i in 0..s.project.routes.len() {
+                let r = s.project.routes[i]
+                let name = plus_page_name(r)
+                if std.text.lower("${name} ${r}").contains(needle) {
+                    plus_found_row(mut v, "p${i}", name, "page", 2u64, .Page(i))
+                    shown += 1
+                }
+            }
+            if shown == 0u64 { plus_note(mut v, "none", "Nothing found") }
+        }
+        return
+    }
+    plus_row(mut v, "add", "add", 0u64, 0u64, .AddArea(.Toggle))
+    plus_row(mut v, "designs", "designs", 1u64, 0u64, .PlusArea(.Designs))
+    plus_row(mut v, "page", "page", 2u64, 9u64, .PlusArea(.Kind("page")))
+    plus_row(mut v, "flows", "app flows", 3u64, 0u64, .FlowsArea(.Toggle))
+    plus_row(mut v, "boards", "boards", 4u64, 0u64, .BoardsArea(.Open))
+    plus_row(mut v, "system", "design system", 5u64, 0u64, .SystemArea(.Open))
+    plus_row(mut v, "data", "data", 6u64, 0u64, .DataArea(.Open))
+    plus_row(mut v, "changes", "changes", 7u64, 0u64, .ChangesArea(.Open))
+    if a.note.len() > 0 { plus_note(mut v, "note", a.note) }
+}
+
+priv fn plus_page_menu(s: State, a: PlusArea, mut v: ui.View<Msg>) {
+    kit.tap(mut v, "back", kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), radius: PLUS_ROW_R, pl: PLUS_ROW_PAD, pr: PLUS_ROW_PAD, align: .Center, hover_bg: HOVER_BG }, true, .PlusArea(.Back)) { mut v =>
+        kit.text(mut v, "t", "page", kit.Style { size: PLUS_TEXT, fg: TEXT_3 })
+    }
+    plus_search(mut v, "Search page", a.page_query, true)
+    let q = std.text.lower(a.page_query.trim())
+    kit.col(mut v, "list", kit.Style { w: .Fill, gap: 0.0 }) { mut v =>
+        if q.len() > 0 {
+            let shown = 0u64
+            for i in 0..s.project.routes.len() {
+                let r = s.project.routes[i]
+                let name = plus_page_name(r)
+                if std.text.lower("${name} ${r}").contains(q) {
+                    let seg = plus_first_seg(r)
+                    let whole = r == "/${seg}"
+                    let group = if !whole && plus_seg_count(s.project.routes, seg) > 1u64 { plus_word(seg) } else { "" }
+                    let label = if group.len() > 0 { plus_sub_name(r) } else { name }
+                    plus_page_row(mut v, "p${i}", label, group, r == s.project.route, false, .Page(i))
+                    shown += 1
+                }
+            }
+            if shown == 0u64 { plus_note(mut v, "none", "Nothing found") }
+            return
+        }
+        let routes = s.project.routes
+        let segs: Vec<str> = []
+        for i in 0..routes.len() {
+            let seg = plus_first_seg(routes[i])
+            if !segs.contains(seg) { segs.push(seg) }
+        }
+        for seg in segs {
+            let count = plus_seg_count(routes, seg)
+            if count <= 1u64 {
+                for i in 0..routes.len() {
+                    if plus_first_seg(routes[i]) == seg {
+                        plus_page_row(mut v, "p${i}", plus_page_name(routes[i]), "", routes[i] == s.project.route, false, .Page(i))
+                    }
+                }
+                continue
+            }
+            let id = "/${seg}"
+            let own = plus_seg_has(routes, seg, id)
+            let own_idx = plus_route_index(routes, id)
+            let open = a.expanded.contains(id)
+            plus_group_row(mut v, "g${seg}", plus_word(seg), count, open, own, own && s.project.route == id, own_idx, id.clone())
+            if open {
+                let n = 0u64
+                for i in 0..routes.len() {
+                    let r = routes[i]
+                    if plus_first_seg(r) != seg || r == id { continue }
+                    plus_page_row(mut v, "c${n}", plus_sub_name(r), "", r == s.project.route, true, .Page(i))
+                    n += 1
+                }
+            }
+        }
+        if routes.len() == 0u64 { plus_note(mut v, "none", "Nothing found") }
+    }
+}
+
+priv fn plus_chip_row(mut v: ui.View<Msg>, key: str, label: str, trailing: u64, child: bool, move action: str) {
+    kit.tap(mut v, key, kit.Style { w: .Fill, h: .Px(PLUS_ROW_H), radius: PLUS_ROW_R, pl: PLUS_ROW_PAD, pr: PLUS_ROW_PAD, gap: 10.0, align: .Center, hover_bg: HOVER_BG }, true, .PlusArea(.Chip(action))) { mut v =>
+        kit.col(mut v, "c0", kit.Style { w: .Px(PLUS_CHIP_CHECK), h: .Px(PLUS_CHIP_CHECK) }) { _v => }
+        if child {
+            kit.col(mut v, "c1", kit.Style { w: .Px(PLUS_CHIP_CHECK), h: .Px(PLUS_CHIP_CHECK) }) { _v => }
+        }
+        kit.text(mut v, "t", label, kit.Style { w: .Fill, size: PLUS_TEXT, fg: TEXT_1 })
+        if trailing != 0u64 {
+            plus_icon(mut v, "i", trailing, PLUS_ICON, TEXT_2)
+        }
+    }
+}
+
+priv fn plus_chip_menu(a: PlusArea, mut v: ui.View<Msg>) {
+    plus_chip_row(mut v, "np", "new page", 0u64, false, "new page")
+    plus_chip_row(mut v, "seo", "SEO of this page", 0u64, false, "SEO of this page")
+    plus_chip_row(mut v, "web", "web pages", 0u64, false, "web pages")
+    plus_chip_row(mut v, "ab", "add to board", if a.chip_expand { 10u64 } else { 9u64 }, false, "add to board")
+    if a.chip_expand {
+        plus_chip_row(mut v, "nb", "new board", 0u64, true, "new board")
+    }
+    if a.chip_note.len() > 0 {
+        plus_note(mut v, "cnote", a.chip_note)
+    }
+}
+
 pub fn plus_pane(s: State, mut v: ui.View<Msg>) {
+    if !plus_shown(s) { return }
+    let a = s.plus
+    let left = if a.chip { PLUS_CHIP_X } else { plus_menu_x(s) }
+    let q = std.text.lower(a.query.trim())
+    let root = a.kind.len() == 0
+    let menu_w = if a.chip { PLUS_CHIP_W } else if root { PLUS_MENU_W } else { PLUS_PAGE_W }
+    let menu_h = if a.chip {
+        let rows = PLUS_CHIP_ROWS + if a.chip_expand { 1.0 } else { 0.0 } + if a.chip_note.len() > 0 { 1.0 } else { 0.0 }
+        PLUS_MENU_GAP + rows * PLUS_ROW_H + PLUS_MENU_GAP
+    } else if root {
+        if q.len() > 0 {
+            let rows = plus_found_count(s, q)
+            PLUS_MENU_GAP + PLUS_ROW_H + PLUS_MENU_GAP + if rows == 0u64 { PLUS_ROW_H } else { rows.to_f32() * PLUS_ROW_H } + PLUS_MENU_GAP
+        } else {
+            PLUS_MENU_GAP + PLUS_ROW_H + 8.0 * (PLUS_MENU_GAP + PLUS_ROW_H) + if a.note.len() > 0 { PLUS_MENU_GAP + PLUS_ROW_H } else { 0.0 } + PLUS_MENU_GAP
+        }
+    } else {
+        let rows = plus_page_rows(s, a)
+        let list_h = if rows == 0u64 { PLUS_ROW_H } else { rows.to_f32() * PLUS_ROW_H }
+        PLUS_MENU_GAP + PLUS_ROW_H + PLUS_MENU_GAP + PLUS_ROW_H + PLUS_MENU_GAP + list_h + PLUS_MENU_GAP
+    }
+    let over = v.style(ui.Style { overlay: true, blocks_input: true })
+    v.stack("pluslayer", ui.Box { w: .Fill, h: .Fill, style: over }) { mut v =>
+        kit.tap(mut v, "plusback", kit.Style { w: .Fill, h: .Fill }, true, .PlusArea(.Close)) { _v => }
+        panel_box(mut v, "pluspanel", 10u32, left, 0.0, menu_w, menu_h) { mut v =>
+            let mstyle = v.style(ui.Style { bg: .Some(plus_ink(CARD)), radius: R_MENU, clip_children: true, overlay: true, blocks_input: true, shadow_blur: 60.0, shadow_dy: 20.0, shadow_alpha: 0.5 })
+            v.col("menu", ui.Box { w: .Fill, h: .Fill, style: mstyle, pad: ui.Insets { left: PLUS_MENU_GAP, top: PLUS_MENU_GAP, right: PLUS_MENU_GAP, bottom: PLUS_MENU_GAP }, gap: if a.chip { 0.0 } else { PLUS_MENU_GAP } }) { mut v =>
+                if a.chip { plus_chip_menu(a, mut v) }
+                else if root { plus_root(s, a, mut v) }
+                else { plus_page_menu(s, a, mut v) }
+            }
+        }
+    }
 }
